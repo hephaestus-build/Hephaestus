@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.accounts.signin.oauth;
 
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
-import de.tum.cit.aet.hephaestus.accounts.auth.OAuthLoginPaths;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.ClientSignInParameters;
 import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.ClientSignInRedirect;
 import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.ClientSignInStart;
 import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.InstalledClientRegistry;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.OAuthLoginPaths;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProviderService;
 import de.tum.cit.aet.hephaestus.accounts.signin.stepup.StepUpRequiredException;

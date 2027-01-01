@@ -26,7 +26,6 @@ import type {
 } from "#src/reviews/workflows/contract/review.ts";
 import {
 	accept,
-	answerKey,
 	bundles,
 	form,
 	keyOf,
@@ -161,15 +160,14 @@ export class Checking {
 		const part = this.named(type);
 		// A file is opened by itself, because a diff can be large. Every other part is read once, and its members are
 		// then listed at the version that was read.
-		const whole =
+		const full =
 			type === "changed_file"
 				? undefined
 				: await this.all({ op: "open", item, part }, [...where, "open"]);
-		const opened = whole?.reads[0]?.result;
-		if (whole && opened?.state !== "opened") {
+		const opened = full?.reads[0]?.result;
+		if (full && opened?.state !== "opened") {
 			return { complete: false, subjects: [] };
 		}
-		const members: { member: string; version: string }[] = [];
 		const index = await this.all(
 			{
 				op: "search",
@@ -180,39 +178,10 @@ export class Checking {
 			},
 			[...where, "list"],
 		);
-		for (const read of index.reads) {
-			for (const one of read.result.state === "candidates" ? read.result.items : []) {
-				if (one.member !== undefined) {
-					members.push({ member: one.member, version: one.version ?? read.receipt.pin.revision });
-				}
-			}
-		}
+		const members = index.reads.flatMap(membersOf);
 		const unnamed = members.some(({ member }) => !fitsKey(member));
 		const named = members.filter(({ member }) => fitsKey(member));
-		const pages = new Map<string, Page[]>();
-		if (!whole) {
-			await Promise.all(
-				named.map(async ({ member, version }) => {
-					const opened = await this.all({ op: "open", item, part, member, version }, [
-						...where,
-						member,
-					]);
-					if (opened.complete) {
-						pages.set(
-							member,
-							opened.reads.flatMap((read) => read.pages),
-						);
-					}
-				}),
-			);
-		} else {
-			for (const page of whole.reads.flatMap((read) => read.pages)) {
-				const owner = members.find(({ member }) => page.path.startsWith(`${member}:`))?.member;
-				if (owner !== undefined) {
-					pages.set(owner, [...(pages.get(owner) ?? []), page]);
-				}
-			}
-		}
+		const pages = full ? pagesByMember(full.reads, members) : await this.each(part, named, where);
 		return {
 			complete: index.complete && !unnamed,
 			...(unnamed ? { unnamed } : {}),
@@ -229,6 +198,26 @@ export class Checking {
 				};
 			}),
 		};
+	}
+	/** The pages of each member that could be read to its end. */
+	private async each(part: string, members: readonly Member[], where: string[]) {
+		const { item } = this.work;
+		const pages = new Map<string, Page[]>();
+		await Promise.all(
+			members.map(async ({ member, version }) => {
+				const { complete, reads } = await this.all({ op: "open", item, part, member, version }, [
+					...where,
+					member,
+				]);
+				if (complete) {
+					pages.set(
+						member,
+						reads.flatMap((read) => read.pages),
+					);
+				}
+			}),
+		);
+		return pages;
 	}
 	private named(type: PartType) {
 		const name = this.work.names[type];
@@ -261,35 +250,7 @@ export class Checking {
 	 * server refuses a result by the same rules.
 	 */
 	private missing() {
-		const receipts = new Map(
-			this.io
-				.receipts()
-				.filter(({ query, pin }) => query.op !== "find" && query.item === pin.work)
-				.map((receipt) => [receipt.id, receipt]),
-		);
-		const complete = new Set<string>();
-		const listed = new Map<string, number>();
-		const whole = new Set<string>();
-		const opened = new Map<string, Set<string>>();
-		for (const { query, scope, status, matches } of receipts.values()) {
-			if (query.op === "search" && query.text === "" && query.member === undefined) {
-				listed.set(scope, (listed.get(scope) ?? 0) + matches);
-				if (status === "complete") {
-					whole.add(scope);
-				}
-			} else if (status === "complete" && query.op === "open" && query.member !== undefined) {
-				opened.set(scope, (opened.get(scope) ?? new Set()).add(query.member));
-			} else if (status === "complete" && query.op !== "search") {
-				complete.add(scope);
-			}
-		}
-		// A listing alone reads nothing, so its part counts only when each member was opened too.
-		for (const { query, scope, status } of receipts.values()) {
-			const all = (opened.get(scope)?.size ?? 0) >= (listed.get(scope) ?? Number.POSITIVE_INFINITY);
-			if (status === "complete" && query.op === "search" && query.text === "" && all) {
-				complete.add(scope);
-			}
-		}
+		const { complete, ended, opened } = reachedBy(this.io.receipts());
 		const names = this.work.reads
 			.filter(({ required }) => required)
 			.map((source) => ("partType" in source ? this.named(source.partType) : source.relation))
@@ -300,7 +261,7 @@ export class Checking {
 				(name) =>
 					name !== own ||
 					partKey === undefined ||
-					!whole.has(name) ||
+					!ended.has(name) ||
 					opened.get(name)?.has(partKey) !== true,
 			);
 		};
@@ -371,7 +332,7 @@ export class Checking {
 					partType === one.subject.partType &&
 					partKey === one.subject.partKey,
 			);
-			return corrected?.length ? { ...one, corrected } : one;
+			return corrected !== undefined && corrected.length > 0 ? { ...one, corrected } : one;
 		});
 		const places = new Map(
 			all
@@ -768,9 +729,64 @@ export class Checking {
 	}
 }
 
+interface Member {
+	member: string;
+	version: string;
+}
+function membersOf({ result, receipt }: PinnedRead): Member[] {
+	return (result.state === "candidates" ? result.items : []).flatMap(({ member, version }) =>
+		member === undefined ? [] : [{ member, version: version ?? receipt.pin.revision }],
+	);
+}
+/** A read of a whole part names the member of each page at the start of its path. */
+function pagesByMember(reads: readonly PinnedRead[], members: readonly Member[]) {
+	const pages = new Map<string, Page[]>();
+	for (const page of reads.flatMap((read) => read.pages)) {
+		const owner = members.find(({ member }) => page.path.startsWith(`${member}:`))?.member;
+		if (owner !== undefined) {
+			pages.set(owner, [...(pages.get(owner) ?? []), page]);
+		}
+	}
+	return pages;
+}
+const lists = (query: Query): query is Extract<Query, { op: "search" }> =>
+	query.op === "search" && query.text === "";
+/** The parts of the item that the run read to the end, those whose list it has to the end, and the members it opened. */
+function reachedBy(all: readonly Receipt[]) {
+	const receipts = new Map(
+		all
+			.filter(({ query, pin }) => query.op !== "find" && query.item === pin.work)
+			.map((receipt) => [receipt.id, receipt]),
+	);
+	const complete = new Set<string>();
+	const listed = new Map<string, number>();
+	const ended = new Set<string>();
+	const opened = new Map<string, Set<string>>();
+	for (const { query, scope, status, matches } of receipts.values()) {
+		if (lists(query) && query.member === undefined) {
+			listed.set(scope, (listed.get(scope) ?? 0) + matches);
+			if (status === "complete") {
+				ended.add(scope);
+			}
+		} else if (status === "complete" && query.op === "open" && query.member !== undefined) {
+			opened.set(scope, (opened.get(scope) ?? new Set()).add(query.member));
+		} else if (status === "complete" && query.op !== "search") {
+			complete.add(scope);
+		}
+	}
+	// A listing alone reads nothing, so its part counts only when each member was opened too.
+	for (const { query, scope, status } of receipts.values()) {
+		const each = (opened.get(scope)?.size ?? 0) >= (listed.get(scope) ?? Number.POSITIVE_INFINITY);
+		if (status === "complete" && lists(query) && each) {
+			complete.add(scope);
+		}
+	}
+	return { complete, ended, opened };
+}
+
 /** The evidence in pieces that fit one call. Evidence that fits is one piece. */
 function piecesOf(evidence: readonly Read[]): Evidence[][] {
-	const pieces: Map<Read, Page[]>[] = [new Map()];
+	const pieces = [new Map<Read, Page[]>()];
 	let left = callBytes;
 	for (const read of evidence) {
 		for (const page of read.pages) {

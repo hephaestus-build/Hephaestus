@@ -12,7 +12,7 @@ import type {
 /**
  * Add a learning goal
  *
- * The same words again add no second active goal.
+ * The same words again add no second active goal. A goal with a competency starts in its workspace.
  */
 export const addLearningGoal = <ThrowOnError extends boolean = false>(
 	options: Options<AddLearningGoalData, ThrowOnError>,

@@ -14,11 +14,11 @@ import de.tum.cit.aet.hephaestus.context.entities.items.integrations.quillroom.Q
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemReferenceSource;
 import de.tum.cit.aet.hephaestus.context.queries.WorkCountDTO;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.TimeIdCursor;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;

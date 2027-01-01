@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.accounts.sessions.jwt;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.nimbusds.jwt.SignedJWT;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import java.text.ParseException;
 import java.time.Instant;

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.evidence.submission.capture;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.context.queries.ItemIndexService;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;

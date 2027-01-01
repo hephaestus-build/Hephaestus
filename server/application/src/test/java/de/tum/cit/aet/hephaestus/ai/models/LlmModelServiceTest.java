@@ -12,8 +12,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.ai.config.PersonalModelAssignmentRepository;
-import de.tum.cit.aet.hephaestus.ai.config.WorkspaceModelAssignmentRepository;
+import de.tum.cit.aet.hephaestus.ai.models.config.PersonalModelAssignmentRepository;
+import de.tum.cit.aet.hephaestus.ai.models.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceSummaryFixtures;
@@ -21,9 +21,9 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingT
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AiModelBrand;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AdminAction;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestSystemSecrets;
 import java.math.BigDecimal;

@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.ai.models.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.ai.models.PricingMode;
 import de.tum.cit.aet.hephaestus.ai.models.WorkspaceLlmModel;
 import de.tum.cit.aet.hephaestus.ai.models.WorkspaceLlmModelRepository;
-import de.tum.cit.aet.hephaestus.ai.run.model.ModelRoute;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.ModelRoute;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;

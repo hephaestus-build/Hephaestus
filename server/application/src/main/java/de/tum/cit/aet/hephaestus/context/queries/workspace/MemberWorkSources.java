@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.context.queries.workspace;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.BoardReviewChoices;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import java.util.ArrayList;

@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAbsorptionContributor;
-import de.tum.cit.aet.hephaestus.ai.contract.ReportDraftCleanup;
-import de.tum.cit.aet.hephaestus.ai.productfeedback.drafting.ProductFeedbackDrafts;
+import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountAbsorptionContributor;
+import de.tum.cit.aet.hephaestus.ai.usage.contract.ReportDraftCleanup;
+import de.tum.cit.aet.hephaestus.ai.usage.productfeedback.drafting.ProductFeedbackDrafts;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.IssueErasure;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackConsentRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;

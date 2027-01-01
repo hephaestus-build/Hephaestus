@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.signin.oauth;
 
-import de.tum.cit.aet.hephaestus.platform.http.WebClientConnectors;
+import de.tum.cit.aet.hephaestus.platform.web.http.WebClientConnectors;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;

@@ -1,4 +1,4 @@
-/** The public usage page, release information, feature flags, research disclosures and product reports. */
+/** The public usage page, release information, feature flags and product reports. */
 @org.springframework.modulith.ApplicationModule(
         displayName = "Operations",
         allowedDependencies = {
@@ -11,9 +11,10 @@
             "ai::drafts",
             "context::action",
             "context::contract",
-            "context::items",
             "context::integrations",
+            "context::items",
             "context::spi",
+            "evaluation::release",
             "learning::contract",
             "mentoring::contract",
             "notifications::notification-reports",

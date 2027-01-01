@@ -1,15 +1,15 @@
 package de.tum.cit.aet.hephaestus.accounts.signin.oauth;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
-import de.tum.cit.aet.hephaestus.accounts.auth.PeopleRegistryService;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.IdentifierClaim;
-import de.tum.cit.aet.hephaestus.accounts.event.AccountSecurityChangedEvent;
-import de.tum.cit.aet.hephaestus.accounts.event.RoleChangedEvent;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.account.event.AccountSecurityChangedEvent;
+import de.tum.cit.aet.hephaestus.accounts.account.event.RoleChangedEvent;
+import de.tum.cit.aet.hephaestus.accounts.account.spi.IdentifierClaim;
+import de.tum.cit.aet.hephaestus.accounts.identities.auth.PeopleRegistryService;
+import de.tum.cit.aet.hephaestus.accounts.identities.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;

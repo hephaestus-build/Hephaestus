@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.checks;
 import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.ai.spi.HistoryCustody;
+import de.tum.cit.aet.hephaestus.ai.models.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.OpenableItems;
 import de.tum.cit.aet.hephaestus.mentoring.together.EntryKey;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;

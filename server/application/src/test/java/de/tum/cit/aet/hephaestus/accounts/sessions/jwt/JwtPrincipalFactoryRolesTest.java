@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.sessions.jwt;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.Objects;
 import org.junit.jupiter.api.Test;

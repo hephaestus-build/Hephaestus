@@ -183,7 +183,7 @@ const importedFile = (from: string, module: string, files: ReadonlySet<string>) 
 	} else if (module.startsWith(".")) {
 		base = path.posix.join(path.posix.dirname(from), module);
 	} else {
-		return undefined;
+		return;
 	}
 	return [`${base}.ts`, `${base}.tsx`].find((candidate) => files.has(candidate));
 };
@@ -226,13 +226,11 @@ for (const file of logicFiles) {
 	if (!isHook(file) || !file.endsWith(".tsx")) {
 		continue;
 	}
-	const rendered = [...source.matchAll(ELEMENT)]
+	const first = [...source.matchAll(ELEMENT)]
 		.map(({ groups }) => groups?.name ?? "")
-		.filter((name) => !name.endsWith("Provider"));
-	if (rendered.length > 0) {
-		readerFailures.push(
-			`${file} — a hook renders <${rendered[0]}>. Put the element in a component.`,
-		);
+		.find((name) => !name.endsWith("Provider"));
+	if (first !== undefined) {
+		readerFailures.push(`${file} — a hook renders <${first}>. Put the element in a component.`);
 	}
 }
 

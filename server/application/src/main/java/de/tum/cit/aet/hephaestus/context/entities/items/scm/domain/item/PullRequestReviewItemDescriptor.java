@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item;
 
+import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess.Feature;
+import de.tum.cit.aet.hephaestus.context.entities.items.ReviewPart;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.LinkedWorkItemContentSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ScmDiscussionSource;
@@ -8,10 +10,8 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventDefinition;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewLimitation;
-import de.tum.cit.aet.hephaestus.context.evidence.ReviewPart;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
 import java.util.List;
 import java.util.Set;

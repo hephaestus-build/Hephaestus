@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.adapter.CoreAccountPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.accounts.privacy.adapter.CoreAccountPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.export.ExportBundleAssembler;
 import de.tum.cit.aet.hephaestus.accounts.signin.webauthn.PasskeyErasureAdapter;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataStoreAdministrationContributor;

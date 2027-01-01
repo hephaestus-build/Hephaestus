@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations;
 import de.tum.cit.aet.hephaestus.context.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedSources;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import java.util.HashMap;

@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.collection;
 
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.MirrorRead;
-import de.tum.cit.aet.hephaestus.platform.errors.DeferredUntilException;
-import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
-import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
+import de.tum.cit.aet.hephaestus.platform.telemetry.logging.LoggingUtils;
+import de.tum.cit.aet.hephaestus.platform.web.errors.DeferredUntilException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
 import java.time.Duration;
 import java.time.Instant;
 import org.springframework.core.Ordered;

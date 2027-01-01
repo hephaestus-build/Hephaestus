@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.platform.tenancy;
 
-import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
+import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.CoreMetrics;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 

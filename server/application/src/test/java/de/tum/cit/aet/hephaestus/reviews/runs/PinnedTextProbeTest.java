@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations.Entry;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations.Section;
 import de.tum.cit.aet.hephaestus.context.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceOperations.Entry;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceOperations.Section;
 import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe.Presence;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import java.util.List;

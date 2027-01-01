@@ -15,10 +15,10 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.ReviewDecision;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.actors.GitLabUserService;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabItemIdentity;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabUserLookup;

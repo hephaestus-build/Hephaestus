@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.context.integrations.outline.declaration;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations.Access;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations.Entry;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations.Section;
 import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentContentSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
@@ -10,9 +13,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceOperationManif
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceOperationManifest.Proof;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceOperationManifest.Standing;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceDependencies;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceOperations.Access;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceOperations.Entry;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceOperations.Section;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.Outline;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.documentation.OutlineDocumentPermission;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.documentation.OutlineReaders;

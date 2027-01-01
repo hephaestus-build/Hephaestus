@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.learning.version.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
+import de.tum.cit.aet.hephaestus.accounts.account.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeDefinitionField;
 import io.swagger.v3.oas.annotations.media.Schema;

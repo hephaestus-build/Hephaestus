@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces;
 
-import de.tum.cit.aet.hephaestus.accounts.operator.OperatorStatementQuery;
+import de.tum.cit.aet.hephaestus.accounts.account.operator.OperatorStatementQuery;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.audit.WorkspaceAuditSnapshots.SupportResourcesSnapshot;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.dto.SupportResourcesDTO;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;

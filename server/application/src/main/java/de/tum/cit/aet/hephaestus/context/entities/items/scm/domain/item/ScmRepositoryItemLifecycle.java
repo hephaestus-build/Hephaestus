@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item;
 
+import de.tum.cit.aet.hephaestus.context.access.scm.ScmRepositoryAccess;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.ScmMirrorErasedEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.repository.events.RepositoryDeletedInToolEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredRepository;
@@ -17,7 +19,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitoring
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryStops;
 import de.tum.cit.aet.hephaestus.context.queries.ItemEventService;
 import de.tum.cit.aet.hephaestus.context.queries.ItemImports;
-import de.tum.cit.aet.hephaestus.context.queries.ItemIndexService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;

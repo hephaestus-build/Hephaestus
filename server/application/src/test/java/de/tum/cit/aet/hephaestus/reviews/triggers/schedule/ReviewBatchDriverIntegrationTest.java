@@ -8,12 +8,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.ai.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.ai.models.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelResolver;
-import de.tum.cit.aet.hephaestus.ai.run.model.RunModelRoutes;
-import de.tum.cit.aet.hephaestus.ai.run.model.RunModelUse;
+import de.tum.cit.aet.hephaestus.ai.models.config.WorkspaceModelAssignmentRepository;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.learning.practice.CatalogOriginPresenter;
 import de.tum.cit.aet.hephaestus.learning.practice.PracticeRemoval;
 import de.tum.cit.aet.hephaestus.learning.practice.PracticeService;

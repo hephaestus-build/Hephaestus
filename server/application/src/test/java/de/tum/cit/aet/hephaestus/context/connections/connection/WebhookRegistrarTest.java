@@ -21,7 +21,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSetup.C
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSetup.NewWebhook;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSetup.Plan;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
+import de.tum.cit.aet.hephaestus.platform.jobs.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Duration;
 import java.util.ArrayList;

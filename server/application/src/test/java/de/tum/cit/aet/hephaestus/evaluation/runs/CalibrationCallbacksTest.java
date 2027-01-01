@@ -8,7 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks.Binding;
+import de.tum.cit.aet.hephaestus.ai.providers.runtime.SessionCallbacks.Binding;
 import de.tum.cit.aet.hephaestus.context.evidence.CaseEvidence;
 import de.tum.cit.aet.hephaestus.reviews.review.CalibrationTrials;
 import java.util.UUID;

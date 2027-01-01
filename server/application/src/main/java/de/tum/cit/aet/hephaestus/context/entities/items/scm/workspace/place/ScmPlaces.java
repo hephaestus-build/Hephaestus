@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.place;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.ScmMemberRepository;
@@ -9,8 +11,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.MonitoredRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.PlaceReader;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryMonitors;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.WorkspaceAccessService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;

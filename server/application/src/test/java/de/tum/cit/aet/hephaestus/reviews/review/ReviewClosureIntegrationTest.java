@@ -5,9 +5,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.ai.models.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemLabel;

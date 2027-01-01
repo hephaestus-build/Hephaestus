@@ -6,10 +6,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.dto.AccountRefDTO;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeams;

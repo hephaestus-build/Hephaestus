@@ -2,19 +2,19 @@ package de.tum.cit.aet.hephaestus.context.entities.items.scm;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.CommentErasure;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemRows;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.HeadCheckRuns;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReaders.ReaderListing;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceErased;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreview.PullRequestReview;

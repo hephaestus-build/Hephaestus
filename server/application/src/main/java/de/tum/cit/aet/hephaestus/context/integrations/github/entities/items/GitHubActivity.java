@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemSourceAccess;
+import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.ChangeDiscussion;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.IssueDetails;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.LinkedIssues;
@@ -11,7 +14,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.Linke
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ReviewThreadContentSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemService;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.ReviewDecision;
@@ -21,10 +23,8 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceOperationManifest.Standing;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceReadAudience;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequest;

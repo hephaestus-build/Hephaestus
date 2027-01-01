@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.slack.connections.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceApps;
+import de.tum.cit.aet.hephaestus.accounts.clients.spi.WorkspaceApps;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.oauth.OAuthStates;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectFailure;
@@ -13,10 +13,10 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.RedirectConnec
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SignedState;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.connection.SlackOAuthClient.OAuthV2Access;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
-import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.PublicAddressNotConfirmedException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;

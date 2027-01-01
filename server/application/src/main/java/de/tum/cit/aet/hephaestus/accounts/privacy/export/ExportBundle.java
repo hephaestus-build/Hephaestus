@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy.export;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.AccountDirectoryService;
+import de.tum.cit.aet.hephaestus.accounts.account.auth.AccountDirectoryService;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditExport;
 import java.time.Instant;
 import java.util.List;

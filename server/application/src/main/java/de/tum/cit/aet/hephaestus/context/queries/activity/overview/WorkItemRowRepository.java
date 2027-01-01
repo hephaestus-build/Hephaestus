@@ -1,6 +1,9 @@
 package de.tum.cit.aet.hephaestus.context.queries.activity.overview;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess.Feature;
+import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess.Source;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ReadableItems;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemReferences;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.place.ScmPlaces;
@@ -8,9 +11,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.scm.workspace.place.Tool
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.PlaceReader.Person;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess.Feature;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess.Source;
 import de.tum.cit.aet.hephaestus.context.queries.activity.overview.dto.WorkItemRowDTO;
 import de.tum.cit.aet.hephaestus.context.queries.activity.overview.dto.WorkItemRowDTO.PersonRefDTO;
 import de.tum.cit.aet.hephaestus.context.queries.activity.overview.dto.WorkItemRowDTO.WorkPersonDTO;

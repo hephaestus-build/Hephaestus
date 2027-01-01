@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.checks;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.context.evidence.ReadVersions;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;

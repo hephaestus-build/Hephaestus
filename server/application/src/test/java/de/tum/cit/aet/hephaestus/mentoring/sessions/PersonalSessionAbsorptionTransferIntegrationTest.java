@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.mentoring.sessions;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.mentoring.sessions.PersonalSessionAbsorption.Transfer;
-import de.tum.cit.aet.hephaestus.platform.events.EventPublicationStore;
+import de.tum.cit.aet.hephaestus.platform.persistence.events.EventPublicationStore;
 import de.tum.cit.aet.hephaestus.testconfig.IdempotentListenerIntegrationTest;
 import java.util.List;
 import org.junit.jupiter.api.Tag;

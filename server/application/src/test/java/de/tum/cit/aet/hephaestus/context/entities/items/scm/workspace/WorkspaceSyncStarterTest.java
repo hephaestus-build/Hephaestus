@@ -23,7 +23,7 @@ import de.tum.cit.aet.hephaestus.context.sync.SyncRuns;
 import de.tum.cit.aet.hephaestus.context.sync.SyncStateConflictException;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceResumedEvent;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceEventScope;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import java.util.Optional;

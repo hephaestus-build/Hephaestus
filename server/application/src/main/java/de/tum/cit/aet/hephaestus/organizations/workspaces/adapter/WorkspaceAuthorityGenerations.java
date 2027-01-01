@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
+import de.tum.cit.aet.hephaestus.accounts.account.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authority.spi.AuthorityGenerations;

@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.context.evidence;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts;
+import de.tum.cit.aet.hephaestus.context.entities.items.ReviewPart;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;

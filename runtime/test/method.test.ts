@@ -46,29 +46,30 @@ const compile = (body: string, own: WorkflowData = data) =>
 const count = `kit.check(["open"], {label:"Count", by: kit.rule(() => ({value: 1, because: "x"}))});`;
 const rest = `kit.check(["risk"], {label:"Risk", by: kit.model("judge")}); ${count}`;
 
+const fine = () => ({ answer: "fine", because: "x" }) as const;
+const typed: Own = async (kit) => {
+	const comments = await kit.subjects("comment");
+	const [first] = await kit.check(["clarity"], {
+		label: "Read",
+		subjects: comments,
+		by: kit.rule(() => ({ answer: "unclear", because: "It names nothing." })),
+	});
+	if (first?.status === "ANSWERED") {
+		first.answer satisfies "clear" | "unclear";
+	}
+	await kit.check(["open"], { label: "Count", by: kit.rule(() => ({ value: 1, because: "x" })) });
+	// @ts-expect-error The criterion has no such option.
+	const option = kit.check(["clarity"], { label: "R", by: kit.rule(fine) });
+	// @ts-expect-error The Workflow declares no such criterion.
+	const other = kit.check(["tone"], { label: "R", by: kit.model("judge") });
+	const judge = { label: "R", subjects: comments, by: kit.model("judge") };
+	// @ts-expect-error A review is no comment.
+	const kind = kit.check(["risk"], judge);
+	await Promise.all([option, other, kind]);
+};
+
 void test("a method answers only what its criteria declare", () => {
-	const method: Own = async (kit) => {
-		const comments = await kit.subjects("comment");
-		const [first] = await kit.check(["clarity"], {
-			label: "Read",
-			subjects: comments,
-			by: kit.rule(() => ({ answer: "unclear", because: "It names nothing." })),
-		});
-		if (first?.status === "ANSWERED") {
-			first.answer satisfies "clear" | "unclear";
-		}
-		await kit.check(["open"], { label: "Count", by: kit.rule(() => ({ value: 1, because: "x" })) });
-		const fine = () => ({ answer: "fine", because: "x" }) as const;
-		// @ts-expect-error The criterion has no such option.
-		const option = kit.check(["clarity"], { label: "R", by: kit.rule(fine) });
-		// @ts-expect-error The Workflow declares no such criterion.
-		const other = kit.check(["tone"], { label: "R", by: kit.model("judge") });
-		const judge = { label: "R", subjects: comments, by: kit.model("judge") };
-		// @ts-expect-error A review is no comment.
-		const kind = kit.check(["risk"], judge);
-		await Promise.all([option, other, kind]);
-	};
-	assert.equal(typeof method, "function");
+	assert.equal(typeof typed, "function");
 });
 
 void test("the standard method is published, and its picture is complete without a run", () => {
@@ -159,13 +160,14 @@ void test("the shipped criteria of Review comments fit the contract and need no 
 	assert.ok(!workflowData.safeParse({ ...reviewComments, criteria: [turned, ...others] }).success);
 });
 
+const option = (key: string, interpretation?: string) => ({
+	key,
+	label: key,
+	description: "What one can see.",
+	...(interpretation === undefined ? {} : { interpretation }),
+});
+
 void test("an answer says how it stands to the expectation, and never the opposite of its name", () => {
-	const option = (key: string, interpretation?: string) => ({
-		key,
-		label: key,
-		description: "What one can see.",
-		...(interpretation === undefined ? {} : { interpretation }),
-	});
 	const expects = (form: string, ...options: unknown[]) =>
 		accepts({ ...about("comment"), key: "q", form, options });
 	const informs = (form: string, ...options: unknown[]) =>
@@ -187,6 +189,9 @@ void test("an answer says how it stands to the expectation, and never the opposi
 	assert.ok(!accepts({ ...open, expectation: "None is open." }));
 });
 
+const starts = (item: string, event: string) =>
+	workflowData.safeParse({ ...data, on: { item, events: [event] } }).success;
+
 void test("a question names only what its kind of work has, and by whose right it asks", () => {
 	const one = { ...about("comment"), key: "q", form: "CATEGORY", options: [clear] };
 	const { basis, ...bare } = one;
@@ -202,8 +207,6 @@ void test("a question names only what its kind of work has, and by whose right i
 			basis: [...basis, { kind: "PASSAGE", item: "7", version: "3", quote: "Say why." }],
 		}),
 	);
-	const starts = (item: string, event: string) =>
-		workflowData.safeParse({ ...data, on: { item, events: [event] } }).success;
 	assert.ok(starts("pull_request", "merged"));
 	assert.ok(!starts("issue", "merged"));
 });

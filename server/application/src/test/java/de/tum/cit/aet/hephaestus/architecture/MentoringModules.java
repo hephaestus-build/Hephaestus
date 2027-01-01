@@ -11,16 +11,9 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 
-/**
- * The modules of the Mentor, which only Instance may depend on (ADR 0198): the profile of a person, and the Mentor, which
- * uses it. {@link ModulithVerificationTest} fails when a name here is not a module, so a rename cannot empty the rules
- * that read this list.
- */
+/** The packages to which the Mentor's own architecture rules apply. */
 final class MentoringModules {
     static final List<String> LAYERS = List.of("profile", "mentoring");
-
-    /** Instance, the highest module: it asks the Mentor for its figures, and the Mentor asks it nothing. */
-    static final String INSTANCE = "operations";
 
     /**
      * The packages and classes that the moves brought into the Mentor. The rules for the module edges and the rows cover
@@ -84,12 +77,5 @@ final class MentoringModules {
     /** Whether an edge between two modules touches a mentoring module, where the rules of ADR 0138 apply in full. */
     static boolean touches(String source, String target) {
         return contains(source) || contains(target);
-    }
-
-    /** Whether {@code source} may depend on {@code target} by the layer order. Only the Mentor and Instance are constrained. */
-    static boolean mayDependOn(String source, String target) {
-        if (contains(source) && target.equals(INSTANCE)) return false;
-        if (!contains(target) || source.equals(target) || source.equals(INSTANCE)) return true;
-        return contains(source) && LAYERS.indexOf(source) > LAYERS.indexOf(target);
     }
 }

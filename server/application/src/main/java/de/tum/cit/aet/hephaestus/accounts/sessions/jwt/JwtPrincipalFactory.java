@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.accounts.sessions.jwt;
 
-import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.account.access.SecurityUtils;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.HashSet;
 import java.util.Set;

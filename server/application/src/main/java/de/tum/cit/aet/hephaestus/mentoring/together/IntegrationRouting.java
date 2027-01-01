@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.together;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.context.commands.spi.IntegrationActions;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionHandler.Location;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionInput;

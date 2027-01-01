@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.sync.api;
 
 import de.tum.cit.aet.hephaestus.context.sync.SyncStateConflictException;
-import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import org.slf4j.Logger;

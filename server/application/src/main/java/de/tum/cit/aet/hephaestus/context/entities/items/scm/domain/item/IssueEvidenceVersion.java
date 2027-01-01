@@ -1,9 +1,10 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item;
 
+import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemAccess;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredIssue;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredMessage;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.DeliveredIssueCommentLookup;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import java.time.Instant;

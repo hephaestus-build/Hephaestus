@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.signin.oauth;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import java.time.Duration;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;

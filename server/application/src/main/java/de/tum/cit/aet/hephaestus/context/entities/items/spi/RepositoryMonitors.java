@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.spi;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolRepositories.Reach;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;

@@ -6,7 +6,7 @@ import com.slack.api.model.Message;
 import com.slack.api.model.block.MarkdownBlock;
 import de.tum.cit.aet.hephaestus.context.commands.action.DeliveryKeys.SlackKind;
 import de.tum.cit.aet.hephaestus.context.commands.action.DeliveryKeys.SlackPayload;
-import de.tum.cit.aet.hephaestus.platform.markdown.ModelLinks;
+import de.tum.cit.aet.hephaestus.platform.web.markdown.ModelLinks;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.ArrayList;
 import java.util.List;

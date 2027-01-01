@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.connections.connection;
 
-import de.tum.cit.aet.hephaestus.platform.provider.SourceControlContract;
+import de.tum.cit.aet.hephaestus.platform.egress.provider.SourceControlContract;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;

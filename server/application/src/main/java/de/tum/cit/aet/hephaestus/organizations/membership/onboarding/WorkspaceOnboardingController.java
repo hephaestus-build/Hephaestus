@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.organizations.membership.onboarding;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.accounts.sessions.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireWorkspaceOwner;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.TeamOnly;

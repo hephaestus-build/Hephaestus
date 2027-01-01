@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
+import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountMembershipQuery;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DirectReplies;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;

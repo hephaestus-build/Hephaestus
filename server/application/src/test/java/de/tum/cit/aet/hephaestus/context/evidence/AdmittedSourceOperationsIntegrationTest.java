@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.context.evidence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.util.List;
 import org.junit.jupiter.api.Test;

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.connections.integrations;
 
-import de.tum.cit.aet.hephaestus.platform.provider.SourceControlContract;
+import de.tum.cit.aet.hephaestus.platform.egress.provider.SourceControlContract;
 import org.springframework.modulith.NamedInterface;
 
 /** Whether a workspace can sign Git in at the server of a repository. */

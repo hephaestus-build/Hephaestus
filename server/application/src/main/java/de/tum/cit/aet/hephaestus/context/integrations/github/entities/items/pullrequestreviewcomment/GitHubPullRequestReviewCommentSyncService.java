@@ -2,12 +2,12 @@ package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pul
 
 import static de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubSyncConstants.DEFAULT_PAGE_SIZE;
 import static de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubSyncConstants.LARGE_PAGE_SIZE;
-import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
+import static de.tum.cit.aet.hephaestus.platform.telemetry.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.connections.contract.Connection.Grant;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.SourceWrites;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ListRead.Incomplete;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ListRead.Stop;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ListRead.Whole;

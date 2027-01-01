@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.actors;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ErasedScmPeople;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.ScmGraphQlRead;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ErasedScmPeople;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabCalls;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabGraphQlClientProvider;

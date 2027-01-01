@@ -3,12 +3,12 @@ package de.tum.cit.aet.hephaestus.organizations.workspaces;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ch.qos.logback.classic.Level;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContextFilter;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.dto.WorkspaceDTO;
-import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
-import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
+import de.tum.cit.aet.hephaestus.platform.telemetry.logging.LogCapture;
+import de.tum.cit.aet.hephaestus.platform.web.errors.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;

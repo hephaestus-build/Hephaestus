@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.issue;
 
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.common.RepeatedOutage;
-import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
+import de.tum.cit.aet.hephaestus.platform.web.errors.TransientFailures;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;

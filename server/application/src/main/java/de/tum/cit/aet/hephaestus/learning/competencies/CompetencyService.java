@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.learning.competencies;
 
-import de.tum.cit.aet.hephaestus.learning.contract.LearningKind;
 import de.tum.cit.aet.hephaestus.learning.material.LearningEntryRepository.Entry;
 import de.tum.cit.aet.hephaestus.learning.material.LearningEntryService;
+import de.tum.cit.aet.hephaestus.learning.material.contract.LearningKind;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import java.util.HashSet;
 import java.util.List;
 import lombok.RequiredArgsConstructor;

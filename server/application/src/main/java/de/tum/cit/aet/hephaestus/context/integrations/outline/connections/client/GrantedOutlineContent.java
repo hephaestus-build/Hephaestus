@@ -8,9 +8,9 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contra
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineApiException;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineContent;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineRequests;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.TransientFailures;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;

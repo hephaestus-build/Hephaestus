@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.QuestionMeters
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.metrics.FeedbackMetrics;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionDeliveries;
 import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
-import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
+import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;

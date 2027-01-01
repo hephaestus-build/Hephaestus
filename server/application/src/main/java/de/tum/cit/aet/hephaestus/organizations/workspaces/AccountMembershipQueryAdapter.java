@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipWorkspaces;
+import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountMembershipQuery;
+import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountMembershipWorkspaces;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;

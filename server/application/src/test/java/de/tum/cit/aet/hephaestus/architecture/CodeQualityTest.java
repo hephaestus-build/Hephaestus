@@ -6,15 +6,15 @@ import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.B
 
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAbsorptionContributor;
-import de.tum.cit.aet.hephaestus.ai.contract.PersonalReviews;
-import de.tum.cit.aet.hephaestus.ai.contract.ReportDrafts;
-import de.tum.cit.aet.hephaestus.context.connections.connection.audit.ConnectionAuditAccountErasureAdapter;
+import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountAbsorptionContributor;
+import de.tum.cit.aet.hephaestus.ai.usage.contract.PersonalReviews;
+import de.tum.cit.aet.hephaestus.ai.usage.contract.ReportDrafts;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourcePeople;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolPersonRows;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolWorkPeople;
-import de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureAccountErasureAdapter;
-import de.tum.cit.aet.hephaestus.platform.events.EventPublicationStore;
+import de.tum.cit.aet.hephaestus.context.privacy.connections.ConnectionAuditAccountErasureAdapter;
+import de.tum.cit.aet.hephaestus.evaluation.studies.ResearchDisclosureAccountErasureAdapter;
+import de.tum.cit.aet.hephaestus.platform.persistence.events.EventPublicationStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyFence;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;

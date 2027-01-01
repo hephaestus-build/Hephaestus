@@ -30,7 +30,7 @@ class DatabaseSessionArchitectureTest extends HephaestusArchitectureTest {
 
     /** Each holds a pooled connection as a session for its session lock. */
     private static final Set<String> POOLED_SESSIONS = Set.of(
-            "de.tum.cit.aet.hephaestus.platform.locks.ClusterLock",
+            "de.tum.cit.aet.hephaestus.platform.jobs.locks.ClusterLock",
             "de.tum.cit.aet.hephaestus.platform.privacy.PostgresPersonDataCopyFence");
 
     /** The migration, which takes its own connections outside the pool while the schema changes. */

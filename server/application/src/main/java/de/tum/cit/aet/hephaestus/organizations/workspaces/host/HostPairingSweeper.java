@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces.host;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.runtime.time.ControlledClock;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.function.IntSupplier;

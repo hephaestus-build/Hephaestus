@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWork;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceKind;
 import java.util.Set;
 
 /** Reads the discussion before capture. Only a whole read can close the gap in the mirror. */

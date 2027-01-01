@@ -18,7 +18,7 @@ import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.learning.version.dto.PracticeVersionDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;

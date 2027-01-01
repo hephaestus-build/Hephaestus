@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.organizations.workspaces;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.HostSessions;
+import de.tum.cit.aet.hephaestus.accounts.clients.spi.HostSessions;
 import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.InstalledClientKind;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.JwtSigningKeyService;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEvent;

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.learning.material;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
+import de.tum.cit.aet.hephaestus.accounts.account.dto.AccountRefDTO;
 import java.io.Serial;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;

@@ -1,11 +1,12 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item;
 
+import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemAccess;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.IssueMentions;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.LinkedWorkItemContentSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ReviewRepositoryPreparer;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.ScmCapturedWork;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredReview;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;

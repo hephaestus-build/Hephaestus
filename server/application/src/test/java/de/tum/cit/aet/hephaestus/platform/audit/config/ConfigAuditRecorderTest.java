@@ -8,7 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
-import de.tum.cit.aet.hephaestus.accounts.access.AccountAuditCaller;
+import de.tum.cit.aet.hephaestus.accounts.account.access.AccountAuditCaller;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.WorkspaceElevationRecorder;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AdminAction;
@@ -19,8 +19,8 @@ import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditSnapshot;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ElevatedAccess;
-import de.tum.cit.aet.hephaestus.platform.errors.ConfigAuditUnavailableException;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.platform.web.errors.ConfigAuditUnavailableException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;

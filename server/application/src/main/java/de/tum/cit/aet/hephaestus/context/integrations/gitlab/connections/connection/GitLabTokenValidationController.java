@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.WorkspaceSecurityExpressions;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import io.swagger.v3.oas.annotations.Operation;

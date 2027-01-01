@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.reviews.checks.history;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckPresentation;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckReaders;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckRepository;

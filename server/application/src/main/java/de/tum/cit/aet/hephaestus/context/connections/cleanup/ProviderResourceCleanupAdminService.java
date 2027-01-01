@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.connections.cleanup;
 
-import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
-import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RequireInstanceAdmin;
+import de.tum.cit.aet.hephaestus.accounts.sessions.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.context.connections.cleanup.ProviderResourceOperationView.Owner;
 import de.tum.cit.aet.hephaestus.context.connections.cleanup.ProviderResourceOperationView.WithOwners;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResource.ResourceType;
@@ -9,9 +9,9 @@ import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditSnapshot;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.HashSet;

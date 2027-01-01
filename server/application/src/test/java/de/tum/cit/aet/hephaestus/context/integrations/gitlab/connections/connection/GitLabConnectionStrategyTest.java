@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.StoredConnection
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionStrategy.ConnectInitiation.Disconnected;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionStrategy.InitiateRequest;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.TokenCheck.Question;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;

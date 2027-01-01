@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.spi;
 
-import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
-import de.tum.cit.aet.hephaestus.platform.errors.RefusalProblem;
+import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.platform.web.errors.RefusalProblem;
 import java.io.Serial;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;

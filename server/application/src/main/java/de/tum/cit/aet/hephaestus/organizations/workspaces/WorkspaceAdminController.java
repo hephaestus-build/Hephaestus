@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces;
 
-import de.tum.cit.aet.hephaestus.accounts.access.RequireOrganizationAdmin;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RequireOrganizationAdmin;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.dto.AdminWorkspaceViewDTO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;

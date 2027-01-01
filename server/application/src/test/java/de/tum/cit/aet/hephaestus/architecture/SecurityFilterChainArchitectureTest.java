@@ -20,7 +20,7 @@ class SecurityFilterChainArchitectureTest extends HephaestusArchitectureTest {
                 // resource-server chain in SecurityConfig.
                 .orShould()
                 .beDeclaredInClassesThat()
-                .haveFullyQualifiedName("de.tum.cit.aet.hephaestus.accounts.auth.config.AuthSecurityConfig")
+                .haveFullyQualifiedName("de.tum.cit.aet.hephaestus.accounts.signin.config.AuthSecurityConfig")
                 // The host API takes only an editor's host session (ADR 0175), whose rules Workspaces owns.
                 .orShould()
                 .beDeclaredInClassesThat()
@@ -29,7 +29,7 @@ class SecurityFilterChainArchitectureTest extends HephaestusArchitectureTest {
                 // The runtime calls back on a port of its own, with the token of the installation.
                 .orShould()
                 .beDeclaredInClassesThat()
-                .haveFullyQualifiedName("de.tum.cit.aet.hephaestus.ai.runtime.RuntimeConnectorConfiguration");
+                .haveFullyQualifiedName("de.tum.cit.aet.hephaestus.ai.providers.runtime.RuntimeConnectorConfiguration");
         rule.check(classes);
     }
 }

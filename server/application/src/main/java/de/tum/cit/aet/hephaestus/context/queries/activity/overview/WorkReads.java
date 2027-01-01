@@ -21,12 +21,12 @@ import de.tum.cit.aet.hephaestus.context.queries.activity.overview.dto.WorkItemR
 import de.tum.cit.aet.hephaestus.context.queries.people.PeopleService;
 import de.tum.cit.aet.hephaestus.context.queries.people.PersonKeys;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.MemberWorkSources;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.TimeIdCursor;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Instant;

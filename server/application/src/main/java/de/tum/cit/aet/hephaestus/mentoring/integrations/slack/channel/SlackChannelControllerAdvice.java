@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel;
 
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackSendException;
-import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
+import de.tum.cit.aet.hephaestus.platform.telemetry.logging.LoggingUtils;
 import java.util.Optional;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;

@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.learning.material;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.AccountReferenceService;
-import de.tum.cit.aet.hephaestus.learning.contract.LearningKind;
-import de.tum.cit.aet.hephaestus.learning.contract.LearningRefDTO;
-import de.tum.cit.aet.hephaestus.learning.contract.LearningState;
+import de.tum.cit.aet.hephaestus.accounts.account.auth.AccountReferenceService;
+import de.tum.cit.aet.hephaestus.learning.material.contract.LearningKind;
+import de.tum.cit.aet.hephaestus.learning.material.contract.LearningRefDTO;
+import de.tum.cit.aet.hephaestus.learning.material.contract.LearningState;
 import de.tum.cit.aet.hephaestus.learning.material.dto.CompetencyDTO;
 import de.tum.cit.aet.hephaestus.learning.material.dto.LearningContentDTO;
 import de.tum.cit.aet.hephaestus.learning.material.dto.LearningDraftInfoDTO;
@@ -13,9 +13,9 @@ import de.tum.cit.aet.hephaestus.learning.material.dto.LearningPictureDTO;
 import de.tum.cit.aet.hephaestus.learning.material.dto.ManagedLearningEntryDTO;
 import de.tum.cit.aet.hephaestus.learning.material.dto.ManagedLearningEntryDTO.Origin;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;

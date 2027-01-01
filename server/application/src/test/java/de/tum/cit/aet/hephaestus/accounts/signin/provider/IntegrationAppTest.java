@@ -5,9 +5,9 @@ import static de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProvider.P
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AppRegistrations.RegisterAppDTO;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AppRegistrations.UpdateAppDTO;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.WebhookRegistrations;
+import de.tum.cit.aet.hephaestus.accounts.clients.spi.AppRegistrations.RegisterAppDTO;
+import de.tum.cit.aet.hephaestus.accounts.clients.spi.AppRegistrations.UpdateAppDTO;
+import de.tum.cit.aet.hephaestus.accounts.clients.spi.WebhookRegistrations;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.testconfig.TestSystemSecrets;
 import org.junit.jupiter.api.Tag;

@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.evidence;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import java.time.Instant;
 import java.util.List;

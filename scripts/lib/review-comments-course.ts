@@ -4,7 +4,7 @@ import { type Person, eventually } from "../promises/server.ts";
 import { asArray, asRecord, asString } from "./json.ts";
 
 const workflow = "review-comments";
-const criteria = reviewComments.criteria;
+const { criteria } = reviewComments;
 const reasoned =
 	"An import sends 40 records at once, so a limit of ten drops 30 of them. Raise it to 100.";
 const bare = "Fix this.";

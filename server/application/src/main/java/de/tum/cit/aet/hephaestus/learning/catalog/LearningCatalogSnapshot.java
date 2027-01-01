@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.learning.catalog;
 
-import de.tum.cit.aet.hephaestus.learning.contract.LearningKind;
+import de.tum.cit.aet.hephaestus.learning.material.contract.LearningKind;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditSnapshot;
 import org.jspecify.annotations.Nullable;
 

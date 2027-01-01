@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.signin.ratelimit;
 
-import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketLimit;
+import de.tum.cit.aet.hephaestus.platform.web.ratelimit.BucketLimit;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -15,9 +15,9 @@ import org.springframework.validation.annotation.Validated;
  * holds every value and its environment variable. This record holds no defaults: startup refuses a missing value and
  * names each one, so a deleted line cannot loosen a limit.
  *
- * <p>Each component sizes the {@link de.tum.cit.aet.hephaestus.accounts.access.RateLimit} of the same name, which says
+ * <p>Each component sizes the {@link de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit} of the same name, which says
  * whose budget a request spends. The operations that spend it declare it with
- * {@link de.tum.cit.aet.hephaestus.accounts.access.RateLimited}. Passkey sign-in takes the size of {@code openRequest}.
+ * {@link de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited}. Passkey sign-in takes the size of {@code openRequest}.
  * Passkey management and confirmation take the size of {@code oauthAuthorization}.
  *
  * <p>Set {@code enabled=false} to bypass the filter entirely (e.g. load tests). The limits are

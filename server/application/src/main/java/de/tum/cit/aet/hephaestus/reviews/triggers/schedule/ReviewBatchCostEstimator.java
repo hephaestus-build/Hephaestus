@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.triggers.schedule;
 
-import de.tum.cit.aet.hephaestus.ai.run.model.ReviewCosts;
+import de.tum.cit.aet.hephaestus.ai.usage.run.model.ReviewCosts;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import java.math.BigDecimal;

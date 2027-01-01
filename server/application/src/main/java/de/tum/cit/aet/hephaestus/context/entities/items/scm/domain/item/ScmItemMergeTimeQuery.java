@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item;
 
+import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemAccess;
+import de.tum.cit.aet.hephaestus.context.access.scm.ScmRepositoryAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemMergeTimeQuery;

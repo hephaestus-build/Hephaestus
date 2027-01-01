@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.evaluation.runs;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceAdminAssurance;
+import de.tum.cit.aet.hephaestus.accounts.signin.spi.WorkspaceAdminAssurance;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.OpenWork;
@@ -13,11 +13,11 @@ import de.tum.cit.aet.hephaestus.evaluation.runs.dto.TrialOutcomeDTO;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.TrialProblemDTO;
 import de.tum.cit.aet.hephaestus.learning.contract.Practices;
 import de.tum.cit.aet.hephaestus.learning.practice.PracticeState;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRefusal;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestRejected;

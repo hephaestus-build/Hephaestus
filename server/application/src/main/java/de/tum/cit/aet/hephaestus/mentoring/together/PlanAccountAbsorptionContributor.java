@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.together;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAbsorptionContributor;
+import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountAbsorptionContributor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.annotation.Order;

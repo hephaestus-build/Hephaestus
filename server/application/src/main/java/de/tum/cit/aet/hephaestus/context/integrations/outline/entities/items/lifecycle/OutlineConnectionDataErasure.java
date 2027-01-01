@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.lifecycle;
 
-import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
+import de.tum.cit.aet.hephaestus.accounts.account.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionDataErasure;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ErasureProgress;

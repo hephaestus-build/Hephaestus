@@ -7,8 +7,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.ai.runtime.SessionWaits.BudgetChanged;
-import de.tum.cit.aet.hephaestus.ai.runtime.SessionWaits.Changed;
+import de.tum.cit.aet.hephaestus.ai.providers.runtime.SessionWaits.BudgetChanged;
+import de.tum.cit.aet.hephaestus.ai.providers.runtime.SessionWaits.Changed;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceResumedEvent;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;

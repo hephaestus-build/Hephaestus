@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceAdminAssurance;
-import de.tum.cit.aet.hephaestus.accounts.people.People.AccountView;
+import de.tum.cit.aet.hephaestus.accounts.identities.people.People.AccountView;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.signin.spi.WorkspaceAdminAssurance;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.Evidence;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackPlanDTO;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackPlanDTO.Removal;
@@ -13,11 +13,11 @@ import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends.Settled;
 import de.tum.cit.aet.hephaestus.mentoring.together.People;
 import de.tum.cit.aet.hephaestus.mentoring.together.Place;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.WorkspaceAccessService;
-import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.errors.AccessForbiddenException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -42,7 +42,7 @@ class FeedbackPlans {
     private final Evidence evidence;
     private final GitProviderRegistry actors;
     private final PersonIdentityResolver identities;
-    private final de.tum.cit.aet.hephaestus.accounts.people.People accounts;
+    private final de.tum.cit.aet.hephaestus.accounts.identities.people.People accounts;
     private final WorkspaceAccessService access;
     private final WorkspaceAdminAssurance assurance;
 

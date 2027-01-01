@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
+import de.tum.cit.aet.hephaestus.platform.telemetry.logging.LoggingUtils;
 import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;

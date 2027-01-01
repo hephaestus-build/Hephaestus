@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentoring.sessions;
 
-import de.tum.cit.aet.hephaestus.ai.run.model.ModelPin;
-import de.tum.cit.aet.hephaestus.ai.run.model.ModelRoute;
-import de.tum.cit.aet.hephaestus.ai.run.model.RunModelAdmission;
-import de.tum.cit.aet.hephaestus.ai.run.model.RunModelRoutes;
-import de.tum.cit.aet.hephaestus.ai.run.model.RunModelUse;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.ModelPin;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.ModelRoute;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelAdmission;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;

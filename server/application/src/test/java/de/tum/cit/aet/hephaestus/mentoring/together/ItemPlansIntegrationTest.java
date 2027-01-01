@@ -8,7 +8,7 @@ import static org.assertj.core.api.Assertions.within;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.EventRouter.Effect;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.mentoring.together.Answer.Done;
 import de.tum.cit.aet.hephaestus.mentoring.together.Answer.Reason;

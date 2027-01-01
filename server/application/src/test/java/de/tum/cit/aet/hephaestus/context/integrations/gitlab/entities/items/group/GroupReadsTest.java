@@ -21,7 +21,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.comm
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.graphql.GitLabDescendantGroupResponse;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabOrganizationLinkService;
-import de.tum.cit.aet.hephaestus.platform.errors.TransientFailure;
+import de.tum.cit.aet.hephaestus.platform.web.errors.TransientFailure;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;

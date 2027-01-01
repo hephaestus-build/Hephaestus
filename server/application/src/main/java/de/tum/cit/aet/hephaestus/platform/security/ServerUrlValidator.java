@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.platform.security;
 
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.URI;

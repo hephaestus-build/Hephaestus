@@ -41,8 +41,12 @@ export const zActionSetting = z.object({
  */
 export const zActiveSyncStatus = z.string();
 
+/**
+ * At least one of the two.
+ */
 export const zAddLearningGoal = z.object({
-	words: z.string().min(1),
+	competency: z.string().min(0).max(64).optional(),
+	words: z.string().optional(),
 });
 
 export const zAddOwnNote = z.object({
@@ -460,6 +464,33 @@ export const zCatalogGroupUpdate = z.object({
 		.nullable(),
 });
 
+export const zCatalogTagRequest = z.object({
+	tag: z.string().min(0).max(64),
+});
+
+export const zChangeKeysRequest = z.object({
+	from: z
+		.array(
+			z
+				.string()
+				.min(3)
+				.max(64)
+				.regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
+		)
+		.min(0)
+		.max(1000),
+	to: z
+		.array(
+			z
+				.string()
+				.min(3)
+				.max(64)
+				.regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
+		)
+		.min(0)
+		.max(1000),
+});
+
 export const zChangeReviewReason = z.enum([
 	"REVIEWS_OFF",
 	"NO_MATCHING_PRACTICE",
@@ -662,6 +693,8 @@ export const zConfigAuditEntityType = z.enum([
 	"PRACTICE_USAGE",
 	"PRACTICE_DEFINITION",
 	"PRACTICE_GROUP",
+	"LEARNING_ENTRY",
+	"LEARNING_CATALOG_ENTRY",
 	"CATALOG_PRACTICE",
 	"CATALOG_GROUP",
 	"WORKSPACE_INSTANCE_LLM_BUDGET",
@@ -2900,16 +2933,217 @@ export const zLatestRelease = z.object({
 	version: z.string(),
 });
 
+export const zLearningCatalogState = z.enum([
+	"RELEASED",
+	"CHANGED_HERE",
+	"RELEASE_WAITING",
+	"OWN",
+	"NO_LONGER_RELEASED",
+]);
+
+/**
+ * The competency that a goal is about
+ */
+export const zLearningGoalCompetency = z.object({
+	key: z.string(),
+	name: z.string(),
+	workspaceSlug: z.string(),
+});
+
 export const zLearningGoalStartedBy = z.enum(["PERSON", "HEPHAESTUS"]);
 
 export const zLearningGoalState = z.enum(["ACTIVE", "REACHED", "ENDED"]);
 
 export const zLearningGoal = z.object({
+	competency: zLearningGoalCompetency.optional(),
 	id: z.uuid(),
 	revision: z.int(),
 	startedBy: zLearningGoalStartedBy,
 	state: zLearningGoalState,
-	words: z.string(),
+	words: z.string().optional(),
+});
+
+export const zLearningKind = z.enum(["COMPETENCY", "PRACTICE"]);
+
+/**
+ * An entry of the catalog as a workspace sees it.
+ */
+export const zCatalogRef = z.object({
+	key: z.string().optional(),
+	keyInUse: z.boolean().optional(),
+	kind: zLearningKind.optional(),
+	name: z.string().optional(),
+	taken: z.boolean().optional(),
+});
+
+/**
+ * An entry of the catalog with what it is about.
+ */
+export const zCatalogItem = z.object({
+	color: z.string().nullable(),
+	icon: z.string().nullable(),
+	key: z.string(),
+	keyInUse: z.boolean(),
+	kind: zLearningKind,
+	material: z.array(zCatalogRef),
+	name: z.string(),
+	summary: z.string(),
+	taken: z.boolean(),
+});
+
+/**
+ * One entry in the list of the instance admins.
+ */
+export const zLearningCatalogItem = z.object({
+	color: z.string().nullable(),
+	icon: z.string().nullable(),
+	key: z.string(),
+	kind: zLearningKind,
+	material: z.array(z.string()),
+	name: z.string(),
+	offered: z.boolean(),
+	state: zLearningCatalogState,
+	summary: z.string(),
+	tag: z.string(),
+});
+
+/**
+ * A drawing of a page. The page shows it with ![description](file-name.svg).
+ */
+export const zLearningPicture = z.object({
+	fileName: z
+		.string()
+		.min(0)
+		.max(128)
+		.regex(/^[a-z0-9-]+\.svg$/),
+	svg: z.string().min(0).max(65536),
+});
+
+/**
+ * The words of an entry. A draft can lack a summary and a page; a published material has both.
+ */
+export const zLearningContent = z.object({
+	name: z.string().min(0).max(128),
+	page: z.string().min(0).max(12000).nullable(),
+	pictures: z.array(zLearningPicture).min(0).max(4),
+	summary: z.string().min(0).max(300),
+});
+
+/**
+ * What the catalog says about one competency or one material.
+ */
+export const zCatalogContent = z.object({
+	color: z.string().min(1).max(32).nullable(),
+	icon: z.string().min(1).max(64).nullable(),
+	material: z
+		.array(
+			z
+				.string()
+				.min(3)
+				.max(64)
+				.regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
+		)
+		.min(0)
+		.max(200),
+	text: zLearningContent,
+});
+
+export const zCreateLearningEntryRequest = z.object({
+	color: z.string().min(1).max(32).nullable(),
+	competencies: z
+		.array(
+			z
+				.string()
+				.min(3)
+				.max(64)
+				.regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
+		)
+		.min(0)
+		.max(200),
+	content: zLearningContent,
+	icon: z.string().min(1).max(64).nullable(),
+	key: z
+		.string()
+		.min(3)
+		.max(64)
+		.regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
+	kind: zLearningKind,
+});
+
+/**
+ * One entry of the catalog with its whole text, and what this release brings.
+ */
+export const zLearningCatalogEntry = z.object({
+	base: zCatalogContent.nullable(),
+	content: zCatalogContent,
+	key: z.string(),
+	kind: zLearningKind,
+	offered: z.boolean(),
+	released: zCatalogContent.nullable(),
+	state: zLearningCatalogState,
+	tag: z.string(),
+});
+
+/**
+ * The two texts that the admin compared.
+ */
+export const zLearningReleaseDecision = z.object({
+	currentVersion: z
+		.int()
+		.gt(0)
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	offeredTag: z.string().min(0).max(64),
+});
+
+export const zLearningState = z.enum(["DRAFT", "ACTIVE", "ARCHIVED"]);
+
+/**
+ * An entry of Learning in the words of its current version, or of its draft if it was never published.
+ */
+export const zLearningRef = z.object({
+	key: z.string().optional(),
+	kind: zLearningKind.optional(),
+	name: z.string().optional(),
+	state: zLearningState.optional(),
+});
+
+export const zCompetency = z.object({
+	color: z.string().nullable(),
+	icon: z.string().nullable(),
+	key: z.string(),
+	material: z.array(zLearningRef),
+	name: z.string(),
+	summary: z.string(),
+});
+
+/**
+ * One entry as people read it: the words of its current version, and the entries that belong to it.
+ */
+export const zLearningEntry = z.object({
+	color: z.string().nullable(),
+	competencies: z.array(zLearningRef),
+	icon: z.string().nullable(),
+	key: z.string(),
+	kind: zLearningKind,
+	material: z.array(zLearningRef),
+	name: z.string(),
+	page: z.string().nullable(),
+	pictures: z.array(zLearningPicture),
+	publishedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	state: zLearningState,
+	summary: z.string(),
+	version: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+export const zLearningMaterial = z.object({
+	competencies: z.array(zLearningRef).optional(),
+	key: z.string().optional(),
+	kind: zLearningKind.optional(),
+	name: z.string().optional(),
+	summary: z.string().optional(),
 });
 
 /**
@@ -3285,6 +3519,8 @@ export const zLoginProviderView = z.object({
 	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	use: zIdentityProviderUse,
 });
+
+export const zManagedLearningEntryOrigin = z.enum(["OWN", "CATALOG", "CHANGED_HERE"]);
 
 export const zMarkedCommentState = z.enum(["ON_WORK", "TAKEN_BACK"]);
 
@@ -4829,6 +5065,13 @@ export const zPublicUsage = z.object({
  */
 export const zPublicUsagePolicy = z.object({
 	allowed: z.boolean(),
+});
+
+export const zPublishLearningDraftRequest = z.object({
+	expectedRevision: z
+		.int()
+		.gt(0)
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
 /**
@@ -6399,10 +6642,26 @@ export const zSaveFeedbackPreference = z.object({
 	words: z.string().min(1),
 });
 
+export const zSaveLearningCatalogEntryRequest = z.object({
+	content: zCatalogContent,
+	kind: zLearningKind,
+	tag: z.string().min(1).max(64).nullable(),
+});
+
+export const zSaveLearningDraftRequest = z.object({
+	content: zLearningContent,
+	expectedRevision: z
+		.int()
+		.gt(0)
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
+});
+
 export const zSaveLearningGoal = z.object({
+	competency: z.string().min(0).max(64).optional(),
 	revision: z.int(),
 	state: zLearningGoalState,
-	words: z.string().min(1),
+	words: z.string().optional(),
 });
 
 export const zSaveOwnNote = z.object({
@@ -6455,6 +6714,11 @@ export const zSessionView = z.object({
 	userAgent: z.string().optional(),
 });
 
+export const zSetCatalogOfferedRequest = z.object({
+	offered: z.boolean(),
+	tag: z.string().min(0).max(64),
+});
+
 export const zSetCatalogStatusRequest = z.object({
 	excluded: z.boolean(),
 });
@@ -6462,6 +6726,10 @@ export const zSetCatalogStatusRequest = z.object({
 export const zSetFeedbackModeRequest = z.object({
 	feedbackMode: zFeedbackMode.nullable(),
 	workCopyEnabled: z.boolean().nullish(),
+});
+
+export const zSetLearningStateRequest = z.object({
+	state: zLearningState,
 });
 
 export const zSetMentoringPlanAudienceRequest = z.object({
@@ -6549,6 +6817,58 @@ export const zSharedWorkflowTarget = z.object({
 		.regex(
 			/^(?!(?:checks|definition-options|feedback|feedback-modes|items|practice-script-needs|releases|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\s\S])/,
 		),
+});
+
+/**
+ * A drawing of a text that an admin reads before a decision.
+ */
+export const zShownPicture = z.object({
+	digest: z.string().optional(),
+	fileName: z.string().optional(),
+	svg: z.string().optional(),
+});
+
+/**
+ * The whole text of an entry, as an admin reads it before people do.
+ */
+export const zShownText = z.object({
+	name: z.string(),
+	page: z.string().nullable(),
+	pictures: z.array(zShownPicture),
+	summary: z.string(),
+});
+
+/**
+ * The catalog has other words for an entry than those that the workspace last took or declined.
+ */
+export const zLearningRelease = z.object({
+	base: zShownText.optional(),
+	changedHere: z.boolean().optional(),
+	current: zShownText.optional(),
+	currentVersion: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	hasDraft: z.boolean().optional(),
+	key: z.string().optional(),
+	kind: zLearningKind.optional(),
+	offered: zShownText.optional(),
+	offeredTag: z.string().optional(),
+});
+
+/**
+ * An entry of the catalog with its whole text. An admin reads it before people do.
+ */
+export const zOfferedLearning = z.object({
+	color: z.string().nullable(),
+	icon: z.string().nullable(),
+	key: z.string(),
+	keyInUse: z.boolean(),
+	kind: zLearningKind,
+	material: z.array(zCatalogRef),
+	taken: z.boolean(),
+	text: zShownText,
 });
 
 /**
@@ -7454,6 +7774,11 @@ export const zUpdateApp = z.object({
 	enabled: z.boolean().optional(),
 	optionalScopes: z.array(z.string().min(0).max(128)).min(0).max(12).optional(),
 	version: z.int(),
+});
+
+export const zUpdateCompetencyLookRequest = z.object({
+	color: z.string().min(1).max(32).nullable(),
+	icon: z.string().min(1).max(64).nullable(),
 });
 
 /**
@@ -8803,6 +9128,69 @@ export const zFeedbackDecision = z.object({
 	id: z.uuid(),
 	note: z.string().nullable(),
 	reasonCode: zFeedbackDecisionReason.nullable(),
+});
+
+export const zLearningDraft = z.object({
+	name: z.string(),
+	page: z.string().nullable(),
+	pictures: z.array(zLearningPicture),
+	revision: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	summary: z.string(),
+	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	updatedBy: zAccountRef.nullable(),
+});
+
+export const zLearningDraftInfo = z.object({
+	revision: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	updatedBy: zAccountRef.nullable(),
+});
+
+/**
+ * A published version. It stays as it is, also after a newer one.
+ */
+export const zLearningVersion = z.object({
+	createdBy: zAccountRef.nullable(),
+	current: z.boolean(),
+	fromCatalog: z.boolean(),
+	name: z.string(),
+	number: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	page: z.string().nullable(),
+	pictures: z.array(zLearningPicture),
+	publishedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	sourceCommit: z.string().nullable(),
+	summary: z.string(),
+});
+
+/**
+ * One entry in any state, as an admin works on it.
+ */
+export const zManagedLearningEntry = z.object({
+	color: z.string().nullable(),
+	competencies: z.array(zLearningRef),
+	draft: zLearningDraftInfo.nullable(),
+	icon: z.string().nullable(),
+	key: z.string(),
+	kind: zLearningKind,
+	material: z.array(zLearningRef),
+	name: z.string(),
+	origin: zManagedLearningEntryOrigin,
+	position: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
+	releaseOffered: z.boolean(),
+	state: zLearningState,
 });
 
 /**

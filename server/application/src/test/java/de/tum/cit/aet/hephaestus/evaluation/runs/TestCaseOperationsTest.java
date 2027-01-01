@@ -23,7 +23,7 @@ import de.tum.cit.aet.hephaestus.evaluation.runs.dto.StartTrialRequestDTO;
 import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.learning.version.WorkflowDrafts;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.review.CalibrationTrials;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedCases;
 import de.tum.cit.aet.hephaestus.reviews.runs.TrialHistory;

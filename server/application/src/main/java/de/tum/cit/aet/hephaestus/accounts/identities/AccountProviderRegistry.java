@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.accounts.identities;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.ScmIdentityLookup;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.ScmIdentityLookup;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;

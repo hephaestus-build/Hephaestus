@@ -289,7 +289,7 @@ export function form(request: Request) {
 		}
 		const {
 			quotes: claims,
-			searched: sources,
+			searched: numbers,
 			earlier: seen,
 			repaired,
 			why: explanation,
@@ -298,7 +298,7 @@ export function form(request: Request) {
 		const subject = subjects[rest.subject - 1];
 		const known = seen === undefined ? undefined : earlier[seen - 1];
 		const quotes = cited(claims, field, faults);
-		const searched = complete(sources);
+		const searched = complete(numbers);
 		if (!subject || (seen !== undefined && !known)) {
 			faults.push({ field, reason: "INVALID_ANSWER" });
 			return;
@@ -321,7 +321,7 @@ export function form(request: Request) {
 			searched,
 		};
 	}
-	function answer(
+	function answerOf(
 		raw: unknown,
 		i: number,
 		findings: readonly GivenFinding[],
@@ -354,40 +354,23 @@ export function form(request: Request) {
 			because: data.because,
 			// Beside questions about requirements, a model also puts the quote of another question there.
 			quotes: cited(
-				!needed && !data.quotes?.length && data.requirement ? [data.requirement] : data.quotes,
+				!needed && (data.quotes ?? []).length === 0 && data.requirement
+					? [data.requirement]
+					: data.quotes,
 				field,
 				faults,
 			),
 			searched: complete(data.searched),
 			findings: (data.findings ?? []).filter((n) => findings.some((one) => one.n === n)),
 		};
-		if (!data.applies) {
-			if (
-				data.because === undefined ||
-				(criterion.appliesWhen === undefined && criterion.requirement === undefined)
-			) {
-				faults.push({ field: `${field}.applies`, reason: "INVALID_ANSWER" });
-				return;
-			}
-			return { ...base, status: "NOT_APPLICABLE" };
-		}
-		if (data.option === undefined) {
-			if (data.missing === undefined) {
-				faults.push({ field: `${field}.option`, reason: "INVALID_ANSWER" });
-				return;
-			}
-			return { ...base, status: "INCONCLUSIVE", because: data.missing };
-		}
-		if (!optionsOf(criterion).some(({ key }) => key === data.option)) {
-			faults.push({ field: `${field}.option`, reason: "INVALID_ANSWER" });
+		const decided = decisionOf(data, criterion, base.quotes.length + base.searched.length > 0);
+		if ("field" in decided) {
+			faults.push({ ...decided, field: `${field}.${decided.field}` });
 			return;
 		}
-		if (base.quotes.length + base.searched.length === 0) {
-			faults.push({ field: `${field}.quotes`, reason: "BAD_QUOTE" });
-			return;
-		}
-		return { ...base, status: "ANSWERED", answer: data.option };
+		return { ...base, ...decided };
 	}
+	const made = new Set<unknown>();
 	/** `value` holds what passed. A question without an accepted answer names itself as a fault. */
 	function parse(raw: unknown): { faults: Fault[]; value?: Said } {
 		const outer = top.safeParse(raw);
@@ -405,7 +388,7 @@ export function form(request: Request) {
 		});
 		const answers = new Map<string, Given>();
 		for (const [i, one] of outer.data.answers.entries()) {
-			const given = answer(one, i, findings, faults);
+			const given = answerOf(one, i, findings, faults);
 			if (!given) {
 				continue;
 			}
@@ -426,18 +409,44 @@ export function form(request: Request) {
 			}
 		}
 		const value = { answers: [...answers.values()], findings };
+		made.add(value);
 		return answers.size > 0 ? { faults, value } : { faults };
 	}
 	return {
 		content,
 		parameters,
 		parse,
+		/** Whether `parse` of this form returned the value. */
+		made: (value: unknown): value is Said => made.has(value),
 		hint: "Return one object with answers and findings. Use the numbers of subjects, pages and sources as shown.",
 		/** What a read during the call returned, under the next numbers. */
 		show: (read: Read) => shown.source(read, new Set()),
 	};
 }
 export type CheckForm = ReturnType<typeof form>;
+
+/** What one answer says, or the field that is wrong in it. */
+function decisionOf(
+	{ applies, because, missing, option }: z.infer<typeof answerShape>,
+	criterion: Criterion,
+	proven: boolean,
+): Pick<Given, "status" | "answer" | "because"> | Fault {
+	if (!applies) {
+		const conditional = criterion.appliesWhen !== undefined || criterion.requirement !== undefined;
+		return conditional && because !== undefined
+			? { status: "NOT_APPLICABLE" }
+			: { field: "applies", reason: "INVALID_ANSWER" };
+	}
+	if (option === undefined) {
+		return missing === undefined
+			? { field: "option", reason: "INVALID_ANSWER" }
+			: { status: "INCONCLUSIVE", because: missing };
+	}
+	if (!optionsOf(criterion).some(({ key }) => key === option)) {
+		return { field: "option", reason: "INVALID_ANSWER" };
+	}
+	return proven ? { status: "ANSWERED", answer: option } : { field: "quotes", reason: "BAD_QUOTE" };
+}
 
 function told(said: Said, subjects: readonly Subject[], criteria: readonly Criterion[]) {
 	return said.answers
@@ -471,7 +480,6 @@ export function accept(asked: Asked, first: Look, second?: Look): Outcome[] {
 		if (!after) {
 			return [];
 		}
-		const both: Given[] = [before, after];
 		const outcome = outcomeOf(asked, before, [
 			[first, before],
 			[second, after],
@@ -479,13 +487,13 @@ export function accept(asked: Asked, first: Look, second?: Look): Outcome[] {
 		if (after.status === before.status && after.answer === before.answer) {
 			return [outcome];
 		}
-		const [one, other] = both.map((given) => labelOf(asked.criterion, given));
+		const labels = [before, after].map((given) => `“${labelOf(asked.criterion, given)}”`);
 		return [
 			{
 				...without(outcome),
 				status: "INCONCLUSIVE",
 				reason: "EVALUATORS_DISAGREE",
-				explanation: `Two looks gave different answers: “${one}” and “${other}”.`,
+				explanation: `Two looks gave different answers: ${labels.join(" and ")}.`,
 				quotes: [],
 				searched: [],
 				findings: [],
@@ -539,7 +547,8 @@ export function weakest(asked: Asked, looks: readonly Look[]): Outcome | undefin
 	const least = Math.min(
 		...options.map(({ interpretation = "MET" }) => ranks.indexOf(interpretation)),
 	);
-	const settled = last && (!open || Math.floor(far(last[1]) / options.length) === least);
+	const settled =
+		last !== undefined && (!open || Math.floor(far(last[1]) / options.length) === least);
 	const chosen = settled ? last : (open ?? given[0]);
 	if (!chosen) {
 		return;
@@ -562,12 +571,15 @@ function labelOf(criterion: Criterion, { status, answer }: Given) {
 }
 function stateOf({ status, answer = "" }: Given) {
 	switch (status) {
-		case "ANSWERED":
+		case "ANSWERED": {
 			return { status, answer };
-		case "INCONCLUSIVE":
+		}
+		case "INCONCLUSIVE": {
 			return { status, reason: "NOT_ENOUGH_EVIDENCE" as const };
-		case "NOT_APPLICABLE":
+		}
+		case "NOT_APPLICABLE": {
 			return { status };
+		}
 	}
 }
 function outputOf({ by }: Look, given: Given): EvaluatorOutput {

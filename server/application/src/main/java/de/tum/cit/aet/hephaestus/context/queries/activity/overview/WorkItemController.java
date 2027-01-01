@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.queries.activity.overview;
 
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited;
 import de.tum.cit.aet.hephaestus.context.queries.activity.overview.dto.WorkCountsDTO;
 import de.tum.cit.aet.hephaestus.context.queries.activity.overview.dto.WorkDurationsDTO;
 import de.tum.cit.aet.hephaestus.context.queries.activity.overview.dto.WorkItemRowDTO;

@@ -18,7 +18,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.TokenCheck.Ans
 import de.tum.cit.aet.hephaestus.context.connections.integrations.TokenCheck.Question;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Duration;
 import java.time.Instant;

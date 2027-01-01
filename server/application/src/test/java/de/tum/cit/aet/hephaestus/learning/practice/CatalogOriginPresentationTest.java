@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.AccountReferenceService;
+import de.tum.cit.aet.hephaestus.accounts.account.auth.AccountReferenceService;
 import de.tum.cit.aet.hephaestus.learning.catalog.CatalogChangeKind;
 import de.tum.cit.aet.hephaestus.learning.catalog.CatalogEntryState;
 import de.tum.cit.aet.hephaestus.learning.catalog.CatalogOffer;

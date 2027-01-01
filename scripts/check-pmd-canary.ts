@@ -138,13 +138,13 @@ gradle.projectsEvaluated {
 				name: "private context, optional login, and misleading organization names",
 				source: `public class Canary {
     private static final org.slf4j.Logger logger = org.slf4j.LoggerFactory.getLogger(Canary.class);
-    public void log(de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser orgMember,
+    public void log(de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser orgMember,
             String organizationMemberLogin, String safeSlug,
             de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext context) {
         logger.info("Member {}", orgMember.getLogin());
         logger.info("Member {}", organizationMemberLogin);
         logger.info("Scope {}", context.slug());
-        logger.info("Actor {}", de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils.getCurrentUserLogin().orElse("system"));
+        logger.info("Actor {}", de.tum.cit.aet.hephaestus.accounts.account.access.SecurityUtils.getCurrentUserLogin().orElse("system"));
         logger.info("Scope {}", safeSlug);
     }
 }`,
@@ -185,7 +185,7 @@ public class GitHubOrganizationProcessor {
 			},
 			{
 				name: "a dev fixture login",
-				source: `package de.tum.cit.aet.hephaestus.accounts.auth.dev;
+				source: `package de.tum.cit.aet.hephaestus.accounts.signin.dev;
 public class DevLoginService {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(DevLoginService.class);
     public void signedIn(long id, String username, boolean admin) {

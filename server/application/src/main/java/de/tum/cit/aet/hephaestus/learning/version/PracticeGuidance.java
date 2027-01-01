@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.learning.version;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 

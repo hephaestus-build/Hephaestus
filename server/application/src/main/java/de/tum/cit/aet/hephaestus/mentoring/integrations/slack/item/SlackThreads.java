@@ -26,11 +26,11 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item.SlackThreadDT
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item.SlackThreadDTO.SlackMessageDTO;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item.SlackThreadDTO.SlackMessageExtrasDTO;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item.SlackThreadDTO.SlackThreadRowDTO;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.TimeIdCursor;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;

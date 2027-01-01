@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.health.browserfaults;
 
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.telemetry.BrowserFaultRecorder;
 import de.tum.cit.aet.hephaestus.platform.telemetry.BrowserFaultsDTOs.BrowserFaultsReportDTO;

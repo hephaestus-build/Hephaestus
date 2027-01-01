@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus.accounts.signin.ratelimit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.metrics.AuthMetrics;
-import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketLimit;
-import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketResolver;
+import de.tum.cit.aet.hephaestus.accounts.signin.metrics.AuthMetrics;
 import de.tum.cit.aet.hephaestus.platform.web.RequestRoutes;
+import de.tum.cit.aet.hephaestus.platform.web.ratelimit.BucketLimit;
+import de.tum.cit.aet.hephaestus.platform.web.ratelimit.BucketResolver;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;

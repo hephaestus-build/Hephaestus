@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items;
 
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.evidence.submission.adapter.CapturedBoardDescriptor;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items.FigJamInsightsDTO.FigJamBoardRowDTO;

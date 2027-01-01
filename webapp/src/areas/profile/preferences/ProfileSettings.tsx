@@ -15,7 +15,7 @@ import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/
 import { guidanceFor } from "@/domain/integrations/guidance";
 import { problemStatusOf } from "@/lib/problem-detail";
 
-import { type ProfileText, type SavedText, wordsOf } from "./profile-text";
+import { labelOf, type ProfileText, type SavedText } from "./profile-text";
 
 const GOAL_STATES = [
 	{ value: "ACTIVE", label: "Active" },
@@ -92,7 +92,7 @@ export function ProfileSettings({ state, onWrite, onRemove, onGoalState }: Profi
 							<SelectTrigger
 								size="sm"
 								className="w-32"
-								aria-label={`State of ${goal.words}`}
+								aria-label={`State of ${labelOf({ kind: "goal", saved: goal })}`}
 								data-agent-confirm="Changes whether Hephaestus keeps this goal in mind."
 							>
 								<SelectValue />
@@ -210,12 +210,12 @@ interface TextRowProps extends Pick<ProfileSettingsProps, "onWrite" | "onRemove"
 }
 
 function TextRow({ text, description, pendingId, onWrite, onRemove, children }: TextRowProps) {
-	const words = wordsOf(text);
-	const name = text.kind === "note" ? "your note" : words;
+	const label = labelOf(text);
+	const name = text.kind === "note" ? "your note" : label;
 	return (
 		<SettingRow
 			role="listitem"
-			label={<span className="whitespace-pre-wrap">{words}</span>}
+			label={<span className="whitespace-pre-wrap">{label}</span>}
 			description={description}
 		>
 			{children}

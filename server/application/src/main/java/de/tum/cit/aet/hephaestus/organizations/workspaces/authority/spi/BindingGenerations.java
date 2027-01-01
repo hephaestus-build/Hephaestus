@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces.authority.spi;
 
-import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
+import de.tum.cit.aet.hephaestus.accounts.account.authority.spi.Hold;
 
 /**
  * The authorization generation of a workspace's Slack connection (ADR 0134 decision 2). A reconnect, a credential

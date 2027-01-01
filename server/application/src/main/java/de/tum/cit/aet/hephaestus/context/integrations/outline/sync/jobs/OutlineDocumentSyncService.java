@@ -23,8 +23,8 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.dom
 import de.tum.cit.aet.hephaestus.context.integrations.outline.sync.jobs.OutlineCollectionSync.CollectionOutcome;
 import de.tum.cit.aet.hephaestus.context.sync.ProviderStateVersion;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJobType;
-import de.tum.cit.aet.hephaestus.platform.errors.DeferredUntilException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.errors.DeferredUntilException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;

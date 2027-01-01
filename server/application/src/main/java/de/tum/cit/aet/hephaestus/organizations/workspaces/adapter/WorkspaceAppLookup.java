@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AppRegistrations;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceApps;
+import de.tum.cit.aet.hephaestus.accounts.clients.spi.AppRegistrations;
+import de.tum.cit.aet.hephaestus.accounts.clients.spi.WorkspaceApps;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.AppCredentials;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -11,12 +11,12 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.stereotype.Service;
+import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Hold the active workspace until the app lookup finishes. Suspension and purge take the same row for update. */
-@Service
+@Repository
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional

@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.context.evidence.submission.capture;
 
 import static de.tum.cit.aet.hephaestus.context.entities.items.spi.CaptureRefusedException.Reason.WORKSPACE_UNAVAILABLE;
 
-import de.tum.cit.aet.hephaestus.accounts.people.People;
+import de.tum.cit.aet.hephaestus.accounts.identities.people.People;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.CaptureRefusedException;
 import de.tum.cit.aet.hephaestus.context.queries.WorkReaders;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
@@ -35,7 +35,7 @@ public class CapturingMembers implements WorkReaders {
         return requireSender(act, workspaceId).id();
     }
 
-    People.AccountView requireSender(PersonAct act, long workspaceId) {
+    public People.AccountView requireSender(PersonAct act, long workspaceId) {
         var sender = requireMember(act, workspaceId);
         owners.fromPrincipal(act);
         return sender;

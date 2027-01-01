@@ -1,9 +1,8 @@
 package de.tum.cit.aet.hephaestus.learning.material;
 
-import de.tum.cit.aet.hephaestus.learning.contract.LearningKind;
+import de.tum.cit.aet.hephaestus.learning.material.contract.LearningKind;
 import de.tum.cit.aet.hephaestus.learning.material.dto.LearningContentDTO;
-import de.tum.cit.aet.hephaestus.learning.version.PracticeGuidanceRules;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import java.util.HashSet;
 import java.util.regex.Pattern;
 import org.commonmark.node.AbstractVisitor;

@@ -10,8 +10,8 @@ import de.tum.cit.aet.hephaestus.learning.practice.feedbackmode.FeedbackModeReso
 import de.tum.cit.aet.hephaestus.learning.spi.WorkspaceReviewDefaultsProvider;
 import de.tum.cit.aet.hephaestus.learning.version.StoredWorkflows;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;

@@ -22,7 +22,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.IntegrationNextA
 import de.tum.cit.aet.hephaestus.context.connections.connection.IntegrationNoActionReason;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.IntegrationSync;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.SyncRun;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ConnectionSyncDetails;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ConnectionSyncStateProvider;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncResourceState;

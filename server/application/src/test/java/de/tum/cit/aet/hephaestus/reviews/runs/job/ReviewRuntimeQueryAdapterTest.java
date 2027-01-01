@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.ai.run.model.RunModelUsage;
+import de.tum.cit.aet.hephaestus.ai.usage.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.reviews.runs.RunStatistics;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;

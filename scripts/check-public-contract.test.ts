@@ -34,7 +34,7 @@ const CATALOG = "server/application/src/main/resources/practices/catalog.yaml";
 const RESULTS = "runtime/src/reviews/workflows/contract/review.ts";
 const ENTRY = WORKFLOW_ENTRY;
 const PROBLEMS =
-	"server/application/src/main/java/de/tum/cit/aet/hephaestus/platform/errors/ProblemType.java";
+	"server/application/src/main/java/de/tum/cit/aet/hephaestus/platform/web/errors/ProblemType.java";
 const TEMPLATE = "deploy/chart/hephaestus/templates/server.yaml";
 
 const secretEnv = (env: string, optional = false) =>

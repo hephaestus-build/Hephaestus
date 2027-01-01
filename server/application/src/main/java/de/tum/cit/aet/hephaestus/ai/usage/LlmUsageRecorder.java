@@ -1,9 +1,13 @@
 package de.tum.cit.aet.hephaestus.ai.usage;
 
-import de.tum.cit.aet.hephaestus.ai.metrics.AgentMetrics;
-import de.tum.cit.aet.hephaestus.ai.run.call.PracticeSession;
-import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
-import de.tum.cit.aet.hephaestus.ai.spi.UsagePricingState;
+import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudget;
+import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetHold;
+import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetRepository;
+import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetService;
+import de.tum.cit.aet.hephaestus.ai.models.run.call.PracticeSession;
+import de.tum.cit.aet.hephaestus.ai.models.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.ai.usage.metrics.AgentMetrics;
+import de.tum.cit.aet.hephaestus.ai.usage.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.platform.persistence.TimeOrderedIds;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import io.micrometer.core.instrument.MeterRegistry;

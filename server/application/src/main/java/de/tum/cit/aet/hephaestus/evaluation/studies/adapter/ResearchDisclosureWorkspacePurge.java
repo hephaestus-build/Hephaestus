@@ -1,0 +1,39 @@
+package de.tum.cit.aet.hephaestus.evaluation.studies.adapter;
+
+import de.tum.cit.aet.hephaestus.evaluation.studies.ResearchDisclosureRepository;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspacePurgeContributor;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspacePurgeGuard;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.util.Optional;
+import org.springframework.stereotype.Component;
+
+/**
+ * A workspace whose released dataset may still sit with researchers cannot be purged: purging would
+ * drop the only record of which keys to remove. Once every disclosure is closed, purge removes the
+ * remaining receipts with the workspace.
+ */
+@Component
+@ConditionalOnServerRole
+public class ResearchDisclosureWorkspacePurge implements WorkspacePurgeGuard, WorkspacePurgeContributor {
+
+    private final ResearchDisclosureRepository disclosures;
+
+    public ResearchDisclosureWorkspacePurge(ResearchDisclosureRepository disclosures) {
+        this.disclosures = disclosures;
+    }
+
+    @Override
+    public Optional<String> reasonToWait(long workspaceId) {
+        if (disclosures.hasOpen(workspaceId)) {
+            return Optional.of(
+                    "This workspace has a released research dataset that is not closed. Record that the researchers"
+                            + " deleted or anonymized it, then try again.");
+        }
+        return Optional.empty();
+    }
+
+    @Override
+    public void deleteWorkspaceData(Long workspaceId) {
+        disclosures.deleteClosed(workspaceId);
+    }
+}

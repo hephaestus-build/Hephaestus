@@ -381,15 +381,9 @@ export async function investigate(
 	session = conversation(),
 ) {
 	const limits = allowance(options);
-	const { messages, reads, observations, presented, asked } = session;
+	const { messages, reads, observations, asked } = session;
 	if (messages.length === 0) {
-		if (!verifyQuotes(options.focus ?? [], initial)) {
-			throw new WorkflowError("BAD_QUOTE");
-		}
-		reads.push(...initial);
-		for (const r of initial) {
-			show(session, r);
-		}
+		begin(session, initial, options.focus);
 	}
 	const short = shortDecision(options, initial, target);
 	let next: object | string = firstRequest(options, initial, target, session, short);
@@ -400,10 +394,7 @@ export async function investigate(
 		const index = session.calls;
 		const raw = await complete(ask, session, limits, next, answerOnly, options, short);
 		messages.push({ role: "assistant", content: raw });
-		for (const p of reads.flatMap((r) => r.pages)) {
-			const range = span(p);
-			presented.set(JSON.stringify(range), range);
-		}
+		present(session);
 		const step = decode(raw, short, options, reads, answerOnly, limits);
 		if ("query" in step) {
 			noteRead(session, step.query);
@@ -450,6 +441,22 @@ export async function investigate(
 				answerOnly,
 			),
 		};
+	}
+}
+function begin(session: Session, initial: readonly Read[], focus: readonly Quote[] = []) {
+	if (!verifyQuotes(focus, initial)) {
+		throw new WorkflowError("BAD_QUOTE");
+	}
+	session.reads.push(...initial);
+	for (const r of initial) {
+		show(session, r);
+	}
+}
+/** The model answered, so it had every page that the request held. */
+function present({ reads, presented }: Session) {
+	for (const p of reads.flatMap((r) => r.pages)) {
+		const range = span(p);
+		presented.set(JSON.stringify(range), range);
 	}
 }
 function settle(
@@ -534,6 +541,13 @@ function collect(kept: unknown, options: Options, observations: Observation[]) {
 		}
 	}
 }
+function unpackClaims(fields: object, short: Short) {
+	if (short && "observations" in fields) {
+		fields.observations = unpack(fields.observations);
+	} else if ("judgment" in fields) {
+		fields.judgment = unpack(fields.judgment);
+	}
+}
 type Step = { query: Query } | (Attempt & { answered: boolean });
 function decode(
 	raw: string,
@@ -552,11 +566,7 @@ function decode(
 	const { format } = options;
 	const fields = typeof value === "object" && value !== null ? value : {};
 	if (format === "answer") {
-		if (short && "observations" in fields) {
-			fields.observations = unpack(fields.observations);
-		} else if ("judgment" in fields) {
-			fields.judgment = unpack(fields.judgment);
-		}
+		unpackClaims(fields, short);
 	}
 	if (short) {
 		const { faults, value: kept } = short.parse(value);

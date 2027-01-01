@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.spi;
 
-import de.tum.cit.aet.hephaestus.platform.provider.SourceControlContract;
+import de.tum.cit.aet.hephaestus.platform.egress.provider.SourceControlContract;
 
 @SourceControlContract
 public record MonitoredRepositoryRef(long repositoryItemId, long monitorId, String nameWithOwner) {

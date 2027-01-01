@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.runs;
 
 import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.text;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;

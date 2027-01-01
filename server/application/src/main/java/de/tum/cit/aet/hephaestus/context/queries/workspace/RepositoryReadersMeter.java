@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.queries.workspace;
 
+import de.tum.cit.aet.hephaestus.context.access.spi.ToolRepositoryAccess;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections.ConnectionStatus;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolRepositoryAccess;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.metrics.MonitoredRepositoryMetrics;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceProviderAccounts.SourceAccount;

@@ -1,6 +1,9 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess.Feature;
+import de.tum.cit.aet.hephaestus.context.access.spi.RepositoryReadAccess.Source;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.AccessRule;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Address;
@@ -16,9 +19,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.git.Git
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.PublicRepositoryVisibility;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess.Feature;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReadAccess.Source;
 import de.tum.cit.aet.hephaestus.context.evidence.capture.CapturedReferences;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabWorkRequests.Subject;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;

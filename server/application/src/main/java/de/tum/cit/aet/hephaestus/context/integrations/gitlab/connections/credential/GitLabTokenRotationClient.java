@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.creden
 
 import de.tum.cit.aet.hephaestus.context.connections.contract.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.client.GitLabClient;
-import de.tum.cit.aet.hephaestus.platform.provider.EgressExempt;
-import de.tum.cit.aet.hephaestus.platform.provider.EgressExemption;
+import de.tum.cit.aet.hephaestus.platform.egress.provider.EgressExempt;
+import de.tum.cit.aet.hephaestus.platform.egress.provider.EgressExemption;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.util.Map;

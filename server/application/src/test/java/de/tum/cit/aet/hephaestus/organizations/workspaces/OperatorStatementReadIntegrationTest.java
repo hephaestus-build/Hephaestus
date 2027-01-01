@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.organizations.workspaces;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.operator.OperatorStatementDTO;
+import de.tum.cit.aet.hephaestus.accounts.account.operator.OperatorStatementDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.dto.SupportResourcesDTO;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;

@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items;
 
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineContent;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineContent.Document;
-import de.tum.cit.aet.hephaestus.platform.errors.TransientFailure;
+import de.tum.cit.aet.hephaestus.platform.web.errors.TransientFailure;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;

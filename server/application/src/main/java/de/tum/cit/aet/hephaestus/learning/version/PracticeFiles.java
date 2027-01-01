@@ -1,9 +1,10 @@
 package de.tum.cit.aet.hephaestus.learning.version;
 
+import de.tum.cit.aet.hephaestus.learning.material.PracticeGuidanceRules;
 import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.version.dto.DefinitionSlugs;
 import de.tum.cit.aet.hephaestus.learning.version.dto.PracticeFileProblemDTO;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;

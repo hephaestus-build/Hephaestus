@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Post
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Search;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Told;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.RegisteredItemLabels;

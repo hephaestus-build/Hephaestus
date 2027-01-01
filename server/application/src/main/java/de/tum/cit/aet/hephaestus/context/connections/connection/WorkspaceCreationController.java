@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.context.connections.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
-import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited;
+import de.tum.cit.aet.hephaestus.accounts.signin.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceQueryService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireWorkspaceCreation;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.dto.WorkspaceDTO;

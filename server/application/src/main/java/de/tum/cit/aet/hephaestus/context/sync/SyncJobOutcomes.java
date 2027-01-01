@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.sync;
 
-import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
+import de.tum.cit.aet.hephaestus.platform.telemetry.logging.LoggingUtils;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;

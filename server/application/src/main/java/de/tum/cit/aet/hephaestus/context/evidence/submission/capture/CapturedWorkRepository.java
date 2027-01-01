@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
  * only the rows of the account that it binds, and each statement on versions names the account too.
  */
 @Transactional(readOnly = true)
-interface CapturedWorkRepository extends Repository<CapturedWork, Long> {
+public interface CapturedWorkRepository extends Repository<CapturedWork, Long> {
 
     String LIVE_SUBMISSIONS = """
             FROM captured_version v

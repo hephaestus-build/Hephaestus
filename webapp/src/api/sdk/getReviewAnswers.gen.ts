@@ -13,7 +13,7 @@ import type {
 /**
  * Read the answers of a review
  *
- * Each question with its answers and with the work that has none, and the findings. Who can open the work can read them. A quote from work that the reader cannot open has no words.
+ * Each question with its answers and with the work that has none, the findings, and what people said against them. Who can open the work can read them. A quote from work that the reader cannot open has no words.
  */
 export const getReviewAnswers = <ThrowOnError extends boolean = false>(
 	options: Options<GetReviewAnswersData, ThrowOnError>,

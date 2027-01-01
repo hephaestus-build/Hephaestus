@@ -6,7 +6,7 @@ import com.tngtech.archunit.core.domain.JavaAnnotation;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.properties.HasAnnotations;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRoleHold;
+import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountRoleHold;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.WorkspacePurgeAdmission;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -77,12 +77,12 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
             Map.entry(
                     "de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailAdminController",
                     RuntimeRole.SERVER_PROPERTY),
-            Map.entry("de.tum.cit.aet.hephaestus.notifications.NotificationRedeliveryJob", RuntimeRole.SERVER_PROPERTY),
+            Map.entry("de.tum.cit.aet.hephaestus.notifications.delivery.NotificationRedeliveryJob", RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.notifications.NotificationPublicationConfiguration",
+                    "de.tum.cit.aet.hephaestus.notifications.delivery.NotificationPublicationConfiguration",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.notifications.AccountSecurityEmailListener",
+                    "de.tum.cit.aet.hephaestus.notifications.delivery.AccountSecurityEmailListener",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailUnsubscribeController",
@@ -97,15 +97,15 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     "de.tum.cit.aet.hephaestus.notifications.subscriptions.NotificationPreferencesController",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.notifications.ProductFeedbackEmailPreparation",
+                    "de.tum.cit.aet.hephaestus.notifications.delivery.ProductFeedbackEmailPreparation",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.notifications.ProductFeedbackEmailListener",
+                    "de.tum.cit.aet.hephaestus.notifications.delivery.ProductFeedbackEmailListener",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.notifications.WorkspaceAlertEmailListener", RuntimeRole.SERVER_PROPERTY),
+                    "de.tum.cit.aet.hephaestus.notifications.delivery.WorkspaceAlertEmailListener", RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.notifications.WorkspaceAlertEmailPreparation",
+                    "de.tum.cit.aet.hephaestus.notifications.delivery.WorkspaceAlertEmailPreparation",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.notifications.subscriptions.NotificationPreferencesControllerAdvice",
@@ -178,7 +178,7 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     "de.tum.cit.aet.hephaestus.context.connections.connection.audit.ConnectionAuditRetentionJob",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.accounts.auth.web.AdminConfigAuditController",
+                    "de.tum.cit.aet.hephaestus.accounts.account.web.AdminConfigAuditController",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.mentoring.integrations.slack.sync.status.SlackSync",
@@ -354,21 +354,21 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
      * Workspace lifecycle also requires purge admission when the server role is disabled.
      */
     private static final List<String> CROSS_ROLE_AUTH_SPI_IMPLS = List.of(
-            "de.tum.cit.aet.hephaestus.accounts.auth.AccountIdentityQueryService",
-            "de.tum.cit.aet.hephaestus.accounts.auth.AccountRoleHoldService",
+            "de.tum.cit.aet.hephaestus.accounts.identities.auth.AccountIdentityQueryService",
+            "de.tum.cit.aet.hephaestus.accounts.account.auth.AccountRoleHoldService",
             // Capture reads account choices and status through this neutral data-access port.
-            "de.tum.cit.aet.hephaestus.accounts.auth.AccountDirectoryService",
-            "de.tum.cit.aet.hephaestus.accounts.auth.AccountSummaryQueryService",
-            "de.tum.cit.aet.hephaestus.accounts.auth.adapter.RowSweepAdmission");
+            "de.tum.cit.aet.hephaestus.accounts.account.auth.AccountDirectoryService",
+            "de.tum.cit.aet.hephaestus.accounts.account.auth.AccountSummaryQueryService",
+            "de.tum.cit.aet.hephaestus.accounts.privacy.adapter.RowSweepAdmission");
 
     @Test
     void operatorStatementRequiresAccountRoleHoldOnEveryRole() {
-        var statement = classes.get("de.tum.cit.aet.hephaestus.accounts.operator.OperatorStatementService");
+        var statement = classes.get("de.tum.cit.aet.hephaestus.accounts.account.operator.OperatorStatementService");
         assertThat(statement.getConstructors())
                 .singleElement()
                 .satisfies(constructor ->
                         assertThat(constructor.getRawParameterTypes()).contains(classes.get(AccountRoleHold.class)));
-        var provider = classes.get("de.tum.cit.aet.hephaestus.accounts.auth.AccountRoleHoldService");
+        var provider = classes.get("de.tum.cit.aet.hephaestus.accounts.account.auth.AccountRoleHoldService");
         assertThat(provider.isAssignableTo(AccountRoleHold.class)).isTrue();
         for (var bean : List.of(statement, provider)) {
             assertThat(conditionalOnPropertyAnnotations(bean).findAny()).isEmpty();
@@ -416,7 +416,7 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
         // server.enabled=false. Repositories (interfaces, JPA-only) and @ConfigurationProperties
         // records are not stereotypes.
         List<String> ungated = classes.stream()
-                .filter(c -> c.getPackageName().startsWith("de.tum.cit.aet.hephaestus.accounts.auth"))
+                .filter(c -> c.getPackageName().startsWith("de.tum.cit.aet.hephaestus.accounts.account.auth"))
                 .filter(c -> !c.isInterface())
                 .filter(c -> !CROSS_ROLE_AUTH_SPI_IMPLS.contains(c.getFullName()))
                 .filter(c -> c.isMetaAnnotatedWith(Component.class))
@@ -428,7 +428,7 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                 .collect(Collectors.toList());
 
         assertThat(ungated)
-                .as("Every accounts.auth stereotype bean must carry @ConditionalOnServerRole — the auth web/auth"
+                .as("Every accounts.account.auth stereotype bean must carry @ConditionalOnServerRole — the auth web/auth"
                         + " surface is server-role only")
                 .isEmpty();
     }

@@ -16,7 +16,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.calls.GitToken
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubCalls;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.InstallationRefusedException;
-import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
+import de.tum.cit.aet.hephaestus.platform.web.errors.TransientFailures;
 import java.time.Duration;
 import lombok.RequiredArgsConstructor;
 import org.eclipse.jgit.transport.CredentialsProvider;

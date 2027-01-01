@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.evidence;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations;
 import java.util.List;
 import java.util.UUID;
 import tools.jackson.databind.JsonNode;

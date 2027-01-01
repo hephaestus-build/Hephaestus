@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.platform.audit.spi;
 
-import de.tum.cit.aet.hephaestus.platform.errors.ConfigAuditUnavailableException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.ConfigAuditUnavailableException;
 
 /**
  * The settings history includes workspace changes that workspace admins can read.

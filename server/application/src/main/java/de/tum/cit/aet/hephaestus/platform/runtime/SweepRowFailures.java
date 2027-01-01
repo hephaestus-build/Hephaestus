@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.platform.runtime;
 
-import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
+import de.tum.cit.aet.hephaestus.platform.web.errors.TransientFailures;
 import org.slf4j.Logger;
 
 /**

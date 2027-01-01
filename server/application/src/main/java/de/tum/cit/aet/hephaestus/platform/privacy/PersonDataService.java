@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.platform.privacy;
 
-import de.tum.cit.aet.hephaestus.platform.errors.JournalPendingException;
-import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.EraseActions;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.EraseReferences;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Frozen;
@@ -14,7 +12,9 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.platform.web.errors.JournalPendingException;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.annotation.PostConstruct;

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.review.board;
 
-import de.tum.cit.aet.hephaestus.context.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.About;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedCheckSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;

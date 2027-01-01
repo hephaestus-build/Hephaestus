@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.context.connections.connection;
 
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionSettingsType;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.HeldResources;

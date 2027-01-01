@@ -27,7 +27,7 @@ public final class ScmItemRowFixtures {
             boolean getRootRemoved)
             implements ScmItemQueryRepository.Node {}
 
-    static ScmItemQueryRepository.Node connected(ItemRef ref, long sourceId, @Nullable Long parent) {
+    public static ScmItemQueryRepository.Node connected(ItemRef ref, long sourceId, @Nullable Long parent) {
         return new Node(
                 ref.itemId(),
                 ref.workspaceId(),

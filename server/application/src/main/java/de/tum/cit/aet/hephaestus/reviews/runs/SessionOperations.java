@@ -5,10 +5,10 @@ import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.positive;
 import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.require;
 import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.text;
 
-import de.tum.cit.aet.hephaestus.ai.runtime.RuntimePayments;
-import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks;
-import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks.Binding;
-import de.tum.cit.aet.hephaestus.ai.runtime.SessionWaits;
+import de.tum.cit.aet.hephaestus.ai.providers.runtime.SessionCallbacks;
+import de.tum.cit.aet.hephaestus.ai.providers.runtime.SessionCallbacks.Binding;
+import de.tum.cit.aet.hephaestus.ai.providers.runtime.SessionWaits;
+import de.tum.cit.aet.hephaestus.ai.usage.runtime.RuntimePayments;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;

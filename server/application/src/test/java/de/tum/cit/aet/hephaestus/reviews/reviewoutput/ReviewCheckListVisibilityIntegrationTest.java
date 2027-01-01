@@ -5,7 +5,7 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.context.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckMarkService;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckQueryFilter;
 import de.tum.cit.aet.hephaestus.reviews.findings.FindingRepository;

@@ -23,9 +23,9 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceFact
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceProviderAccounts.ProviderAccount;
-import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedException;
-import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
-import de.tum.cit.aet.hephaestus.platform.locks.ClusterLocks;
+import de.tum.cit.aet.hephaestus.platform.jobs.locks.ClusterLock;
+import de.tum.cit.aet.hephaestus.platform.jobs.locks.ClusterLocks;
+import de.tum.cit.aet.hephaestus.platform.web.errors.PublicAddressNotConfirmedException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;

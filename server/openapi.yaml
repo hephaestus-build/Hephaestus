@@ -155,6 +155,9 @@ tags:
   name: Workspace notices
 - name: admitted-work
 - name: catalog-admin
+- description: "The competencies of a workspace: every member reads them, and an admin\
+    \ arranges them."
+  name: competency
 - name: failed-event
 - name: feedback
 - name: feedback-admin
@@ -175,6 +178,15 @@ tags:
 - name: instance-feedback
 - name: instance-provider-resource-cleanup
 - name: item
+- description: What every member reads of Learning.
+  name: learning
+- description: How a workspace admin takes entries of the catalog and decides about
+    newer texts.
+  name: learning-adoption
+- description: "The catalog of the instance: what every workspace can take."
+  name: learning-catalog
+- description: How a workspace admin writes competencies and their material.
+  name: learning-entry
 - description: The MCP clients that members connected to this workspace; admins list
     and revoke them (ADR 0110).
   name: mcp-client-grant
@@ -1085,6 +1097,271 @@ paths:
       summary: "Change credentials, disable or enable an app for this organization"
       tags:
       - Integration apps
+  /admin/learning-catalog/entries:
+    get:
+      operationId: listLearningCatalog
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LearningCatalogItem"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "List the catalog: the competencies in their order, then the material\
+        \ by its name"
+      tags:
+      - learning-catalog
+  /admin/learning-catalog/entries/{key}:
+    delete:
+      operationId: resetLearningCatalogEntry
+      parameters:
+      - in: path
+        name: key
+        required: true
+        schema:
+          type: string
+      - in: query
+        name: tag
+        required: true
+        schema:
+          type: string
+      responses:
+        "204":
+          description: The catalog has no own text with this key
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Somebody changed the catalog after the admin opened it
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Go back to the released text, or delete an entry that was added here"
+      tags:
+      - learning-catalog
+    get:
+      operationId: getLearningCatalogEntry
+      parameters:
+      - in: path
+        name: key
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LearningCatalogEntry"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read an entry of the catalog
+      tags:
+      - learning-catalog
+    put:
+      description: A workspace that has the entry keeps its copy until its admin takes
+        the new text.
+      operationId: saveLearningCatalogEntry
+      parameters:
+      - in: path
+        name: key
+        required: true
+        schema:
+          type: string
+          maxLength: 64
+          minLength: 3
+          pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveLearningCatalogEntryRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LearningCatalogEntry"
+          description: The saved entry
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Somebody changed the catalog after the admin opened it, or\
+            \ the key of a new entry is in use"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Add an entry or change it
+      tags:
+      - learning-catalog
+  /admin/learning-catalog/entries/{key}/offered:
+    patch:
+      description: Workspaces that have it keep it.
+      operationId: setLearningCatalogOffered
+      parameters:
+      - in: path
+        name: key
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetCatalogOfferedRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LearningCatalogEntry"
+          description: The entry
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Somebody changed the catalog after the admin opened it
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Say whether workspaces can take an entry
+      tags:
+      - learning-catalog
+  /admin/learning-catalog/entries/{key}/own-text:
+    put:
+      operationId: keepLearningCatalogText
+      parameters:
+      - in: path
+        name: key
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CatalogTagRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LearningCatalogEntry"
+          description: "The entry, without a waiting release"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Somebody changed the catalog after the admin opened it
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Keep the text of this instance although the release brings a newer
+        one
+      tags:
+      - learning-catalog
+  /admin/learning-catalog/order:
+    put:
+      operationId: setLearningCatalogOrder
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangeKeysRequest"
+        required: true
+      responses:
+        "204":
+          description: The competencies have this order
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Somebody changed the catalog after the admin opened it
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Put the competencies of the catalog in a new order
+      tags:
+      - learning-catalog
   /admin/llm/call-pools:
     get:
       operationId: adminListLlmCallPools
@@ -7665,7 +7942,8 @@ paths:
       - Account
   /user/profile/goals:
     post:
-      description: The same words again add no second active goal.
+      description: The same words again add no second active goal. A goal with a competency
+        starts in its workspace.
       operationId: addLearningGoal
       requestBody:
         content:
@@ -16077,7 +16355,19 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AppRegistrations"
-          description: OK
+          description: The workspace apps
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account cannot manage apps in this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The workspace or app is unavailable to this account
         "4XX":
           content:
             application/problem+json:
@@ -16112,18 +16402,48 @@ paths:
               $ref: "#/components/schemas/RegisterApp"
         required: true
       responses:
-        "200":
+        "201":
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/IntegrationApp"
-          description: OK
+          description: The registered app
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The app settings are invalid
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account cannot manage apps in this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The workspace or app is unavailable to this account
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The app changed or another app is active on this server
         "4XX":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The server could not record the app change
         "5XX":
           content:
             application/problem+json:
@@ -16164,6 +16484,73 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/IntegrationApp"
+          description: The updated app
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The app settings are invalid
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account cannot manage apps in this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The workspace or app is unavailable to this account
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The app changed or another app is active on this server
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The server could not record the app change
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Change credentials, disable or enable an app for this workspace"
+      tags:
+      - Integration apps
+  /workspaces/{workspaceSlug}/learning/catalog:
+    get:
+      operationId: listOfferedLearning
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CatalogItem"
           description: OK
         "4XX":
           content:
@@ -16177,9 +16564,974 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: "Change credentials, disable or enable an app for this workspace"
+      summary: List what the catalog of the instance offers
       tags:
-      - Integration apps
+      - learning-adoption
+  /workspaces/{workspaceSlug}/learning/catalog/{key}:
+    get:
+      description: People read an entry as soon as the workspace takes it.
+      operationId: getOfferedLearning
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: key
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OfferedLearning"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read the text of a catalog entry before you take it
+      tags:
+      - learning-adoption
+    post:
+      description: A competency brings its material that the workspace does not have
+        yet.
+      operationId: takeFromLearningCatalog
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: key
+        required: true
+        schema:
+          type: string
+      responses:
+        "204":
+          description: The workspace has the entry
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The workspace has an entry of its own with this key
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Take an entry of the catalog
+      tags:
+      - learning-adoption
+  /workspaces/{workspaceSlug}/learning/competencies:
+    get:
+      operationId: listCompetencies
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Competency"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "List the competencies in use with their material, in the order of\
+        \ the workspace"
+      tags:
+      - competency
+  /workspaces/{workspaceSlug}/learning/competencies/order:
+    put:
+      operationId: setCompetencyOrder
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangeKeysRequest"
+        required: true
+      responses:
+        "204":
+          description: The competencies have this order
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: from is not true any more
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Put the competencies in a new order
+      tags:
+      - competency
+  /workspaces/{workspaceSlug}/learning/entries:
+    get:
+      operationId: listManagedEntries
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ManagedLearningEntry"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List every competency and material in every state
+      tags:
+      - learning-entry
+    post:
+      operationId: createLearningEntry
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateLearningEntryRequest"
+        required: true
+      responses:
+        "201":
+          description: The draft is saved
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The workspace has an entry with this key
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Start a competency or a material as a draft
+      tags:
+      - learning-entry
+  /workspaces/{workspaceSlug}/learning/entries/{key}:
+    delete:
+      operationId: deleteLearningEntry
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: key
+        required: true
+        schema:
+          type: string
+      responses:
+        "204":
+          description: The entry is deleted
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "A criterion, a Check or a Finding names the entry"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Delete an entry that nothing names
+      tags:
+      - learning-entry
+    get:
+      description: An archived entry opens too. An entry that was never published
+        is not found.
+      operationId: getLearningEntry
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: key
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LearningEntry"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read a competency or a material
+      tags:
+      - learning
+    patch:
+      operationId: updateCompetencyLook
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: key
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCompetencyLookRequest"
+        required: true
+      responses:
+        "204":
+          description: The competency has this look
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Change the icon and the color of a competency
+      tags:
+      - competency
+  /workspaces/{workspaceSlug}/learning/entries/{key}/competencies:
+    put:
+      operationId: setMaterialCompetencies
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: key
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangeKeysRequest"
+        required: true
+      responses:
+        "204":
+          description: The material explains these competencies
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: from is not true any more
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Say which competencies a material explains
+      tags:
+      - learning-entry
+  /workspaces/{workspaceSlug}/learning/entries/{key}/draft:
+    delete:
+      operationId: discardLearningDraft
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: key
+        required: true
+        schema:
+          type: string
+      - in: query
+        name: revision
+        required: true
+        schema:
+          type: integer
+          format: int32
+      responses:
+        "204":
+          description: The entry has no draft
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Somebody saved, published or discarded the draft. reason,\
+            \ updatedBy and updatedAt say what happened"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Throw the draft of a published entry away
+      tags:
+      - learning-entry
+    get:
+      operationId: getLearningDraft
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: key
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LearningDraft"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read the draft of an entry
+      tags:
+      - learning-entry
+    put:
+      operationId: saveLearningDraft
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: key
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveLearningDraftRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LearningDraft"
+          description: The saved draft
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Somebody saved, published or discarded the draft. reason,\
+            \ updatedBy and updatedAt say what happened"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Save the draft of an entry, or start one"
+      tags:
+      - learning-entry
+  /workspaces/{workspaceSlug}/learning/entries/{key}/draft/publish:
+    post:
+      description: People read its words from now on. A new entry comes into use.
+        The earlier version stays.
+      operationId: publishLearningDraft
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: key
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PublishLearningDraftRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LearningEntry"
+          description: The entry as people read it
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Somebody saved, published or discarded the draft. reason,\
+            \ updatedBy and updatedAt say what happened"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Publish the draft
+      tags:
+      - learning-entry
+  /workspaces/{workspaceSlug}/learning/entries/{key}/material:
+    put:
+      operationId: setCompetencyMaterial
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: key
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangeKeysRequest"
+        required: true
+      responses:
+        "204":
+          description: The competency has this material
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: from is not true any more
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Say what explains a competency, in its order"
+      tags:
+      - competency
+  /workspaces/{workspaceSlug}/learning/entries/{key}/state:
+    patch:
+      operationId: setLearningEntryState
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: key
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetLearningStateRequest"
+        required: true
+      responses:
+        "204":
+          description: The entry has the state
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Archive an entry or bring it back
+      tags:
+      - learning-entry
+  /workspaces/{workspaceSlug}/learning/entries/{key}/versions:
+    get:
+      operationId: listLearningVersions
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: key
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LearningVersion"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "List the published versions, newest first"
+      tags:
+      - learning-entry
+  /workspaces/{workspaceSlug}/learning/entries/{key}/versions/{number}/use:
+    post:
+      operationId: useLearningVersion
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: key
+        required: true
+        schema:
+          type: string
+      - in: path
+        name: number
+        required: true
+        schema:
+          type: integer
+          format: int32
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LearningEntry"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Put an older or a newer version in use
+      tags:
+      - learning-entry
+  /workspaces/{workspaceSlug}/learning/material:
+    get:
+      operationId: listMaterial
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: kind
+        required: false
+        schema:
+          $ref: "#/components/schemas/LearningKind"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LearningMaterial"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "List the material in use, by its name"
+      tags:
+      - learning
+  /workspaces/{workspaceSlug}/learning/releases:
+    get:
+      operationId: listLearningReleases
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LearningRelease"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List the newer texts of the catalog that wait for a decision
+      tags:
+      - learning-adoption
+  /workspaces/{workspaceSlug}/learning/releases/{key}/keep-own:
+    post:
+      operationId: keepOwnLearningText
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: key
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LearningReleaseDecision"
+        required: true
+      responses:
+        "204":
+          description: The text in use stays
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: One of the two texts changed after the admin compared them
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Keep the text in use although the catalog has a newer one
+      tags:
+      - learning-adoption
+  /workspaces/{workspaceSlug}/learning/releases/{key}/take:
+    post:
+      description: The earlier text stays as a version. A draft stays as it is.
+      operationId: takeLearningRelease
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: key
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LearningReleaseDecision"
+        required: true
+      responses:
+        "204":
+          description: People read the text of the catalog
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: One of the two texts changed after the admin compared them
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Put the text of the catalog in use
+      tags:
+      - learning-adoption
   /workspaces/{workspaceSlug}/llm/available-models:
     get:
       operationId: workspaceListAvailableLlmModels
@@ -24032,8 +25384,8 @@ paths:
   /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/answers:
     get:
       description: "Each question with its answers and with the work that has none,\
-        \ and the findings. Who can open the work can read them. A quote from work\
-        \ that the reader cannot open has no words."
+        \ the findings, and what people said against them. Who can open the work can\
+        \ read them. A quote from work that the reader cannot open has no words."
       operationId: getReviewAnswers
       parameters:
       - description: Workspace slug
@@ -25105,6 +26457,139 @@ paths:
       summary: Send product feedback to instance administrators
       tags:
       - feedback
+  /workspaces/{workspaceSlug}/profile/goals:
+    get:
+      description: "Your goals with a competency of this workspace, and your goals\
+        \ without a competency."
+      operationId: listWorkspaceGoals
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LearningGoal"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List what you work on in this workspace
+      tags:
+      - Account
+    post:
+      description: The same goal again adds no second active one. A competency has
+        one active goal.
+      operationId: addWorkspaceGoal
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddLearningGoal"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LearningGoal"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Put a competency or a goal in focus
+      tags:
+      - Account
+  /workspaces/{workspaceSlug}/profile/goals/{id}:
+    put:
+      description: A change of the state alone keeps the words and the competency.
+      operationId: saveWorkspaceGoal
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveLearningGoal"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LearningGoal"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Save what you work on
+      tags:
+      - Account
   /workspaces/{workspaceSlug}/runs:
     get:
       operationId: listRuns
@@ -30082,12 +31567,16 @@ components:
       - measure
     AddLearningGoal:
       type: object
+      description: At least one of the two.
       properties:
+        competency:
+          type: string
+          description: The key of a competency in use of this workspace
+          maxLength: 64
+          minLength: 0
         words:
           type: string
-          minLength: 1
-      required:
-      - words
+          description: The goal in your own words
     AddOwnNote:
       type: object
       properties:
@@ -31205,6 +32694,41 @@ components:
       - WORDING
       - PRESENTATION
       - REVIEW
+    CatalogContent:
+      type: object
+      description: What the catalog says about one competency or one material.
+      properties:
+        color:
+          type:
+          - string
+          - "null"
+          description: Only of a competency
+          maxLength: 32
+          minLength: 1
+        icon:
+          type:
+          - string
+          - "null"
+          description: Only of a competency
+          maxLength: 64
+          minLength: 1
+        material:
+          type: array
+          description: "The keys of the material that explains a competency, in order"
+          items:
+            type: string
+            maxLength: 64
+            minLength: 3
+            pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+          maxItems: 200
+          minItems: 0
+        text:
+          $ref: "#/components/schemas/LearningContent"
+      required:
+      - color
+      - icon
+      - material
+      - text
     CatalogEntryState:
       type: string
       enum:
@@ -31391,6 +32915,45 @@ components:
       - icon
       - name
       - position
+    CatalogItem:
+      type: object
+      description: An entry of the catalog with what it is about.
+      properties:
+        color:
+          type:
+          - string
+          - "null"
+        icon:
+          type:
+          - string
+          - "null"
+        key:
+          type: string
+        keyInUse:
+          type: boolean
+        kind:
+          $ref: "#/components/schemas/LearningKind"
+        material:
+          type: array
+          description: "What explains a competency, in order"
+          items:
+            $ref: "#/components/schemas/CatalogRef"
+        name:
+          type: string
+        summary:
+          type: string
+        taken:
+          type: boolean
+      required:
+      - color
+      - icon
+      - key
+      - keyInUse
+      - kind
+      - material
+      - name
+      - summary
+      - taken
     CatalogOfferPreview:
       type: object
       description: Only an instance admin sees the number of active team workspaces
@@ -31671,6 +33234,59 @@ components:
       - kind
       - position
       - workflow
+    CatalogRef:
+      type: object
+      description: An entry of the catalog as a workspace sees it.
+      properties:
+        key:
+          type: string
+        keyInUse:
+          type: boolean
+          description: "The workspace has an entry of its own with this key, so it\
+            \ cannot take this one"
+        kind:
+          $ref: "#/components/schemas/LearningKind"
+        name:
+          type: string
+        taken:
+          type: boolean
+          description: "The workspace has it, perhaps with other words or archived"
+    CatalogTagRequest:
+      type: object
+      properties:
+        tag:
+          type: string
+          description: of the entry as the admin saw it
+          maxLength: 64
+          minLength: 0
+      required:
+      - tag
+    ChangeKeysRequest:
+      type: object
+      properties:
+        from:
+          type: array
+          description: The keys as the admin saw them
+          items:
+            type: string
+            maxLength: 64
+            minLength: 3
+            pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+          maxItems: 1000
+          minItems: 0
+        to:
+          type: array
+          description: The keys as they shall be
+          items:
+            type: string
+            maxLength: 64
+            minLength: 3
+            pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+          maxItems: 1000
+          minItems: 0
+      required:
+      - from
+      - to
     ChangeOrganizationRequest:
       type: object
       properties:
@@ -32360,6 +33976,35 @@ components:
       - practiceVersionId
       - reviewId
       - state
+    Competency:
+      type: object
+      properties:
+        color:
+          type:
+          - string
+          - "null"
+        icon:
+          type:
+          - string
+          - "null"
+        key:
+          type: string
+        material:
+          type: array
+          description: "The material in use that explains it, in its order"
+          items:
+            $ref: "#/components/schemas/LearningRef"
+        name:
+          type: string
+        summary:
+          type: string
+      required:
+      - color
+      - icon
+      - key
+      - material
+      - name
+      - summary
     CompleteLlmModelPriceRequest:
       type: object
       description: Supply at least one missing cache rate in USD per million tokens.
@@ -32443,6 +34088,8 @@ components:
       - PRACTICE_USAGE
       - PRACTICE_DEFINITION
       - PRACTICE_GROUP
+      - LEARNING_ENTRY
+      - LEARNING_CATALOG_ENTRY
       - CATALOG_PRACTICE
       - CATALOG_GROUP
       - WORKSPACE_INSTANCE_LLM_BUDGET
@@ -34202,6 +35849,48 @@ components:
       - codeChallenge
       - codeChallengeMethod
       - deviceLabel
+    CreateLearningEntryRequest:
+      type: object
+      properties:
+        color:
+          type:
+          - string
+          - "null"
+          maxLength: 32
+          minLength: 1
+        competencies:
+          type: array
+          description: The competencies that new material explains. It comes last
+            in each of them
+          items:
+            type: string
+            maxLength: 64
+            minLength: 3
+            pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+          maxItems: 200
+          minItems: 0
+        content:
+          $ref: "#/components/schemas/LearningContent"
+        icon:
+          type:
+          - string
+          - "null"
+          maxLength: 64
+          minLength: 1
+        key:
+          type: string
+          maxLength: 64
+          minLength: 3
+          pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+        kind:
+          $ref: "#/components/schemas/LearningKind"
+      required:
+      - color
+      - competencies
+      - content
+      - icon
+      - key
+      - kind
     CreateLlmConnectionRequest:
       type: object
       description: Create an instance LLM provider connection
@@ -35243,7 +36932,7 @@ components:
           $ref: "#/components/schemas/DisputeAbout"
         author:
           type: string
-          description: Only for the admins of the workspace
+          description: The name of the writer. Null after an erasure
         createdAt:
           type: string
           format: date-time
@@ -35262,8 +36951,7 @@ components:
           description: Whether the reader wrote it
         reason:
           type: string
-          description: Only for the person who wrote it and for the admins of the
-            workspace
+          description: "Null if the writer gave none, and after an erasure"
       required:
       - about
       - createdAt
@@ -35336,6 +37024,8 @@ components:
             \ check"
         reason:
           type: string
+          description: "Everyone who can read the review reads it, with the name of\
+            \ its writer"
           maxLength: 4000
           minLength: 0
         target:
@@ -40116,9 +41806,249 @@ components:
       - notesUrl
       - publishedAt
       - version
+    LearningCatalogEntry:
+      type: object
+      description: "One entry of the catalog with its whole text, and what this release\
+        \ brings."
+      properties:
+        base:
+          anyOf:
+          - $ref: "#/components/schemas/CatalogContent"
+            description: The released text that the changes here started from. Null
+              if nothing was changed here
+          - type: "null"
+          description: The released text that the changes here started from. Null
+            if nothing was changed here
+        content:
+          $ref: "#/components/schemas/CatalogContent"
+        key:
+          type: string
+        kind:
+          $ref: "#/components/schemas/LearningKind"
+        offered:
+          type: boolean
+        released:
+          anyOf:
+          - $ref: "#/components/schemas/CatalogContent"
+            description: What this release brings. Null if it has no such entry
+          - type: "null"
+          description: What this release brings. Null if it has no such entry
+        state:
+          $ref: "#/components/schemas/LearningCatalogState"
+        tag:
+          type: string
+          description: Send it back with a change. It differs when somebody changed
+            the entry
+      required:
+      - base
+      - content
+      - key
+      - kind
+      - offered
+      - released
+      - state
+      - tag
+    LearningCatalogItem:
+      type: object
+      description: One entry in the list of the instance admins.
+      properties:
+        color:
+          type:
+          - string
+          - "null"
+        icon:
+          type:
+          - string
+          - "null"
+        key:
+          type: string
+        kind:
+          $ref: "#/components/schemas/LearningKind"
+        material:
+          type: array
+          items:
+            type: string
+        name:
+          type: string
+        offered:
+          type: boolean
+          description: "Workspaces can take it, and a new workspace gets it"
+        state:
+          $ref: "#/components/schemas/LearningCatalogState"
+        summary:
+          type: string
+        tag:
+          type: string
+          description: Send it back with a change. It differs when somebody changed
+            the entry
+      required:
+      - color
+      - icon
+      - key
+      - kind
+      - material
+      - name
+      - offered
+      - state
+      - summary
+      - tag
+    LearningCatalogState:
+      type: string
+      enum:
+      - RELEASED
+      - CHANGED_HERE
+      - RELEASE_WAITING
+      - OWN
+      - NO_LONGER_RELEASED
+    LearningContent:
+      type: object
+      description: The words of an entry. A draft can lack a summary and a page; a
+        published material has both.
+      properties:
+        name:
+          type: string
+          maxLength: 128
+          minLength: 0
+        page:
+          type:
+          - string
+          - "null"
+          maxLength: 12000
+          minLength: 0
+        pictures:
+          type: array
+          items:
+            $ref: "#/components/schemas/LearningPicture"
+          maxItems: 4
+          minItems: 0
+        summary:
+          type: string
+          maxLength: 300
+          minLength: 0
+      required:
+      - name
+      - page
+      - pictures
+      - summary
+    LearningDraft:
+      type: object
+      properties:
+        name:
+          type: string
+        page:
+          type:
+          - string
+          - "null"
+        pictures:
+          type: array
+          items:
+            $ref: "#/components/schemas/LearningPicture"
+        revision:
+          type: integer
+          format: int32
+          description: Counts the saves of the draft. Send it with the next save
+        summary:
+          type: string
+        updatedAt:
+          type: string
+          format: date-time
+        updatedBy:
+          anyOf:
+          - $ref: "#/components/schemas/AccountRef"
+          - type: "null"
+      required:
+      - name
+      - page
+      - pictures
+      - revision
+      - summary
+      - updatedAt
+      - updatedBy
+    LearningDraftInfo:
+      type: object
+      properties:
+        revision:
+          type: integer
+          format: int32
+          description: Names this save of the draft. No other save has it. Send it
+            with the next save
+        updatedAt:
+          type: string
+          format: date-time
+        updatedBy:
+          anyOf:
+          - $ref: "#/components/schemas/AccountRef"
+          - type: "null"
+      required:
+      - revision
+      - updatedAt
+      - updatedBy
+    LearningEntry:
+      type: object
+      description: "One entry as people read it: the words of its current version,\
+        \ and the entries that belong to it."
+      properties:
+        color:
+          type:
+          - string
+          - "null"
+        competencies:
+          type: array
+          description: The competencies that this material explains. Empty for a competency
+          items:
+            $ref: "#/components/schemas/LearningRef"
+        icon:
+          type:
+          - string
+          - "null"
+        key:
+          type: string
+        kind:
+          $ref: "#/components/schemas/LearningKind"
+        material:
+          type: array
+          description: "What explains this competency, in its order. Empty for material"
+          items:
+            $ref: "#/components/schemas/LearningRef"
+        name:
+          type: string
+        page:
+          type:
+          - string
+          - "null"
+        pictures:
+          type: array
+          items:
+            $ref: "#/components/schemas/LearningPicture"
+        publishedAt:
+          type: string
+          format: date-time
+        state:
+          $ref: "#/components/schemas/LearningState"
+        summary:
+          type: string
+        version:
+          type: integer
+          format: int32
+      required:
+      - color
+      - competencies
+      - icon
+      - key
+      - kind
+      - material
+      - name
+      - page
+      - pictures
+      - publishedAt
+      - state
+      - summary
+      - version
     LearningGoal:
       type: object
       properties:
+        competency:
+          $ref: "#/components/schemas/LearningGoalCompetency"
         id:
           type: string
           format: uuid
@@ -40131,12 +42061,27 @@ components:
           $ref: "#/components/schemas/LearningGoalState"
         words:
           type: string
+          description: Absent when the goal only names a competency
       required:
       - id
       - revision
       - startedBy
       - state
-      - words
+    LearningGoalCompetency:
+      type: object
+      description: The competency that a goal is about
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+        workspaceSlug:
+          type: string
+          description: The workspace of the competency
+      required:
+      - key
+      - name
+      - workspaceSlug
     LearningGoalStartedBy:
       type: string
       enum:
@@ -40148,6 +42093,155 @@ components:
       - ACTIVE
       - REACHED
       - ENDED
+    LearningKind:
+      type: string
+      enum:
+      - COMPETENCY
+      - PRACTICE
+    LearningMaterial:
+      type: object
+      properties:
+        competencies:
+          type: array
+          description: "The competencies in use that this material explains. Empty:\
+            \ list it under Other"
+          items:
+            $ref: "#/components/schemas/LearningRef"
+        key:
+          type: string
+        kind:
+          $ref: "#/components/schemas/LearningKind"
+        name:
+          type: string
+        summary:
+          type: string
+    LearningPicture:
+      type: object
+      description: "A drawing of a page. The page shows it with ![description](file-name.svg)."
+      properties:
+        fileName:
+          type: string
+          maxLength: 128
+          minLength: 0
+          pattern: "^[a-z0-9-]+\\.svg$"
+        svg:
+          type: string
+          maxLength: 65536
+          minLength: 0
+      required:
+      - fileName
+      - svg
+    LearningRef:
+      type: object
+      description: "An entry of Learning in the words of its current version, or of\
+        \ its draft if it was never published."
+      properties:
+        key:
+          type: string
+        kind:
+          $ref: "#/components/schemas/LearningKind"
+        name:
+          type: string
+        state:
+          $ref: "#/components/schemas/LearningState"
+    LearningRelease:
+      type: object
+      description: The catalog has other words for an entry than those that the workspace
+        last took or declined.
+      properties:
+        base:
+          $ref: "#/components/schemas/ShownText"
+          description: The words of the catalog that the workspace last took or declined
+        changedHere:
+          type: boolean
+          description: The workspace changed the words. Taking the release replaces
+            them
+        current:
+          $ref: "#/components/schemas/ShownText"
+          description: What people read now
+        currentVersion:
+          type: integer
+          format: int32
+          description: Send it back with the decision
+        hasDraft:
+          type: boolean
+          description: "An admin has a draft. It stays, also when the release is taken"
+        key:
+          type: string
+        kind:
+          $ref: "#/components/schemas/LearningKind"
+        offered:
+          $ref: "#/components/schemas/ShownText"
+          description: What the catalog offers now
+        offeredTag:
+          type: string
+          description: Send it back with the decision
+    LearningReleaseDecision:
+      type: object
+      description: The two texts that the admin compared.
+      properties:
+        currentVersion:
+          type: integer
+          format: int32
+          exclusiveMinimum: 0
+        offeredTag:
+          type: string
+          maxLength: 64
+          minLength: 0
+      required:
+      - currentVersion
+      - offeredTag
+    LearningState:
+      type: string
+      enum:
+      - DRAFT
+      - ACTIVE
+      - ARCHIVED
+    LearningVersion:
+      type: object
+      description: "A published version. It stays as it is, also after a newer one."
+      properties:
+        createdBy:
+          anyOf:
+          - $ref: "#/components/schemas/AccountRef"
+          - type: "null"
+        current:
+          type: boolean
+        fromCatalog:
+          type: boolean
+        name:
+          type: string
+        number:
+          type: integer
+          format: int32
+        page:
+          type:
+          - string
+          - "null"
+        pictures:
+          type: array
+          items:
+            $ref: "#/components/schemas/LearningPicture"
+        publishedAt:
+          type: string
+          format: date-time
+        sourceCommit:
+          type:
+          - string
+          - "null"
+        summary:
+          type: string
+      required:
+      - createdBy
+      - current
+      - fromCatalog
+      - name
+      - number
+      - page
+      - pictures
+      - publishedAt
+      - sourceCommit
+      - summary
     LineNote:
       type: object
       description: <code>side</code> names the side of a diff; a note on the file
@@ -40846,6 +42940,70 @@ components:
       - type
       - updatedAt
       - use
+    ManagedLearningEntry:
+      type: object
+      description: "One entry in any state, as an admin works on it."
+      properties:
+        color:
+          type:
+          - string
+          - "null"
+        competencies:
+          type: array
+          items:
+            $ref: "#/components/schemas/LearningRef"
+        draft:
+          anyOf:
+          - $ref: "#/components/schemas/LearningDraftInfo"
+          - type: "null"
+        icon:
+          type:
+          - string
+          - "null"
+        key:
+          type: string
+        kind:
+          $ref: "#/components/schemas/LearningKind"
+        material:
+          type: array
+          items:
+            $ref: "#/components/schemas/LearningRef"
+        name:
+          type: string
+        origin:
+          $ref: "#/components/schemas/ManagedLearningEntryOrigin"
+        position:
+          type:
+          - "null"
+          - integer
+          format: int32
+          description: The place of a competency. Material has its place in each of
+            its competencies
+        releaseOffered:
+          type: boolean
+          description: The catalog has other words than those that the workspace last
+            took or declined
+        state:
+          $ref: "#/components/schemas/LearningState"
+      required:
+      - color
+      - competencies
+      - draft
+      - icon
+      - key
+      - kind
+      - material
+      - name
+      - origin
+      - position
+      - releaseOffered
+      - state
+    ManagedLearningEntryOrigin:
+      type: string
+      enum:
+      - OWN
+      - CATALOG
+      - CHANGED_HERE
     MarkedCommentState:
       type: string
       enum:
@@ -41607,6 +43765,44 @@ components:
       - productFeedback
       - productFeedbackUpdates
       - workspaceAlerts
+    OfferedLearning:
+      type: object
+      description: An entry of the catalog with its whole text. An admin reads it
+        before people do.
+      properties:
+        color:
+          type:
+          - string
+          - "null"
+        icon:
+          type:
+          - string
+          - "null"
+        key:
+          type: string
+        keyInUse:
+          type: boolean
+        kind:
+          $ref: "#/components/schemas/LearningKind"
+        material:
+          type: array
+          description: "What explains a competency, in order. Each one has its own\
+            \ text to read"
+          items:
+            $ref: "#/components/schemas/CatalogRef"
+        taken:
+          type: boolean
+        text:
+          $ref: "#/components/schemas/ShownText"
+      required:
+      - color
+      - icon
+      - key
+      - keyInUse
+      - kind
+      - material
+      - taken
+      - text
     OffsetPageDTOAdminAccountView:
       type: object
       description: One numbered page of a list
@@ -45424,6 +47620,8 @@ components:
       - https://docs.hephaestus.build/contributor/api-error-handling#installation-workspace-refused
       - https://docs.hephaestus.build/contributor/api-error-handling#invalid-input
       - https://docs.hephaestus.build/contributor/api-error-handling#journal-pending
+      - https://docs.hephaestus.build/contributor/api-error-handling#learning-entry-in-use
+      - https://docs.hephaestus.build/contributor/api-error-handling#learning-key-in-use
       - https://docs.hephaestus.build/contributor/api-error-handling#llm-connection-in-use
       - https://docs.hephaestus.build/contributor/api-error-handling#llm-connection-slug-conflict
       - https://docs.hephaestus.build/contributor/api-error-handling#llm-model-in-use
@@ -46093,6 +48291,15 @@ components:
           type: boolean
       required:
       - allowed
+    PublishLearningDraftRequest:
+      type: object
+      properties:
+        expectedRevision:
+          type: integer
+          format: int32
+          exclusiveMinimum: 0
+      required:
+      - expectedRevision
     PublishPracticeVersionsRequest:
       type: object
       description: "The versions to publish. Either all of them are published, or\
@@ -46402,7 +48609,8 @@ components:
           format: date-time
         requirement:
           type: string
-          description: The words that the answer is measured against
+          description: The words that the answer is measured against. Absent when
+            the reader cannot open their source
         status:
           $ref: "#/components/schemas/AnswerStatus"
         total:
@@ -50704,9 +52912,50 @@ components:
           minLength: 1
       required:
       - words
+    SaveLearningCatalogEntryRequest:
+      type: object
+      properties:
+        content:
+          $ref: "#/components/schemas/CatalogContent"
+        kind:
+          $ref: "#/components/schemas/LearningKind"
+        tag:
+          type:
+          - string
+          - "null"
+          description: "The tag of the entry that the admin edited, or null to add\
+            \ an entry"
+          maxLength: 64
+          minLength: 1
+      required:
+      - content
+      - kind
+      - tag
+    SaveLearningDraftRequest:
+      type: object
+      properties:
+        content:
+          $ref: "#/components/schemas/LearningContent"
+        expectedRevision:
+          type:
+          - "null"
+          - integer
+          format: int32
+          description: "The revision of the draft that the admin edited, or null to\
+            \ start a draft"
+          exclusiveMinimum: 0
+      required:
+      - content
+      - expectedRevision
     SaveLearningGoal:
       type: object
       properties:
+        competency:
+          type: string
+          description: The key of the competency. Without this field it stays. An
+            empty text removes it
+          maxLength: 64
+          minLength: 0
         revision:
           type: integer
           format: int64
@@ -50716,11 +52965,11 @@ components:
           $ref: "#/components/schemas/LearningGoalState"
         words:
           type: string
-          minLength: 1
+          description: The goal in your own words. Without this field they stay. An
+            empty text removes them
       required:
       - revision
       - state
-      - words
     SaveMentoringPlanDraftRequest:
       type: object
       properties:
@@ -50924,6 +53173,18 @@ components:
       - expiresAt
       - scopes
       - sessionId
+    SetCatalogOfferedRequest:
+      type: object
+      properties:
+        offered:
+          type: boolean
+        tag:
+          type: string
+          maxLength: 64
+          minLength: 0
+      required:
+      - offered
+      - tag
     SetCatalogStatusRequest:
       type: object
       properties:
@@ -50948,6 +53209,13 @@ components:
             \ workspace turned off."
       required:
       - feedbackMode
+    SetLearningStateRequest:
+      type: object
+      properties:
+        state:
+          $ref: "#/components/schemas/LearningState"
+      required:
+      - state
     SetMentoringPlanAudienceRequest:
       type: object
       properties:
@@ -51089,6 +53357,39 @@ components:
       required:
       - expectedVersionId
       - practiceSlug
+    ShownPicture:
+      type: object
+      description: A drawing of a text that an admin reads before a decision.
+      properties:
+        digest:
+          type: string
+          description: The same digest means the same drawing
+        fileName:
+          type: string
+        svg:
+          type: string
+    ShownText:
+      type: object
+      description: "The whole text of an entry, as an admin reads it before people\
+        \ do."
+      properties:
+        name:
+          type: string
+        page:
+          type:
+          - string
+          - "null"
+        pictures:
+          type: array
+          items:
+            $ref: "#/components/schemas/ShownPicture"
+        summary:
+          type: string
+      required:
+      - name
+      - page
+      - pictures
+      - summary
     SilentMode:
       type: object
       description: Silent mode with the tag that a request to turn it off must name
@@ -52673,6 +54974,24 @@ components:
           minimum: 0
       required:
       - version
+    UpdateCompetencyLookRequest:
+      type: object
+      properties:
+        color:
+          type:
+          - string
+          - "null"
+          maxLength: 32
+          minLength: 1
+        icon:
+          type:
+          - string
+          - "null"
+          maxLength: 64
+          minLength: 1
+      required:
+      - color
+      - icon
     UpdateConnectionChannelRequest:
       type: object
       description: "Activate, pause or resume a channel"

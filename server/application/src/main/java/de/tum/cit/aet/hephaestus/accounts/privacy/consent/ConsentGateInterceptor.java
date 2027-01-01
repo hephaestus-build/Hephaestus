@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy.consent;
 
-import de.tum.cit.aet.hephaestus.accounts.access.NoticeRequiredException;
-import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
+import de.tum.cit.aet.hephaestus.accounts.account.access.NoticeRequiredException;
+import de.tum.cit.aet.hephaestus.accounts.account.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import jakarta.servlet.http.HttpServletRequest;

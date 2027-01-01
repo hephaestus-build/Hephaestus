@@ -4,10 +4,10 @@ import static de.tum.cit.aet.hephaestus.context.entities.items.spi.BoardCaptures
 import static de.tum.cit.aet.hephaestus.context.entities.items.spi.CaptureRefusedException.Reason.INVALID_INPUT;
 import static de.tum.cit.aet.hephaestus.context.entities.items.spi.CaptureRefusedException.Reason.UNSUPPORTED_KIND;
 
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
-import de.tum.cit.aet.hephaestus.accounts.auth.web.AccountPrincipal;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.InstalledClientKind;
+import de.tum.cit.aet.hephaestus.accounts.sessions.web.AccountPrincipal;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.BoardCaptures;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.BoardCaptures.Draft;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.CaptureRefusedException;

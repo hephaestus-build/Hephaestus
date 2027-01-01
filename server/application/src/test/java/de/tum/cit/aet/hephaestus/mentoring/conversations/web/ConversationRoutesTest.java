@@ -13,7 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.web.AccountPrincipal;
+import de.tum.cit.aet.hephaestus.accounts.sessions.web.AccountPrincipal;
 import de.tum.cit.aet.hephaestus.context.queries.AdmittedWorkService;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationAgentProperties;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.ConversationController;

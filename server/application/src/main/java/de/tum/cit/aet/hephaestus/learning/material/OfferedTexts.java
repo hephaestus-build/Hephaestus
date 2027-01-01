@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.learning.material;
 
-import de.tum.cit.aet.hephaestus.learning.contract.LearningKind;
 import de.tum.cit.aet.hephaestus.learning.material.LearningEntryRepository.Entry;
+import de.tum.cit.aet.hephaestus.learning.material.contract.LearningKind;
 import de.tum.cit.aet.hephaestus.learning.material.dto.LearningContentDTO;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;

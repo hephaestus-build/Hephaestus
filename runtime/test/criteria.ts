@@ -370,7 +370,7 @@ assert.deepEqual(
 	checks.map((one) => [
 		one.subject.partKey,
 		one.answer,
-		one.outputs.map(({ answer }) => answer),
+		one.outputs.map((output) => output.answer),
 		one.findings,
 	]),
 	[

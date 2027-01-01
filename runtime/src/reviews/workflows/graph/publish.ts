@@ -326,6 +326,52 @@ function kindOf(file: ts.SourceFile, subjects: ts.Expression | undefined) {
 	}
 	return found;
 }
+/** Why a step cannot ask the criterion in this way. */
+function misuseOf(
+	criterion: WorkflowData["criteria"][number],
+	step: {
+		name: keyof typeof evaluators;
+		combine: string | undefined;
+		chosen: { kind: string | undefined } | undefined;
+	},
+) {
+	const { subject } = criterion;
+	if (criterion.form === "MEASUREMENT" && step.name === "model") {
+		return "is a measurement. Use kit.rule or kit.tool.";
+	}
+	if (step.chosen && step.chosen.kind !== subject) {
+		return `is about ${subject === undefined ? "the whole item" : `a ${subject}`}, not about a ${step.chosen.kind ?? "chosen part"}.`;
+	}
+	const ranked = "expectation" in criterion && criterion.requirement === undefined;
+	if (step.combine === "WEAKEST" && !ranked) {
+		return "has no weakest answer, because it has no expectation or asks about requirements. Use LAST_STEP.";
+	}
+}
+/** Who answers in a step. */
+function evaluatorOf(
+	node: ts.CallExpression,
+	options: ts.Expression | undefined,
+	combine: string | undefined,
+	fail: Reject,
+): { name: keyof typeof evaluators; role?: string; secondLook: boolean } {
+	const by = property(options, "by");
+	const name = by && ts.isCallExpression(by) ? nameOf(by.expression) : undefined;
+	if (!by || !ts.isCallExpression(by) || (name !== "model" && name !== "rule" && name !== "tool")) {
+		return fail(by ?? node, "Say who answers: kit.model, kit.rule or kit.tool.");
+	}
+	if (name !== "model") {
+		return { name, secondLook: false };
+	}
+	const role = literal(by.arguments[0]);
+	if (role === undefined) {
+		return fail(by, "Name the model role as a literal.");
+	}
+	const secondLook = property(by.arguments[1], "secondLook")?.kind === ts.SyntaxKind.TrueKeyword;
+	if (secondLook && combine === "WEAKEST") {
+		return fail(by, "A second look needs one answer to doubt. Use LAST_STEP.");
+	}
+	return { name, role, secondLook };
+}
 function checkStep(
 	file: ts.SourceFile,
 	node: ts.CallExpression,
@@ -340,54 +386,28 @@ function checkStep(
 	if (label === undefined || label.trim() === "") {
 		return fail(node, "Give the check a literal label.");
 	}
-	const by = property(options, "by");
-	const name = by && ts.isCallExpression(by) ? nameOf(by.expression) : undefined;
-	if (!by || !ts.isCallExpression(by) || (name !== "model" && name !== "rule" && name !== "tool")) {
-		return fail(by ?? node, "Say who answers: kit.model, kit.rule or kit.tool.");
-	}
 	const subjects = property(options, "subjects");
-	const kind = kindOf(file, subjects);
+	const chosen = subjects && { kind: kindOf(file, subjects) };
 	const combine = literal(property(options, "combine"));
+	const { name, role, secondLook } = evaluatorOf(node, options, combine, fail);
 	const keys = list.elements.map((element) => {
 		const key = literal(element);
 		const criterion = criteria.find((one) => one.key === key);
 		if (key === undefined || !criterion) {
 			return fail(element, `The Workflow declares no criterion "${key ?? element.getText(file)}".`);
 		}
-		if (criterion.form === "MEASUREMENT" && name === "model") {
-			return fail(element, `"${key}" is a measurement. Use kit.rule or kit.tool.`);
-		}
-		if (subjects !== undefined && kind !== criterion.subject) {
-			return fail(
-				element,
-				`"${key}" is about ${criterion.subject === undefined ? "the whole item" : `a ${criterion.subject}`}, not about a ${kind ?? "chosen part"}.`,
-			);
-		}
-		if (combine === "WEAKEST" && (!("expectation" in criterion) || criterion.requirement)) {
-			return fail(
-				element,
-				`"${key}" has no weakest answer, because it has no expectation or asks about requirements. Use LAST_STEP.`,
-			);
-		}
-		return key;
+		const misuse = misuseOf(criterion, { name, combine, chosen });
+		return misuse === undefined ? key : fail(element, `"${key}" ${misuse}`);
 	});
 	if (new Set(keys).size < keys.length) {
 		return fail(list, "Name each criterion once.");
-	}
-	const role = name === "model" ? literal(by.arguments[0]) : undefined;
-	if (name === "model" && role === undefined) {
-		return fail(by, "Name the model role as a literal.");
-	}
-	const second = property(by.arguments[1], "secondLook")?.kind === ts.SyntaxKind.TrueKeyword;
-	if (second && combine === "WEAKEST") {
-		return fail(by, "A second look needs one answer to doubt. Use LAST_STEP.");
 	}
 	return {
 		label,
 		criteria: keys,
 		by: evaluators[name],
 		...(role === undefined ? {} : { role }),
-		secondLook: name === "model" && second,
+		secondLook,
 	};
 }
 

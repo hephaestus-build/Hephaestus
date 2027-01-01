@@ -6,10 +6,10 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemErasure.Reason;
 import de.tum.cit.aet.hephaestus.context.evidence.ItemsErased;
-import de.tum.cit.aet.hephaestus.context.queries.ItemIndexService;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;

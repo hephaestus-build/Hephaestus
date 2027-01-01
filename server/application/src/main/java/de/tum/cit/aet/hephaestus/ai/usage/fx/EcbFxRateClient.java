@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.ai.usage.fx;
 
-import de.tum.cit.aet.hephaestus.ai.LlmProperties;
+import de.tum.cit.aet.hephaestus.ai.providers.LlmProperties;
 import java.io.ByteArrayInputStream;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;

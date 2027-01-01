@@ -59,7 +59,7 @@ Use a review as one example of mentoring.
 
 1. **Start with a question or with your work.** You can start a conversation with Hephaestus about what you want to learn or what it noticed in your work.
 2. **Talk it through.** In the app, Hephaestus can draw on your goals, earlier conversations, recent work, and feedback.
-3. **Learn from examples.** A practice is a way of working your team agrees on, such as explaining why you made a decision. A practice review can show you what went well and suggest what to change.
+3. **Learn from examples.** A practice is a way of working your team agrees on, such as explaining why you made a decision. A review can show you what went well and suggest what to change.
 4. **Look back.** You can question the feedback, try a suggestion, and compare what later reviews found about the same practice.
 
 A workspace admin can test and revise practices and publish a mentoring plan. Each person can adapt their own milestones.
@@ -82,7 +82,7 @@ These are the guarantees:
 | Audience | First line | Start here |
 | --- | --- | --- |
 | Developers | You can talk with Hephaestus about the skills you want to develop. | Ask your team for its Hephaestus address, sign in there, then follow Getting started. |
-| Team leads and mentors | Choose the practices your team values. Hephaestus adds feedback on everyday work alongside the guidance you give. | Ask your workspace admin to add the practices and turn on practice reviews. |
+| Team leads and mentors | Choose the practices your team values. Hephaestus adds feedback on everyday work alongside the guidance you give. | Ask your workspace admin to add the practices and turn on reviews. |
 | Educators | Use a workspace for a course or a project team. A workspace admin chooses the practices you teach and decides whether feedback also posts on the work. | Set up your workspace. |
 | Researchers | Hephaestus is the research platform for a study at TUM of whether and how AI-generated feedback improves how developers apply engineering practices. | Run a research program. Participants choose separately whether to allow research use of their data. |
 | Admins and self-hosters | Install the signed Helm chart on one Linux host or an existing Kubernetes cluster. | Follow First steps to set up sign-in, connect a repository, and assign a review model. |
@@ -213,7 +213,6 @@ This table records only their retired names.
 | **Event** | [Review glossary](./practice-review-glossary.mdx#review-terms) | signal, occasion, trigger, moment |
 | **Origin** | [Review glossary](./practice-review-glossary.mdx#review-terms) | door, trigger mode |
 | **Send** | [Review glossary](./practice-review-glossary.mdx#runtime-terms) | dispatch |
-| **Feedback mode** | [Review glossary](./practice-review-glossary.mdx#review-terms) | autonomy |
 | **Workflow** | [Review glossary](./practice-review-glossary.mdx#review-terms) | practice script |
 | **Review call** | [Review glossary](./practice-review-glossary.mdx#runtime-terms) | review step |
 
@@ -226,99 +225,75 @@ This table records only their retired names.
 | Message details | Feedback details |
 | Findings behind this message | Checks behind this feedback |
 
-## Practices
+## Learning [#practices]
 
 | Term | Meaning | Avoid for this concept |
 | --- | --- | --- |
-| **Practice** | A defined way of working that Hephaestus uses to review work. | rule, detector |
-| **Practice group** | A named set of related practices. | category, goal, learning objective |
-| **Practice version** | One fixed definition of a practice. A definition change creates a new version. | revision |
-| **Draft practice** | A practice that exists to be tried. No event, schedule or request reviews work with it, and only workspace admins see it. **Activate** puts it in use. | inactive practice, sandbox practice |
-| **Saved work** | Work that a workspace admin saves privately to test workflow versions on the same material. Only that admin can open it or edit its note. | saved case, copy |
-| **Expected answer** | The outcome that the admin expects for one practice on saved work. The admin gives a reason or leaves the answer open. | expected outcome |
-| **Run** | One repetition of a test for one workflow version. | repetition |
-| **Trial** | One run of a practice version on one piece of work, for a workspace admin. A trial records no Check and sends no feedback. | dry run, test run, preview |
-| **Proposed version** | A version of a practice in use that is saved beside its current version. Its trial state says if it was tried. It can become current after an admin publishes it. The version history leaves it out until then. | tried version, candidate version, shadow version |
-| **Trial state** | What the trials of a practice gave for one question. The question is what the review digest covers, checked by the same workflow package. The states are **Not tried**, **Trial running**, **Tried, no answer** and **Tried, with an answer**. | tried (as a yes or no) |
-| **Catalog** | The practices that an instance offers to its workspaces. Hephaestus supplies a catalog. | curated catalog |
-| **Workspace practices** | The independent practices that one workspace uses for reviews. | workspace catalog |
-| **Unassigned** | A practice that belongs to no practice group. | ungrouped, unbound |
-| **Customize** | Change a practice definition copied from the catalog. | override |
-| **Reset** | Replace local changes with the current catalog definition. |  |
+| **Learning entry** | A competency or a piece of learning material. | rule |
+| **Competency** | A skill that a person can develop, such as testing. Each competency has a name, a summary and links to learning material. | practice group |
+| **Learning material** | A resource that helps a person develop a skill. One resource can belong to several competencies. | criterion |
+| **Practice** | Learning material that explains a way of working. A workflow can use a practice as the basis for a criterion. | detector, workflow |
+| **Picture** | An optional image beside the text of a practice, with a description. | practice visual, figure |
+| **Draft** | The editable version of a learning entry. An entry can have one draft at a time. | inactive practice |
+| **Published version** | A fixed version of a learning entry. An admin can select a published version for the workspace. | draft |
+| **Archive** | Take an entry out of active use and keep its links. An admin can activate it again. | delete |
+| **Catalog** | The competencies and learning material that the instance offers to workspaces. | workspace catalog |
+| **Adopt** | Add an entry from the catalog to the workspace. A competency brings its learning material with it. | install |
+| **Customize** | Change the workspace copy of a catalog entry. | override |
+| **Reset** | Replace local changes with the catalog definition. |  |
 | **Include / exclude** | Make a catalog entry available or unavailable for adoption by workspaces. | offer, retire |
-| **Setup gap** | A workspace setting that stops the reviews of a practice, such as no model for its script. A setup gap can also stop its feedback, such as feedback mode Off. It is not practice readiness, which a review decides for one item. | blocker, readiness, health |
-| **Practice visual** | The optional picture that introduces a practice, with a description of its meaning. | illustration, hero image, diagram, explainer |
-| **Practice guide** | The optional longer explanation of a practice in its Guide tab. | article, explainer, lesson, documentation |
-| **Why it matters** | The practice guidance that explains why the practice is useful. | lead, intro, hero text |
-| **What good looks like** | The practice guidance that describes work that meets the practice. | caption, subtitle, tagline |
-| **Going well** | The standing label for work that meets a practice. Its guidance describes what the developer keeps doing. | holds as, praise, positive feedback |
-| **Lapse** | Work that does not follow a practice, shown in a practice visual or guide. | bad example, anti-pattern, violation |
-| **Figure** | One picture in a practice guide, with a description in the guide text. | illustration, image, embedded image |
+
+Use these headings on a practice page.
+
+- **Why it helps** explains the purpose of the practice.
+- **How to do it** gives the steps.
+- **An example** shows the practice in use.
+- **When it fits** describes where the practice applies.
+- **Learn more** points to further reading.
+
+### Workflow trials
+
+| Term | Meaning | Avoid for this concept |
+| --- | --- | --- |
+| **Saved work** | Work that an admin saves to compare workflow versions on the same material. | copy |
+| **Expected answer** | The answer that an admin expects for one criterion on saved work. | expected outcome |
+| **Trial** | A test of a workflow version on one piece of work. | preview |
+| **Run** | One execution of a workflow version. | repetition |
+| **Setup gap** | A missing setting that stops a review, such as a missing model for a workflow. | failed Check |
 
 ## Checks
 
 | Term | Meaning | Avoid for this concept |
 | --- | --- | --- |
-| **Check** | What a review examined for one practice on one version of an item, and how it ended. | detection, verdict |
-| **Finding** | One thing the Check found. Each Finding has its own ID and can name a problem. | signal |
-| **Outcome** | The value of a Check: Met, Not met, Does not apply, or Could not determine. | presence, assessment, Not applicable, Undetermined |
-| **Problem** | The same issue across revisions of the work. Findings from different Checks can refer to it. | violation, lapse |
-| **Severity** | How much a problem weighs: Critical, Major, Minor, or Trivial. | Info, informational |
-| **Example** | An optional place in the work that a Check cites to show the practice done well. |  |
-| **Open question** | A question about the work that the evidence cannot answer. It is never feedback. |  |
-| **Not reviewed** | A selected item/practice pair that a closed review did not judge. It is not an outcome. |  |
-| **Withheld candidate** | A candidate Check that [admission](./practice-review-pipeline.mdx#admit-results) did not accept. It records the reason. |  |
-| **Withheld feedback** | Feedback that the server did not deliver. Its state is `WITHHELD` and its stop reason records why. |  |
-| **Unverified Check** | A Check that Hephaestus cannot check against the current work. Its note tells why. When its record exists, the label is "Cannot verify now", and the note gives the time of the work that it is based on. The [currentness reasons](./practice-review-glossary.mdx#currentness) define the cases. | unknown Check, unconfirmed, last verified |
-| **Mark** | An admin record that a Check is incorrect or accepted. Removing the mark reverses it. | invalidation |
-| **Marked incorrect** | A Check that a workspace admin marked as wrong when made. It remains in history. | invalidated, deleted, retracted |
-| **Accepted** | An admin record that excludes a Check from open-problem lists. It does not change its outcome or cancel an incorrect mark. |  |
-| **Person** | A human whom Hephaestus helps or whose work it reads. A Check concerns at most one person: the author, reviewer or other person whose work it reviews. Feedback based on that Check goes only to that person. Practice feedback and other screens about software development can say developer. | learner, mentee, individual |
-
-Use Check and Finding in the product, the API and the code.
-The table `review_check` stores the Check. The table `finding` stores each Finding.
-When a Check looks for a known problem and proves it absent, the server records that fact in `problem_absence`.
-A review that did not look for the problem gives no such proof.
-
-Review responses use `person`, and review filters use `personId`. A Check stores the account ID in `about_account_id`.
+| **Check** | The record of one question about a specific version of the work. It gives the answer or explains why there is none. | detection, verdict |
+| **Question** | What a criterion asks about the work. Use the question when you show a Check. | rule |
+| **Answer** | One of the options that the criterion defines, or a measurement. | grade, score |
+| **Finding** | A strength or problem in the work that the evidence supports. A Finding can explain several Checks or stand on its own. | signal |
+| **Strength** | A Finding that explains what the work does well. | praise |
+| **Problem** | A Finding that explains what needs to change and why. | violation, lapse |
+| **Severity** | How much a problem matters. | score |
+| **Also noticed** | The section for Findings that do not explain a Check. | extras |
+| **Not checked** | The review did not examine the work for this criterion. | failed Check |
+| **Withheld candidate** | A proposed result that did not pass [admission](./practice-review-pipeline.mdx#admit-results). | missing evidence |
+| **Withheld feedback** | Feedback that the server did not deliver. The stop reason says why. | missing evidence |
 
 ### Check outcomes
 
-A Check applies only within its recorded evidence boundary.
-It does not establish a developer's mastery or the correctness of a whole repository.
+A Check applies only to the work and evidence that the review examined.
+It cannot establish a person's mastery or the correctness of a whole repository.
 
-| Outcome | Label | Evidence requirement |
-| --- | --- | --- |
-| MET | Met | The work meets the practice. This outcome can include quotes. |
-| NOT_MET | Not met | The Check names at least one problem. Each problem has a quote. |
-| DOES_NOT_APPLY | Does not apply | The practice does not apply to the work. |
-| COULD_NOT_DETERMINE | Could not determine | Available evidence cannot answer at least one material question. |
+| Status | Meaning |
+| --- | --- |
+| **Answered** | The Check gives one answer with evidence. For example, a criterion can offer **Met**, **Partly met** and **Not met**. |
+| **Does not apply** | The question does not apply to this work. |
+| **Could not determine** | The review could not establish an answer. The Check explains why. |
 
-One Check has one outcome.
-A Not met Check has one or more problems.
-Other outcomes have no problems.
-A workflow gives each problem its severity.
-The most severe problem determines the severity of the Check.
-Other outcomes have no severity.
-
-With a problem and an unresolved question, the outcome is Not met.
-With no problem and a material unresolved question, the outcome is Could not determine.
-A model can make a mistake. Each quote from an agent leads to the call that produced it.
-
-The server can withhold a candidate Check at admission.
-A withheld candidate creates no Check row.
-It never becomes Met because its problems were refused.
-
-Missing capture, a failed read, a timeout, a spent budget and a script error are operational failures.
-They create no Check.
-They are not open questions about the work.
+The last two states give no answer.
+Neither state is a problem in the work.
+A failed capture, a timeout or a script error is a failure of the review.
+Never use that failure as evidence against the work.
 
 ### Problems and severity
-
-A problem has a summary, an explanation, citations, a claim basis and a severity.
-It can have a stable script key and a next step.
-The next step states the change that the criteria require.
-An optional improvement is not a problem.
 
 | Severity | Meaning |
 | --- | --- |
@@ -327,36 +302,23 @@ An optional improvement is not a problem.
 | Minor | The problem matters but does not block the work. |
 | Trivial | The problem has a small effect. Address it when the cost is low. |
 
-Trivial is a real gap.
-It is not advice with no problem behind it.
+Only a problem has a severity.
+A later version of the work can resolve a problem.
+A withdrawal means that Hephaestus took back the Finding.
+A failed review cannot prove that the problem is gone.
 
-A problem belongs to its item, and it keeps its history over all revisions.
-Each review of the practice says if it saw the problem again.
-When every problem that a note on the work cites is Repaired or Withdrawn, Hephaestus resolves the note's thread.
-When a problem comes back, it is Open again, and Hephaestus can raise it in a new note.
-Feedback text does not show the state yet.
+### Evidence and disputes
 
-| Problem state | Meaning |
-| --- | --- |
-| Open | The newest review that looked for the problem saw it. |
-| Repaired | A review of a later revision does not see the problem any more. |
-| Withdrawn | Another review of the same revision does not see the problem. Thus the work did not repair it: the earlier review was wrong. |
+People who can read the work in the workspace can read its Review, Checks and Findings.
+Each source has its own access check.
+For example, someone who can read a pull request can see the answer even if a linked issue is private.
+Keep the quote from that issue private.
 
-A review that is incomplete, failed or could not determine an outcome changes no state.
-A Not met Check can leave out an earlier problem. That repairs the problem only when each text that it quoted is gone from the work.
-The [schema guide](./practice-feedback-schema.mdx#results-and-problems) has the rules for more than one workflow.
-
-### Examples and open questions
-
-An example has one citation and a short note.
-Only Met and Not met Checks can have an example.
-An example cannot cite a place that a problem of the same Check cites.
-It teaches the practice and is never delivered alone as praise.
-
-An open question states what the evidence cannot answer and what would settle it.
-Only Not met and Could not determine Checks can have open questions.
-Could not determine requires at least one.
-Hephaestus never sends an open question as feedback.
+**I disagree** starts a dispute about a Check or a Finding.
+For a Check, the reason can concern the answer, question or coverage.
+For a Finding, it can concern the claim or evidence.
+Tell the person before submission that everyone who can read the review can see their name and reason.
+A private conversation with Hephaestus stays private.
 
 ## Feedback
 
@@ -364,7 +326,7 @@ Hephaestus never sends an open question as feedback.
 | --- | --- | --- |
 | **Feedback** | Guidance that Hephaestus writes from Checks for a developer. | message, feedbacks |
 | **Practice feedback** | The full name for feedback when the surrounding text does not establish its context. | message, AI feedback, feedback item, ledger unit, AI mentoring, AI code review |
-| **Destination** | Where feedback is intended to appear: on the work, on the practice page, or in conversation. | channel, location, surface |
+| **Destination** | Where feedback is intended to appear: on the work, on the profile, or in conversation. | channel, location, surface |
 | **Delivery** | What reached the person and where. A receipt identifies the answer or the comment. |  |
 | **Copy** | A comment on the whole item, a comment at a place, or a conversation answer. | placement |
 | **Response** | The developer’s answer to feedback about a Finding. Resolution and usefulness are separate dimensions. |  |
@@ -376,7 +338,7 @@ Hephaestus never sends an open question as feedback.
 | Value | Label | Purpose |
 | --- | --- | --- |
 | ON_WORK | On the work | Guidance about the current work, at the provider that holds it. |
-| PRACTICE_PAGE | On the practice page | Private guidance about a pattern in the developer's work. |
+| PRACTICE_PAGE | On the profile | Private guidance about a pattern in the developer's work. |
 | CONVERSATION | In conversation | Feedback that Hephaestus offers in a private conversation. |
 
 A provider is a separate fact from a destination.
@@ -384,14 +346,14 @@ A Slack conversation and an app conversation have the same destination.
 A destination does not establish a scientific level of feedback.
 The [standard terms](./practice-review-glossary.mdx#standard-terms) explain the limits of that comparison.
 
-The practice page shows feedback that Hephaestus delivered in a private conversation or on the work.
+The profile shows feedback that Hephaestus delivered in a private conversation or on the work.
 The page checks the receipt and the current access to the work.
 A plan alone cannot supply the words.
 A private answer leaves the decision to comment on the work open.
 
-A disagreement does not change a Check or a standing by itself.
+A disagreement alone does not change a Check.
 It closes the card on the developer's practice page without resolving the feedback (`FeedbackClosedBy.DISAGREED`). Taking it back opens the card again, unless something else also closed it.
-The next review, the standings, the trends and the list of profile changes do not read this closure. Only the developer's own number of open cards leaves the card out.
+Closing the card does not change the criterion status. Only the developer's own number of open cards leaves the card out.
 
 With a disagreement, the developer can also remove the copies on the reviewed work that rest on a problem of the card.
 A **removal** is no withdrawal: it records no feedback decision, and nobody can restore the copy.
@@ -410,7 +372,7 @@ Removing a usefulness answer does not remove the developer's disagreement.
 | **Figma account** | A sign-in identity that Hephaestus recognizes by its Figma user ID. Use **Continue with Figma** for sign-in and **Connect Figma** to add it to an existing account. | Figma handle as an identifier |
 | **Figma file** | A Figma design or FigJam board that an admin includes in a workspace connection. The admin selects who can read the file in Work. | |
 | **Board submission** | A copy of a FigJam selection that a member sent for a review with the plugin. The plugin keeps a random **board key** on the page. Every current member of the workspace who opens the plugin on the board can read its board feedback. | captured board, personal board, team board |
-| **Board review** | A review of a board, with practices that the member who asks chooses. Its Checks name no person and count in no standing, trend or total. The review itself is in the number of reviews that admins see. | private review, team review |
+| **Board review** | A review of a board, with practices that the member who asks chooses. Its Checks name no person. The review itself is in the number of reviews that admins see. | private review, team review |
 | **Board key** | The random key that the plugin keeps on a board. It finds the board's reviews and feedback. | source key in UI text |
 | **Board feedback** | The one feedback that the Mentor writes from a board review, for everybody who opens the board. A review does not give feedback. | team feedback, private feedback |
 | **Connector end** | Where a connector of a board ends. It is at an element of the board, **free** (attached to nothing), or **outside**. Outside is at something that the sent board does not hold. An end that the sent board does not name as free is outside. | dangling end, loose end |
@@ -428,16 +390,14 @@ Removing a usefulness answer does not remove the developer's disagreement.
 | **Hephaestus** | The name of the AI mentor in each workspace. | agent, mentor, the mentor, your mentor, assistant |
 | **AI mentor** | The product category of Hephaestus, always written with "AI". Use Hephaestus as the name in product text. [What the category claims](#what-the-category-claims) limits its use. | mentor (alone, for the product), your mentor, coach, companion |
 | **Example of feedback** | A made-up pull request with its feedback card, its review and the revised work. It has a page of its own that says it is an example. A person opens it from the public start page without signing in. | demo, sample feedback, guided tour, product tour, walkthrough |
-| **Practice profile** | The person’s practice standing, changes, and feedback. In the app, use **Practices** for the page and **Yours** for the tab. | practice dashboard, standings page |
-| **Practice page** | The page for one practice within the developer's Practice profile. |  |
-| **Standing** | Needs attention, Mixed feedback or Going well, read from the newest eligible decided work. A change to the work keeps its last decision until a newer review decides again. A Check recorded while the practice's feedback mode was Off or On request is not eligible. | score, grade, rating |
-| **No standing yet** | What a developer surface shows for a practice or group without a standing in the window. The practice did not apply to the work, no review decided it, or the Check may no longer be shown. It is not a fourth standing. **Not reviewed** (above, under Checks) is an item/practice pair, not this label. | Not reviewed, Nothing to report yet, not applicable |
-| **Early read** | A standing based on fewer than three decided pieces of work. | preliminary score, provisional grade |
-| **Workspace practices** | The page that counts, for each practice, the developers with current Checks and the outcomes of those Checks, without naming a developer. | course comparison, course figures, cohort view, benchmark, leaderboard |
-| **Current Check** | A Check from the last 90 days, recorded under the practice's current version, that nobody marked incorrect. Only current Checks count on Workspace practices. | recent Check, valid Check |
-| **No current Checks** | What the Workspace practices page shows for a practice or group with no current Check. Older or unverifiable Checks can exist. | no data, no Checks yet, missing |
-| **Typical range** | The middle half of the developers' values in a selected window. | percentile, quartile range, average, norm |
-| **Learning goal** | What a person wants to get better at, on the page **Goals and preferences**. It belongs to the account, and the private answers in the app use it in each workspace. | personal goal, Our work, mentor page, dashboard |
+| **Profile** | A private page with feedback, development areas, goals, reflections and preferences. | practice dashboard, scorecard |
+| **Development area** | A competency that a person chose to work on. | goal |
+| **Goal** | What a person wants to achieve, in their own words. A goal can refer to a competency. | target score |
+| **Criterion** | A question that a workflow asks about work, with the possible answers and their meaning. | practice |
+| **Criterion status** | A summary of the answers to one criterion across up to eight recent items of work. | standing, grade |
+| **From Hephaestus** | The section of the profile with open and resolved feedback cards. | inbox |
+| **In focus** | The section with the competencies that the person chose and their goals, including goals without a competency. | priority list |
+| **Development areas** | The section with all competencies. The ring counts questions by status. | leaderboard |
 | **Your activity** | The developer's page of work that needs them and work they did. | profile, stats |
 | **Workspace activity** | Counts and lists of work for workspace developers or one team. | leaderboard, ranking, standings |
 | **Hidden people** | The Workspace settings list of people without a membership whom an admin hid from workspace activity, where an admin shows them again. Members are shown again under Members, and teams and groups under People. | hidden contributors, blocked people |
@@ -460,10 +420,12 @@ Removing a usefulness answer does not remove the developer's disagreement.
 | **Instance operator** | The person or team that runs the deployment. |  |
 | **Workspace creation policy** | Who creates workspaces: only the admins of the organization (`ADMIN_ONLY`, the default), or every signed-in user (`SELF_SERVICE`). | creation mode |
 
-The workspace page never names developers, but small counts can disclose a person's standing.
-So it shows a count only from 5 developers, and a split shows all its parts or only its total.
-Hidden and departed members contribute to those counts, because hiding is a display choice and not a privacy control.
-The [Practice profile guide](/user/practice-profile) owns the user procedures and visibility details.
+A criterion can refer to a competency or learning material as its basis.
+A Finding can also link to a learning entry.
+Each entry collects the related evidence.
+It has no status of its own.
+Repository and workspace summaries show counts.
+The [profile guide](/user/practice-profile) explains how to read the evidence.
 
 ### Research terms
 
@@ -490,7 +452,6 @@ A destination matches a delivery strategy only by the place where feedback appea
 
 | Term | Meaning | Avoid for this concept |
 | --- | --- | --- |
-| **Profile** | What the person and Hephaestus keep about their learning, including goals, notes and feedback preferences. The API uses `/user/profile` and the export uses `PROFILE`. A goal that Hephaestus starts has `startedBy` set to `HEPHAESTUS`. |  |
 | **Personal session** | A session for one person in one workspace. |  |
 | **Shared session** | A session about one item of work. Its audience follows access to the work. |  |
 | **Conversation** | The exchange of messages between an account and Hephaestus in a workspace. The app shows all of it. A Slack direct message shows the part that the developer asked in Slack. | chat, session, chat history |
@@ -550,26 +511,6 @@ The [review glossary](./practice-review-glossary.mdx#mentoring-terms-planned) ow
 | **Experiment enrollment** | A person's own choice to take part in one delivery experiment, apart from research use. **Enroll** and **Withdraw** change it. | study consent | ADR 0149 |
 | **Browser assistant** | The assistant built into the person's browser. The setting of that name lets it use the page tools in this browser only. It is off by default. A person who chose No AI does not see it. | AI agent, WebMCP (in product text) | ADR 0170 |
 
-### Checks and Findings (planned)
-
-These terms name the screen parts for the Check and Finding model of issue #8396.
-The parts are in `webapp/src/areas/reviews/checks/`, and the opened Check is in `webapp/src/areas/reviews/runs/picture/`.
-No page shows them yet.
-When a page shows a part, its row moves to the table of its area.
-
-| Term | Meaning | Avoid for this concept |
-| --- | --- | --- |
-| **Question** | What a Check asks about the work. People read the question and its answer. The word "criterion" is only for the admin who edits a Workflow. | criterion (in a Check), rule |
-| **Answer** | What a Check says: one of the options of its question, or a measured value. **Does not apply** and **Could not determine** are not answers, and no screen shows them as a problem. | result, verdict, grade, score |
-| **Strength** | A Finding that says what the work does well. It opens its evidence as a problem does. | praise, positive finding |
-| **Also noticed** | The heading over the Findings of a review that explain no Check. They count in no standing. | other findings, extras |
-| **I disagree** | The button on a Check or a Finding that starts a Disagreement. | dispute, report, flag |
-| **Open**, **Corrected**, **Withdrawn**, **Stands**, **Question was unclear** | The states of a Disagreement. While it is open, the record counts as before. A Check is corrected and never withdrawn. Only a Finding is withdrawn. | disputed, rejected, upheld |
-| **Resolved**, **Withdrawn** (of a Finding) | A Finding that is no longer active. **Resolved**: a later version of the work no longer shows it. **Withdrawn**: Hephaestus took it back, and it no longer counts. An active Finding has no label. | fixed, closed, dismissed |
-| The reason under **Could not determine** | One of four sentences, never free text. There was not enough evidence. The evaluations gave different answers. The answer was not sure enough to stand. The model declined to answer. | error, failed, unknown |
-| The role before the people of a Check | The role that the question names, such as **Author**, then the people in that role. A Check about the work only names nobody. A Finding without a Check names nobody. | responsible (as a label), owner, culprit |
-| **What each answer means**, **How this was answered** | Headings of the opened Check: the options with their descriptions, and the record of each evaluator with the rule that accepted the answer. | rubric (as a heading), reasoning, confidence |
-
 ### Member onboarding and AI choices
 
 An account's AI choice applies in every workspace.
@@ -577,7 +518,7 @@ It covers personal scope: the person's own questions to Hephaestus, and reviews 
 In-house also covers the reviews of the person's work in a team workspace.
 The choice of the member who asks for a board review applies in full.
 
-A practice review in a team workspace uses the workspace's model ([ADR 0178](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md)).
+A review in a team workspace uses the workspace's model ([ADR 0178](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md)).
 A connected identity does not grant membership or permission for AI processing.
 [AI models and spending](/user/ai-models#data-handling-and-ai-choices) describes model tiers and their enforcement.
 
@@ -615,7 +556,7 @@ A model brand is a display choice, not evidence of its operator.
 
 A missing brand has no logo.
 No AI ceiling allows a Not declared model.
-It serves only a team workspace's practice reviews, when no In-house or Cloud model is ready.
+It serves only reviews in a team workspace, when no In-house or Cloud model is ready.
 The admin row is Not declared.
 A workspace can change its models without changing the member's choice.
 Keep a choice visible when its model or integration is unavailable.

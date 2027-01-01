@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.ai.usage;
 
-import de.tum.cit.aet.hephaestus.ai.run.model.ReviewCallUsage;
-import de.tum.cit.aet.hephaestus.ai.spi.UsagePricingState;
+import de.tum.cit.aet.hephaestus.ai.usage.run.model.ReviewCallUsage;
+import de.tum.cit.aet.hephaestus.ai.usage.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;
@@ -517,7 +517,7 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
                     + " e.appliedPriceId, e.appliedWorkspaceModelId, e.measurementVerification, e.initialPricingState,"
                     + " e.appliedPer1mInputUsd, e.appliedPer1mOutputUsd, e.appliedPer1mCacheReadUsd, e.appliedPer1mCacheWriteUsd) FROM LlmUsageEvent e WHERE"
                     + " e.pricingState ="
-                    + " de.tum.cit.aet.hephaestus.ai.spi.UsagePricingState.UNPRICED AND e.measurementVerification ="
+                    + " de.tum.cit.aet.hephaestus.ai.usage.spi.UsagePricingState.UNPRICED AND e.measurementVerification ="
                     + " de.tum.cit.aet.hephaestus.ai.usage.MeasurementVerification.VERIFIED AND e.unreportedCalls = 0 AND"
                     + " (e.inputTokens > 0 OR e.outputTokens > 0 OR e.cacheReadTokens > 0 OR e.cacheWriteTokens > 0)";
 
@@ -540,7 +540,7 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     @WorkspaceAgnostic("An instance price can cover verified calls from multiple workspaces")
     @Query(REPRICE_CANDIDATES
             + " AND e.fundingSource = de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource.INSTANCE"
-            + " AND e.initialPricingState = de.tum.cit.aet.hephaestus.ai.spi.UsagePricingState.PRICED"
+            + " AND e.initialPricingState = de.tum.cit.aet.hephaestus.ai.usage.spi.UsagePricingState.PRICED"
             + " AND e.appliedPriceId = :priceId AND e.searchUnits = 0" + OLDEST_FIRST)
     List<UnpricedLedgerRow> findUnpricedForPrice(@Param("priceId") long priceId, Pageable pageable);
 

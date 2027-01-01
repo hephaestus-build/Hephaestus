@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.context.commands.action.IssueActions.IssueActio
 import de.tum.cit.aet.hephaestus.context.commands.action.IssueRemovals;
 import de.tum.cit.aet.hephaestus.context.commands.spi.ProductFeedbackIssueUpdates;
 import de.tum.cit.aet.hephaestus.context.commands.spi.ProductFeedbackIssues;
-import de.tum.cit.aet.hephaestus.notifications.reports.ProductFeedbackCleanupNeedsActionEvent;
+import de.tum.cit.aet.hephaestus.notifications.delivery.reports.ProductFeedbackCleanupNeedsActionEvent;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.ProductFeedbackCleanupActionDTO;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AdminAction;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;

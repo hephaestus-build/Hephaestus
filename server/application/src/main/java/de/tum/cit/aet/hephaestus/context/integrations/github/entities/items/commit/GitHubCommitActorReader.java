@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.com
 
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.CommitIdentityStop;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.identity.CredentialGeneration;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.util.CommitUtils;

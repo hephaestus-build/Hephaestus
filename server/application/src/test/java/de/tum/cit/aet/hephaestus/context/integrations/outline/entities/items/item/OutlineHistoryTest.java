@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contra
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentRepository.DocumentAccess;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.item.OutlineDocumentController.OutlineComparisonDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.item.OutlineWorkReader.Target;
-import de.tum.cit.aet.hephaestus.platform.errors.DeferredUntilException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.DeferredUntilException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.math.BigDecimal;
 import java.time.Instant;

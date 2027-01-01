@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.operator.OperatorStatementDTO;
-import de.tum.cit.aet.hephaestus.accounts.operator.OperatorStatementQuery;
+import de.tum.cit.aet.hephaestus.accounts.account.operator.OperatorStatementDTO;
+import de.tum.cit.aet.hephaestus.accounts.account.operator.OperatorStatementQuery;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackConversationInputGuard;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import org.junit.jupiter.api.Test;

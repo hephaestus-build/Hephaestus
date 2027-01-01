@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Foll
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Matches;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Search;
-import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRelations;
+import de.tum.cit.aet.hephaestus.context.entities.relations.ItemRelations;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkReads;
 import de.tum.cit.aet.hephaestus.context.evidence.capture.CapturedReferences;

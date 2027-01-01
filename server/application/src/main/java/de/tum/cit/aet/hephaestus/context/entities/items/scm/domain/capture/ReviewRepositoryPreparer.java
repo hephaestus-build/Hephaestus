@@ -15,8 +15,8 @@ import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitCredentials
 import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.RepositoryFetchException;
 import de.tum.cit.aet.hephaestus.context.integrations.git.workdir.RepositoryKey;
-import de.tum.cit.aet.hephaestus.platform.cache.SnapshotMemo;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.cache.SnapshotMemo;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;

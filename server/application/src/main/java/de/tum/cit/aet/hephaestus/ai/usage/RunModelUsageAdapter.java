@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.ai.usage;
 
-import de.tum.cit.aet.hephaestus.ai.run.model.ReviewCallUsage;
-import de.tum.cit.aet.hephaestus.ai.run.model.ReviewCosts;
-import de.tum.cit.aet.hephaestus.ai.run.model.RunModelUsage;
+import de.tum.cit.aet.hephaestus.ai.usage.run.model.ReviewCallUsage;
+import de.tum.cit.aet.hephaestus.ai.usage.run.model.ReviewCosts;
+import de.tum.cit.aet.hephaestus.ai.usage.run.model.RunModelUsage;
 import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;

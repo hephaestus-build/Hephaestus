@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.operations.recovery;
 
-import de.tum.cit.aet.hephaestus.accounts.restore.RestoreHold;
+import de.tum.cit.aet.hephaestus.accounts.account.restore.RestoreHold;
 import de.tum.cit.aet.hephaestus.context.commands.action.RestoreBarrier;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.learning.material;
 
-import de.tum.cit.aet.hephaestus.learning.contract.LearningKind;
+import de.tum.cit.aet.hephaestus.learning.material.contract.LearningKind;
 import de.tum.cit.aet.hephaestus.learning.material.dto.LearningEntryDTO;
 import de.tum.cit.aet.hephaestus.learning.material.dto.LearningMaterialDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.TeamOnly;
