@@ -162,7 +162,7 @@ public class CommitIdentityResolutionJob {
                 waiting += counts.waiting();
             } catch (RuntimeException error) {
                 if (failure == null) failure = error;
-                else if (failure != error) failure.addSuppressed(error);
+                else if (!failure.equals(error)) failure.addSuppressed(error);
             }
         }
         // Never publish the subtotal of a failed pass as a shrinking queue.
