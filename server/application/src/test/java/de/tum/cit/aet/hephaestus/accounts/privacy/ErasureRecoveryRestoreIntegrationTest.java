@@ -1,8 +1,5 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
-import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
-import de.tum.cit.aet.hephaestus.reviews.check.StoredChecks;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.response.FeedbackResponseRepository;
 import static de.tum.cit.aet.hephaestus.accounts.auth.oauth.VerifiedAccountClaimFixture.verifiedClaim;
 import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -84,6 +81,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitH
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackDirectChanges;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelErasure;
@@ -95,11 +93,13 @@ import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.StoredChecks;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.testconfig.DatabaseTestUtils;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
 import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
@@ -3071,22 +3071,29 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     void shouldRevokeRestoredSlackGrantsEvenWithoutLaterFacts() throws Exception {
         var slack = ConnectionFixtures.slack(workspace.getId(), new SlackConfig("T-restore", null, null));
         long connectionId = Objects.requireNonNull(connections.save(slack).getId());
-        jdbc.update("""
+        WorkspaceTestFixtures.inWorkspace(
+                fixtureRows,
+                workspace.getId(),
+                rows -> assertThat(rows.update("""
                 INSERT INTO slack.direct_message_grant
                     (workspace_id,account_id,connection_id,slack_user_id,granted_at)
                 VALUES (?,?,?,'UTARGET',now())
-                """, workspace.getId(), ownerAccount, connectionId);
+                """, workspace.getId(), ownerAccount, connectionId))
+                        .isOne());
 
         recover("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":true,"facts":[]}
                 """);
 
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM slack.direct_message_grant WHERE workspace_id=? AND account_id=?",
-                        Long.class,
-                        workspace.getId(),
-                        ownerAccount))
-                .isZero();
+        WorkspaceTestFixtures.inWorkspace(
+                fixtureRows,
+                workspace.getId(),
+                rows -> assertThat(rows.queryForObject(
+                                "SELECT count(*) FROM slack.direct_message_grant WHERE workspace_id=? AND account_id=?",
+                                Long.class,
+                                workspace.getId(),
+                                ownerAccount))
+                        .isZero());
     }
 
     /** No fact names a withdrawn confirmation, so a recovery asks each person again. */
