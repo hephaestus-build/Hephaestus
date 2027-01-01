@@ -2567,10 +2567,15 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         var outline = providers.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.OUTLINE, "https://privacy-outline.example.test"));
         String outlineSubject = "00000000-0000-4000-8000-000000000042";
-        link(targetAccount, outline, outlineSubject, null);
+        long outlineIdentity = link(targetAccount, outline, outlineSubject, "privacy-team");
         var outlineConnection = connections.saveAndFlush(new Connection(
                 firstWorkspace, IntegrationKind.OUTLINE, new OutlineConfig(outline.getServerUrl(), "privacy-team")));
-        allStores.seedOutline(firstWorkspace, Objects.requireNonNull(outlineConnection.getId()), outlineSubject);
+        allStores.seedOutline(
+                firstWorkspace,
+                Objects.requireNonNull(outlineConnection.getId()),
+                outlineSubject,
+                outlineIdentity,
+                999000L);
         var otherSourceRows = new PersonErasureAllStoresFixture(jdbc, 995100L);
         otherSourceRows.seedFigmaReader(figmaFile, link(otherAccount, figma, "figma-84", null), "figma-84");
         otherSourceRows.seedGitLab(
@@ -2585,9 +2590,13 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         otherSourceRows.seedGitLabReader(
                 firstWorkspace, readerConnection, Objects.requireNonNull(scm.getId()), 84L, 997600L);
         String otherOutlineSubject = "00000000-0000-4000-8000-000000000084";
-        link(otherAccount, outline, otherOutlineSubject, null);
+        long otherOutlineIdentity = link(otherAccount, outline, otherOutlineSubject, "privacy-team");
         otherSourceRows.seedOutline(
-                firstWorkspace, Objects.requireNonNull(outlineConnection.getId()), otherOutlineSubject, 999100L);
+                firstWorkspace,
+                Objects.requireNonNull(outlineConnection.getId()),
+                otherOutlineSubject,
+                otherOutlineIdentity,
+                999100L);
         var preservedSourceRows = otherSourceRows.snapshot();
         authoredVersion(workspaces.findById(firstWorkspace).orElseThrow(), "all-stores-authored", subject.account());
 
@@ -2737,20 +2746,34 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 .containsExactlyInAnyOrder("workspace_id", "connection_id", "item_id", "expires_at");
         assertThat(outlineStores.path("figma.file_access").size()).isOne();
         assertThat(outlineStores.path("figma.member_grant").size()).isOne();
-        assertThat(outlineStores
-                        .path("outline_collection")
+        var memberships = outlineStores.path("outline.collection_membership");
+        assertThat(memberships.size()).isOne();
+        assertThat(memberships.get(0).propertyNames())
+                .containsExactlyInAnyOrder("workspace_id", "connection_id", "collection_id", "permission");
+        assertThat(memberships.get(0).path("collection_id").asLong()).isEqualTo(999000L);
+        var readers = outlineStores.path("outline.document_user");
+        assertThat(readers.size()).isOne();
+        assertThat(readers.get(0).propertyNames())
+                .containsExactlyInAnyOrder(
+                        "workspace_id", "connection_id", "document_id", "revision", "guest", "checked_at");
+        assertThat(readers.get(0).path("document_id").asLong())
+                .isEqualTo(outlineStores
+                        .path("outline_comment")
                         .get(0)
-                        .path("reader_subject")
-                        .asString())
-                .isEqualTo(outlineSubject);
+                        .path("document_id")
+                        .asLong());
         var comment = outlineStores.path("outline_comment").get(0);
-        assertThat(comment.path("author").asString()).isEqualTo(outlineSubject);
+        assertThat(comment.path("author_subject").asString()).isEqualTo(outlineSubject);
         assertThat(comment.path("body").asString()).isEqualTo(PersonErasureAllStoresFixture.CANARY);
-        assertThat(comment.has("resolver")).isFalse();
+        assertThat(comment.has("resolver_subject")).isFalse();
         var resolution = outlineStores.path("outline_comment_resolver").get(0);
-        assertThat(resolution.path("resolver").asString()).isEqualTo(outlineSubject);
+        assertThat(resolution.path("resolver_subject").asString()).isEqualTo(outlineSubject);
         assertThat(resolution.has("body")).isFalse();
-        assertThat(outlineStores.path("outline_revision").get(0).path("author").asString())
+        assertThat(outlineStores
+                        .path("outline_revision")
+                        .get(0)
+                        .path("author_subject")
+                        .asString())
                 .isEqualTo(outlineSubject);
         Set<String> nonPersonalProjections = Set.of(
                 "slack_monitored_channel",
@@ -2862,8 +2885,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                     assertThat(row.path("item_tool").asString()).isEqualTo("GITHUB");
                 });
         assertThat(export.path("stores").path("feedback_response"))
-                .anySatisfy(row -> assertThat(row.path("comment").asString())
-                        .isEqualTo(PersonErasureAllStoresFixture.CANARY));
+                .anySatisfy(row ->
+                        assertThat(row.path("comment").asString()).isEqualTo(PersonErasureAllStoresFixture.CANARY));
         assertThat(counts.get("check_mark")).isEqualTo(3L);
         assertThat(export.path("stores").path("check_mark"))
                 .allSatisfy(row -> assertThat(row.path("reason").asString())
@@ -2962,6 +2985,18 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                         any());
 
         allStores.assertNoPersonalContentOrReferences(subject.account(), mapper);
+        assertThat(ownerJdbc.queryForList(
+                        """
+                SELECT identity_id FROM outline.document_user WHERE workspace_id=? AND connection_id=?
+                UNION ALL
+                SELECT identity_id FROM outline.collection_membership WHERE workspace_id=? AND connection_id=?
+                """,
+                        Long.class,
+                        firstWorkspace,
+                        outlineConnection.getId(),
+                        firstWorkspace,
+                        outlineConnection.getId()))
+                .containsExactly(otherOutlineIdentity, otherOutlineIdentity);
         assertThat(ownerJdbc.queryForList("""
                 SELECT reason FROM review_target WHERE workspace_id=? AND review_id=? AND person_account_id=?
                     AND closure IS NULL AND closure_digest IS NULL AND closed_at IS NOT NULL

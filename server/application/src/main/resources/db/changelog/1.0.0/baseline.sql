@@ -5379,7 +5379,6 @@ CREATE TABLE lifecycle_private.sweep_key (
 ALTER TABLE lifecycle_private.sweep_key OWNER TO hephaestus_owner;
 
 CREATE TABLE outline.collection (
-    reader_subject varchar(64),
     permission varchar(16) CHECK (permission IN ('read','read_write')),
     memberships_synced_at timestamptz,
     CONSTRAINT uk_outline_collection_workspace UNIQUE (workspace_id, connection_id, id),
