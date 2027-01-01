@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.actions.action.RestoreBarrier;
 import de.tum.cit.aet.hephaestus.actions.action.RestoreCheckStore;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
-import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationWork;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -202,12 +201,11 @@ class PersonDataRecoveryStartupIntegrationTest {
         holds.start();
 
         assertThat(barrier.lastHeldSince()).contains(raised);
-        InstallationWork.bind()
-                .run(() -> transactions.executeWithoutResult(status ->
-                        assertThat(jdbc.queryForObject("""
+        transactions.executeWithoutResult(
+                status -> assertThat(jdbc.queryForObject("""
                     SELECT count(*) FROM auth_event
                     WHERE organization_id IS NULL AND event_type = 'EMERGENCY_STOP_CHANGED'
-                    """, Long.class)).isOne()));
+                    """, Long.class)).isOne());
         assertThat(first.call(checks::lift)).isFalse();
         first.run(() ->
                 assertThat(ActionTestSupport.claim(server, executor, FIRST)).isEmpty());
