@@ -110,7 +110,7 @@ class DisabledIntegrationHistoryIntegrationTest extends AbstractSlackAndOutlineO
         for (var ref : List.of(thread, document)) {
             assertThatThrownBy(() -> items.pin(ref, null))
                     .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessage("The item has no unambiguous source.");
+                    .hasMessage("The item has no reader.");
         }
         for (var route : List.of(
                 "/practice-groups/standings",

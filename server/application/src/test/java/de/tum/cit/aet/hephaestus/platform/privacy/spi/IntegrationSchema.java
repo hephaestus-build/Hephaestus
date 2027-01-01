@@ -148,11 +148,18 @@ public record IntegrationSchema(JdbcTemplate jdbc) {
                         """,
                         (row, number) -> new Policy(
                                 Objects.requireNonNull(row.getString("command")),
-                                row.getString("qual"),
-                                row.getString("check_expression")),
+                                unwrapped(row.getString("qual")),
+                                unwrapped(row.getString("check_expression"))),
                         table))
                 .as("%s owner policy", table)
                 .containsExactlyInAnyOrderElementsOf(expected);
+    }
+
+    /** A policy can read the workspace once for the statement, in a subquery. It is the same condition. */
+    private static @Nullable String unwrapped(@Nullable String condition) {
+        return condition == null
+                ? null
+                : condition.replace("( SELECT required_workspace() AS required_workspace)", "required_workspace()");
     }
 
     public void checkPolicies(IntegrationTable table, String tool) {

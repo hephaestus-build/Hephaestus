@@ -61,13 +61,13 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
         assertThat(provider.summaryCreates).isZero();
         assertThat(provider.updates).isZero();
         // An export and an erasure read each store in the organization.
-        var store = fixtureSql.asCaller(context.getBean(PracticesPersonDataCatalog.class).contributors().stream()
+        var store = context.getBean(PracticesPersonDataCatalog.class).contributors().stream()
                 .filter(contributor -> contributor.store().equals("feedback_copy"))
                 .findFirst()
-                .orElseThrow());
+                .orElseThrow();
         var scope = new PersonScope(developerId, List.of(), List.of());
-        assertThat(store.externalDeliveries(store.select(scope)))
-                .containsExactly(new ExternalDelivery(workspace.getId(), url));
+        List<ExternalDelivery> places = fixtureSql.read(rows -> store.externalDeliveries(store.select(scope)));
+        assertThat(places).containsExactly(new ExternalDelivery(workspace.getId(), url));
         var removal = context.getBean(CommentRemoval.class);
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             removal.lock(workspace.getId(), feedbackId, developerId);

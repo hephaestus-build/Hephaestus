@@ -230,11 +230,10 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
         }
         if (table.equals("learning_entry_version")) {
             // The export of an admin reads the versions that the admin wrote.
-            String workspace = "(workspace_id = ( SELECT required_workspace() AS required_workspace))";
             assertPolicies(
                     table,
                     List.of(
-                            new Policy("*", workspace, workspace),
+                            new Policy("*", REQUIRED_WORKSPACE, REQUIRED_WORKSPACE),
                             new Policy(
                                     "r",
                                     "((current_owner_account() = created_by_id) OR (current_owner_account() = updated_by_id))",
