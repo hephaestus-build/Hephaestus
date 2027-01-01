@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
 import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckValidity;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import java.time.Instant;
@@ -29,6 +30,8 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -113,48 +116,32 @@ public class CheckAdmission {
         var item = itemLocks.lock(workspaceId, answer.itemId());
         var about = answer.about();
         var known = records.ofSubject(workspaceId, answer.itemId(), answer.practiceId(), about);
-        var byId = known.stream()
-                .collect(Collectors.toMap(record -> record.problem().getId(), record -> record));
-        var byKey = known.stream()
-                .collect(Collectors.toMap(record -> record.problem().getKey(), record -> record));
-        var keys = comparison.keys(answer);
+        var order = new ReviewOrder(review.getOrderedAt(), at, review.getId());
+        var decision = decide(answer, known, comparison.keys(answer), order, closed.workflowKey(),
+                missingQuotes(workspaceId, known, closed));
         var checkId = UUID.randomUUID();
         var seen = new HashMap<Integer, UUID>();
         var news = new ArrayList<ChecksAdmitted.ProblemNews>();
-        var named = new HashSet<UUID>();
-        var absent = new ArrayList<ProblemAbsence>();
         var written = new ArrayList<Finding>();
-        for (var problem : answer.problems().stream()
-                .sorted(Comparator.comparingInt(ProblemCandidate::position))
-                .toList()) {
-            UUID id;
-            if (problem.known() != null) {
-                if (!byId.containsKey(problem.known()))
-                    throw new IllegalArgumentException("The answer names a problem that this work does not have.");
-                id = problem.known();
-            } else {
-                var key = Objects.requireNonNull(keys.get(problem.position()));
-                var stored = byKey.get(key);
-                id = stored != null
-                        ? stored.problem().getId()
-                        : problems.save(Problem.builder()
-                                        .id(UUID.randomUUID())
-                                        .workspaceId(workspaceId)
-                                        .itemId(answer.itemId())
-                                        .practiceId(answer.practiceId())
-                                        .aboutAccountId(about.accountId())
-                                        .aboutRole(about.role())
-                                        .key(key)
-                                        .build())
-                                .getId();
+        for (var resolved : decision.findings()) {
+            var problem = resolved.finding();
+            var id = resolved.prior();
+            if (id == null) {
+                id = UUID.randomUUID();
+                problems.save(Problem.builder()
+                        .id(id)
+                        .workspaceId(workspaceId)
+                        .itemId(answer.itemId())
+                        .practiceId(answer.practiceId())
+                        .aboutAccountId(about.accountId())
+                        .aboutRole(about.role())
+                        .key(resolved.key())
+                        .build());
             }
-            if (!named.add(id)) throw new IllegalArgumentException("The answer names one problem twice.");
             seen.put(problem.position(), id);
-            var before = byId.get(id);
-            boolean again = before != null && before.history().stream().anyMatch(ProblemStates.Placed::seen);
             news.add(new ChecksAdmitted.ProblemNews(
                     id,
-                    again ? ChecksAdmitted.News.AGAIN : ChecksAdmitted.News.FIRST,
+                    resolved.again() ? ChecksAdmitted.News.AGAIN : ChecksAdmitted.News.FIRST,
                     problem.severity().name()));
             written.add(Finding.builder()
                     .checkId(checkId)
@@ -168,25 +155,10 @@ public class CheckAdmission {
                     .nextStep(problem.nextStep())
                     .build());
         }
-        var order = new ReviewOrder(review.getOrderedAt(), at, review.getId());
-        for (var record : known) {
-            var id = record.problem().getId();
-            if (named.contains(id)) continue;
-            var last = ProblemStates.lastOf(record.history(), closed.workflowKey(), order);
-            if (last.isEmpty() || !last.get().seen()) continue;
-            var revision =
-                    ProblemStates.lastSeen(record.history()).orElseThrow().revision();
-            boolean sameRevision = answer.revision().equals(revision);
-            boolean proven = switch (answer.outcome()) {
-                case MET, DOES_NOT_APPLY -> true;
-                case NOT_MET -> !sameRevision && everyQuoteGone(workspaceId, id, closed.captured());
-                case COULD_NOT_DETERMINE -> false;
-            };
-            if (!proven) continue;
-            absent.add(new ProblemAbsence(checkId, id, workspaceId));
-            news.add(new ChecksAdmitted.ProblemNews(
-                    id, sameRevision ? ChecksAdmitted.News.WITHDRAWN : ChecksAdmitted.News.REPAIRED, null));
-        }
+        news.addAll(decision.absent());
+        var absent = decision.absent().stream()
+                .map(problem -> new ProblemAbsence(checkId, problem.problemId(), workspaceId))
+                .toList();
         var rows = proof.rows(workspaceId, checkId, answer, seen);
         var check = checks.saveAndFlush(ReviewCheck.builder()
                 .id(checkId)
@@ -240,18 +212,71 @@ public class CheckAdmission {
         return new Admitted(check, lapsed, news);
     }
 
+    record Resolved(ProblemCandidate finding, String key, @Nullable UUID prior, boolean again) {}
+
+    record Decision(List<Resolved> findings, List<ChecksAdmitted.ProblemNews> absent) {}
+
+    static Decision decide(CheckCandidate answer, List<ProblemRecords.Tracked> known, Map<Integer, String> keys,
+            ReviewOrder order, @Nullable String workflowKey, Set<UUID> gone) {
+        var byId = known.stream()
+                .collect(Collectors.toMap(record -> record.problem().getId(), record -> record));
+        var byKey = known.stream()
+                .collect(Collectors.toMap(record -> record.problem().getKey(), record -> record));
+        var resolved = new ArrayList<Resolved>();
+        var newKeys = new HashSet<String>();
+        var named = new HashSet<UUID>();
+        for (var problem : answer.problems().stream()
+                .sorted(Comparator.comparingInt(ProblemCandidate::position))
+                .toList()) {
+            var key = Objects.requireNonNull(keys.get(problem.position()));
+            var prior = problem.known() == null ? byKey.get(key) : byId.get(problem.known());
+            if (prior == null && problem.known() != null)
+                throw new IllegalArgumentException("The answer names a problem that this work does not have.");
+            if (!(prior == null ? newKeys.add(key) : named.add(prior.problem().getId())))
+                throw new IllegalArgumentException("The answer names one problem twice.");
+            boolean again = prior != null && prior.history().stream().anyMatch(ProblemStates.Placed::seen);
+            resolved.add(new Resolved(problem, key, prior == null ? null : prior.problem().getId(), again));
+        }
+        var absent = new ArrayList<ChecksAdmitted.ProblemNews>();
+        for (var record : known) {
+            var id = record.problem().getId();
+            if (named.contains(id)) continue;
+            var last = ProblemStates.lastOf(record.history(), workflowKey, order);
+            if (last.isEmpty() || !last.get().seen()) continue;
+            var revision =
+                    ProblemStates.lastSeen(record.history()).orElseThrow().revision();
+            boolean sameRevision = answer.revision().equals(revision);
+            boolean proven = switch (answer.outcome()) {
+                case MET, DOES_NOT_APPLY -> true;
+                case NOT_MET -> !sameRevision && gone.contains(id);
+                case COULD_NOT_DETERMINE -> false;
+            };
+            if (!proven) continue;
+            absent.add(new ChecksAdmitted.ProblemNews(
+                    id, sameRevision ? ChecksAdmitted.News.WITHDRAWN : ChecksAdmitted.News.REPAIRED, null));
+        }
+        return new Decision(List.copyOf(resolved), List.copyOf(absent));
+    }
+
     /**
      * Each finding of the problem can quote another text, because the workflow chooses the key. So every quote of the
      * problem must be gone from the newer copy of the work, not only the last one. A quote whose text ended proves
      * nothing.
      */
-    private boolean everyQuoteGone(long workspaceId, UUID problemId, CapturedTextProbe captured) {
-        var quotes =
-                evidence.findByWorkspaceIdAndProblemIdInOrderByCheckIdAscOrdinalAsc(workspaceId, List.of(problemId));
-        return !quotes.isEmpty()
-                && quotes.stream()
-                        .allMatch(quote -> quote.getQuote() != null
-                                && captured.presence(CheckProofMapper.citation(quote))
-                                        == CapturedTextProbe.Presence.GONE);
+    private Set<UUID> missingQuotes(long workspaceId, List<ProblemRecords.Tracked> known, Closed closed) {
+        if (closed.candidate().outcome() != CheckOutcome.NOT_MET || known.isEmpty())
+            return Set.of();
+        var ids = known.stream().map(row -> row.problem().getId()).toList();
+        var quotes = evidence.findByWorkspaceIdAndProblemIdInOrderByCheckIdAscOrdinalAsc(workspaceId, ids);
+        var gone = new HashSet<UUID>();
+        var remaining = new HashSet<UUID>();
+        for (var quote : quotes) {
+            var id = Objects.requireNonNull(quote.getProblemId());
+            if (quote.getQuote() != null && closed.captured().presence(CheckProofMapper.citation(quote))
+                    == CapturedTextProbe.Presence.GONE) gone.add(id);
+            else remaining.add(id);
+        }
+        gone.removeAll(remaining);
+        return gone;
     }
 }

@@ -54,9 +54,21 @@ public class ReviewGate {
         var refusal = refusal(workspace, origin);
         if (refusal.isPresent()) return refusal.orElseThrow();
         var descriptor = items.require(item.item().kind());
-        var matched = practices.inUseForKind(workspace.id(), item.item().kind()).stream()
+        var candidates = practices.inUseForKind(workspace.id(), item.item().kind()).stream()
                 .filter(p -> selected.isEmpty() || selected.contains(p.id()))
-                .filter(p -> runnable(p, descriptor, item.state(), origin, occasions, carried.contains(p.id())))
+                .flatMap(p -> selectable(p, descriptor).stream().map(definition -> new Candidate(p, definition)))
+                .toList();
+        return select(workspace, item.state(), origin, occasions, carried, candidates);
+    }
+
+    record Candidate(PracticeFacts practice, PracticeDefinition definition) {}
+
+    static GateDecision select(ReviewWorkspace workspace, Map<String, String> state, ReviewOrigin origin,
+            Set<ItemEventName> occasions, Set<Long> carried, List<Candidate> candidates) {
+        var matched = candidates.stream()
+                .filter(candidate -> runnable(candidate.definition(), state, origin, occasions,
+                        carried.contains(candidate.practice().id())))
+                .map(Candidate::practice)
                 .toList();
         if (matched.isEmpty())
             return new GateDecision.Skip(ReviewRefusal.NO_PRACTICE, ReviewRequestReason.NO_ACTIVE_PRACTICE);
@@ -103,20 +115,12 @@ public class ReviewGate {
         return Optional.empty();
     }
 
-    /**
-     * Whether the practice runs on this occasion. A stored version is not revalidated, so a practice whose events or
-     * About role the item kind does not offer, or whose reads the current source catalog cannot capture for it, is
-     * never selected: capture would withhold it on every review and leave each review partial.
-     */
-    private boolean runnable(
-            PracticeFacts practice,
-            ItemDescriptor descriptor,
+    private static boolean runnable(
+            PracticeDefinition definition,
             Map<String, String> state,
             ReviewOrigin origin,
             Set<ItemEventName> occasions,
             boolean carried) {
-        var definition = selectable(practice, descriptor).orElse(null);
-        if (definition == null) return false;
         if (origin != ReviewOrigin.EVENT) return true;
         return (carried || occasions.stream().anyMatch(definition.reviewOn().events()::contains))
                 && definition.reviewOn().state().entrySet().stream()
