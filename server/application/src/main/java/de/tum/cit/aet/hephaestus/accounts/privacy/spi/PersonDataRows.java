@@ -20,6 +20,11 @@ public class PersonDataRows {
         return store.left(person);
     }
 
+    @WorkspaceAgnostic("Check the frozen selection against this person's current rows across workspaces before erasure")
+    void prepare(PersonDataContributor store, PersonDataSelection selection, PersonScope person) {
+        store.prepareErasure(selection, person);
+    }
+
     @WorkspaceAgnostic("The approved export names this person's selected rows across workspaces")
     List<JsonNode> export(PersonDataCatalog.Store store, PersonDataSelection selection, PersonScope person) {
         return store.export(selection, person);

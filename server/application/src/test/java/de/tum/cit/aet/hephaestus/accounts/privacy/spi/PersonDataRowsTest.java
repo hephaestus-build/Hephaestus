@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -33,6 +34,12 @@ class PersonDataRowsTest extends BaseUnitTest {
             assertThat(TenancyBypass.isActive()).isTrue();
             return List.of();
         });
+        doAnswer(call -> {
+                    assertThat(TenancyBypass.isActive()).isTrue();
+                    return null;
+                })
+                .when(store)
+                .prepareErasure(selection, person);
         when(store.erase(selection, person)).thenAnswer(call -> {
             assertThat(TenancyBypass.isActive()).isTrue();
             throw new IllegalStateException("store unavailable");
@@ -43,6 +50,8 @@ class PersonDataRowsTest extends BaseUnitTest {
         assertThat(operations.left(store, person)).isSameAs(selection);
         assertThat(TenancyBypass.isActive()).isFalse();
         assertThat(operations.export(store, selection, person)).isEmpty();
+        assertThat(TenancyBypass.isActive()).isFalse();
+        operations.prepare(store, selection, person);
         assertThat(TenancyBypass.isActive()).isFalse();
         assertThatThrownBy(() -> operations.erase(store, selection, person))
                 .isInstanceOf(IllegalStateException.class)

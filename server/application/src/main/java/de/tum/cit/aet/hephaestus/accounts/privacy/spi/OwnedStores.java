@@ -89,7 +89,7 @@ public record OwnedStores(PersonDataRows operations, Map<String, PersonDataCatal
                 if (store(admit.store()) instanceof TellsReaders readers)
                     readers.admitErasure(admit.selection(), admit.scope());
             }
-            case Prepare prepare -> store(prepare.store()).prepareErasure(prepare.selection(), prepare.scope());
+            case Prepare prepare -> operations.prepare(store(prepare.store()), prepare.selection(), prepare.scope());
             case LockWorkspaces lock ->
                 ((HoldsWorkspaceRows) store(lock.store())).holdWorkspaceRows(lock.selection(), lock.scope());
             case EraseRows rows -> {
