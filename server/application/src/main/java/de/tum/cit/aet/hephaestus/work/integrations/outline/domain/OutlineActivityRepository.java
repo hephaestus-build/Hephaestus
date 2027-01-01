@@ -15,15 +15,15 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.SqlArrayValue;
-import org.springframework.stereotype.Service;
+import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** The two bounded lists share the document lock, retention and version. Entity loads need neither list. */
-@Service
+@Repository
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
-public class OutlineActivityService {
+public class OutlineActivityRepository {
     private final OutlineActivityQueries queries;
     private final JdbcTemplate jdbc;
 
