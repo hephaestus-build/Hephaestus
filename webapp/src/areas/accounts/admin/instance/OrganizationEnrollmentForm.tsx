@@ -14,17 +14,11 @@ import {
 	PasswordInputControl,
 	PasswordInputToggle,
 } from "@/components/ui/password-input";
-import {
-	Select,
-	SelectTrigger,
-	SelectValue,
-	SelectContent,
-	requireSelection,
-} from "@/components/ui/select";
+import { Select, SelectTrigger, SelectValue, SelectContent } from "@/components/ui/select";
 import { loginProvider, loginProviderChoices } from "@/integrations/login";
 import { problemDetailOf } from "@/lib/problem-detail";
 
-export type OrganizationEnrollmentFormProps = {
+export interface OrganizationEnrollmentFormProps {
 	pending: boolean;
 	error?: string;
 	onCancel: () => void;
@@ -37,7 +31,7 @@ export type OrganizationEnrollmentFormProps = {
 				server: PendingFirstAdmin;
 				onAssign: (subject: string) => void;
 		  };
-};
+}
 
 const choices = loginProviderChoices.filter(
 	({ value }) => value === "GITHUB" || value === "GITLAB" || value === "OIDC",
@@ -82,21 +76,25 @@ export function OrganizationEnrollmentForm(props: OrganizationEnrollmentFormProp
 	}
 	async function lookup() {
 		clearAccount();
-		const current = attempt.current;
+		const { current } = attempt;
 		setChecking(true);
 		try {
 			const user = await props.onLookup(server, username.trim());
-			if (current === attempt.current) setCandidate(user);
+			if (current === attempt.current) {
+				setCandidate(user);
+			}
 		} catch (error) {
-			if (current === attempt.current)
+			if (current === attempt.current) {
 				setFailure(
 					problemDetailOf(
 						error,
 						"We could not find this account. Check the username and try again.",
 					),
 				);
-		} finally {
-			if (current === attempt.current) setChecking(false);
+			}
+		}
+		if (current === attempt.current) {
+			setChecking(false);
 		}
 	}
 
@@ -105,7 +103,9 @@ export function OrganizationEnrollmentForm(props: OrganizationEnrollmentFormProp
 			className="grid gap-5"
 			onSubmit={(event) => {
 				event.preventDefault();
-				if (!selected?.trim() || props.pending) return;
+				if (selected === undefined || !selected.trim() || props.pending) {
+					return;
+				}
 				if (props.action.mode === "assign") {
 					props.action.onAssign(selected);
 					return;
@@ -154,10 +154,15 @@ export function OrganizationEnrollmentForm(props: OrganizationEnrollmentFormProp
 						<Select
 							items={choices}
 							value={server.type}
-							onValueChange={requireSelection((next) => {
-								if (next === "GITHUB" || next === "GITLAB" || next === "OIDC")
+							onValueChange={(next, details) => {
+								if (next === null) {
+									details.cancel();
+									return;
+								}
+								if (next === "GITHUB" || next === "GITLAB" || next === "OIDC") {
 									changeServer({ type: next, baseUrl: defaults[next] });
-							})}
+								}
+							}}
 						>
 							<SelectTrigger>
 								<SelectValue />
@@ -254,11 +259,13 @@ export function OrganizationEnrollmentForm(props: OrganizationEnrollmentFormProp
 						type="button"
 						disabled={!username.trim() || !server.baseUrl.trim() || props.pending}
 						pending={checking}
-						onClick={() => void lookup()}
+						onClick={() => {
+							void lookup();
+						}}
 					>
 						Find account
 					</Button>
-					{failure && (
+					{failure !== undefined && (
 						<p role="alert" className="text-sm text-destructive">
 							{failure}
 						</p>
@@ -282,7 +289,7 @@ export function OrganizationEnrollmentForm(props: OrganizationEnrollmentFormProp
 					)}
 				</>
 			)}
-			{props.error && (
+			{props.error !== undefined && (
 				<p role="alert" className="text-sm text-destructive">
 					{props.error}
 				</p>
@@ -291,7 +298,11 @@ export function OrganizationEnrollmentForm(props: OrganizationEnrollmentFormProp
 				<Button type="button" variant="outline" disabled={props.pending} onClick={props.onCancel}>
 					Cancel
 				</Button>
-				<Button type="submit" disabled={!selected?.trim()} pending={props.pending}>
+				<Button
+					type="submit"
+					disabled={selected === undefined || !selected.trim()}
+					pending={props.pending}
+				>
 					{props.action.mode === "create" ? "Create organization" : "Change administrator"}
 				</Button>
 			</div>

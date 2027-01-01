@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.credential.GitH
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -201,6 +202,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
                 .isPresent();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldDoNothingWhileAnAttemptIsOpen() {
         Workspace elsewhere = attemptElsewhere();
@@ -216,6 +218,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
         verify(github, never()).installation(anyLong());
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldCreateOneWorkspaceAfterTheAttemptEndedWithoutACallback() {
         Workspace elsewhere = attemptElsewhere();
@@ -229,6 +232,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
         assertCreatedOnce();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldCreateOneWorkspaceWhenTwoServersRunThePassTogether() throws Exception {
         Workspace elsewhere = attemptElsewhere();
@@ -245,6 +249,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
         assertCreatedOnce();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldWaitAgainWhenAPersonStartsToConnectWhileThePassReadsGitHub() {
         Workspace elsewhere = attemptElsewhere();
@@ -260,6 +265,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
         assertWaits();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepTheRequestWhenGitHubNoLongerHasTheInstallation() {
         Workspace elsewhere = attemptElsewhere();
@@ -272,6 +278,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
         assertWaits();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldCreateNoWorkspaceWhenTheUninstallArrivesWhileThePassReadsGitHub() {
         Workspace elsewhere = attemptElsewhere();
@@ -289,6 +296,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
         assertThat(requests.findStatus(installationId)).isEmpty();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldLeaveADeclinedInstallationDeclined() {
         Workspace elsewhere = attemptElsewhere();
@@ -302,6 +310,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
         verify(github, never()).installation(anyLong());
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldLeaveAnInstallationDeclinedThatAnAdminDeclinesWhileThePassReadsGitHub() {
         Workspace elsewhere = attemptElsewhere();
@@ -317,6 +326,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
         assertDeclined();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldLeaveTheInstallationToTheAdminWhoDisconnectedItsWorkspace() {
         long earlier = installationId - 1;

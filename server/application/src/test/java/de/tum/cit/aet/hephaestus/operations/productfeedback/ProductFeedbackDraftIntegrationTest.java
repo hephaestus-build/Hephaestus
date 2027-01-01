@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
@@ -163,6 +164,7 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
         destinationRows.save(destination);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldSettleADraftOfAReporterWhoBelongsToNoWorkspace() {
         UUID report = report();
@@ -238,6 +240,7 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
         assertThat(filings.findById(report).orElseThrow().getState()).isEqualTo(state);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldWithholdThePromptAndTheQuotaForAReportWithoutDisclosure() {
         UUID report = report();
@@ -298,6 +301,7 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
         assertThat(filings.findById(report).orElseThrow().getInputTokens()).isEqualTo(10);
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @CsvSource({
         "BUDGET_REACHED, budget_blocked",
@@ -321,6 +325,7 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
         verify(runtime, atLeastOnce()).eraseText(subject(report).key());
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepNoLateAnswerOfAWithdrawnDraft() {
         UUID report = report();
@@ -334,6 +339,7 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
         verify(runtime, atLeastOnce()).eraseText(subject(report).key());
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldRouteAReportWhoseRunNeverAnswered() {
         UUID report = report();
@@ -406,6 +412,7 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
         assertThat(usage(call)).containsEntry("dispatched_at", null);
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(strings = {"conflict", "gone"})
     void shouldAcceptARepeatedStart(String reason) {
@@ -419,6 +426,7 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
         assertThat(filings.findById(report).orElseThrow().getState()).isEqualTo(FilingState.DRAFT_QUEUED);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldRepeatAStartOrAnEraseThatTheRuntimeDidNotConfirm() {
         UUID report = report();
@@ -447,6 +455,7 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
         assertThatThrownBy(() -> call(report).send(call)).hasMessage("denied");
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @CsvSource({"reserve, true", "reserve, false", "end, true", "end, false"})
     void shouldSerializeTheCallAndTheEndWithReportDeletion(String operation, boolean deleteFirst) {

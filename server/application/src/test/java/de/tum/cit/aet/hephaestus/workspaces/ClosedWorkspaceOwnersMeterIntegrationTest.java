@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountContactQuery;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.metrics.WorkspaceMetrics;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -26,6 +27,7 @@ class ClosedWorkspaceOwnersMeterIntegrationTest extends AbstractWorkspaceIntegra
     @Autowired
     private AccountContactQuery contacts;
 
+    @UnboundEntryPoint
     @Test
     void shouldCountAClosedWorkspaceUntilAnOwnerCanBeTold() {
         User owner = persistUser("unreachable-owner");
@@ -41,6 +43,7 @@ class ClosedWorkspaceOwnersMeterIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(measured()).as("the owner verified an address").isEqualTo(before);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldNotCountAClosedWorkspaceWhileOneOfItsOwnersCanBeTold() {
         User told = persistUser("told-owner");
@@ -56,6 +59,7 @@ class ClosedWorkspaceOwnersMeterIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(measured()).isEqualTo(before);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldNotCountAClosedWorkspaceWithAnErasureDate() {
         User owner = persistUser("decided-owner");

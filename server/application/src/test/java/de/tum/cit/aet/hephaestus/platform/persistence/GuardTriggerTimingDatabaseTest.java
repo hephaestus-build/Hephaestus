@@ -22,6 +22,12 @@ import org.junit.jupiter.api.Test;
 @Tag("database")
 class GuardTriggerTimingDatabaseTest {
     private static final Map<String, String> BEFORE_UPDATE_TRIGGERS = Map.ofEntries(
+            Map.entry(
+                    "integration_app.app_server",
+                    "derives NEW.native_app_type from the app or its server before the uniqueness check"),
+            Map.entry(
+                    "github.pull_request.trg_pull_request_keeps_details_erased",
+                    "clears NEW.head_ref_name and NEW.checks_runs when the author is erased"),
             Map.entry("account.account_authority", "raises the account generation by setting NEW.authority_generation"),
             Map.entry(
                     "workspace.workspace_status_narrows_authority",

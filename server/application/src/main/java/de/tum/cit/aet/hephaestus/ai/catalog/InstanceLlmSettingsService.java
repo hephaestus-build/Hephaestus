@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.ai.catalog.InstanceLlmSettingsRepository.PersonalCaps;
+import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -67,9 +68,13 @@ public class InstanceLlmSettingsService {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public PersonalCaps setPersonalBudgets(@Nullable BigDecimal shared, @Nullable BigDecimal person) {
-        InstanceLlmSettings settings = lockedRow();
+        lockedRow();
+        var limit = settingsRepository.lockInstallationLimit().orElse(null);
+        if (limit != null
+                && ((shared != null && shared.compareTo(limit) > 0) || (person != null && person.compareTo(limit) > 0)))
+            throw new InvalidInputException(
+                    "Choose a budget within the installation limit or ask an instance administrator to raise it.");
         settingsRepository.setPersonalCaps(shared, person);
-        stamped(settings);
         return new PersonalCaps(shared, person);
     }
 

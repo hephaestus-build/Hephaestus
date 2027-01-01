@@ -58,15 +58,12 @@ For an operational review, a workspace admin can also [mark the Check incorrect]
 
 ## Where feedback appears
 
-- On the work: a summary, line note, or file note about your current change.
-- On your [Practices page](./practice-profile.mdx): private guidance about a pattern across your work.
-- In conversation: private feedback that Hephaestus can show when it fits your conversation.
+- Hephaestus can comment on the whole item, a line of code or a passage in a document.
+- Your [Practices page](./practice-profile.mdx) shows feedback that Hephaestus delivered on the work or in a personal answer.
+- In a personal conversation, Hephaestus can explain a Finding in private.
 
-Feedback on the work appears only on GitHub and GitLab: on pull requests and merge requests that you wrote.
-Hephaestus posts no feedback on an issue, in a monitored Slack channel, or in an Outline document.
-Feedback about an issue goes only to your Practices page and your conversation with Hephaestus.
-For a Slack thread or a document, Hephaestus writes no feedback, and your Practices page shows the Checks.
-A comment that Hephaestus posted on an issue earlier stays there.
+The integration determines where Hephaestus can comment.
+Your workspace can turn off comments on the work and keep private feedback.
 
 Feedback on the work waits until your pull request or merge request is ready for review.
 While it is a draft, feedback goes only to your Practices page and your conversation.
@@ -78,12 +75,12 @@ A later review can correct a comment that Hephaestus posted on your pull request
 The comment stays in the same thread with all its replies.
 Hephaestus leaves the comment alone if a person edits it or resolves the thread.
 
-On GitLab, a line note opens a discussion on the reviewed diff lines.
+On GitLab, a comment on a line of code starts a discussion there.
 If GitLab cannot place it on the diff, Hephaestus opens an overview discussion that links to the reviewed code.
 
 ### When Hephaestus resolves a thread
 
-When a later review shows that you fixed every problem a line note or file note named, Hephaestus resolves that note's thread.
+When a later review shows that you fixed every problem in a comment, Hephaestus resolves that comment's thread.
 The review must read the new version of your work in full, and the code that the note quoted must be gone.
 If one of those problems comes back, Hephaestus leaves the thread closed and can raise the problem in a new note.
 

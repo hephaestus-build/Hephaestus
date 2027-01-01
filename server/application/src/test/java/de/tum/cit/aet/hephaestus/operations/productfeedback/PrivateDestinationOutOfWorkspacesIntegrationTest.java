@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryListing;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
@@ -446,6 +447,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 .count();
     }
 
+    @UnboundEntryPoint
     @Test
     void theRepairFillsInAMissingIdAndTakesTheRepositoryOut() {
         heldIn(workspace, PRIVATE_ID, 91L);
@@ -463,6 +465,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         assertThat(monitorsOf(PUBLIC)).isEqualTo(2);
     }
 
+    @UnboundEntryPoint
     @Test
     void theRepairTakesNothingOutAndIsCountedWhileTheIdIsNotKnown() {
         heldIn(workspace, PRIVATE_ID, 91L);
@@ -480,6 +483,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         assertThat(scopeFilter.isRepositoryAllowed(PRIVATE, PRIVATE_ID)).isFalse();
     }
 
+    @UnboundEntryPoint
     @Test
     void aStoredIdStaysUntilAnAdminAcceptsTheRepositoryThatTookTheName() {
         stored(PRIVATE_ID);
@@ -526,6 +530,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         assertThat(wordsOf(workspace)).isZero();
     }
 
+    @UnboundEntryPoint
     @Test
     void aRenamedPrivateRepositoryStaysOutAndAnotherOneUnderItsOldNameStaysIn() {
         save(PRIVATE);
@@ -596,6 +601,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 number("SELECT COUNT(*) FROM item_event"));
     }
 
+    @UnboundEntryPoint
     @Test
     void aRepairRunAfterTheFirstChangesNoRow() {
         heldIn(workspace, PRIVATE_ID, 91L);
@@ -667,6 +673,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 .isZero();
     }
 
+    @UnboundEntryPoint
     @Test
     void aFiledReportKeepsItsFilingItsViewAndItsFollowUpWhenTheMirrorRowsGo() {
         long reporter = newAccount("A reporter");
@@ -769,6 +776,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 .isZero();
     }
 
+    @UnboundEntryPoint
     @Test
     void repositorySyncStoresNothingOfARenamedPrivateRepositoryAndTheRepairTakesItOut() {
         long item = heldIn(workspace, PRIVATE_ID, 91L);

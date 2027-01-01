@@ -45,6 +45,8 @@ public sealed interface AdminAction {
             @Nullable BigDecimal personMonthlyBudgetUsd)
             implements AdminAction {}
 
+    record InstallationBudgetChanged(@Nullable BigDecimal monthlyBudgetUsd, boolean unlimited) implements AdminAction {}
+
     record NewWorkspaceBudgetChanged(@Nullable BigDecimal monthlyBudgetUsd, boolean unlimited) implements AdminAction {}
 
     record DestinationsChanged(

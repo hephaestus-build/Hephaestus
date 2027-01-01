@@ -89,7 +89,19 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                 """, String.class);
         for (TableScope scope : TableScope.values()) {
             if (scope == TableScope.INSTANCE) {
-                assertThat(protectedTables).doesNotContainAnyElementsOf(scope.tables());
+                String visible = "((organization_id = current_organization()) OR (organization_id IS NULL))";
+                String managed = "((organization_id IS NOT NULL) OR first_host())";
+                assertPolicies(
+                        "integration_app",
+                        List.of(
+                                new Policy("*", visible, visible),
+                                new Policy("restrictive a", null, managed),
+                                new Policy("restrictive w", managed, managed),
+                                new Policy("restrictive d", managed, null)));
+                assertThat(protectedTables.stream()
+                                .filter(table -> !table.equals("integration_app"))
+                                .toList())
+                        .doesNotContainAnyElementsOf(scope.tables());
                 continue;
             }
             for (String table : scope.tables()) {
@@ -179,6 +191,16 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                             new Policy("*", REQUIRED_WORKSPACE, REQUIRED_WORKSPACE),
                             new Policy("r", SLACK_PERSON_POLICY, null),
                             new Policy("d", SLACK_PERSON_POLICY, null)));
+            assertInvokerViews(table);
+            return;
+        }
+        if (table.equals("personal_message_place") || table.equals("personal_message_delivery")) {
+            assertPolicies(
+                    table,
+                    List.of(
+                            new Policy("*", WORKSPACE_POLICY, WORKSPACE_POLICY),
+                            new Policy("r", OWNER_POLICY, null),
+                            new Policy("d", OWNER_POLICY, null)));
             assertInvokerViews(table);
             return;
         }

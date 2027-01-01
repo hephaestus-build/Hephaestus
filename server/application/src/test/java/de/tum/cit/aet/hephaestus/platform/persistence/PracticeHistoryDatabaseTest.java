@@ -30,7 +30,7 @@ class PracticeHistoryDatabaseTest {
         assertThatThrownBy(() -> execute(
                         database,
                         "INSERT INTO"
-                                + " result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,revision,about_account_id,about_role,outcome,summary,evidence_version,recorded_at)"
+                                + " review_check(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,revision,about_account_id,about_role,outcome,summary,evidence_version,recorded_at)"
                                 + " SELECT"
                                 + " gen_random_uuid(),workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,revision,about_account_id,about_role,outcome,summary,0,recorded_at"
                                 + " FROM review_check WHERE id='"

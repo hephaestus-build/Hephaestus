@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.platform.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.Objects;
 import org.junit.jupiter.api.Test;
@@ -17,6 +18,7 @@ class WalArchiveMonitorIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private MeterRegistry meterRegistry;
 
+    @UnboundEntryPoint
     @Test
     void shouldReadTheArchiverAndClaimNothingWhenArchiveModeIsOff() {
         WalArchiveMonitor.Reading reading = Objects.requireNonNull(monitor.read());

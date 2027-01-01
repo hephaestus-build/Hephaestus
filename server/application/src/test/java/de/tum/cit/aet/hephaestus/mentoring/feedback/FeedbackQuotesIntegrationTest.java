@@ -54,7 +54,7 @@ class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.sql("""
                 UPDATE github.connected_repository SET visibility_class = 'WORKSPACE', proof_state = 'PROVEN',
                     proof_reason = 'PUBLIC_ON_PROVIDER', repository_visibility_confirmed_at = statement_timestamp(),
-                    public_check_at = statement_timestamp(), %s
+                    public_observation_at = statement_timestamp(), %s
                 WHERE workspace_id = :ws
                 """.formatted(WITH_CURRENT_ACCESS))
                         .param("ws", workspace)
@@ -122,7 +122,7 @@ class FeedbackQuotesIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.sql(
                                 "UPDATE github.connected_repository SET visibility_class = 'RESTRICTED', proof_state = 'PENDING',"
                                         + " proof_reason = 'LISTING_INCOMPLETE', repository_visibility_confirmed_at = NULL,"
-                                        + " public_check_at = NULL WHERE workspace_id = :ws")
+                                        + " public_observation_at = NULL WHERE workspace_id = :ws")
                         .param("ws", workspace)
                         .update())
                 .isOne();

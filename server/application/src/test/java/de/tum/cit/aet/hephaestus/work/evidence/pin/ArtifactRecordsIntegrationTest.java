@@ -32,6 +32,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.PermissionDeniedDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -112,11 +113,13 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
             assertThat(records.hold(left, id)).isFalse();
             var store = (PersonDataCatalog.Store) erasure.contributors().getFirst();
             var person = new PersonScope(contributor, List.of(), List.of());
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM artifact WHERE id=?", Long.class, id))
-                    .isZero();
-            assertThat(jdbc.queryForObject(
+            assertThatThrownBy(() -> jdbc.queryForObject("SELECT count(*) FROM artifact WHERE id=?", Long.class, id))
+                    .isInstanceOf(PermissionDeniedDataAccessException.class)
+                    .hasMessageContaining("no workspace is bound");
+            assertThatThrownBy(() -> jdbc.queryForObject(
                             "SELECT count(*) FROM artifact_dependency WHERE artifact_id=?", Long.class, id))
-                    .isZero();
+                    .isInstanceOf(PermissionDeniedDataAccessException.class)
+                    .hasMessageContaining("no workspace is bound");
             transactions.executeWithoutResult(
                     _ -> assertThatThrownBy(() -> store.select(person)).isInstanceOf(SecurityException.class));
             transactions.executeWithoutResult(_ -> {
@@ -422,12 +425,13 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
         var manifest = retained(workspace, store, review, "manifest");
         var cited = retained(workspace, store, review, "cited");
         var unused = retained(workspace, store, review, "unused");
+        // An edit can cancel a turn while its first provider request is in flight.
+        records.endTrace(workspace, turn);
         var conversation = retained(workspace, store, turn, "turn");
         assertThatThrownBy(() -> records.keepFinding(workspace, review, manifest, finding, Set.of(conversation)))
                 .isInstanceOf(SecurityException.class);
         records.keepFinding(workspace, review, manifest, finding, Set.of(cited));
         records.endTrace(workspace, review);
-        records.endTrace(workspace, turn);
         var spaces = mock(Workspaces.class);
         when(spaces.allIds()).thenReturn(List.of(workspace));
         var expiry = new ArtifactExpiry(
@@ -443,12 +447,23 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
         records.inWorkspace(
                 workspace,
                 () -> jdbc.update(
-                        "UPDATE artifact_reference SET trace_ended_at=now()-interval '91 days' WHERE workspace_id=? AND owner_kind='TRACE'",
-                        workspace));
+                        "UPDATE artifact_trace SET ended_at=now()-interval '91 days' WHERE workspace_id=? AND owner_id IN (?,?)",
+                        workspace,
+                        review,
+                        turn));
         records.endTrace(workspace, review);
         expiry.sweep();
         assertThat(records.opened(workspace, "TRACE", review)).isEmpty();
         assertThat(records.opened(workspace, "TRACE", turn)).isEmpty();
+        assertThat(records.inWorkspace(
+                        workspace,
+                        () -> jdbc.queryForObject(
+                                "SELECT count(*) FROM artifact_trace WHERE workspace_id=? AND owner_id IN (?,?)",
+                                Long.class,
+                                workspace,
+                                review,
+                                turn)))
+                .isZero();
         assertThat(records.opened(workspace, "FINDING", finding)).containsExactly(cited);
         assertThat(store.recover(workspace, unused)).isPresent();
         records.inWorkspace(

@@ -72,6 +72,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook.Outlin
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook.OutlineWebhookTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
@@ -603,6 +604,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         verify(outlineApiClient, never()).text(any(), eq(Part.DOCUMENT), any(), any());
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(strings = {"", "  \n", "[]", "null", "42"})
     void shouldHoldUnreadableOutlineContentOnReceiptAndReplay(String content) {
@@ -630,6 +632,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("error_class", PayloadParsingException.class.getName());
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldApplyAnUpdateWhenTheSubscriptionStillUsesTheDeliveryRoute() {
         registerRoute();
@@ -659,6 +662,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 ConnectionWebhookFixtures.subscription("sub", "key/route"));
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(strings = {"documents.update", "documents.delete"})
     void shouldDropAnEventWhenTheSubscriptionNowUsesAnotherRoute(String event) {
@@ -1904,6 +1908,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The first server stops while it reads the second collection. */
+    @UnboundEntryPoint
     @Test
     void shouldContinueTheJobOfAStoppedServerWithTheCollectionsThatItDidNotRead() {
         registerSecondCollection();
