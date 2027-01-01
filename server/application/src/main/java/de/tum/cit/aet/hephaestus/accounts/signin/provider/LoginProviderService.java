@@ -251,7 +251,7 @@ public class LoginProviderService implements SystemSecretOwner {
         if (patch.baseUrl() != null
                 && !patch.baseUrl().isBlank()
                 && (provider.getType() == LoginProvider.ProviderType.OIDC
-                        || !provider.getBaseUrl().equals(patch.baseUrl().trim()))) {
+                        || !ServerAddress.same(provider.getBaseUrl(), patch.baseUrl()))) {
             throw new ResponseStatusException(
                     HttpStatus.UNPROCESSABLE_CONTENT,
                     "You cannot change the address of a saved login provider. Add a provider for the new address.");

@@ -16,6 +16,7 @@ import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -48,7 +49,7 @@ public class IdentityProvider extends OrganizationOwned {
     private IdentityProviderType type;
 
     @Column(name = "server_url", updatable = false, nullable = false, length = 512)
-    @Setter(lombok.AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
     private String serverUrl;
 
     @Nullable

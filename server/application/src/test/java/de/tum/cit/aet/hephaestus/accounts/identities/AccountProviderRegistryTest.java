@@ -43,8 +43,10 @@ class AccountProviderRegistryTest {
     void shouldReadOnlyExistingEquivalentProviderOriginsWithoutRegisteringOne() {
         when(providers.findByOrigin(IdentityProviderType.OUTLINE, "https://outline.example.test"))
                 .thenReturn(Optional.of(stamped(IdentityProviderType.OUTLINE, "HTTPS://Outline.Example.test:443/", 4)));
-        assertThat(resolver.findServerId("OUTLINE", "https://outline.example.test/path"))
+        assertThat(resolver.findServerId("OUTLINE", "HTTPS://Outline.example.test:443/"))
                 .contains(4L);
+        assertThat(resolver.findServerId("OUTLINE", "https://outline.example.test/path"))
+                .isEmpty();
         assertThat(resolver.findServerId("OUTLINE", "https://another.example.test"))
                 .isEmpty();
         assertThat(resolver.findServerId("OUTLINE", "not a URL")).isEmpty();

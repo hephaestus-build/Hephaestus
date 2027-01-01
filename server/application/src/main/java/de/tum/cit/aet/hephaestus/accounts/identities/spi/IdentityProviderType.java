@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.identities.spi;
 
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import java.util.Optional;
 
 /**
@@ -96,9 +97,9 @@ public enum IdentityProviderType implements ProviderReference.Tool, PersonSource
         return this != OIDC && sourceOrigin(serverUrl).isPresent();
     }
 
-    /** The origin a source can register. Retained provider rows can still have legacy paths. */
+    /** The server a source can register. A path can identify a separate installation. */
     public Optional<String> sourceOrigin(String serverUrl) {
-        return ScmOrigin.of(serverUrl);
+        return ServerAddress.lookup(name(), serverUrl);
     }
 
     /** An operator must resolve a legacy path before sign-in can use the host root. */

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.identities.spi;
 
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonSourceNamespace;
-import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -55,8 +54,7 @@ public interface IdentityProviderLookup {
         }
 
         public Optional<String> address() {
-            if (type.sourceOrigin(serverUrl).isEmpty()) return Optional.empty();
-            return ServerAddress.lookup(type.name(), serverUrl);
+            return type.sourceOrigin(serverUrl);
         }
     }
 }
