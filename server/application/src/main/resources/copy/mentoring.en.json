@@ -280,7 +280,7 @@
   "work.reason.work-changed": "The work changed.",
   "work.reason.practice-changed": "The practice changed.",
   "work.reason.work-and-practice-changed": "The work and the practice changed.",
-  "work.reason.role-unavailable": "The review could not identify the required role.",
+  "work.reason.role-unavailable": "Hephaestus may not review anybody who holds the required role.",
   "work.reason.silenced": "Silent mode prevented delivery.",
   "work.reason.source-branch-missing": "The source branch is missing.",
   "work.reason.source-contract-unsupported": "This review cannot capture a source the practice reads.",
