@@ -41,6 +41,7 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
     private long providerId;
     private long person;
     private long other;
+    private long authoredChange;
 
     @BeforeEach
     void storeTheWorkOfTwoPeople() {
@@ -50,7 +51,7 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
         providerId = Objects.requireNonNull(provider.getId());
         person = user();
         other = user();
-        store(person);
+        authoredChange = store(person);
         store(other);
     }
 
@@ -63,9 +64,11 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
         for (var store : personData.stores()) {
             var selection = store.select(scope);
             assertThat(selection.rows()).as(store.store()).hasSize(1);
-            assertThat(((PersonDataCatalog.Store) store).export(selection, scope))
-                    .as(store.store())
-                    .hasSize(1);
+            var exported = ((PersonDataCatalog.Store) store).export(selection, scope);
+            assertThat(exported).as(store.store()).hasSize(1);
+            if (store.store().equals("github.pull_request")) {
+                assertThat(exported.getFirst().toString()).contains("work-" + person, "check-" + person);
+            }
             assertThat(store.erase(selection, scope)).as(store.store()).isEqualTo(1);
         }
 
@@ -88,6 +91,28 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
                     .as("the text of the other person in %s", table)
                     .isEqualTo(1);
         }
+        assertRedacted();
+        syncChange(authoredChange, person);
+        assertRedacted();
+        assertThat(jdbc.queryForObject(
+                        "SELECT head_ref_name FROM github.pull_request WHERE author_id = ?", String.class, other))
+                .isEqualTo("work-" + other);
+    }
+
+    private void assertRedacted() {
+        assertThat(jdbc.queryForObject(
+                        "SELECT head_ref_name IS NULL AND checks_runs IS NULL FROM github.pull_request WHERE id = ?",
+                        Boolean.class,
+                        authoredChange))
+                .isTrue();
+    }
+
+    private void syncChange(long id, long user) {
+        jdbc.update("""
+                UPDATE github.pull_request
+                SET head_ref_name = ?, checks_runs = jsonb_build_object('name', CAST(? AS text))
+                WHERE id = ?
+                """, "work-" + user, "check-" + user, id);
     }
 
     private long user() {
@@ -97,7 +122,7 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
     }
 
     /** One row for each store of {@link GitHubPersonData}. */
-    private void store(long user) {
+    private long store(long user) {
         String words = "words of " + user + ".";
         long organization = id();
         long repository = id();
@@ -190,6 +215,8 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
                     author_id, body, line, original_line)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1)
                 """, id(), nativeId(), providerId, pull, review, thread, user, words);
+        syncChange(pull, user);
+        return pull;
     }
 
     private long id() {
