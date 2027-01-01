@@ -12,10 +12,12 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationEvents;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubDeliveries;
+import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubDiscussion;
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubObservations;
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubSubjects;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.dto.GitHubPullRequestReviewCommentEventDTO;
@@ -70,7 +72,15 @@ class GitHubObjectionTest {
                 .thenReturn(new EventRouter.Facts(
                         true, true, false, true, true, false, true, Optional.empty(), Set.of(finding), Set.of()));
         var transactions = new TransactionTemplate(mock(PlatformTransactionManager.class));
-        var deliveries = new GitHubDeliveries(subjects, integration, routing, transactions);
+        var discussion = mock(GitHubDiscussion.class);
+        var pin = new ItemParts.Address(
+                ItemKind.GITHUB_PULL_REQUEST,
+                "4",
+                "discussion",
+                Optional.of("review:9"),
+                Optional.of("comment-version"));
+        when(discussion.pin(eq(client), any(), eq(conversation), eq(reply))).thenReturn(Optional.of(pin));
+        var deliveries = new GitHubDeliveries(subjects, discussion, integration, routing, transactions);
         var handler = new GitHubPullRequestReviewCommentEventHandler(mock(), mock(), mock(), deliveries);
         var steps = mock(EventSteps.class);
         when(steps.eventReceipt()).thenReturn(Instant.EPOCH);
@@ -85,6 +95,7 @@ class GitHubObjectionTest {
         verify(routing).apply(route.capture(), eq(owner), eq(state));
         var received = route.getValue();
         assertThat(received.effect()).isEqualTo(EventRouter.Effect.RECHECK);
+        assertThat(received.source().event().messageAddress()).contains(pin);
         assertThat(received.finding()).contains(finding);
         assertThat(received.source().cause().id()).isEqualTo("inbox:42:0");
         assertThat(received.source().event().parent()).contains("review:7");

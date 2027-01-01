@@ -7,8 +7,10 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Answer;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Candidates;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Content;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Search;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests.Conversation;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubWorkRequests;
@@ -21,6 +23,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
@@ -28,7 +31,7 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 /** GitHub assigns review replies and issue comments independent numbers. Match only within the selected item. */
 @Component
 @ConditionalOnServerRole
-class GitHubDiscussion {
+public class GitHubDiscussion {
     private final ConnectionClients clients;
     private final Removals removals;
     private final GitHubSelection selection;
@@ -56,29 +59,62 @@ class GitHubDiscussion {
             for (var message : client.send(GitHubRequests.MESSAGES, at)) {
                 String member = at.prefix() + message.id();
                 if (address.member().filter(m -> !member.equals(m)).isPresent()) continue;
-                if (message.id() <= 0 || message.body() == null || message.user() == null || message.user().id() <= 0) {
+                if (message.id() <= 0
+                        || message.body() == null
+                        || message.user() == null
+                        || message.user().id() <= 0) {
                     incomplete = true;
                     continue;
                 }
                 String author = Long.toString(message.user().id());
                 if (removals.isRemoved(server, author, null)) continue;
-                var writer = new PersonIdentity(server, author, null);
-                var fields = new ArrayList<ItemContent.Part>();
-                Member.field(fields, "thread", at.prefix() + (message.parent() == null ? message.id() : message.parent()));
-                Member.field(fields, "author", author);
-                if (!work.writers().isEmpty()) Member.field(fields, "byAuthor", work.writers().contains(writer));
-                var dates = times.get(member);
-                if (dates != null) {
-                    Member.field(fields, "createdAt", dates.createdAt());
-                    Member.field(fields, "resolvedAt", dates.resolvedAt());
-                }
-                Member.field(fields, "body", message.body());
-                result.add(new Member(member, fields, Set.of(writer))
-                        .authored(writer, dates == null ? null : dates.createdAt()));
+                result.add(member(work, server, at, message, author, member, times.get(member)));
             }
         }
-        if (!before.equals(client.send(GitHubWorkRequests.REVISION, subject))) throw new IllegalStateException("The selected work changed");
+        if (!before.equals(client.send(GitHubWorkRequests.REVISION, subject)))
+            throw new IllegalStateException("The selected work changed");
         return new ItemMembers(result, incomplete ? Optional.of(Gap.INCOMPLETE) : Optional.empty());
+    }
+
+    private static Member member(
+            Work work,
+            long server,
+            Conversation at,
+            GitHubRequests.Message message,
+            String author,
+            String member,
+            GitHubSelection.@Nullable Times dates) {
+        var writer = new PersonIdentity(server, author, null);
+        var fields = new ArrayList<ItemContent.Part>();
+        Member.field(fields, "thread", at.prefix() + (message.parent() == null ? message.id() : message.parent()));
+        Member.field(fields, "author", author);
+        if (!work.writers().isEmpty())
+            Member.field(fields, "byAuthor", work.writers().contains(writer));
+
+        if (dates != null) {
+            Member.field(fields, "createdAt", dates.createdAt());
+            Member.field(fields, "resolvedAt", dates.resolvedAt());
+        }
+        Member.field(fields, "body", message.body());
+        return new Member(member, fields, Set.of(writer)).authored(writer, dates == null ? null : dates.createdAt());
+    }
+
+    /** The same fields as a later open, from the exact message that passed the live author and body checks. */
+    public Optional<Address> pin(
+            ConnectionClient client, GitHubSubjects.Subject subject, Conversation at, GitHubRequests.Message message) {
+        var work = selection.delivered(client.receiver(), subject).orElse(null);
+        if (work == null || message.user() == null || message.body() == null) return Optional.empty();
+        long server = client.principal().server();
+        String author = Long.toString(message.user().id());
+        if (removals.isRemoved(server, author, null)) return Optional.empty();
+        String key = at.prefix() + message.id();
+        var value = member(
+                work, server, at, message, author, key, selection.times(work).get(key));
+        var address = new Address(work.kind(), work.id(), "discussion", Optional.of(key), Optional.empty());
+        var opened = new ItemMembers(List.of(value), Optional.empty()).open(address);
+        return opened instanceof Content content
+                ? Optional.of(address.at(content.value().version()))
+                : Optional.empty();
     }
 
     Answer open(Work work, Address address) {
@@ -90,8 +126,11 @@ class GitHubDiscussion {
     }
 
     private static Gap gap(RuntimeException failure) {
-        return failure instanceof SecurityException || failure instanceof WebClientResponseException.Forbidden
-                || failure instanceof WebClientResponseException.Unauthorized ? Gap.REFUSED : Gap.UNAVAILABLE;
+        return failure instanceof SecurityException
+                        || failure instanceof WebClientResponseException.Forbidden
+                        || failure instanceof WebClientResponseException.Unauthorized
+                ? Gap.REFUSED
+                : Gap.UNAVAILABLE;
     }
 
     Candidates search(Work work, Search search) {
