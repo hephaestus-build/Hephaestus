@@ -194,12 +194,14 @@ record StoredReceipts(
                     .flatMap(key -> index.find(workspace, key))
                     .filter(row -> row.retained() && row.id().equals(id));
             if (stored.isEmpty()) {
+                if (delivery) return State.WITHDRAWN;
                 state = State.UNAVAILABLE;
                 continue;
             }
             var row = stored.orElseThrow();
             var metadata = row.metadata();
             if (metadata == null) {
+                if (delivery) return State.WITHDRAWN;
                 state = State.UNAVAILABLE;
                 continue;
             }

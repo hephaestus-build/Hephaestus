@@ -368,6 +368,14 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     }
 
     @Test
+    void withdrawsACommentWhenItsReceiptHasBeenErased() {
+        var stored = checkWithStateFilter("state", "open");
+        supportOnWorkFeedback(stored);
+        doReturn(ReadVersions.State.WITHDRAWN).when(versions).compare(any(), eq(stored.getId()), anyLong(), any());
+        assertThat(gateDecision().reason()).isEqualTo(FeedbackStopReason.EVIDENCE_NOT_PERMITTED);
+    }
+
+    @Test
     void shouldWithholdUnavailableCurrentProofWithoutClaimingTheWorkChanged() {
         var stored = checkWithStateFilter("state", "open");
         supportOnWorkFeedback(stored);

@@ -12,6 +12,7 @@ public interface ReadVersions {
     enum State {
         SAME,
         CHANGED,
+        WITHDRAWN,
         UNAVAILABLE
     }
 
