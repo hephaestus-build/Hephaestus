@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import static de.tum.cit.aet.hephaestus.connections.integrations.GitCredentialFixtures.signIn;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -117,7 +118,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider.SyncContext;
-import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
 import de.tum.cit.aet.hephaestus.work.spi.WorkPeople;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;

@@ -2,6 +2,9 @@ package de.tum.cit.aet.hephaestus.work.integrations.github.sync.status;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncExecutionHandle;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncPhase;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncProgress;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.work.integrations.github.sync.GitHubDataSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.sync.GitHubScopeSync;
@@ -9,9 +12,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.sync.backfill.GitHubHi
 import de.tum.cit.aet.hephaestus.work.scm.sync.status.BackfillTally;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
 import de.tum.cit.aet.hephaestus.work.spi.RecentRepositoryReads;
-import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
-import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
-import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;

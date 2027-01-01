@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.sync;
 
-import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
-import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncExecutionHandle;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncProgress;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
