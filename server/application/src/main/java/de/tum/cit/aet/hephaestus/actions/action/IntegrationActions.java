@@ -158,6 +158,25 @@ public class IntegrationActions implements ActionAdapter {
         return provider(client.principal()).current(client, item, thread);
     }
 
+    /** A removed comment still came from Hephaestus. Never attribute it to a contributor during sync. */
+    public List<String> comments(long workspaceId, List<Long> itemIds) {
+        if (itemIds.isEmpty()) return List.of();
+        var items = itemIds.stream().map(String::valueOf).distinct().toList();
+        return rows.receiptsOn(workspaceId, items).stream()
+                .map(raw -> mapper.readValue(raw, Receipt.class))
+                .filter(receipt -> {
+                    var source = receipt.source();
+                    return source.owner().workspace() == workspaceId && !source.undo() && items.contains(source.item())
+                            && provider(source.owner()).actions().stream()
+                                    .anyMatch(act -> act.binding().name().equals(source.action())
+                                            && (act.operation() == Operation.COMMENT || act.operation() == Operation.REPLY));
+                })
+                .flatMap(receipt -> receipt.parts().stream())
+                .map(part -> part.location().object())
+                .distinct()
+                .toList();
+    }
+
     public record Original(Source source, Location location, Set<Finding> findings) {}
 
     public record Own(String key, String name, Instant at, Optional<String> thread, String text) {}
