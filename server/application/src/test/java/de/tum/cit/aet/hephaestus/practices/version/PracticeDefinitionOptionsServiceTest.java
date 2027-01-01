@@ -70,17 +70,12 @@ class PracticeDefinitionOptionsServiceTest extends BaseUnitTest {
                 new SourceKind("custom.issue.content"),
                 tree.displayName(),
                 tree.description(),
-                tree.selectionScope(),
                 Set.of("github.issue"),
                 tree.defaultRequirement(),
                 tree.authority(),
                 tree.identityPolicy(),
                 tree.supportsComplete(),
                 tree.supportsEmpty(),
-                tree.privacyClass(),
-                tree.supportedAbsenceStates(),
-                tree.retentionPolicy(),
-                tree.erasurePolicy(),
                 tree.permittedUses(),
                 tree.citation());
         var sources = mock(ClasspathSourceCatalogRegistry.class);

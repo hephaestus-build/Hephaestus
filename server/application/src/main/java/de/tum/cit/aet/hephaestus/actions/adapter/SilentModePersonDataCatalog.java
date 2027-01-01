@@ -13,15 +13,16 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * An erasure removes the admin of the last change and the reason that they wrote. The state and its time stay. All
- * admins share one row, so the store reads and clears it only while it names the person.
+ * An erasure removes the admin of the last change and the reason that they wrote. The state and its time stay. The admins
+ * of an organization share one row, so the store reads and clears it only while it names the person.
  */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @PersonDataStores({"silent_mode"})
 public class SilentModePersonDataCatalog implements PersonDataCatalog {
-    private static final String CHANGED_BY_PERSON = "t.changed_by_account_id = :account";
+    private static final String CHANGED_BY_PERSON =
+            "t.organization_id = current_organization() AND t.changed_by_account_id = :account";
     private static final String REDACTION = "changed_by_account_id=NULL,reason=NULL";
 
     private final NamedParameterJdbcTemplate jdbc;
@@ -35,8 +36,8 @@ public class SilentModePersonDataCatalog implements PersonDataCatalog {
                 "silent_mode",
                 "silent_mode",
                 CHANGED_BY_PERSON,
-                "id,engaged,reason,changed_at,changed_by_account_id",
-                "id",
+                "organization_id,engaged,reason,changed_at,changed_by_account_id",
+                "organization_id",
                 REDACTION));
     }
 

@@ -12,6 +12,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 @WorkspaceAgnostic("Instance-level GitHub App installations that an instance admin decides before a workspace exists")
 public interface GitHubInstallationRepository extends JpaRepository<GitHubInstallation, Long> {
@@ -57,6 +58,10 @@ public interface GitHubInstallationRepository extends JpaRepository<GitHubInstal
     List<GitHubInstallation> findBoundByAccount(
             @Param("accountId") long accountId, @Param("accountType") GitHubAccountType accountType, Limit limit);
 
+    @Transactional(readOnly = true)
+    @Query(value = "SELECT public.github_installation_organization(:installationId)", nativeQuery = true)
+    Optional<Long> organization(@Param("installationId") long installationId);
+
     /** Records an installation once. A redelivered or replayed installation event changes nothing. */
     @Modifying
     @Query(value = """
@@ -68,7 +73,7 @@ public interface GitHubInstallationRepository extends JpaRepository<GitHubInstal
     int recordPending(
             @Param("installationId") long installationId,
             @Param("accountId") @Nullable Long accountId,
-            @Param("accountLogin") String accountLogin,
+            @Param("accountLogin") @Nullable String accountLogin,
             @Param("accountType") String accountType);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

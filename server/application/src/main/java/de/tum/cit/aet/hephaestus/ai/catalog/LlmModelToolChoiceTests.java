@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextExecutor;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
@@ -83,7 +84,7 @@ public class LlmModelToolChoiceTests {
         List<Long> ids = instanceModels.idsOnConnection(connectionId);
         var _ = Thread.ofVirtual()
                 .name("model-tool-choice-connection")
-                .start(() -> retest(ids, this::testInstanceAfterSave));
+                .start(OrganizationJobs.capture(() -> retest(ids, this::testInstanceAfterSave)));
     }
 
     /**

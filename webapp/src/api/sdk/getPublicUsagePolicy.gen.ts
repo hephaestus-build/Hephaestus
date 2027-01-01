@@ -10,7 +10,7 @@ import type {
 } from "../types.gen.js";
 
 /**
- * Get the instance public usage policy
+ * Get the public usage policy of this organization
  */
 export const getPublicUsagePolicy = <ThrowOnError extends boolean = false>(
 	options?: Options<GetPublicUsagePolicyData, ThrowOnError>,

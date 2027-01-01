@@ -36,7 +36,7 @@ public interface SuppressedPeople extends Repository<ReviewItemCopiedIdentity, L
     @NativeQuery("""
             SELECT DISTINCT p.type AS "providerType", p.server_url AS "serverUrl", s.provider_user_key AS "subject",
                 NULLIF(s.provider_team_id, '') AS "teamId"
-            FROM person_view s JOIN identity_provider_view p ON s.provider_id = p.id
+            FROM person_view s JOIN integration_server_view p ON s.provider_id = p.id
             WHERE s.refuses_records AND s.provider_user_key = ANY(CAST(:subjects AS text[]))
                 AND p.type = ANY(CAST(:types AS text[]))
             """)

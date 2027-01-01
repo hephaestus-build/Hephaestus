@@ -45,6 +45,9 @@ public class ProviderEventRow {
     @Column(name = "id", nullable = false)
     private Long id;
 
+    @Column(name = "organization_id", insertable = false, updatable = false)
+    private @Nullable Long organizationId;
+
     /** Null for an installation event, which arrives before any workspace exists. */
     @Column(name = "workspace_id")
     private @Nullable Long workspaceId;

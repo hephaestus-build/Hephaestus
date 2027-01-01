@@ -30,8 +30,11 @@ class ProviderEventClaimersTest extends BaseUnitTest {
 
     private final ProviderEventConsumer consumer = mock(ProviderEventConsumer.class);
     private final ProviderEventNotifications notifications = new ProviderEventNotifications(null);
-    private final ProviderEventClaimers claimers =
-            new ProviderEventClaimers(consumer, notifications, ProviderEventConsumerPropertiesFixture.defaults());
+    private final ProviderEventClaimers claimers = new ProviderEventClaimers(
+            consumer,
+            notifications,
+            ProviderEventConsumerPropertiesFixture.defaults(),
+            StoredEventHandling.organizations());
 
     @Test
     void shouldCountOnlyFailedClaimsAndFreeTheSlotWhenRecordingTheOutcomeFails() {

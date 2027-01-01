@@ -4,13 +4,16 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
+import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.contract.MemberLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceReviews;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -27,13 +30,29 @@ class ConnectionReviews {
     private final ConnectionRepository rows;
     private final AuditLog audit;
     private final WorkspaceReviews settings;
+    private final List<Integration<?, ?, ?, ?>> integrations;
+
+    private Set<Operation> comments(Connection row) {
+        var supported = EnumSet.noneOf(Operation.class);
+        integrations.stream()
+                .filter(provider -> provider.provider().equals(row.getKind().path()))
+                .flatMap(provider -> provider.actions().stream())
+                .map(Integration.Act::operation)
+                .filter(COMMENTS::contains)
+                .forEach(supported::add);
+        return supported;
+    }
+
+    private static boolean enabled(Connection row, Set<Operation> comments) {
+        return !comments.isEmpty() && row.getAllowedActions().containsAll(comments);
+    }
 
     record Permission(long connectionId, boolean enabled) implements ConfigAuditSnapshot {}
 
     @Transactional(readOnly = true)
     public boolean enabled(long workspaceId, long id) {
         return rows.findByIdAndWorkspaceId(id, workspaceId)
-                .map(row -> row.getAllowedActions().containsAll(COMMENTS))
+                .map(row -> enabled(row, comments(row)))
                 .orElseThrow(() -> new EntityNotFoundException("Connection", id));
     }
 
@@ -44,11 +63,14 @@ class ConnectionReviews {
                 .filter(connection -> connection.getState() == ConnectionState.ACTIVE)
                 .orElseThrow(() -> new EntityNotFoundException("Connection", id));
         ConnectionAdminService.requireAdmin(members.holdAdmin(workspaceId, actor));
+        var comments = comments(row);
+        if (enabled && comments.isEmpty())
+            throw new AccessForbiddenException("This connection does not support comments.");
         settings.enableReviews(workspaceId);
         var allowed = EnumSet.noneOf(Operation.class);
         allowed.addAll(row.getAllowedActions());
-        boolean before = allowed.containsAll(COMMENTS);
-        if (enabled) allowed.addAll(COMMENTS);
+        boolean before = enabled(row, comments);
+        if (enabled) allowed.addAll(comments);
         else allowed.removeAll(COMMENTS);
         if (allowed.equals(row.getAllowedActions())) return;
         row.allowActions(allowed);

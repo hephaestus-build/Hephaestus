@@ -87,6 +87,7 @@ class TestCaseOperationsTest {
                         1,
                         1,
                         Map.of("5", "51"),
+                        JSON.createObjectNode(),
                         version,
                         Map.of(),
                         null,

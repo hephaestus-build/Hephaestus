@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.auditlog.internal;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import lombok.RequiredArgsConstructor;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -31,6 +32,7 @@ public class ConfigAuditRetentionJob {
 
     private final ConfigAuditEventRepository repository;
 
+    @OrganizationJob(OrganizationJob.Scope.INCLUDING_SUSPENDED)
     @Scheduled(cron = "0 20 0 * * *")
     @SchedulerLock(name = "config-audit-retention", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
     @WorkspaceAgnostic("Retention ages out rows across every workspace; there is no single tenant to scope it to")

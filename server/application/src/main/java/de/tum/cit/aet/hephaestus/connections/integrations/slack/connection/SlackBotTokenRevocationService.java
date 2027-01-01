@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.slack.credential.Slack
 import de.tum.cit.aet.hephaestus.platform.egress.RestoreBarrierHistory;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailure;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.io.Serial;
@@ -157,6 +158,7 @@ public class SlackBotTokenRevocationService {
      * Asks Slack again about each token that it refused, because no sync asks meanwhile. A suspended workspace waits until
      * it is resumed: nothing uses its data, and no admin can disconnect it.
      */
+    @OrganizationJob
     @Scheduled(fixedDelayString = "PT10M", initialDelayString = "PT5M")
     @SchedulerLock(name = "slack-refused-tokens", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
     public void checkRefusedTokens() {

@@ -41,8 +41,10 @@ final class PartReceipt {
         receipt.set("pin", work.pin());
         if (opened) {
             for (var section : result.required("content")) {
-                if (!Set.of("text", "code", "table")
-                        .contains(section.path("kind").asString())) continue;
+                var kind = section.path("kind").asString();
+                // The receipt binds the caption to the exact image digest and bytes. A placeholder proves nothing.
+                if (!Set.of("text", "code", "table").contains(kind)
+                        && !(kind.equals("image") && result.hasNonNull("image"))) continue;
                 String text = section.required("content").asString();
                 if (text.isEmpty()) continue;
                 String page = id + "." + pages.size();
@@ -55,7 +57,7 @@ final class PartReceipt {
                         .put("text", text)
                         .put("plain", HiddenCharacters.mark(text))
                         .put("from", 1)
-                        .put("to", new Passage(1, text).to());
+                        .put("to", 1 + (int) text.chars().filter(c -> c == '\n').count());
             }
         }
         int count = candidates ? result.required("items").size() : pages.size();

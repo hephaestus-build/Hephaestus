@@ -21,32 +21,32 @@ export const SOURCES = [
 ] as const;
 
 export const records = {
-	"change": {
+	change: {
 		...scm.pull_request,
 		source: "scm.pull-request.core",
 		resource: "contracts/items/scm/pull_request.schema.json",
 	},
-	"conversation": {
+	conversation: {
 		...chat.thread,
 		source: "slack.conversation.thread",
 		resource: "contracts/items/chat.thread.schema.json",
 	},
-	"design": {
+	design: {
 		...design.board,
 		source: "design.work.elements",
 		resource: "contracts/items/design/board.schema.json",
 	},
-	"document": {
+	document: {
 		...docs.document,
 		source: "docs.document.core",
 		resource: "contracts/items/docs.document.schema.json",
 	},
-	"issue": {
+	issue: {
 		...scm.issue,
 		source: "scm.issue.core",
 		resource: "contracts/items/scm/issue.schema.json",
 	},
-	"review": {
+	review: {
 		...scm.pull_request_review,
 		source: "scm.pull-request.core",
 		resource: "contracts/items/scm/pull_request_review.schema.json",

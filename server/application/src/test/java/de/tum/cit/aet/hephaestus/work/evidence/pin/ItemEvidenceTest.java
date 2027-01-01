@@ -22,6 +22,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Reader;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Request;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Candidates;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Follow;
@@ -36,20 +38,24 @@ import de.tum.cit.aet.hephaestus.connections.integrations.PartReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.notebook.Note;
 import de.tum.cit.aet.hephaestus.connections.integrations.notebook.NotebookProvider;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
-import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Opened;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Owner;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Read;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Reference;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Unread;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkTools;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -58,11 +64,13 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 @Tag("unit")
 class ItemEvidenceTest {
@@ -148,9 +156,103 @@ class ItemEvidenceTest {
                 })
                 .when(index)
                 .recordRead(eq(1L), any(), anyString(), any(), anyString(), any(), any());
+        when(index.previous(eq(1L), anyString(), any())).thenAnswer(call -> {
+            var requested = call.<JsonNode>getArgument(2);
+            return Optional.ofNullable(receipts.get(call.<String>getArgument(1)))
+                    .filter(row -> {
+                        var saved = row.required("address");
+                        return List.of("item", "kind", "part", "member").stream()
+                                .allMatch(field -> saved.path(field).equals(requested.path(field)));
+                    });
+        });
         when(index.reads(eq(1L), anyString()))
                 .thenAnswer(call -> Optional.ofNullable(receipts.get(call.<String>getArgument(1))).stream()
                         .toList());
+    }
+
+    private Address image() {
+        var address = new Address("note", "3", "body", Optional.of("frame"), Optional.of("v1"));
+        var image = new ItemContent.Part("frame", ItemContent.Kind.IMAGE, "Caption", List.of());
+        doReturn(Optional.of("visible")).when(provider).visibility(any(), eq(address));
+        doReturn(new ItemParts.Content(new ItemContent("3", "v1", List.of(image)), Set.of(), Optional.empty()))
+                .when(provider)
+                .open(any(), eq(address));
+        return address;
+    }
+
+    @Test
+    void opensTheSameVerifiedImageForAReviewAndASessionUntilAccessEnds() throws IOException {
+        var address = image();
+        var out = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(3, 3, BufferedImage.TYPE_INT_RGB), "png", out);
+        byte[] bytes = out.toByteArray();
+        doReturn(new ItemParts.Image(bytes)).when(provider).image(any(), eq(address));
+        var review = (Opened) evidence.open(read(0, "review"), address);
+        assertThat(review.image().orElseThrow().data()).isEqualTo(bytes);
+        assertThat(review.verifies("frame", "Caption")).isTrue();
+        var items = mock(WorkItems.class);
+        when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "note"));
+        var tools = new WorkTools(evidence, items, bindings);
+        var input = EvidenceService.JSON
+                .createObjectNode()
+                .put("item", "item:3")
+                .put("part", "body")
+                .put("member", "frame");
+        var identity = Objects.requireNonNull(rows.values().iterator().next().metadata())
+                .pin()
+                .required("identity")
+                .asString();
+        when(index.version(1, identity))
+                .thenReturn(Optional.of(review.reference().object()));
+        var session = read(3, "PERSONAL");
+        var result = tools.invoke(session, List.of(address), "open", input);
+        assertThat(result.path("evidence").asString())
+                .isEqualTo(review.reference().object().toString());
+        assertThat(result.at("/image/mimeType").asString()).isEqualTo("image/png");
+        assertThat(result.at("/image/sha256").asString()).isEqualTo(CanonicalDigest.sha256Hex(bytes));
+        assertThat(result.at("/image/data").asString())
+                .isEqualTo(Base64.getEncoder().encodeToString(bytes));
+        assertThat(rows.values())
+                .singleElement()
+                .satisfies(row -> assertThat(row.version()).isNotNull());
+        var pin = new PinnedRead(input, "review", mock());
+        var query = PartReceipt.query("open", input);
+        var proof = PartReceipt.answer(pin, query, result);
+        assertThat(proof.at("/pages/0/text").asString()).isEqualTo("Caption");
+        var placeholder = (ObjectNode) result.deepCopy();
+        placeholder.remove("image");
+        assertThat(PartReceipt.answer(pin, query, placeholder).path("pages").isEmpty())
+                .isTrue();
+        verify(provider).image(any(), eq(address));
+        doReturn(Optional.empty()).when(provider).visibility(any(), eq(address));
+        assertThat(evidence.open(session, review.reference())).isEqualTo(new Unread(Gap.REFUSED));
+    }
+
+    @Test
+    void refusesInvalidImagesAndRechecksAccessAfterFetch() throws IOException {
+        var address = image();
+        var read = read(3, "PERSONAL");
+        var out = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "jpeg", out);
+        var jpeg = out.toByteArray();
+        assertThat(EvidenceImage.decode(jpeg).orElseThrow().mimeType()).isEqualTo("image/jpeg");
+        doReturn(
+                        Gap.REFUSED,
+                        new ItemParts.Image(new byte[ItemParts.MAX_IMAGE_BYTES + 1]),
+                        new ItemParts.Image(new byte[] {1, 2}),
+                        new ItemParts.Image(Arrays.copyOf(jpeg, 13)))
+                .when(provider)
+                .image(any(), eq(address));
+        for (var gap : List.of(Gap.REFUSED, Gap.TOO_LARGE, Gap.UNSUPPORTED, Gap.UNSUPPORTED))
+            assertThat(evidence.open(read, address)).isEqualTo(new Unread(gap));
+        doAnswer(call -> {
+                    doReturn(Optional.empty()).when(provider).visibility(any(), eq(address));
+                    return new ItemParts.Image(jpeg);
+                })
+                .when(provider)
+                .image(any(), eq(address));
+        assertThat(evidence.open(read, address)).isEqualTo(new Unread(Gap.REFUSED));
+        assertThat(rows).isEmpty();
     }
 
     @Test
@@ -233,7 +335,7 @@ class ItemEvidenceTest {
         var reader = read(3, "personal");
         var original = (Opened) evidence.open(reader, ADDRESS);
         var clock = Clock.fixed(Instant.EPOCH, ZoneOffset.UTC);
-        var service = new EvidenceService(null, index, objects, fence, clock, new Retention(24, 90), mock());
+        var service = new EvidenceService(null, index, objects, fence, clock, mock());
         var scan = new EvidenceText(index, service, clock);
         var author = new TextErasure.Request(
                 UUID.randomUUID(), 1, new PersonScope(null, List.of(new PersonIdentity(1, "author", null)), List.of()));
@@ -281,8 +383,8 @@ class ItemEvidenceTest {
         var store = new SharedParts(index, objects, Clock.systemUTC());
         for (int length : List.of(200, 1024, 1025)) {
             var text = "a".repeat(length);
-            var part = store.keep(1, "projection", text, List.of("source"), List.of(), () -> true);
-            assertThat(store.keep(1, "projection", text, List.of("source"), List.of(), () -> true)
+            var part = store.keep(1, "projection", text, true, List.of("source"), List.of(), () -> true);
+            assertThat(store.keep(1, "projection", text, true, List.of("source"), List.of(), () -> true)
                             .id())
                     .isEqualTo(part.id());
             assertThat(store.open(1, "projection", part.id())).isEqualTo(text);
@@ -568,6 +670,14 @@ class ItemEvidenceTest {
         var input = EvidenceService.JSON.createObjectNode().put("item", token).put("part", "body");
         var opened = tools.personal(1, 3, personal.cause(), "open", input);
         assertThat(opened.required("state").asString()).isEqualTo("opened");
+        assertThat(tools.personal(
+                                1, 3, personal.cause(), "open", input.deepCopy().put("version", "v2"))
+                        .required("reason")
+                        .asString())
+                .isEqualTo("refused");
+        when(bindings.personal(1, 4)).thenThrow(new SecurityException());
+        assertThat(tools.personal(1, 4, personal.cause(), "open", input).has("content"))
+                .isFalse();
         var ask = input.deepCopy().put("item", "3");
         assertThat(tools.shared(1, 3, shared.cause(), "open", ask).required("evidence"))
                 .isEqualTo(opened.required("evidence"));

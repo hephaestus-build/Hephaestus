@@ -111,7 +111,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                     FROM added RETURNING workspace_id,id
                 )
                 INSERT INTO github.connected_repository (workspace_id, connection_id, provider_id, native_id, name_with_owner, generated_paths)
-                SELECT workspace_id, id, (SELECT id FROM identity_provider WHERE type='GITHUB' AND server_url='https://github.com'), 30000 + workspace_id, 'other-' || workspace_id || '/app', '[]'::jsonb FROM connected
+                SELECT workspace_id, id, (SELECT id FROM integration_server_view WHERE type='GITHUB' AND server_url='https://github.com'), 30000 + workspace_id, 'other-' || workspace_id || '/app', '[]'::jsonb FROM connected
                 """);
         jdbc.execute("ANALYZE workspace, connection, github.connected_repository, gitlab.connected_project");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM workspace", Long.class))

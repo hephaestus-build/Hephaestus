@@ -55,6 +55,13 @@ public class IntegrationApp {
     @Getter(AccessLevel.NONE)
     private String sealedClientSecret;
 
+    @Column(name = "native_app_id", length = 128)
+    private @Nullable String nativeAppId;
+
+    @Column(name = "signing_secret", columnDefinition = "TEXT")
+    @Getter(AccessLevel.NONE)
+    private @Nullable String sealedSigningSecret;
+
     @Setter
     @Column(nullable = false, length = 512)
     private String scopes;
@@ -108,10 +115,34 @@ public class IntegrationApp {
         this.sealedClientSecret = secrets.sealText(value, secretBinding(id));
     }
 
+    public void configureSigning(String nativeId, String secret, SystemSecrets secrets) {
+        if (nativeId.isBlank() || nativeId.length() > 128 || secret.isBlank()) {
+            throw new IllegalArgumentException("Enter the app ID and signing secret.");
+        }
+        if (nativeAppId != null && !nativeAppId.equals(nativeId)) {
+            throw new IllegalArgumentException("Register a new app to use another app ID.");
+        }
+        sealedSigningSecret = secrets.sealText(secret, signingBinding(id));
+        nativeAppId = nativeId;
+    }
+
     boolean resealWithActiveKey(SystemSecrets secrets) {
-        if (secrets.isSealedWithActiveKey(sealedClientSecret)) return false;
-        replaceClientSecret(clientSecret(secrets), secrets);
-        return true;
+        boolean changed = false;
+        if (!secrets.isSealedWithActiveKey(sealedClientSecret)) {
+            replaceClientSecret(clientSecret(secrets), secrets);
+            changed = true;
+        }
+        String signing = sealedSigningSecret;
+        if (signing != null && !secrets.isSealedWithActiveKey(signing)) {
+            var binding = signingBinding(id);
+            sealedSigningSecret = secrets.sealText(secrets.openText(signing, binding), binding);
+            changed = true;
+        }
+        return changed;
+    }
+
+    static SecretBinding signingBinding(UUID id) {
+        return SecretBinding.of("integration_app.signing_secret", id.toString());
     }
 
     static SecretBinding secretBinding(UUID id) {

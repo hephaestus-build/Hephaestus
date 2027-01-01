@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.platform.runtime;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationJob;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,6 +25,7 @@ public class RuntimeRoleStartupLogger {
         this.environment = environment;
     }
 
+    @InstallationJob("The process reports its enabled roles.")
     @EventListener(ApplicationReadyEvent.class)
     public void logRoles() {
         List<RuntimeRole> enabled = RuntimeRole.enabled(environment);

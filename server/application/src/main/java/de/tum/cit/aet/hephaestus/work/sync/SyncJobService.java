@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Clock;
 import java.util.List;
@@ -237,6 +238,7 @@ public class SyncJobService implements SmartLifecycle {
      * handle's {@code cancelRequested} flag from the database in the same pass — the cross-pod path for
      * a cancel request landing on a different pod than the one executing the job.
      */
+    @OrganizationJob
     @Scheduled(fixedDelay = 60, initialDelay = 60, timeUnit = TimeUnit.SECONDS)
     @WorkspaceAgnostic("Refreshes only leases registered in this JVM; job ids are globally unique")
     public void refreshLeases() {
@@ -343,6 +345,7 @@ public class SyncJobService implements SmartLifecycle {
      * update lands 2–3s after it was reported instead of waiting for the runner's next call — which,
      * once a runner goes quiet after a phase boundary, could otherwise be minutes.
      */
+    @OrganizationJob
     @Scheduled(fixedDelay = 1, initialDelay = 1, timeUnit = TimeUnit.SECONDS)
     @WorkspaceAgnostic("Flushes only progress buffered by handles registered in this JVM")
     public void flushBufferedProgress() {

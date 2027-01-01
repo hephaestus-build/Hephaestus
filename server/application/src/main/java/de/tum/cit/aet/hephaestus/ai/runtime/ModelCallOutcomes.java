@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEvent;
 import de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -53,6 +54,7 @@ public class ModelCallOutcomes {
     }
 
     /** Each series exists before the first call of its provider, so an increase sees that call. */
+    @InstallationJob("This registers provider names in the process meter registry.")
     @Scheduled(fixedDelay = 60, timeUnit = TimeUnit.SECONDS)
     public void register() {
         connections.findSlugs().forEach(this::register);

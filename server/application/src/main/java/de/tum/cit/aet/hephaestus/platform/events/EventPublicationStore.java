@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.platform.events;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -26,7 +27,7 @@ import org.springframework.stereotype.Component;
  * the gauge counts what the retry skips.
  */
 @Component
-@WorkspaceAgnostic("The publication registry is instance-wide; its rows name listeners and events, not workspaces")
+@WorkspaceAgnostic("The registry is shared. The handler binds the organization before it reads")
 public class EventPublicationStore {
 
     /** The rows that a retry may take: failed, or open in the state that an older Modulith wrote. */
@@ -73,13 +74,14 @@ public class EventPublicationStore {
                 SELECT id, serialized_event, event_type, listener_id, publication_date,
                        last_resubmission_date, completion_attempts, status, completion_date
                   FROM event_publication
-                 WHERE %s
+                 WHERE %s AND organization_id = ?
                    AND completion_attempts < ?
                    AND COALESCE(last_resubmission_date, publication_date)
                        + make_interval(mins => LEAST(? * power(2, GREATEST(completion_attempts - 1, 0)), ?)::int)
                        < clock_timestamp()
                 """.formatted(FAILED);
         var arguments = new ArrayList<Object>();
+        arguments.add(OrganizationJobs.requireCurrent().id());
         arguments.add(maxAttempts);
         arguments.add(firstBackoff.toMinutes());
         arguments.add(maxBackoff.toMinutes());
@@ -101,11 +103,16 @@ public class EventPublicationStore {
                 """
                 SELECT EXISTS (
                     SELECT 1 FROM event_publication
-                     WHERE event_type = ? AND completion_date IS NULL
+                     WHERE organization_id = ? AND event_type = ? AND completion_date IS NULL
                        AND serialized_event::jsonb ->> 'workspace' = ?
                        AND ? IN (serialized_event::jsonb ->> 'source', serialized_event::jsonb ->> 'target')
                 )
-                """, Boolean.class, event.getName(), Long.toString(workspace), Long.toString(account)));
+                """,
+                Boolean.class,
+                OrganizationJobs.requireCurrent().id(),
+                event.getName(),
+                Long.toString(workspace),
+                Long.toString(account)));
     }
 
     /**
@@ -118,7 +125,7 @@ public class EventPublicationStore {
         jdbc.query(
                 """
                 SELECT id, event_type, serialized_event FROM event_publication
-                 WHERE event_type = ANY (?) AND completion_date IS NULL
+                 WHERE organization_id = ? AND event_type = ANY (?) AND completion_date IS NULL
                    AND serialized_event::jsonb ->> 'workspaceId' = ?
                  ORDER BY publication_date, id
                 """,
@@ -127,6 +134,7 @@ public class EventPublicationStore {
                         serializer.deserialize(
                                 Objects.requireNonNull(row.getString("serialized_event")),
                                 Objects.requireNonNull(types.get(row.getString("event_type"))))),
+                OrganizationJobs.requireCurrent().id(),
                 types.keySet().toArray(String[]::new),
                 Long.toString(workspace));
         return open;
@@ -135,8 +143,9 @@ public class EventPublicationStore {
     /** A publication blocks evaluation from its source transaction until its listener finishes. */
     public List<String> incompleteIds() {
         return jdbc.query(
-                "SELECT id FROM event_publication WHERE completion_date IS NULL",
-                (row, index) -> Objects.requireNonNull(row.getString("id")));
+                "SELECT id FROM event_publication WHERE organization_id = ? AND completion_date IS NULL",
+                (row, index) -> Objects.requireNonNull(row.getString("id")),
+                OrganizationJobs.requireCurrent().id());
     }
 
     /**
@@ -146,8 +155,9 @@ public class EventPublicationStore {
     public void spendAttempt(UUID id, int attempts) {
         jdbc.update(
                 "UPDATE event_publication SET status = 'FAILED', completion_attempts = completion_attempts + 1,"
-                        + " last_resubmission_date = clock_timestamp() WHERE id = ? AND completion_attempts = ? AND "
+                        + " last_resubmission_date = clock_timestamp() WHERE organization_id = ? AND id = ? AND completion_attempts = ? AND "
                         + FAILED,
+                OrganizationJobs.requireCurrent().id(),
                 id,
                 attempts);
     }

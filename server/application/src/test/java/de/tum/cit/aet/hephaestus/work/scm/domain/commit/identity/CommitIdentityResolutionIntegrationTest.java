@@ -1974,7 +1974,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                   FROM commit_contributor cc JOIN git_commit gc ON gc.id = cc.commit_id
                 ) e
                 JOIN git_repository r ON r.id = e.repository_id
-                JOIN identity_provider p ON p.id = r.provider_id
+                JOIN integration_server p ON p.id = r.provider_id
                 WHERE p.type = 'GITHUB' AND e.email <> ''
                 ORDER BY e.repository_id, e.email, e.commit_id DESC
                 """);
