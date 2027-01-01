@@ -144,7 +144,7 @@ export const Loading = meta.story({
 		await expect(panel.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
 		// The drawer is named by what is loading while its title's shape stands in.
 		await expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(
-			"Loading catalog group",
+			"Loading Catalog group",
 		);
 	},
 });

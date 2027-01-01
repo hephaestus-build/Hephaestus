@@ -598,7 +598,7 @@ export const Loading = meta.story({
 	args: { check: { status: "loading" } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByRole("heading", { level: 2 })).toHaveAccessibleName("Loading check…");
+		await expect(panel.getByRole("heading", { level: 2 })).toHaveAccessibleName("Loading Check…");
 		panel.getByRole("button", { name: "Practice reviews" });
 		await expect(panel.queryByText("We could not load this check")).not.toBeInTheDocument();
 		await expect(panel.queryByRole("button", { name: "Mark incorrect" })).not.toBeInTheDocument();

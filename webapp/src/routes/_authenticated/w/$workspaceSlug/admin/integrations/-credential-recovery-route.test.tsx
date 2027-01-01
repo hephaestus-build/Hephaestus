@@ -1075,7 +1075,7 @@ describe("GitHub", () => {
 		const { queryClient } = renderRouteAtWithRouter(scmUrl);
 		const dialog = await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
 		// While the connection is on its way, the level already names its tool.
-		await within(dialog).findByRole("heading", { name: /^Loading GitHub/iu }, ROUTE_RENDER_WAIT);
+		await within(dialog).findByRole("heading", { name: "Loading GitHub…" }, ROUTE_RENDER_WAIT);
 		expect(dialog.textContent).not.toContain("Source control");
 		expect(placesOf(dialog)).toStrictEqual([]);
 		workspaceRead.resolve();

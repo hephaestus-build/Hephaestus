@@ -312,7 +312,7 @@ export function LevelHeaderView({
 				size="lg"
 				className={cn("line-clamp-3 min-w-0 self-center", loading && "sr-only")}
 			>
-				{loading ? `Loading ${current.toLowerCase()}…` : title}
+				{loading ? `Loading ${current}…` : title}
 			</DrawerTitle>
 			{loading && <Skeleton aria-hidden className="h-7 w-full max-w-md" />}
 			{info && !loading && info.tip}

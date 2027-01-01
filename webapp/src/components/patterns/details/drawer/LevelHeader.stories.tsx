@@ -173,7 +173,7 @@ export const Loading = meta.story({
 		const panel = await settledDrawerPanel();
 		// The drawer is still named while its record loads: by what is loading, not by a blank.
 		await expect(within(panel).getByRole("heading", { level: 2 })).toHaveTextContent(
-			"Loading practice",
+			"Loading Practice",
 		);
 		await expect(within(panel).queryByText("Describe what changed and why")).toBeNull();
 		await expect(panel.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);

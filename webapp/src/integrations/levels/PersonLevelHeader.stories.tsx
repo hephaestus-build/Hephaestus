@@ -177,7 +177,7 @@ export const Loading = meta.story({
 	play: async () => {
 		const panel = await settledDrawerPanel();
 		await expect(within(panel).getByRole("heading", { level: 2 })).toHaveTextContent(
-			"Loading person",
+			"Loading Person",
 		);
 		await expect(within(panel).queryByText("Ilse Brandvold")).toBeNull();
 	},

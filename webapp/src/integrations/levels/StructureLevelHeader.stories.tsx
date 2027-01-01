@@ -158,7 +158,7 @@ export const Loading = meta.story({
 	play: async () => {
 		const panel = await settledDrawerPanel();
 		await expect(within(panel).getByRole("heading", { level: 2 })).toHaveTextContent(
-			"Loading team",
+			"Loading Team",
 		);
 	},
 });

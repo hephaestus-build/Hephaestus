@@ -177,7 +177,7 @@ export const Loading = meta.story({
 		await expect(panel.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
 		await expect(within(panel).queryByRole("status")).not.toBeInTheDocument();
 		await expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(
-			"Loading catalog practice",
+			"Loading Catalog practice",
 		);
 	},
 });
