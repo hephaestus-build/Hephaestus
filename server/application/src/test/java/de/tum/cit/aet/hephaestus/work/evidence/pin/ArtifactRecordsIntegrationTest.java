@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.work.evidence.pin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CleanupRuns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
@@ -22,7 +21,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.work.evidence.pin.adapter.ArtifactErasure;
-import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -426,7 +424,8 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
             @Autowired ReviewAdmissionData admissions,
             @Autowired PersonDataCopyFence fence) {
         var scenario = data.scenario();
-        var pending = admissions.pending(scenario, Instant.now(), scenario.account().getId());
+        var pending =
+                admissions.pending(scenario, Instant.now(), scenario.account().getId());
         admissions.running(pending);
         var check = admissions
                 .admit(pending, admissions.candidate(pending, CheckOutcome.NOT_MET))
@@ -453,17 +452,15 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
                 .isInstanceOf(SecurityException.class);
         records.keepCheck(workspace, review, check, Set.of(receipt));
         records.endTrace(workspace, review);
-        var spaces = mock(Workspaces.class);
-        when(spaces.allIds()).thenReturn(List.of(workspace));
         var expiry = new ArtifactExpiry(
                 records,
                 store,
                 _ -> mock(CleanupRuns.Cleanup.class),
                 fence,
-                spaces,
+                mock(),
                 Clock.systemUTC(),
                 new Retention(24, 90));
-        expiry.sweep();
+        expiry.expire(List.of(workspace));
         assertThat(records.opened(workspace, "TRACE", review)).containsExactlyInAnyOrder(cited, unused, receipt);
         records.inWorkspace(
                 workspace,
@@ -473,7 +470,7 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
                         review,
                         turn));
         records.endTrace(workspace, review);
-        expiry.sweep();
+        expiry.expire(List.of(workspace));
         assertThat(records.opened(workspace, "TRACE", review)).isEmpty();
         assertThat(records.opened(workspace, "TRACE", turn)).isEmpty();
         assertThat(records.inWorkspace(
@@ -488,7 +485,7 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
         assertThat(records.opened(workspace, "FINDING", finding)).containsExactly(cited);
         assertThat(store.recover(workspace, unused)).isPresent();
         afterGracePeriod(workspace);
-        expiry.sweep();
+        expiry.expire(List.of(workspace));
         assertThat(store.recover(workspace, unused)).isEmpty();
         assertThat(records.opened(workspace, "CHECK", check)).containsExactly(receipt);
         assertThat(store.recover(workspace, receipt)).isPresent();
@@ -512,13 +509,13 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
         assertThat(records.opened(workspace, "CHECK", check)).isEmpty();
         assertThat(records.opened(workspace, "TRACE", following)).containsExactly(cited);
         afterGracePeriod(workspace);
-        expiry.sweep();
+        expiry.expire(List.of(workspace));
         assertThat(store.recover(workspace, manifest)).isEmpty();
         assertThat(store.recover(workspace, cited)).isPresent();
 
         records.release(workspace, "TRACE", following);
         afterGracePeriod(workspace);
-        expiry.sweep();
+        expiry.expire(List.of(workspace));
         assertThat(store.recover(workspace, cited)).isEmpty();
         assertThat(store.recover(workspace, receipt)).isEmpty();
     }

@@ -24,7 +24,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.StepDetails;
 import de.tum.cit.aet.hephaestus.work.evidence.pin.adapter.ArtifactErasure;
-import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -463,19 +462,16 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private void sweep(InMemoryEvidenceObjects bucket) {
-        var spaces = mock(Workspaces.class);
-        when(spaces.allIds())
-                .thenReturn(
-                        jdbc.queryForList("SELECT id FROM workspace WHERE id IN (?,?)", Long.class, workspace, other));
+        var active = jdbc.queryForList("SELECT id FROM workspace WHERE id IN (?,?)", Long.class, workspace, other);
         new ArtifactExpiry(
                         records,
                         bucket,
                         _ -> mock(CleanupRuns.Cleanup.class),
                         fence,
-                        spaces,
+                        mock(),
                         Clock.systemUTC(),
                         new Retention(24, 90))
-                .sweep();
+                .expire(active);
     }
 
     /** Nobody can open or publish it, and it names nobody, before the sweep reaches the bucket. */
