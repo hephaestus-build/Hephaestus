@@ -141,50 +141,6 @@ export const AccountStatusSchema = {
 	examples: ["UNCLAIMED", "ACTIVE", "BLOCKED", "DELETING", "DELETED"],
 } as const;
 
-export const ActionSettingSchema = {
-	type: "object",
-	description:
-		"One action. A name without <code>byDefault</code> comes from an earlier release, and can only be reset.",
-	properties: {
-		action: {
-			type: "string",
-			description: "Stable name of the action",
-			example: "REPLY",
-		},
-		byDefault: {
-			type: "boolean",
-			description:
-				"What holds without a choice. Absent when this release does not declare the action",
-		},
-		chosen: {
-			type: "boolean",
-			description: "What the workspace chose. Absent when the default holds",
-		},
-		description: {
-			type: "string",
-			description: "What the action does. Absent when this release does not declare it",
-		},
-		enabled: {
-			type: "boolean",
-			description: "Whether Hephaestus may take the action now",
-		},
-		nativeName: {
-			type: "string",
-			description: "How the tool names the action. Absent when this release does not declare it",
-		},
-		tool: {
-			type: "string",
-			description: "Stable name of the tool",
-		},
-		toolName: {
-			type: "string",
-			description:
-				"Name of the tool for people. Absent when this release does not declare the action",
-		},
-	},
-	required: ["action", "enabled", "tool"],
-} as const;
-
 export const ActiveSyncSchema = {
 	type: "object",
 	description: "The sync of a connection that waits or runs",
@@ -2721,16 +2677,6 @@ export const CheckSortSchema = {
 export const CheckStateSchema = {
 	type: "string",
 	enum: ["SUCCESS", "FAILURE", "PENDING", "CANCELLED", "NONE", "NO_PIPELINE", "SKIPPED"],
-} as const;
-
-export const ChooseActionSchema = {
-	type: "object",
-	properties: {
-		enabled: {
-			type: "boolean",
-		},
-	},
-	required: ["enabled"],
 } as const;
 
 export const CitationCapabilitiesSchema = {
@@ -8212,11 +8158,6 @@ export const FeedbackPlanSchema = {
 export const FeedbackPlanEntrySchema = {
 	type: "object",
 	properties: {
-		commentKey: {
-			type: "string",
-			description:
-				"The key of the comment that says it. Only the author of the work gets it, to ask for the removal of the comment",
-		},
 		decidedAt: {
 			type: "string",
 			format: "date-time",
@@ -8240,11 +8181,6 @@ export const FeedbackPlanEntrySchema = {
 			type: "string",
 			description: "Why Hephaestus did not say it, or did not say it yet",
 		},
-		removal: {
-			$ref: "#/components/schemas/FeedbackPlanRemoval",
-			description:
-				"What the author of the work can do about the comment, or what became of their request. Absent when there is no comment that Hephaestus can remove",
-		},
 		sendKey: {
 			type: "string",
 			description: "The key of the comment that Hephaestus sends now or that nobody could confirm",
@@ -8263,11 +8199,6 @@ export const FeedbackPlanEntrySchema = {
 export const FeedbackPlanEntryStateSchema = {
 	type: "string",
 	enum: ["PLANNED", "SAYING", "SAID", "CLOSED"],
-} as const;
-
-export const FeedbackPlanRemovalSchema = {
-	type: "string",
-	enum: ["AVAILABLE", "ASKED", "HELD", "FAILED", "REMOVED"],
 } as const;
 
 export const FeedbackPreferenceSchema = {

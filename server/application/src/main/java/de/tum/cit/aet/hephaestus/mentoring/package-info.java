@@ -33,7 +33,6 @@
             "context::chat-item",
             "context::connection",
             "context::contract",
-            "context::declared",
             "context::docs-item",
             "context::evidence",
             "context::evidence-capture",

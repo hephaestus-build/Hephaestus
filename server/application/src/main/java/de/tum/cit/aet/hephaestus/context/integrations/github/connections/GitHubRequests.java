@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.context.integrations.github.connections;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import de.tum.cit.aet.hephaestus.context.connections.contract.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionHandler.Location;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Change;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Read;
@@ -9,12 +10,16 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Write
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
+import org.springframework.graphql.client.ClientGraphQlResponse;
+import org.springframework.graphql.client.GraphQlTransportException;
 import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Component;
 
@@ -28,6 +33,45 @@ public class GitHubRequests {
     public static final Change<Write, Optional<Location>> EDIT = new Change<>("github.edit");
     public static final Change<Write, Optional<Location>> REACT = new Change<>("github.react");
     public static final Change<Write, Optional<Location>> REMOVE = new Change<>("github.remove");
+    public static final Read<Conversation, List<ReviewThread>> THREADS = new Read<>("github.threads");
+    public static final Change<Resolution, Outcome> RESOLVE = new Change<>("github.resolve");
+    public static final Change<Resolution, Outcome> REOPEN = new Change<>("github.reopen");
+
+    /** GitHub names the thread of a comment, and who resolved it, only through GraphQL. */
+    private static final String THREADS_DOCUMENT = """
+            query ReviewThreads($owner: String!, $name: String!, $number: Int!, $after: String) {
+                viewer { databaseId }
+                repository(owner: $owner, name: $name) {
+                    pullRequest(number: $number) {
+                        reviewThreads(first: 100, after: $after) {
+                            pageInfo { hasNextPage endCursor }
+                            nodes {
+                                id isResolved resolvedBy { databaseId }
+                                comments(first: 1) { nodes { fullDatabaseId viewerDidAuthor } }
+                            }
+                        }
+                    }
+                }
+            }
+            """;
+
+    /**
+     * @param own whether the app wrote the first comment
+     * @param resolvedByApp whether GitHub names the app as the one who resolved the thread
+     */
+    public record ReviewThread(String id, long firstComment, boolean resolved, boolean own, boolean resolvedByApp) {}
+
+    public record Resolution(String thread, WritePermit permit) {
+        public Resolution {
+            Objects.requireNonNull(permit);
+        }
+    }
+
+    public enum Outcome {
+        CONFIRMED,
+        REFUSED,
+        UNKNOWN
+    }
 
     public record Conversation(String repository, int number, boolean review, Optional<String> reactionsTo) {
         public Conversation {
@@ -104,11 +148,12 @@ public class GitHubRequests {
     }
 
     public Set<Read<?, ?>> reads() {
-        return Set.of(MESSAGES);
+        return Set.of(MESSAGES, THREADS);
     }
 
     @SuppressWarnings("unchecked")
     public <Q, R> R read(GitHubCalls.Access access, Read<Q, R> operation, Q request) {
+        if (operation == THREADS && request instanceof Conversation pull) return (R) threads(access, pull);
         if (operation != MESSAGES || !(request instanceof Conversation conversation))
             throw new IllegalArgumentException("Unregistered GitHub read");
         var result = new ArrayList<Message>();
@@ -124,6 +169,8 @@ public class GitHubRequests {
 
     @SuppressWarnings("unchecked")
     public <Q, R> R change(GitHubCalls.Access access, Change<Q, R> operation, Q request) {
+        if ((operation == RESOLVE || operation == REOPEN) && request instanceof Resolution resolution)
+            return (R) resolve(access, operation, resolution);
         if (!(request instanceof Write write)) throw new IllegalArgumentException("Invalid GitHub write");
         var target = write.conversation();
         String path;
@@ -150,6 +197,85 @@ public class GitHubRequests {
                 .send(access, TIMEOUT, operation, method, write.fields(), Message.class, path)
                 .getBody();
         return (R) (result == null || result.id() <= 0 ? Optional.empty() : Optional.of(location(target, result)));
+    }
+
+    private static List<ReviewThread> threads(GitHubCalls.Access access, Conversation pull) {
+        var client = access.graphQl(TIMEOUT);
+        int slash = pull.repository().indexOf('/');
+        var variables = new HashMap<String, @Nullable Object>();
+        variables.put("owner", pull.repository().substring(0, slash));
+        variables.put("name", pull.repository().substring(slash + 1));
+        variables.put("number", pull.number());
+        var result = new ArrayList<ReviewThread>();
+        for (int page = 0; page < 50; page++) {
+            var response = client.document(THREADS_DOCUMENT)
+                    .variables(variables)
+                    .execute()
+                    .block();
+            if (response == null
+                    || !response.getErrors().isEmpty()
+                    || !(response.field("repository.pullRequest.reviewThreads").getValue() instanceof Map<?, ?> found)
+                    || !(found.get("nodes") instanceof List<?> nodes)
+                    || !(found.get("pageInfo") instanceof Map<?, ?> info)) break;
+            Object app = response.field("viewer.databaseId").getValue();
+            for (var node : nodes) thread(node, app).ifPresent(result::add);
+            if (Boolean.FALSE.equals(info.get("hasNextPage"))) return List.copyOf(result);
+            if (!(info.get("endCursor") instanceof String after)) break;
+            variables.put("after", after);
+        }
+        throw new IllegalStateException("GitHub did not return the complete list of threads");
+    }
+
+    private static Optional<ReviewThread> thread(@Nullable Object node, @Nullable Object app) {
+        // A thread whose comments are all deleted has no first comment.
+        if (!(node instanceof Map<?, ?> thread)
+                || !(thread.get("id") instanceof String id)
+                || !(thread.get("isResolved") instanceof Boolean resolved)
+                || !(thread.get("comments") instanceof Map<?, ?> comments)
+                || !(comments.get("nodes") instanceof List<?> nodes)
+                || nodes.isEmpty()
+                || !(nodes.getFirst() instanceof Map<?, ?> first)
+                || first.get("fullDatabaseId") == null) return Optional.empty();
+        Object resolver = thread.get("resolvedBy") instanceof Map<?, ?> account ? account.get("databaseId") : null;
+        return Optional.of(new ReviewThread(
+                id,
+                Long.parseLong(String.valueOf(first.get("fullDatabaseId"))),
+                resolved,
+                Boolean.TRUE.equals(first.get("viewerDidAuthor")),
+                app != null && resolver != null && String.valueOf(app).equals(String.valueOf(resolver))));
+    }
+
+    @SuppressWarnings("PMD.PreserveStackTrace") // The refusal is the cause of the failure, not a new exception.
+    private static Outcome resolve(GitHubCalls.Access access, Change<?, ?> operation, Resolution request) {
+        String mutation = operation == RESOLVE ? "resolveReviewThread" : "unresolveReviewThread";
+        var refusal = new AtomicReference<@Nullable RuntimeException>();
+        ProviderWriteGuard guard = _ -> {
+            try {
+                request.permit().admit(operation);
+            } catch (RuntimeException refused) {
+                refusal.set(refused);
+                throw refused;
+            }
+        };
+        ClientGraphQlResponse response;
+        try {
+            response = access.graphQl(TIMEOUT, guard)
+                    .document("mutation ReviewThread($id: ID!) { " + mutation
+                            + "(input: {threadId: $id}) { thread { id } } }")
+                    .variable("id", request.thread())
+                    .execute()
+                    .block();
+        } catch (GraphQlTransportException failure) {
+            // The client reports a refusal by the guard as a failed transport. The writer must see the refusal itself.
+            var refused = refusal.get();
+            if (refused != null) throw refused;
+            throw failure;
+        }
+        if (response == null) return Outcome.UNKNOWN;
+        if (request.thread().equals(response.field(mutation + ".thread.id").getValue())) return Outcome.CONFIRMED;
+        return !response.getErrors().isEmpty() && response.field(mutation).getValue() == null
+                ? Outcome.REFUSED
+                : Outcome.UNKNOWN;
     }
 
     public static Location location(Conversation conversation, Message result) {

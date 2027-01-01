@@ -426,7 +426,7 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
     }
 
     @Test
-    void shouldFindEditAndEmptyTheTextsOfADeclaredAction() {
+    void shouldFindEditAndEmptyTheTextsOfAnIntegrationAction() {
         String key = "act:v1:" + "a".repeat(40);
         String edit = DeliveryKeys.actionMarker("act:v1:" + "b".repeat(40));
         var texts = declared(key);

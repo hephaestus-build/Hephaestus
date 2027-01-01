@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.context.commands.action;
 
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -24,12 +23,8 @@ public class ActionKinds {
     private volatile @Nullable Map<String, ActionAdapter> adapters;
 
     @Autowired
-    ActionKinds(ObjectProvider<ActionAdapter> single, ObjectProvider<ActionAdapters> groups) {
-        this.source = () -> {
-            List<ActionAdapter> all = new ArrayList<>(single.stream().toList());
-            groups.stream().forEach(group -> all.addAll(group.adapters()));
-            return all;
-        };
+    ActionKinds(ObjectProvider<ActionAdapter> adapters) {
+        this.source = () -> adapters.stream().toList();
     }
 
     private ActionKinds(Collection<? extends ActionAdapter> adapters) {

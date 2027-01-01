@@ -199,8 +199,6 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 	],
 	"A choice from a list, or a type of work.": [
 		"answered",
-		"DELETE /action-settings/{tool}/{action} action",
-		"PUT /action-settings/{tool}/{action} action",
 		"role",
 		"sort",
 		"by",

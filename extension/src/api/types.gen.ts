@@ -66,44 +66,6 @@ export type AccountRef = {
 export type AccountStatus = string;
 
 /**
- * One action. A name without <code>byDefault</code> comes from an earlier release, and can only be reset.
- */
-export type ActionSetting = {
-	/**
-	 * Stable name of the action
-	 */
-	action: string;
-	/**
-	 * What holds without a choice. Absent when this release does not declare the action
-	 */
-	byDefault?: boolean;
-	/**
-	 * What the workspace chose. Absent when the default holds
-	 */
-	chosen?: boolean;
-	/**
-	 * What the action does. Absent when this release does not declare it
-	 */
-	description?: string;
-	/**
-	 * Whether Hephaestus may take the action now
-	 */
-	enabled: boolean;
-	/**
-	 * How the tool names the action. Absent when this release does not declare it
-	 */
-	nativeName?: string;
-	/**
-	 * Stable name of the tool
-	 */
-	tool: string;
-	/**
-	 * Name of the tool for people. Absent when this release does not declare the action
-	 */
-	toolName?: string;
-};
-
-/**
  * The sync of a connection that waits or runs
  */
 export type ActiveSync = {
@@ -1214,10 +1176,6 @@ export type CheckState =
 	| "NONE"
 	| "NO_PIPELINE"
 	| "SKIPPED";
-
-export type ChooseAction = {
-	enabled: boolean;
-};
 
 export type CitationCapabilities = {
 	commit?: CitationRequirement;
@@ -4073,10 +4031,6 @@ export type FeedbackPlan = {
 
 export type FeedbackPlanEntry = {
 	/**
-	 * The key of the comment that says it. Only the author of the work gets it, to ask for the removal of the comment
-	 */
-	commentKey?: string;
-	/**
 	 * When they said it
 	 */
 	decidedAt?: string;
@@ -4094,10 +4048,6 @@ export type FeedbackPlanEntry = {
 	 */
 	reason?: string;
 	/**
-	 * What the author of the work can do about the comment, or what became of their request. Absent when there is no comment that Hephaestus can remove
-	 */
-	removal?: FeedbackPlanRemoval;
-	/**
 	 * The key of the comment that Hephaestus sends now or that nobody could confirm
 	 */
 	sendKey?: string;
@@ -4109,8 +4059,6 @@ export type FeedbackPlanEntry = {
 };
 
 export type FeedbackPlanEntryState = "PLANNED" | "SAYING" | "SAID" | "CLOSED";
-
-export type FeedbackPlanRemoval = "AVAILABLE" | "ASKED" | "HELD" | "FAILED" | "REMOVED";
 
 export type FeedbackPreference = {
 	id: string;
@@ -23106,119 +23054,6 @@ export type GetWorkspaceResponses = {
 
 export type GetWorkspaceResponse = GetWorkspaceResponses[keyof GetWorkspaceResponses];
 
-export type ListActionSettingsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/action-settings";
-};
-
-export type ListActionSettingsErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListActionSettingsError = ListActionSettingsErrors[keyof ListActionSettingsErrors];
-
-export type ListActionSettingsResponses = {
-	/**
-	 * Each action, by tool and name
-	 */
-	200: Array<ActionSetting>;
-};
-
-export type ListActionSettingsResponse =
-	ListActionSettingsResponses[keyof ListActionSettingsResponses];
-
-export type ResetActionSettingData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		tool: string;
-		action: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/action-settings/{tool}/{action}";
-};
-
-export type ResetActionSettingErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ResetActionSettingError = ResetActionSettingErrors[keyof ResetActionSettingErrors];
-
-export type ResetActionSettingResponses = {
-	/**
-	 * Each action after the change. Without a choice nothing changes
-	 */
-	200: Array<ActionSetting>;
-};
-
-export type ResetActionSettingResponse =
-	ResetActionSettingResponses[keyof ResetActionSettingResponses];
-
-export type ChooseActionSettingData = {
-	body: ChooseAction;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		tool: string;
-		action: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/action-settings/{tool}/{action}";
-};
-
-export type ChooseActionSettingErrors = {
-	/**
-	 * This release declares no such action
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ChooseActionSettingError = ChooseActionSettingErrors[keyof ChooseActionSettingErrors];
-
-export type ChooseActionSettingResponses = {
-	/**
-	 * Each action after the change
-	 */
-	200: Array<ActionSetting>;
-};
-
-export type ChooseActionSettingResponse =
-	ChooseActionSettingResponses[keyof ChooseActionSettingResponses];
-
 export type GetHephaestusActivityData = {
 	body?: never;
 	path: {
@@ -33096,56 +32931,6 @@ export type SettleFeedbackSendResponses = {
 
 export type SettleFeedbackSendResponse =
 	SettleFeedbackSendResponses[keyof SettleFeedbackSendResponses];
-
-export type RemoveFeedbackCommentData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		itemId: string;
-		sendKey: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-plan/sends/{sendKey}/removal";
-};
-
-export type RemoveFeedbackCommentErrors = {
-	/**
-	 * You are not the author of the work
-	 */
-	403: ProblemDetail;
-	/**
-	 * The workspace has no such work, or the work has no such comment
-	 */
-	404: ProblemDetail;
-	/**
-	 * Hephaestus is changing the comment, or it cannot remove it
-	 */
-	409: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type RemoveFeedbackCommentError =
-	RemoveFeedbackCommentErrors[keyof RemoveFeedbackCommentErrors];
-
-export type RemoveFeedbackCommentResponses = {
-	/**
-	 * The plan after your request
-	 */
-	200: FeedbackPlan;
-};
-
-export type RemoveFeedbackCommentResponse =
-	RemoveFeedbackCommentResponses[keyof RemoveFeedbackCommentResponses];
 
 export type GetOwnItemTraceData = {
 	body?: never;

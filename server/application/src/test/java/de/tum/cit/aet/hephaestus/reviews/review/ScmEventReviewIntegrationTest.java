@@ -5662,7 +5662,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             for (int delivery = 0; delivery < 2; delivery++) {
                 deliveries.add(executor.submit(() -> {
                     together.await(10, TimeUnit.SECONDS);
-                    command(prepared, author, noteId, "gid://gitlab/MergeRequest/7 gid://gitlab/Discussion/abc");
+                    command(prepared, author, noteId, "abc");
                     return null;
                 }));
             }
@@ -5766,7 +5766,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         command(prepared, commenter, noteId, null);
     }
 
-    private void command(Prepared prepared, User commenter, long noteId, @Nullable String address) {
+    private void command(Prepared prepared, User commenter, long noteId, @Nullable String thread) {
         write(
                 prepared,
                 () -> publisher.publishEvent(new BotCommandReceivedEvent(
@@ -5776,7 +5776,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                         serverId(commenter),
                         commenter.getNativeId(),
                         noteId,
-                        address)));
+                        thread)));
     }
 
     private long account(User user) {

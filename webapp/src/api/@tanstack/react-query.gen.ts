@@ -280,7 +280,6 @@ export {
 } from "./react-query/checkFigmaSelection.gen";
 export { checkPracticeFilesMutation } from "./react-query/checkPracticeFiles.gen";
 export { checkResearchRemovalsMutation } from "./react-query/checkResearchRemovals.gen";
-export { chooseActionSettingMutation } from "./react-query/chooseActionSetting.gen";
 export { claimGitHubInstallationMutation } from "./react-query/claimGitHubInstallation.gen";
 export { clearConversationVoteMutation } from "./react-query/clearConversationVote.gen";
 export { clearOwnFeedbackResponseMutation } from "./react-query/clearOwnFeedbackResponse.gen";
@@ -754,10 +753,6 @@ export { joinWorkspaceMutation } from "./react-query/joinWorkspace.gen";
 export { keepMyProductFeedbackPrivateMutation } from "./react-query/keepMyProductFeedbackPrivate.gen";
 export { leaveMentoringPlanContactMutation } from "./react-query/leaveMentoringPlanContact.gen";
 export { leaveWorkspaceMutation } from "./react-query/leaveWorkspace.gen";
-export {
-	listActionSettingsOptions,
-	listActionSettingsQueryKey,
-} from "./react-query/listActionSettings.gen";
 export {
 	listAdoptablePracticesOptions,
 	listAdoptablePracticesQueryKey,
@@ -1304,7 +1299,6 @@ export { releaseConnectionProviderResourceCleanupMutation } from "./react-query/
 export { releaseOrphanProviderResourceCleanupMutation } from "./react-query/releaseOrphanProviderResourceCleanup.gen";
 export { releaseResearchDatasetMutation } from "./react-query/releaseResearchDataset.gen";
 export { removeCheckMarkMutation } from "./react-query/removeCheckMark.gen";
-export { removeFeedbackCommentMutation } from "./react-query/removeFeedbackComment.gen";
 export { removeFeedbackPreferenceMutation } from "./react-query/removeFeedbackPreference.gen";
 export { removeFigmaSelectionMutation } from "./react-query/removeFigmaSelection.gen";
 export { removeLearningGoalMutation } from "./react-query/removeLearningGoal.gen";
@@ -1327,7 +1321,6 @@ export { requestDataExportMutation } from "./react-query/requestDataExport.gen";
 export { requestHostBoardReviewMutation } from "./react-query/requestHostBoardReview.gen";
 export { requestReviewMutation } from "./react-query/requestReview.gen";
 export { reserveResearchDaysMutation } from "./react-query/reserveResearchDays.gen";
-export { resetActionSettingMutation } from "./react-query/resetActionSetting.gen";
 export { resetCatalogGroupMutation } from "./react-query/resetCatalogGroup.gen";
 export { resetCatalogOrderMutation } from "./react-query/resetCatalogOrder.gen";
 export { resetCatalogPracticeMutation } from "./react-query/resetCatalogPractice.gen";

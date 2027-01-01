@@ -13,9 +13,6 @@ import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionKind;
 import de.tum.cit.aet.hephaestus.context.commands.action.SlackMessageAdapter;
-import de.tum.cit.aet.hephaestus.context.commands.contract.Messages;
-import de.tum.cit.aet.hephaestus.context.commands.declared.DeclaredActions;
-import de.tum.cit.aet.hephaestus.context.commands.integrations.scm.WorkComments;
 import de.tum.cit.aet.hephaestus.context.commands.spi.CommentBatch;
 import de.tum.cit.aet.hephaestus.context.commands.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.context.commands.spi.CopyUpdateReceipt;
@@ -24,7 +21,7 @@ import de.tum.cit.aet.hephaestus.context.commands.spi.CopyWriteResult;
 import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.context.commands.spi.InlineCommentWriter;
-import de.tum.cit.aet.hephaestus.context.commands.spi.ScmCommentReplySink;
+import de.tum.cit.aet.hephaestus.context.commands.spi.IntegrationActions;
 import de.tum.cit.aet.hephaestus.context.commands.spi.SummaryComment;
 import de.tum.cit.aet.hephaestus.context.commands.spi.SummaryCommentWriter;
 import de.tum.cit.aet.hephaestus.context.commands.spi.SummaryReceipt;
@@ -43,7 +40,6 @@ import java.io.UncheckedIOException;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.constantpool.StringEntry;
 import java.lang.reflect.Method;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -72,7 +68,6 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
 
     private static final String CORE_ACTION = BASE_PACKAGE + ".context.commands.action.";
     private static final String DELIVERY = BASE_PACKAGE + ".mentoring.conversations.feedback.";
-    private static final String DELIVERY_ADAPTER = BASE_PACKAGE + ".context.commands.adapter.";
 
     private static final String SLACK = BASE_PACKAGE + ".mentoring.integrations.slack.";
     private static final String WORK_ITEMS = BASE_PACKAGE + ".context.entities.items.scm.domain.item.";
@@ -97,21 +92,16 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
                     DELIVERY + "FeedbackSendQueue",
                     Set.of("queue", "follow"),
                     Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.", MENTOR)),
-            new Door(
-                    InlineCommentWriter.class.getName(),
-                    Set.of("postPackage", "changeWords"),
-                    // It posts and changes only a comment that a session proposed, through the outbox.
-                    Set.of(WorkComments.class.getName())),
+            new Door(InlineCommentWriter.class.getName(), Set.of("postPackage", "changeWords"), Set.of(DELIVERY)),
             new Door(
                     SummaryCommentWriter.class.getName(),
                     Set.of("updateSummary"),
                     Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.")),
-            new Door(Messages.class.getName(), Set.of("want"), Set.of()),
-            // A shared session decides, and this is its one way to the tool.
-            new Door(DeclaredActions.class.getName(), Set.of("propose"), Set.of(DELIVERY + "WorkDoor")),
-            // The one removal that no session decides: the author of the work asks for it.
-            new Door(DeclaredActions.class.getName(), Set.of("takeBack"), Set.of(DELIVERY + "AuthorRemovals")),
-            new Door(ScmCommentReplySink.class.getName(), Set.of("reply"), Set.of()),
+            // A session decides, and this is its one way to the outbox of the connected tools.
+            new Door(
+                    IntegrationActions.class.getName(),
+                    Set.of("enqueue", "startMessage"),
+                    Set.of(DELIVERY + "SessionComments")),
             new Door(
                     SLACK + "conversation.SlackNoticeActions",
                     Set.of("reply"),
@@ -122,32 +112,23 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
                     Set.of("sendEphemeralForWorkspace", "sendEphemeralForTeam"),
                     Set.of()));
 
-    private static final String PROVIDER_ACTIONS = BASE_PACKAGE + ".context.integrations.";
-
     /**
      * The constant that holds each outbox action kind that posts learner-visible text, with the stored name of the
      * kind.
      */
     static final Map<String, String> KIND_CONSTANTS = Map.of(
-            DELIVERY_ADAPTER + "ReviewCommandReplyAdapter.KIND", "REVIEW_COMMAND_REPLY",
             CORE_ACTION + "SlackMessageAdapter.NOTICE", "SLACK_NOTICE",
             CORE_ACTION + "SlackMessageAdapter.REMOVE", "SLACK_REMOVE");
 
     /**
      * The outbox action kinds that post learner-visible text, and the classes that may name them. A class names a kind
      * by its constant or by its stored name. A class that queues one of these actions names its kind, so no other class
-     * can queue it. The declaration of a tool names the kinds of the tool, and it queues nothing.
+     * can queue it.
      */
     static final Map<String, Set<String>> LEARNER_ACTIONS = Map.of(
-            "REVIEW_COMMAND_REPLY",
-            Set.of(
-                    DELIVERY_ADAPTER + "ReviewCommandReplyAdapter",
-                    PROVIDER_ACTIONS + "github.commands.GitHubActions",
-                    PROVIDER_ACTIONS + "gitlab.commands.GitLabActions"),
             "SLACK_NOTICE",
             Set.of(
                     CORE_ACTION + "SlackMessageAdapter",
-                    PROVIDER_ACTIONS + "slack.commands.SlackActions",
                     SLACK + "conversation.SlackNoticeActions",
                     SLACK + "conversation.SlackMessageContent",
                     SLACK + "conversation.SlackMessageConfiguration",
@@ -155,7 +136,6 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
             "SLACK_REMOVE",
             Set.of(
                     CORE_ACTION + "SlackMessageAdapter",
-                    PROVIDER_ACTIONS + "slack.commands.SlackActions",
                     SLACK + "conversation.SlackMessageContent",
                     SLACK + "conversation.SlackMessageConfiguration",
                     SLACK + "conversation.SlackReplyRemovals"));
@@ -175,10 +155,6 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
     record StatusText(String caller, Set<String> doors, String text) {}
 
     static final List<StatusText> STATUS_TEXT = List.of(
-            new StatusText(
-                    DELIVERY_ADAPTER + "ReviewCommandReplyAdapter",
-                    Set.of("ScmCommentReplySink.reply"),
-                    "the answer to a review command that no feedback answers"),
             new StatusText(
                     SLACK + "events.SlackConversationService",
                     Set.of("SlackInteractiveReplyAdapter.sendEphemeralForWorkspace", "SlackNoticeActions.reply"),
@@ -254,7 +230,6 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
                         WorkPlaceShortcut.class.getName(),
                         SendsThroughAnImplementation.class.getName(),
                         PassesAMethodReference.class.getName(),
-                        TakesBackAnAction.class.getName(),
                         FindingsToSlack.class.getName(),
                         StatusTextWithinItsDoor.class.getName(),
                         StatusTextBeyondItsDoor.class.getName());
@@ -267,7 +242,7 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
                 new StatusText(StatusTextBeyondItsDoor.class.getName(), Set.of("SlackNoticeActions.reply"), "fixed"));
         assertThat(withoutStatusText(doorCallers(FIXTURES), statusText))
                 .doesNotContainKey(StatusTextWithinItsDoor.class.getName())
-                .containsEntry(StatusTextBeyondItsDoor.class.getName(), Set.of("ScmCommentReplySink.reply"));
+                .containsEntry(StatusTextBeyondItsDoor.class.getName(), Set.of("BoardFeedbackPort.delivered"));
     }
 
     @Test
@@ -276,8 +251,8 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
         assertThat(staleStatusText(
                         doorCallers(FIXTURES),
                         List.of(new StatusText(
-                                within, Set.of("SlackNoticeActions.reply", "ScmCommentReplySink.reply"), "fixed"))))
-                .containsExactly(within + " ScmCommentReplySink.reply");
+                                within, Set.of("SlackNoticeActions.reply", "BoardFeedbackPort.delivered"), "fixed"))))
+                .containsExactly(within + " BoardFeedbackPort.delivered");
     }
 
     @Test
@@ -575,7 +550,6 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
                 FixtureWriter.class,
                 SendsThroughAnImplementation.class,
                 PassesAMethodReference.class,
-                TakesBackAnAction.class,
                 FindingsToSlack.class,
                 QueuesASlackNotice.class,
                 StatusTextWithinItsDoor.class,
@@ -615,13 +589,6 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
         }
     }
 
-    @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
-    static final class TakesBackAnAction {
-        void remove(DeclaredActions actions) {
-            actions.takeBack(1L, "key", Instant.EPOCH);
-        }
-    }
-
     /** A practice review listener that sends its findings as a Slack direct message. */
     @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
     static final class FindingsToSlack {
@@ -643,12 +610,12 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
         }
     }
 
-    /** Sends fixed text through its door, and also answers on the work, which its entry does not name. */
+    /** Sends fixed text through its door, and also through another door, which its entry does not name. */
     @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
     static final class StatusTextBeyondItsDoor {
-        void notice(SlackNoticeActions notices, ScmCommentReplySink work, ScmCommentReplySink.Target comment) {
+        void notice(SlackNoticeActions notices, BoardFeedbackPort port) {
             notices.reply(1L, "team", "learner", null, new SlackNotice("direct", null, "1", "fixed text", false));
-            work.reply(1L, 1L, comment, "fixed text");
+            port.delivered(1L, UUID.randomUUID());
         }
     }
 

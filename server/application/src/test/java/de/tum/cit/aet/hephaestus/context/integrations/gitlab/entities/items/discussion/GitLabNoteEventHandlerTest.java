@@ -350,14 +350,7 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
 
             verify(eventPublisher)
                     .publishEvent(new ReviewCommandStored(
-                            IntegrationKind.GITLAB,
-                            1L,
-                            8L,
-                            1L,
-                            77L,
-                            90001L,
-                            4406174L,
-                            "gid://gitlab/MergeRequest/334047 gid://gitlab/Discussion/abc123def456"));
+                            IntegrationKind.GITLAB, 1L, 8L, 1L, 77L, 90001L, 4406174L, "abc123def456"));
         }
 
         @Test

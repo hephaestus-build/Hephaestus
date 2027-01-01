@@ -102,7 +102,8 @@ public interface OnWork {
 
     /**
      * Carries out what the session decided about one request: the comment gets the fixed text with the reason, or the
-     * plan keeps that it gets no answer. A second decision about the same request changes nothing.
+     * plan keeps that it gets no answer. A second decision about the same request changes nothing. It can
+     * ask the tool, so it runs in no transaction.
      */
     void answer(long workspaceId, long itemId, String request, boolean say);
 

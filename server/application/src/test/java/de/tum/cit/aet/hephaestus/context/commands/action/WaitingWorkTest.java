@@ -2,14 +2,9 @@ package de.tum.cit.aet.hephaestus.context.commands.action;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionTestSupport.StoredKind;
 import de.tum.cit.aet.hephaestus.context.commands.action.MessageRule.Step;
-import de.tum.cit.aet.hephaestus.context.commands.adapter.ReviewCommandReplyAdapter;
-import de.tum.cit.aet.hephaestus.context.commands.adapter.ReviewCommandReplyFixture;
 import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackSendAction;
-import de.tum.cit.aet.hephaestus.context.commands.spi.ScmCommentReplySink;
-import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery.FeedbackSendAdapter;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelJoinActions;
@@ -71,8 +66,8 @@ class WaitingWorkTest extends BaseUnitTest {
             FILE_ISSUE,           2, EARLIER, RETRY,            wait read spent
             # An empty read clears the earlier write for a channel join
             SLACK_JOIN,           2, EARLIER, ABSENT_SPENT,     wait spent
-            # A command reply keeps its mark and reads again
-            REVIEW_COMMAND_REPLY, 2, EARLIER, ABSENT,           wait read spent
+            # A change of an integration keeps its mark and reads again
+            INTEGRATION,          2, EARLIER, ABSENT,           wait read spent
             # The last attempt
             FILE_ISSUE,           3, NOW,     NOT_WRITTEN,      wait
             FILE_ISSUE,           3, NOW,     DEFER,            wait read
@@ -81,7 +76,7 @@ class WaitingWorkTest extends BaseUnitTest {
             FILE_ISSUE,           3, EARLIER, RETRY,            UNCERTAIN WRITE_UNCONFIRMED
             FILE_ISSUE,           3, NOW,     REREAD,           UNCERTAIN WRITE_UNCONFIRMED
             SLACK_JOIN,           3, EARLIER, ABSENT_SPENT,     FAILED ATTEMPTS_EXHAUSTED
-            REVIEW_COMMAND_REPLY, 3, EARLIER, ABSENT,           UNCERTAIN WRITE_UNCONFIRMED
+            INTEGRATION,          3, EARLIER, ABSENT,           UNCERTAIN WRITE_UNCONFIRMED
             # What an adapter ends
             FILE_ISSUE,           1, NOW,     DONE,             DONE COMPLETED
             FILE_ISSUE,           1, NOW,     UNCERTAIN,        UNCERTAIN WRITE_UNCONFIRMED
@@ -225,7 +220,7 @@ class WaitingWorkTest extends BaseUnitTest {
             EMAIL,               1, NOW,     NOTHING, DEFER,        UNKNOWN
             FILE_ISSUE,          1, NONE,    NOTHING, DEFER,        NOTHING
             SLACK_JOIN,          3, EARLIER, UNKNOWN, ABSENT_SPENT, NOTHING
-            REVIEW_COMMAND_REPLY, 2, EARLIER, UNKNOWN, ABSENT,      UNKNOWN
+            INTEGRATION,          2, EARLIER, UNKNOWN, ABSENT,      UNKNOWN
             """)
     void shouldSayWhatWasSeenAtTheProvider(
             @ConvertWith(StoredKind.class) ActionKind kind,
@@ -453,10 +448,11 @@ class WaitingWorkTest extends BaseUnitTest {
                             .notFound(new ActionResult.Done(null))
                             .lost(0, COMPLETED)
                             .never(new ActionResult.Done(null), COMPLETED),
-                    new Sent(ReviewCommandReplyAdapter.KIND, "review-command:<workspace>:<provider>:<command>")
-                            .through(AnswersOnTheWork::new)
-                            .lost(0, UNCONFIRMED)
-                            .never(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN), "CANCELLED WITHDRAWN"),
+                    // A read that proves the change is absent ends it. Nothing writes it again.
+                    new Sent(IntegrationOutbox.KIND, "integration:<workspace>:<connection>:do:<decision>")
+                            .notFound(new ActionResult.Failed(ActionStopReason.ABSENT))
+                            .lost(0, "FAILED ABSENT")
+                            .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED),
                     new Sent(FeedbackSendAction.RETRACT, "<feedback>:<time>:RETRACT")
                             .repeats()
                             .lost(1, COMPLETED)
@@ -559,13 +555,6 @@ class WaitingWorkTest extends BaseUnitTest {
         }
     }
 
-    /** What the table needs of an adapter: what it queues, and how it answers. */
-    private interface Adapter {
-        ActionRequest request();
-
-        ActionResult execute(ActionAttempt attempt);
-    }
-
     /** One message as plain values, taken from its adapter. */
     private static final class Sent {
         private final ActionKind kind;
@@ -579,7 +568,6 @@ class WaitingWorkTest extends BaseUnitTest {
         private ActionResult never = new ActionResult.Failed(ActionStopReason.REJECTED);
         private String neverEnds = REJECTED;
         private Expected lost = new Expected(1, COMPLETED);
-        private Function<Tool, Adapter> through = tool -> new Described(this, tool);
 
         Sent(ActionKind kind, String key) {
             this(kind, null, key);
@@ -619,12 +607,6 @@ class WaitingWorkTest extends BaseUnitTest {
             return this;
         }
 
-        /** Uses the adapter of production. */
-        Sent through(Function<Tool, Adapter> adapter) {
-            through = adapter;
-            return this;
-        }
-
         Work row() {
             var once = new Expected(1, COMPLETED);
             var arrived = kind.atMostOnce() ? new Expected(1, "UNCERTAIN LEASE_LOST_AFTER_WRITE") : once;
@@ -643,7 +625,7 @@ class WaitingWorkTest extends BaseUnitTest {
         }
 
         private Ending play(Happens column, Tool tool) {
-            var adapter = through.apply(tool);
+            var adapter = new Described(this, tool);
             // As the outbox does, one row for each key.
             var queued = new HashMap<String, ActionRequest>();
             var request = adapter.request();
@@ -661,7 +643,7 @@ class WaitingWorkTest extends BaseUnitTest {
     }
 
     /** Runs a message to its end as the executor does, with {@link MessageRule} for each step. */
-    private static Ending run(ActionRequest request, Adapter adapter, Tool tool, boolean writing) {
+    private static Ending run(ActionRequest request, Described adapter, Tool tool, boolean writing) {
         if (writing) tool.holds.add(request.deliveryKey());
         int attempts = writing ? 1 : 0;
         boolean mark = writing;
@@ -747,9 +729,8 @@ class WaitingWorkTest extends BaseUnitTest {
     }
 
     /** Answers as the plain values of its message say. */
-    private record Described(Sent message, Tool tool) implements Adapter {
-        @Override
-        public ActionRequest request() {
+    private record Described(Sent message, Tool tool) {
+        ActionRequest request() {
             var request = ActionRequest.keyedByIdempotency(
                     message.kind,
                     message.kind.instanceLevel() ? null : 2L,
@@ -768,8 +749,7 @@ class WaitingWorkTest extends BaseUnitTest {
             return message.kind.equals(SlackMessageAdapter.REMOVE) ? request.removing() : request;
         }
 
-        @Override
-        public ActionResult execute(ActionAttempt attempt) {
+        ActionResult execute(ActionAttempt attempt) {
             if (attempt.writeStarted()) {
                 if (tool.holds.contains(attempt.deliveryKey())) return new ActionResult.Done("found");
                 if (message.notFound != null) return message.notFound;
@@ -783,49 +763,6 @@ class WaitingWorkTest extends BaseUnitTest {
             } catch (IllegalStateException _) {
                 return new ActionResult.NotWritten(WAIT);
             }
-        }
-    }
-
-    /** The adapter of production over a pull request in memory. A deleted command is the refusal that never passes. */
-    private static final class AnswersOnTheWork implements Adapter, ScmCommentReplySink {
-        private final Tool tool;
-        private final ActionAdapter adapter = ReviewCommandReplyFixture.adapter(this);
-
-        AnswersOnTheWork(Tool tool) {
-            this.tool = tool;
-        }
-
-        @Override
-        public ActionRequest request() {
-            return ReviewCommandReplyFixture.request(this);
-        }
-
-        @Override
-        public ActionResult execute(ActionAttempt attempt) {
-            return adapter.execute(attempt);
-        }
-
-        @Override
-        public IntegrationKind kind() {
-            return IntegrationKind.GITHUB;
-        }
-
-        @Override
-        public Target read(
-                long workspaceId,
-                long connectionId,
-                ConnectionPurpose purpose,
-                String address,
-                String command,
-                String marker) {
-            boolean posted = tool.holds.stream().anyMatch(key -> marker.equals(DeliveryKeys.replyMarker(key)));
-            return new Target("pull request", null, !tool.refusesAlways(), posted ? "comment" : null);
-        }
-
-        @Override
-        public String reply(long workspaceId, long connectionId, Target target, String body) {
-            tool.write(DeliveryKeys.parseWorkMarkers(body).getFirst().key());
-            return "comment";
         }
     }
 }

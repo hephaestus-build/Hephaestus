@@ -80,6 +80,20 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
         """, nativeQuery = true)
     int eraseIntegration(long workspaceId, long connectionId);
 
+    /** Whether an attempt holds a change of an integration now and started its write. */
+    @Query(value = """
+        SELECT EXISTS (SELECT 1 FROM agent_action WHERE workspace_id=:workspaceId AND kind='INTEGRATION'
+          AND write_started_at IS NOT NULL AND state='EXECUTING' AND leased_until > clock_timestamp())
+        """, nativeQuery = true)
+    boolean integrationWriteRuns(long workspaceId);
+
+    /** How many changes of the integrations started their write and have not ended. */
+    @Query(value = """
+        SELECT COUNT(*) FROM agent_action WHERE workspace_id=:workspaceId AND kind='INTEGRATION'
+          AND write_started_at IS NOT NULL AND ended_at IS NULL
+        """, nativeQuery = true)
+    int countStartedIntegrationWrites(long workspaceId);
+
     String KNOWN_KIND = "kind IN (:kinds)";
 
     String UNRESOLVED_WORK_WRITE = """

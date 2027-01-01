@@ -1,36 +1,26 @@
 import { cn } from "cn";
 import { MessageCircleQuestionIcon } from "lucide-react";
-import { type ReactNode, type RefObject, useId, useRef } from "react";
+import { type RefObject, useId, useRef } from "react";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
-import { ConfirmDialogContent } from "@/components/patterns/forms/ConfirmDialog";
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor, statusToneClass } from "@/components/patterns/status/status-def";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { address } from "@/lib/external-address";
 import { isVisibleReference, type ProviderReference } from "@/lib/item-reference";
-import type { CommentRemoval, WorkComment } from "./live-review";
+import type { WorkComment } from "./live-review";
 import { COMMENT_STATE_DEFS } from "./live-review-defs";
 
-interface CommentAction {
-	/** The comment whose request is on its way. */
-	pending?: string;
-	/** The last request that was not saved. */
-	failed?: { comment: string; message: string };
-}
-
 /** The answer of a person to whether a comment is on the work. */
-export interface SettleAction extends CommentAction {
+export interface SettleAction {
+	/** The comment whose answer is on its way. */
+	pending?: string;
+	/** The last answer that was not saved. */
+	failed?: { comment: string; message: string };
 	run: (comment: string, posted: boolean) => void;
-}
-
-/** The author of the work has a comment removed. It names the comment by its `removalKey`. */
-export interface RemoveAction extends CommentAction {
-	run: (removalKey: string) => void;
 }
 
 export interface CommentsFailure {
@@ -46,14 +36,13 @@ export interface CommentsOnWorkProps {
 	failure?: CommentsFailure;
 	/** Absent where the reader may not answer. */
 	settle?: SettleAction;
-	remove?: RemoveAction;
 }
 
 /**
  * What Hephaestus planned to say or said on the work itself. It never repeats a comment that nobody
  * could confirm, so a person looks at the work and says whether the comment is there.
  */
-export function CommentsOnWork({ work, comments, failure, settle, remove }: CommentsOnWorkProps) {
+export function CommentsOnWork({ work, comments, failure, settle }: CommentsOnWorkProps) {
 	const heading = useRef<HTMLHeadingElement>(null);
 	// A successful retry removes its button, and the whole section when there is no comment.
 	const retryRef = useFocusOnLeave("main-content");
@@ -61,7 +50,7 @@ export function CommentsOnWork({ work, comments, failure, settle, remove }: Comm
 	const listed = comments?.filter(({ state }) => state !== "unconfirmed") ?? [];
 	const known = unconfirmed.length + listed.length > 0;
 	// One request at a time: the reply to an earlier one must not bring an old state back.
-	const busy = settle?.pending !== undefined || remove?.pending !== undefined;
+	const busy = settle?.pending !== undefined;
 	if (!known && failure === undefined) {
 		return null;
 	}
@@ -85,28 +74,13 @@ export function CommentsOnWork({ work, comments, failure, settle, remove }: Comm
 					comment={comment}
 					settle={settle}
 					busy={busy}
-					removal={
-						<Removal work={work} comment={comment} remove={remove} busy={busy} heading={heading} />
-					}
 					heading={heading}
 				/>
 			))}
 			{listed.length > 0 && (
 				<ul className="grid min-w-0 divide-y rounded-lg border">
 					{listed.map((comment) => (
-						<CommentRow
-							key={comment.id}
-							comment={comment}
-							removal={
-								<Removal
-									work={work}
-									comment={comment}
-									remove={remove}
-									busy={busy}
-									heading={heading}
-								/>
-							}
-						/>
+						<CommentRow key={comment.id} comment={comment} />
 					))}
 				</ul>
 			)}
@@ -114,7 +88,7 @@ export function CommentsOnWork({ work, comments, failure, settle, remove }: Comm
 	);
 }
 
-function CommentRow({ comment, removal }: { comment: WorkComment; removal: ReactNode }) {
+function CommentRow({ comment }: { comment: WorkComment }) {
 	const { label, icon: Icon, badgeVariant } = definitionFor(COMMENT_STATE_DEFS, comment.state);
 	return (
 		<li className="grid min-w-0 gap-0.5 px-3 py-2">
@@ -139,7 +113,6 @@ function CommentRow({ comment, removal }: { comment: WorkComment; removal: React
 							</>
 						)}
 					</p>
-					{removal}
 				</div>
 			</div>
 		</li>
@@ -158,12 +131,10 @@ function PostedQuestion({
 	comment,
 	settle,
 	busy,
-	removal,
 	heading,
 }: Pick<CommentsOnWorkProps, "work" | "settle"> & {
 	comment: WorkComment;
 	busy: boolean;
-	removal: ReactNode;
 	heading: RefObject<HTMLHeadingElement | null>;
 }) {
 	const id = useId();
@@ -201,7 +172,6 @@ function PostedQuestion({
 						{settle.failed.message}
 					</p>
 				)}
-				{removal}
 			</AlertDescription>
 			{settle && (
 				<AlertAction>
@@ -232,75 +202,5 @@ function PostedQuestion({
 				</AlertAction>
 			)}
 		</Alert>
-	);
-}
-
-const REMOVAL_NOTES: Partial<Record<CommentRemoval, string>> = {
-	asked: "Hephaestus is removing this comment.",
-	held: "The removal waits, because silent mode or the emergency stop is on. It continues by itself afterwards.",
-	failed: "Hephaestus could not remove this comment.",
-};
-
-/** What became of a request to remove the comment, and the button where the reader may ask for it. */
-function Removal({
-	work,
-	comment: { removal, removalKey, problems },
-	remove,
-	busy,
-	heading,
-}: Pick<CommentsOnWorkProps, "work" | "remove"> & {
-	comment: WorkComment;
-	busy: boolean;
-	heading: RefObject<HTMLHeadingElement | null>;
-}) {
-	const button = useRef<HTMLButtonElement>(null);
-	// The button leaves the page once the server has the request.
-	const keepFocus = useFocusOnLeave(heading);
-	if (removal === undefined) {
-		return null;
-	}
-	const note = REMOVAL_NOTES[removal];
-	const offered = removal === "available" || removal === "failed";
-	const pending = remove?.pending !== undefined && remove.pending === removalKey;
-	return (
-		<>
-			{note !== undefined && <p className="text-muted-foreground">{note}</p>}
-			{remove?.failed !== undefined && remove.failed.comment === removalKey && (
-				<p role="alert" className="text-destructive">
-					{remove.failed.message}
-				</p>
-			)}
-			{remove && offered && removalKey !== undefined && (
-				<div ref={keepFocus} className="pt-1">
-					<AlertDialog>
-						<AlertDialogTrigger
-							render={
-								<Button
-									ref={button}
-									variant="outline"
-									size="sm"
-									pending={pending}
-									disabled={busy && !pending}
-									focusableWhenDisabled
-									aria-label={["Remove comment", ...problems].join(" · ")}
-								>
-									Remove comment
-								</Button>
-							}
-						/>
-						<ConfirmDialogContent
-							title="Remove this comment?"
-							description={`Hephaestus removes the whole comment from ${isVisibleReference(work) ? work.origin.name : "the work"}. You cannot bring it back.`}
-							confirmLabel="Remove comment"
-							confirmVariant="destructive"
-							finalFocus={() =>
-								button.current?.isConnected === true ? button.current : heading.current
-							}
-							onConfirm={() => remove.run(removalKey)}
-						/>
-					</AlertDialog>
-				</div>
-			)}
-		</>
 	);
 }

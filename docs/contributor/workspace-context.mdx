@@ -224,10 +224,6 @@ These owner functions serve the transactions that span workspaces.
 The purge of a team workspace binds the workspace.
 The purge of a personal space needs no function, because the foreign keys delete its plans.
 
-For `workspace_action_setting`, the settings page and the purge bind the workspace.
-A transaction that proposes or sends an action keeps the binding of its caller.
-It reads one choice through the owner function `workspace_action_choice`, which answers that the action is off while another workspace is bound.
-
 ## Person-owned tables
 
 Mark a person-owned entity with `@PersonOwned`.

@@ -65,7 +65,7 @@ Spring: "self-invocation (in effect, a method within the target object calling a
   A transaction that shares the connection must not hold or update it later, because two of them would then deadlock.
   `ConnectionLocks#tryShare` never waits. Use it if the transaction already holds rows that a disconnect waits for, such as the authors of a document.
   `ConnectionLocks#shareStored` admits a change of stored data, also after a removal until the erasure. A person's deletion uses it.
-  `ConnectionLocks#shareActive` takes only the number of a connection and shares only its row. The time of the last event and an answer to a review command use it.
+  `ConnectionLocks#shareActive` takes only the number of a connection and shares only its row. The time of the last event and a check of a Figma member use it.
   A grant does not change with the configuration or with a repository event.
   A write that depends on one of them also compares the version or the configuration.
 - A message of a Slack channel takes no grant. Only a direct message does (`SlackConversationWrites`).

@@ -44,8 +44,7 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 @RequiredArgsConstructor
 class IntegrationOutbox implements ActionAdapter, IntegrationActions {
-    private static final ActionKind KIND =
-            ActionKind.readBack("INTEGRATION", "integration", RestoreScopeRule.SOURCE_TIME);
+    static final ActionKind KIND = ActionKind.readBack("INTEGRATION", "integration", RestoreScopeRule.SOURCE_TIME);
     private static final Duration RETRY = Duration.ofMinutes(1);
     private final AgentActions actions;
     private final AgentActionRepository rows;

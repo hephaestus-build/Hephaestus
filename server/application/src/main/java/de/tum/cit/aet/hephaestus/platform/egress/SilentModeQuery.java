@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.platform.egress;
 
+import java.time.Instant;
+
 /**
  * Read port for the instance-wide silent mode, consulted before Hephaestus posts content
  * outward. Reads hit the singleton row uncached: a cache would keep sending just after an engage,
@@ -10,4 +12,12 @@ package de.tum.cit.aet.hephaestus.platform.egress;
  */
 public interface SilentModeQuery {
     boolean isSilentModeEngaged();
+
+    /**
+     * Whether a new text may go out for something that happened at {@code cause}. What silent mode held back is not sent
+     * later, and a new text for a cause from before its end can repeat it.
+     */
+    default boolean allowsSendFor(Instant cause) {
+        return !isSilentModeEngaged();
+    }
 }

@@ -114,7 +114,7 @@ class ScmDeliveryMarkersTest {
                             false,
                             false));
                     collect.accept(new WorkMarkerReader.NativePart("n1", "thread", marker, true, false, false));
-                    // A declared action posted this text and another one edited it.
+                    // An integration action posted this text and another one edited it.
                     String declared = DeliveryKeys.actionMarker("act:v1:" + "a".repeat(40), "n0")
                             + "\n"
                             + DeliveryKeys.actionMarker("act:v1:" + "b".repeat(40));

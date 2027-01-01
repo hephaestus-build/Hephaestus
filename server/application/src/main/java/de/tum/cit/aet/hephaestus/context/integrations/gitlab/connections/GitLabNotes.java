@@ -29,6 +29,10 @@ public final class GitLabNotes {
     public static final Change<Write, Optional<Location>> EDIT = new Change<>("gitlab.edit");
     public static final Change<Write, Optional<Location>> REACT = new Change<>("gitlab.react");
     public static final Change<Write, Optional<Location>> REMOVE = new Change<>("gitlab.remove");
+    /** The answer says whether GitLab confirmed the new state. */
+    public static final Change<Resolution, Boolean> RESOLVE = new Change<>("gitlab.resolve");
+
+    public static final Change<Resolution, Boolean> REOPEN = new Change<>("gitlab.reopen");
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Author(long id, @Nullable Boolean bot) {}
@@ -41,7 +45,21 @@ public final class GitLabNotes {
             boolean internal,
             boolean system,
             @JsonProperty("noteable_id") long noteableId,
-            @JsonProperty("created_at") @Nullable Instant createdAt) {
+            @JsonProperty("created_at") @Nullable Instant createdAt,
+            @Nullable Boolean resolvable,
+            @Nullable Boolean resolved,
+            @JsonProperty("resolved_by") @Nullable Author resolvedBy) {
+        public Note(
+                long id,
+                Author author,
+                @Nullable String body,
+                boolean internal,
+                boolean system,
+                long noteableId,
+                @Nullable Instant createdAt) {
+            this(id, author, body, internal, system, noteableId, createdAt, null, null, null);
+        }
+
         public boolean by(String account) {
             return author != null && account.equals(Long.toString(author.id()));
         }
@@ -72,6 +90,26 @@ public final class GitLabNotes {
                                     && n.noteableId() == nativeId
                                     && n.author() != null
                                     && n.author().id() > 0);
+        }
+
+        private List<Note> resolvable() {
+            return notes.stream()
+                    .filter(n -> Boolean.TRUE.equals(n.resolvable()))
+                    .toList();
+        }
+
+        /** Empty for a discussion that GitLab cannot resolve, such as one on an issue. */
+        public Optional<Boolean> resolved() {
+            var notes = resolvable();
+            return notes.isEmpty()
+                    ? Optional.empty()
+                    : Optional.of(notes.stream().allMatch(n -> Boolean.TRUE.equals(n.resolved())));
+        }
+
+        public boolean resolvedBy(String account) {
+            return resolvable().stream()
+                    .allMatch(n -> n.resolvedBy() != null
+                            && account.equals(Long.toString(n.resolvedBy().id())));
         }
     }
 
@@ -119,6 +157,13 @@ public final class GitLabNotes {
         }
     }
 
+    public record Resolution(Subject subject, String thread, WritePermit permit) {
+        public Resolution {
+            requireDiscussion(thread);
+            Objects.requireNonNull(permit);
+        }
+    }
+
     private static void requireDiscussion(String id) {
         if (!id.matches("[A-Za-z0-9_-]{1,128}")) throw new IllegalArgumentException("Invalid discussion");
     }
@@ -155,6 +200,23 @@ public final class GitLabNotes {
 
     @SuppressWarnings("unchecked")
     public static <Q, R> R change(GitLabCalls.Access access, Change<Q, R> operation, Q request, String account) {
+        if ((operation == RESOLVE || operation == REOPEN) && request instanceof Resolution resolution) {
+            boolean wanted = operation == RESOLVE;
+            var answer = resolution
+                    .permit()
+                    .send(
+                            access,
+                            TIMEOUT,
+                            operation,
+                            HttpMethod.PUT,
+                            Map.of("resolved", wanted),
+                            Discussion.class,
+                            resolution.subject().path() + "/discussions/" + resolution.thread())
+                    .getBody();
+            return (R) Boolean.valueOf(answer != null
+                    && answer.id().equals(resolution.thread())
+                    && answer.resolved().equals(Optional.of(wanted)));
+        }
         if (!(request instanceof Write write)) throw new IllegalArgumentException("Invalid GitLab write");
         var subject = write.subject();
         String discussions = subject.path() + "/discussions";

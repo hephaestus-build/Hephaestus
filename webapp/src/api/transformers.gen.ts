@@ -259,7 +259,6 @@ import type {
 	RegisterWorkspaceAppResponse,
 	RemovalCard,
 	RemoveCheckMarkResponse,
-	RemoveFeedbackCommentResponse,
 	RemoveMentoringPlanContactResponse,
 	ReorderPracticeGroupsResponse,
 	RepeatMyCheckResponse,
@@ -5393,13 +5392,6 @@ export const getFeedbackPlanResponseTransformer = async (
 export const settleFeedbackSendResponseTransformer = async (
 	data: any,
 ): Promise<SettleFeedbackSendResponse> => {
-	data = feedbackPlanSchemaResponseTransformer(data);
-	return data;
-};
-
-export const removeFeedbackCommentResponseTransformer = async (
-	data: any,
-): Promise<RemoveFeedbackCommentResponse> => {
 	data = feedbackPlanSchemaResponseTransformer(data);
 	return data;
 };

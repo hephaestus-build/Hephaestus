@@ -323,7 +323,7 @@ A successful retry also reads the channel's earlier messages, back to the messag
 | `SyncJobWorkspacePurgeGuard` | Check for pending or active jobs in `sync_job` for this workspace. Wait for the sync to stop. |
 | `ResearchDisclosureWorkspacePurge` | After the researchers delete or anonymize every copy, ask an instance admin to [close the dataset](./research-program#close-a-dataset). |
 | `UnresolvedCopyPurgeGuard` | For an answer in a conversation, wait for its receipt. For a comment, wait a few minutes: an attempt writes it or checks it now. A comment that nobody can confirm does not stop the erasure. |
-| `DeclaredActionPurge` | Wait a few minutes. Hephaestus is making a change in a connected tool now, such as a comment. |
+| `StartedWrites` | Wait a few minutes. Hephaestus is making a change in a connected tool now, such as a comment. |
 
 ### Privacy jobs
 

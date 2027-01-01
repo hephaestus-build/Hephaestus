@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { expect, fn, screen, waitFor, within } from "storybook/test";
+import { expect, fn, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { minutesBefore } from "@/stories/story-clock";
 import { CommentsOnWork, type CommentsOnWorkProps } from "./CommentsOnWork";
@@ -168,83 +168,6 @@ export const FromAnotherReview = meta.story({
 	args: { comments: [{ ...comment("sent"), problems: [] }] },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Feedback on this work")).toBeVisible();
-	},
-});
-
-/** The author of the work can have the comment removed. The page asks first. */
-export const CanBeRemoved = meta.story({
-	args: {
-		comments: [{ ...comment("sent"), removal: "available", removalKey: "c-3f" }],
-		remove: { run: fn() },
-	},
-	play: async ({ args, canvas, userEvent, step }) => {
-		const button = canvas.getByRole("button", { name: `Remove comment · ${PROBLEM}` });
-		await step("Cancel changes nothing and returns to the button", async () => {
-			await userEvent.click(button);
-			const dialog = within(
-				await screen.findByRole("alertdialog", { name: "Remove this comment?" }),
-			);
-			await expect(dialog.getByText(/the whole comment from GitHub/u)).toBeVisible();
-			await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
-			await waitFor(async () => expect(button).toHaveFocus());
-			await expect(args.remove?.run).not.toHaveBeenCalled();
-		});
-		await step("The second button asks Hephaestus to remove it", async () => {
-			await userEvent.click(button);
-			const dialog = within(
-				await screen.findByRole("alertdialog", { name: "Remove this comment?" }),
-			);
-			await userEvent.click(dialog.getByRole("button", { name: "Remove comment" }));
-			await expect(args.remove?.run).toHaveBeenLastCalledWith("c-3f");
-		});
-	},
-});
-
-/** The request did not arrive, so the reader can press again. */
-export const RemovalNotSaved = meta.story({
-	args: {
-		comments: [{ ...comment("sent"), removal: "available", removalKey: "c-3f" }],
-		remove: {
-			failed: {
-				comment: "c-3f",
-				message: "Hephaestus is changing this comment. Try again in a minute.",
-			},
-			run: fn(),
-		},
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("alert")).toHaveTextContent("Try again in a minute.");
-		await expect(canvas.getByRole("button", { name: /Remove comment/u })).toBeEnabled();
-	},
-});
-
-/** After the request: one removal runs, one waits, one did not work, and one comment is gone. */
-export const RemovalStates = meta.story({
-	args: {
-		comments: [
-			{ ...comment("sent"), id: "c-1", removal: "asked", removalKey: "c-1" },
-			{ ...comment("sent"), id: "c-2", removal: "held", removalKey: "c-2" },
-			{ ...comment("sent"), id: "c-3", removal: "failed", removalKey: "c-3" },
-			{ ...comment("removed"), id: "c-4" },
-		],
-		remove: { run: fn() },
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Hephaestus is removing this comment.")).toBeVisible();
-		await expect(canvas.getByText(/The removal waits/u)).toBeVisible();
-		await expect(canvas.getByText("Hephaestus could not remove this comment.")).toBeVisible();
-		await expect(canvas.getByText("Removed")).toBeVisible();
-		// Only the removal that did not work can be asked for again.
-		await expect(canvas.getAllByRole("button")).toHaveLength(1);
-	},
-});
-
-/** An admin sees that the removal did not work. Only the author of the work can ask again. */
-export const RemovalFailedReadOnly = meta.story({
-	args: { comments: [{ ...comment("sent"), removal: "failed" }], remove: { run: fn() } },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Hephaestus could not remove this comment.")).toBeVisible();
-		await expect(canvas.queryByRole("button")).toBeNull();
 	},
 });
 

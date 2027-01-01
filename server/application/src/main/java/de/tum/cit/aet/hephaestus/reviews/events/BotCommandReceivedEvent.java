@@ -21,7 +21,7 @@ import org.jspecify.annotations.Nullable;
  *                       actor the publisher cannot name is not published at all, because a subscriber that spends
  *                       budget has to be able to ask who is asking
  * @param commentId      the comment's native id; a redelivered comment carries the same one
- * @param replyAddress   where an answer to the comment goes, in the publishing adapter's own form; null when the
+ * @param thread   the thread of the comment, as the integration names it for a reply; null when the
  *                       payload names no thread to answer in
  */
 @SourceControlContract
@@ -32,4 +32,4 @@ public record BotCommandReceivedEvent(
         long serverId,
         long authorNativeId,
         long commentId,
-        @ContentFree @Nullable String replyAddress) {}
+        @ContentFree @Nullable String thread) {}

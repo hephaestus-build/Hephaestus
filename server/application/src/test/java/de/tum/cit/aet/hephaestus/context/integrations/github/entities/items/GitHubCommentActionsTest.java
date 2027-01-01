@@ -18,17 +18,26 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubC
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubRequests;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubRequests.Author;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubRequests.Message;
+import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.graphql.GitHubGraphQlTestResponses;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.graphql.client.ClientGraphQlRequest;
+import org.springframework.graphql.client.ClientGraphQlResponse;
+import org.springframework.graphql.client.GraphQlClientInterceptor;
+import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.reactive.function.client.WebClient;
+import reactor.core.publisher.Mono;
 
 @Tag("unit")
 class GitHubCommentActionsTest implements Requests.Transport {
@@ -46,6 +55,9 @@ class GitHubCommentActionsTest implements Requests.Transport {
     private final ActionInput.Address thread = new ActionInput.Address("4", Optional.of("7"));
     private final List<Message> messages =
             new ArrayList<>(List.of(new Message(7, new Author(11), "Why?", null, null, Instant.EPOCH, null)));
+    private boolean startedByTheApp = true;
+    private boolean resolved;
+    private long resolver = 5;
     private final GitHubCalls.Access github = mock(GitHubCalls.Access.class, call -> {
         if (call.getMethod().getName().equals("read")) {
             assertThat(call.getArgument(2, String.class))
@@ -54,6 +66,8 @@ class GitHubCommentActionsTest implements Requests.Transport {
                             "/repos/org/repo/issues/12/comments?per_page=100&page={page}");
             return ResponseEntity.ok(messages.toArray(Message[]::new));
         }
+        if (call.getMethod().getName().equals("graphQl"))
+            return graphQl(call.getArguments().length == 2 ? call.getArgument(1, ProviderWriteGuard.class) : null);
         if (!call.getMethod().getName().equals("send")) throw new AssertionError(call.getMethod());
         call.getArgument(1, ProviderWriteGuard.class).requireAllowed(call.getArgument(2, String.class));
         var method = call.getArgument(3, HttpMethod.class);
@@ -68,6 +82,38 @@ class GitHubCommentActionsTest implements Requests.Transport {
         messages.add(result);
         return ResponseEntity.ok(result);
     });
+
+    /** As the client of GitHub: a refusal by the guard comes out as the cause of a failed transport. */
+    private HttpGraphQlClient graphQl(@Nullable ProviderWriteGuard guard) {
+        return HttpGraphQlClient.builder(WebClient.builder())
+                .interceptor(new GraphQlClientInterceptor() {
+                    @Override
+                    public Mono<ClientGraphQlResponse> intercept(ClientGraphQlRequest request, Chain chain) {
+                        String document = request.getDocument();
+                        if (!document.startsWith("mutation"))
+                            return Mono.just(GitHubGraphQlTestResponses.decode("""
+                                    {"data":{"viewer":{"databaseId":5},"repository":{"pullRequest":{"reviewThreads":{
+                                    "pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[
+                                    {"id":"GONE","isResolved":false,"resolvedBy":null,"comments":{"nodes":[]}},
+                                    {"id":"T_7","isResolved":%s,"resolvedBy":%s,"comments":{"nodes":[
+                                    {"fullDatabaseId":"7","viewerDidAuthor":%s}]}}]}}}}}
+                                    """.formatted(
+                                            resolved,
+                                            resolved ? "{\"databaseId\":" + resolver + "}" : "null",
+                                            startedByTheApp)));
+                        return Mono.defer(() -> {
+                            String mutation =
+                                    document.contains("unresolve") ? "unresolveReviewThread" : "resolveReviewThread";
+                            Objects.requireNonNull(guard).requireAllowed("scm.graphql." + mutation);
+                            writes.add(mutation + " " + request.getVariables().get("id"));
+                            resolved = mutation.equals("resolveReviewThread");
+                            return Mono.just(GitHubGraphQlTestResponses.decode(
+                                    "{\"data\":{\"" + mutation + "\":{\"thread\":{\"id\":\"T_7\"}}}}"));
+                        });
+                    }
+                })
+                .build();
+    }
 
     @Override
     public Requests.Principal principal() {
@@ -135,6 +181,47 @@ class GitHubCommentActionsTest implements Requests.Transport {
         assertThat(writes).containsExactly("POST /repos/org/repo/issues/12/comments");
         var both = new ActionInput.Reply(thread, "It is fixed.", Optional.empty(), ActionInput.Reach.BOTH);
         assertThatThrownBy(() -> action("reply", "second", both)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void resolvesAndReopensTheThreadThatItStarted() {
+        var resolve = action("resolve", "first", new ActionInput.Resolve(thread));
+        assertThat(dispatcher.find(resolve, client)).isEqualTo(UnconfirmedAction.Resolution.Unresolved.UNKNOWN);
+        var done = (ActionHandler.Performed) dispatcher.perform(resolve, client, guards::add);
+        assertThat(done.locations()).containsExactly(new ActionHandler.Location("thread:T_7", "review:7"));
+        assertThat(dispatcher.find(resolve, client)).isEqualTo(new UnconfirmedAction.Resolution.Confirmed(done));
+        var reopen = action("reopen", "second", new ActionInput.Reopen(thread));
+        assertThat(dispatcher.perform(reopen, client, guards::add)).isEqualTo(done);
+        assertThat(writes).containsExactly("resolveReviewThread T_7", "unresolveReviewThread T_7");
+        assertThat(guards).containsExactly("github.resolve", "github.reopen");
+    }
+
+    @Test
+    void leavesAThreadOfAnotherPersonAndAThreadThatAPersonResolved() {
+        var resolve = action("resolve", "first", new ActionInput.Resolve(thread));
+        startedByTheApp = false;
+        assertThat(dispatcher.perform(resolve, client, guards::add)).isEqualTo(ActionHandler.Failure.REFUSED);
+        startedByTheApp = true;
+        var conversation = new ActionInput.Address("4", Optional.of("issue:7"));
+        assertThat(dispatcher.perform(
+                        action("resolve", "talk", new ActionInput.Resolve(conversation)), client, guards::add))
+                .isEqualTo(ActionHandler.Failure.REFUSED);
+        resolved = true;
+        resolver = 11;
+        var reopen = action("reopen", "second", new ActionInput.Reopen(thread));
+        assertThat(dispatcher.perform(reopen, client, guards::add)).isEqualTo(ActionHandler.Failure.REFUSED);
+        assertThat(writes).isEmpty();
+    }
+
+    @Test
+    void givesTheWriterTheRefusalItselfAndNotAFailedTransport() {
+        var resolve = action("resolve", "first", new ActionInput.Resolve(thread));
+        var refusal = new SecurityException("The lease ended");
+        assertThatThrownBy(() -> dispatcher.perform(resolve, client, operation -> {
+                    throw refusal;
+                }))
+                .isSameAs(refusal);
+        assertThat(writes).isEmpty();
     }
 
     @Test

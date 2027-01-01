@@ -23,6 +23,6 @@ public final class ReviewCommand {
         return Optional.of(new ReviewRequest.CommentAnswer(
                 IntegrationKind.fromName(stored.path("kind").asString("")),
                 id.longValue(),
-                stored.path("address").isString() ? stored.path("address").asString() : null));
+                stored.path("thread").isString() ? stored.path("thread").asString() : null));
     }
 }

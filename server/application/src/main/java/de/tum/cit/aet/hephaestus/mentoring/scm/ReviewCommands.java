@@ -50,7 +50,7 @@ class ReviewCommands {
                 command.pullRequestId(),
                 command.authorId(),
                 command.commentId(),
-                command.replyAddress()));
+                command.thread()));
     }
 
     private boolean canRecover(SyncedReviewCommand command) {
@@ -86,6 +86,6 @@ class ReviewCommands {
                 command.serverId(),
                 command.authorId(),
                 command.commentId(),
-                command.replyAddress()));
+                command.thread()));
     }
 }

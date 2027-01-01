@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.ai.adapter;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
-import de.tum.cit.aet.hephaestus.context.commands.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.context.commands.spi.IntegrationActions;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ActionHandler.Location;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Integration;
@@ -176,37 +175,6 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
                 .isEqualTo(new CommentIds(Set.of(), Set.of(), Set.of()));
         assertThat(lookup.findForPullRequest(elsewhere.getId(), work.id()))
                 .isEqualTo(new CommentIds(Set.of(), Set.of(), Set.of()));
-    }
-
-    @Test
-    void shouldMatchAnswersOnlyToCommentsOnThisWorkInThisWorkspace() {
-        for (var provider : List.of(ensureGitHubProvider(), ensureGitLabProvider())) {
-            var work = pullRequest(provider, 94_001L, 7);
-            var other = pullRequest(provider, 94_002L, 8);
-            for (var scope : Set.of(workspace, elsewhere)) {
-                imported(scope, work);
-            }
-            general(work, 101, "Edited command");
-            inline(work, 201);
-            general(other, 301, "/hephaestus review");
-            String marker = marker(provider, 101);
-            general(work, 102, "Already running.\n" + marker);
-            inline(work, 202, "Nothing to post.\n" + marker(provider, 201));
-            general(work, 103, "> Already running.\n> " + marker);
-            general(work, 104, marker + "\nPlease try again.");
-            inline(work, 203, "A reply below the answer");
-            general(work, 105, marker(provider, 301));
-            var found = reads.measure(() -> lookup.findForPullRequest(workspace.getId(), work.id()));
-            assertThat(found.value()).isEqualTo(new CommentIds(Set.of(102L), Set.of(202L), Set.of(), Set.of()));
-            assertThat(found.cost().statements()).isEqualTo(6);
-            assertThat(lookup.findForPullRequest(elsewhere.getId(), work.id()))
-                    .isEqualTo(new CommentIds(Set.of(), Set.of(), Set.of()));
-        }
-    }
-
-    private String marker(IdentityProvider provider, long comment) {
-        String key = "review-command:" + workspace.getId() + ":" + provider.getType() + ":" + comment;
-        return DeliveryKeys.replyMarker(DeliveryKeys.key(DeliveryKeys.Kind.REPLY, workspace.getId(), key));
     }
 
     private Place project(IdentityProvider provider, long nativeId) {

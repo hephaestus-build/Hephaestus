@@ -76,10 +76,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/action-settings/{tool}/{action}",
-		"access": "internal"
-	},
-	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}",
 		"access": "internal"
 	},
@@ -561,10 +557,6 @@
 			"webapp",
 			"extension"
 		]
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/action-settings",
-		"access": "internal"
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/admin/mentoring-plans",
@@ -2024,10 +2016,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "PUT /workspaces/{workspaceSlug}/action-settings/{tool}/{action}",
-		"access": "internal"
-	},
-	{
 		"operation": "PUT /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/audience",
 		"access": "internal"
 	},
@@ -2116,10 +2104,6 @@
 	},
 	{
 		"operation": "PUT /workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-plan/sends/{sendKey}/posted",
-		"access": "internal"
-	},
-	{
-		"operation": "PUT /workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-plan/sends/{sendKey}/removal",
 		"access": "internal"
 	},
 	{

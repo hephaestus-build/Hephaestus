@@ -26,7 +26,7 @@ import org.springframework.context.ApplicationEventPublisher;
 
 class ReviewCommandsTest extends BaseUnitTest {
     private static final BotCommandReceivedEvent REQUEST =
-            new BotCommandReceivedEvent(IntegrationKind.GITHUB, 1L, 88L, 3L, 90001L, 4406174L, "team/project#2");
+            new BotCommandReceivedEvent(IntegrationKind.GITHUB, 1L, 88L, 3L, 90001L, 4406174L, "issue:4406174");
 
     private final PullRequestItems items = mock(PullRequestItems.class);
     private final RepositoryMonitors monitors = mock(RepositoryMonitors.class);
@@ -81,11 +81,11 @@ class ReviewCommandsTest extends BaseUnitTest {
     }
 
     private static ReviewCommandStored stored() {
-        return new ReviewCommandStored(IntegrationKind.GITHUB, 1L, 8L, 3L, 77L, 90001L, 4406174L, "team/project#2");
+        return new ReviewCommandStored(IntegrationKind.GITHUB, 1L, 8L, 3L, 77L, 90001L, 4406174L, "issue:4406174");
     }
 
     private static SyncedReviewCommand synced() {
         return new SyncedReviewCommand(
-                IntegrationKind.GITHUB, 1L, 8L, 77L, 3L, 90001L, 4406174L, 60L, "team/project#2", Instant.now());
+                IntegrationKind.GITHUB, 1L, 8L, 77L, 3L, 90001L, 4406174L, 60L, "issue:4406174", Instant.now());
     }
 }

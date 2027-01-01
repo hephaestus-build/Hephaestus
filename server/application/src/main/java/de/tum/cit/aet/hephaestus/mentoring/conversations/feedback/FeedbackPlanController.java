@@ -82,32 +82,4 @@ class FeedbackPlanController {
         return plans.settle(
                 workspace.id(), itemId, sendKey, PersonAct.fromPrincipal().requireSelf(), request.posted());
     }
-
-    @PutMapping("/sends/{sendKey}/removal")
-    @RecentSignInExempt(reason = "The author has a comment on their own work removed")
-    @Operation(
-            operationId = "removeFeedbackComment",
-            summary = "Have a comment on your work removed",
-            description =
-                    "Hephaestus removes the whole comment, also when it says more than one thing. The removal waits while"
-                            + " Hephaestus sends nothing. Nobody can bring the comment back. A repeated request changes"
-                            + " nothing, except that it tries a failed removal again.")
-    @ApiResponse(responseCode = "200", description = "The plan after your request")
-    @ApiResponse(
-            responseCode = "403",
-            description = "You are not the author of the work",
-            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    @ApiResponse(
-            responseCode = "404",
-            description = "The workspace has no such work, or the work has no such comment",
-            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    @ApiResponse(
-            responseCode = "409",
-            description = "Hephaestus is changing the comment, or it cannot remove it",
-            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    FeedbackPlanDTO removeFeedbackComment(
-            WorkspaceContext workspace, @PathVariable long itemId, @PathVariable String sendKey) {
-        return plans.remove(
-                workspace.id(), itemId, sendKey, PersonAct.fromPrincipal().requireSelf());
-    }
 }

@@ -1,8 +1,5 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.context.WorkspaceScmProjection;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredLineComment;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredMessage;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredReview;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.DeliveredIssueCommentLookup;
@@ -12,10 +9,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.PostedComments;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.function.Predicate;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -58,21 +52,14 @@ public class DeliveredCommentLookupService implements DeliveredIssueCommentLooku
             var ids = references(tool).ids(posted.onWork(workspaceId, List.of(item.getId())));
             var general = stored.messages(pullRequestId);
             var onLines = stored.lineComments(pullRequestId, Integer.MAX_VALUE);
-            var answer = posted.commandAnswers(
-                    workspaceId,
-                    tool,
-                    Stream.concat(
-                                    general.stream().map(StoredMessage::nativeId),
-                                    onLines.stream().map(StoredLineComment::nativeId))
-                            .toList());
             for (var comment : general) {
                 long id = comment.nativeId();
-                if (ids.general().contains(id) || isAnswer(answer, comment.body())) regular.add(id);
+                if (ids.general().contains(id)) regular.add(id);
             }
             for (var comment : onLines) {
                 long id = comment.nativeId();
                 if (ids.inline().contains(id)) inlineFeedback.add(id);
-                if (ids.inline().contains(id) || isAnswer(answer, comment.body())) inline.add(id);
+                if (ids.inline().contains(id)) inline.add(id);
             }
             if (ids.reviews().isEmpty()) continue;
             stored.reviewsOf(pullRequestId).stream()
@@ -81,9 +68,5 @@ public class DeliveredCommentLookupService implements DeliveredIssueCommentLooku
                     .forEach(reviews::add);
         }
         return new CommentIds(Set.copyOf(regular), Set.copyOf(inline), Set.copyOf(reviews), Set.copyOf(inlineFeedback));
-    }
-
-    private static boolean isAnswer(Predicate<String> answer, @Nullable String body) {
-        return body != null && body.contains(WorkspaceScmProjection.HEPHAESTUS_MARKER) && answer.test(body);
     }
 }

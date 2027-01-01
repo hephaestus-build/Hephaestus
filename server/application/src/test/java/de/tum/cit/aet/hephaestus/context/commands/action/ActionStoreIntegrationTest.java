@@ -407,6 +407,40 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldHoldAWorkspacePurgeOnlyWhileAnAttemptWritesAndCountTheChangeUntilItEnds() {
+        long workspace = workspace();
+        var writes = fixtureSql.asCaller(context.getBean(StartedWrites.class));
+        UUID id = UUID.randomUUID();
+        String key = "integration:" + id;
+        jdbc.update("""
+                INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, payload,
+                  max_attempts, attempts, lease_epoch, leased_until, next_attempt_at, created_at, updated_at, wanted, seen)
+                VALUES (?, ?, 'INTEGRATION', ?, ?, ?, 'EXECUTING', '{}', 3, 1, 1, now() + interval '1 minute', now(), now(),
+                  now(), 'PRESENT', 'NOTHING')
+                """, id, workspace, key, key, key);
+        try {
+            assertThat(writes.reasonToWait(workspace))
+                    .as("nothing left the server")
+                    .isEmpty();
+            jdbc.update("UPDATE agent_action SET write_started_at = now(), seen = 'UNKNOWN' WHERE id = ?", id);
+            assertThat(writes.reasonToWait(workspace)).isPresent();
+            assertThat(writes.count(workspace)).isEqualTo(1);
+            jdbc.update("UPDATE agent_action SET leased_until = now() - interval '1 minute' WHERE id = ?", id);
+            assertThat(writes.reasonToWait(workspace))
+                    .as("nobody writes now, and a closed workspace has nobody to look")
+                    .isEmpty();
+            assertThat(writes.count(workspace)).isEqualTo(1);
+            jdbc.update("""
+                    UPDATE agent_action SET state = 'DONE', stop_reason = 'COMPLETED', seen = 'PRESENT', payload = NULL,
+                      leased_until = NULL, ended_at = now() WHERE id = ?
+                    """, id);
+            assertThat(writes.count(workspace)).isZero();
+        } finally {
+            jdbc.update("DELETE FROM agent_action WHERE id = ?", id);
+        }
+    }
+
+    @Test
     void shouldNeverRunTwoActionsOfALaneAtOnce() {
         String lane = "late-lane:" + UUID.randomUUID();
         UUID later = actions.enqueue(request(lane, lane + ":later", null, 3));

@@ -253,7 +253,7 @@ class ReviewPlanner {
             checks.putObject(Review.COMMENT_ANSWER)
                     .put("kind", answer.kind().name())
                     .put("commentId", answer.commentId())
-                    .put("address", answer.address());
+                    .put("thread", answer.thread());
         return new Plan(occurredAt, gatedVersions, planned, methods, checks);
     }
 

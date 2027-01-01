@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.context.commands.scm.feedback;
 
 import de.tum.cit.aet.hephaestus.context.commands.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.context.commands.spi.CommentTarget;
-import de.tum.cit.aet.hephaestus.context.commands.spi.RequestAnswerText;
 import de.tum.cit.aet.hephaestus.context.commands.spi.SummaryComment;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceAddress;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
@@ -19,14 +18,14 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 // Key the answer link by work so repeated reviews retain the same copy marker.
 @Component
-public class ScmCommentFormatter implements RequestAnswerText {
+public class ScmCommentFormatter {
 
     private static final Pattern DELIVERY_TAG = Pattern.compile("<!-- hephaestus-diff-note-ck=([A-Za-z0-9_:-]+) -->");
 
     public static @Nullable String lastDeliveryKey(String body) {
         var markers = DeliveryKeys.trailingWorkMarkers(body);
         if (!markers.isEmpty()) {
-            // A declared action that edited the copy added its own marker. The copy keeps the identity that it had.
+            // An integration action that edited the copy added its own marker. The copy keeps the identity that it had.
             var copies = markers.stream()
                     .filter(marker -> !marker.part().equals(DeliveryKeys.ACTION_PART))
                     .toList();
@@ -111,25 +110,6 @@ public class ScmCommentFormatter implements RequestAnswerText {
 
     private String respondLink(CommentTarget.Item item) {
         return "Answer or disagree in [Hephaestus](" + feedbackAddress(item.workspaceId(), item.itemId()) + ").";
-    }
-
-    /**
-     * Marks an answer to a request comment. The answer has no feedback-copy receipt, so capture keeps the marker and
-     * treats the comment's authorship as uncertain.
-     */
-    public static final String REQUEST_ANSWER_MARKER = "<!-- hephaestus-request-answer -->";
-
-    /**
-     * The body of an answer to a request comment: plain text, a link to the work's page, and its marker. Everyone who can
-     * read the work reads the answer, so the link does not say that feedback exists.
-     */
-    @Override
-    public String requestAnswer(long workspaceId, long itemId, String text) {
-        return CommentText.of(text)
-                + "\n\n[Open this work in Hephaestus]("
-                + feedbackAddress(workspaceId, itemId)
-                + ")\n"
-                + REQUEST_ANSWER_MARKER;
     }
 
     /** The page in Hephaestus that holds the feedback on this work. */

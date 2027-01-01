@@ -321,16 +321,6 @@ public class ItemSends {
                 null);
     }
 
-    /** The door of the tool refused a send that was just saved. The caller gets the reason as its answer. */
-    @Transactional
-    public Answer<Intent> refusedAtOnce(long workspaceId, long itemId, String key, String reason) {
-        PlanLock.Step step = locks.lock(workspaceId, itemId);
-        SendIntent intent = intentRows.find(workspaceId, itemId, key).orElseThrow();
-        end(step, intent, reason);
-        step.arrive("ended:" + key, "not sent: " + reason, touches(intent), Stops.NEVER, intent.getBy());
-        return again(step, intent);
-    }
-
     private static void end(PlanLock.Step step, SendIntent intent, String reason) {
         step.release(intent);
         intent.because(reason);

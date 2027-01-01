@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.context.commands.declared.StampIntegration;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.context.connections.connection.DisconnectErasureCheck;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventHandler;
@@ -9,7 +8,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.OpenWork;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.commands.feedback.ScriptedGitLabTransport;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventReceiver;
-import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.WorkDoor;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSteps;
 import de.tum.cit.aet.hephaestus.reviews.checks.StoredChecks;
@@ -72,10 +70,8 @@ import tools.jackson.databind.ObjectMapper;
     WaitingConnectionReads.class,
     // A tool that only the tests have, with actions that no other code names.
     QuillroomConnection.Stored.class,
-    StampIntegration.class,
 })
 // Webhook tests observe the handoff from HTTP to the inbox. Tests of a trial say whether the admin can open the work.
-// Tests of the declared actions propose without a shared session, so they answer for its owner.
 // Spring resets the spies after each test.
 @MockitoSpyBean(
         types = {
@@ -83,8 +79,7 @@ import tools.jackson.databind.ObjectMapper;
             ConnectionClients.class,
             OpenWork.class,
             SavedTrialInputs.class,
-            WorkReadAccess.class,
-            WorkDoor.class
+            WorkReadAccess.class
         })
 @Tag("integration")
 @ExtendWith(RealAuthIntegrationTest.FirstOrganization.class)

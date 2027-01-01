@@ -56,11 +56,11 @@ class CommentRequestsTest extends BaseUnitTest {
     @EnumSource(Did.class)
     void shouldTellTheWorkSessionThatACommentWaits(Did did) {
         ended(did);
-        when(sends.unanswered(11L, 22L, "44")).thenReturn(true);
+        when(sends.unanswered(11L, 22L, "abc")).thenReturn(true);
 
         requests.on(new CommentRequest.Ended(11L, review));
 
-        verify(plans).asked(eq(11L), eq(22L), eq("asked:GITLAB:44"), eq("44"), contains("has no answer"));
+        verify(plans).asked(eq(11L), eq(22L), eq("asked:GITLAB:44"), eq("abc"), contains("has no answer"));
     }
 
     @Test
@@ -106,7 +106,7 @@ class CommentRequestsTest extends BaseUnitTest {
     /** The only effect is the fact, so nothing here can write in the name of the session. */
     private String kept(String id) {
         var why = ArgumentCaptor.forClass(String.class);
-        verify(refused).refused(eq(11L), eq(22L), eq(id), eq("44"), why.capture());
+        verify(refused).refused(eq(11L), eq(22L), eq(id), eq("abc"), why.capture());
         verifyNoMoreInteractions(refused);
         verifyNoInteractions(plans, sends);
         return why.getValue();
@@ -118,6 +118,6 @@ class CommentRequestsTest extends BaseUnitTest {
     }
 
     private static ReviewRequest.CommentAnswer command(IntegrationKind kind) {
-        return new ReviewRequest.CommentAnswer(kind, 44L, null);
+        return new ReviewRequest.CommentAnswer(kind, 44L, "abc");
     }
 }

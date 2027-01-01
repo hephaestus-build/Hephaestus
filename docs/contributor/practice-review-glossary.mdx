@@ -423,7 +423,7 @@ The catalog grants no access to the underlying decision.
 | **Target** | One practice and one person, or the work itself, that a run must judge. | review_target, ReviewTarget |
 | **Pin** | The revision of the item that a Review uses. Each read of a mutable part also has its own version. | `PinnedEvidence` |
 | **Action**                     | One side effect that the server executes for a run or for a person, such as an email or a product-feedback issue. It has an idempotency key. Its adapter reads it back, or sends it at most once. | agent_action |
-| **Declared action**            | An action that an integration declares for its tool: its name there, its target, its account, its inputs and how Hephaestus proves that it happened. A session gets it as a tool. A workspace can switch it off. See [Declare an action of a tool](./outbox.mdx#declare-an-action-of-a-tool). | ActionDeclaration, tool_action |
+| **Integration action**        | A change that an integration declares for its tool, such as a comment, a reply, a reaction or an edit. See [Declare an action of an integration](./outbox.mdx#declare-an-action-of-an-integration). | Integration.Act |
 
 The [Conversation runtime](./unified-pi-runtime.mdx) owns sessions and their turns.
 

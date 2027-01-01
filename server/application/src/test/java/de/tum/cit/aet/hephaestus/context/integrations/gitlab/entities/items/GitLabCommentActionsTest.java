@@ -63,6 +63,11 @@ class GitLabCommentActionsTest implements Requests.Transport {
             messages.removeLast();
             return ResponseEntity.noContent().build();
         }
+        if (call.getArgument(4, Map.class).get("resolved") instanceof Boolean resolved) {
+            var first = messages.getFirst();
+            messages.set(0, started(first.author().id(), resolved, 5L));
+            return ResponseEntity.ok(new Discussion("7", messages));
+        }
         String text = (String) call.getArgument(4, Map.class).get("body");
         var result = new Note(8, new Author(5, true), text, false, false, 44, Instant.EPOCH);
         if (HttpMethod.PUT.equals(method)) messages.removeLast();
@@ -182,6 +187,42 @@ class GitLabCommentActionsTest implements Requests.Transport {
                         "PUT /projects/33/merge_requests/12/discussions/7/notes/8",
                         "DELETE /projects/33/merge_requests/12/discussions/7/notes/8");
         assertThat(guards).containsExactly("gitlab.reply", "gitlab.edit", "gitlab.remove");
+    }
+
+    private static Note started(long author, boolean resolved, Long by) {
+        var resolver = resolved ? new Author(by, true) : null;
+        return new Note(
+                7, new Author(author, true), "Finding", false, false, 44, Instant.EPOCH, true, resolved, resolver);
+    }
+
+    @Test
+    void resolvesAndReopensTheThreadThatItStarted() {
+        messages.set(0, started(5, false, 5L));
+        var resolve = action("resolve", "first", new ActionInput.Resolve(thread));
+        assertThat(dispatcher.find(resolve, client)).isEqualTo(UnconfirmedAction.Resolution.Unresolved.UNKNOWN);
+        var done = (ActionHandler.Performed) dispatcher.perform(resolve, client, guards::add);
+        assertThat(dispatcher.find(resolve, client)).isEqualTo(new UnconfirmedAction.Resolution.Confirmed(done));
+        var reopen = action("reopen", "second", new ActionInput.Reopen(thread));
+        assertThat(dispatcher.perform(reopen, client, guards::add)).isEqualTo(done);
+        assertThat(writes)
+                .containsExactly(
+                        "PUT /projects/33/merge_requests/12/discussions/7",
+                        "PUT /projects/33/merge_requests/12/discussions/7");
+        assertThat(guards).containsExactly("gitlab.resolve", "gitlab.reopen");
+    }
+
+    @Test
+    void leavesAThreadOfAnotherPersonAndAThreadThatAPersonResolved() {
+        var resolve = action("resolve", "first", new ActionInput.Resolve(thread));
+        messages.set(0, started(11, false, 5L));
+        assertThat(dispatcher.perform(resolve, client, guards::add)).isEqualTo(ActionHandler.Failure.REFUSED);
+        var reopen = action("reopen", "second", new ActionInput.Reopen(thread));
+        messages.set(0, started(5, true, 11L));
+        assertThat(dispatcher.perform(reopen, client, guards::add)).isEqualTo(ActionHandler.Failure.REFUSED);
+        // A thread on an issue has nothing to resolve.
+        messages.set(0, new Note(7, new Author(5, true), "Finding", false, false, 44, Instant.EPOCH));
+        assertThat(dispatcher.perform(resolve, client, guards::add)).isEqualTo(ActionHandler.Failure.REFUSED);
+        assertThat(writes).isEmpty();
     }
 
     @Test

@@ -35,8 +35,10 @@ import de.tum.cit.aet.hephaestus.mentoring.together.Intent;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends;
 import de.tum.cit.aet.hephaestus.mentoring.together.OnWork;
 import de.tum.cit.aet.hephaestus.mentoring.together.Place;
+import de.tum.cit.aet.hephaestus.mentoring.together.RefusedRequests.Refusal;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionDeliveries;
 import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
+import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings.Said;
 import de.tum.cit.aet.hephaestus.reviews.review.DeliveryTarget;
@@ -63,6 +65,7 @@ class SessionCommentsTest {
     private final ProvenanceSigner signer = mock();
     private final ConnectionClients clients = mock();
     private final SessionDeliveries deliveries = mock();
+    private final SilentModeQuery silentMode = mock();
     private final ConversationAddress conversation = mock();
     private final SessionComments comments = new SessionComments(
             actions,
@@ -75,7 +78,8 @@ class SessionCommentsTest {
             signer,
             Clock.systemUTC(),
             mock(),
-            conversation);
+            conversation,
+            silentMode);
     private final Principal owner = new Principal(1, 2, 3, "notebook", "team", "bot");
     private final Integration.State seen =
             new Integration.State(new ProviderVersion("head"), "readers", "last", "open");
@@ -190,6 +194,7 @@ class SessionCommentsTest {
 
     @BeforeEach
     void prepare() {
+        when(silentMode.allowsSendFor(any())).thenReturn(true);
         var descriptor = mock(ItemDescriptor.class);
         when(items.actionTarget(owner, 4)).thenReturn(Optional.of(descriptor));
         when(descriptor.providerVersion(new ItemVersion("reviewed", null))).thenReturn(new ProviderVersion("head"));
@@ -201,6 +206,43 @@ class SessionCommentsTest {
         when(signature.jws()).thenReturn("signature");
         when(signer.sign(any(), anyString(), isNull(), any())).thenReturn(signature);
         when(sends.send(1, 4, send, Map.of())).thenReturn(new Answer.Done<>(4, mock(Intent.class)));
+    }
+
+    @Test
+    void shouldAnswerARefusedRequestWithASignedReplyInItsThread() {
+        var asked = new Refusal("asked:GITHUB:44", "t", Instant.EPOCH, "no practice reviews it.");
+        var fixed = new ItemSends.Send(
+                asked.id(),
+                Sessions.shared(4),
+                Intent.Kind.TELL,
+                List.of(),
+                List.of("thread:t"),
+                3,
+                "No review.",
+                List.of(),
+                Map.of());
+        var reply = new IntegrationActions.Offered("note.answer", Integration.Operation.REPLY, "Answer.", true);
+        var current = new OnWork.Current(owner, 4, thread, seen, List.of(reply), Set.of(), "");
+        when(sends.send(1, 4, fixed))
+                .thenReturn(new Answer.Refused<>(Answer.Reason.STALE, 4, List.of()))
+                .thenReturn(new Answer.Done<>(4, mock(Intent.class)));
+
+        assertThat(comments.answer(current, asked, "No review.", 3)).isEqualTo("STALE");
+        verify(actions, never()).enqueue(any(), any(), isNull(), isNull(), any());
+
+        assertThat(comments.answer(current, asked, "No review.", 3)).isNull();
+        var sent = ArgumentCaptor.forClass(IntegrationActions.Source.class);
+        verify(actions)
+                .enqueue(
+                        sent.capture(),
+                        eq(new ActionInput.Reply(
+                                new ActionInput.Address("4", thread), "No review.", Optional.of("signature"))),
+                        isNull(),
+                        isNull(),
+                        any());
+        assertThat(sent.getValue().action()).isEqualTo("note.answer");
+        assertThat(sent.getValue().decision()).isEqualTo(asked.id());
+        assertThat(sent.getValue().cause().at()).isEqualTo(Instant.EPOCH);
     }
 
     private void receipt(Integration.State original, Optional<String> where, String author, Intent.State state) {

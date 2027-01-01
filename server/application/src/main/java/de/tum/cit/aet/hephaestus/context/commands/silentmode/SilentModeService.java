@@ -50,10 +50,7 @@ public class SilentModeService implements SilentModeQuery {
         return read();
     }
 
-    /**
-     * Whether a new text may go out for something that happened at {@code cause}. What silent mode held back is not sent
-     * later, and a new text for a cause from before its end can repeat it.
-     */
+    @Override
     @Transactional(readOnly = true)
     public boolean allowsSendFor(Instant cause) {
         SilentModeState state = read();

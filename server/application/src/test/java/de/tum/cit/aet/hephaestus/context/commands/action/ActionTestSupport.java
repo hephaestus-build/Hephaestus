@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.context.commands.action;
 
-import de.tum.cit.aet.hephaestus.context.commands.adapter.ReviewCommandReplyAdapter;
 import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.delivery.FeedbackSendAdapter;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelJoinActions;
@@ -39,11 +38,11 @@ public final class ActionTestSupport {
             EmailAdapter.KIND,
             IssueActions.KIND,
             FeedbackSendAdapter.KIND,
-            ReviewCommandReplyAdapter.KIND,
             SlackMessageAdapter.REMOVE,
             SlackMessageAdapter.NOTICE,
             SlackChannelJoinActions.KIND,
-            SlackMessageAdapter.CONSENT);
+            SlackMessageAdapter.CONSENT,
+            IntegrationOutbox.KIND);
 
     /** {@link #KINDS}, as the arguments of a parameterized test. */
     public static List<ActionKind> kinds() {

@@ -323,9 +323,6 @@ import type {
 	CheckResearchRemovalsData,
 	CheckResearchRemovalsErrors,
 	CheckResearchRemovalsResponses,
-	ChooseActionSettingData,
-	ChooseActionSettingErrors,
-	ChooseActionSettingResponses,
 	ClaimGitHubInstallationData,
 	ClaimGitHubInstallationErrors,
 	ClaimGitHubInstallationResponses,
@@ -908,9 +905,6 @@ import type {
 	LeaveWorkspaceData,
 	LeaveWorkspaceErrors,
 	LeaveWorkspaceResponses,
-	ListActionSettingsData,
-	ListActionSettingsErrors,
-	ListActionSettingsResponses,
 	ListAdoptablePracticesData,
 	ListAdoptablePracticesErrors,
 	ListAdoptablePracticesResponses,
@@ -1364,9 +1358,6 @@ import type {
 	RemoveCheckMarkData,
 	RemoveCheckMarkErrors,
 	RemoveCheckMarkResponses,
-	RemoveFeedbackCommentData,
-	RemoveFeedbackCommentErrors,
-	RemoveFeedbackCommentResponses,
 	RemoveFeedbackPreferenceData,
 	RemoveFeedbackPreferenceErrors,
 	RemoveFeedbackPreferenceResponses,
@@ -1433,9 +1424,6 @@ import type {
 	ReserveResearchDaysData,
 	ReserveResearchDaysErrors,
 	ReserveResearchDaysResponses,
-	ResetActionSettingData,
-	ResetActionSettingErrors,
-	ResetActionSettingResponses,
 	ResetCatalogGroupData,
 	ResetCatalogGroupErrors,
 	ResetCatalogGroupResponses,
@@ -7156,76 +7144,6 @@ export const getWorkspace = <ThrowOnError extends boolean = false>(
 		...options,
 	});
 
-/**
- * List the actions that the workspace can switch on or off
- */
-export const listActionSettings = <ThrowOnError extends boolean = false>(
-	options: Options<ListActionSettingsData, ThrowOnError>,
-): RequestResult<ListActionSettingsResponses, ListActionSettingsErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		ListActionSettingsResponses,
-		ListActionSettingsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/action-settings",
-		...options,
-	});
-
-/**
- * Remove the choice, so that the default holds again
- */
-export const resetActionSetting = <ThrowOnError extends boolean = false>(
-	options: Options<ResetActionSettingData, ThrowOnError>,
-): RequestResult<ResetActionSettingResponses, ResetActionSettingErrors, ThrowOnError> =>
-	(options.client ?? client).delete<
-		ResetActionSettingResponses,
-		ResetActionSettingErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/action-settings/{tool}/{action}",
-		...options,
-	});
-
-/**
- * Switch an action on or off
- */
-export const chooseActionSetting = <ThrowOnError extends boolean = false>(
-	options: Options<ChooseActionSettingData, ThrowOnError>,
-): RequestResult<ChooseActionSettingResponses, ChooseActionSettingErrors, ThrowOnError> =>
-	(options.client ?? client).put<
-		ChooseActionSettingResponses,
-		ChooseActionSettingErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/action-settings/{tool}/{action}",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
 export const getHephaestusActivity = <ThrowOnError extends boolean = false>(
 	options: Options<GetHephaestusActivityData, ThrowOnError>,
 ): RequestResult<GetHephaestusActivityResponses, GetHephaestusActivityErrors, ThrowOnError> =>
@@ -12611,30 +12529,6 @@ export const settleFeedbackSend = <ThrowOnError extends boolean = false>(
 			"Content-Type": "application/json",
 			...options.headers,
 		},
-	});
-
-/**
- * Have a comment on your work removed
- *
- * Hephaestus removes the whole comment, also when it says more than one thing. The removal waits while Hephaestus sends nothing. Nobody can bring the comment back. A repeated request changes nothing, except that it tries a failed removal again.
- */
-export const removeFeedbackComment = <ThrowOnError extends boolean = false>(
-	options: Options<RemoveFeedbackCommentData, ThrowOnError>,
-): RequestResult<RemoveFeedbackCommentResponses, RemoveFeedbackCommentErrors, ThrowOnError> =>
-	(options.client ?? client).put<
-		RemoveFeedbackCommentResponses,
-		RemoveFeedbackCommentErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-plan/sends/{sendKey}/removal",
-		...options,
 	});
 
 /**

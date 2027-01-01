@@ -548,8 +548,6 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         requests.leave(ws, item, requests.open(ws, item).getFirst(), "no comment");
 
-        assertThat(requests.left(ws, item, "asked:GITHUB:44")).isTrue();
-
         assertThat(requests.open(ws, item)).isEmpty();
         assertThat(requests.readWith(ws, item)).contains(n());
         read(n());

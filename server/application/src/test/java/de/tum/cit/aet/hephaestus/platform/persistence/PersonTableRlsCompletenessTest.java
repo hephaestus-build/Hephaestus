@@ -34,7 +34,6 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
     // practice_version_use has no names. evidence, problem and finding are read with result, which has no policy.
     // The path of a connected project can name its owner. One answer of GitLab changes the rows of every workspace.
     // The settings of a GitLab group name no person. A member who reads groups binds no workspace.
-    // tool_action has only ids of the tool.
     // item_connection links work to its connection and names no person.
     private static final Set<String> SHARED_WORKSPACE_TABLES = Set.of(
             "captured_work",
@@ -46,8 +45,7 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
             "practice_version_use",
             "problem",
             "finding",
-            "problem_absence",
-            "tool_action");
+            "problem_absence");
     private static final String SLACK_PERSON_POLICY = "(((slack_team_id)::text, (slack_user_id)::text) IN ( SELECT"
             + " u.slack_team_id, u.slack_user_id"
             + " FROM current_owner_slack_users() u(slack_team_id, slack_user_id)))";

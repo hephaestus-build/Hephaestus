@@ -89,10 +89,7 @@ export interface Check {
 }
 
 /** `unconfirmed`: Hephaestus sent it, and nobody could confirm that it is on the work. */
-export type CommentState = "waiting" | "sending" | "sent" | "unconfirmed" | "leftOut" | "removed";
-
-/** What the author of the work can do about a comment, or what became of their request. */
-export type CommentRemoval = "available" | "asked" | "held" | "failed";
+export type CommentState = "waiting" | "sending" | "sent" | "unconfirmed" | "leftOut";
 
 /** What Hephaestus planned to say or said on the work itself. */
 export interface WorkComment {
@@ -102,10 +99,6 @@ export interface WorkComment {
 	problems: readonly string[];
 	/** The last answer of a person to whether an unconfirmed comment is on the work. */
 	answered?: { by?: string; at?: Date };
-	/** Absent when Hephaestus cannot remove it, or this reader may not ask. */
-	removal?: CommentRemoval;
-	/** Names the comment in a request to remove it. Only the author of the work has it. */
-	removalKey?: string;
 }
 
 export interface LiveReviewData {

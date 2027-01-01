@@ -30,7 +30,7 @@ class ScmFeedbackFormatterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldKeepTheIdentityAndTheLinkOfACopyThatADeclaredActionEdits() {
+    void shouldKeepTheIdentityAndTheLinkOfACopyThatAnIntegrationActionEdits() {
         String key = "act:v1:" + "a".repeat(40);
         String edit = DeliveryKeys.actionMarker("act:v1:" + "b".repeat(40));
         String link = "**[View src/App.java](https://github.com/owner/repo/blob/main/src/App.java)**";
