@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { compile } from "@earendil-works/pi-schema";
+import { itemId } from "#src/session/tools.ts";
 import { parameters } from "#src/shared/kind.ts";
 
 const comment = {
@@ -41,4 +42,10 @@ await test("notes use the file and line range that Java accepts", () => {
 	assert.ok(given({ path: "src/a.ts", line: 4, end: 6 }));
 	assert.ok(!given({ path: "src/a.ts", line: 0 }));
 	assert.ok(!given({ path: "src/a.ts", line: 4, side: "OLD" }));
+});
+
+await test("source erasure tracks the item across a connection-qualified reference", () => {
+	assert.equal(itemId(`item:42:${"a".repeat(64)}`), "42");
+	assert.equal(itemId("item:42"), "42");
+	assert.equal(itemId("item:42:other"), "42:other");
 });
