@@ -6355,6 +6355,7 @@ CREATE TABLE public.feedback_decision (
 );
 
 CREATE TABLE public.feedback_plan (
+    page_read_at timestamptz,
     delivered_at timestamptz,
     item_id bigint NOT NULL,
     workspace_id bigint NOT NULL,
