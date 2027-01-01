@@ -93,8 +93,8 @@ record RunJudgment(
                 String expected = readerText(claim, "expected");
                 String section = readerText(claim, "scope");
                 String boundary =
-                        "issueReference".equals(claim.at("/search/query/mode").asString(""))
-                                ? "Pull request title, description and branch"
+                        "follow".equals(claim.at("/search/query/op").asString(""))
+                            ? "Issues linked from the record"
                                 : section;
                 var kinds = assignment.practice().reads().stream()
                         .map(PinnedPractice.Read::source)

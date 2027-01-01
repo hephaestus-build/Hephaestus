@@ -166,7 +166,7 @@ class RunOutcomesTest {
         var judgment = json.readTree("""
             {"outcome":"NOT_MET","summary":"Two problems","findings":[
              {"kind":"missing","statement":"No reference","severity":"MINOR","scope":"record",
-              "expected":"issue reference","search":{"query":{"mode":"issueReference"}},"quotes":[]},
+              "expected":"issue reference","search":{"query":{"op":"follow","relation":"issues"}},"quotes":[]},
              {"kind":"observed","statement":"An unrelated issue","severity":"MAJOR",
               "quotes":[{"source":"a","revision":"r1","from":1,"to":1,"quote":"exact"}]}]}
             """);
@@ -177,7 +177,7 @@ class RunOutcomesTest {
         assertThat(basis.path("type").asString()).isEqualTo("state");
         assertThat(basis.at("/search/consulted/0").asString()).isEqualTo(source.value());
         assertThat(basis.at("/search/lookedFor").asString()).isEqualTo("issue reference");
-        assertThat(basis.at("/search/boundary").asString()).isEqualTo("Pull request title, description and branch");
+        assertThat(basis.at("/search/boundary").asString()).isEqualTo("Issues linked from the record");
         assertThat(json.valueToTree(check.problems().getLast().basis()).has("search"))
                 .isFalse();
     }

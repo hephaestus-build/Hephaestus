@@ -320,7 +320,7 @@ class RunHistoryTest {
     @Test
     void shouldTellOnlyStaffWhichLinkedWorkTheReadCouldNotOpen() {
         var text = """
-            {"kind":"read","input":{"op":"source","scope":"issues"},"output":{}}
+            {"kind":"read","input":{"op":"open","part":"issues"},"output":{}}
             """;
         kept(text);
         when(unreadEvidence.unread(any(), eq(review), eq(run), any(), eq("issues")))
