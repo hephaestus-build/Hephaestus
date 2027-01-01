@@ -183,5 +183,4 @@ components/patterns/metrics/time-buckets.ts imports api/types.gen.ts | Give the 
 domain/integrations/tool-navigation.ts imports integrations/slack/navigation.ts | Keep tool details behind the integration lookup or connection controls.
 lib/hooks/use-evidence.ts imports domain/evidence/readers.ts | Separate the product rule from the shared helper.
 lib/page-tools/openable-pages.ts imports app/shell/commands/command-list.ts | Pass the shell dependency from the route.
-lib/running-build.ts imports domain/items/source-links.ts | Separate the product rule from the shared helper.
 routes/_authenticated/w/$workspaceSlug/admin/integrations/-FigmaConnection.tsx imports integrations/figma/components/FileSelection.tsx | Keep tool details behind the integration lookup or connection controls.

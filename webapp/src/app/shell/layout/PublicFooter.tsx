@@ -2,9 +2,9 @@ import { Link } from "@tanstack/react-router";
 
 import { InlineLink, OutboundMark } from "@/components/ui/inline-link";
 import { projectHost } from "@/domain/integrations/tool-navigation";
-import { releaseNotesUrl, REPOSITORY_URL } from "@/domain/items/source-links";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { docUrl } from "@/lib/docs-url";
+import { releaseNotesUrl, REPOSITORY_URL } from "@/lib/source-links";
 
 export interface PublicFooterProps {
 	/** Whether this server publishes the Statistics page. */

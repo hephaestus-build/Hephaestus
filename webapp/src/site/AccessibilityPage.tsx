@@ -3,8 +3,8 @@ import { Link } from "@tanstack/react-router";
 import { DocLink } from "@/components/patterns/details/DocLink";
 import { Section } from "@/components/patterns/page/Section";
 import { InlineLink } from "@/components/ui/inline-link";
-import { BUG_REPORT_URL } from "@/domain/items/source-links";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { BUG_REPORT_URL } from "@/lib/source-links";
 
 import { publishedOutline } from "./lib/document-outline";
 import type { LegalContentState } from "./lib/legal";

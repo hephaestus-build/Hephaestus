@@ -1,5 +1,5 @@
 import { tools } from "@/domain/integrations/tools";
-import { REPOSITORY_URL } from "@/domain/items/source-links";
+import { REPOSITORY_URL } from "@/lib/source-links";
 
 const repositoryHost = new URL(REPOSITORY_URL).host;
 const host = tools.find(({ publicHost }) => publicHost === repositoryHost);

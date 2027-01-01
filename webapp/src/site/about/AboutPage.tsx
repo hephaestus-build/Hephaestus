@@ -11,16 +11,6 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { CopyButton } from "@/components/ui/copy-button";
 import { InlineLink, OutboundMark } from "@/components/ui/inline-link";
-import {
-	branchPullRequestUrl,
-	BUG_REPORT_URL,
-	commitUrl,
-	IDEAS_URL,
-	isRelease,
-	releaseNotesUrl,
-	REPOSITORY_URL,
-	SUPPORT_URL,
-} from "@/domain/items/source-links";
 import { SourceLabel } from "@/domain/items/SourceLabel";
 import {
 	BugIcon,
@@ -34,6 +24,16 @@ import {
 import { tool as github } from "@/integrations/github/tool";
 import { docUrl } from "@/lib/docs-url";
 import { buildText, type RunningBuild } from "@/lib/running-build";
+import {
+	branchPullRequestUrl,
+	BUG_REPORT_URL,
+	commitUrl,
+	IDEAS_URL,
+	isRelease,
+	releaseNotesUrl,
+	REPOSITORY_URL,
+	SUPPORT_URL,
+} from "@/lib/source-links";
 import { hasText } from "@/lib/text";
 import { InstitutionalAttribution } from "@/site/landing/InstitutionalAttribution";
 import type { SiteReader } from "@/site/OperatorText";

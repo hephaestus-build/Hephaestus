@@ -30,7 +30,7 @@ import {
 	RELEASE_CHECK_STATUS_DEFS,
 } from "./release-check-status-defs";
 
-import { REPOSITORY_URL } from "@/domain/items/source-links";
+import { REPOSITORY_URL } from "@/lib/source-links";
 
 const RELEASES_URL = `${REPOSITORY_URL}/releases`;
 
