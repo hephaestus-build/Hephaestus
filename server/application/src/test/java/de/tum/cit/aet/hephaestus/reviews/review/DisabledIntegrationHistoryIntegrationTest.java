@@ -15,11 +15,11 @@ import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractSlackAndOutlineOffIntegrationTest;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFactsQuery;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import java.time.Instant;
@@ -34,9 +34,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.test.web.reactive.server.WebTestClient;
-import org.springframework.transaction.support.TransactionTemplate;
 
 class DisabledIntegrationHistoryIntegrationTest extends AbstractSlackAndOutlineOffIntegrationTest
         implements ServiceWorkspace {
@@ -208,16 +206,15 @@ class DisabledIntegrationHistoryIntegrationTest extends AbstractSlackAndOutlineO
         long practiceId = practice.getId();
         // No new practice can read a disabled integration. This one is older than the switch.
         // The database refuses to change the kind of a stored practice, so write the old row without that trigger.
-        var owner = PostgreSQLTestContainer.ownerJdbc();
-        new TransactionTemplate(new DataSourceTransactionManager(Objects.requireNonNull(owner.getDataSource())))
-                .executeWithoutResult(status -> {
-                    owner.execute("SET LOCAL session_replication_role = replica");
-                    assertThat(owner.update(
+        OrganizationJobs.workspace(scenario.workspace().getId())
+                .run(() -> fixtureSql.write(jdbc -> {
+                    jdbc.execute("SET LOCAL session_replication_role = replica");
+                    assertThat(jdbc.update(
                                     "UPDATE practice SET kind = ? WHERE id = ?",
                                     ref.kind().value(),
                                     practiceId))
                             .isOne();
-                });
+                }));
         practice = practices.findById(practiceId).orElseThrow();
         var item = storedItems
                 .findByIdAndWorkspaceId(ref.itemId(), ref.workspaceId())

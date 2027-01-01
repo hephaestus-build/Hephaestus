@@ -200,7 +200,7 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
         var part = new SourceItems.Match(ws, child.itemId(), false);
         assertThat(personalReviews.reviewIds(null, List.of(), List.of(), List.of(source)))
                 .containsExactly(check.getReviewId());
-        assertThat(copies.find(List.of(), List.of(), List.of(source))).containsExactlyInAnyOrder(exported, part);
+        assertThat(copiesOf(ws, source)).containsExactlyInAnyOrder(exported, part);
         select(item);
         assertThat(files(ws, id)).containsExactly(item.itemId());
 
@@ -215,7 +215,13 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
         assertThat(checks.findByIdAndWorkspaceId(retained, ws)).isPresent();
         assertThat(checks.findByIdAndWorkspaceId(isolated, other.workspace().getId()))
                 .isPresent();
-        assertThat(copies.find(List.of(), List.of(), List.of(source))).containsExactlyInAnyOrder(exported, part);
+        assertThat(copiesOf(ws, source)).containsExactlyInAnyOrder(exported, part);
+    }
+
+    /** Row security shows a document only to its workspace or its person. */
+    private List<SourceItems.Match> copiesOf(long workspaceId, long document) {
+        return OrganizationJobs.workspace(workspaceId)
+                .call(() -> fixtureSql.read(jdbc -> copies.find(List.of(), List.of(), List.of(document))));
     }
 
     /** The stored file, as its adapter wrote it before it was gone. */
