@@ -534,7 +534,7 @@ public class SlackChannelHistorySyncService {
     /**
      * One workspace's sync outcome. {@code failed} counts channels whose
      * history sync or deletion check failed; {@code failed > 0} is the
-     * signal {@code SlackIntegrationSyncRunner} maps to {@code SUCCEEDED_WITH_WARNINGS}.
+     * signal {@code SlackSync} maps to {@code SUCCEEDED_WITH_WARNINGS}.
      */
     public record WorkspaceSyncSummary(
             int channels,

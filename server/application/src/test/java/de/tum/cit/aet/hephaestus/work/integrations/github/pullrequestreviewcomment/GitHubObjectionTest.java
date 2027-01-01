@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -59,7 +60,7 @@ class GitHubObjectionTest {
         var conversation = new GitHubRequests.Conversation("org/repo", 12, true, Optional.empty());
         var reply = new GitHubRequests.Message(9, new GitHubRequests.Author(11), "Is this still true?", null, 7L);
         var parent = new GitHubRequests.Message(7, new GitHubRequests.Author(5), "A finding", null, null);
-        when(client.send(GitHubRequests.MESSAGES, conversation)).thenReturn(List.of(parent), List.of(parent, reply));
+        when(client.send(GitHubRequests.MESSAGES, conversation)).thenReturn(List.of(parent)).thenReturn(List.of(parent, reply));
         var state = Optional.of(new Integration.State("head", "readers", "review:9", "open"));
         when(integration.current(client, "4", Optional.of("7"))).thenReturn(state);
         var finding = new EventRouter.Finding("check", "finding", "previous");
@@ -75,7 +76,7 @@ class GitHubObjectionTest {
         when(steps.claimEvent()).thenReturn(true, false);
         // The reply is missing from the first live read. The second matches, and the third is a replay.
         TestEventAttempt.handleIn(1L, 2L, handler, payload, steps);
-        org.mockito.Mockito.verify(steps, org.mockito.Mockito.never()).claimEvent();
+        verify(steps, never()).claimEvent();
         TestEventAttempt.handleIn(1L, 2L, handler, payload, steps);
         TestEventAttempt.handleIn(1L, 2L, handler, payload, steps);
         var route = ArgumentCaptor.forClass(EventRouter.Route.class);

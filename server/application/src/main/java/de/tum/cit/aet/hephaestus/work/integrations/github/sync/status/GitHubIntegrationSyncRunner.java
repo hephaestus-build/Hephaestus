@@ -2,7 +2,10 @@ package de.tum.cit.aet.hephaestus.work.integrations.github.sync.status;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.integrations.IntegrationSync;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncExecutionHandle;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncRun;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncPhase;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncProgress;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
@@ -10,7 +13,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.sync.GitHubDataSyncSer
 import de.tum.cit.aet.hephaestus.work.integrations.github.sync.GitHubScopeSync;
 import de.tum.cit.aet.hephaestus.work.integrations.github.sync.backfill.GitHubHistoricalBackfillService;
 import de.tum.cit.aet.hephaestus.work.scm.sync.status.BackfillTally;
-import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
 import de.tum.cit.aet.hephaestus.work.spi.RecentRepositoryReads;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
@@ -25,7 +27,7 @@ import org.springframework.stereotype.Component;
 
 /** Reads a GitHub connection or just the repositories added since its last read. */
 @Component
-public class GitHubIntegrationSyncRunner implements IntegrationSyncRunner {
+public class GitHubIntegrationSyncRunner implements IntegrationSync<Void, Void> {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubIntegrationSyncRunner.class);
 
@@ -52,13 +54,21 @@ public class GitHubIntegrationSyncRunner implements IntegrationSyncRunner {
     }
 
     @Override
-    public IntegrationKind kind() {
-        return IntegrationKind.GITHUB;
+    public void sync(SyncRun<Void, Void> run) {
+        var owner = run.client().principal();
+        if (!IntegrationKind.GITHUB.path().equals(owner.integration())) throw new SecurityException("Wrong sync provider");
+        var source = new WorkspaceConnectionRef(IntegrationKind.GITHUB, owner.workspace(), owner.team(), owner.connection());
+        SyncRunFence.requireTarget(source.workspaceId(), source.connectionId());
+        switch (run.pass()) {
+            case FULL -> reconcile(source, run.handle());
+            case WAITING -> readWaiting(source, run.handle());
+            case BACKFILL -> backfill(source, run.handle());
+        }
     }
 
     @Override
-    public SyncJobType resumeType() {
-        return SyncJobType.INITIAL;
+    public boolean initialOnResume() {
+        return true;
     }
 
     @Override
@@ -67,18 +77,19 @@ public class GitHubIntegrationSyncRunner implements IntegrationSyncRunner {
     }
 
     @Override
-    public boolean sourcesWait(long workspaceId, long connectionId) {
+    public boolean sourcesWait(Receiver receiver) {
+        long workspaceId = receiver.workspaceId();
+        long connectionId = receiver.connectionId();
         return !recentReads
-                .waitingRepositories(workspaceId, connectionId, kind(), null)
+                .waitingRepositories(workspaceId, connectionId, IntegrationKind.GITHUB, null)
                 .isEmpty();
     }
 
-    @Override
     public void readWaiting(WorkspaceConnectionRef ref, SyncExecutionHandle handle) {
         SyncRunFence.requireTarget(ref.workspaceId(), ref.connectionId());
         try {
             for (var target : recentReads.waitingRepositories(
-                    ref.workspaceId(), ref.connectionId(), kind(), handle.startedAt())) {
+                    ref.workspaceId(), ref.connectionId(), IntegrationKind.GITHUB, handle.startedAt())) {
                 boolean completed = target.readSince(handle.startedAt());
                 if (completed && target.recentSyncError() == null) continue;
                 if (handle.stopsHere()) return;
@@ -100,7 +111,6 @@ public class GitHubIntegrationSyncRunner implements IntegrationSyncRunner {
         }
     }
 
-    @Override
     public void reconcile(WorkspaceConnectionRef ref, SyncExecutionHandle handle) {
         SyncRunFence.requireTarget(ref.workspaceId(), ref.connectionId());
         if (handle.firstRead()) scopeSync.syncNewConnection(ref.workspaceId(), handle);
@@ -126,7 +136,6 @@ public class GitHubIntegrationSyncRunner implements IntegrationSyncRunner {
      * scheduler tick performs, but under this job's own progress reporting and cooperative
      * cancellation instead of the scheduler's fire-and-forget cadence.
      */
-    @Override
     public void backfill(WorkspaceConnectionRef ref, SyncExecutionHandle handle) {
         long workspaceId = ref.workspaceId();
         backfillService.repairCompletedRepositories(workspaceId, handle);

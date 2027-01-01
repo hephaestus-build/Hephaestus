@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
@@ -58,6 +60,9 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private RepositoryReadAccess access;
 
     @Autowired
+    private ItemReaders readers;
+
+    @Autowired
     private SyncTargetProvider syncTargets;
 
     @Autowired
@@ -89,6 +94,42 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private enum UnrecognizedRole {
         UNKNOWN
+    }
+
+    @Test
+    void theFourReadsLoseAccessTogetherWhenTheRepositoryListingChanges() {
+        var repository = repository(Repository.Visibility.PRIVATE);
+        monitor(workspace, repository);
+        var pull = merged(repository, user("merger"));
+        var issue = StoredWorkFixtures.work(jdbc, pull.place(), false, 17, "The route", "The page is missing");
+        StoredWorkFixtures.change(jdbc, pull, Map.of("node_id", "PR_node"));
+        StoredWorkFixtures.change(jdbc, issue, Map.of("node_id", "I_node"));
+        jdbc.update("INSERT INTO github.pull_request_closing_issue(pull_request_id,issue_id) VALUES (?,?)",
+                pull.id(), issue.id());
+        long space = id(workspace);
+        long source = WorkspaceTestFixtures.sourceId(space);
+        var root = StoredWorkFixtures.selectPlace(space, source, id(repository));
+        var change = StoredWorkFixtures.selectWork(space, root.itemId(), pull.id());
+        var linked = StoredWorkFixtures.selectWork(space, root.itemId(), issue.id());
+        listed(workspace, repository, reader);
+        var view = readers.bind(space, source, accountId(reader), ItemReaders.Purpose.VIEW);
+        var page = new ItemParts.Page(0, 10);
+        var find = new ItemParts.Find(change.kind().value(), "restore", page);
+        var candidates = view.find(find);
+        assertThat(candidates.items()).hasSize(1);
+        var description = candidates.items().getFirst();
+        assertThat(description.item()).isEqualTo(Long.toString(change.itemId()));
+        assertThat(view.open(description)).isInstanceOf(ItemParts.Content.class);
+        var search = new ItemParts.Search(description, "URL", page);
+        assertThat(view.search(search).items()).containsExactly(description);
+        var follow = new ItemParts.Follow(description, "closes", false, page);
+        assertThat(view.follow(follow).items()).extracting(ItemParts.Address::item)
+                .containsExactly(Long.toString(linked.itemId()));
+        listed(workspace, repository);
+        assertThat(view.find(find).items()).isEmpty();
+        assertThat(view.open(description)).isEqualTo(ItemParts.Gap.REFUSED);
+        assertThat(view.search(search).gap()).contains(ItemParts.Gap.REFUSED);
+        assertThat(view.follow(follow).gap()).contains(ItemParts.Gap.REFUSED);
     }
 
     @Test
