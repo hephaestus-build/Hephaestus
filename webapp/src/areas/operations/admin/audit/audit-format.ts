@@ -5,6 +5,7 @@ import { hasText } from "@/lib/text";
 export type AuditSeverity = "error" | "warning" | "info";
 
 const HIGH_RISK_EVENTS = new Set([
+	"FIRST_ADMIN_ASSIGNED",
 	"ORGANIZATION_ROLE_CHANGED",
 	"IMPERSONATION_BEGIN",
 	"WORKSPACE_ELEVATION",
@@ -34,7 +35,10 @@ export type AuthEventType = NonNullable<
 	NonNullable<AdminListAuthEventsData["query"]>["eventType"]
 >[number];
 
-export const EVENT_TYPE_LABELS: Record<AuthEventType, string> = {
+const labels = {
+	ORGANIZATION_CREATED: "Organization created",
+	FIRST_ADMIN_ASSIGNED: "First administrator assigned",
+	WORKSPACE_REVIEW_PERMISSION: "Reviews setting change refused",
 	ORGANIZATION_ROLE_CHANGED: "Organization role changed",
 	PASSKEY_CHANGED: "Passkey changes",
 	PASSKEY_VERIFIED: "Passkey verification",
@@ -98,7 +102,13 @@ export const EVENT_TYPE_LABELS: Record<AuthEventType, string> = {
 	PERSON_DATA_NAMESPACE_REMEDIED: "Login removed from a purged personal workspace",
 };
 
-export function eventLabel(eventType: string): string {
+export const EVENT_TYPE_LABELS: Record<AuthEventType, string> = labels;
+
+export function eventLabel(eventType: string, result?: string): string {
+	if (result === "FAILURE") {
+		if (eventType === "ORGANIZATION_CREATED") return "Organization creation refused";
+		if (eventType === "FIRST_ADMIN_ASSIGNED") return "First administrator assignment refused";
+	}
 	const known = (EVENT_TYPE_LABELS as Record<string, string | undefined>)[eventType];
 	if (hasText(known)) {
 		return known;
