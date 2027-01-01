@@ -466,17 +466,44 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
                 .isZero();
         assertThat(records.opened(workspace, "FINDING", finding)).containsExactly(cited);
         assertThat(store.recover(workspace, unused)).isPresent();
-        records.inWorkspace(
-                workspace,
-                () -> jdbc.update(
-                        "UPDATE artifact SET unreferenced_at=now()-interval '25 hours' WHERE workspace_id=? AND unreferenced_at IS NOT NULL",
-                        workspace));
+        afterGracePeriod(workspace);
         expiry.sweep();
         assertThat(store.recover(workspace, unused)).isEmpty();
         assertThat(store.recover(workspace, conversation)).isEmpty();
         assertThat(store.recover(workspace, manifest)).isPresent();
         assertThat(store.recover(workspace, cited)).isPresent();
         assertThat(records.hold(workspace, cited)).isTrue();
+
+        var following = UUID.randomUUID();
+        var reference = JsonNodeFactory.instance.objectNode();
+        reference.putObject("address").put("item", "3").put("part", "cited").put("version", "v1");
+        records.recordRead(workspace, cited, "TRACE", following, "follow-up", reference, null);
+        // The check restricts deletion of its Review. Its removal cascades to the Finding.
+        assertThat(records.inWorkspace(workspace, () -> {
+                    assertThat(jdbc.update("DELETE FROM review_check WHERE workspace_id=? AND id=?", workspace, check))
+                            .isOne();
+                    return jdbc.update("DELETE FROM review WHERE workspace_id=? AND id=?", workspace, review);
+                }))
+                .isOne();
+        assertThat(records.opened(workspace, "FINDING", finding)).isEmpty();
+        assertThat(records.opened(workspace, "TRACE", following)).containsExactly(cited);
+        afterGracePeriod(workspace);
+        expiry.sweep();
+        assertThat(store.recover(workspace, manifest)).isEmpty();
+        assertThat(store.recover(workspace, cited)).isPresent();
+
+        records.release(workspace, "TRACE", following);
+        afterGracePeriod(workspace);
+        expiry.sweep();
+        assertThat(store.recover(workspace, cited)).isEmpty();
+    }
+
+    private void afterGracePeriod(long workspace) {
+        records.inWorkspace(
+                workspace,
+                () -> jdbc.update(
+                        "UPDATE artifact SET unreferenced_at=now()-interval '25 hours' WHERE workspace_id=? AND unreferenced_at IS NOT NULL",
+                        workspace));
     }
 
     private UUID retained(long workspace, InMemoryEvidenceObjects store, UUID cause, String name) {

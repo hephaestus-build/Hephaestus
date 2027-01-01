@@ -217,11 +217,10 @@ class EvidenceServiceTest {
     void removingASavedCaseRetiresItsRequestAndReleasesItsReferences() {
         var rows = mock(ArtifactRepository.class);
         var records = new ArtifactRecords(rows, mock(), JSON, mock(), mock(), mock());
-        var copy = UUID.randomUUID();
-        when(rows.owned(7, "CASE", review)).thenReturn(List.of(copy));
+        when(rows.release(7, "CASE", review)).thenReturn(true);
         records.removeCase(7, review, 4);
         verify(rows).ofRequests(7, new String[] {EvidenceKeys.request(review, 4)});
-        verify(rows).release(7, "CASE", review, new UUID[] {copy});
+        verify(rows).release(7, "CASE", review);
     }
 
     @Test

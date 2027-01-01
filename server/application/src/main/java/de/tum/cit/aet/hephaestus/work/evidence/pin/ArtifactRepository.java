@@ -156,7 +156,6 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
      * The sweep holds the exclusive copy fence. Each read holds the shared fence until its reference commits.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    @Modifying
     @NativeQuery("""
             WITH due AS (
                 SELECT owner_id FROM artifact_trace
@@ -167,18 +166,18 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
                 WHERE t.workspace_id=:workspaceId AND t.owner_id=due.owner_id
                 RETURNING t.owner_id
             )
-            DELETE FROM artifact_reference r USING expired
-            WHERE r.workspace_id=:workspaceId AND r.owner_kind='TRACE' AND r.owner_id=expired.owner_id
+            SELECT count(*) FROM expired
+            CROSS JOIN LATERAL public.release_artifacts(:workspaceId,'TRACE',expired.owner_id)
             """)
-    void releaseEndedTraces(
+    int releaseEndedTraces(
             @Param("workspaceId") long workspaceId, @Param("cutoff") Instant cutoff, @Param("limit") int limit);
 
     /** Copy only the references of the verified inputs, never the text or the trace deadline. */
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
-            INSERT INTO artifact_reference(workspace_id,artifact_id,owner_kind,owner_id,authority,read_at,address,finding_id)
-            SELECT workspace_id,artifact_id,'FINDING',:finding,:authority,read_at,address,:finding
+            INSERT INTO artifact_reference(workspace_id,artifact_id,owner_kind,owner_id,authority,read_at,address)
+            SELECT workspace_id,artifact_id,'FINDING',:finding,:authority,read_at,address
             FROM artifact_reference WHERE workspace_id=:workspaceId AND owner_kind='TRACE' AND owner_id=:review
               AND artifact_id=ANY(CAST(:parts AS uuid[]))
             """)
@@ -212,10 +211,9 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
-            INSERT INTO artifact_reference(workspace_id,artifact_id,owner_kind,owner_id,authority,read_at,address,connection_id,item_id,finding_id)
+            INSERT INTO artifact_reference(workspace_id,artifact_id,owner_kind,owner_id,authority,read_at,address,connection_id,item_id)
             VALUES (:workspaceId,:object,:kind,:owner,:authority,now(),CAST(:address AS jsonb),:connectionId,
-                    CASE WHEN :kind='WORK' THEN CAST(CAST(:address AS jsonb)->'address'->>'item' AS bigint) END,
-                    CASE WHEN :kind='FINDING' THEN :owner END)
+                    CASE WHEN :kind='WORK' THEN CAST(CAST(:address AS jsonb)->'address'->>'item' AS bigint) END)
             ON CONFLICT (workspace_id,artifact_id,owner_kind,owner_id)
             DO UPDATE SET address=excluded.address
             WHERE artifact_reference.authority=excluded.authority AND artifact_reference.address->'address'=excluded.address->'address'
@@ -229,25 +227,9 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
             @Param("address") String address,
             @Param("connectionId") @Nullable Long connectionId);
 
-    @NativeQuery("""
-            SELECT a.id FROM artifact a JOIN artifact_reference r
-              ON r.workspace_id=a.workspace_id AND r.artifact_id=a.id
-            WHERE a.workspace_id=:workspaceId AND r.owner_kind=:kind AND r.owner_id=:owner
-            ORDER BY a.id FOR UPDATE OF a
-            """)
-    List<UUID> owned(@Param("workspaceId") long workspaceId, @Param("kind") String kind, @Param("owner") UUID owner);
-
     @Transactional(propagation = Propagation.MANDATORY)
-    @Modifying
-    @NativeQuery("""
-            DELETE FROM artifact_reference WHERE workspace_id=:workspaceId AND owner_kind=:kind AND owner_id=:owner
-              AND artifact_id=ANY(CAST(:ids AS uuid[]))
-            """)
-    int release(
-            @Param("workspaceId") long workspaceId,
-            @Param("kind") String kind,
-            @Param("owner") UUID owner,
-            @Param("ids") UUID[] ids);
+    @NativeQuery("SELECT true FROM public.release_artifacts(:workspaceId,:kind,:owner)")
+    boolean release(@Param("workspaceId") long workspaceId, @Param("kind") String kind, @Param("owner") UUID owner);
 
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying

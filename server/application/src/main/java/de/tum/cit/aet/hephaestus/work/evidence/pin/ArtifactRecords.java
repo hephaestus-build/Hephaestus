@@ -187,10 +187,7 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
     @Override
     public void release(long workspaceId, String kind, UUID owner) {
         bind(workspaceId);
-        var ids = rows.owned(workspaceId, kind, owner);
-        if (ids.isEmpty()) return;
-        rows.release(workspaceId, kind, owner, ids.toArray(UUID[]::new));
-        rows.unreferenced(workspaceId, ids.toArray(UUID[]::new));
+        if (!rows.release(workspaceId, kind, owner)) throw new IllegalStateException();
     }
 
     @Override
