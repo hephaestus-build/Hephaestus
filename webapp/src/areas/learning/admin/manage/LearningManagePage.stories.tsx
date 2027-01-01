@@ -4,6 +4,7 @@ import preview from "#.storybook/preview";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
+import { precedes } from "@/test/dom";
 
 import type { ManagedEntry } from "./learning-api";
 import { entryByKey, managedEntries } from "./learning-fixtures";
@@ -20,6 +21,7 @@ const meta = preview.meta({
 		pending: idle,
 		nameFilter: "",
 		onNameFilterChange: fn(),
+		missingCompetencies: new Map(),
 		entryLink: (entry) => <a href={`?entry=${entry.key}`} />,
 		releasesLink: <a href="?page=releases" />,
 		catalogLink: <a href="?page=catalog" />,
@@ -221,6 +223,33 @@ export const NoOrderUnderOther = meta.story({
 			"aria-disabled",
 			"true",
 		);
+	},
+});
+
+/** A practice of the catalog whose competency the workspace did not take. */
+const takenAlone: ManagedEntry = {
+	...entryByKey("ask-early"),
+	key: "review-in-small-steps",
+	name: "Review in small steps",
+	origin: "CATALOG",
+};
+
+/**
+ * An admin took one practice from the catalog without its competency. Its row under Other names
+ * the competency, so the admin knows what to take to give it its place.
+ */
+export const TakenWithoutItsCompetency = meta.story({
+	args: {
+		state: { status: "ready", entries: [...managedEntries, takenAlone] },
+		missingCompetencies: new Map([[takenAlone.key, ["Reviewing the work of others"]]]),
+	},
+	play: async ({ canvas }) => {
+		// Only the practice of the catalog says it, under its own name.
+		const reason = canvas.getByText(/not in this workspace$/u);
+		await expect(reason).toHaveTextContent(
+			"Its competency Reviewing the work of others is not in this workspace",
+		);
+		await expect(precedes(canvas.getByRole("link", { name: takenAlone.name }), reason)).toBe(true);
 	},
 });
 

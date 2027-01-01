@@ -56,6 +56,12 @@ export interface LearningManagePageProps {
 	/** What the admin typed to find a competency or a practice by its name. The route keeps it in the address. */
 	nameFilter: string;
 	onNameFilterChange: (nameFilter: string) => void;
+	/**
+	 * For a practice that the workspace took from the catalog: the names of its competencies in the
+	 * catalog that the workspace does not have. The route reads them from the catalog. A practice
+	 * without such a competency has no item.
+	 */
+	missingCompetencies: ReadonlyMap<string, readonly string[]>;
 	/** A link without content to the Manage page of one competency or practice. */
 	entryLink: (entry: LearningRef) => ReactElement;
 	/** A link without content to the page that compares each new text of the catalog with ours. */
@@ -167,6 +173,7 @@ function ManageList({
 	pending,
 	nameFilter,
 	onNameFilterChange,
+	missingCompetencies,
 	removedFocusId,
 	entryLink,
 	releasesLink,
@@ -322,7 +329,11 @@ function ManageList({
 							</ItemTitle>
 							<ItemDescription>
 								<MetaRow
-									captions={[alsoUnder(entry, competency), draftSaved(entry)]}
+									captions={[
+										alsoUnder(entry, competency),
+										competency === null && notHere(missingCompetencies.get(entry.key) ?? []),
+										draftSaved(entry),
+									]}
 									badges={<EntryBadges entry={entry} />}
 								/>
 							</ItemDescription>
@@ -419,6 +430,19 @@ function FoundEntries({
 				</ItemGroup>
 			)}
 		</>
+	);
+}
+
+/** Why a practice of the catalog stands under Other: the workspace took it without its competency. */
+function notHere(competencies: readonly string[]) {
+	return (
+		competencies.length > 0 && (
+			<span key="not-here">
+				{competencies.length === 1 ? "Its competency" : "Its competencies"}{" "}
+				{andList.format(competencies)} {competencies.length === 1 ? "is" : "are"} not in this
+				workspace
+			</span>
+		)
 	);
 }
 
