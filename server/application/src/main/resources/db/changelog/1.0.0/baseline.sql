@@ -4943,18 +4943,6 @@ CREATE TABLE github.review_thread (
     CONSTRAINT ck_review_thread_state CHECK (((state)::text = ANY (ARRAY[('RESOLVED'::character varying)::text, ('UNRESOLVED'::character varying)::text])))
 );
 
-CREATE TABLE github.stopped_repository (
-    workspace_id bigint NOT NULL,
-    provider_id bigint NOT NULL,
-    native_id bigint NOT NULL,
-    receipt uuid,
-    id bigint DEFAULT nextval('public.tool_row_id_seq'::regclass) NOT NULL,
-    connection_id bigint,
-    included boolean DEFAULT false NOT NULL,
-    CONSTRAINT ck_stopped_repository_inclusion CHECK (((NOT included) OR ((connection_id IS NOT NULL) AND (receipt IS NULL)))),
-    CONSTRAINT ck_stopped_repository_native_id CHECK ((native_id > 0))
-);
-
 CREATE TABLE github.team (
     id bigint DEFAULT nextval('public.tool_row_id_seq'::regclass) NOT NULL,
     name character varying(255),
@@ -8738,9 +8726,6 @@ ALTER TABLE ONLY github.review
 ALTER TABLE ONLY github.review_thread
     ADD CONSTRAINT review_thread_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY github.stopped_repository
-    ADD CONSTRAINT stopped_repository_pkey PRIMARY KEY (id);
-
 ALTER TABLE ONLY github.team_member
     ADD CONSTRAINT team_member_pkey PRIMARY KEY (team_id, user_id);
 
@@ -9917,8 +9902,6 @@ CREATE INDEX idx_review_thread_pull_request ON github.review_thread USING btree 
 
 CREATE INDEX idx_review_thread_resolved_by ON github.review_thread USING btree (resolved_by_id);
 
-CREATE INDEX idx_stopped_repository_provider ON github.stopped_repository USING btree (provider_id);
-
 CREATE INDEX idx_team_member_user_id ON github.team_member USING btree (user_id);
 
 CREATE INDEX idx_team_repository_team ON github.team_repository USING btree (team_id);
@@ -9928,8 +9911,6 @@ CREATE INDEX idx_workspace_team_workspace ON github.workspace_team USING btree (
 CREATE UNIQUE INDEX uk_connected_repository_chosen ON github.connected_repository USING btree (workspace_id, provider_id, native_id) WHERE chosen_to_act;
 
 CREATE UNIQUE INDEX uk_connected_repository_path ON github.connected_repository USING btree (workspace_id, connection_id, lower((name_with_owner)::text));
-
-CREATE UNIQUE INDEX uk_stopped_repository_connection ON github.stopped_repository USING btree (workspace_id, connection_id, provider_id, native_id) NULLS NOT DISTINCT;
 
 CREATE UNIQUE INDEX uk_workspace_organization_connection ON github.workspace_organization USING btree (workspace_id, connection_id) NULLS NOT DISTINCT;
 
@@ -11290,15 +11271,6 @@ ALTER TABLE ONLY github.review
 ALTER TABLE ONLY github.review_thread
     ADD CONSTRAINT sfk_review_thread_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
 
-ALTER TABLE ONLY github.stopped_repository
-    ADD CONSTRAINT sfk_stopped_repository_connection FOREIGN KEY (connection_id, workspace_id) REFERENCES public.connection(id, workspace_id);
-
-ALTER TABLE ONLY github.stopped_repository
-    ADD CONSTRAINT sfk_stopped_repository_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY github.stopped_repository
-    ADD CONSTRAINT sfk_stopped_repository_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE CASCADE;
-
 ALTER TABLE ONLY github.team
     ADD CONSTRAINT sfk_team_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
 
@@ -12366,10 +12338,6 @@ ALTER TABLE github.repository_access ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY resource_reader_owner ON github.repository_access TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
-ALTER TABLE github.stopped_repository ENABLE ROW LEVEL SECURITY;
-
-CREATE POLICY stopped_repository_owner ON github.stopped_repository TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
-
 ALTER TABLE github.workspace_organization ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE gitlab.connected_project ENABLE ROW LEVEL SECURITY;
@@ -13021,8 +12989,6 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.repository_proof TO hephaestus
 GRANT ALL ON SEQUENCE github.resource_reader_id_seq TO hephaestus_app;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.review_thread TO hephaestus_app;
-
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.stopped_repository TO hephaestus_app;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.team TO hephaestus_app;
 
