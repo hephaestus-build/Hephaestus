@@ -90,6 +90,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.framework.ProxyFactory;
@@ -258,7 +259,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
                 new TransactionTemplate(transactionManager),
                 (kind, refs) -> {});
         var properties = new SlackSyncProperties("-", 10, 15, Duration.ZERO, true, 5, false, 10);
-        when(storedMessages.retentionDays(workspaceId)).thenReturn(180);
+        when(storedMessages.retentionDays(workspaceId)).thenReturn(OptionalInt.of(180));
         // The reconciler opens no transaction: each method of the store runs in its own, as it does for the bean.
         var transactions = new TransactionInterceptor();
         transactions.setTransactionManager(transactionManager);

@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.Mess
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import java.time.Instant;
+import java.util.OptionalInt;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 
@@ -20,8 +21,8 @@ class SlackHistoryTest extends BaseUnitTest {
         var now = Instant.parse("2028-02-29T13:45:00Z");
         var year = Instant.parse("2027-02-28T13:45:00Z");
 
-        when(connections.retentionDays(2)).thenReturn(365);
-        when(connections.retentionDays(3)).thenReturn(500);
+        when(connections.retentionDays(2)).thenReturn(OptionalInt.of(365));
+        when(connections.retentionDays(3)).thenReturn(OptionalInt.of(500));
 
         assertThat(history.cutoff(1, now)).isEqualTo(year);
         assertThat(history.cutoff(2, now)).isEqualTo(Instant.parse("2027-03-01T13:45:00Z"));

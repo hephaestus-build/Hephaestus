@@ -43,6 +43,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -118,7 +119,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
                 .write(any(), any());
         service = serviceWith(properties(10, 5, 10));
         lenient().when(slack.connection(WS)).thenReturn(Optional.of(CONNECTION));
-        lenient().when(connections.retentionDays(WS)).thenReturn(30);
+        lenient().when(connections.retentionDays(WS)).thenReturn(OptionalInt.of(30));
         lenient().when(channels.databaseNow()).thenReturn(DATABASE_NOW);
         lenient().when(writes.stillActive(any())).thenReturn(true);
         lenient()

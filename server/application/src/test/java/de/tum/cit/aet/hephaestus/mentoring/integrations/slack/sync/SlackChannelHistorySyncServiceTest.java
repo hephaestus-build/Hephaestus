@@ -41,6 +41,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -106,7 +107,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
                 .write(any(), any());
         service = serviceWith(new SlackSyncProperties("0 0 4 * * *", 10, 15, Duration.ZERO, true, 5, true, 10));
         lenient().when(slackMessageService.connection(WS)).thenReturn(Optional.of(CONNECTION));
-        lenient().when(retention.retentionDays(WS)).thenReturn(30);
+        lenient().when(retention.retentionDays(WS)).thenReturn(OptionalInt.of(30));
         lenient().when(monitoredChannelRepository.databaseNow()).thenReturn(NOW.minusSeconds(60));
         lenient().when(writes.stillActive(any())).thenReturn(true);
         lenient()

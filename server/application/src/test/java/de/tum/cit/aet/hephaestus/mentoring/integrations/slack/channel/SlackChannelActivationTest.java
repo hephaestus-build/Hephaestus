@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -56,7 +57,7 @@ class SlackChannelActivationTest extends BaseUnitTest {
     private MessageHistory history;
 
     private SlackChannelActivation activation() {
-        lenient().when(history.retentionDays(WS)).thenReturn(30);
+        lenient().when(history.retentionDays(WS)).thenReturn(OptionalInt.of(30));
         return new SlackChannelActivation(channels, events, eventPublisher, new SlackHistory(history, new Retention(24, 90)));
     }
 

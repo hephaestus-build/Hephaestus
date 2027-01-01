@@ -12,9 +12,9 @@ import org.springframework.stereotype.Component;
 public record SlackHistory(MessageHistory connections, Retention retention) {
     public Instant cutoff(long workspaceId, Instant now) {
         Instant history = retention.historyCutoff(now);
-        int days = connections.retentionDays(workspaceId);
-        if (days == 0) return history;
-        Instant limit = now.minus(days, ChronoUnit.DAYS);
+        var days = connections.retentionDays(workspaceId);
+        if (days.isEmpty()) return history;
+        Instant limit = now.minus(days.getAsInt(), ChronoUnit.DAYS);
         return limit.isAfter(history) ? limit : history;
     }
 }
