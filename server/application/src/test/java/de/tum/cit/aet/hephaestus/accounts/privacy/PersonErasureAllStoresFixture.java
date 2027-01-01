@@ -839,8 +839,6 @@ final class PersonErasureAllStoresFixture {
                 version.toString(),
                 "captured_at",
                 now,
-                "expires_at",
-                later,
                 "dependencies",
                 new ObjectMapper()
                         .writeValueAsString(Map.of(
