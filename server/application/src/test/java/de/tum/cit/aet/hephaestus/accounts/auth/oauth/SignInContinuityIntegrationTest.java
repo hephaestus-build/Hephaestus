@@ -414,6 +414,10 @@ class SignInContinuityIntegrationTest extends RealAuthIntegrationTest {
             @Autowired Removals removals,
             @Autowired EntityManager entityManager) {
         register("git", LoginProvider.ProviderType.GITLAB);
+        // The list names a sign-in method of the operator. A method that an admin added promotes nobody.
+        var operated = loginProviders.findByRegistrationId("git").orElseThrow();
+        operated.setSeededFromEnv(true);
+        loginProviders.saveAndFlush(operated);
         long synced = syncMember("git");
         var allowlist = AuthPropertiesFixture.withBootstrap(List.of("git:" + SUBJECT), "");
         var bootstrapping = new AccountProvisioningService(

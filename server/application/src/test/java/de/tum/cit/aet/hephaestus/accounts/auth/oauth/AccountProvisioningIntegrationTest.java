@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthDatasource;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
@@ -118,9 +119,7 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
 
     private LoginProvider figma() {
         seedProvider("figma", LoginProvider.ProviderType.FIGMA);
-        var row = loginProviderRepository.findByRegistrationId("figma").orElseThrow();
-        row.setScopes("current_user:read file_content:read file_versions:read");
-        return loginProviderRepository.saveAndFlush(row);
+        return loginProviderRepository.findByRegistrationId("figma").orElseThrow();
     }
 
     private MockHttpServletResponse signIn(LoginProvider row, String subject) throws Exception {
@@ -285,8 +284,10 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
         var executor = Executors.newFixedThreadPool(2);
         try {
             var attempts = List.of(
-                    executor.submit(() -> firstFigmaSignIn(enabled, subject, version, start)),
-                    executor.submit(() -> firstFigmaSignIn(enabled, subject, version, start)));
+                    executor.submit(
+                            OrganizationJobs.captureCall(() -> firstFigmaSignIn(enabled, subject, version, start))),
+                    executor.submit(
+                            OrganizationJobs.captureCall(() -> firstFigmaSignIn(enabled, subject, version, start))));
             var first = attempts.get(0).get(30, TimeUnit.SECONDS);
             var second = attempts.get(1).get(30, TimeUnit.SECONDS);
             assertThat(persistedId(second.getId())).isEqualTo(persistedId(first.getId()));
@@ -650,7 +651,7 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
         var start = new CyclicBarrier(2);
         var executor = Executors.newFixedThreadPool(2);
         try {
-            var first = executor.submit(() -> {
+            var first = executor.submit(OrganizationJobs.captureCall(() -> {
                 start.await(10, TimeUnit.SECONDS);
                 return service.resolveOrProvision(
                                 "github-contact-race",
@@ -658,8 +659,8 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
                                 principal("contact-one", "shared-contact@example.test", true, "First"),
                                 AuthIntentCookie.Intent.login(null, null))
                         .account();
-            });
-            var second = executor.submit(() -> {
+            }));
+            var second = executor.submit(OrganizationJobs.captureCall(() -> {
                 start.await(10, TimeUnit.SECONDS);
                 return service.resolveOrProvision(
                                 "github-contact-race",
@@ -667,7 +668,7 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
                                 principal("contact-two", "SHARED-CONTACT@example.test", true, "Second"),
                                 AuthIntentCookie.Intent.login(null, null))
                         .account();
-            });
+            }));
             var accounts = List.of(first.get(30, TimeUnit.SECONDS), second.get(30, TimeUnit.SECONDS));
             assertThat(accounts).extracting(Account::getId).doesNotHaveDuplicates();
             assertThat(accounts.stream()
@@ -1178,10 +1179,10 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
                         OAuth2AuthenticationException.class,
                         exception ->
                                 assertThat(exception.getError().getErrorCode()).isEqualTo("invalid_issuer"));
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM integration_server WHERE type='OIDC' AND server_url=?",
-                        Long.class,
-                        "https://school-stale.example"))
+        assertThat(jdbc.queryForObject("""
+                        SELECT count(*) FROM identity i JOIN integration_server s ON s.id = i.server_id
+                        WHERE s.server_url = ?
+                        """, Long.class, "https://school-stale.example"))
                 .isZero();
     }
 
@@ -1259,10 +1260,12 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
     void shouldRefuseAGitHubSignInWhoseProviderRowChangedAfterItAuthenticated() {
         seedProvider("bound-github", LoginProvider.ProviderType.GITHUB);
         String authenticated = rowVersion("bound-github");
-        LoginProvider row =
-                loginProviderRepository.findByRegistrationId("bound-github").orElseThrow();
-        row.setClientId("another-client-id");
-        loginProviderRepository.saveAndFlush(row);
+        // The client id is a column of the app, which only a managed row writes.
+        new TransactionTemplate(transactions)
+                .executeWithoutResult(status -> loginProviderRepository
+                        .findByRegistrationId("bound-github")
+                        .orElseThrow()
+                        .setClientId("another-client-id"));
 
         assertThatThrownBy(() -> bound(
                         "bound-github",
@@ -1357,7 +1360,7 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
                 first.run();
                 accountRepository.flush();
                 var session = jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class);
-                var attempt = executor.submit(second);
+                var attempt = executor.submit(OrganizationJobs.captureCall(second));
                 await().atMost(30, TimeUnit.SECONDS)
                         .until(() -> Boolean.TRUE.equals(jdbc.queryForObject(
                                 "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid)))",
@@ -1371,16 +1374,18 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private void seedProvider(String registrationId, LoginProvider.ProviderType type) {
+        // The operator sets up Figma, with a fixed address and fixed scopes.
+        boolean figma = type == LoginProvider.ProviderType.FIGMA;
         LoginProvider provider = new LoginProvider();
         provider.setRegistrationId(registrationId);
         provider.setType(type);
         provider.setDisplayName(registrationId);
-        provider.setBaseUrl(
-                registrationId.equals("figma") ? "https://www.figma.com" : "https://" + registrationId + ".example");
+        provider.setBaseUrl(figma ? "https://www.figma.com" : "https://" + registrationId + ".example");
+        provider.setSeededFromEnv(figma);
         provider.setServerId(providers.resolveServerId(provider.getType().name(), provider.getBaseUrl()));
         provider.setClientId("test-client-id");
         provider.replaceClientSecret("test-client-secret", systemSecrets);
-        provider.setScopes("read:user");
+        provider.setScopes(figma ? "current_user:read file_content:read file_versions:read" : "read:user");
         loginProviderRepository.save(provider);
     }
 
