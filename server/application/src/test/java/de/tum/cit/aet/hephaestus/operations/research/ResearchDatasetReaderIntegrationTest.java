@@ -195,8 +195,7 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
     void shouldReadOneStateOfTheDatabaseFromAllOwners() {
         participates(course.account());
         var check = data.check(course, CheckOutcome.NOT_MET, Instant.now().minusSeconds(3600));
-        var before =
-                new BoardReviewRows(jdbc).feedback(check.getReviewId(), check, "ON_WORK", "DELIVERED", null, true);
+        var before = new BoardReviewRows(jdbc).feedback(check.getReviewId(), check, "ON_WORK", "DELIVERED", null, true);
         var another = new TransactionTemplate(transactions);
         another.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         // Between the answer of Reviews and the answer of the Mentor, somebody else commits a change.

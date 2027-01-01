@@ -9,8 +9,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.ai.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemCustody;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
@@ -86,8 +86,7 @@ public class CheckSourceAuthorization implements CheckProofAccess {
      */
     private HistoryCustody custody(CheckFacts check, Lookups lookups) {
         return lookups.recordedCustody(check)
-                .orElseGet(
-                        () -> new HistoryCustody(lookups.permitsRun(check), false, List.of(), List.of(), List.of()));
+                .orElseGet(() -> new HistoryCustody(lookups.permitsRun(check), false, List.of(), List.of(), List.of()));
     }
 
     private static boolean produced(CheckFacts check, ReviewItem assignment) {

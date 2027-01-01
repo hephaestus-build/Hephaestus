@@ -9,16 +9,16 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckMark;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTestData;
-import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
-import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
-import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckValidity;
+import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
+import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.UnverifiableReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.time.Instant;
@@ -144,8 +144,7 @@ class CheckVisibilityPolicyTest {
         if (expected == Currentness.STALE)
             assertThat(checked.validity()).isEqualTo(new CheckValidity.Old(reason, changed));
         assertThat(checked.capturedAt()).isEqualTo(capturedAt);
-        assertThat(CheckVisibilityPolicy.freshness(r.facts(), pin, pin, source))
-                .isEqualTo(source);
+        assertThat(CheckVisibilityPolicy.freshness(r.facts(), pin, pin, source)).isEqualTo(source);
     }
 
     @ParameterizedTest

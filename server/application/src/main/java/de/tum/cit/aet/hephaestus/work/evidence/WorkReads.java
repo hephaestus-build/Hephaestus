@@ -2,11 +2,11 @@ package de.tum.cit.aet.hephaestus.work.evidence;
 
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Authorized;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Candidates;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Find;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Follow;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Authorized;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Search;
 import java.time.Instant;
 import java.util.List;
@@ -26,9 +26,11 @@ public interface WorkReads {
 
     record Opened(Reference reference, ItemContent content, Optional<Gap> gap) implements Result {
         public boolean verifies(String place, String quote) {
-            return !quote.isBlank() && content.parts().stream().anyMatch(part ->
-                    part.place().equals(place) && part.kind() != ItemContent.Kind.UNREADABLE
-                            && part.content().contains(quote));
+            return !quote.isBlank()
+                    && content.parts().stream()
+                            .anyMatch(part -> part.place().equals(place)
+                                    && part.kind() != ItemContent.Kind.UNREADABLE
+                                    && part.content().contains(quote));
         }
     }
 

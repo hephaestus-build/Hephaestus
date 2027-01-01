@@ -9,8 +9,8 @@ import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewAvailability;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedCheckSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -80,8 +80,7 @@ public class SealedReviewReadsService implements SealedReviewReads {
         var origins = rows.stream().map(ReviewCheck::getReviewId).collect(Collectors.toSet());
         var reviewsOfChecks = reviews.findByWorkspaceIdAndIdIn(workspaceId, origins);
         if (reviewsOfChecks.size() != origins.size()
-                || reviewsOfChecks.stream()
-                        .anyMatch(row -> row.getVersionKind() != ReviewVersionKind.SUBMITTED_VERSION)
+                || reviewsOfChecks.stream().anyMatch(row -> row.getVersionKind() != ReviewVersionKind.SUBMITTED_VERSION)
                 || !availability.unavailable(workspaceId, reviewsOfChecks).isEmpty()) return List.of();
         Map<UUID, SubmittedVersions.Ref> refs = new HashMap<>();
         for (var check : rows) {

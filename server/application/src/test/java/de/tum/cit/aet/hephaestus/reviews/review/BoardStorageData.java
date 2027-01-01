@@ -1,17 +1,17 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.check.StoredChecks;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.CitationVerification;
 import de.tum.cit.aet.hephaestus.reviews.spi.About;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckEvidence;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.IntroducedBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckEvidence;
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.BoardRows;

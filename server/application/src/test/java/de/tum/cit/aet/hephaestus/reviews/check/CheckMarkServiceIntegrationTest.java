@@ -7,14 +7,14 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckMark;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.Checks;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
@@ -155,8 +155,8 @@ class CheckMarkServiceIntegrationTest extends BaseIntegrationTest {
                 CheckMarkKind.ACCEPTED,
                 scenarioAccountId,
                 "Intentional tradeoff");
-        var first = service.remove(
-                check.getWorkspaceId(), check.getId(), mark.getId(), scenarioAccountId, "Reconsidered");
+        var first =
+                service.remove(check.getWorkspaceId(), check.getId(), mark.getId(), scenarioAccountId, "Reconsidered");
         var firstStored = marks.findById(first.getId()).orElseThrow();
         var second = service.remove(
                 check.getWorkspaceId(), check.getId(), mark.getId(), scenarioAccountId, "Second request");
@@ -180,8 +180,7 @@ class CheckMarkServiceIntegrationTest extends BaseIntegrationTest {
     @Test
     void activeDuplicateMarkIsAConflict() {
         var check = data.check(scenario, CheckOutcome.NOT_MET, Instant.now());
-        service.create(
-                check.getWorkspaceId(), check.getId(), CheckMarkKind.ACCEPTED, scenarioAccountId, "Intentional");
+        service.create(check.getWorkspaceId(), check.getId(), CheckMarkKind.ACCEPTED, scenarioAccountId, "Intentional");
         assertThatThrownBy(() -> service.create(
                         check.getWorkspaceId(), check.getId(), CheckMarkKind.ACCEPTED, scenarioAccountId, "Again"))
                 .isInstanceOf(ResponseStatusException.class)

@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.check;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.Checks;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import java.util.Collection;
 import java.util.HashMap;

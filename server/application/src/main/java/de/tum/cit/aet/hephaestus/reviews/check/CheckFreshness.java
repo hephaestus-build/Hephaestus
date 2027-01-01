@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.reviews.check;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckValidity;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckValidity;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -99,8 +99,7 @@ public class CheckFreshness implements FreshnessRead {
     /** Only these identity fields are needed when a query filters freshness before pagination. */
     public record Claim(UUID id, long workspaceId, UUID reviewId, long practiceId, long itemId) {
         static Claim of(CheckFacts check) {
-            return new Claim(
-                    check.id(), check.workspaceId(), check.reviewId(), check.practiceId(), check.itemId());
+            return new Claim(check.id(), check.workspaceId(), check.reviewId(), check.practiceId(), check.itemId());
         }
     }
 
@@ -149,8 +148,7 @@ public class CheckFreshness implements FreshnessRead {
                     .map(CheckSourceCapture::decision)
                     .filter(Objects::nonNull)
                     .findFirst();
-            expected.put(
-                    check.id(), decision.map(CheckFreshness::fingerprints).orElse(Map.of()));
+            expected.put(check.id(), decision.map(CheckFreshness::fingerprints).orElse(Map.of()));
             decision.map(CheckFreshness::decidedAt).ifPresent(at -> capturedAt.put(check.id(), at));
         }
         var replaced = Set.copyOf(checks.findReplacedIds(
@@ -165,8 +163,7 @@ public class CheckFreshness implements FreshnessRead {
             if (!replaced.contains(check.id()) && refs.containsKey(check.itemId()))
                 kindsByRead
                         .computeIfAbsent(Objects.requireNonNull(workByCheck.get(check.id())), read -> new HashSet<>())
-                        .addAll(Objects.requireNonNull(expected.get(check.id()))
-                                .keySet());
+                        .addAll(Objects.requireNonNull(expected.get(check.id())).keySet());
         var currentByRead = new HashMap<WorkRead, Map<SourceKind, String>>();
         kindsByRead.forEach((read, kinds) -> currentByRead.put(read, currentFingerprints(refs, read, kinds)));
         var currentByScope = new HashMap<ReadScope, Map<SourceKind, String>>();
@@ -242,8 +239,7 @@ public class CheckFreshness implements FreshnessRead {
                         capture -> capture));
         var scopes = new HashSet<ReadScope>();
         for (var check : owned) {
-            var capture =
-                    byCapture.get(new CaptureKey(check.getReviewId(), check.getPracticeId(), check.getItemId()));
+            var capture = byCapture.get(new CaptureKey(check.getReviewId(), check.getPracticeId(), check.getItemId()));
             if (capture == null) continue;
             var kinds = fingerprints(capture.decision()).keySet();
             if (!kinds.isEmpty()) scopes.add(new ReadScope(WorkRead.of(check.getItemId(), capture), kinds));

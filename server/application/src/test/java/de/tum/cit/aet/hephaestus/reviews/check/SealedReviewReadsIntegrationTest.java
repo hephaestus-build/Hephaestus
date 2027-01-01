@@ -405,7 +405,10 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
 
     private Instant recordedAt(UUID check) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT recorded_at FROM review_check WHERE id = ? AND workspace_id = ?", Instant.class, check, id(course)));
+                "SELECT recorded_at FROM review_check WHERE id = ? AND workspace_id = ?",
+                Instant.class,
+                check,
+                id(course)));
     }
 
     private UUID problemOf(UUID check) {

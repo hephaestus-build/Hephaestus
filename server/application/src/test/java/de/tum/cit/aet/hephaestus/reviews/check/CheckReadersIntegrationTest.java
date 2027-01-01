@@ -203,8 +203,7 @@ class CheckReadersIntegrationTest extends BaseIntegrationTest {
         closeTheRepository();
         assertThat(List.of(
                         check(check),
-                        mentor.quotedCheck(workspace, account(), check.getId())
-                                .orElseThrow()))
+                        mentor.quotedCheck(workspace, account(), check.getId()).orElseThrow()))
                 .allSatisfy(closed -> {
                     assertThat(closed.checkId()).isEqualTo(check.getId());
                     assertThat(closed.outcome()).isEqualTo(CheckOutcome.NOT_MET);

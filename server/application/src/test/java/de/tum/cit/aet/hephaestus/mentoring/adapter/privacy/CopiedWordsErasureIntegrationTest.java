@@ -20,12 +20,12 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopiedIdentities;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewPeoplePersonDataCatalog;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
-import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
-import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
-import de.tum.cit.aet.hephaestus.reviews.check.EvidenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckSourceAuthorization;
+import de.tum.cit.aet.hephaestus.reviews.check.EvidenceRepository;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
+import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
@@ -358,8 +358,8 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         recorded("{\"complete\":true,\"repositoryIds\":[],\"sourceJobIds\":[\"" + job + "\"]}");
         named(check);
         // The sequence starts low, and a digit of a low id is also in the words of the fixture.
-        asOwnerOfHistory(() ->
-                jdbc.update("UPDATE review_check SET practice_version_id=? WHERE id=?", PRACTICE_VERSION_ID, check.getId()));
+        asOwnerOfHistory(() -> jdbc.update(
+                "UPDATE review_check SET practice_version_id=? WHERE id=?", PRACTICE_VERSION_ID, check.getId()));
         UUID feedback = feedback();
         record(feedback, false, identity().named());
         fileNote(feedback, "Ask the maintainer before you merge.");
@@ -371,8 +371,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(exported.get("feedback"))
                 .noneMatch(row -> row.path("id").asString().equals(feedback.toString()));
         assertThat(exported.get("review_check"))
-                .noneMatch(
-                        row -> row.path("id").asString().equals(check.getId().toString()));
+                .noneMatch(row -> row.path("id").asString().equals(check.getId().toString()));
         erase(person);
 
         assertThat(checkIsKept()).isTrue();
@@ -439,7 +438,11 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         return Stream.of(
                 new Words("review_check", "summary", null, "Ask merger-login."),
                 new Words("review_check", "explanation", null, "The change is merger-logins work."),
-                new Words("review_check", "warrants", "{openQuestions}", "[{\"openQuestion\":\"Did merger-login see it?\"}]"),
+                new Words(
+                        "review_check",
+                        "warrants",
+                        "{openQuestions}",
+                        "[{\"openQuestion\":\"Did merger-login see it?\"}]"),
                 new Words("review_check", "example_note", null, "_merger-login_"),
                 new Words("review_check", "facts", "{read}", "[{\"source\":\"thread\",\"missed\":[\"merger-login\"]}]"),
                 new Words("problem", "key", null, "key:ask-merger-login"),
@@ -471,7 +474,8 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         UUID feedback = feedback();
         record(feedback, true, identity().named());
         fileNote(feedback, "Ask the maintainer before you merge.");
-        boolean ofCheck = Set.of("review_check", "problem", "finding", "evidence").contains(words.table());
+        boolean ofCheck =
+                Set.of("review_check", "problem", "finding", "evidence").contains(words.table());
         asOwnerOfHistory(() -> assertThat(jdbc.update(
                         "UPDATE " + words.table() + " SET " + words.column() + "="
                                 + (words.path() == null
@@ -535,8 +539,8 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         named(check);
         var other = anotherDevelopersCheck();
         named(other);
-        asOwnerOfHistory(() ->
-                jdbc.update("UPDATE review_check SET summary='Ask pull_request before merging.' WHERE id=?", other.getId()));
+        asOwnerOfHistory(() -> jdbc.update(
+                "UPDATE review_check SET summary='Ask pull_request before merging.' WHERE id=?", other.getId()));
         var own = export(account());
         for (String store : List.of("review_check", "review_item")) {
             assertThat(own.get(store))
@@ -828,8 +832,8 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     void shouldKeepAResultWhoseTextHoldsTheNameOnlyInsideAnotherWord() {
         recorded(COMPLETE);
         named(check);
-        asOwnerOfHistory(
-                () -> jdbc.update("UPDATE review_check SET summary='The annotation is missing.' WHERE id=?", check.getId()));
+        asOwnerOfHistory(() ->
+                jdbc.update("UPDATE review_check SET summary='The annotation is missing.' WHERE id=?", check.getId()));
 
         erase(mirrored("anno", "Tati"));
 

@@ -5,9 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesWorkspacePurgeAdapter;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.Checks;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeapOrder;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -137,7 +137,9 @@ class CheckRetentionPurgeLockOrderIntegrationTest extends BaseIntegrationTest {
         var ids = expired(scenario);
         HeapOrder.store("review_check", ids.reversed());
         var blocker = HeldTransaction.holdIn(
-                transactions, jdbc, () -> jdbc.queryForList("SELECT id FROM review_check WHERE id=? FOR UPDATE", ids.get(1)));
+                transactions,
+                jdbc,
+                () -> jdbc.queryForList("SELECT id FROM review_check WHERE id=? FOR UPDATE", ids.get(1)));
 
         var expiry = CompletableFuture.supplyAsync(() -> purgeExpired(ws));
         Awaitility.await().until(() -> !blocker.blockedStatements().isEmpty());

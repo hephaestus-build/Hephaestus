@@ -8,9 +8,12 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /** History starts at the last activity. Trace retention starts when the Review or turn ends. */
 @ConfigurationProperties(prefix = "hephaestus.retention")
-public record Retention(@DefaultValue("24") int historyMonths, @DefaultValue("90") int traceDays) {
+public record Retention(
+        @DefaultValue("24") int historyMonths,
+        @DefaultValue("90") int traceDays) {
     public Retention {
-        if (historyMonths < 6 || historyMonths > 60) throw new IllegalArgumentException("History must be 6 to 60 months");
+        if (historyMonths < 6 || historyMonths > 60)
+            throw new IllegalArgumentException("History must be 6 to 60 months");
         if (traceDays < 7 || traceDays > 180) throw new IllegalArgumentException("Trace must be 7 to 180 days");
     }
 

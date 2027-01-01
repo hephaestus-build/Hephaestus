@@ -70,13 +70,16 @@ public class CalibrationTrials {
         if (answers.size() != 1) return Optional.empty();
         var answer = answers.getFirst();
         if (!answer.key().aboutWork() || answer.expected() == null) return Optional.empty();
-        return Optional.of(new Criterion(Long.toString(answer.decidedAtVersionId()), answer.expected().name(), answer.changedAt()));
+        return Optional.of(new Criterion(
+                Long.toString(answer.decidedAtVersionId()), answer.expected().name(), answer.changedAt()));
     }
 
     @Transactional
     public Optional<String> currentExpected(long ws, long account, UUID id, String practiceVersion) {
         cases.forTrial(ws, account, id);
-        return criterion(ws, id).filter(c -> c.practiceVersion().equals(practiceVersion)).map(Criterion::outcome);
+        return criterion(ws, id)
+                .filter(c -> c.practiceVersion().equals(practiceVersion))
+                .map(Criterion::outcome);
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)

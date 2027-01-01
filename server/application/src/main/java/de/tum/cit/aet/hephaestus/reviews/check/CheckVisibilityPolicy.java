@@ -4,12 +4,12 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
-import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
-import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckValidity;
+import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
+import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.time.Instant;
 import java.util.Collection;
@@ -100,7 +100,9 @@ public class CheckVisibilityPolicy {
 
     /** A new delivery verifies each check's full citations, so it keeps the full records that the policy admits. */
     public Set<UUID> permitsForNewDelivery(long workspaceId, Collection<ReviewCheck> checks, SourceUsePurpose purpose) {
-        var admitted = eligible(workspaceId, checks.stream().map(ReviewCheck::facts).toList()).stream()
+        var admitted = eligible(
+                        workspaceId, checks.stream().map(ReviewCheck::facts).toList())
+                .stream()
                 .map(CheckFacts::id)
                 .collect(Collectors.toSet());
         return evidenceAuthorization.permitsForNewDelivery(
@@ -231,8 +233,6 @@ public class CheckVisibilityPolicy {
                 .filter(mark -> mark.getKind() == CheckMarkKind.INCORRECT)
                 .map(mark -> mark.getCheckId())
                 .collect(Collectors.toSet());
-        return checks.stream()
-                .filter(check -> !incorrect.contains(check.id()))
-                .toList();
+        return checks.stream().filter(check -> !incorrect.contains(check.id())).toList();
     }
 }

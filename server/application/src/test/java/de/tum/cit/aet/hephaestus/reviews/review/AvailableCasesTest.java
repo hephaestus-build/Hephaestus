@@ -74,7 +74,6 @@ class AvailableCasesTest extends BaseUnitTest {
                 List.of());
         var saved = new CaseAccess.Capture(
                 UUID.randomUUID(), 7, 9, 42, "version", Instant.EPOCH, Instant.EPOCH.plusSeconds(60), "digest", deps);
-        return new CaseRows.Listed(
-                saved.id(), saved.capturedAt(), new SavedCaseRepository.Details(null, null), saved);
+        return new CaseRows.Listed(saved.id(), saved.capturedAt(), new SavedCaseRepository.Details(null, null), saved);
     }
 }

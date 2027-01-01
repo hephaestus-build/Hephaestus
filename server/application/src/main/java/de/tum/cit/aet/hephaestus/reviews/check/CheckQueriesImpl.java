@@ -1,15 +1,15 @@
 package de.tum.cit.aet.hephaestus.reviews.check;
 
-import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
+import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
 import de.tum.cit.aet.hephaestus.reviews.model.Finding;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeFilters;
 import de.tum.cit.aet.hephaestus.reviews.spi.About;
-import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckSort;
+import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewListSort;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -108,8 +108,7 @@ public class CheckQueriesImpl implements CheckQueries {
     }
 
     @Override
-    public Page<Finding> problems(
-            long workspaceId, CheckQueryFilter filter, ProblemQueryFilter child, Pageable page) {
+    public Page<Finding> problems(long workspaceId, CheckQueryFilter filter, ProblemQueryFilter child, Pageable page) {
         var selection = problemSelection(workspaceId, filter, child);
         long total = count(PROBLEM_JOIN, selection);
         var rows = session()
@@ -270,7 +269,8 @@ public class CheckQueriesImpl implements CheckQueries {
     public List<ReviewCheck> ordered(long workspaceId, List<UUID> ids) {
         if (ids.isEmpty()) return List.of();
         var loaded = session()
-                .createNativeQuery("SELECT * FROM review_check WHERE workspace_id=:ws AND id IN (:ids)", ReviewCheck.class)
+                .createNativeQuery(
+                        "SELECT * FROM review_check WHERE workspace_id=:ws AND id IN (:ids)", ReviewCheck.class)
                 .setParameter("ws", workspaceId)
                 .setParameterList("ids", ids)
                 .getResultStream()

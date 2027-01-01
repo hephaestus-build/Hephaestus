@@ -109,10 +109,7 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
                 work,
                 new Expectations.Answer(version, CheckOutcome.NOT_MET, "No reason given.", read));
         var loser = expectations.write(
-                workspace,
-                second,
-                work,
-                new Expectations.Answer(version, CheckOutcome.MET, "The issue has it.", read));
+                workspace, second, work, new Expectations.Answer(version, CheckOutcome.MET, "The issue has it.", read));
 
         assertThat(winner.saved()).isTrue();
         assertThat(loser.saved()).isFalse();

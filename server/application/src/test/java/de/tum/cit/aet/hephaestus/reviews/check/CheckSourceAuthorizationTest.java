@@ -25,8 +25,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.ai.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemCopiedIdentityRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemCustody;
@@ -366,8 +366,7 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
         var copy = quotedPerson(7);
         account(7, quoted.status(), quoted.choice());
         account(5, Account.Status.ACTIVE, AiChoice.CLOUD);
-        var theirs =
-                resultBuilder(check).aboutAccountId(5L).aboutRole("AUTHOR").build();
+        var theirs = resultBuilder(check).aboutAccountId(5L).aboutRole("AUTHOR").build();
 
         assertThat(authorization.authorized(theirs.facts(), receipt(List.of(copy)), purpose))
                 .isEqualTo(quoted.permitted());
@@ -820,8 +819,7 @@ class CheckSourceAuthorizationTest extends BaseUnitTest {
         var purpose = SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY;
         var audience = SourceReadAudience.HUMAN_RECORDED_STANDING;
         var other = new ItemRef(1, 3, item.kind(), 4L, null);
-        var open =
-                resultBuilder(check).evidenceVersion((short) 0).reviewId(job).build();
+        var open = resultBuilder(check).evidenceVersion((short) 0).reviewId(job).build();
         // It names no practice version, so it counts as a check that could read every part.
         var closed =
                 resultBuilder(open).id(UUID.randomUUID()).itemId(other.itemId()).build();

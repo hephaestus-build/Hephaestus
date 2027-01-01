@@ -27,20 +27,20 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
-import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckFeedQuery;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckQueryService;
 import de.tum.cit.aet.hephaestus.reviews.check.PracticeGroupStandingService;
 import de.tum.cit.aet.hephaestus.reviews.check.PracticeStandingService;
 import de.tum.cit.aet.hephaestus.reviews.check.QuoteAccess;
-import de.tum.cit.aet.hephaestus.reviews.check.CheckFeedQuery;
-import de.tum.cit.aet.hephaestus.reviews.check.CheckQueryService;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
-import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckSort;
+import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
+import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -777,8 +777,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
 
     /** A problem on work of its own, with delivered Practice page feedback about it. */
     private void problemOnNewWork() {
-        var check =
-                data.check(onNewWork(), CheckOutcome.NOT_MET, Instant.now().minus(1, ChronoUnit.HOURS));
+        var check = data.check(onNewWork(), CheckOutcome.NOT_MET, Instant.now().minus(1, ChronoUnit.HOURS));
         practicePageFeedback(check, true);
         withCustody(check);
     }

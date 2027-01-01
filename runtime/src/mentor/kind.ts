@@ -103,9 +103,7 @@ export function tools(desk: Desk) {
 					const id = link.id.trim();
 					const sentence = link.text.trim();
 					if (id === "" || sentence === "") {
-						return report(
-							"Not sent. A link needs the id of its check and one sentence about it.",
-						);
+						return report("Not sent. A link needs the id of its check and one sentence about it.");
 					}
 					if (!links.has(id)) {
 						const { found } = await java.checks({ op: "one", id });

@@ -77,9 +77,9 @@ class PracticeV1ConstraintDatabaseTest {
 
         assertRefused(database, "DELETE FROM finding WHERE check_id='" + RESULT + "'", "invalid problem count");
         assertRefused(database, "DELETE FROM evidence WHERE check_id='" + RESULT + "'", "incomplete problem proof");
-        assertRefused(database, "UPDATE review_check SET summary='Rewrite the claim' WHERE id='" + RESULT + "'", "immutable");
-        PracticeDatabase.execute(
-                database, "UPDATE review_check SET replaced_at=recorded_at WHERE id='" + RESULT + "'");
+        assertRefused(
+                database, "UPDATE review_check SET summary='Rewrite the claim' WHERE id='" + RESULT + "'", "immutable");
+        PracticeDatabase.execute(database, "UPDATE review_check SET replaced_at=recorded_at WHERE id='" + RESULT + "'");
         assertRefused(database, "UPDATE review_check SET replaced_at=NULL WHERE id='" + RESULT + "'", "stays replaced");
         assertRefused(database, "UPDATE finding SET statement=NULL WHERE check_id='" + RESULT + "'", "immutable");
         assertRefused(database, "UPDATE problem SET key='other' WHERE id='" + PROBLEM + "'", "immutable");

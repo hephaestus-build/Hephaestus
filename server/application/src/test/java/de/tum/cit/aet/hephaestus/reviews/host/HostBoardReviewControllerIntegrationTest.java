@@ -887,7 +887,8 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
 
         assertThat(rows.versions(workspace())).isZero();
         assertThat(rows.boards(workspace())).isZero();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM review_check WHERE workspace_id = ?", Long.class, workspace()))
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM review_check WHERE workspace_id = ?", Long.class, workspace()))
                 .isZero();
     }
 

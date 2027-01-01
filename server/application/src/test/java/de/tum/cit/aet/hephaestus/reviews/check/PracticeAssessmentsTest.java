@@ -42,8 +42,7 @@ class PracticeAssessmentsTest extends BaseUnitTest {
         var since = Instant.parse("2026-11-01T00:00:00Z");
         when(history.forDeveloper(1, 2, since, 2)).thenReturn(List.of(unreadable, unreadable));
 
-        assertThat(port.checks(1, 2, since, 1))
-                .isEqualTo(new AssessmentPort.CheckHistory(List.of(), 0, true));
+        assertThat(port.checks(1, 2, since, 1)).isEqualTo(new AssessmentPort.CheckHistory(List.of(), 0, true));
     }
 
     @Test
@@ -54,8 +53,7 @@ class PracticeAssessmentsTest extends BaseUnitTest {
         when(withheld.origin()).thenReturn(ReviewOrigin.REQUEST);
         when(history.forDeveloper(1, 2, Instant.EPOCH, 2)).thenReturn(List.of(withheld));
 
-        assertThat(port.checks(1, 2, Instant.EPOCH, 1))
-                .isEqualTo(new AssessmentPort.CheckHistory(List.of(), 1, false));
+        assertThat(port.checks(1, 2, Instant.EPOCH, 1)).isEqualTo(new AssessmentPort.CheckHistory(List.of(), 1, false));
     }
 
     @Test

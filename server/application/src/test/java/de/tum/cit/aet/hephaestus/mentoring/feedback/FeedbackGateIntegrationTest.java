@@ -962,7 +962,9 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(gateDecision().reason()).isEqualTo(FeedbackStopReason.OUTSIDE_CURRENT_SCOPE);
 
         jdbc.update("UPDATE review SET created_at=now() WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
-        assertThat(gateDecision().allowed()).as("a request from after the return").isTrue();
+        assertThat(gateDecision().allowed())
+                .as("a request from after the return")
+                .isTrue();
     }
 
     @Test

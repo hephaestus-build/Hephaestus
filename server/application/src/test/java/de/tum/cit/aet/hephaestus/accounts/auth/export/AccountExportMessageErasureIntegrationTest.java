@@ -15,8 +15,8 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentoring.memory.ProfileRemovalAdapter;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.EmptyMentorHistory;
 import de.tum.cit.aet.hephaestus.testconfig.HeapOrder;
@@ -556,7 +556,8 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest imp
         });
     }
 
-    private UUID deliveredFeedback(ReviewCheck check, long developer, String state, @Nullable UUID replaces, String body) {
+    private UUID deliveredFeedback(
+            ReviewCheck check, long developer, String state, @Nullable UUID replaces, String body) {
         UUID id = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,"

@@ -24,10 +24,10 @@ import de.tum.cit.aet.hephaestus.reviews.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckSort;
+import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
@@ -607,7 +607,9 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
         long workspace = legacy.getWorkspaceId();
         migrated(legacy);
         historical(
-                "UPDATE review_check SET practice_version_id=NULL WHERE workspace_id=? AND id=?", workspace, legacy.getId());
+                "UPDATE review_check SET practice_version_id=NULL WHERE workspace_id=? AND id=?",
+                workspace,
+                legacy.getId());
 
         var page = PageRequest.ofSize(1);
         long account = Objects.requireNonNull(scenario.account().getId());
@@ -792,8 +794,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                 check.getItemId(),
                 scenario.workspace().getId(),
                 check.getAboutAccountId());
-        jdbc.update(
-                """
+        jdbc.update("""
             INSERT INTO text_source(id,workspace_id,feedback_id,check_id,person_account_id,ordinal)
             VALUES(?,?,?,?,?,0)
             """, UUID.randomUUID(), scenario.workspace().getId(), id, check.getId(), check.getAboutAccountId());
@@ -1125,8 +1126,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
     }
 
     private ReviewCheck stored(ReviewCheck check) {
-        return checks.findByIdAndWorkspaceId(
-                        check.getId(), scenario.workspace().getId())
+        return checks.findByIdAndWorkspaceId(check.getId(), scenario.workspace().getId())
                 .orElseThrow();
     }
 

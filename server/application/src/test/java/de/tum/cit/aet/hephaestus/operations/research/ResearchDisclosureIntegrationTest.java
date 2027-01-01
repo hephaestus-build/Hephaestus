@@ -168,8 +168,8 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         // Built by hand over the real ledger so the test shares the cached context; the transactions
         // the proxies would open are opened below with the same isolation.
         consent = ResearchConsentTestSupport.forOrganization(context, "AET");
-        source = new ResearchDatasetReader(
-                datasetRows, members, consent, checks, mentor, reviews, practices, workItems);
+        source =
+                new ResearchDatasetReader(datasetRows, members, consent, checks, mentor, reviews, practices, workItems);
         recorder = new ResearchDisclosureRecorder(disclosures, subjects, consent, audit, journal, ANY_FLOOR, periods);
         course = data.scenario();
         at = Instant.now().minus(2, ChronoUnit.DAYS).truncatedTo(ChronoUnit.DAYS);

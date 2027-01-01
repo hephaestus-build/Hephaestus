@@ -41,8 +41,7 @@ class ReviewAnswersQuery implements ReviewAnswers {
                 if (support == null || !support.readable()) continue;
                 var required = new HashSet<WorkReadAccess.Reviewed>();
                 support.checks()
-                        .forEach(check ->
-                                required.add(new WorkReadAccess.Reviewed(check.reviewId(), check.itemId())));
+                        .forEach(check -> required.add(new WorkReadAccess.Reviewed(check.reviewId(), check.itemId())));
                 var item = link.getItemId();
                 if (item != null && required.stream().noneMatch(entry -> entry.itemId() == item.longValue()))
                     required.add(new WorkReadAccess.Reviewed(null, item));

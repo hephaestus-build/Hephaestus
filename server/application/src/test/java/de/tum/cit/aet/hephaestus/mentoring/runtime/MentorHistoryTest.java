@@ -220,7 +220,9 @@ class MentorHistoryTest {
         when(sessions.findByAccountIdOrderByAddress(7)).thenReturn(rows);
         var left = new LinkedHashMap<UUID, Object>();
         left.put(UUID.randomUUID(), new PersonWorkErased(UUID.randomUUID(), 11, Instant.EPOCH));
-        left.put(UUID.randomUUID(), new DeleteAgain(UUID.randomUUID(), 11, "personal:11/8", "page", null, Instant.EPOCH));
+        left.put(
+                UUID.randomUUID(),
+                new DeleteAgain(UUID.randomUUID(), 11, "personal:11/8", "page", null, Instant.EPOCH));
         left.put(UUID.randomUUID(), SessionSubject.erased(11, "personal:11/7", "9"));
         when(publications.open(eq(11L), any())).thenReturn(left);
         when(runtime.post(eq("control"), anyLong(), any(), any(), any(), any()))

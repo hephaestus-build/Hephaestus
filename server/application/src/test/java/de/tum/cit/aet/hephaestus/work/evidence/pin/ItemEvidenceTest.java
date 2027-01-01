@@ -48,9 +48,11 @@ class ItemEvidenceTest {
     private final ArtifactIndex index = mock(ArtifactIndex.class);
     private final EvidenceObjects objects = spy(new InMemoryEvidenceObjects());
     private final PersonDataCopyFence fence = mock(PersonDataCopyFence.class);
-    private final ItemEvidence evidence = new ItemEvidence(index, fence, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), objects);
-    private final NotebookProvider provider = new NotebookProvider(Map.of("n", new Note(
-            "n", "book", "author", "The chosen words", Instant.EPOCH, "v1", true)), mock(NotebookTables.class));
+    private final ItemEvidence evidence =
+            new ItemEvidence(index, fence, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), objects);
+    private final NotebookProvider provider = new NotebookProvider(
+            Map.of("n", new Note("n", "book", "author", "The chosen words", Instant.EPOCH, "v1", true)),
+            mock(NotebookTables.class));
     private long blocked = -1;
     private boolean crash;
 
@@ -72,28 +74,41 @@ class ItemEvidenceTest {
     @BeforeEach
     void prepare() {
         when(fence.capture()).thenReturn(mock(PersonDataCopyFence.Lease.class));
-        when(index.begin(eq(1L), anyString(), any(), any(), any())).thenAnswer(call ->
-                rows.putIfAbsent(call.getArgument(1), new ArtifactIndex.Stored(call.getArgument(2),
-                        call.getArgument(3), "pending", null, call.getArgument(4))) == null);
+        when(index.begin(eq(1L), anyString(), any(), any(), any()))
+                .thenAnswer(call -> rows.putIfAbsent(
+                                call.getArgument(1),
+                                new ArtifactIndex.Stored(
+                                        call.getArgument(2), call.getArgument(3), "pending", null, call.getArgument(4)))
+                        == null);
         when(index.publish(eq(1L), any(), anyString())).thenAnswer(call -> {
             if (crash) throw new IllegalStateException("lost reply");
-            rows.replaceAll((_, row) -> row.id().equals(call.getArgument(1)) && row.state().equals("pending")
+            rows.replaceAll((_, row) -> row.id().equals(call.getArgument(1))
+                            && row.state().equals("pending")
                     ? new ArtifactIndex.Stored(row.id(), row.expiresAt(), "ready", call.getArgument(2), row.metadata())
                     : row);
             return true;
         });
-        when(index.requestFor(eq(1L), any())).thenAnswer(call -> rows.entrySet().stream()
-                .filter(row -> row.getValue().id().equals(call.getArgument(1))).map(Map.Entry::getKey).findFirst());
-        when(index.find(eq(1L), anyString())).thenAnswer(call -> Optional.ofNullable(rows.get(call.<String>getArgument(1))));
-        when(index.hold(eq(1L), any())).thenAnswer(call -> rows.values().stream()
-                .anyMatch(row -> row.id().equals(call.getArgument(1)) && row.state().equals("ready")));
+        when(index.requestFor(eq(1L), any()))
+                .thenAnswer(call -> rows.entrySet().stream()
+                        .filter(row -> row.getValue().id().equals(call.getArgument(1)))
+                        .map(Map.Entry::getKey)
+                        .findFirst());
+        when(index.find(eq(1L), anyString()))
+                .thenAnswer(call -> Optional.ofNullable(rows.get(call.<String>getArgument(1))));
+        when(index.hold(eq(1L), any()))
+                .thenAnswer(call -> rows.values().stream()
+                        .anyMatch(row -> row.id().equals(call.getArgument(1))
+                                && row.state().equals("ready")));
         doAnswer(call -> {
-            var receipt = call.<ArtifactIndex.Metadata>getArgument(4);
-            receipts.put(receipt.authority(), receipt.pin());
-            return null;
-        }).when(index).recordRead(eq(1L), anyString(), any(), any(), any());
-        when(index.reads(eq(1L), anyString())).thenAnswer(call -> Optional.ofNullable(
-                receipts.get(call.<String>getArgument(1))).stream().toList());
+                    var receipt = call.<ArtifactIndex.Metadata>getArgument(4);
+                    receipts.put(receipt.authority(), receipt.pin());
+                    return null;
+                })
+                .when(index)
+                .recordRead(eq(1L), anyString(), any(), any(), any());
+        when(index.reads(eq(1L), anyString()))
+                .thenAnswer(call -> Optional.ofNullable(receipts.get(call.<String>getArgument(1))).stream()
+                        .toList());
     }
 
     @Test

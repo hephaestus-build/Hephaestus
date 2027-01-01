@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.check;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRecords;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemStates;
 import java.util.ArrayList;
@@ -38,8 +38,8 @@ class ThreadEvidenceService implements ThreadEvidence {
         var standings = new ArrayList<Standing>();
         problems.placed(workspaceId, problemIds)
                 .forEach((problem, findings) -> ProblemStates.deciding(findings)
-                        .ifPresent(deciding -> standings.add(new Standing(
-                                problem, ProblemStates.of(findings).orElseThrow(), deciding.checkId()))));
+                        .ifPresent(deciding -> standings.add(
+                                new Standing(problem, ProblemStates.of(findings).orElseThrow(), deciding.checkId()))));
         return standings;
     }
 }

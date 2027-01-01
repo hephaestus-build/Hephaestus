@@ -60,8 +60,7 @@ public class LoginProviderClientRegistrationRepository
     private record Built(String version, ClientRegistration registration) {}
 
     private String callback() {
-        return OrganizationContext.publicAddress(URI.create(callbackBase))
-                .toString();
+        return OrganizationContext.publicAddress(URI.create(callbackBase)).toString();
     }
 
     private final Cache<String, Built> cache = Caffeine.newBuilder()
@@ -103,8 +102,8 @@ public class LoginProviderClientRegistrationRepository
         Built built = cache.getIfPresent(provider.getRegistrationId());
         if (built != null
                 && built.version().equals(version)
-                && (callback() + "/login/oauth2/code/" + provider.getRegistrationId()).equals(built.registration().getRedirectUri()))
-            return Optional.of(built.registration());
+                && (callback() + "/login/oauth2/code/" + provider.getRegistrationId())
+                        .equals(built.registration().getRedirectUri())) return Optional.of(built.registration());
         Optional<ClientRegistration> registration = toRegistration(provider, version);
         registration.ifPresent(value -> cache.put(provider.getRegistrationId(), new Built(version, value)));
         return registration;

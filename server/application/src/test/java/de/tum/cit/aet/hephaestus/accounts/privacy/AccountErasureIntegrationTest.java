@@ -73,9 +73,9 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
-import de.tum.cit.aet.hephaestus.reviews.model.CheckMark;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckMarkRepository;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckMark;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPeopleFixtures;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -1792,8 +1792,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         var targetCheck =
                 modelFixtures.checkWithProblem(targetWork, targetId, "Result title", "erasure-profile-canary");
         var otherWork = modelFixtures.work(workspace, "not-met-retained", "scm.pull_request", 84L);
-        var otherCheck =
-                modelFixtures.checkWithProblem(otherWork, otherId, "Result title", "preserved-profile-canary");
+        var otherCheck = modelFixtures.checkWithProblem(otherWork, otherId, "Result title", "preserved-profile-canary");
 
         UUID requestId = personData
                 .preview(administratorId, targetId, List.of())
@@ -3231,8 +3230,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
             assertThat(feedbackRepository.findById(derived.preparedId())).isEmpty();
             assertThat(feedbackRepository.findById(derived.deliveredId())).isPresent();
         }
-        assertThat(practiceCheckRepository.findById(
-                        unrelated.practiceCheckIds().getFirst()))
+        assertThat(practiceCheckRepository.findById(unrelated.practiceCheckIds().getFirst()))
                 .isPresent();
         assertThat(users.findById(other.getId()).orElseThrow().getLogin()).isEqualTo("OTHER-PROFILE-CANARY");
         assertThat(removals.isRemoved(

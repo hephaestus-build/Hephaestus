@@ -18,7 +18,8 @@ class CheckTest {
 
     @Test
     void shouldReadMigratedHistoryOnlyAsHistory() {
-        ReviewCheck migrated = complete().evidenceVersion(EvidenceVersion.MIGRATED).build();
+        ReviewCheck migrated =
+                complete().evidenceVersion(EvidenceVersion.MIGRATED).build();
 
         assertThat(migrated.facts().carriesCapturedProof()).isFalse();
         assertThat(migrated.isAdmissibleProof()).isFalse();

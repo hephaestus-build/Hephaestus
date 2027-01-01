@@ -76,7 +76,8 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
                 details.bytes(),
                 List.of(row.getPeople()),
                 List.of(row.getSources()),
-                row.getReviewId(), new ObjectKey(Objects.requireNonNull(row.getObjectKey())));
+                row.getReviewId(),
+                new ObjectKey(Objects.requireNonNull(row.getObjectKey())));
     }
 
     @Override
@@ -122,9 +123,10 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
         if (!reserve(workspaceId, request, UUID.randomUUID(), expires, metadata, true)) {
             var row = find(workspaceId, request).orElseThrow(SecurityException::new);
             var prior = row.metadata();
-            if (prior == null || !prior.authority().equals(metadata.authority())
-                    || !prior.pin().equals(metadata.pin()) || !hold(workspaceId, row.id()))
-                throw new SecurityException();
+            if (prior == null
+                    || !prior.authority().equals(metadata.authority())
+                    || !prior.pin().equals(metadata.pin())
+                    || !hold(workspaceId, row.id())) throw new SecurityException();
         }
     }
 
@@ -134,15 +136,22 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
         return rows.reads(workspaceId, authority).stream().map(mapper::readTree).toList();
     }
 
-    private boolean reserve(long workspaceId, String request, UUID id, Instant expires, Metadata metadata,
-            boolean receipt) {
+    private boolean reserve(
+            long workspaceId, String request, UUID id, Instant expires, Metadata metadata, boolean receipt) {
         bind(workspaceId);
         // A purge can end between the check of the source and this write. No later step would find the new copy.
         if (!workspaces.holdActive(workspaceId)) return false;
         var details = new Details(metadata.requestDigest(), metadata.authority(), metadata.pin(), metadata.bytes());
         return rows.reserve(
                         workspaceId,
-                        new Reservation(id, request, expires, mapper.writeValueAsString(details), metadata.reviewId(), metadata.key().encoded(), receipt),
+                        new Reservation(
+                                id,
+                                request,
+                                expires,
+                                mapper.writeValueAsString(details),
+                                metadata.reviewId(),
+                                metadata.key().encoded(),
+                                receipt),
                         metadata.dependencies().toArray(String[]::new),
                         metadata.accounts().toArray(Long[]::new))
                 > 0;

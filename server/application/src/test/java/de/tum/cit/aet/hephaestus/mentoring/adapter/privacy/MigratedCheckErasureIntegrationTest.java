@@ -22,11 +22,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
-import de.tum.cit.aet.hephaestus.reviews.check.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckMarkService;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckPresentation;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.QuoteAccess;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPeopleFixtures;
@@ -217,7 +217,8 @@ class MigratedCheckErasureIntegrationTest extends BaseIntegrationTest {
         var outcome = meetings.meet(
                 Tx.stopping(
                         () -> transactions.execute(status -> {
-                            jdbc.queryForList("SELECT id FROM review_check WHERE id=? FOR NO KEY UPDATE", migrated.getId());
+                            jdbc.queryForList(
+                                    "SELECT id FROM review_check WHERE id=? FOR NO KEY UPDATE", migrated.getId());
                             return marks.remove(
                                     migrated.getWorkspaceId(),
                                     migrated.getId(),
@@ -243,7 +244,8 @@ class MigratedCheckErasureIntegrationTest extends BaseIntegrationTest {
         erase(person());
 
         assertThat(summary(migrated)).isEqualTo(MIGRATED_SUMMARY);
-        assertThat(jdbc.queryForObject("SELECT explanation FROM review_check WHERE id=?", String.class, migrated.getId()))
+        assertThat(jdbc.queryForObject(
+                        "SELECT explanation FROM review_check WHERE id=?", String.class, migrated.getId()))
                 .isEqualTo(MIGRATED_EXPLANATION);
     }
 
@@ -269,8 +271,7 @@ class MigratedCheckErasureIntegrationTest extends BaseIntegrationTest {
         erase(person());
 
         assertThat(summary(current)).isEqualTo("Recorded check");
-        assertThat(jdbc.queryForObject(
-                        "SELECT statement FROM finding WHERE check_id=?", String.class, current.getId()))
+        assertThat(jdbc.queryForObject("SELECT statement FROM finding WHERE check_id=?", String.class, current.getId()))
                 .isEqualTo("A recorded problem");
     }
 
@@ -298,7 +299,8 @@ class MigratedCheckErasureIntegrationTest extends BaseIntegrationTest {
 
         erase(person());
 
-        assertThat(count("SELECT count(*) FROM review_check WHERE id=?", own.getId())).isZero();
+        assertThat(count("SELECT count(*) FROM review_check WHERE id=?", own.getId()))
+                .isZero();
     }
 
     /**
@@ -615,8 +617,8 @@ class MigratedCheckErasureIntegrationTest extends BaseIntegrationTest {
         String redaction = "UPDATE review_check SET summary='" + PracticesPersonDataCatalog.ERASED_TEXT
                 + "',explanation=NULL,warrants=NULL,example_note=NULL,facts=NULL";
 
-        assertThatThrownBy(
-                        () -> jdbc.update("UPDATE review_check SET summary='Another summary' WHERE id=?", migrated.getId()))
+        assertThatThrownBy(() ->
+                        jdbc.update("UPDATE review_check SET summary='Another summary' WHERE id=?", migrated.getId()))
                 .as("another text")
                 .hasMessageContaining("check facts are immutable");
         assertThatThrownBy(() -> jdbc.update(

@@ -97,7 +97,9 @@ class ToolDisconnectsTest {
         var runtime = mock(RuntimeClient.class);
         beans.registerSingleton("runtime", runtime);
         // The claim moves the history of 8 to 7 after the first read. The Mentor of 8 is erased then.
-        when(sessions.findPersonalSessions(11)).thenReturn(List.of("personal:11/8")).thenReturn(List.of("personal:11/7"));
+        when(sessions.findPersonalSessions(11))
+                .thenReturn(List.of("personal:11/8"))
+                .thenReturn(List.of("personal:11/7"));
         var asked = new ArrayList<String>();
         var bodies = new ArrayList<JsonNode>();
         when(runtime.post(eq("event"), eq(11L), any(), eq("system"), any(), any()))

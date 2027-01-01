@@ -18,7 +18,8 @@ class CitedSourceAccessTest extends BaseUnitTest {
     @Test
     void shouldRecheckExactWorkspaceResultsAndPurposeWithoutInventingAViewer() {
         var checks = mock(CheckProofAccess.class);
-        var rows = List.of(ReviewCheck.builder().id(UUID.randomUUID()).workspaceId(1).build());
+        var rows = List.of(
+                ReviewCheck.builder().id(UUID.randomUUID()).workspaceId(1).build());
         var id = rows.getFirst().getId();
         var purpose = SourceUsePurpose.CONVERSATIONAL_MENTORING;
         var access = new CitedSourceAccess(checks);

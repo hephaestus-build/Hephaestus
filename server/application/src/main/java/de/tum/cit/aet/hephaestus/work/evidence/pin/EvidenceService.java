@@ -252,7 +252,8 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
                 capture.dependencies(),
                 capture.reviewId());
         if (!index.begin(workspace, key, id, expires, metadata)) throw new IllegalStateException("Capture pending");
-        if (!index.publish(workspace, id, metadata.key().put(storage(), workspace, id, bytes))) throw new SecurityException();
+        if (!index.publish(workspace, id, metadata.key().put(storage(), workspace, id, bytes)))
+            throw new SecurityException();
     }
 
     /** A first object that is full can have more after it. The digest of the pin covers all of them. */

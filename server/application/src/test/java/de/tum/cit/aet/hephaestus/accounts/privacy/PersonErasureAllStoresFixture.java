@@ -408,7 +408,10 @@ final class PersonErasureAllStoresFixture {
                 person.review(),
                 workspace);
         long item = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT item_id FROM review_check WHERE id=? AND workspace_id=?", Long.class, person.result(), workspace));
+                "SELECT item_id FROM review_check WHERE id=? AND workspace_id=?",
+                Long.class,
+                person.result(),
+                workspace));
         var event = UUID.randomUUID();
         row(
                 "item_event",

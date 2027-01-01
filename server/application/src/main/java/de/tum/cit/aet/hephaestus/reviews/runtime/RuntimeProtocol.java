@@ -252,8 +252,7 @@ final class RuntimeProtocol {
             text(coverage, "step");
             for (var array : new String[] {"receipts", "read", "presented", "omitted"})
                 require(coverage.path(array).isArray(), "invalid");
-            if (coverage.has("checks"))
-                require(coverage.path("checks").isArray(), "invalid");
+            if (coverage.has("checks")) require(coverage.path("checks").isArray(), "invalid");
             for (var omission : coverage.path("omitted")) {
                 fields(omission, "reason source");
                 require(REASONS.contains(text(omission, "reason")), "invalid");

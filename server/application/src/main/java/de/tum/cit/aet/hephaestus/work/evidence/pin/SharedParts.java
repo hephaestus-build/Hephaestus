@@ -16,8 +16,14 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 record SharedParts(ArtifactIndex index, EvidenceObjects objects, Clock clock) {
     private static final String PART = "part";
 
-    ArtifactIndex.Stored keep(long workspace, String identity, String text, Instant expires, List<String> dependencies,
-            List<Long> accounts, BooleanSupplier permitted) {
+    ArtifactIndex.Stored keep(
+            long workspace,
+            String identity,
+            String text,
+            Instant expires,
+            List<String> dependencies,
+            List<Long> accounts,
+            BooleanSupplier permitted) {
         var bytes = text.getBytes(StandardCharsets.UTF_8);
         if (bytes.length > ObjectKey.CAPACITY || bytes.length == 0) throw EvidenceQuery.invalid();
         var digest = CanonicalDigest.sha256Hex(text);
@@ -27,14 +33,21 @@ record SharedParts(ArtifactIndex index, EvidenceObjects objects, Clock clock) {
         String request = key.hex();
         var existing = index.find(workspace, request);
         var id = UUID.randomUUID();
-        var metadata = new ArtifactIndex.Metadata(digest, PART, EvidenceService.JSON.createObjectNode()
-                .put("identity", identity), bytes.length, accounts, dependencies, null);
+        var metadata = new ArtifactIndex.Metadata(
+                digest,
+                PART,
+                EvidenceService.JSON.createObjectNode().put("identity", identity),
+                bytes.length,
+                accounts,
+                dependencies,
+                null);
         if (!permitted.getAsBoolean() || !clock.instant().isBefore(expires)) throw new SecurityException();
         boolean reserved = existing.isEmpty() && index.begin(workspace, request, id, expires, metadata);
         if (!reserved) {
             var row = existing.or(() -> index.find(workspace, request)).orElseThrow(SecurityException::new);
             var prior = require(row, identity);
-            if (!prior.requestDigest().equals(digest) || !prior.dependencies().equals(dependencies)
+            if (!prior.requestDigest().equals(digest)
+                    || !prior.dependencies().equals(dependencies)
                     || !prior.accounts().equals(accounts)) throw new SecurityException();
             if (row.state().equals("ready")) return row;
             if (!row.state().equals("pending")) throw new SecurityException();
@@ -54,8 +67,9 @@ record SharedParts(ArtifactIndex index, EvidenceObjects objects, Clock clock) {
         if (!permitted.getAsBoolean()) throw new SecurityException();
         index.publish(workspace, id, version);
         var published = index.find(workspace, request).orElseThrow(SecurityException::new);
-        if (!id.equals(published.id()) || !version.equals(published.version()) || !published.state().equals("ready"))
-            throw new SecurityException();
+        if (!id.equals(published.id())
+                || !version.equals(published.version())
+                || !published.state().equals("ready")) throw new SecurityException();
         return published;
     }
 
@@ -74,7 +88,9 @@ record SharedParts(ArtifactIndex index, EvidenceObjects objects, Clock clock) {
 
     private ArtifactIndex.Metadata require(ArtifactIndex.Stored row, String identity) {
         var metadata = row.metadata();
-        if (metadata == null || !PART.equals(metadata.authority()) || !clock.instant().isBefore(row.expiresAt())
+        if (metadata == null
+                || !PART.equals(metadata.authority())
+                || !clock.instant().isBefore(row.expiresAt())
                 || !identity.equals(metadata.pin().path("identity").asString(""))) throw new SecurityException();
         return metadata;
     }

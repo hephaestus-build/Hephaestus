@@ -28,9 +28,7 @@ interface SavedCaseRepository extends Repository<CalibrationCapture, UUID> {
             String digest,
             String dependencies) {}
 
-    record Details(
-            @Nullable String note,
-            @Nullable Instant noteEditedAt) {}
+    record Details(@Nullable String note, @Nullable Instant noteEditedAt) {}
 
     /** A capture with the owner's annotations. */
     record ListedRow(

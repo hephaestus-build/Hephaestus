@@ -108,18 +108,13 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
         summary(parent, FeedbackCopyState.POSTED);
         var repeated = negativeCheck();
         var other = check();
-        var problem = findings
-                .findSeen(workspace.getId(), List.of(repeated.getId()))
+        var problem = findings.findSeen(workspace.getId(), List.of(repeated.getId()))
                 .getFirst()
                 .requireProblemId();
         edge(parent, repeated.getId(), null, 0);
         edge(parent, other.getId(), null, 1);
         edge(parent, repeated.getId(), problem, 2);
-        detail(parent)
-                .jsonPath("$.checkCount")
-                .isEqualTo(0)
-                .jsonPath("$.basis")
-                .isEmpty();
+        detail(parent).jsonPath("$.checkCount").isEqualTo(0).jsonPath("$.basis").isEmpty();
         new BoardReviewRows(jdbcClient).audience(reviewId, ReviewAudience.OPERATIONAL);
         var order = List.of(
                 repeated.getId().toString(),

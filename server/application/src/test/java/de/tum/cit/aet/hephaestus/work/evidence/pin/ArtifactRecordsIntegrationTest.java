@@ -131,8 +131,13 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
             transactions.executeWithoutResult(_ -> erasure.erased(new SourceErased(left, "origin/thread")));
             assertThat(records.hold(left, id)).isFalse();
             assertThat(records.find(left, key).orElseThrow().metadata()).isNull();
-            assertThat(records.inWorkspace(left, () -> jdbc.queryForObject(
-                    "SELECT object_key IS NULL FROM artifact WHERE workspace_id=? AND id=?", Boolean.class, left, id)))
+            assertThat(records.inWorkspace(
+                            left,
+                            () -> jdbc.queryForObject(
+                                    "SELECT object_key IS NULL FROM artifact WHERE workspace_id=? AND id=?",
+                                    Boolean.class,
+                                    left,
+                                    id)))
                     .isTrue();
             assertThat(records.publish(right, id, "version2")).isTrue();
             transactions.executeWithoutResult(_ -> {

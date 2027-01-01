@@ -141,7 +141,8 @@ public class ItemPlans {
      * its entries: what was said is not said again.
      */
     @Transactional
-    public long reviewCompleted(long workspaceId, long itemId, String id, String revision, List<ProblemUpdate> updates) {
+    public long reviewCompleted(
+            long workspaceId, long itemId, String id, String revision, List<ProblemUpdate> updates) {
         PlanLock.Step step = locks.lock(workspaceId, itemId);
         if (step.arrived(id) != null) {
             return step.n();

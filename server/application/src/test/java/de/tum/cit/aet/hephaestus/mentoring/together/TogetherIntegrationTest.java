@@ -204,7 +204,8 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
                                 "{'item':'%d','mentor':'%s','token':'m1','entries':['%s']}",
                                 item,
                                 mentor,
-                                inPrivate), "feedback_plan"),
+                                inPrivate),
+                        "feedback_plan"),
                 Tx.running(() -> sends.send(ws, item, telling)));
 
         assertThat(met.second()).isInstanceOf(Answer.Done.class);

@@ -9,17 +9,17 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.reviews.check.CheckEvidenceQueryService;
+import de.tum.cit.aet.hephaestus.reviews.check.EvidenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.context.CitedSourceAccess;
 import de.tum.cit.aet.hephaestus.reviews.handler.AdmittedResultFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Evidence;
 import de.tum.cit.aet.hephaestus.reviews.model.EvidenceUse;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
-import de.tum.cit.aet.hephaestus.reviews.check.EvidenceRepository;
-import de.tum.cit.aet.hephaestus.reviews.check.CheckEvidenceQueryService;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -52,9 +52,7 @@ class EvidenceDeliveryAuthorizationTest extends BaseUnitTest {
                 .recordedSourceKinds(new String[] {"docs.document.core"})
                 .build();
         stubQuotes(
-                quotes,
-                check.getId(),
-                row(check.getId(), null, AdmittedResultFixtures.citation("docs.document.core")));
+                quotes, check.getId(), row(check.getId(), null, AdmittedResultFixtures.citation("docs.document.core")));
         when(access.permitsAll(1, List.of(check.facts()), SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .thenReturn(Set.of(check.getId()));
         when(sources.isSourceUsePermitted(any(), eq(SourceUsePurpose.CONVERSATIONAL_MENTORING)))
@@ -251,8 +249,7 @@ class EvidenceDeliveryAuthorizationTest extends BaseUnitTest {
         when(sources.isSourceUsePermitted(new SourceKind("docs.document.core"), purpose))
                 .thenReturn(true);
 
-        assertThat(authorization.permitsAll(1, List.of(check.facts()), purpose))
-                .containsExactly(check.getId());
+        assertThat(authorization.permitsAll(1, List.of(check.facts()), purpose)).containsExactly(check.getId());
         assertThat(authorization.permitsForNewDelivery(1, List.of(check), purpose))
                 .isEmpty();
     }
@@ -274,8 +271,7 @@ class EvidenceDeliveryAuthorizationTest extends BaseUnitTest {
         when(sources.isSourceUsePermitted(any(), eq(purpose))).thenReturn(true);
 
         // Every source it rests on is usable, so it is shown and may be reused; a new delivery needs citations.
-        assertThat(authorization.permitsAll(1, List.of(check.facts()), purpose))
-                .containsExactly(check.getId());
+        assertThat(authorization.permitsAll(1, List.of(check.facts()), purpose)).containsExactly(check.getId());
         assertThat(authorization.permitsForNewDelivery(1, List.of(check), purpose))
                 .isEmpty();
     }

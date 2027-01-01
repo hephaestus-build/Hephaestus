@@ -9,10 +9,10 @@ import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
-import de.tum.cit.aet.hephaestus.reviews.model.CheckMark;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckMarkRepository;
 import de.tum.cit.aet.hephaestus.reviews.check.StoredChecks;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckMark;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.CitationVerification;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
@@ -20,6 +20,10 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.About;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedCheckSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckEvidence;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
@@ -28,10 +32,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.InapplicabilityWarrant;
 import de.tum.cit.aet.hephaestus.reviews.spi.IntroducedBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.OpenQuestion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckEvidence;
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
@@ -323,7 +323,8 @@ public class ReviewIntegrationData {
     }
 
     @Transactional
-    public ReviewCheck check(Scenario s, CheckOutcome outcome, Instant orderedAt, Instant recordedAt, String itemVersion) {
+    public ReviewCheck check(
+            Scenario s, CheckOutcome outcome, Instant orderedAt, Instant recordedAt, String itemVersion) {
         return check(s, outcome, orderedAt, recordedAt, itemVersion, WorkflowFacts.empty());
     }
 
@@ -357,8 +358,7 @@ public class ReviewIntegrationData {
             Instant recordedAt,
             String itemVersion,
             ReviewStatus status) {
-        return check(
-                s, outcome, orderedAt, recordedAt, itemVersion, WorkflowFacts.empty(), status, stopReason(status));
+        return check(s, outcome, orderedAt, recordedAt, itemVersion, WorkflowFacts.empty(), status, stopReason(status));
     }
 
     /** A review whose capture carries just the fingerprints its own practice asked for. */
@@ -467,7 +467,8 @@ public class ReviewIntegrationData {
 
     /** A check that names no person, with its capture receipt retained on the judged item. */
     @Transactional
-    public ReviewCheck checkWithoutPerson(Scenario s, CheckOutcome outcome, Instant at, @Nullable HistoryCustody custody) {
+    public ReviewCheck checkWithoutPerson(
+            Scenario s, CheckOutcome outcome, Instant at, @Nullable HistoryCustody custody) {
         return check(
                 s,
                 outcome,

@@ -62,8 +62,8 @@ public class DeliveredWorkFeedbackService {
                 .map(DeliveredWorkFeedbackRepository.BasisRow::getCheckId)
                 .distinct()
                 .toList();
-        var allowed = visibility.permitsHistory(
-                ws, checks.facts(ws, checkIds), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+        var allowed =
+                visibility.permitsHistory(ws, checks.facts(ws, checkIds), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
         var versions = practices.versions(
                 ws,
                 basis.stream()

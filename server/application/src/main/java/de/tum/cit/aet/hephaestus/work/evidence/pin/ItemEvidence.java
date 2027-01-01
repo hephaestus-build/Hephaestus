@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.work.evidence.pin;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Authorized;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Content;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Authorized;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
@@ -39,14 +39,22 @@ class ItemEvidence implements WorkReads {
     private record Body(ItemContent content, Optional<Gap> gap) {}
 
     private static String identity(Authorized reader, Address address, String visibility) {
-        return new CanonicalDigest().add(reader.provider()).add(Long.toString(reader.workspaceId()))
-                .add(Long.toString(reader.connectionId())).add(JSON.writeValueAsString(address))
-                .add(visibility).hex();
+        return new CanonicalDigest()
+                .add(reader.provider())
+                .add(Long.toString(reader.workspaceId()))
+                .add(Long.toString(reader.connectionId()))
+                .add(JSON.writeValueAsString(address))
+                .add(visibility)
+                .hex();
     }
 
     private static String authority(Read read) {
-        return new CanonicalDigest().add("read").add(read.cause().toString())
-                .add(Long.toString(read.reader().accountId())).add(Long.toString(read.reader().connectionId())).hex();
+        return new CanonicalDigest()
+                .add("read")
+                .add(read.cause().toString())
+                .add(Long.toString(read.reader().accountId()))
+                .add(Long.toString(read.reader().connectionId()))
+                .hex();
     }
 
     @Override
@@ -63,11 +71,18 @@ class ItemEvidence implements WorkReads {
             var body = JSON.writeValueAsString(new Body(content.value(), content.gap()));
             if (body.getBytes(StandardCharsets.UTF_8).length > ObjectKey.CAPACITY) return new Unread(Gap.TOO_LARGE);
             var dependencies = new TreeSet<String>();
-            dependencies.add(SourceDependencies.connection(reader.workspaceId(), reader.connectionId(), reader.provider()));
+            dependencies.add(
+                    SourceDependencies.connection(reader.workspaceId(), reader.connectionId(), reader.provider()));
             content.writers().forEach(writer -> dependencies.add(SourceDependencies.writer(writer)));
             var id = identity(reader, exact, visibility.get());
-            var row = parts.keep(reader.workspaceId(), id, body, read.expiresAt(), List.copyOf(dependencies),
-                    List.of(), () -> visibility.equals(reader.visibility(exact)));
+            var row = parts.keep(
+                    reader.workspaceId(),
+                    id,
+                    body,
+                    read.expiresAt(),
+                    List.copyOf(dependencies),
+                    List.of(),
+                    () -> visibility.equals(reader.visibility(exact)));
             return stored(read, new Reference(exact, row.id()), parts);
         } catch (SecurityException denied) {
             return new Unread(Gap.REFUSED);
@@ -99,10 +114,18 @@ class ItemEvidence implements WorkReads {
         var request = index.requestFor(workspace, reference.object()).orElseThrow(SecurityException::new);
         var row = index.find(workspace, request).orElseThrow(SecurityException::new);
         if (!reference.object().equals(row.id()) || row.metadata() == null) return new Unread(Gap.UNAVAILABLE);
-        var key = new CanonicalDigest().add(authority(read)).add(reference.object().toString()).hex();
-        var receipt = new ArtifactIndex.Metadata(key, authority(read), JSON.valueToTree(reference), 0,
+        var key = new CanonicalDigest()
+                .add(authority(read))
+                .add(reference.object().toString())
+                .hex();
+        var receipt = new ArtifactIndex.Metadata(
+                key,
+                authority(read),
+                JSON.valueToTree(reference),
+                0,
                 reader.accountId() > 0 ? List.of(reader.accountId()) : List.of(),
-                Objects.requireNonNull(row.metadata()).dependencies(), null);
+                Objects.requireNonNull(row.metadata()).dependencies(),
+                null);
         var expires = row.expiresAt().isBefore(read.expiresAt()) ? row.expiresAt() : read.expiresAt();
         if (!clock.instant().isBefore(expires)) return new Unread(Gap.UNAVAILABLE);
         index.recordRead(workspace, key, reference.object(), expires, receipt);
