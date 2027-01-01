@@ -58,7 +58,6 @@ for (const [name, file] of [
 	["a conversation that is too long for the model", "session-context"],
 	["retention of a session", "session-retention"],
 	["one personal session from two accounts", "session-absorption"],
-	["the scenarios of sessions that work together", "session-together"],
 ]) {
 	await test(String(name), () => {
 		execFileSync(execPath, [`test/${String(file)}.ts`], { cwd });

@@ -1,5 +1,4 @@
-// Sequences A (steps 4 to 9) and B (steps 1 to 5) of the architecture, and the proof of
-// package a2: one pull request, several reviews, two people, a reply, a new revision, and
+// One pull request, several reviews, two people, a reply, a new revision, and
 // a stop of the process at each step. Nothing is lost and nothing is done twice.
 
 import assert from "node:assert/strict";
@@ -64,33 +63,6 @@ function onProblem(asked: string, { results }: View, person: string): Call | und
 	return undefined;
 }
 function onRequest(asked: string, { results }: View): Call {
-	if (asked.includes("tell Jonas")) {
-		return results.length === 0
-			? look
-			: call("reply", {
-					text: 'I would post this on the pull request in your name: "I will split this pull request." Shall I?',
-				});
-	}
-	if (asked === "Yes, post it.") {
-		return (
-			[
-				call("send", {
-					to: [work],
-					about: ["item:pr1"],
-					text: 'Post in her name: "I will split this pull request." Then look at the retry: is it right?',
-					expects: "takeOver",
-					for_person: "7",
-				}),
-				call("note", {
-					id: "asked",
-					text: "Maya asked whether her retry is right. Another look runs.",
-					about: ["7"],
-					sources: [{ kind: "item", id: "pr1" }],
-				}),
-			][results.length] ??
-			call("reply", { text: "I'll post that on your pull request and look at the retry." })
-		);
-	}
 	if (asked.includes("Who did you tell")) {
 		return call("reply", {
 			text:
@@ -106,13 +78,12 @@ function onWake(view: View, person: string): Call {
 		return look;
 	}
 	if (results.length === 1) {
-		const waits = view.now.includes("Another look runs");
 		const mine = plan().filter(
 			([key, one]) =>
 				one.place === "private" &&
 				one.person === person &&
 				((/^p[89]\|/u.test(key) && one.state === "planned") ||
-					(waits && key.startsWith("p4|") && one.state === "planned")),
+					(key.startsWith("p4|") && one.state === "planned")),
 		);
 		return mine.length === 0
 			? call("end", { reason: "Nothing to tell now" })
@@ -176,34 +147,6 @@ function onThread(view: View, thread: string): Call {
 		input: JSON.stringify({ thread, text: `Thank you, in words number ${String(words)}.` }),
 	});
 }
-function onTask({ results }: View, request: string): Call {
-	return (
-		[
-			call("act", {
-				kind: "tell",
-				covers: [],
-				words: [],
-				dependsOn: [],
-				for: "7",
-				action: "comment",
-				input: JSON.stringify({ text: "I will split this pull request." }),
-			}),
-			call("send", {
-				to: ["place:repo"],
-				about: ["item:pr1"],
-				text: "Did the team decide on a retry library?",
-				expects: "answer",
-			}),
-			call("another_look", { question: "Is the retry right?" }),
-			call("send", {
-				about: ["item:pr1"],
-				text: "Posted. Another look at the retry runs.",
-				expects: "nothing",
-				answers: request,
-			}),
-		][results.length] ?? call("end", { reason: "Took it over" })
-	);
-}
 function onPlan(): Call {
 	const planned = plan().filter(([, one]) => one.place === "work" && one.state === "planned");
 	if (planned.length === 0) {
@@ -221,6 +164,11 @@ function onPlan(): Call {
 }
 function workScript(view: View): Call {
 	const { results, input } = view;
+	if (input.includes("thread:ask-review")) {
+		return results.length === 0
+			? call("another_look", { question: "Is the retry right?" })
+			: call("end", { reason: "Review requested" });
+	}
 	const thread = /thread:(?<id>late-\d)/u.exec(input)?.groups?.id;
 	if (thread !== undefined) {
 		return onThread(view, thread);
@@ -234,12 +182,6 @@ function workScript(view: View): Call {
 					because: "fixed",
 				})
 			: call("end", { reason: "I wait" });
-	}
-	const request = /- (?<id>message-\d+) from personal:17\/7[^\n]*Asks you to take this over/u.exec(
-		input,
-	)?.groups?.id;
-	if (request !== undefined) {
-		return onTask(view, request);
 	}
 	const noted = /- jonas[^\n]*: "(?<text>[^"]*)"/u.exec(view.now)?.groups?.text;
 	if (results.some((result) => result.startsWith("Not sent (stale)"))) {
@@ -427,36 +369,12 @@ await step("A9", async () => {
 	assert.doesNotMatch(opened, /Taken\. Only you tell these now/u);
 });
 
-await step("B1 to B3", async () => {
-	world.hold = (session) => session === work;
-	assert.match(
-		(await ask("Is my retry right? And tell Jonas I will split this.")) ?? "",
-		/Shall I\?/u,
-	);
-	world.dieOn("send", "after");
-	assert.equal(
-		await ask("Yes, post it."),
-		"I'll post that on your pull request and look at the retry.",
-	);
-	assert.deepEqual(
-		db.deliveries.filter((one) => one.to === work).map((one) => one.state),
-		["waiting"],
-	);
-});
-
-await step("B4", async () => {
-	world.hold = () => false;
+await step("request another Review once across a lost receipt", async () => {
 	world.dieOn("review", "after");
-	await world.settled("the shared session took it over", work, maya, jonas);
-	assert.equal(texts().filter((text) => text === "I will split this pull request.").length, 1);
+	db.reply("pr1", "question", "ask-review");
+	await world.settled("the shared session requested a Review", work);
 	assert.deepEqual([...world.looks.values()], [{ item: "pr1", question: "Is the retry right?" }]);
-	assert.deepEqual(world.elsewhere, ["place:repo"]);
-	assert.deepEqual(
-		db.deliveries.filter((one) => one.to === work).map((one) => one.state),
-		["answered"],
-	);
 });
-
 await step("B5", async () => {
 	world.dieOn("provider", "before");
 	db.reviewStarted("pr1", "look-1 started");
@@ -645,24 +563,27 @@ await step("the model is not asked while the rows of now cannot be read", async 
 	assert.equal(world.prompts.length, before + 1);
 });
 
-await step("the personal session makes a goal once and changes it by the ID that it reads", async () => {
-	assert.equal(await ask("Smaller pull requests: make it my goal"), "Saved in the profile.");
-	assert.deepEqual(
-		world.goals.map((one) => one.state),
-		["active"],
-	);
-	assert.equal(await ask("I reached my goal"), "Saved in the profile.");
-	assert.deepEqual(
-		world.goals.map((one) => one.state),
-		["reached"],
-	);
-	world.goals.pop();
-	assert.equal(
-		await ask("I reached my goal, and I removed it"),
-		"Not saved. The person has removed this goal.",
-	);
-	assert.deepEqual(world.goals, []);
-});
+await step(
+	"the personal session makes a goal once and changes it by the ID that it reads",
+	async () => {
+		assert.equal(await ask("Smaller pull requests: make it my goal"), "Saved in the profile.");
+		assert.deepEqual(
+			world.goals.map((one) => one.state),
+			["active"],
+		);
+		assert.equal(await ask("I reached my goal"), "Saved in the profile.");
+		assert.deepEqual(
+			world.goals.map((one) => one.state),
+			["reached"],
+		);
+		world.goals.pop();
+		assert.equal(
+			await ask("I reached my goal, and I removed it"),
+			"Not saved. The person has removed this goal.",
+		);
+		assert.deepEqual(world.goals, []);
+	},
+);
 
 await step("erasure of a person ends what a session holds about them, with a receipt", async () => {
 	const erase = async () =>
@@ -685,9 +606,9 @@ await step("erasure of a person ends what a session holds about them, with a rec
 
 // Nothing twice: each key reached Java's door once or as a repeat of the same call, and
 // each action is on the item once.
-assert.equal(new Set(db.comments.map((one) => one.key)).size, 8);
-assert.equal(db.comments.length, 8);
-assert.equal(Object.keys(db.items.get("pr1")?.intents ?? {}).length, 8);
+assert.equal(new Set(db.comments.map((one) => one.key)).size, 7);
+assert.equal(db.comments.length, 7);
+assert.equal(Object.keys(db.items.get("pr1")?.intents ?? {}).length, 7);
 // A model call carries what started its turn, for the tokens that Java stores per call.
 assert.ok(
 	world.calls.filter((one) => one.op === "reserve").every((one) => one.cause !== undefined),
@@ -699,10 +620,19 @@ for (const { owner, raw } of world.prompts) {
 		assert.ok(!raw.includes("The approval came before the checks"), owner);
 	}
 	if (owner !== "session:personal:17/7") {
-		assert.ok(!raw.includes("Is my retry right") && !raw.includes("asked about a retry"), owner);
+		assert.ok(!raw.includes("asked about a retry"), owner);
 		assert.ok(!raw.includes("Goal of session:personal:17/7"), owner);
 	}
 }
 console.log(
 	`ok all: ${String(world.prompts.length)} model calls, ${String(world.calls.length)} calls to Java`,
+);
+
+db.resultChanged("pr1", "withdraw", "p6", "withdrawn");
+await world.settled("only the withdrawn Finding needs a correction", work, maya);
+assert.equal(entry("p6|7|work")?.owes, true);
+assert.equal(entry("p7|7|work")?.owes, undefined);
+assert.match(
+	world.prompts.findLast(({ owner }) => owner === "session:shared:pr1")?.raw ?? "",
+	/result withdrawn/u,
 );

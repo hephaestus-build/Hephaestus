@@ -12,8 +12,8 @@ import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import type { SubjectNow } from "#src/contract/session.ts";
-import { Database, type Facts } from "#src/together/fake.ts";
 import type { Address } from "#src/together/forms.ts";
+import { Database, type Facts } from "./fake.ts";
 
 import { answered, Workers } from "./workers.ts";
 
@@ -91,7 +91,7 @@ const always = new Map<string, object>([
 		},
 	],
 ]);
-const operations = ["follow", "say", "send", "start", "task"];
+const operations = ["say"];
 export class World extends AsyncDisposableStack {
 	readonly token = randomBytes(32).toString("hex");
 	readonly db: Database;
@@ -120,7 +120,7 @@ export class World extends AsyncDisposableStack {
 	// Runs once while Java answers this operation.
 	readonly during = new Map<string, () => Promise<void>>();
 	// Wakes for sessions that this package does not run.
-	readonly elsewhere: string[] = [];
+
 	// Changed by a release: the model that Java binds.
 	model = "one";
 	// The operations that Java does not have, and those that it refuses.
@@ -211,10 +211,10 @@ export class World extends AsyncDisposableStack {
 			return same;
 		}
 		if (op === "asked") {
-			const { messages } = this.db.call("inbox", {
+			const { news } = this.db.call("inbox", {
 				session: `shared:${owner.slice("session:shared:".length)}`,
 			});
-			const waits = this.requests.length === 0 || this.otherNews || messages.length > 0;
+			const waits = this.requests.length === 0 || this.otherNews || news.length > 0;
 			return {
 				requests: this.requests
 					.filter((one) => one.decided === undefined)
@@ -706,9 +706,7 @@ export class World extends AsyncDisposableStack {
 	// Java wakes a session until the session has taken the wake. A wake has one key.
 	private async pump() {
 		for (const wake of this.db.takeWakes()) {
-			if (!wake.session.startsWith("personal:") && !wake.session.startsWith("shared:")) {
-				this.elsewhere.push(wake.session);
-			} else if (!this.waking.some((one) => one.session === wake.session)) {
+			if (!this.waking.some((one) => one.session === wake.session)) {
 				this.wakes += 1;
 				this.waking.push({ session: wake.session, key: `wake-${String(this.wakes)}` });
 			}

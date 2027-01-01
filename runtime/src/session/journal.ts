@@ -50,7 +50,7 @@ interface Call {
 	// The item whose plan entries a `take` holds under this key.
 	item?: string;
 }
-// What a turn read from the database. The senders learn "read" when the turn has decided.
+// What a turn read from the database.
 export type Seen = Omit<Together["read"]["request"], "session">;
 export interface Turn {
 	id: string;
@@ -383,7 +383,7 @@ export class Journal {
 			room,
 			request,
 			woke: 0,
-			seen: { messages: [], items: [] },
+			seen: { items: [] },
 			asked,
 			numbers: {},
 			known: [],
@@ -475,10 +475,6 @@ export class Journal {
 		}
 		this.kv.put(name, { ...before, [asked]: { callId, answer } });
 		return false;
-	}
-	caller(callKey: string) {
-		const made = this.kv.get<{ turn: string }>(`call:${callKey}`);
-		return made && this.pending().find((turn) => turn.id === made.turn);
 	}
 	// The serious findings that a turn left open, once for each. The call that was told them
 	// is told them again when it runs again.
@@ -591,7 +587,7 @@ export class Journal {
 		const decided = stands || end.state === "quiet";
 		this.report(turn, end, !decided && this.release(turn, end));
 		if (decided) {
-			if (turn.seen.messages.length > 0 || turn.seen.items.length > 0) {
+			if (turn.seen.items.length > 0) {
 				this.owe({
 					op: "read",
 					key: JSON.stringify([this.address, turn.id, "read"]),

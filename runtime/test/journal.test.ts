@@ -88,7 +88,7 @@ await test("the limits of a turn hold over its tries and over a stop of the proc
 			wake(journal);
 			const turn = journal.wake();
 			assert.ok(turn);
-			journal.begin(turn, { messages: [], items: [] });
+			journal.begin(turn, { items: [] });
 			for (let n = 1; n <= count; n += 1) {
 				// Each request sees a new journal over the same store, as after a stop of the process.
 				assert.equal(ended(kv), undefined, `step ${String(n)}`);
@@ -122,7 +122,7 @@ function thrower(address: "shared:pr1" | "personal:17/7", requests: number) {
 				return { asked, turns };
 			}
 			turns += 1;
-			open().begin(turn, { messages: [], items: [{ item: "pr1", n: 1 }] });
+			open().begin(turn, { items: [{ item: "pr1", n: 1 }] });
 			for (let tried = 0; tried < 3; tried += 1) {
 				for (let n = 0; n < requests && open().step(turn.position); n += 1) {
 					asked += 1;
@@ -171,12 +171,12 @@ await test("news that arrives during a turn does not start the count of that tur
 	wake(journal);
 	const turn = journal.wake();
 	assert.ok(turn);
-	journal.begin(turn, { messages: [], items: [] });
+	journal.begin(turn, { items: [] });
 	for (let n = 1; n <= steps; n += 1) {
 		assert.ok(journal.step(turn.position));
 		if (n === 20) {
 			wake(journal);
-			journal.begin(journal.turn(turn.position) ?? turn, { messages: [], items: [] });
+			journal.begin(journal.turn(turn.position) ?? turn, { items: [] });
 		}
 	}
 	assert.equal(journal.step(turn.position), false);
@@ -192,7 +192,7 @@ await test("a turn that decided nothing ends its news, and an emergency stop cos
 		const start = () => {
 			const turn = journal.wake();
 			assert.ok(turn);
-			journal.begin(turn, { messages: [], items: [] });
+			journal.begin(turn, { items: [] });
 			return turn;
 		};
 		for (let n = 0; n < steps + 5; n += 1) {
@@ -265,7 +265,7 @@ await test("a turn that never decides ends after three tries and gives back what
 	wake(journal);
 	const turn = journal.wake();
 	assert.ok(turn);
-	journal.begin(turn, { messages: ["m1"], items: [] });
+	journal.begin(turn, { items: [{ item: "pr1", n: 1 }] });
 	const held = journal.turn(turn.position);
 	assert.ok(held);
 	journal.call(held, "take", "token", { entries: ["e"] }, "pr1");
@@ -421,7 +421,7 @@ await test("each failure in a row waits longer, and a decision ends it", () => {
 	const next = () => {
 		const turn = journal.wake(journal.retryAt + 1);
 		assert.ok(turn);
-		journal.begin(turn, { messages: [], items: [] });
+		journal.begin(turn, { items: [] });
 		return turn;
 	};
 	const waits = Array.from({ length: failures - 1 }, () => {

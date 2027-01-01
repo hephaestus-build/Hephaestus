@@ -28,27 +28,24 @@ import * as personal from "#src/personal/kind.ts";
 import { refused } from "#src/registry.ts";
 import { id } from "#src/schema.ts";
 import { metered, PausedError, wire } from "#src/session-model.ts";
-import type { Inbox } from "#src/together/contract.ts";
+import * as work from "#src/shared/kind.ts";
 import type { Address } from "#src/together/forms.ts";
 import {
-	guide,
 	inboxText,
 	isEmpty,
 	offersText,
 	pictureText,
 	quote,
-	readOf,
 	refText,
 } from "#src/together/render.ts";
 import { sha, type Env } from "#src/transport.ts";
-import * as work from "#src/shared/kind.ts";
 
 import { conversation, cx, openSession, sessionModels } from "./index.ts";
 import { Java, offers, parts, profile, recorded, refusals } from "./java.ts";
 import { Journal, rejected, self, toolOf, transcriptOf, undecided, type Turn } from "./journal.ts";
 import { RefusedError } from "./refused.ts";
 import type { Posted } from "./timeline.ts";
-import { character, final, placed, refusable, repeat, shared, unsaidNow, works } from "./tools.ts";
+import { character, final, placed, refusable, repeat, shared, unsaidNow } from "./tools.ts";
 import { absorption, control, envelope, inspect, stream, type Inspection } from "./wire.ts";
 
 // Raised when the stored shape or the texts below change. A session then opens its
@@ -101,13 +98,8 @@ const askedText = (
 		...(asked.about === undefined || now === undefined ? [] : [subjectText(asked.about, now)]),
 		...(asked.unreadFile === true ? [unreadFile] : []),
 	].join("\n\n");
-const instructions = (person: boolean, { operations }: Model) =>
-	[
-		character,
-		person ? personal.place : work.place,
-		...(person ? [personal.keep] : []),
-		...(works("send", operations) ? [guide] : []),
-	].join("\n");
+const instructions = (person: boolean) =>
+	[character, person ? personal.place : work.place, ...(person ? [personal.keep] : [])].join("\n");
 interface Identity {
 	workspace: string;
 	address: Address;
@@ -173,24 +165,13 @@ async function rowsOf(turn: Turn, java: Java) {
 	});
 	const { offers: offered } =
 		kind === "shared" ? await java.call("offers", {}, offers) : { offers: [] };
-	const text = [
-		pictureText(picture, java.address),
-		...(kind === "shared" ? [offersText(offered)] : []),
-	].join("\n\n");
+	const text = [pictureText(picture), ...(kind === "shared" ? [offersText(offered)] : [])].join(
+		"\n\n",
+	);
 	// Another session can write about other work here.
-	const others =
-		picture.tasks.length + picture.open.length > 0 ||
-		picture.item?.entries.some((one) => one.reason !== undefined) === true;
+	const others = picture.item?.entries.some((one) => one.reason !== undefined) === true;
 	return { text, items: others ? undefined : [subject] };
 }
-// The items that a new input is about, or nothing if some of its words can be about any work.
-function itemsOf(inbox: Inbox | undefined, about: string | undefined) {
-	const { news = [], ...others } = inbox ?? {};
-	return Object.values(others).some((rows) => rows.length > 0)
-		? undefined
-		: [...news.map(({ item }) => item), ...(about === undefined ? [] : [about])];
-}
-
 function permitted(
 	headers: Headers,
 	workspace: string,
@@ -700,7 +681,7 @@ export class Session extends Erasable<Env> {
 				: [...shared(desk), ...personal.tools(desk)];
 		// A look counts from its start: the answer of a call can be lost.
 		return all
-			.filter((tool) => works(tool.name, operations))
+			.filter((tool) => tool.name !== "act" || operations.includes("say"))
 			.map((tool) => ({
 				...tool,
 				execute: async (...[args, api, context]: Parameters<ToolRegistration["execute"]>) => {
@@ -863,12 +844,7 @@ export class Session extends Erasable<Env> {
 		const stored = kv.get<ConversationId>(key);
 		const opened =
 			toolOf(turn.asked?.surface) === undefined
-				? await conversation(
-						harness,
-						stored,
-						instructions(java.person !== undefined, sizes),
-						"session",
-					)
+				? await conversation(harness, stored, instructions(java.person !== undefined), "session")
 				: await conversation(
 						harness,
 						stored,
@@ -949,9 +925,7 @@ export class Session extends Erasable<Env> {
 		const content = [
 			"Input of this turn.",
 			asked ? askedText(asked, java.person, now) : "Nobody wrote here. Something arrived for you.",
-			...(inbox && !(isEmpty(inbox) && inbox.owed.length === 0)
-				? [inboxText(inbox, java.address)]
-				: []),
+			...(inbox && !isEmpty(inbox) ? [inboxText(inbox)] : []),
 			...(turn.calls.length === 0
 				? []
 				: [
@@ -978,8 +952,8 @@ export class Session extends Erasable<Env> {
 					]),
 		].join("\n\n");
 		return storage.transactionSync(() => {
-			const { messages, items } = inbox ? readOf(java.address, inbox) : { messages: [], items: [] };
-			journal.begin(turn, { messages, items }, inbox?.news);
+			const items = inbox?.news.map(({ item, n }) => ({ item, n })) ?? [];
+			journal.begin(turn, { items }, inbox?.news);
 			if (nothing) {
 				journal.finish(turn, { state: "quiet", reason: "Nothing new" });
 				return;
@@ -987,11 +961,10 @@ export class Session extends Erasable<Env> {
 			journal.rests(turn, earlier, opens);
 			// The words of a result are a look at work, as what the inbox holds is.
 			const words = now !== undefined && now.state !== "unavailable" && now.words !== undefined;
-			journal.looked(
-				turn.position,
-				"input",
-				itemsOf(inbox, words ? asked?.about?.item : undefined),
-			);
+			journal.looked(turn.position, "input", [
+				...items.map(({ item }) => item),
+				...(words && asked?.about ? [asked.about.item] : []),
+			]);
 			if (turn.copied) {
 				// The transcript is new, and this turn has looked before.
 				journal.took(turn.position, turn.copied);
@@ -1150,7 +1123,6 @@ export class Session extends Erasable<Env> {
 			const turn = journal.woken === woken ? journal.wake() : undefined;
 			if (turn) {
 				journal.begin(turn, {
-					messages: [],
 					items: [{ item: parts(java.address).subject, n: read }],
 				});
 				journal.finish(turn, {
@@ -1180,7 +1152,7 @@ export class Session extends Erasable<Env> {
 	// A shared session that could not write on its item starts nothing. What arrives stays unread
 	// until it can.
 	private parked(java: Java, { operations }: Model) {
-		if (java.person !== undefined || works("act", operations)) {
+		if (java.person !== undefined || operations.includes("say")) {
 			return false;
 		}
 		const { journal } = this;
@@ -1278,7 +1250,7 @@ export class Session extends Erasable<Env> {
 		const { storage } = this.ctx;
 		const sizes = await java.call("model", {}, model);
 		const context = await sha(
-			JSON.stringify([form, character, guide, personal.place, personal.keep, work.place, sizes]),
+			JSON.stringify([form, character, personal.place, personal.keep, work.place, sizes]),
 		);
 		if (storage.kv.get("context") !== context) {
 			// A release or a new model. Every conversation opens again from memory.

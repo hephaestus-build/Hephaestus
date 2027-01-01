@@ -84,6 +84,31 @@ export function tools(desk: Desk) {
 	const { storage, journal, java } = desk;
 	return [
 		defineTool({
+			name: "quiet",
+			description:
+				"Pause feedback until the day the person requests (YYYY-MM-DD). Omit the date to resume. Serious findings still reach the person.",
+			parameters: obj({ until: opt(str()) }),
+			replay: "safe",
+			execute: async (a, api) => {
+				if (a.until !== undefined && !z.iso.date().safeParse(a.until).success) {
+					return report("Give a date in YYYY-MM-DD format.");
+				}
+				const { turn } = placed(desk, api);
+				const key = await keyed(desk, turn, "quiet", a);
+				const answer = await java.together(
+					"quiet",
+					key,
+					sending(desk, turn, key, { personal: java.address, key, ...a }),
+				);
+				answered(desk, turn, key, answer);
+				return report(
+					a.until === undefined
+						? "Feedback has resumed."
+						: `Feedback is paused until ${a.until} except for serious findings.`,
+				);
+			},
+		}),
+		defineTool({
 			name: "reply",
 			description:
 				"Answer the person in this conversation. links names the checks that the answer is about: the id from checks, and one sentence about it.",
@@ -103,9 +128,7 @@ export function tools(desk: Desk) {
 					const id = link.id.trim();
 					const sentence = link.text.trim();
 					if (id === "" || sentence === "") {
-						return report(
-							"Not sent. A link needs the id of its check and one sentence about it.",
-						);
+						return report("Not sent. A link needs the id of its check and one sentence about it.");
 					}
 					if (!links.has(id)) {
 						const { found } = await java.checks({ op: "one", id });
