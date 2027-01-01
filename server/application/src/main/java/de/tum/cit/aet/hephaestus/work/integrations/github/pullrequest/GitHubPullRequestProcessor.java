@@ -115,7 +115,26 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
     @Transactional
     @Nullable
     public PullRequest process(GitHubPullRequestDTO dto, ProcessingContext context) {
-        return processInternal(dto, null, context, Set.of(), false);
+        return processEdited(dto, Set.of(), context);
+    }
+
+    @Transactional
+    public @Nullable PullRequest processEdited(
+            GitHubPullRequestDTO dto, Set<String> fields, ProcessingContext context) {
+        PullRequest pr = processInternal(dto, null, context, Set.of(), false);
+        if (pr != null
+                && (context.isSync() || "edited".equals(context.webhookAction()))
+                && pr.getDeletedAt() == null
+                && dto.updatedAt() != null
+                && dto.updatedAt().equals(pr.getUpdatedAt())
+                && Objects.equals(dto.title(), pr.getTitle())
+                && Objects.equals(dto.body(), pr.getBody())
+                && dto.head() != null
+                && Objects.equals(dto.head().sha(), pr.getHeadRefOid())) {
+            eventPublisher.publishEvent(
+                    new ScmDomainEvent.PullRequestUpdated(GitHubPayloads.pullRequestData(pr), fields, context.event()));
+        }
+        return pr;
     }
 
     /**
@@ -331,7 +350,8 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
         } else if (opening) {
             offerOpening(pr, context);
         } else {
-            Set<String> changedFields = computeChangedFields(existingOpt.get(), pr, context.isSync());
+            Set<String> changedFields =
+                    context.isSync() ? computeChangedFields(existingOpt.get(), pr) : new HashSet<>();
             if (!changedFields.isEmpty() || relationshipsChanged) {
                 if (relationshipsChanged) {
                     changedFields.add("relationships");
@@ -501,7 +521,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
      * Computes which scalar fields changed between the old and new PR state.
      * Relationship changes (labels, assignees, reviewers) are tracked separately.
      */
-    private Set<String> computeChangedFields(PullRequest oldPr, PullRequest newPr, boolean sync) {
+    private Set<String> computeChangedFields(PullRequest oldPr, PullRequest newPr) {
         Set<String> changedFields = new HashSet<>();
 
         if (!Objects.equals(oldPr.getTitle(), newPr.getTitle())) {
@@ -535,7 +555,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
         // reports the head as new, also if a review already named it: only now is the work whole. A sync that fills in
         // a pull request at its stored version found no new work, and it can be old: no practice reviews it for that.
         boolean headMoved = !Objects.equals(oldPr.getHeadRefOid(), newPr.getHeadRefOid());
-        boolean filledIn = sync && Objects.equals(oldPr.getUpdatedAt(), newPr.getUpdatedAt());
+        boolean filledIn = Objects.equals(oldPr.getUpdatedAt(), newPr.getUpdatedAt());
         if (filledIn
                 ? headMoved && oldPr.getHeadRefOid() != null
                 : headMoved || (!oldPr.countsKnown() && newPr.countsKnown())) {
@@ -626,6 +646,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
             GitHubPullRequestDTO dto, @Nullable String before, ProcessingContext context) {
         return processLifecycle(
                 dto, before, context, Set.of(ScmDomainEvent.PullRequestSynchronized.class), (pr, eventContext) -> {
+                    if (dto.head() == null || !Objects.equals(dto.head().sha(), pr.getHeadRefOid())) return;
                     eventPublisher.publishEvent(new ScmDomainEvent.PullRequestSynchronized(
                             GitHubPayloads.pullRequestData(pr), eventContext));
                     log.debug("Synchronized pull request: prId={}", pr.getId());

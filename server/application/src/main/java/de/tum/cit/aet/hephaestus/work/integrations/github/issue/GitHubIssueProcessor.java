@@ -105,12 +105,43 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
      */
     @Transactional
     public @Nullable Issue process(GitHubIssueDTO dto, ProcessingContext context) {
+        Set<String> fields = switch (Objects.requireNonNullElse(context.webhookAction(), "")) {
+            case "assigned", "unassigned", "labeled", "unlabeled" -> Set.of("relationships");
+            case "milestoned", "demilestoned" -> Set.of("milestone");
+            default -> Set.of();
+        };
+        return processEdited(dto, fields, context);
+    }
+
+    @Transactional
+    public @Nullable Issue processEdited(GitHubIssueDTO dto, Set<String> fields, ProcessingContext context) {
         Processed processed = processInternal(dto, context, true, true);
-        return processed == null ? null : processed.issue();
+        if (processed == null) return null;
+        Issue issue = processed.issue();
+        if ("opened".equals(context.webhookAction())) {
+            if (!processed.created() && issue.getState() == GitHubWork.State.OPEN && issue.getDeletedAt() == null) {
+                eventPublisher.publishEvent(new ScmDomainEvent.IssueCreated(
+                        GitHubPayloads.issueData(issue), context.event().withoutReport()));
+            }
+        } else {
+            reportChanges(dto, fields, context, issue);
+        }
+        return issue;
+    }
+
+    private void reportChanges(GitHubIssueDTO dto, Set<String> fields, ProcessingContext context, Issue issue) {
+        if ((fields.isEmpty() && !context.isSync() && !"edited".equals(context.webhookAction()))
+                || issue.getDeletedAt() != null
+                || dto.updatedAt() == null
+                || !dto.updatedAt().equals(issue.getUpdatedAt())
+                || !Objects.equals(sanitize(dto.title()), issue.getTitle())
+                || !Objects.equals(sanitize(dto.body()), issue.getBody())) return;
+        eventPublisher.publishEvent(
+                new ScmDomainEvent.IssueUpdated(GitHubPayloads.issueData(issue), fields, context.event()));
     }
 
     /** The stored issue after a payload; {@code superseded} when the payload is older than the stored issue. */
-    private record Processed(Issue issue, boolean superseded) {}
+    private record Processed(Issue issue, boolean superseded, boolean created) {}
 
     /**
      * Process a GitHub issue DTO as a "stub" entity for referential integrity. Does NOT publish
@@ -167,7 +198,6 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
         issueRepository.lockByRepositoryIdAndNumber(repository.getId(), dto.number());
         Optional<Issue> existingOpt = issueRepository.findByRepositoryIdAndNumber(repository.getId(), dto.number());
         boolean isNew = existingOpt.isEmpty();
-        boolean opening = publishEvents && "opened".equals(context.webhookAction());
 
         // An older payload would restore older work and record it as new (sync-lifecycle.mdx).
         if (!isNew
@@ -184,8 +214,7 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
                     dto.updatedAt());
             Issue stored = existingOpt.get();
             if (stored.identify(dbId, dto.nodeId())) stored = issueRepository.save(stored);
-            if (opening) offerOpening(stored, context);
-            return new Processed(stored, true);
+            return new Processed(stored, true, false);
         }
 
         // Resolve related entities BEFORE the upsert
@@ -224,8 +253,7 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
 
         if (issue.identify(dbId, dto.nodeId())) issue = issueRepository.save(issue);
         if (!write.applied()) {
-            if (opening) offerOpening(issue, context);
-            return new Processed(issue, true);
+            return new Processed(issue, true, false);
         }
 
         // ManyToMany relationships (labels, assignees) can't be handled by the native upsert.
@@ -249,9 +277,7 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
                             GitHubPayloads.issueData(issue), stateReason, context.event()));
                     log.debug("Emitted IssueClosed for already-closed issue: issueId={}", dbId);
                 }
-            } else if (opening) {
-                offerOpening(issue, context);
-            } else if (emitDerivedEvents) {
+            } else if (emitDerivedEvents && context.isSync()) {
                 Set<String> changedFields = computeChangedFields(existingOpt.get(), issue);
                 if (!changedFields.isEmpty() || relationshipsChanged) {
                     if (relationshipsChanged) {
@@ -266,13 +292,7 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
             log.debug("Created stub issue (no event): issueId={}, issueNumber={}", dbId, dto.number());
         }
 
-        return new Processed(issue, false);
-    }
-
-    private void offerOpening(Issue issue, ProcessingContext context) {
-        if (issue.getState() != GitHubWork.State.OPEN || issue.getDeletedAt() != null) return;
-        eventPublisher.publishEvent(new ScmDomainEvent.IssueCreated(
-                GitHubPayloads.issueData(issue), context.event().withoutReport()));
+        return new Processed(issue, false, isNew);
     }
 
     /**
@@ -337,11 +357,9 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
         Processed processed = processInternal(issueDto, context, true, true);
         if (processed == null) return null;
         Issue issue = processed.issue();
-        if (processed.superseded()) return issue;
-
         var repository = issue.getRepository();
         Organization organization = repository == null ? null : repository.getOrganization();
-        if (typeDto != null && organization != null) {
+        if (!processed.superseded() && typeDto != null && organization != null) {
             IssueType issueType = findOrCreateIssueType(typeDto, organization);
             if (issueType != null) {
                 issue.setIssueType(issueType);
@@ -350,6 +368,7 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
             }
         }
 
+        reportChanges(issueDto, Set.of("issueType"), context, issue);
         return issue;
     }
 
@@ -358,15 +377,14 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
         Processed processed = processInternal(issueDto, context, true, true);
         if (processed == null) return null;
         Issue issue = processed.issue();
-        if (processed.superseded()) return issue;
-
         IssueType previousType = issue.getIssueType();
-        if (previousType != null) {
+        if (!processed.superseded() && previousType != null) {
             issue.setIssueType(null);
             issue = issueRepository.save(issue);
             log.debug("Removed issue type: issueId={}, previousTypeName={}", issue.getId(), previousType.getName());
         }
 
+        reportChanges(issueDto, Set.of("issueType"), context, issue);
         return issue;
     }
 

@@ -187,6 +187,18 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
             return review;
         }
         boolean wasSubmitted = review.getSubmittedAt() != null && review.getState() != PullRequestReview.State.PENDING;
+        // Replaying the submission must not restore text edited since or undo a dismissal.
+        if (wasSubmitted && "submitted".equals(context.webhookAction())) {
+            if (!review.isDismissed()
+                    && Objects.equals(dto.submittedAt(), review.getSubmittedAt())
+                    && Objects.equals(dto.commitId(), review.getCommitId())
+                    && Objects.equals(dto.body(), review.getBody())) {
+                GitHubPayloads.reviewData(review)
+                        .ifPresent(data ->
+                                eventPublisher.publishEvent(new ScmDomainEvent.ReviewSubmitted(data, context.event())));
+            }
+            return review;
+        }
         // A row with no author takes the payload's, before the words, so the item trigger sees an erased author in the
         // same write and keeps no words (#6208). A marked row takes none: the trigger discards it, so the event must
         // not name it.
@@ -219,7 +231,7 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
         }
         PullRequestReview saved = reviewRepository.save(review);
         GitHubPayloads.reviewData(saved).ifPresent(reviewData -> {
-            if (!wasSubmitted
+            if ((!wasSubmitted || (context.isSync() && !saved.isDismissed()))
                     && saved.getSubmittedAt() != null
                     && saved.getState() != PullRequestReview.State.PENDING) {
                 eventPublisher.publishEvent(new ScmDomainEvent.ReviewSubmitted(reviewData, context.event()));

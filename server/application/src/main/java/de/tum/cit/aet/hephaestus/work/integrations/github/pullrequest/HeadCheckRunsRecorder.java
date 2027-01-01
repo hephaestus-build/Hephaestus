@@ -55,10 +55,10 @@ public class HeadCheckRunsRecorder {
     /** A pull request whose head is another commit is left as it is. */
     private void store(List<PullRequest> lockedPullRequests, HeadCheckRuns runs, ProcessingContext context) {
         for (PullRequest pr : lockedPullRequests) {
-            if (!runs.sha().equals(pr.getHeadRefOid()) || !pr.observeHeadCheckRuns(runs)) {
-                continue;
-            }
-            PullRequest stored = pullRequestRepository.save(pr);
+            if (!runs.sha().equals(pr.getHeadRefOid())) continue;
+            boolean changed = pr.observeHeadCheckRuns(runs);
+            if (!changed && !runs.sameRunsAs(pr.getHeadCheckRuns())) continue;
+            PullRequest stored = changed ? pullRequestRepository.save(pr) : pr;
             if (runs.finished()) {
                 eventPublisher.publishEvent(new ScmDomainEvent.PullRequestChecksCompleted(
                         GitHubPayloads.pullRequestData(stored),

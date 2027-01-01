@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.dto.GitLabWebho
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.dto.GitLabWebhookUser;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -30,9 +31,34 @@ public record GitLabMergeRequestEventDTO(
         @Nullable List<GitLabMergeRequestReviewerDTO> reviewers,
         @Nullable Changes changes) {
 
-    /** What an update moved. Only the reviewers are read. */
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record Changes(@Nullable ReviewersChange reviewers) {}
+    public record Changes(
+            @Nullable ReviewersChange reviewers,
+            @Nullable Change<String> title,
+            @Nullable Change<String> description,
+            @Nullable Change<Boolean> draft,
+            @JsonProperty("work_in_progress") @Nullable Change<Boolean> workInProgress) {
+        public Set<String> authoredFields() {
+            var fields = new HashSet<String>();
+            if (title != null && title.changed()) fields.add("title");
+            if (description != null && description.changed()) fields.add("body");
+            return fields;
+        }
+
+        public boolean changedDraft(boolean current) {
+            var transition = draft != null ? draft : workInProgress;
+            return transition != null
+                    && Boolean.valueOf(!current).equals(transition.previous())
+                    && Boolean.valueOf(current).equals(transition.current());
+        }
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Change<T>(@Nullable T previous, @Nullable T current) {
+        boolean changed() {
+            return !Objects.equals(previous, current);
+        }
+    }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record ReviewersChange(

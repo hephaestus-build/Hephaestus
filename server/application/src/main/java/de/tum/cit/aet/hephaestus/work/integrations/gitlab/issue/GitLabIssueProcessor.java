@@ -143,7 +143,13 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         if (ProviderStateVersion.isOlder(incoming, stored.getUpdatedAt())
                 || ((!filling || stored.isConfidential())
                         && ProviderStateVersion.cannotReplace(incoming, stored.getUpdatedAt()))) {
-            return stored.getDeletedAt() != null || filling ? null : new Processed(stored, true, payload(stored));
+            if (stored.getDeletedAt() != null || filling) return null;
+            boolean current = incoming != null
+                    && incoming.equals(stored.getUpdatedAt())
+                    && stored.getState() == GitLabIssue.State.of(attrs.state())
+                    && Objects.equals(sanitize(attrs.title()), stored.getTitle())
+                    && Objects.equals(sanitize(attrs.description()), stored.getDescription());
+            return new Processed(stored, !current, payload(stored));
         }
         var previous = row.created() || filling ? null : payload(stored);
         User author = findAuthor(attrs.authorId(), event.user(), context.serverId());
@@ -264,7 +270,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         if (previous != null) {
             changedFields.addAll(changedDates(previous, payload(issue)));
         }
-        if (!changedFields.isEmpty()) {
+        if (!changedFields.isEmpty() || event.changes() == null) {
             eventPublisher.publishEvent(
                     new ScmDomainEvent.IssueUpdated(payload(issue), changedFields, actorContext(event, context)));
         }
@@ -367,6 +373,9 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         if (!filling
                 && ProviderStateVersion.refuses(
                         updatedAt, issue.getUpdatedAt(), true, context.observedAt(), issue.getLastSyncAt())) {
+            if (updatedAt != null && updatedAt.equals(issue.getUpdatedAt()) && !issue.isConfidential()) {
+                eventPublisher.publishEvent(new ScmDomainEvent.IssueUpdated(payload(issue), Set.of(), context.event()));
+            }
             return new GitLabItemWrite.Stored<>(issue);
         }
         boolean isNew = row.created();
@@ -413,9 +422,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         } else if (previous != null) {
             ScmEventPayload.IssueData current = payload(issue);
             Set<String> changedFields = changedReviewFields(previous, current);
-            if (!changedFields.isEmpty()) {
-                eventPublisher.publishEvent(new ScmDomainEvent.IssueUpdated(current, changedFields, context.event()));
-            }
+            eventPublisher.publishEvent(new ScmDomainEvent.IssueUpdated(current, changedFields, context.event()));
         }
 
         // A sync reports a close only when it stores one; re-reading a closed issue is no event.

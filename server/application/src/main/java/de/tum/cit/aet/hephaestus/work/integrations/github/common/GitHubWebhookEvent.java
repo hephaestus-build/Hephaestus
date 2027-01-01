@@ -1,6 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.common;
 
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.dto.GitHubRepositoryRefDTO;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -13,6 +17,16 @@ import org.jspecify.annotations.Nullable;
  * </ul>
  */
 public interface GitHubWebhookEvent {
+    /** GitHub includes the previous value, including null, for each edited field. */
+    static Set<String> editedFields(@Nullable Map<String, Object> changes) {
+        if (changes == null) return Set.of();
+        var fields = new HashSet<String>();
+        for (String field : List.of("title", "body")) {
+            if (changes.get(field) instanceof Map<?, ?> change && change.containsKey("from")) fields.add(field);
+        }
+        return fields;
+    }
+
     /** The raw webhook action string from the JSON payload (e.g., "opened", "closed"). */
     String action();
 

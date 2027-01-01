@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubEventActi
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubTimeline;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubTimelineRecorder;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubWaitingEvents;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubWebhookEvent;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContextFactory;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueDTO;
@@ -115,8 +116,9 @@ public class GitHubIssueEventHandler extends WorkEventHandling<GitHubIssueEventD
 
     private void routeToProcessor(GitHubIssueEventDTO event, GitHubIssueDTO issueDto, ProcessingContext context) {
         switch (event.actionType()) {
+            case GitHubEventAction.Issue.EDITED ->
+                issueProcessor.processEdited(issueDto, GitHubWebhookEvent.editedFields(event.changes()), context);
             case GitHubEventAction.Issue.OPENED,
-                    GitHubEventAction.Issue.EDITED,
                     GitHubEventAction.Issue.ASSIGNED,
                     GitHubEventAction.Issue.UNASSIGNED,
                     GitHubEventAction.Issue.MILESTONED,

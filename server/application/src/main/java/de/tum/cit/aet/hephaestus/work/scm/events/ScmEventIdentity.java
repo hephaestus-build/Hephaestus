@@ -40,6 +40,9 @@ public final class ScmEventIdentity {
      */
     public static @Nullable String of(ScmDomainEvent.ContextualEvent event) {
         return switch (event) {
+            case ScmDomainEvent.ReviewSubmitted submitted ->
+                transition(
+                        submitted.review().id(), "submitted", submitted.review().submittedAt());
             case ScmDomainEvent.PullRequestMerged merged ->
                 transition(
                         merged.pullRequest().id(),

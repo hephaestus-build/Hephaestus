@@ -381,10 +381,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
         boolean filling = !isNew && stored.getTitle() == null;
         boolean known = !isNew && !filling;
         MergeRequest.State before = known ? stored.getState() : null;
-        boolean wasDraft = stored.isDraft();
         String previousHead = known ? stored.getHeadSha() : null;
-        String previousTitle = stored.getTitle();
-        String previousDescription = stored.getDescription();
         String head = attrs.lastCommit() != null ? attrs.lastCommit().id() : null;
         if (known) {
             boolean continuesHead = "update".equals(attrs.action())
@@ -405,14 +402,14 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
                         attrs.id(),
                         stored.getUpdatedAt(),
                         eventUpdatedAt);
-                // A sync can store a push before its webhook arrives; the push is still this webhook's event.
-                if (attrs.oldrev() != null && head != null && head.equals(stored.getHeadSha())) {
-                    eventPublisher.publishEvent(new ScmDomainEvent.PullRequestSynchronized(
-                            GitLabPayloads.pullRequest(stored),
-                            context.event()
-                                    .withSourceKey(ScmEventIdentity.push(stored.getId(), attrs.oldrev(), head))));
-                }
-                if ("open".equals(attrs.action())
+                if (eventUpdatedAt != null
+                        && eventUpdatedAt.equals(stored.getUpdatedAt())
+                        && stored.getDeletedAt() == null
+                        && stored.isDraft() == attrs.draft()
+                        && stored.getState() == MergeRequest.State.of(attrs.state())
+                        && (head == null || head.equals(stored.getHeadSha()))) {
+                    reportWebhook(event, context, stored, attrs.oldrev());
+                } else if ("open".equals(attrs.action())
                         && before == MergeRequest.State.OPENED
                         && stored.getDeletedAt() == null) {
                     eventPublisher.publishEvent(new ScmDomainEvent.PullRequestCreated(
@@ -472,42 +469,49 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
         mergeRequest = store(mergeRequest);
         if (filling) return new Processed(mergeRequest, null, true);
 
-        // Detect draft transitions and pushes. A new merge request is Created only, as a GitHub
-        // pull request opened ready is: raising Ready as well would review the same head twice.
-        var data = GitLabPayloads.pullRequest(mergeRequest);
-        var eventCtx = context.event();
         if (isNew) {
-            eventPublisher.publishEvent(new ScmDomainEvent.PullRequestCreated(data, eventCtx));
-        } else if ("open".equals(attrs.action()) && mergeRequest.getState() == MergeRequest.State.OPENED) {
-            eventPublisher.publishEvent(new ScmDomainEvent.PullRequestCreated(data, eventCtx.withoutReport()));
-        } else {
-            eventPublisher.publishEvent(new ScmDomainEvent.PullRequestUpdated(
-                    data, authoredChanges(previousTitle, previousDescription, mergeRequest), eventCtx));
-        }
-        if (pushed) {
-            eventPublisher.publishEvent(new ScmDomainEvent.PullRequestSynchronized(
-                    data,
-                    eventCtx.withSourceKey(ScmEventIdentity.push(
-                            mergeRequest.getId(),
-                            attrs.oldrev() != null ? attrs.oldrev() : previousHead,
-                            Objects.requireNonNull(head)))));
-            log.debug(
-                    "Merge request received new commits: mergeRequestId={}, iid={}", mergeRequest.getId(), attrs.iid());
-        }
-        if (!isNew && wasDraft != attrs.draft()) {
-            var dated = eventCtx.withSourceKey(
-                    ScmEventIdentity.transition(mergeRequest.getId(), wasDraft ? "ready" : "draft", eventUpdatedAt));
             eventPublisher.publishEvent(
-                    wasDraft
-                            ? new ScmDomainEvent.PullRequestReady(data, dated)
-                            : new ScmDomainEvent.PullRequestDrafted(data, dated));
-            log.info(
-                    "Merge request changed its draft state: mergeRequestId={}, iid={}, draft={}",
-                    mergeRequest.getId(),
-                    attrs.iid(),
-                    attrs.draft());
+                    new ScmDomainEvent.PullRequestCreated(GitLabPayloads.pullRequest(mergeRequest), context.event()));
+        } else {
+            reportWebhook(
+                    event, context, mergeRequest, pushed && attrs.oldrev() == null ? previousHead : attrs.oldrev());
         }
         return new Processed(mergeRequest, before, false);
+    }
+
+    private void reportWebhook(
+            GitLabMergeRequestEventDTO event,
+            ProcessingContext context,
+            MergeRequest mergeRequest,
+            @Nullable String before) {
+        var attrs = Objects.requireNonNull(event.objectAttributes());
+        var data = GitLabPayloads.pullRequest(mergeRequest);
+        var eventCtx = context.event();
+        if ("open".equals(attrs.action()) && mergeRequest.getState() == MergeRequest.State.OPENED) {
+            eventPublisher.publishEvent(new ScmDomainEvent.PullRequestCreated(data, eventCtx.withoutReport()));
+            return;
+        }
+        var changes = event.changes();
+        String head = attrs.lastCommit() == null ? null : attrs.lastCommit().id();
+        if (Objects.equals(sanitize(attrs.title()), mergeRequest.getTitle())
+                && Objects.equals(sanitize(attrs.description()), mergeRequest.getDescription())) {
+            var fields = changes == null ? Set.<String>of() : changes.authoredFields();
+            if (!fields.isEmpty() || before == null) {
+                eventPublisher.publishEvent(new ScmDomainEvent.PullRequestUpdated(data, fields, eventCtx));
+            }
+        }
+        if (before != null && head != null && !head.equals(before)) {
+            eventPublisher.publishEvent(new ScmDomainEvent.PullRequestSynchronized(
+                    data, eventCtx.withSourceKey(ScmEventIdentity.push(mergeRequest.getId(), before, head))));
+        }
+        if (changes != null && changes.changedDraft(attrs.draft())) {
+            var dated = eventCtx.withSourceKey(ScmEventIdentity.transition(
+                    mergeRequest.getId(), attrs.draft() ? "draft" : "ready", mergeRequest.getUpdatedAt()));
+            eventPublisher.publishEvent(
+                    attrs.draft()
+                            ? new ScmDomainEvent.PullRequestDrafted(data, dated)
+                            : new ScmDomainEvent.PullRequestReady(data, dated));
+        }
     }
 
     @Transactional

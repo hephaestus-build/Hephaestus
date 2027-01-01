@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubDeliveries;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubTimeline;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubTimelineRecorder;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubWebhookEvent;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContextFactory;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.GitHubPullRequestDTO;
@@ -120,8 +121,9 @@ public class GitHubPullRequestEventHandler extends WorkEventHandling<GitHubPullR
     private void routeToProcessor(
             GitHubPullRequestEventDTO event, GitHubPullRequestDTO prDto, ProcessingContext context) {
         switch (event.actionType()) {
+            case GitHubEventAction.PullRequest.EDITED ->
+                prProcessor.processEdited(prDto, GitHubWebhookEvent.editedFields(event.changes()), context);
             case GitHubEventAction.PullRequest.OPENED,
-                    GitHubEventAction.PullRequest.EDITED,
                     GitHubEventAction.PullRequest.ASSIGNED,
                     GitHubEventAction.PullRequest.UNASSIGNED,
                     GitHubEventAction.PullRequest.MILESTONED,
