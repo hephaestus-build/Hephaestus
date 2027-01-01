@@ -28,9 +28,6 @@ import org.jspecify.annotations.Nullable;
         schema = "slack",
         uniqueConstraints = {
             @UniqueConstraint(
-                    name = "uk_slack_thread_tenant",
-                    columnNames = {"id", "workspace_id"}),
-            @UniqueConstraint(
                     name = "uk_slack_thread",
                     columnNames = {
                         "workspace_id",

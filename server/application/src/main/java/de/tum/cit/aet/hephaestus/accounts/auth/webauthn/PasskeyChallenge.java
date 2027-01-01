@@ -21,7 +21,7 @@ import org.jspecify.annotations.Nullable;
 @Table(
         name = "passkey_challenge",
         indexes = {
-            @Index(name = "ix_passkey_challenge_account", columnList = "account_id"),
+            @Index(name = "ix_passkey_challenge_account", columnList = "organization_id, account_id"),
             @Index(name = "ix_passkey_challenge_expiry", columnList = "expires_at")
         })
 @Getter

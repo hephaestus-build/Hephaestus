@@ -45,10 +45,14 @@ import org.jspecify.annotations.Nullable;
 @DynamicUpdate
 @Table(
         name = "workspace",
-        uniqueConstraints =
-                @UniqueConstraint(
-                        name = "uq_workspace_slug",
-                        columnNames = {"organization_id", "slug"}),
+        uniqueConstraints = {
+            @UniqueConstraint(
+                    name = "uq_workspace_slug",
+                    columnNames = {"organization_id", "slug"}),
+            @UniqueConstraint(
+                    name = "uc_workspacepersonal_account_id_col",
+                    columnNames = {"personal_account_id", "organization_id"})
+        },
         indexes = @Index(name = "idx_workspace_membership_connection", columnList = "membership_connection_id"))
 @Getter
 @Setter
@@ -146,7 +150,7 @@ public class Workspace extends OrganizationOwned {
     private long authorityGeneration;
 
     /** The account that owns a personal space; empty for a team workspace. */
-    @Column(name = "personal_account_id", unique = true, updatable = false)
+    @Column(name = "personal_account_id", updatable = false)
     @Setter(AccessLevel.NONE)
     private @Nullable Long personalAccountId;
 

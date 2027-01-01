@@ -29,7 +29,8 @@ import org.jspecify.annotations.Nullable;
 @Table(
         name = "host_pairing",
         uniqueConstraints = @UniqueConstraint(name = "uk_host_pairing_code", columnNames = "code_hash"),
-        indexes = @Index(name = "idx_host_pairing_approved_account", columnList = "approved_account_id"))
+        indexes =
+                @Index(name = "idx_host_pairing_approved_account", columnList = "organization_id, approved_account_id"))
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class HostPairing extends OrganizationOwned {

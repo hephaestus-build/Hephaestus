@@ -11,11 +11,6 @@
                 <column-name>id</column-name>
                 <column-name>workspace_id</column-name>
             </unique-constraint>
-            <unique-constraint name="uk_connection_workspace_kind">
-                <column-name>id</column-name>
-                <column-name>workspace_id</column-name>
-                <column-name>kind</column-name>
-            </unique-constraint>
             <unique-constraint name="uk_connection_workspace_kind_server">
                 <column-name>workspace_id</column-name>
                 <column-name>id</column-name>

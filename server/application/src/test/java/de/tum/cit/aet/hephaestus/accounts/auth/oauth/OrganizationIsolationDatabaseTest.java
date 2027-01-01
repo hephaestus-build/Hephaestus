@@ -84,6 +84,35 @@ class OrganizationIsolationDatabaseTest {
     }
 
     @Test
+    void shouldRefuseARecordThatNamesAnAccountOfAnotherOrganizationEvenForTheSchemaOwner() {
+        var owner =
+                PostgreSQLTestContainer.ownerJdbc(TestDatabaseCleanup.createMigratedDatabase("organization_accounts"));
+        var a = organization(owner, "one.example.test");
+        var b = organization(owner, "two.example.test");
+        var records = List.of("""
+                INSERT INTO workspace(organization_id, personal_account_id, kind, display_name, slug, status,
+                                      account_login, account_type)
+                VALUES (?, ?, 'PERSONAL', 'Sam', 'me--aaaaaaaaaaaaaaaa', 'ACTIVE', 'sam', 'USER')
+                """, """
+                INSERT INTO host_pairing(organization_id, approved_account_id, id, code_hash, code_challenge, status,
+                                         created_at, expires_at, code_choices, client_kind, device_label)
+                VALUES (?, ?, gen_random_uuid(), 'hash', 'challenge', 'APPROVED', now(), now(),
+                        'BCDFGHJK,BCDFGHJK,BCDFGHJK', 'MCP_CLIENT', 'Laptop')
+                """, """
+                INSERT INTO consent_decision(organization_id, account_id, purpose, granted, mechanism, notice_version,
+                                             occurred_at)
+                VALUES (?, ?, 'TERMS_ACCEPTANCE', true, 'ACCOUNT_SETTINGS', '1', now())
+                """, """
+                INSERT INTO passkey_challenge(organization_id, account_id, id, expires_at, options_json, purpose, token_id)
+                VALUES (?, ?, gen_random_uuid(), now(), '{}', 'REGISTER', gen_random_uuid())
+                """);
+        for (var record : records) {
+            refuse(owner, record, b.id(), a.account());
+            owner.update(record, a.id(), a.account());
+        }
+    }
+
+    @Test
     void shouldPreviewAndEraseOnlyThisOrganizationsCopiesAndCasesEvenWhenTheOtherCaseHasATrial() {
         var database = TestDatabaseCleanup.createMigratedDatabase("organization_cases");
         var owner = PostgreSQLTestContainer.ownerJdbc(database);

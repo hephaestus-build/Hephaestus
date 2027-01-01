@@ -9363,7 +9363,7 @@ ALTER TABLE ONLY public.privacy_journal
     ADD CONSTRAINT uc_privacy_journalentry_id_col UNIQUE (entry_id);
 
 ALTER TABLE ONLY public.workspace
-    ADD CONSTRAINT uc_workspacepersonal_account_id_col UNIQUE (personal_account_id);
+    ADD CONSTRAINT uc_workspacepersonal_account_id_col UNIQUE (personal_account_id, organization_id);
 
 ALTER TABLE ONLY public.workspace
     ADD CONSTRAINT uq_workspace_slug UNIQUE (organization_id, slug);
@@ -9409,9 +9409,6 @@ ALTER TABLE ONLY public.case_expectation
 
 ALTER TABLE ONLY public.comment_placement
     ADD CONSTRAINT uk_comment_placement_external UNIQUE (owner_id, external_ref);
-
-ALTER TABLE ONLY public.connection
-    ADD CONSTRAINT uk_connection_workspace_kind UNIQUE (id, workspace_id, kind);
 
 ALTER TABLE ONLY public.evidence
     ADD CONSTRAINT uk_evidence_ordinal UNIQUE (check_id, workspace_id, ordinal);
@@ -9740,14 +9737,8 @@ ALTER TABLE ONLY slack.channel
 ALTER TABLE ONLY slack.thread
     ADD CONSTRAINT slack_thread_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY slack.channel_consent_event
-    ADD CONSTRAINT uk_slack_channel_consent_event_tenant UNIQUE (id, workspace_id);
-
 ALTER TABLE ONLY slack.message
     ADD CONSTRAINT uk_slack_message UNIQUE NULLS NOT DISTINCT (workspace_id, connection_id, slack_team_id, slack_channel_id, slack_ts);
-
-ALTER TABLE ONLY slack.message
-    ADD CONSTRAINT uk_slack_message_tenant UNIQUE (id, workspace_id);
 
 ALTER TABLE ONLY slack.channel
     ADD CONSTRAINT uk_slack_monitor_source UNIQUE (workspace_id, connection_id, slack_team_id, slack_channel_id);
@@ -9757,9 +9748,6 @@ ALTER TABLE ONLY slack.channel
 
 ALTER TABLE ONLY slack.thread
     ADD CONSTRAINT uk_slack_thread UNIQUE NULLS NOT DISTINCT (workspace_id, connection_id, slack_team_id, slack_channel_id, slack_thread_ts);
-
-ALTER TABLE ONLY slack.thread
-    ADD CONSTRAINT uk_slack_thread_tenant UNIQUE (id, workspace_id);
 
 CREATE INDEX idx_comment_author_id ON github.comment USING btree (author_id);
 
@@ -10113,7 +10101,7 @@ CREATE INDEX idx_git_commit_unresolved_author_email ON public.git_commit USING b
 
 CREATE INDEX idx_git_commit_unresolved_committer_email ON public.git_commit USING btree (repository_id, committer_email) WHERE ((committer_id IS NULL) AND (committer_email IS NOT NULL));
 
-CREATE INDEX idx_host_pairing_approved_account ON public.host_pairing USING btree (approved_account_id);
+CREATE INDEX idx_host_pairing_approved_account ON public.host_pairing USING btree (organization_id, approved_account_id);
 
 CREATE INDEX idx_identity_account ON public.identity USING btree (account_id);
 
@@ -10405,7 +10393,7 @@ CREATE INDEX ix_connection_audit_lookup ON public.connection_audit USING btree (
 
 CREATE INDEX ix_connection_credential_reencryption ON public.connection USING btree (credentials_key_version, id) WHERE (credentials_encrypted IS NOT NULL);
 
-CREATE INDEX ix_consent_decision_latest ON public.consent_decision USING btree (account_id, purpose, occurred_at DESC, id DESC);
+CREATE INDEX ix_consent_decision_latest ON public.consent_decision USING btree (organization_id, account_id, purpose, occurred_at DESC, id DESC);
 
 CREATE INDEX ix_identity_person ON public.identity USING btree (server_id, provider_user_key, provider_team_id);
 
@@ -10431,7 +10419,7 @@ CREATE INDEX ix_mcp_client_grant_workspace_id ON public.mcp_client_grant USING b
 
 CREATE INDEX ix_oauth_state_nonce_issued_at ON public.oauth_state_nonce USING btree (issued_at);
 
-CREATE INDEX ix_passkey_challenge_account ON public.passkey_challenge USING btree (account_id);
+CREATE INDEX ix_passkey_challenge_account ON public.passkey_challenge USING btree (organization_id, account_id);
 
 CREATE INDEX ix_passkey_challenge_expiry ON public.passkey_challenge USING btree (expires_at);
 
@@ -10518,6 +10506,8 @@ CREATE UNIQUE INDEX ux_sync_job_active ON public.sync_job USING btree (connectio
 CREATE INDEX idx_slack_channel_consent_event_channel ON slack.channel_consent_event USING btree (workspace_id, slack_channel_id, created_at);
 
 CREATE INDEX idx_slack_channel_member_person ON slack.channel_member USING btree (slack_team_id, slack_user_id);
+
+CREATE INDEX idx_slack_message_author ON slack.message USING btree (workspace_id, author_account_id) WHERE (author_account_id IS NOT NULL);
 
 CREATE INDEX idx_slack_message_ingest ON slack.message USING btree (workspace_id, ingested_at);
 
@@ -11417,16 +11407,10 @@ ALTER TABLE ONLY gitlab.workspace_group
     ADD CONSTRAINT sfk_workspace_group_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY outline.collection
-    ADD CONSTRAINT sfk_outline_collection_connection FOREIGN KEY (connection_id) REFERENCES public.connection(id);
-
-ALTER TABLE ONLY outline.collection
     ADD CONSTRAINT sfk_outline_collection_connection_workspace FOREIGN KEY (connection_id, workspace_id) REFERENCES public.connection(id, workspace_id);
 
 ALTER TABLE ONLY outline.collection
     ADD CONSTRAINT sfk_outline_collection_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id);
-
-ALTER TABLE ONLY outline.document
-    ADD CONSTRAINT sfk_outline_document_connection FOREIGN KEY (connection_id) REFERENCES public.connection(id);
 
 ALTER TABLE ONLY outline.document
     ADD CONSTRAINT sfk_outline_document_connection_workspace FOREIGN KEY (connection_id, workspace_id) REFERENCES public.connection(id, workspace_id);
@@ -11453,7 +11437,7 @@ ALTER TABLE ONLY public.commit_file_change
     ADD CONSTRAINT fk_commit_file_change_commit FOREIGN KEY (commit_id) REFERENCES public.git_commit(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.consent_decision
-    ADD CONSTRAINT fk_consent_decision_account FOREIGN KEY (account_id) REFERENCES public.account(id);
+    ADD CONSTRAINT fk_consent_decision_account FOREIGN KEY (organization_id, account_id) REFERENCES public.account(organization_id, id);
 
 ALTER TABLE ONLY public.git_commit
     ADD CONSTRAINT fk_git_commit_author FOREIGN KEY (author_id) REFERENCES public."user"(id) ON DELETE SET NULL;
@@ -11471,7 +11455,7 @@ ALTER TABLE ONLY public.workspace_onboarding_settings
     ADD CONSTRAINT fk_onboarding_settings_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id);
 
 ALTER TABLE ONLY public.passkey_challenge
-    ADD CONSTRAINT fk_passkey_challenge_account FOREIGN KEY (account_id) REFERENCES public.account(id);
+    ADD CONSTRAINT fk_passkey_challenge_account FOREIGN KEY (organization_id, account_id) REFERENCES public.account(organization_id, id);
 
 ALTER TABLE ONLY public.passkey_credential
     ADD CONSTRAINT fk_passkey_credential_account FOREIGN KEY (account_id) REFERENCES public.account(id);
@@ -11713,7 +11697,7 @@ ALTER TABLE ONLY public.git_repository
     ADD CONSTRAINT sfk_git_repository_provider FOREIGN KEY (server_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY public.host_pairing
-    ADD CONSTRAINT sfk_host_pairing_account FOREIGN KEY (approved_account_id) REFERENCES public.account(id) ON DELETE CASCADE;
+    ADD CONSTRAINT sfk_host_pairing_account FOREIGN KEY (organization_id, approved_account_id) REFERENCES public.account(organization_id, id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.identity
     ADD CONSTRAINT sfk_identity_account FOREIGN KEY (organization_id, account_id) REFERENCES public.account(organization_id, id) ON DELETE CASCADE;
@@ -12116,9 +12100,6 @@ ALTER TABLE ONLY public.workspace_sync_state
     ADD CONSTRAINT sfk_sync_connection FOREIGN KEY (connection_id, workspace_id) REFERENCES public.connection(id, workspace_id);
 
 ALTER TABLE ONLY public.sync_job
-    ADD CONSTRAINT sfk_sync_job_connection FOREIGN KEY (connection_id) REFERENCES public.connection(id);
-
-ALTER TABLE ONLY public.sync_job
     ADD CONSTRAINT sfk_sync_job_connection_workspace FOREIGN KEY (connection_id, workspace_id) REFERENCES public.connection(id, workspace_id);
 
 ALTER TABLE ONLY public.sync_job
@@ -12191,7 +12172,7 @@ ALTER TABLE ONLY public.workspace_namespace_erasure_connection
     ADD CONSTRAINT sfk_workspace_namespace_erasure_connection_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.workspace
-    ADD CONSTRAINT sfk_workspace_personal_account FOREIGN KEY (personal_account_id) REFERENCES public.account(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT sfk_workspace_personal_account FOREIGN KEY (organization_id, personal_account_id) REFERENCES public.account(organization_id, id) ON DELETE RESTRICT;
 
 ALTER TABLE ONLY public.workspace_sync_state
     ADD CONSTRAINT sfk_workspace_sync_state_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE CASCADE;
@@ -14198,7 +14179,7 @@ DECLARE
     mode text;
 BEGIN
     FOR t IN
-        SELECT c.oid::regclass AS relation, n.nspname AS schema_name, c.relrowsecurity AS has_owner,
+        SELECT c.oid::regclass AS relation, n.nspname AS schema_name, c.relname AS table_name, c.relrowsecurity AS has_owner,
                array_agg(a.attname) AS columns, array_agg(a.attname) FILTER (WHERE a.attnotnull) AS required
         FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
         JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped
@@ -14207,6 +14188,8 @@ BEGIN
           AND n.nspname NOT IN ('information_schema','partman','monitoring','diagnosis','lifecycle_private')
         GROUP BY c.oid, n.nspname
     LOOP
+        -- A list of visible parents is read whole for each statement. Use it only for the small parents workspace,
+        -- connection and integration_server. For any other parent, look up the one row.
         -- A deployment app can serve several organizations. Its own policy also limits writes.
         -- llm_model.connection_id names an instance model connection.
         -- The publication handler binds the stored organization before it reads.
@@ -14225,22 +14208,20 @@ BEGIN
             WHEN 'workspace_id'=ANY(t.required)
                 THEN 'workspace_id IN (SELECT id FROM public.workspace)'
             WHEN 'account_id'=ANY(t.required) AND t.schema_name <> 'github'
-                THEN 'account_id IN (SELECT id FROM public.account)'
+                THEN format('EXISTS (SELECT FROM public.account parent WHERE parent.id = %I.account_id)', t.table_name)
             WHEN 'connection_id'=ANY(t.required)
                 THEN 'connection_id IN (SELECT id FROM public.connection)'
             WHEN t.relation='public.product_feedback_filing'::regclass
-                THEN 'feedback_id IN (SELECT id FROM public.product_feedback)'
+                THEN 'EXISTS (SELECT FROM public.product_feedback parent WHERE parent.id = product_feedback_filing.feedback_id)'
             WHEN t.relation='public.provider_event_step'::regclass
-                THEN 'event_id IN (SELECT id FROM public.provider_event)'
-            WHEN 'server_id'=ANY(t.required)
-                THEN 'server_id IN (SELECT id FROM public.integration_server)'
+                THEN 'EXISTS (SELECT FROM public.provider_event parent WHERE parent.id = provider_event_step.event_id)'
             WHEN 'server_id'=ANY(t.required)
                 THEN 'server_id IN (SELECT id FROM public.integration_server)'
             WHEN t.relation='public.commit_identity_change'::regclass
                 THEN 'CASE WHEN target IN (''git_commit.author_id'', ''git_commit.committer_id'')
-                         THEN row_id IN (SELECT id FROM public.git_commit)
+                         THEN EXISTS (SELECT FROM public.git_commit parent WHERE parent.id = commit_identity_change.row_id)
                          WHEN target = ''commit_contributor.user_id''
-                         THEN row_id IN (SELECT id FROM public.commit_contributor)
+                         THEN EXISTS (SELECT FROM public.commit_contributor parent WHERE parent.id = commit_identity_change.row_id)
                          ELSE false END'
             WHEN 'workspace_id'=ANY(t.columns) THEN
                 'CASE WHEN workspace_id IS NOT NULL THEN workspace_id IN (SELECT id FROM public.workspace) ' ||
@@ -14248,9 +14229,9 @@ BEGIN
                     THEN 'WHEN connection_id IS NOT NULL THEN connection_id IN (SELECT id FROM public.connection) '
                     ELSE '' END ||
                 CASE WHEN 'subject_account_id'=ANY(t.columns)
-                    THEN 'WHEN subject_account_id IS NOT NULL THEN subject_account_id IN (SELECT id FROM public.account) '
+                    THEN 'WHEN subject_account_id IS NOT NULL THEN EXISTS (SELECT FROM public.account parent WHERE parent.id = ' || quote_ident(t.table_name) || '.subject_account_id) '
                     WHEN 'session_account_id'=ANY(t.columns)
-                    THEN 'WHEN coalesce(session_account_id,payer_account_id) IS NOT NULL THEN coalesce(session_account_id,payer_account_id) IN (SELECT id FROM public.account) '
+                    THEN 'WHEN coalesce(session_account_id,payer_account_id) IS NOT NULL THEN EXISTS (SELECT FROM public.account parent WHERE parent.id = coalesce(' || quote_ident(t.table_name) || '.session_account_id, ' || quote_ident(t.table_name) || '.payer_account_id)) '
                     ELSE '' END ||
                 'ELSE public.current_organization() IS NULL END'
         END;
@@ -14259,9 +14240,9 @@ BEGIN
                 'public.git_commit'::regclass, 'public.commit_contributor'::regclass,
                 'public.commit_file_change'::regclass, 'public.commit_identity_resolution'::regclass)) THEN
             SELECT string_agg(
-                    format('(%s%I IN (SELECT %I FROM %s))',
+                    format('(%sEXISTS (SELECT FROM %s parent WHERE parent.%I = %I.%I))',
                         CASE WHEN a.attnotnull THEN '' ELSE format('%I IS NULL OR ', a.attname) END,
-                        a.attname, parent.attname, f.confrelid::regclass),
+                        f.confrelid::regclass, parent.attname, t.table_name, a.attname),
                     ' AND ' ORDER BY a.attname)
             INTO rule
             FROM pg_constraint f
@@ -14583,12 +14564,10 @@ CREATE INDEX idx_check_mark_created_by_id ON public.check_mark (created_by_id);
 CREATE INDEX idx_check_mark_removed_by_id ON public.check_mark (removed_by_id);
 CREATE INDEX idx_config_audit_event_organization_id ON public.config_audit_event (organization_id);
 CREATE INDEX idx_connection_server_id ON public.connection (server_id);
-CREATE INDEX idx_consent_decision_organization_id ON public.consent_decision (organization_id);
 CREATE INDEX idx_emergency_access_instance_admin_id ON public.emergency_access (instance_admin_id);
 CREATE INDEX idx_emergency_access_workspace_id ON public.emergency_access (workspace_id);
 CREATE INDEX idx_feedback_response_feedback_id_workspace_id ON public.feedback_response (feedback_id, workspace_id);
 CREATE INDEX idx_first_admin_organization_id_server_id ON public.first_admin (organization_id, server_id);
-CREATE INDEX idx_host_pairing_organization_id ON public.host_pairing (organization_id);
 CREATE INDEX idx_identity_organization_id_account_id ON public.identity (organization_id, account_id);
 CREATE INDEX idx_integration_app_organization_id_server_id ON public.integration_app (organization_id, server_id);
 CREATE INDEX idx_integration_app_organization_id_workspace_id ON public.integration_app (organization_id, workspace_id);
@@ -14599,7 +14578,6 @@ CREATE INDEX idx_item_connection_workspace_id_item_id_source_tool_server_id ON p
 CREATE INDEX idx_login_provider_app_id ON public.login_provider (app_id);
 CREATE INDEX idx_membership_organization_id_account_id ON public.membership (organization_id, account_id);
 CREATE INDEX idx_membership_organization_id_workspace_id ON public.membership (organization_id, workspace_id);
-CREATE INDEX idx_passkey_challenge_organization_id ON public.passkey_challenge (organization_id);
 CREATE INDEX idx_person_data_reply_deletion_organization_id ON public.person_data_reply_deletion (organization_id);
 CREATE INDEX idx_person_data_request_organization_id ON public.person_data_request (organization_id);
 CREATE INDEX idx_person_quiet_workspace_id_moment_id ON public.person_quiet (workspace_id, moment_id);

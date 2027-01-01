@@ -9,7 +9,6 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -29,13 +28,7 @@ import org.jspecify.annotations.Nullable;
  */
 @Entity
 @Immutable
-@Table(
-        name = "channel_consent_event",
-        schema = "slack",
-        uniqueConstraints =
-                @UniqueConstraint(
-                        name = "uk_slack_channel_consent_event_tenant",
-                        columnNames = {"id", "workspace_id"}))
+@Table(name = "channel_consent_event", schema = "slack")
 @Getter
 @NoArgsConstructor
 public class SlackChannelConsentEvent {
