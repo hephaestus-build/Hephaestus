@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -51,6 +52,7 @@ class GitHubInstallationAdmissionLockOrderIntegrationTest extends BaseIntegratio
     private TransactionTemplate transactions;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     private final ExecutorService threads = Executors.newFixedThreadPool(2);

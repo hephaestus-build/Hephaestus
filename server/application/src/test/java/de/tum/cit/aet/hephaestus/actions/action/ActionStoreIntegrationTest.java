@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.delivery.FeedbackSendAdapter
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
@@ -83,6 +84,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     private AccountRepository accounts;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

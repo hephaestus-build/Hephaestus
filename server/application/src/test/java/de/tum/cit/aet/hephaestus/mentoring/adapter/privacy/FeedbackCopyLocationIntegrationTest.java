@@ -72,6 +72,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     private ReviewIntegrationData data;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

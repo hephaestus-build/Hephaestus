@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Current;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -53,6 +54,10 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private OwnerScope ownerScope;
@@ -211,7 +216,7 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
         var beforeLock = mock(AccountRepository.class);
         when(beforeLock.findById(accountId)).thenAnswer(invocation -> {
             var account = accountRepository.findById(accountId);
-            jdbc.execute("SET LOCAL lock_timeout = '1ms'");
+            fixtureRows.execute("SET LOCAL lock_timeout = '1ms'");
             assemblyStarted.complete(null);
             resume.get(30, TimeUnit.SECONDS);
             return account;
@@ -281,7 +286,7 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
         Long exportId = seedExport(accountId);
         ExportRunner assembler = mock(ExportRunner.class);
         when(assembler.render(new Current(accountId), null)).thenAnswer(invocation -> {
-            jdbc.execute("SELECT 1 / 0");
+            fixtureRows.execute("SELECT 1 / 0");
             throw new AssertionError("PostgreSQL must abort the transaction");
         });
         SimpleMeterRegistry registry = new SimpleMeterRegistry();
@@ -301,7 +306,8 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void beforeCommit(boolean readOnly) {
-                    jdbc.update("UPDATE account_export SET failure_reason = ? WHERE id = ?", "x".repeat(129), exportId);
+                    fixtureRows.update(
+                            "UPDATE account_export SET failure_reason = ? WHERE id = ?", "x".repeat(129), exportId);
                 }
             });
             return objectMapper.createObjectNode();
@@ -335,7 +341,7 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
     }
 
     private void setAccountStatus(long accountId, Account.Status status) {
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE account SET status = ?, deleted_at = CURRENT_TIMESTAMP WHERE id = ?", status.name(), accountId);
     }
 

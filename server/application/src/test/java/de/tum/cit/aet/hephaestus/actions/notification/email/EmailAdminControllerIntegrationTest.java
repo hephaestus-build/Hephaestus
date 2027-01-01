@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.actions.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.actions.action.ActionResult;
 import de.tum.cit.aet.hephaestus.actions.notification.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -49,6 +50,7 @@ class EmailAdminControllerIntegrationTest extends BaseIntegrationTest {
     private DataSource dataSource;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

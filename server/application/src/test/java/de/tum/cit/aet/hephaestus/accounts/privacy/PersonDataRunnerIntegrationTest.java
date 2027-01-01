@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.LoggedEvents;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -80,6 +81,10 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private ObjectMapper mapper;
@@ -184,7 +189,7 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheRowsOfAStepWhoseReceiptIsNotStored() {
         var emptying = new Step("emptying_step");
-        emptying.afterFirstErase = () -> jdbc.update("UPDATE \"user\" SET name=NULL WHERE id=?", userId);
+        emptying.afterFirstErase = () -> fixtureRows.update("UPDATE \"user\" SET name=NULL WHERE id=?", userId);
         var failing = mock(PersonDataRequestRepository.class, delegatesTo(requests));
         doThrow(new TransientDataAccessResourceException("The database is away for a moment"))
                 .when(failing)
@@ -215,7 +220,7 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
                 ThreadEvents.THREAD,
                 SlackThreadRemoval.place("T1", "C1", "1.0"),
                 null);
-        jdbc.update("""
+        fixtureRows.update("""
                 INSERT INTO slack.thread (workspace_id, connection_id, item_id, slack_team_id, slack_channel_id, slack_thread_ts,
                     first_ts, last_ts, message_count, participant_account_ids)
                 VALUES (?, ?, ?, 'T1', 'C1', '1.0', '1.0', '1.0', 0, ARRAY[?]::bigint[])
@@ -460,7 +465,7 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
                 ThreadEvents.THREAD,
                 SlackThreadRemoval.place("T1", "C1", "1.0"),
                 null);
-        jdbc.update("""
+        fixtureRows.update("""
                 INSERT INTO slack.thread(workspace_id, connection_id, item_id, slack_team_id, slack_channel_id, slack_thread_ts,
                     first_ts, last_ts, message_count, participant_account_ids)
                 VALUES (?, ?, ?, 'T1', 'C1', '1.0', '1.0', '1.0', 1, '{}')
@@ -469,7 +474,7 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
         var late = new Step("late");
         late.afterFirstErase = () -> {
             insertMessage(subject, "2.0");
-            jdbc.update(
+            fixtureRows.update(
                     "UPDATE slack.thread SET message_count=1,first_ts='2.0',last_ts='2.0' WHERE workspace_id=? AND slack_team_id='T1' AND slack_channel_id='C1'",
                     workspaceId);
         };
@@ -488,12 +493,12 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
         erasure.run(id);
 
         assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT message_count=0 AND first_ts IS NULL AND last_ts IS NULL FROM slack.thread WHERE workspace_id=? AND slack_team_id='T1' AND slack_channel_id='C1'",
                         Boolean.class,
                         workspaceId))
                 .isTrue();
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM slack.message WHERE workspace_id=? AND author_slack_user_id=?",
                         Long.class,
                         workspaceId,
@@ -502,7 +507,7 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
     }
 
     private void insertMessage(String subject, String ts) {
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO slack.message(workspace_id,slack_team_id,slack_channel_id,slack_ts,slack_thread_ts,author_slack_user_id,text,ingested_at) VALUES (?,'T1','C1',?,'1.0',?,'text',now())",
                 workspaceId,
                 ts,
@@ -513,14 +518,15 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
         return Boolean.TRUE.equals(
                 switch (store) {
                     case "user" ->
-                        jdbc.queryForObject("SELECT name IS NOT NULL FROM \"user\" WHERE id=?", Boolean.class, userId);
+                        fixtureRows.queryForObject(
+                                "SELECT name IS NOT NULL FROM \"user\" WHERE id=?", Boolean.class, userId);
                     case "account", "passkey_protection_enabled", "passkey_recovery_required" ->
-                        jdbc.queryForObject(
+                        fixtureRows.queryForObject(
                                 "SELECT time_zone IS NOT NULL OR passkey_protection_enabled OR passkey_recovery_required OR status<>'DELETED' FROM account WHERE id=?",
                                 Boolean.class,
                                 personId);
                     default ->
-                        jdbc.queryForObject(
+                        fixtureRows.queryForObject(
                                 "SELECT ?=ANY(participant_account_ids) FROM slack.thread WHERE workspace_id=?",
                                 Boolean.class,
                                 personId,
@@ -542,15 +548,16 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
                         });
             }
             case "passkey_protection_enabled" ->
-                jdbc.update(
+                fixtureRows.update(
                         "UPDATE account SET passkey_protection_enabled=true, version=version+1 WHERE id=?", personId);
             case "passkey_recovery_required" ->
-                jdbc.update(
+                fixtureRows.update(
                         "UPDATE account SET passkey_recovery_required=true, version=version+1 WHERE id=?", personId);
             case "account" ->
-                jdbc.update("UPDATE account SET time_zone='Europe/Berlin', version=version+1 WHERE id=?", personId);
+                fixtureRows.update(
+                        "UPDATE account SET time_zone='Europe/Berlin', version=version+1 WHERE id=?", personId);
             default ->
-                jdbc.update(
+                fixtureRows.update(
                         "UPDATE slack.thread SET participant_account_ids=ARRAY[?]::bigint[] WHERE workspace_id=?",
                         personId,
                         workspaceId);

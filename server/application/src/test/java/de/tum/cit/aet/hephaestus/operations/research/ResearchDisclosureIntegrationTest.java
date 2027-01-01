@@ -108,6 +108,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
     ApplicationContext context;
 
     @Autowired
+    @FixtureSql.Rows
     JdbcTemplate jdbc;
 
     @Autowired

@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewStarts;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
@@ -114,6 +115,7 @@ class EvaluationIntegrationTest {
     private ApplicationContext context;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcClient jdbc;
 
     @Autowired

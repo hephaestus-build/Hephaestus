@@ -31,6 +31,7 @@ class ReviewItemErasureLocksIntegrationTest extends BaseIntegrationTest {
     private PracticesPersonDataCatalog personData;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

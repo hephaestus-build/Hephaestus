@@ -75,6 +75,7 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
     FindingRepository findings;
 
     @Autowired
+    @FixtureSql.Rows
     JdbcTemplate jdbc;
 
     @Autowired

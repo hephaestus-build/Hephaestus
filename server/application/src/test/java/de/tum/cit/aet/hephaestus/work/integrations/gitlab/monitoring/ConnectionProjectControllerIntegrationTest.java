@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.testconfig.AcrossWorkspaces;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
@@ -60,6 +61,7 @@ class ConnectionProjectControllerIntegrationTest extends AbstractWorkspaceIntegr
     private TransactionTemplate transactions;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     private Workspace workspace;

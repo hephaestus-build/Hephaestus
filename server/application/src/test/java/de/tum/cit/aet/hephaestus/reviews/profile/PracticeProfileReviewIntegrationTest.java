@@ -88,6 +88,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
     ReviewRepository reviews;
 
     @Autowired
+    @FixtureSql.Rows
     JdbcTemplate jdbc;
 
     @Autowired

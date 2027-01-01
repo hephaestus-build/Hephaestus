@@ -94,6 +94,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connections;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbcTemplate;
 
     @Autowired

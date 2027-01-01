@@ -83,6 +83,7 @@ class ProviderChangesStopIntegrationTest extends AbstractWorkspaceIntegrationTes
     private PlatformTransactionManager manager;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

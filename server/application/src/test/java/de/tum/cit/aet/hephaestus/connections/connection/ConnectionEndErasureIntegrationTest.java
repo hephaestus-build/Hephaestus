@@ -95,6 +95,7 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
     private ConnectedProjectRepository projects;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

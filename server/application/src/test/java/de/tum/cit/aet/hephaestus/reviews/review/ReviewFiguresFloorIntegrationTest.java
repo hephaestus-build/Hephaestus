@@ -42,6 +42,7 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
     private PracticeVersionService versions;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcClient jdbc;
 
     @Autowired

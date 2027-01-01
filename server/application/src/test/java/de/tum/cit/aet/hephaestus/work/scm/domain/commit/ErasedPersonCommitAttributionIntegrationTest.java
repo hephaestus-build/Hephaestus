@@ -50,6 +50,7 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
     private ErasedCommitActors erasedActors;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

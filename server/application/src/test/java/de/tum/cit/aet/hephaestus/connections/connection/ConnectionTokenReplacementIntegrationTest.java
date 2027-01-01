@@ -49,6 +49,7 @@ class ConnectionTokenReplacementIntegrationTest extends AbstractWorkspaceIntegra
     private WebTestClient webTestClient;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

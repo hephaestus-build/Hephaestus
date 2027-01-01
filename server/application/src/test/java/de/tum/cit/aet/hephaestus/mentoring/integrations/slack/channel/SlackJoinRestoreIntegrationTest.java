@@ -76,6 +76,7 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
     private SlackChannelConsentEventRepository events;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

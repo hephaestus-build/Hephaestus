@@ -70,6 +70,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     private ProviderEventRepository events;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

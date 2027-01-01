@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import java.time.Instant;
 import java.util.Objects;
 import org.junit.jupiter.api.Test;
@@ -25,6 +26,7 @@ class ReviewsUsageIntegrationTest extends BaseIntegrationTest {
     private Reviews reviews;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcClient jdbc;
 
     @Test

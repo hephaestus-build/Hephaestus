@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
 import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
@@ -41,6 +42,7 @@ class SubmittedVersionFenceIntegrationTest extends AbstractCheckAdmissionIntegra
     private ItemRepository items;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcClient jdbc;
 
     @Autowired

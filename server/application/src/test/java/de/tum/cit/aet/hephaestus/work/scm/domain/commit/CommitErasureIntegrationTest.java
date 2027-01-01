@@ -80,6 +80,7 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
     private IdentityRestrictionService restrictions;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

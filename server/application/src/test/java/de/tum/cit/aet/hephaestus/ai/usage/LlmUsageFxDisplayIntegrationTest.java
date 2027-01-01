@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.ai.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.ai.usage.fx.FxRate;
 import de.tum.cit.aet.hephaestus.ai.usage.fx.FxRateLookup;
 import de.tum.cit.aet.hephaestus.ai.usage.fx.FxRateRepository;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -31,6 +32,7 @@ import tools.jackson.databind.ObjectMapper;
 
 class LlmUsageFxDisplayIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     private static final YearMonth CURRENT = YearMonth.now(ZoneOffset.UTC);

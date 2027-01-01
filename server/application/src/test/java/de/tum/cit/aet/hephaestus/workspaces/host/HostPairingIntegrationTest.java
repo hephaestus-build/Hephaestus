@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketResolver;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.host.dto.HostPairingDTO;
 import de.tum.cit.aet.hephaestus.workspaces.host.dto.HostPairingRequestDTO;
@@ -63,6 +64,7 @@ class HostPairingIntegrationTest extends RealAuthIntegrationTest {
     private WebTestClient http;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

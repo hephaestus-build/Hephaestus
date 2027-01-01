@@ -69,6 +69,7 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest imp
     private PlatformTransactionManager transactionManager;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

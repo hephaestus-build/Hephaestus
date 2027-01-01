@@ -83,6 +83,7 @@ class GitHubMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
     private ProviderEventStore inboxStore;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

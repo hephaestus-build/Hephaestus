@@ -33,6 +33,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 
 class PracticeReviewItemFactsIntegrationTest extends BaseIntegrationTest {
     @Autowired
+    @FixtureSql.Rows
     JdbcTemplate jdbc;
 
     @Autowired

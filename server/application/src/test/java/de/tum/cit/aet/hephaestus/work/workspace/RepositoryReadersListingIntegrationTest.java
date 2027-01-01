@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorde
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeapOrder;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
@@ -100,6 +101,10 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private TransactionTemplate transactions;
 
     @Autowired
@@ -128,8 +133,8 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
     void ownRepository() {
         gitHub = Objects.requireNonNull(ensureGitHubProvider().getId());
         repositoryNativeId = ThreadLocalRandom.current().nextLong(100_000_000L, 1_000_000_000L);
-        repositoryId = Objects.requireNonNull(
-                jdbc.queryForObject("""
+        repositoryId = Objects.requireNonNull(fixtureRows.queryForObject(
+                """
                 INSERT INTO github.repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
                     html_url,visibility)
                 VALUES (?,?,'repo',?,true,false,false,'https://example.com/repo','PRIVATE') RETURNING id
@@ -157,7 +162,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     private String proof(ConnectedRepository monitor) {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT visibility_class || ' ' || proof_state || ' ' || proof_reason FROM github.repository_proof"
                         + " WHERE monitor_id = ?",
                 String.class,
@@ -184,7 +189,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
     /** A GitHub user in the mirror, with GitHub's native id {@code nativeId}; returns the mirror row's id. */
     private long user(long nativeId) {
         return Objects.requireNonNull(
-                jdbc.queryForObject("""
+                fixtureRows.queryForObject("""
                 INSERT INTO "user"(id,provider_id,native_id,login,type,avatar_url,html_url)
                 VALUES (?,?,?,?,'USER','','') RETURNING id
                 """, Long.class, mirrorId(), gitHub, nativeId, "reader-" + nativeId));
@@ -208,13 +213,13 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         transactions.executeWithoutResult(status -> {
             new OwnerScope(jdbc).ofWorkspaceJob(workspace);
             listed(target, reader);
-            assertThat(jdbc.queryForObject("SELECT public.current_owner_workspace()", Long.class))
+            assertThat(fixtureRows.queryForObject("SELECT public.current_owner_workspace()", Long.class))
                     .isEqualTo(workspace);
             accesses.forgetReader(gitHub, new Long[] {repositoryNativeId}, reader);
-            assertThat(jdbc.queryForObject("SELECT public.current_owner_workspace()", Long.class))
+            assertThat(fixtureRows.queryForObject("SELECT public.current_owner_workspace()", Long.class))
                     .isEqualTo(workspace);
             provider.recordRepositoryLoss(read(target));
-            assertThat(jdbc.queryForObject("SELECT public.current_owner_workspace()", Long.class))
+            assertThat(fixtureRows.queryForObject("SELECT public.current_owner_workspace()", Long.class))
                     .isEqualTo(workspace);
         });
     }
@@ -328,13 +333,13 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         long stays = readerNativeId();
         long removedUser = user(removed);
         listed(second, removed, stays);
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO github.repository_collaborator(repository_id,user_id,permission) VALUES (?,?,'READ')",
                 repositoryId,
                 removedUser);
         ReadersRead slow = read(first);
 
-        jdbc.update(
+        fixtureRows.update(
                 "DELETE FROM github.repository_collaborator WHERE repository_id = ? AND user_id = ?",
                 repositoryId,
                 removedUser);
@@ -355,14 +360,14 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         long collaborator = readerNativeId();
         long memberUser = user(member);
         long team = team();
-        jdbc.update("INSERT INTO github.team_member(team_id,user_id) VALUES (?,?)", team, memberUser);
-        jdbc.update(
+        fixtureRows.update("INSERT INTO github.team_member(team_id,user_id) VALUES (?,?)", team, memberUser);
+        fixtureRows.update(
                 "INSERT INTO github.team_repository(team_id,repository_id,permission) VALUES (?,?,'READ')",
                 team,
                 repositoryId);
         listed(monitor, member, collaborator);
 
-        jdbc.update("DELETE FROM github.team_repository WHERE team_id = ?", team);
+        fixtureRows.update("DELETE FROM github.team_repository WHERE team_id = ?", team);
 
         assertThat(readers(monitor)).containsExactly(collaborator);
     }
@@ -373,14 +378,14 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         long member = readerNativeId();
         long memberUser = user(member);
         long team = team();
-        jdbc.update("INSERT INTO github.team_member(team_id,user_id) VALUES (?,?)", team, memberUser);
-        jdbc.update(
+        fixtureRows.update("INSERT INTO github.team_member(team_id,user_id) VALUES (?,?)", team, memberUser);
+        fixtureRows.update(
                 "INSERT INTO github.team_repository(team_id,repository_id,permission) VALUES (?,?,'READ')",
                 team,
                 repositoryId);
         listed(monitor, member);
 
-        jdbc.update("DELETE FROM github.team_member WHERE team_id = ? AND user_id = ?", team, memberUser);
+        fixtureRows.update("DELETE FROM github.team_member WHERE team_id = ? AND user_id = ?", team, memberUser);
 
         assertThat(readers(monitor)).isEmpty();
     }
@@ -391,13 +396,13 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         long member = readerNativeId();
         long memberUser = user(member);
         long organization = organizationOwningTheRepository();
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO github.organization_member(organization_id,user_id,role) VALUES (?,?,'MEMBER')",
                 organization,
                 memberUser);
         listed(monitor, member);
 
-        jdbc.update(
+        fixtureRows.update(
                 "DELETE FROM github.organization_member WHERE organization_id = ? AND user_id = ?",
                 organization,
                 memberUser);
@@ -410,7 +415,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         var monitor = monitor("deleted");
         listed(monitor, 11L);
 
-        jdbc.update("DELETE FROM github.repository WHERE id = ?", repositoryId);
+        fixtureRows.update("DELETE FROM github.repository WHERE id = ?", repositoryId);
 
         assertThat(proof(monitor)).isEqualTo("UNPROVEN PENDING AWAITING_READERS");
         assertThat(readers(monitor)).isEmpty();
@@ -437,12 +442,12 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         var holderPid = new CompletableFuture<Integer>();
         var release = new CountDownLatch(1);
         var otherReplica = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
-            jdbc.queryForObject(
+            fixtureRows.queryForObject(
                     "SELECT id FROM github.connected_repository WHERE id = ? FOR UPDATE", Long.class, monitor.getId());
-            jdbc.update(
+            fixtureRows.update(
                     "UPDATE github.connected_repository SET proof_generation = proof_generation + 1 WHERE id = ?",
                     monitor.getId());
-            holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+            holderPid.complete(fixtureRows.queryForObject("SELECT pg_backend_pid()", Integer.class));
             awaitLatch(release);
         }));
         CompletableFuture<Void> listing;
@@ -451,7 +456,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
             listing = CompletableFuture.runAsync(
                     () -> provider.recordRepositoryReaders(listingRead, new ReaderListing.Listed(Set.of(11L))));
             await().atMost(Duration.ofSeconds(30))
-                    .untilAsserted(() -> assertThat(jdbc.queryForObject(
+                    .untilAsserted(() -> assertThat(fixtureRows.queryForObject(
                                     "SELECT count(*) FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid))",
                                     Long.class,
                                     holder))
@@ -501,7 +506,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
                 .hasSize(1);
         assertThat(PersonDataBundles.records(readerStore(), sameProvider, person(gitLab, reader)))
                 .isEmpty();
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT id FROM github.repository_access WHERE reader_native_id = ?", Long.class, reader))
                 .isEmpty();
     }
@@ -530,7 +535,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         var monitor = monitor("erased-reader");
         long erased = readerNativeId();
         long stays = readerNativeId();
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
                         + " VALUES (?,?,?,'','ERASED')",
                 UUID.randomUUID(),
@@ -569,13 +574,13 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         var release = new CountDownLatch(1);
         var erasure = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
             removals.holdForErasure(List.of(new PersonIdentity(gitHub, Long.toString(reader), null)));
-            jdbc.update(
+            fixtureRows.update(
                     "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
                             + " VALUES (?,?,?,'','ERASED')",
                     UUID.randomUUID(),
                     gitHub,
                     Long.toString(reader));
-            holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+            holderPid.complete(fixtureRows.queryForObject("SELECT pg_backend_pid()", Integer.class));
             awaitLatch(release);
         }));
         CompletableFuture<Void> listing;
@@ -622,7 +627,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         var release = new CountDownLatch(1);
         var listing = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
             provider.recordRepositoryReaders(listingRead, new ReaderListing.Listed(Set.of(removed, stays)));
-            holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+            holderPid.complete(fixtureRows.queryForObject("SELECT pg_backend_pid()", Integer.class));
             awaitLatch(release);
         }));
         CompletableFuture<Void> removal;
@@ -653,14 +658,14 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         var release = new CountDownLatch(1);
         var listing = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
             provider.recordRepositoryReaders(listingRead, new ReaderListing.Listed(Set.of(reader)));
-            holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+            holderPid.complete(fixtureRows.queryForObject("SELECT pg_backend_pid()", Integer.class));
             awaitLatch(release);
         }));
         CompletableFuture<Void> deletion;
         try {
             int holder = holderPid.get(30, TimeUnit.SECONDS);
             deletion = CompletableFuture.runAsync(
-                    () -> jdbc.update("DELETE FROM github.repository WHERE id = ?", repositoryId));
+                    () -> fixtureRows.update("DELETE FROM github.repository WHERE id = ?", repositoryId));
             awaitBlockedBy(holder, "the deletion waits for the listing's monitor lock");
         } finally {
             release.countDown();
@@ -690,16 +695,17 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
                         },
                         listing ? "store_repository_readers" : "store_repository_observation"),
                 Tx.running(() -> transactions.execute(status -> {
-                    assertThat(jdbc.queryForList("""
+                    assertThat(fixtureRows.queryForList(
+                                    """
                             SELECT id FROM connection WHERE id IN (?, ?) FOR UPDATE SKIP LOCKED
                             """, Long.class, monitor.getConnectionId(), other.getConnectionId()))
                             .containsExactly(other.getConnectionId());
-                    assertThat(jdbc.queryForList(
+                    assertThat(fixtureRows.queryForList(
                                     "SELECT id FROM integration_server WHERE id = ? FOR NO KEY UPDATE NOWAIT",
                                     Long.class,
                                     gitHub))
                             .containsExactly(gitHub);
-                    return jdbc.update(
+                    return fixtureRows.update(
                             "UPDATE connection SET state='DISCONNECTED' WHERE id=?", monitor.getConnectionId());
                 })));
         assertThat(met.secondWaited()).isTrue();
@@ -709,7 +715,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
     void onlyARegisteredProviderCanStartTheClockForAnUnconnectedWorkspace() {
         var monitor = monitor("no-active-source");
         long workspace = scope(monitor);
-        jdbc.update("UPDATE connection SET state = 'DISCONNECTED' WHERE workspace_id = ?", workspace);
+        fixtureRows.update("UPDATE connection SET state = 'DISCONNECTED' WHERE workspace_id = ?", workspace);
 
         var inactive = observations.capture(workspace, gitHub, monitor.getConnectionId(), null);
         assertThat(inactive.credential()).isNull();
@@ -748,7 +754,8 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
             var read = read(monitor);
             String change = "UPDATE connection SET " + access.change + " WHERE workspace_id = ?";
             var met = meetings.meet(
-                    Tx.stopping(() -> transactions.execute(status -> jdbc.update(change, scope(monitor))), change),
+                    Tx.stopping(
+                            () -> transactions.execute(status -> fixtureRows.update(change, scope(monitor))), change),
                     Tx.running(() -> {
                         if (listing) {
                             provider.recordRepositoryReaders(read, new ReaderListing.Listed(Set.of(11L)));
@@ -782,7 +789,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         var earlier = read(monitor);
 
         for (String write : List.of(access.change, access.undo)) {
-            jdbc.update(
+            fixtureRows.update(
                     "UPDATE connection SET " + write + " WHERE workspace_id IN (?, ?)", scope(monitor), scope(open));
 
             assertThat(countsAsPublic(open)).isFalse();
@@ -806,7 +813,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
                 .as("the listing gives no new life to the public answer of the earlier access")
                 .isEmpty();
 
-        jdbc.update("UPDATE connection SET version = version + 1 WHERE workspace_id = ?", scope(monitor));
+        fixtureRows.update("UPDATE connection SET version = version + 1 WHERE workspace_id = ?", scope(monitor));
         assertThat(monitorsListing(monitor, 12L))
                 .as("another write to the connection keeps the access")
                 .containsExactly(monitor.getId());
@@ -825,16 +832,16 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
                 FROM connection WHERE id = ? RETURNING id
                 """;
 
-        Long inactive = jdbc.queryForObject(another, Long.class, "DISCONNECTED", first);
+        Long inactive = fixtureRows.queryForObject(another, Long.class, "DISCONNECTED", first);
         assertThat(monitorsListing(monitor, 11L)).containsExactly(monitor.getId());
-        jdbc.update("DELETE FROM connection WHERE id = ?", inactive);
+        fixtureRows.update("DELETE FROM connection WHERE id = ?", inactive);
         assertThat(monitorsListing(monitor, 11L))
                 .as("a connection that is not in use changes nothing")
                 .containsExactly(monitor.getId());
 
-        jdbc.update("UPDATE connection SET state = 'DISCONNECTED' WHERE id = ?", first);
-        Long second = jdbc.queryForObject(another, Long.class, "ACTIVE", first);
-        assertThat(jdbc.queryForList(
+        fixtureRows.update("UPDATE connection SET state = 'DISCONNECTED' WHERE id = ?", first);
+        Long second = fixtureRows.queryForObject(another, Long.class, "ACTIVE", first);
+        assertThat(fixtureRows.queryForList(
                         "SELECT repository_access_generation FROM connection WHERE workspace_id = ? ORDER BY id",
                         Long.class,
                         workspace))
@@ -853,7 +860,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
     @Test
     void shouldKeepTheReadersOfANewerListingWhenAnEarlierChangeIsSettledLate() {
         var monitor = monitor("late-settle");
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE connection SET credentials_generation = credentials_generation + 1 WHERE workspace_id = ?",
                 scope(monitor));
         listed(monitor, 11L);
@@ -916,7 +923,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(proof(monitor)).isEqualTo("UNPROVEN PENDING RATE_LIMITED");
         Instant since = waitingSince(monitor);
 
-        jdbc.update(
+        fixtureRows.update(
                 "UPDATE connection SET credentials_generation = credentials_generation + 1 WHERE workspace_id = ?",
                 scope(monitor));
         assertThat(waitingSince(monitor)).isEqualTo(since);
@@ -927,7 +934,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     private Instant waitingSince(ConnectedRepository monitor) {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                         "SELECT proof_changed_at FROM github.repository_proof WHERE monitor_id = ?",
                         Timestamp.class,
                         monitor.getId()))
@@ -1042,12 +1049,12 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         var holderPid = new CompletableFuture<Integer>();
         var release = new CountDownLatch(1);
         var removal = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
-            jdbc.queryForObject(
+            fixtureRows.queryForObject(
                     "SELECT id FROM github.connected_repository WHERE workspace_id = ? AND id = ? FOR UPDATE",
                     Long.class,
                     workspace,
                     lower.getId());
-            holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+            holderPid.complete(fixtureRows.queryForObject("SELECT pg_backend_pid()", Integer.class));
             awaitLatch(release);
             accesses.forgetReader(gitHub, new Long[] {repositoryNativeId, lowerNative}, reader);
         }));
@@ -1055,8 +1062,8 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         try {
             int holder = holderPid.get(30, TimeUnit.SECONDS);
             suspension = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
-                jdbc.execute("SET LOCAL enable_indexscan = off");
-                jdbc.execute("SET LOCAL enable_bitmapscan = off");
+                fixtureRows.execute("SET LOCAL enable_indexscan = off");
+                fixtureRows.execute("SET LOCAL enable_bitmapscan = off");
                 recorder.report(connection, workspace, ConnectionProblemType.PROVIDER_SUSPENDED, false);
             }));
             awaitBlockedBy(holder, "the suspension waits for the removal's first monitor");
@@ -1096,7 +1103,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
                 jdbc,
                 () -> {
                     connections.acquireLifecycleLock(connection, workspace);
-                    jdbc.queryForObject(
+                    fixtureRows.queryForObject(
                             "SELECT id FROM github.connected_repository WHERE workspace_id = ? AND id = ? FOR UPDATE",
                             Long.class,
                             workspace,
@@ -1104,8 +1111,8 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
                 },
                 () -> recorder.report(connection, workspace, ConnectionProblemType.PROVIDER_SUSPENDED, false));
         var recheck = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
-            jdbc.execute("SET LOCAL enable_indexscan = off");
-            jdbc.execute("SET LOCAL enable_bitmapscan = off");
+            fixtureRows.execute("SET LOCAL enable_indexscan = off");
+            fixtureRows.execute("SET LOCAL enable_bitmapscan = off");
             provider.recheckUnavailableRepositories(workspace);
         }));
         suspension.commitAfter(recheck, () -> assertThat(recheck).isNotDone());
@@ -1144,19 +1151,19 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
                 jdbc,
                 () -> {
                     connections.acquireLifecycleLock(connection, workspace);
-                    jdbc.queryForObject(
+                    fixtureRows.queryForObject(
                             "SELECT id FROM github.connected_repository WHERE workspace_id = ? AND id = ? FOR NO KEY UPDATE",
                             Long.class,
                             workspace,
                             lower.getId());
                 },
                 () -> {
-                    jdbc.queryForObject(
+                    fixtureRows.queryForObject(
                             "SELECT id FROM github.connected_repository WHERE workspace_id = ? AND id = ? FOR NO KEY UPDATE NOWAIT",
                             Long.class,
                             workspace,
                             higher.getId());
-                    jdbc.update(
+                    fixtureRows.update(
                             "UPDATE connection SET problems = '{\"CREDENTIAL_REFUSED\":{\"revision\":1}}' WHERE"
                                     + " workspace_id = ?",
                             workspace);
@@ -1186,11 +1193,11 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         var holderPid = new CompletableFuture<Integer>();
         var release = new CountDownLatch(1);
         var revocation = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
-            jdbc.update(
+            fixtureRows.update(
                     "UPDATE connection SET problems = '{\"CREDENTIAL_REFUSED\":{\"revision\":1}}' WHERE workspace_id ="
                             + " ?",
                     workspace);
-            holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+            holderPid.complete(fixtureRows.queryForObject("SELECT pg_backend_pid()", Integer.class));
             awaitLatch(release);
         }));
         CompletableFuture<ConnectedRepository> insertion;
@@ -1215,7 +1222,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         var release = new CountDownLatch(1);
         var listing = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
             listed(monitor, 11L);
-            holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+            holderPid.complete(fixtureRows.queryForObject("SELECT pg_backend_pid()", Integer.class));
             awaitLatch(release);
         }));
         CompletableFuture<Void> revocation;
@@ -1267,7 +1274,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         var release = new CountDownLatch(1);
         var listing = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
             provider.recordRepositoryReaders(listingRead, new ReaderListing.Listed(Set.of(member)));
-            holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+            holderPid.complete(fixtureRows.queryForObject("SELECT pg_backend_pid()", Integer.class));
             awaitLatch(release);
         }));
         CompletableFuture<Void> removal;
@@ -1286,7 +1293,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     private long generation(ConnectedRepository monitor) {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT proof_generation FROM github.connected_repository WHERE id = ?", Long.class, monitor.getId()));
     }
 
@@ -1305,22 +1312,22 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     private long blockedWriters(int holder) {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT count(*) FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid))", Long.class, holder));
     }
 
     private long organizationOwningTheRepository() {
-        long organization = Objects.requireNonNull(jdbc.queryForObject(
+        long organization = Objects.requireNonNull(fixtureRows.queryForObject(
                 """
                 INSERT INTO github.organization(id,native_id,login,provider_id)
                 VALUES (?,?,?,?) RETURNING id
                 """, Long.class, mirrorId(), readerNativeId(), "org-" + repositoryNativeId, gitHub));
-        jdbc.update("UPDATE github.repository SET organization_id = ? WHERE id = ?", organization, repositoryId);
+        fixtureRows.update("UPDATE github.repository SET organization_id = ? WHERE id = ?", organization, repositoryId);
         return organization;
     }
 
     private long team() {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 """
                 INSERT INTO github.team(id,native_id,provider_id,name,slug,organization_missing_since)
                 VALUES (?,?,?,'Readers',?,now()) RETURNING id

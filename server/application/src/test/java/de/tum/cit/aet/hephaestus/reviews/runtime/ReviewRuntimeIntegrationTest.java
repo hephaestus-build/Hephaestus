@@ -146,6 +146,7 @@ class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest
     private EvidenceRepository evidence;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

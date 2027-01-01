@@ -42,6 +42,7 @@ class EmergencyStopAdminControllerIntegrationTest extends AbstractWorkspaceInteg
     private OutboundEgressGuard egress;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

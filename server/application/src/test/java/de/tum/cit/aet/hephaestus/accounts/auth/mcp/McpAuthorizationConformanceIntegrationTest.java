@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.accounts.mcp.McpOfferedScopes;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.StubClientMetadataSource;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -78,6 +79,7 @@ class McpAuthorizationConformanceIntegrationTest extends RealAuthIntegrationTest
     private McpAuthorizationService authorization;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

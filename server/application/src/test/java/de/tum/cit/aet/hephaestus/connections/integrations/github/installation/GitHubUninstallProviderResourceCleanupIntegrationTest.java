@@ -50,6 +50,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook.Outlin
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
@@ -171,6 +172,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
     private PublicApiUrls urls;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

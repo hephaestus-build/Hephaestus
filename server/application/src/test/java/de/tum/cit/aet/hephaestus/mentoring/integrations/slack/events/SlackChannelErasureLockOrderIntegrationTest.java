@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationContextFence
 import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationErasureInterleavings;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationErasureInterleavings.Order;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackDataEraser;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -44,6 +45,7 @@ class SlackChannelErasureLockOrderIntegrationTest extends AbstractWorkspaceInteg
     private TransactionTemplate transactions;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     /**

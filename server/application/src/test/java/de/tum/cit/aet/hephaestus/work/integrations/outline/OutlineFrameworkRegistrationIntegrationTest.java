@@ -77,6 +77,7 @@ class OutlineFrameworkRegistrationIntegrationTest extends BaseIntegrationTest {
     private MeterRegistry meters;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

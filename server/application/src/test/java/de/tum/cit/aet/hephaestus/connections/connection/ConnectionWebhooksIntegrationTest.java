@@ -67,6 +67,7 @@ class ConnectionWebhooksIntegrationTest extends BaseIntegrationTest {
     private ConnectionLifecycle lifecycle;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

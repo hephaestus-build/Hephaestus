@@ -202,6 +202,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
     private PlatformTransactionManager transactionManager;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbcTemplate;
 
     @Autowired

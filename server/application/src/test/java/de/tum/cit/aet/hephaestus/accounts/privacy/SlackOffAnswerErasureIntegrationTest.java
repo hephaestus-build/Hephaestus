@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService.CopyHandler;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService.ListedCopy;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractSlackAndOutlineOffIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -28,6 +29,7 @@ class SlackOffAnswerErasureIntegrationTest extends AbstractSlackAndOutlineOffInt
     private PersonDataService personData;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

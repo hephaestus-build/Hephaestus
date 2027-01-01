@@ -38,6 +38,7 @@ class PageSupportWorkDisplayIntegrationTest extends BaseIntegrationTest {
     ItemIndexService index;
 
     @Autowired
+    @FixtureSql.Rows
     JdbcTemplate jdbc;
 
     @Autowired

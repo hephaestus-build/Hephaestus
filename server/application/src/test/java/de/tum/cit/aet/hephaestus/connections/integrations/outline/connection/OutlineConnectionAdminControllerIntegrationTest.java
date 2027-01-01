@@ -184,6 +184,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     private ConnectionService connectionService;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

@@ -79,6 +79,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
     private OutlineOperations operations;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

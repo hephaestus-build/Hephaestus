@@ -48,6 +48,7 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest implements ServiceWo
     }
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

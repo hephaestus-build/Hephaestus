@@ -101,6 +101,7 @@ class LlmModelProbeGatewayIntegrationTest extends AbstractWorkspaceIntegrationTe
     private LlmModelResolver modelResolver;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

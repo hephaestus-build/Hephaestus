@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.AccountErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJournalTestConfiguration;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.practices.practice.ReviewPracticeFilterConfiguration;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.NativeOrganization;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
@@ -76,6 +77,7 @@ class ClientSessionDatabaseTest {
     }
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

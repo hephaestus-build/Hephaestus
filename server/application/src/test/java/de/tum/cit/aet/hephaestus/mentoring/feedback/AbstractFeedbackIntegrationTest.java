@@ -126,6 +126,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
     protected JsonMapper mapper;
 
     @Autowired
+    @FixtureSql.Rows
     protected JdbcTemplate jdbc;
 
     @Autowired

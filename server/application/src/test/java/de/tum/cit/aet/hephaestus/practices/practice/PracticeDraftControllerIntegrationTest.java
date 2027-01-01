@@ -72,6 +72,7 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
     WebTestClient http;
 
     @Autowired
+    @FixtureSql.Rows
     JdbcTemplate jdbc;
 
     @Autowired

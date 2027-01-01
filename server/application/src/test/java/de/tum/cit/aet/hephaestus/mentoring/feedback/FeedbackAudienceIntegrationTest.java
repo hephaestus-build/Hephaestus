@@ -28,6 +28,7 @@ class FeedbackAudienceIntegrationTest extends BaseIntegrationTest {
     private static final Instant AT = Instant.parse("2026-11-01T10:00:00Z");
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcClient jdbc;
 
     @Autowired

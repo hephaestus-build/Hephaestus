@@ -55,6 +55,7 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
     private ReviewedBoards reviewedBoards;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

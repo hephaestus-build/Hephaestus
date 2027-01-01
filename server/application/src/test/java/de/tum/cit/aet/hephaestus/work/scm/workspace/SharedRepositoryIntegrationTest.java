@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
@@ -43,6 +44,7 @@ class SharedRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     /** The database as the server reaches it, not as its owner. */
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate server;
 
     @Autowired

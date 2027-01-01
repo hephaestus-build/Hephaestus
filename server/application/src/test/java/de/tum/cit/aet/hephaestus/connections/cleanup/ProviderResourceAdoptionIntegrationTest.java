@@ -153,6 +153,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     private PlatformTransactionManager manager;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

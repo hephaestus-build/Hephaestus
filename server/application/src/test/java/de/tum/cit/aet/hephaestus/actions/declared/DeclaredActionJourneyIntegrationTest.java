@@ -72,6 +72,7 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
     private ApplicationContext context;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

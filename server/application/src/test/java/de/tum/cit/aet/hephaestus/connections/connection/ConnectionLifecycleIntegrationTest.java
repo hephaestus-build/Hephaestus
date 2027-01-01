@@ -75,6 +75,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connections;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

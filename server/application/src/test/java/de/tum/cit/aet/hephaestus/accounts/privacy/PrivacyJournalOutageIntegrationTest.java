@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.errors.JournalPendingException;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
@@ -82,6 +83,10 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
     private JdbcTemplate jdbc;
 
     @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
+
+    @Autowired
     private WebTestClient client;
 
     @Autowired
@@ -105,7 +110,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .isOk();
         var goal = Objects.requireNonNull(transactions.execute(status -> {
             owners.ofJob(account);
-            return jdbc.queryForObject("SELECT id FROM learning_goal WHERE account_id = ?", UUID.class, account);
+            return fixtureRows.queryForObject("SELECT id FROM learning_goal WHERE account_id = ?", UUID.class, account);
         }));
 
         when(bucket.store(any(), any())).thenReturn(false);
@@ -122,7 +127,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         when(bucket.store(any(), any())).thenReturn(true);
         deleteGoal(goal, token).expectStatus().isOk();
-        assertThat(jdbc.queryForList("""
+        assertThat(fixtureRows.queryForList("""
                 SELECT shipped_at IS NOT NULL AND refs = jsonb_build_object('recordId', entry_id)
                 FROM privacy_journal WHERE kind = 'RECORD_DELETED' AND entry_id = ?
                 """, Boolean.class, goal)).containsExactly(true);
@@ -136,7 +141,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
         var joined = UUID.randomUUID();
         transactions.executeWithoutResult(status -> {
             owners.ofJob(account);
-            jdbc.update("""
+            fixtureRows.update("""
                 INSERT INTO own_note (id, account_id, text, revision, joined_ids)
                 VALUES (?, ?, 'Private words of two accounts', 1, ARRAY[?]::uuid[])
                 """, note, account, joined);
@@ -150,7 +155,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         when(bucket.store(any(), any())).thenReturn(true);
         deleteNote(account, joined).expectStatus().isOk().expectBody(Void.class);
-        assertThat(jdbc.queryForList("""
+        assertThat(fixtureRows.queryForList("""
                 SELECT shipped_at IS NOT NULL AND entry_id = ? AND refs->'joinedIds' = jsonb_build_array(?::text)
                 FROM privacy_journal
                 WHERE kind = 'RECORD_DELETED' AND refs->>'recordId' = ?
@@ -179,7 +184,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         when(bucket.store(any(), any())).thenReturn(true);
         refuseAi(account).expectStatus().isOk().expectBody(Void.class);
-        assertThat(jdbc.queryForList("""
+        assertThat(fixtureRows.queryForList("""
                 SELECT shipped_at IS NOT NULL FROM privacy_journal
                 WHERE kind = 'AI_CHOICE_NARROWED' AND (refs->>'accountId')::bigint = ?
                 """, Boolean.class, account)).containsExactly(true);
@@ -215,7 +220,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
         });
 
         assertThat(callbackRan).isTrue();
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT shipped_at IS NULL FROM privacy_journal WHERE entry_id = ?", Boolean.class, id))
                 .containsExactly(true);
     }
@@ -271,7 +276,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
         when(bucket.store(any(), any())).thenReturn(true);
         erasureReply(requestId, administratorId, false).expectStatus().isOk();
         // Model an interrupted request that still needs confirmation of external copies.
-        jdbc.update("""
+        fixtureRows.update("""
                 UPDATE person_data_request SET state = 'FAILED', failure_code = 'EXTERNAL_COPIES_REQUIRE_REMOVAL'
                 WHERE id = ?
                 """, requestId);
@@ -319,21 +324,21 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .isEqualTo(ProblemType.JOURNAL_PENDING.uri().toString());
 
         assertThat(removals.isRemoved(providerId, subject, null)).isTrue();
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT state FROM person_data_request WHERE scope_json::jsonb->>'accountId' = ?",
                         String.class,
                         Long.toString(accountId)))
                 .containsExactly(PersonDataRequest.State.ERASING.name());
         assertThat(accounts.findById(accountId).orElseThrow().getDisplayName()).isEqualTo("Account pending erasure");
 
-        var id = Objects.requireNonNull(jdbc.queryForObject("""
+        var id = Objects.requireNonNull(fixtureRows.queryForObject("""
                 SELECT id FROM person_data_request WHERE scope_json::jsonb->>'accountId' = ?
                 """, UUID.class, Long.toString(accountId)));
         personData.run(id);
         assertThat(personData.get(id).request().getState()).isEqualTo(PersonDataRequest.State.ERASING);
 
         when(bucket.store(any(), any())).thenReturn(true);
-        var pending = jdbc.queryForList("""
+        var pending = fixtureRows.queryForList("""
                 SELECT entry_id FROM privacy_journal
                 WHERE entry_id = ? OR refs->>'accountId' = ?
                 """, UUID.class, id, Long.toString(accountId));
@@ -348,7 +353,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
         String token = "mock-jwt-member-" + accountId;
 
         transactions.executeWithoutResult(status -> {
-            jdbc.execute("SELECT pg_advisory_xact_lock_shared(2165, 1)");
+            fixtureRows.execute("SELECT pg_advisory_xact_lock_shared(2165, 1)");
             client.mutate()
                     .responseTimeout(Duration.ofSeconds(4))
                     .build()
@@ -372,20 +377,20 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
                 accounts.saveAndFlush(new Account("Account awaiting erasure")).getId());
         when(bucket.store(any(), any())).thenReturn(true);
         var reply = transactions.execute(status -> {
-            jdbc.execute("SELECT pg_advisory_xact_lock_shared(2165, 1)");
+            fixtureRows.execute("SELECT pg_advisory_xact_lock_shared(2165, 1)");
             var request = CompletableFuture.supplyAsync(() -> client.delete()
                     .uri("/user")
                     .header("X-Confirm-Delete", Long.toString(accountId))
                     .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + accountId))
                     .exchange());
             await().atMost(Duration.ofSeconds(2))
-                    .until(() -> Boolean.TRUE.equals(jdbc.queryForObject("""
+                    .until(() -> Boolean.TRUE.equals(fixtureRows.queryForObject("""
                     SELECT EXISTS (
                         SELECT 1 FROM pg_locks WHERE locktype = 'advisory'
                             AND classid = 2165 AND objid = 1 AND mode = 'ExclusiveLock' AND NOT granted)
                     """, Boolean.class)));
-            var lateCapture = CompletableFuture.supplyAsync(
-                    () -> jdbc.queryForObject("SELECT pg_try_advisory_xact_lock_shared(2165, 1)", Boolean.class));
+            var lateCapture = CompletableFuture.supplyAsync(() ->
+                    fixtureRows.queryForObject("SELECT pg_try_advisory_xact_lock_shared(2165, 1)", Boolean.class));
             assertThat(lateCapture.join()).isFalse();
             return request;
         });
@@ -408,13 +413,13 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
             shipping.retry();
-            assertThat(jdbc.queryForList(
+            assertThat(fixtureRows.queryForList(
                             "SELECT shipped_at IS NOT NULL FROM privacy_journal WHERE entry_id = ?",
                             Boolean.class,
                             ready))
                     .containsExactly(true);
         });
-        assertThat(jdbc.queryForList(
+        assertThat(fixtureRows.queryForList(
                         "SELECT shipped_at IS NULL FROM privacy_journal WHERE entry_id = ?", Boolean.class, rejected))
                 .containsExactly(true);
     }

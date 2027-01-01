@@ -48,6 +48,7 @@ class EndedVersionCheckSweeperIntegrationTest extends BaseIntegrationTest {
     private MeterRegistry registry;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcClient jdbc;
 
     @Autowired

@@ -156,6 +156,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     private UserRepository users;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

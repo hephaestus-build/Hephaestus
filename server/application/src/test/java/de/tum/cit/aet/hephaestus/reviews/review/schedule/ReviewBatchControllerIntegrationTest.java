@@ -54,6 +54,7 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
     ItemRepository items;
 
     @Autowired
+    @FixtureSql.Rows
     JdbcClient jdbc;
 
     @Autowired

@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.LoggedEvents;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
@@ -45,6 +46,10 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private NamedParameterJdbcTemplate namedJdbc;
@@ -86,8 +91,8 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
                 new IdentityProvider(IdentityProviderType.GITLAB, "https://resume.example.test"));
         var target = users.saveAndFlush(TestUserFactory.createUser(42L, "target", provider));
         var other = users.saveAndFlush(TestUserFactory.createUser(84L, "other", provider));
-        jdbc.update("UPDATE \"user\" SET name='Target profile' WHERE id=?", target.getId());
-        jdbc.update("UPDATE \"user\" SET name='Other profile' WHERE id=?", other.getId());
+        fixtureRows.update("UPDATE \"user\" SET name='Target profile' WHERE id=?", target.getId());
+        fixtureRows.update("UPDATE \"user\" SET name='Other profile' WHERE id=?", other.getId());
 
         var administrator = new Account("Administrator");
         administrator.setOrganizationAdmin(true);
@@ -184,7 +189,7 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
         assertThat(preferenceCount(other.getId())).isEqualTo(1L);
         assertThat(profileName(other.getId())).isEqualTo("Other profile");
 
-        jdbc.update("UPDATE account SET organization_admin=false WHERE id=?", adminId);
+        fixtureRows.update("UPDATE account SET organization_admin=false WHERE id=?", adminId);
         assertThatThrownBy(() ->
                         tx.executeWithoutResult(status -> service.requestErasure(requestId, adminId, true, false)))
                 .isInstanceOf(ResponseStatusException.class)
@@ -228,11 +233,11 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
     }
 
     private long preferenceCount(Long userId) {
-        return Objects.requireNonNull(jdbc.queryForObject(
+        return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT count(*) FROM \"user\" WHERE id=? AND avatar_url IS NOT NULL", Long.class, userId));
     }
 
     private @Nullable String profileName(Long userId) {
-        return jdbc.queryForObject("SELECT name FROM \"user\" WHERE id=?", String.class, userId);
+        return fixtureRows.queryForObject("SELECT name FROM \"user\" WHERE id=?", String.class, userId);
     }
 }

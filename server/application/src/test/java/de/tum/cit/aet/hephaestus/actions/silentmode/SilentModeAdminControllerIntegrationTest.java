@@ -48,6 +48,7 @@ class SilentModeAdminControllerIntegrationTest extends AbstractWorkspaceIntegrat
     private AuthEventRepository authEvents;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

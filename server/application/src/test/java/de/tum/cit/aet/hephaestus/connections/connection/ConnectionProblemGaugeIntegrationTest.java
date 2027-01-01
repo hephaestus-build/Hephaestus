@@ -37,6 +37,7 @@ class ConnectionProblemGaugeIntegrationTest extends AbstractWorkspaceIntegration
     private Workspaces workspaces;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

@@ -33,6 +33,7 @@ public abstract class RepositoryWorkContract extends ToolWorkContract {
     private IdentityRepository identities;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

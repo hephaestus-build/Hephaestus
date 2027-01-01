@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -63,6 +64,10 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private NamedParameterJdbcTemplate namedJdbc;
@@ -176,7 +181,7 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
 
         assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(receipt(id, "grown_step")).isEqualTo(43);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM \"user\" WHERE name LIKE 'Grown %'", Long.class))
+        assertThat(fixtureRows.queryForObject("SELECT count(*) FROM \"user\" WHERE name LIKE 'Grown %'", Long.class))
                 .isZero();
     }
 
@@ -216,7 +221,7 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
 
         assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(receipt(id, "slack_thread")).isEqualTo(3);
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT count(*) FROM slack.thread WHERE workspace_id=? AND ?=ANY(participant_account_ids)",
                         Long.class,
                         workspaceId,
@@ -321,7 +326,8 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
                 .request()
                 .getId();
         resume(items, id);
-        tx.executeWithoutResult(status -> jdbc.update("UPDATE github.comment SET author_id = ? WHERE id = 2", other));
+        tx.executeWithoutResult(
+                status -> fixtureRows.update("UPDATE github.comment SET author_id = ? WHERE id = 2", other));
 
         items.run(id);
 
@@ -357,7 +363,7 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
         if (table.equals("github.comment")) row.put("issue_id", id);
         if (table.equals("github.review")) row.put("state", "COMMENTED");
         tx.executeWithoutResult(status -> {
-            jdbc.execute("SET LOCAL session_replication_role = 'replica'");
+            fixtureRows.execute("SET LOCAL session_replication_role = 'replica'");
             new SchemaRowSeeder(jdbc).insert(table, row);
         });
     }
@@ -383,7 +389,7 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
             owner.execute("ALTER TABLE " + table + " ENABLE ALWAYS TRIGGER " + trigger);
         });
         assertItemText(table, id, author, "Text " + id, false);
-        assertThat(jdbc.queryForObject(
+        assertThat(fixtureRows.queryForObject(
                         "SELECT tgenabled::text FROM pg_trigger WHERE tgrelid = ?::regclass AND tgname = ?",
                         String.class,
                         table,
@@ -394,7 +400,7 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
 
     private void assertItemText(String table, long id, @Nullable Long author, @Nullable String text, boolean marked) {
         String[] columns = Objects.requireNonNull(ITEM_TEXT.get(table));
-        assertThat(jdbc.queryForMap(
+        assertThat(fixtureRows.queryForMap(
                         "SELECT " + columns[0] + " AS author, " + columns[1] + " AS text, authored_text_erased FROM "
                                 + table + " WHERE id = ?",
                         id))
@@ -449,7 +455,7 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
         LongStream.range(0, count).forEach(row -> {
             long nativeId = nextUser++;
             var user = users.saveAndFlush(TestUserFactory.createUser(nativeId, "grown-" + nativeId, provider));
-            jdbc.update("UPDATE \"user\" SET name=? WHERE id=?", "Grown " + nativeId, user.getId());
+            fixtureRows.update("UPDATE \"user\" SET name=? WHERE id=?", "Grown " + nativeId, user.getId());
         });
     }
 
@@ -460,7 +466,7 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
                 ThreadEvents.THREAD,
                 SlackThreadRemoval.place("T1", "C1", ts),
                 null);
-        jdbc.update("""
+        fixtureRows.update("""
                 INSERT INTO slack.thread (workspace_id, connection_id, item_id, slack_team_id, slack_channel_id, slack_thread_ts,
                     first_ts, last_ts, message_count, participant_account_ids)
                 VALUES (?, ?, ?, 'T1', 'C1', ?, ?, ?, 0, ARRAY[?]::bigint[])

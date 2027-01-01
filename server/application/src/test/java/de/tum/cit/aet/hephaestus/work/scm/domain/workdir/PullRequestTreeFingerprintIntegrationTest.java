@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLookupData;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Work;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
@@ -38,6 +39,7 @@ class PullRequestTreeFingerprintIntegrationTest extends BaseIntegrationTest {
     ProductItemQuery items;
 
     @Autowired
+    @FixtureSql.Rows
     JdbcTemplate jdbc;
 
     @TempDir

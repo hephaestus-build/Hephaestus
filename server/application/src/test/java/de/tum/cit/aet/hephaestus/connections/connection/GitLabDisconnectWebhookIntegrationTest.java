@@ -94,6 +94,7 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
     private ConnectionProviderResourceCleanup removals;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

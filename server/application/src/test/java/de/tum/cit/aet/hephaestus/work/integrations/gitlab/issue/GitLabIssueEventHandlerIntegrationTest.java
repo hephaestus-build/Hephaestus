@@ -148,6 +148,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
     private IssueEvidenceVersion issueVersions;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate fixtureJdbc;
 
     @Autowired

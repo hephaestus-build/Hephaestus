@@ -93,6 +93,7 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
     private Reviews reviews;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcClient jdbc;
 
     @Autowired

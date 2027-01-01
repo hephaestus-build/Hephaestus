@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.VerifiedEvent.Installa
 import de.tum.cit.aet.hephaestus.connections.integrations.VerifiedEvent.Work;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
@@ -81,6 +82,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
     private ConnectedRepositoryRepository monitors;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

@@ -54,6 +54,7 @@ class BoardItemReadersIntegrationTest extends BaseIntegrationTest {
     private WebTestClient http;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcClient jdbc;
 
     @Autowired

@@ -104,6 +104,7 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
     private CommitRepository commits;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

@@ -97,6 +97,7 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
     private MeetingTransactions meetings;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

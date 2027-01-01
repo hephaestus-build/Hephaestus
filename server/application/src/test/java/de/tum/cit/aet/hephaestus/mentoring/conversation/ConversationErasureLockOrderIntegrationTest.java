@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentoring.conversation;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationErasureInterleavings.Order;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import java.util.List;
 import java.util.Objects;
@@ -29,6 +30,7 @@ class ConversationErasureLockOrderIntegrationTest extends AbstractWorkspaceInteg
     private TransactionTemplate transactions;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     /**

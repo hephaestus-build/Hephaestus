@@ -40,6 +40,7 @@ class WorkspaceTransitionsIntegrationTest extends AbstractWorkspaceIntegrationTe
     private TransactionTemplate transactions;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

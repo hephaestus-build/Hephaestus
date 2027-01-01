@@ -51,6 +51,7 @@ class AccountSecurityEmailIntegrationTest extends BaseIntegrationTest {
     private ActionExecutor executor;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

@@ -26,6 +26,7 @@ import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.ConnectionHolder;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.jdbc.datasource.TransactionAwareDataSourceProxy;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -468,8 +469,10 @@ public final class WorkspaceTestFixtures {
 
     /** Reuse the transaction that saved a fixture. A separate owner connection cannot see an uncommitted grant. */
     static JdbcTemplate monitorJdbc() {
-        for (var resource : TransactionSynchronizationManager.getResourceMap().values()) {
-            if (resource instanceof ConnectionHolder holder) {
+        for (var resource : TransactionSynchronizationManager.getResourceMap().entrySet()) {
+            // Application code can receive this client, so never the connection of FixtureSql, which nothing inspects.
+            if (resource.getValue() instanceof ConnectionHolder holder
+                    && !(resource.getKey() instanceof TransactionAwareDataSourceProxy)) {
                 return new JdbcTemplate(new SingleConnectionDataSource(holder.getConnection(), true));
             }
         }

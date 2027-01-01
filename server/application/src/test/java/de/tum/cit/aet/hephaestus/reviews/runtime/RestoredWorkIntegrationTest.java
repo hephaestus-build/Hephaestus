@@ -79,6 +79,7 @@ class RestoredWorkIntegrationTest extends AbstractCheckAdmissionIntegrationTest 
     private ReviewRequestTransactions transactions;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Autowired

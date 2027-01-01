@@ -112,6 +112,7 @@ class CheckHistoryIntegrationTest extends BaseIntegrationTest {
     CheckRepository read;
 
     @Autowired
+    @FixtureSql.Rows
     JdbcTemplate jdbc;
 
     @Autowired
