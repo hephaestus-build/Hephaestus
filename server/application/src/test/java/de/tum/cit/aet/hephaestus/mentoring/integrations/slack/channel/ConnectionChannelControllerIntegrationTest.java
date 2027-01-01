@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceInteg
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.checks.StoredChecks;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
@@ -850,7 +851,8 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
 
     private long seedThread(long workspaceId, String channelId, String threadTs) {
         monitoredChannelRepository.flush();
-        threadRepository.upsertOnMessage(workspaceId, "T1", channelId, threadTs, threadTs, null);
+        OrganizationJobs.workspace(workspaceId)
+                .run(() -> threadRepository.upsertOnMessage(workspaceId, "T1", channelId, threadTs, threadTs, null));
         return threadRepository
                 .findByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackThreadTs(
                         workspaceId, "T1", channelId, threadTs)

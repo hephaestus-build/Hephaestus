@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -78,10 +79,11 @@ class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
         var mirrored = lookup.mirror(scenario.workspace(), IdentityProviderType.GITLAB, true);
         context(mirrored.url()).expectStatus().isNotFound().expectBody(Void.class);
 
-        syncTargets.reconcileSyncTargetIdentity(
-                mirrored.connectedId(),
-                mirrored.work().place().nativeId(),
-                mirrored.work().place().path());
+        OrganizationJobs.workspace(scenario.workspace().getId())
+                .run(() -> syncTargets.reconcileSyncTargetIdentity(
+                        mirrored.connectedId(),
+                        mirrored.work().place().nativeId(),
+                        mirrored.work().place().path()));
 
         context(mirrored.url() + "/diffs")
                 .expectStatus()
