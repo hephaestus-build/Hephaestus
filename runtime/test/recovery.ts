@@ -55,6 +55,7 @@ const state = z.object({
 	question: attempts,
 	stopping: attempts,
 	checking: attempts,
+	queued: attempts,
 	stopConfirm: attempts,
 	reserve: attempts,
 	dispatch: attempts,
@@ -237,6 +238,33 @@ for (const version of [
 			await restart();
 		}
 	}
+	if (version === "budget") {
+		await wait("reserve", previous.reserve.length + 1);
+		const queued = crypto.randomUUID();
+		await request(
+			JSON.stringify({
+				...wake,
+				cause: { ...cause, id: queued },
+				body: { ...wake.body, version: "silent", effect: "CLARIFY" },
+			}),
+		);
+		await wait("queued", 1);
+		const resumed = await wait("done", previous.done.length + 2);
+		assert.deepEqual(
+			new Set(resumed.done.slice(-2).map((row) => row.key)),
+			new Set([next, queued]),
+		);
+		assert.deepEqual(
+			resumed.reserve.slice(-2).map((row) => row.details),
+			[next, queued],
+		);
+		assert.deepEqual(
+			resumed.dispatch.slice(previous.dispatch.length).map((row) => row.details),
+			[queued],
+		);
+		assert.deepEqual(resumed.reply, previous.reply);
+		continue;
+	}
 	const after = await wait("done", previous.done.length + 1);
 	assert.equal(after.done.at(-1)?.key, next);
 	const last = z
@@ -253,9 +281,6 @@ for (const version of [
 		assert.deepEqual(after.reply, previous.reply);
 		assert.equal(after.receipt.length, previous.receipt.length + 1);
 		continue;
-	}
-	if (version === "budget") {
-		assert.equal(after.reserve.at(-1)?.details, next);
 	}
 	if (version === "repeated") {
 		assert.equal(after.provider.length, previous.provider.length + 4);

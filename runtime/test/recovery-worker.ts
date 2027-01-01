@@ -61,7 +61,7 @@ export class Room extends DurableObject<Env> {
 			this.session = await openSession(state.storage, {
 				registry,
 				models,
-				settings: { followUpMode: "one-at-a-time" },
+				settings: this.question.settings,
 				onWake: (wake) => {
 					if (wake.active || wake.at !== undefined) {
 						void this.arm();
@@ -79,6 +79,16 @@ export class Room extends DurableObject<Env> {
 			await this.arm();
 		}
 		this.session.resume();
+	}
+	async waitForQueue() {
+		for (let i = 0; i < 250; i += 1) {
+			const { submissions } = await this.session.inspect(cx);
+			if (submissions.some((entry) => entry.status === "queued")) {
+				return true;
+			}
+			await scheduler.wait(20);
+		}
+		return false;
 	}
 	async stop() {
 		const room = await this.session.root(cx);
@@ -273,15 +283,16 @@ async function open(env: Env, key: string, body: z.infer<typeof call>["body"]) {
 		],
 	});
 }
-async function payment(
-	receiver: DurableObjectStub<Receiver>,
-	{ op, key, body }: z.infer<typeof call>,
-) {
+async function payment(env: Env, { op, key, body }: z.infer<typeof call>) {
+	const receiver = env.RECEIVER.getByName("test");
 	const { id } = z.object({ id: z.uuid() }).parse(body.cause);
 	await receiver.record(op, key, id);
 	if (op === "reserve") {
 		const state = await receiver.inspect();
 		if (state.denied?.some((r) => r.key === id) === true) {
+			if (await env.ROOM.getByName("test").waitForQueue()) {
+				await receiver.record("queued", key, id);
+			}
 			return Response.json({ ok: false, reason: "budget" });
 		}
 		return ok({
@@ -320,7 +331,7 @@ const worker = {
 			const { op, key, body } = call.parse(await request.json());
 
 			if (op === "reserve" || op === "dispatch" || op === "settle") {
-				return payment(receiver, { op, key, body });
+				return payment(env, { op, key, body });
 			}
 			if (op === "offers") {
 				const state = await receiver.inspect();

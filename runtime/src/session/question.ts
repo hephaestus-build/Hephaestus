@@ -330,6 +330,7 @@ export function questions(java: Java) {
 	});
 	return {
 		extension,
+		settings: { followUpMode: "one-at-a-time", afterFailedRun: "continue" } as const,
 		async admit(session: Harness, event: Envelope) {
 			const { body, cause, to } = event;
 			if (
