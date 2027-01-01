@@ -264,6 +264,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long accountId = Objects.requireNonNull(persistAccount("Grant owner").getId());
         long connectionId = seedHistory(removed, accountId);
         seedHistory(kept, accountId);
+        WorkFixtures.slackApp(kept.getId());
         UUID instanceAction = queueEmail(null, accountId);
         long ws = removed.getId();
         // A sign-in stores no connection until Slack confirms it, so the guard needs a connection of its own.

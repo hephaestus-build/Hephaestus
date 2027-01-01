@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.AccountDeletion;
@@ -218,6 +219,8 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
     /** A custom store, the Slack thread participation: its receipt counts each thread it changed, once. */
     @Test
     void shouldCountEachSlackThreadThatACustomStoreChanged() {
+        new SlackThreadTestSupport(fixtureRows, WorkFixtures.active(workspaceId, ThreadEvents.THREAD))
+                .seedChannel(workspaceId, "T1", "C1", "PENDING");
         thread("1.0");
         thread("2.0");
         UUID id = admit();

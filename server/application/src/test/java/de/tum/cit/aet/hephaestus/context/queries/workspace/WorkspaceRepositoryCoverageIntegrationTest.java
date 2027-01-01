@@ -1007,6 +1007,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
 
         Connection next = new Connection(
                 workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(nextInstallationId, null));
+        ConnectionFixtures.bindServer(next, gitHubServer());
         ConnectionFixtures.reachState(next, ConnectionState.ACTIVE);
         connectionRepository.saveAndFlush(next);
         repositoryEnumerator.answers(id -> List.of(snapshot(86L, "HephaestusTest/covered", "covered", true)));
@@ -1207,7 +1208,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         Connection connection = connectionRepository
                 .findActive(workspace.getId(), IntegrationKind.GITHUB)
                 .orElseThrow();
-        assertThatThrownBy(() -> holdLockWhile(() -> disconnect(connection), List.of(() -> {
+        assertThatThrownBy(() -> holdLockWhile(workspace, () -> disconnect(connection), List.of(() -> {
                     workspaceRepositoryMonitorService.addRepositoryToMonitor(
                             workspace.getWorkspaceSlug(), connection.getId(), SHARED_NAME);
                     return true;
@@ -1236,6 +1237,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         // Row-lock waiters are granted in arrival order: creation commits first, then disconnect erases its monitor.
         holdLockWhile(
+                workspace,
                 () -> connectionRepository.acquireLifecycleLock(connection.getId(), workspace.getId()),
                 List.of(
                         () -> {
@@ -1265,6 +1267,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 .findActive(workspace.getId(), IntegrationKind.GITHUB)
                 .orElseThrow();
         assertThatThrownBy(() -> holdLockWhile(
+                        workspace,
                         () -> {
                             connectionRepository.acquireLifecycleLock(connection.getId(), workspace.getId());
                             var current = connectionRepository
@@ -1301,6 +1304,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
             }
         };
         assertThat(holdLockWhile(
+                        workspace,
                         () -> connectionRepository.acquireLifecycleLock(connection.getId(), workspace.getId()),
                         List.of(create, create)))
                 .containsExactlyInAnyOrder(true, false);
@@ -1321,24 +1325,31 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     }
 
     private void disconnect(Connection connection) {
-        ConnectionFixtures.disconnect(
-                connectionLifecycle,
-                erasures,
-                connection,
-                new ConnectionLifecycle.Cause(
-                        "DISCONNECT", "SYSTEM", "test", UUID.randomUUID().toString(), null),
-                mock(ConnectionStrategy.class));
+        OrganizationJobs.workspace(connection.getWorkspaceId())
+                .run(() -> ConnectionFixtures.disconnect(
+                        connectionLifecycle,
+                        erasures,
+                        connection,
+                        new ConnectionLifecycle.Cause(
+                                "DISCONNECT",
+                                "SYSTEM",
+                                "test",
+                                UUID.randomUUID().toString(),
+                                null),
+                        mock(ConnectionStrategy.class)));
     }
 
     /**
      * Holds the lifecycle lock in {@code holder}'s open transaction while each contender, in order, waits behind it.
      * Contenders run like a request, with no transaction around them, so provider calls happen before their writes.
      */
-    private <T> List<T> holdLockWhile(Runnable holder, List<Callable<T>> contenders) throws Exception {
+    private <T> List<T> holdLockWhile(Workspace workspace, Runnable holder, List<Callable<T>> contenders)
+            throws Exception {
         var release = new CountDownLatch(1);
         var blocker = new CompletableFuture<Integer>();
         try (var threads = Executors.newFixedThreadPool(contenders.size() + 1)) {
-            var holding = threads.submit(OrganizationJobs.capture(() -> {
+            var inWorkspace = OrganizationJobs.workspace(workspace.getId());
+            var holding = threads.submit(OrganizationJobs.capture(() -> inWorkspace.run(() -> {
                 try {
                     transactionTemplate.executeWithoutResult(status -> {
                         holder.run();
@@ -1350,7 +1361,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                     blocker.completeExceptionally(error);
                     throw error;
                 }
-            }));
+            })));
             try {
                 int holderPid = blocker.get(20, SECONDS);
                 var pending = new ArrayList<Future<T>>();
@@ -1396,16 +1407,21 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         Connection connection = new Connection(saved.getId(), IntegrationKind.GITHUB, new GitHubPatConfig(null));
         connection.setCredentials(new BearerToken(PAT, null), credentialConverter);
         connection.setDisplayName(saved.getAccountLogin());
+        ConnectionFixtures.bindServer(connection, gitHubServer());
         ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
         connectionRepository.save(connection);
         return saved;
     }
 
-    private void persistRepository(long nativeId) {
-        IdentityProvider provider = gitProviderRepository
+    private long gitHubServer() {
+        return Objects.requireNonNull(gitProviderRepository
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseGet(() -> gitProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")))
+                .getId());
+    }
+
+    private void persistRepository(long nativeId) {
         Repository repository = new Repository();
         repository.setNativeId(nativeId);
         repository.setName("shared-repo");
@@ -1415,7 +1431,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         repository.setDefaultBranch("main");
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
-        repository.setServerId(Objects.requireNonNull(provider.getId()));
+        repository.setServerId(gitHubServer());
         repositoryRepository.save(repository);
     }
 

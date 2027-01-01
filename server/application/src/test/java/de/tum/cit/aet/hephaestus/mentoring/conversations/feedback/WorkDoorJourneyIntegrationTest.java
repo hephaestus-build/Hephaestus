@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionReposi
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.quillroom.QuillroomStore;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.context.queries.ItemIndexService;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.privacy.FeedbackPlanPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.PointsOnWork.Points;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.dto.FeedbackPlanDTO.Removal;
@@ -44,12 +45,12 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
-import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -148,6 +149,9 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private TransactionTemplate transactions;
 
+    @Autowired
+    private ItemIndexService items;
+
     private long ws;
     private long author;
     private long item;
@@ -198,8 +202,11 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         connection = Objects.requireNonNull(
                 connections.saveAndFlush(StampIntegration.connection(ws)).getId());
         widgets.connection = connection;
-        // A tool without a declared integration, so its actions go through the outbox of this door.
-        item = WorkFixtures.supply(ws, connection, new ItemKind("quillroom.document"), "7001", null)
+        // A submitted board has no tool, so the door itself addresses and queues its comments.
+        long board = BoardRows.board(ws);
+        items.submit(ws, new ItemKind(ItemKind.CAPTURED_BOARD), board);
+        item = items.findSubmission(ws, ItemKind.CAPTURED_BOARD, board)
+                .orElseThrow()
                 .itemId();
         entry = new EntryKey(UUID.randomUUID(), People.person(author), Place.WORK);
         plans.reviewCompleted(

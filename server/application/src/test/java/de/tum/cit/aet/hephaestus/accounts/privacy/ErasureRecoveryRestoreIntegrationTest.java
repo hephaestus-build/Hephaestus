@@ -3556,11 +3556,12 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     private int mirrored(String collectionId) {
-        Integer count = fixtureRows.queryForObject(
-                "SELECT count(*) FROM outline.document WHERE workspace_id = ? AND collection_id = ?",
-                Integer.class,
-                workspace.getId(),
-                collectionId);
+        Integer count = OrganizationJobs.workspace(workspace.getId())
+                .call(() -> fixtureRows.queryForObject(
+                        "SELECT count(*) FROM outline.document WHERE workspace_id = ? AND collection_id = ?",
+                        Integer.class,
+                        workspace.getId(),
+                        collectionId));
         return count == null ? 0 : count;
     }
 

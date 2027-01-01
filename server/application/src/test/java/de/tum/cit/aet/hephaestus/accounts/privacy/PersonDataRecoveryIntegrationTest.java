@@ -1965,7 +1965,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 accounts.saveAndFlush(new Account("Restored person")).getId());
         // The removed copies of a restored account need the administrator that the manifest lacks.
         assertBlocked(manifest("""
-                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountIds":{"ORG_ID":-1},"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":true}}]}
                 """.formatted(personId)));
         assertThat(output).contains("MANIFEST_INVALID").doesNotContain("ERASURE_INCOMPLETE");
@@ -1981,7 +1981,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     void shouldStartWithoutAnAdministratorWhenTheRestoreLacksTheErasedAccount() throws Exception {
         long absentAccountId = absentAccount();
         Path manifest = manifest("""
-                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountIds":{"ORG_ID":-1},"facts":[
+                {"version":1,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":false}}]}
                 """.formatted(absentAccountId));
         var processing = new AtomicBoolean();
@@ -2080,8 +2080,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                     assertThat(fact.size()).isEqualTo(2);
                     assertThat(fact.path("externalCopiesRemoved")).isEqualTo(mapper.readTree("false"));
                     assertThat(fact.path("identities").values())
-                            .containsExactlyInAnyOrderElementsOf(
-                                    mapper.<JsonNode>valueToTree(identities).values());
+                            .containsExactlyInAnyOrderElementsOf(mapper.readTree(mapper.writeValueAsString(identities))
+                                    .values());
                 });
     }
 
@@ -2130,8 +2130,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         restored.setUpdatedBySubject(erased);
         restored.setUpdatedByName("Ada");
         restored.setCollaboratorSubjects(List.of(erased, colleague));
-        long documentId =
-                Objects.requireNonNull(documents.saveAndFlush(restored).getId());
+        long documentId = Objects.requireNonNull(OrganizationJobs.workspace(workspace.getId())
+                .call(() -> documents.saveAndFlush(restored))
+                .getId());
         Path manifest = manifest(personFacts(
                 administratorId,
                 mapper.writeValueAsString(Map.of(
@@ -2148,20 +2149,24 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
         long workspaceId = Objects.requireNonNull(workspace.getId());
         var outlineSources = beans.getBean(Outline.class);
-        new TransactionTemplate(beans.getBean(PlatformTransactionManager.class)).executeWithoutResult(status -> {
-            OutlineDocument row = documents
-                    .findByWorkspaceIdAndIdForProjection(
-                            workspaceId, outlineSources.active(workspaceId).getFirst(), documentId)
-                    .orElseThrow();
-            assertThat(row.getCreatedBySubject()).isNull();
-            assertThat(row.getCreatedByName()).isNull();
-            assertThat(row.getUpdatedBySubject()).isNull();
-            assertThat(row.getUpdatedByName()).isNull();
-            assertThat(row.getCollaboratorSubjects()).containsExactly(colleague);
-            assertThat(row.getTitle()).isEqualTo("Onboarding guide");
-            assertThat(row.getSlug()).isEqualTo("onboarding-guide");
-            assertThat(row.getBodyMarkdown()).isEqualTo("Clone the repository, then run the setup script.");
-        });
+        var reading = new TransactionTemplate(beans.getBean(PlatformTransactionManager.class));
+        OrganizationJobs.workspace(workspaceId)
+                .run(() -> reading.executeWithoutResult(status -> {
+                    OutlineDocument row = documents
+                            .findByWorkspaceIdAndIdForProjection(
+                                    workspaceId,
+                                    outlineSources.active(workspaceId).getFirst(),
+                                    documentId)
+                            .orElseThrow();
+                    assertThat(row.getCreatedBySubject()).isNull();
+                    assertThat(row.getCreatedByName()).isNull();
+                    assertThat(row.getUpdatedBySubject()).isNull();
+                    assertThat(row.getUpdatedByName()).isNull();
+                    assertThat(row.getCollaboratorSubjects()).containsExactly(colleague);
+                    assertThat(row.getTitle()).isEqualTo("Onboarding guide");
+                    assertThat(row.getSlug()).isEqualTo("onboarding-guide");
+                    assertThat(row.getBodyMarkdown()).isEqualTo("Clone the repository, then run the setup script.");
+                }));
     }
 
     @Test
