@@ -78,6 +78,7 @@ class CheckContents {
                         .orElse(null);
         return new ProblemHistoryEntry(
                 seen.requireProblemId(),
+                seen.getId(),
                 Objects.requireNonNull(seen.getSeverity()),
                 CheckPresentation.statement(seen),
                 citation == null ? null : citation.path(),
