@@ -18,11 +18,10 @@ import de.tum.cit.aet.hephaestus.work.spi.WorkActivityReader;
 import de.tum.cit.aet.hephaestus.work.spi.WorkDetailReader;
 import de.tum.cit.aet.hephaestus.work.submission.adapter.CapturedBoardDescriptor;
 import de.tum.cit.aet.hephaestus.work.submission.capture.CapturedWorkRepository.Submission;
-import de.tum.cit.aet.hephaestus.work.submission.document.SubmittedDocuments;
+import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkSources;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -50,6 +49,7 @@ class FigJamWorkReader implements SourceActivityReader, WorkDetailReader, WorkSo
     private final FigmaSelectionIndexer indexer;
     private final ItemOrigins.References references;
     private final Clock clock;
+    private final Retention retention;
 
     @Override
     public List<ProviderReference.Origin> forMember(long workspaceId, long accountId) {
@@ -110,8 +110,8 @@ class FigJamWorkReader implements SourceActivityReader, WorkDetailReader, WorkSo
         return boards.values().stream()
                 .map(versions -> {
                     var row = versions.getFirst();
-                    var item = new ItemRef(
-                            query.workspaceId(), row.itemId(), CapturedBoardDescriptor.BOARD, row.boardId(), null);
+                    var item = ItemRef.submission(
+                            query.workspaceId(), row.itemId(), CapturedBoardDescriptor.BOARD, row.boardId());
                     var events = versions.stream()
                             .map(v -> submitted(v.capturedAt(), actor.get()))
                             .toList();
@@ -141,7 +141,7 @@ class FigJamWorkReader implements SourceActivityReader, WorkDetailReader, WorkSo
     /** A submission is deleted when its time to be kept ends. */
     @Override
     public History historySince(long workspaceId, long accountId, Instant from) {
-        var kept = clock.instant().minus(SubmittedDocuments.CAPTURE_RETENTION_DAYS, ChronoUnit.DAYS);
+        var kept = retention.historyCutoff(clock.instant());
         return from.isBefore(kept) ? History.PARTIAL : History.COMPLETE;
     }
 
@@ -156,8 +156,8 @@ class FigJamWorkReader implements SourceActivityReader, WorkDetailReader, WorkSo
         return new Found(
                 captures.activity(workspaceId, accountId, CAPTURED_BOARD, window).stream()
                         .map(row -> new Event(
-                                new ItemRef(
-                                        workspaceId, row.itemId(), CapturedBoardDescriptor.BOARD, row.boardId(), null),
+                                ItemRef.submission(
+                                        workspaceId, row.itemId(), CapturedBoardDescriptor.BOARD, row.boardId()),
                                 ORIGIN,
                                 person,
                                 SUBMITTED,
@@ -169,7 +169,7 @@ class FigJamWorkReader implements SourceActivityReader, WorkDetailReader, WorkSo
     @Override
     public Optional<Detail> detail(
             ItemRef item, long accountId, ProviderReference.Visible reference, @Nullable String revision) {
-        var boardId = item.sourceId();
+        var boardId = item.submissionId();
         if (boardId == null
                 || revision == null
                 || !item.kind().isCapturedWork()

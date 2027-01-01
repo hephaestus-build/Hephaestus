@@ -67,7 +67,7 @@ public class FigmaReviewReader implements SourceOperationManifest.Reader {
     }
 
     private Optional<CapturedVersionFacts.Fact> admitted(Access access, ItemRef item, String revision) {
-        Long board = item.sourceId();
+        Long board = item.submissionId();
         if ((!access.ownerKind().equals("review") && !access.ownerKind().equals("run"))
                 || !access.audience().equals("BOARD")
                 || access.accountId() <= 0
