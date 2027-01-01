@@ -310,6 +310,36 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
     }
 
     @Test
+    void shouldKeepOneSignedThreadQuestionOnItsConnectionAndIgnoreTheBot() throws Exception {
+        seedChannel("CDECISIONS", ConsentState.ACTIVE);
+        String root = SlackTs.ofInstant(Instant.now().minusSeconds(1));
+        String ts = SlackTs.ofInstant(Instant.now());
+        var reply = message(ts).put("thread_ts", root).put("text", "<@UHEPHAESTUS> Why did we choose this approach?");
+        var question = channelDelivery("EvDecision", "CDECISIONS", reply);
+        send(question, signingSecret).expectStatus().isAccepted();
+        send(question, signingSecret).expectStatus().isAccepted();
+
+        assertThat(deliveries("EvDecision")).isOne();
+        assertThat(jdbc.queryForObject(
+                        "SELECT connection_id FROM provider_event WHERE workspace_id = ? AND id = ?",
+                        Long.class,
+                        workspaceId,
+                        rowId("EvDecision")))
+                .isEqualTo(connectionId);
+        var stored =
+                mapper.readTree(Objects.requireNonNull(payload("EvDecision"))).path("event");
+        assertThat(stored.path("thread_ts").asString()).isEqualTo(root);
+        assertThat(stored.path("ts").asString()).isEqualTo(ts);
+        assertThat(stored.path("text").asString()).isEqualTo(reply.path("text").asString());
+
+        var echo = reply.deepCopy().put("user", "UHEPHAESTUS").put("ts", SlackTs.ofInstant(Instant.now()));
+        send(channelDelivery("EvBotReply", "CDECISIONS", echo), signingSecret)
+                .expectStatus()
+                .isAccepted();
+        assertThat(deliveries("EvBotReply")).isZero();
+    }
+
+    @Test
     void shouldQueueASignedDmAndItsDeletion() throws Exception {
         String source = SlackTs.ofInstant(Instant.now());
         var question = delivery("EvOwnQuestion", message(source));
