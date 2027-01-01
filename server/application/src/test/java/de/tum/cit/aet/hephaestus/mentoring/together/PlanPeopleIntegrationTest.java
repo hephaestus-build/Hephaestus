@@ -8,7 +8,6 @@ import static org.assertj.core.api.Assertions.tuple;
 import de.tum.cit.aet.hephaestus.accounts.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.mentoring.adapter.privacy.FeedbackPlanPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentoring.together.Answer.Done;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans.ProblemUpdate;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends.Send;
@@ -21,6 +20,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.reviews.spi.PlanRows;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -58,7 +59,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private PeopleRegistryService people;
 
     @Autowired
-    private FeedbackPlanPersonDataCatalog catalog;
+    private List<PersonDataCatalog.ConversationStores> catalogs;
 
     @Autowired
     private TogetherCalls together;
@@ -231,10 +232,10 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
         together.appears(ws, personal, List.of(People.person(jonas)));
         var person = new PersonScope(maya, List.of(), List.of());
 
-        assertThat(catalog.contributors())
-                .allSatisfy(contributor -> transactions.executeWithoutResult(_ -> {
+        assertThat(planStores())
+                .hasSize(9)
+                .allSatisfy(store -> transactions.executeWithoutResult(_ -> {
                     owners.ofJob(maya);
-                    var store = (PersonDataCatalog.Store) contributor;
                     var selected = store.select(person);
                     assertThat(selected.rows()).as(store.store()).isNotEmpty();
                     var exported = store.export(selected, person);
@@ -605,10 +606,19 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }));
     }
 
+    private List<PlanRows> planStores() {
+        return catalogs.stream()
+                .flatMap(catalog -> catalog.contributors().stream())
+                .filter(PlanRows.class::isInstance)
+                .map(PlanRows.class::cast)
+                // The quiet period reads its due date from the moment.
+                .sorted(Comparator.comparing(store -> store.store().equals("agreed_moment")))
+                .toList();
+    }
+
     private PersonDataCatalog.Store sendStore() {
-        return catalog.contributors().stream()
+        return planStores().stream()
                 .filter(one -> one.store().equals("send_intent"))
-                .map(PersonDataCatalog.Store.class::cast)
                 .findFirst()
                 .orElseThrow();
     }
