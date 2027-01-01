@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubRepositoryPagesFixture;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
@@ -83,9 +82,6 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SharedEventRecorder publications;
-
-    @Autowired
-    private ItemIndexService itemIndex;
 
     @Autowired
     private ItemEventRepository occasionRows;

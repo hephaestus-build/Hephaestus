@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
@@ -21,7 +23,6 @@ import de.tum.cit.aet.hephaestus.testconfig.ToolRows;
 import de.tum.cit.aet.hephaestus.testconfig.WithUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.PersonSettings;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReaderListing;
@@ -74,9 +75,6 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Autowired
     private ConnectionRepository connections;
-
-    @Autowired
-    private ItemIndexService index;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -448,13 +446,13 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 Map.of("state", "MERGED", "merged_at", time("2026-12-23T11:00:00Z")));
         jdbc.update("""
                 INSERT INTO github.requested_reviewer(pull_request_id,user_id,requested_at,requested_by_id)
-                SELECT source_id,?,CAST('2026-12-22T09:30:00Z' AS timestamptz),? FROM item WHERE id=?
+                SELECT w.id,?,CAST('2026-12-22T09:30:00Z' AS timestamptz),? FROM item i JOIN github.pull_request w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id WHERE i.kind='github.pull_request' AND i.id=?
                 """, peer.getId(), reader.getId(), asked);
         jdbc.update("""
                 INSERT INTO github.review(native_id,provider_id,pull_request_id,author_id,submitted_at,state,
                     is_dismissed,body)
-                SELECT ?,?,source_id,?,CAST('2026-12-22T12:00:00Z' AS timestamptz),'COMMENTED',false,''
-                FROM item WHERE id=?
+                SELECT ?,?,w.id,?,CAST('2026-12-22T12:00:00Z' AS timestamptz),'COMMENTED',false,''
+                FROM item i JOIN github.pull_request w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id WHERE i.kind='github.pull_request' AND i.id=?
                 """, nativeIds.incrementAndGet(), provider.getId(), peer.getId(), Long.parseLong(early));
 
         // This person reviewed the pull request that now waits for somebody else, and is only on closed work besides.
@@ -462,11 +460,11 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         jdbc.update("""
                 INSERT INTO github.review(native_id,provider_id,pull_request_id,author_id,submitted_at,state,
                     is_dismissed,body)
-                SELECT ?,?,source_id,?,CAST('2026-12-22T09:20:00Z' AS timestamptz),'COMMENTED',false,''
-                FROM item WHERE id=?
+                SELECT ?,?,w.id,?,CAST('2026-12-22T09:20:00Z' AS timestamptz),'COMMENTED',false,''
+                FROM item i JOIN github.pull_request w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id WHERE i.kind='github.pull_request' AND i.id=?
                 """, nativeIds.incrementAndGet(), provider.getId(), former.getId(), asked);
         jdbc.update("""
-                INSERT INTO github.pull_request_assignee(pull_request_id,user_id) SELECT source_id,? FROM item WHERE id=?
+                INSERT INTO github.pull_request_assignee(pull_request_id,user_id) SELECT w.id,? FROM item i JOIN github.pull_request w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id WHERE i.kind='github.pull_request' AND i.id=?
                 """, former.getId(), Long.parseLong(early));
         String changes = "/counts?type=github.pull_request";
         for (String question : List.of(
@@ -510,7 +508,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .doesNotContainKey("waitingSince");
         jdbc.update("""
                 INSERT INTO github.requested_reviewer(pull_request_id,user_id,requested_at,requested_by_id)
-                SELECT source_id,?,CAST('2026-12-24T08:00:00Z' AS timestamptz),? FROM item WHERE id=?
+                SELECT w.id,?,CAST('2026-12-24T08:00:00Z' AS timestamptz),? FROM item i JOIN github.pull_request w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id WHERE i.kind='github.pull_request' AND i.id=?
                 """, reader.getId(), peer.getId(), asked);
         assertThat(asMap(asList(body(workspace, waitingForMe).get("content")).getFirst()))
                 .containsEntry("waitingSince", "2026-12-24T08:00:00Z");
@@ -634,11 +632,10 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         long two = Objects.requireNonNull(connections.saveAndFlush(connection).getId());
         StoredWorkFixtures.connect(jdbc, space, two, shared);
         var root = StoredWorkFixtures.selectPlace(space, two, shared.id());
-        long work = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT source_id FROM item WHERE workspace_id=? AND id=?", Long.class, space, Long.parseLong(first)));
-        String second =
-                Long.toString(StoredWorkFixtures.selectWork(space, root.itemId(), work)
-                        .itemId());
+        String nativeId = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT native_id FROM item WHERE workspace_id=? AND id=?", String.class, space, Long.parseLong(first)));
+        String second = Long.toString(WorkFixtures.supply(space, two, new ItemKind(ItemKind.GITHUB_PULL_REQUEST),
+                nativeId, root.itemId()).itemId());
         assertThat(second).isEqualTo(first);
 
         listed(workspace, one, shared, reader);
@@ -684,9 +681,9 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .isEqualTo(two);
 
         // The work is deleted in the tool, so no connection shows it.
-        jdbc.update("UPDATE github.pull_request SET deleted_at=now() WHERE id=?", work);
+        jdbc.update("UPDATE github.pull_request SET deleted_at=now() WHERE provider_id=? AND native_id=?", shared.providerId(), Long.parseLong(nativeId));
         assertThat(ids(workspace)).isEmpty();
-        jdbc.update("UPDATE github.pull_request SET deleted_at=NULL WHERE id=?", work);
+        jdbc.update("UPDATE github.pull_request SET deleted_at=NULL WHERE provider_id=? AND native_id=?", shared.providerId(), Long.parseLong(nativeId));
         assertThat(ids(workspace)).containsExactly(first);
 
         listed(workspace, two, shared);
@@ -965,7 +962,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         User peer =
                 userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "gitlab-peer", provider));
         jdbc.update(
-                "INSERT INTO gitlab.approval(merge_request_id,user_id,approved_at) SELECT source_id,?,? FROM item WHERE id=?",
+                "INSERT INTO gitlab.approval(merge_request_id,user_id,approved_at) SELECT w.id,?,? FROM item i JOIN gitlab.merge_request w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id WHERE i.kind='gitlab.merge_request' AND i.id=?",
                 peer.getId(),
                 time("2026-12-23T09:00:00Z"),
                 Long.parseLong(change));
@@ -1077,7 +1074,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         User peer = userRepository.save(
                 TestUserFactory.createUser(nativeIds.incrementAndGet(), "gitlab-answering", provider));
         jdbc.update(
-                "INSERT INTO gitlab.approval(merge_request_id,user_id,approved_at) SELECT source_id,?,? FROM item WHERE id=?",
+                "INSERT INTO gitlab.approval(merge_request_id,user_id,approved_at) SELECT w.id,?,? FROM item i JOIN gitlab.merge_request w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id WHERE i.kind='gitlab.merge_request' AND i.id=?",
                 peer.getId(),
                 time("2026-12-23T09:00:00Z"),
                 Long.parseLong(shown));

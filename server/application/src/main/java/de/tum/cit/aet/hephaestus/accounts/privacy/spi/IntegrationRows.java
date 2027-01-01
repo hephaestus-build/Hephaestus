@@ -11,7 +11,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization;
+import org.springframework.util.function.SingletonSupplier;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -20,7 +20,6 @@ import tools.jackson.databind.ObjectMapper;
 /** Personal data operations on integration rows in the caller's transaction. */
 @Component
 @ConditionalOnServerRole
-@DependsOnDatabaseInitialization
 @RequiredArgsConstructor
 public class IntegrationRows {
     private final NamedParameterJdbcTemplate jdbc;
@@ -96,6 +95,37 @@ public class IntegrationRows {
         }
 
         Store store(IntegrationTable table) {
+            // Registration needs the receipt name even when the API generator has no PostgreSQL database.
+            var rows = SingletonSupplier.of(() -> selectedRows(table));
+            return new Store() {
+                @Override
+                public String store() {
+                    return step;
+                }
+
+                @Override
+                public PersonDataSelection select(PersonScope scope) {
+                    return rows.obtain().select(scope);
+                }
+
+                @Override
+                public void prepareErasure(PersonDataSelection selection, PersonScope scope) {
+                    rows.obtain().prepareErasure(selection, scope);
+                }
+
+                @Override
+                public List<JsonNode> export(PersonDataSelection selection, PersonScope scope) {
+                    return rows.obtain().export(selection, scope);
+                }
+
+                @Override
+                public long erase(PersonDataSelection selection, PersonScope scope) {
+                    return rows.obtain().erase(selection, scope);
+                }
+            };
+        }
+
+        private SelectedRows selectedRows(IntegrationTable table) {
             var fields = new LinkedHashSet<>(disclosed);
             if (kind != Kind.LINK) fields.addAll(columns);
             if (kind == Kind.AUTHOR) {
@@ -128,7 +158,7 @@ public class IntegrationRows {
                 (t.workspace_id,t.connection_id,t."%s") IN (
                     SELECT s.workspace_id,s.connection_id,s.%s
                     FROM jsonb_to_recordset(CAST(:identities AS jsonb)) i("providerId" bigint,subject text,"teamId" text)
-                    JOIN public.identity_provider p ON p.id=i."providerId"
+                    JOIN public.integration_server p ON p.id=i."providerId"
                     CROSS JOIN LATERAL public.tool_person_subjects(p.type) s
                     WHERE (s.provider_id,s.subject)=(i."providerId",i.subject) AND (i."teamId" IS NULL OR s.team_id=i."teamId"))
                 """.formatted(columns.getFirst(), target);

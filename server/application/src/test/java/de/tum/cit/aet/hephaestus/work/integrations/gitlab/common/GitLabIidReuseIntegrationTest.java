@@ -615,11 +615,7 @@ class GitLabIidReuseIntegrationTest extends GitLabTablesIntegrationTest {
     }
 
     private void assertItemSource(long itemId, Row original) {
-        assertThat(jdbc.queryForObject(
-                        "SELECT source_id FROM item WHERE workspace_id = ? AND id = ?",
-                        Long.class,
-                        workspaceId,
-                        itemId))
+        assertThat(StoredWorkFixtures.mirrorId(jdbc, workspaceId, itemId))
                 .isEqualTo(original.id());
     }
 

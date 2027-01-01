@@ -16,6 +16,6 @@ export const listNotes = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/mentor/notes",
+		url: "/workspaces/{workspaceSlug}/notes",
 		...options,
 	});

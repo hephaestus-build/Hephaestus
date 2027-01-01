@@ -88,6 +88,38 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
         }
     }
 
+    String PERMITTED = """
+          AND NOT EXISTS (SELECT 1 FROM (
+        """ + WRITERS + """
+          ) w WHERE w.connection_id=d.connection_id AND btrim(w.subject)<>''
+            AND NOT w.subject=ANY(CAST(:allowed AS text[])))
+        """;
+
+    record Entry(
+            long item,
+            long id,
+            long revision,
+            @Nullable String title,
+            @Nullable String slug,
+            @Nullable String collection) {}
+
+    @NativeQuery("SELECT i.id AS item,d.id,d.outline_revision,d.title,d.slug,place.name " + IMPORTED
+            + " LEFT JOIN outline.collection place " + OutlineDocumentRepository.COLLECTION
+            + SELECTED + PERMITTED + """
+              AND (CAST(:slug AS text) IS NULL OR d.slug=:slug)
+              AND (CAST(:link AS text) IS NULL OR strpos(d.body_markdown, '/doc/' || :link)>0
+                     OR strpos(d.body_markdown, '/d/' || :link)>0)
+            ORDER BY i.id
+            """)
+    List<Entry> entries(
+            @Param("workspaceId") long workspaceId,
+            @Param("source") Server source,
+            @Param("reader") Reader reader,
+            @Param("item") long item,
+            @Param("allowed") String[] allowed,
+            @Param("slug") @Nullable String slug,
+            @Param("link") @Nullable String link);
+
     /** A publication belongs to the document author. Outline does not identify who clicked Publish. */
     @NativeQuery("""
         WITH events AS (
@@ -103,11 +135,7 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
         """ + REVISIONS + """
               AND e.author_subject=ANY(CAST(:allowed AS text[]))
           ) f
-        """ + SELECTED + """
-          AND NOT EXISTS (SELECT 1 FROM (
-        """ + WRITERS + """
-          ) w WHERE w.connection_id=d.connection_id AND btrim(w.subject)<>''
-            AND NOT w.subject=ANY(CAST(:allowed AS text[])))
+        """ + SELECTED + PERMITTED + """
           AND f.occurred<=:#{#reader.now()}
           AND f.occurred>=COALESCE(CAST(:#{#window.startAt()} AS timestamptz),'-infinity')
           AND f.occurred<COALESCE(CAST(:#{#window.endAt()} AS timestamptz),'infinity')

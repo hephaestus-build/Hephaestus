@@ -184,12 +184,13 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
                         .queryForList(
                                 """
                         SELECT e.state FROM review_occasion e JOIN item_event f USING(workspace_id,item_id,id) JOIN item i ON i.workspace_id=e.workspace_id AND i.id=e.item_id
-                        WHERE e.workspace_id=? AND i.kind=? AND i.source_id=? AND e.name=?
+                        JOIN gitlab.issue w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id
+                        WHERE e.workspace_id=? AND i.kind=? AND w.id=? AND e.name=?
                           AND (e.item_version IS NOT NULL OR f.pending_fence IS NOT NULL)
                         """,
                                 String.class,
                                 scopeId,
-                                ScmItemEvents.ISSUE.value(),
+                                "gitlab.work_item",
                                 parent.getId(),
                                 ScmItemEvents.ISSUE_UPDATED.value()))
                 .singleElement()

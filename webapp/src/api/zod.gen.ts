@@ -53,6 +53,7 @@ export const zAdminAccountView = z.object({
 	appRole: zAccountAppRole,
 	displayName: z.string().optional(),
 	id: z.int().optional(),
+	organizationAdmin: z.boolean(),
 	primaryEmail: z.string().optional(),
 	status: zAccountStatus,
 });
@@ -175,7 +176,6 @@ export const zAuthAuditAccount = z.object({
 });
 
 export const zAuthEventEventType = z.enum([
-	"USER_VIEW",
 	"LOGIN",
 	"PASSKEY_CHANGED",
 	"PASSKEY_VERIFIED",
@@ -193,17 +193,16 @@ export const zAuthEventEventType = z.enum([
 	"PERSON_DATA_EXPORTED",
 	"PERSON_DATA_ERASURE_REQUESTED",
 	"APP_ROLE_CHANGED",
+	"ORGANIZATION_ROLE_CHANGED",
 	"ACCOUNT_STATUS_CHANGED",
 	"RESEARCH_CONSENT_REVOKED",
 	"WORKSPACE_ELEVATION",
 	"INSTANCE_EVENT_REPLAYED",
-	"INSTALLATION_EVENT_REPLAYED",
 	"GITHUB_INSTALLATION_ADOPTED",
 	"GITHUB_INSTALLATION_DECLINED",
 	"WORKSPACE_OWNER_CHANGE",
 	"WORKSPACE_DELETION",
 	"PROVIDER_RESOURCE_RELEASE",
-	"PRACTICE_REPOSITORY_CHANGE",
 	"WORKSPACE_LLM_CONNECTION_CHANGE",
 	"WORKSPACE_TOKEN_REPLACEMENT",
 	"WORKSPACE_TOKEN_CONNECTION",
@@ -228,9 +227,7 @@ export const zAuthEventEventType = z.enum([
 	"PROVIDER_CHANGES_HELD",
 	"OPERATOR_STATEMENT_CHANGED",
 	"PERSON_DATA_NAMESPACE_REMEDIED",
-	"PUBLIC_ACTIVITY_CHANGED",
 	"PUBLIC_USAGE_CHANGED",
-	"PUBLIC_USAGE_WITHDRAWN",
 	"PRODUCT_FEEDBACK_DESTINATIONS_CHANGED",
 	"PRODUCT_FEEDBACK_CLEANUP_CONFIRMED",
 	"PRODUCT_FEEDBACK_FILED_BY_ADMIN",
@@ -261,8 +258,6 @@ export const zAuthEventView = z.object({
 	occurredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	result: z.string(),
 	userAgent: z.string().optional(),
-	viewedAccountId: z.int().optional(),
-	viewedActorId: z.int().optional(),
 	workspaceId: z.int().optional(),
 });
 
@@ -606,16 +601,10 @@ export const zConfigAuditEntityType = z.enum([
 	"PROVIDER_RESOURCE_RELEASE",
 	"PRACTICE_REVIEW_SETTINGS",
 	"MODEL_ASSIGNMENT",
-	"AGENT_BINDING",
-	"AGENT_CONFIG",
-	"AI_CONFIG_BINDING",
 	"WORKSPACE_ROLE",
 	"ACTIVITY_AUTOMATION",
 	"WORKSPACE_FEATURES",
 	"MENTORING_PLAN",
-	"TEAM_PROJECT",
-	"TEAM_WORK_RETENTION",
-	"TEAM_PROJECT_WORK_END",
 	"PROJECT_SELECTION",
 	"MEMBER_CONNECTION",
 	"REPOSITORY_CONNECTION",
@@ -624,17 +613,13 @@ export const zConfigAuditEntityType = z.enum([
 	"WORKSPACE_TOKEN",
 	"WORKSPACE_VISIBILITY",
 	"WORKSPACE_SUPPORT_RESOURCES",
-	"PRACTICE_ACTIVE",
 	"PRACTICE_USAGE",
 	"PRACTICE_DEFINITION",
 	"PRACTICE_GROUP",
-	"PRACTICE_REPOSITORY",
 	"CATALOG_PRACTICE",
 	"CATALOG_GROUP",
 	"WORKSPACE_INSTANCE_LLM_BUDGET",
 	"WORKSPACE_OWN_PROVIDER_LLM_BUDGET",
-	"WORKSPACE_LLM_BUDGET",
-	"WORKSPACE_BYO_LLM_BUDGET",
 	"REVIEW_BATCH",
 	"REVIEW_SCHEDULE",
 	"FEEDBACK_DELIVERY_RECHECK",
@@ -783,6 +768,10 @@ export const zActiveSync = z.object({
 	type: zConnectionProgressWork,
 });
 
+export const zConnectionReviews = z.object({
+	enabled: z.boolean(),
+});
+
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
@@ -836,6 +825,10 @@ export const zConversationAnswerRef = z.object({
 	kind: zConversationAnswerRefKind,
 });
 
+export const zConversationChange = z.object({
+	archived: z.boolean(),
+});
+
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
@@ -860,6 +853,10 @@ export const zConversationEntryVote = z.string();
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export const zConversationLinkKind = z.string();
+
+export const zConversationPosition = z.object({
+	position: z.int(),
+});
 
 /**
  * How far the developer read their Hephaestus conversation
@@ -888,6 +885,11 @@ export const zConversationSubject = z.object({
 		.regex(/^[a-z]{1,20}:[\s\S]+$/)
 		.optional(),
 	revision: z.string().min(1).max(512).optional(),
+});
+
+export const zConversationSummary = z.object({
+	archived: z.boolean(),
+	id: z.string(),
 });
 
 /**
@@ -2096,6 +2098,27 @@ export const zGroupRef = z.object({
 export const zGuidanceSource = z.enum(["RULE_BASED"]);
 
 /**
+ * An action by Hephaestus or a change that you made
+ */
+export const zHephaestusActivity = z.object({
+	action: z.string().optional(),
+	at: z.string(),
+	conversation: z.string().optional(),
+	kind: z.string(),
+	position: z.int(),
+	reason: z.string().optional(),
+	source: z.string(),
+});
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoHephaestusActivity = z.object({
+	content: z.array(zHephaestusActivity),
+	nextCursor: z.string().optional(),
+});
+
+/**
  * Why a quote has no words here: the reader cannot open the quoted work in its tool now.
  */
 export const zHiddenQuote = z.object({
@@ -2317,21 +2340,14 @@ export const zIdentity = z.object({
 export const zIdentityProviderUse = z.string();
 
 /**
- * One row per provider. <code>use</code> distinguishes sign-in from account linking. <code>providerType</code> drives the SPA's icon choice. <code>baseUrl</code> is the OAuth
- * instance origin (scheme + host[:port]) of the authorization endpoint, so the workspace-creation wizard can match a
- * target instance to its login. For an OpenID Connect provider it is the exact issuer, path included, so Connected
- * accounts can match it to a linked identity's provider.
- *
- * <p><b>baseUrl is the OAuth origin, not the SCM API origin.</b> For GitLab rows the OAuth origin and the API origin
- * coincide (e.g. <code>https://gitlab.example.com</code>). For a GitHub row it is <code>https://github.com</code> (the OAuth
- * host), NOT <code>https://api.github.com</code>; the workspace wizard matches GitLab self-hosted origins only and never
- * relies on the GitHub value. Do not treat this as an SCM API base URL.
+ * The server ID identifies a registration's server. The URL is the OAuth origin, or the exact OIDC issuer.
  */
 export const zIdentityProviderView = z.object({
 	baseUrl: z.string().optional(),
 	displayName: z.string().optional(),
 	providerType: z.string().optional(),
 	registrationId: z.string().optional(),
+	serverId: z.int().optional(),
 	use: zIdentityProviderUse,
 });
 
@@ -2707,6 +2723,7 @@ export const zLineageKind = z.enum(["ITEM", "REVIEW", "CHECK", "PROBLEM", "FEEDB
  * A provider instance the current user is linked to: its type and server-url origin, or an OIDC provider's issuer.
  */
 export const zLinkedProvider = z.object({
+	serverId: z.int().optional(),
 	serverUrl: z.string().optional(),
 	type: z.string().optional(),
 });
@@ -3108,68 +3125,6 @@ export const zMemberRole = z.object({
 	role: zMembershipWorkspaceRole,
 });
 
-/**
- * One thing that happened with your Mentor, or that it did
- */
-export const zMentorActivity = z.object({
-	action: z.string().optional(),
-	at: z.string(),
-	conversation: z.string().optional(),
-	kind: z.string(),
-	position: z.int(),
-	reason: z.string().optional(),
-	source: z.string(),
-});
-
-/**
- * One page of a list that a client reads forward with a cursor
- */
-export const zCursorPageDtoMentorActivity = z.object({
-	content: z.array(zMentorActivity),
-	nextCursor: z.string().optional(),
-});
-
-export const zMentorConversation = z.object({
-	archived: z.boolean(),
-	id: z.string(),
-});
-
-export const zMentorConversationChange = z.object({
-	archived: z.boolean(),
-});
-
-export const zMentorMatch = z.object({
-	at: z.string(),
-	conversation: z.string(),
-	entryId: z.uuid(),
-	parentEntryId: z.uuid().optional(),
-	roomId: z.string().optional(),
-});
-
-/**
- * One page of a list that a client reads forward with a cursor
- */
-export const zCursorPageDtoMentorMatch = z.object({
-	content: z.array(zMentorMatch),
-	nextCursor: z.string().optional(),
-});
-
-export const zMentorNote = z.object({
-	id: z.string(),
-	own: z.boolean(),
-	revision: z.int(),
-	text: z.string(),
-});
-
-export const zMentorNoteChange = z.object({
-	expectedRevision: z.int().optional(),
-	text: z.string().min(1),
-});
-
-export const zMentorPosition = z.object({
-	position: z.int(),
-});
-
 export const zMentoringPlanPerson = z.object({
 	accountId: z.string(),
 	name: z.string(),
@@ -3217,6 +3172,22 @@ export const zCalibrationSessionView = z.object({
 	sourceRun: z.uuid().optional(),
 	state: z.string(),
 	workflow: z.string(),
+});
+
+export const zMessageMatch = z.object({
+	at: z.string(),
+	conversation: z.string(),
+	entryId: z.uuid(),
+	parentEntryId: z.uuid().optional(),
+	roomId: z.string().optional(),
+});
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoMessageMatch = z.object({
+	content: z.array(zMessageMatch),
+	nextCursor: z.string().optional(),
 });
 
 /**
@@ -3332,6 +3303,10 @@ export const zOperatorStatementSettings = z.object({
 	supportResources: z.string().optional(),
 });
 
+export const zOrganizationAdminRequest = z.object({
+	granted: z.boolean(),
+});
+
 export const zOutcomeVector = z.object({
 	couldNotDetermine: z
 		.int()
@@ -3419,6 +3394,12 @@ export const zOutlineCollectionRow = z.object({
 export const zOutlineComparison = z.object({
 	after: z.string(),
 	before: z.string(),
+});
+
+export const zOutlineGroup = z.object({
+	id: z.string(),
+	name: z.string(),
+	server: z.string(),
 });
 
 export const zOverviewWindow = z.object({
@@ -3667,6 +3648,18 @@ export const zPersonalAiSettings = z.object({
 	models: z.array(zPersonalAiModel),
 	monthlyBudgetUsd: z.number().optional(),
 	personMonthlyBudgetUsd: z.number().optional(),
+});
+
+export const zPersonalNote = z.object({
+	id: z.string(),
+	own: z.boolean(),
+	revision: z.int(),
+	text: z.string(),
+});
+
+export const zPersonalNoteChange = z.object({
+	expectedRevision: z.int().optional(),
+	text: z.string().min(1),
 });
 
 export const zPhase = z.object({
@@ -5206,7 +5199,7 @@ export const zReviewCost = z.object({
 export const zReviewDecision = z.enum(["APPROVED", "CHANGES_REQUESTED", "REVIEW_REQUIRED"]);
 
 /**
- * The feedback of one review or check, per state. The mentor counts it (<code>ReviewFeedbackCounts</code>).
+ * The feedback of one review or check, per state. The personal counts it (<code>ReviewFeedbackCounts</code>).
  */
 export const zReviewFeedbackCounts = z.object({
 	delivered: z
@@ -6897,6 +6890,31 @@ export const zGitLabMemberships = z.object({
 });
 
 /**
+ * One way in which an account can open a collection. It explains access and gives none
+ */
+export const zOutlineAccessSource = z.object({
+	accountKey: z.string(),
+	groupId: z.string().optional(),
+	permission: zToolRole.optional(),
+});
+
+export const zOutlineCollectionAccess = z.object({
+	groupId: z.string().optional(),
+	id: z.string(),
+	permission: zToolRole.optional(),
+});
+
+/**
+ * Where one account of a person is on Outline, as far as you can see
+ */
+export const zOutlineMemberships = z.object({
+	accountKey: z.string(),
+	collections: z.array(zOutlineCollectionAccess),
+	groupIds: z.array(z.string()),
+	personKey: z.string(),
+});
+
+/**
  * How many rows match
  */
 export const zTotalCount = z.object({
@@ -7636,7 +7654,7 @@ export const zOutlineComment = z.object({
 
 export const zOutlineDocumentRow = z.object({
 	author: zVisibleReference.optional(),
-	collectionId: z.string(),
+	collectionId: z.string().optional(),
 	id: z.string(),
 	lastEditedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	lastEditedBy: zVisibleReference.optional(),
@@ -8022,7 +8040,7 @@ export const zCheckExample = z.object({
 });
 
 /**
- * One review of a board, with the feedback that the Mentor wrote from it.
+ * One review of a board, with the feedback that Hephaestus wrote from it.
  */
 export const zHostBoardReviewSummary = z.object({
 	closed: z.boolean(),
@@ -8053,6 +8071,7 @@ export const zIdentityView = z.object({
 	linkedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	providerType: z.string(),
 	reference: zProviderReference,
+	serverId: z.int().optional(),
 	subject: z.string(),
 	use: zIdentityProviderUse.optional(),
 	username: z.string().optional(),
@@ -8306,7 +8325,6 @@ export const zPracticePageFeedback = z.object({
 	preparedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	readAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	response: zFeedbackResponse.nullable(),
-	unverifiedHistory: z.boolean(),
 	whatGoodLooksLike: z.string().nullable(),
 	whyItMatters: z.string().nullable(),
 	withdrawn: z.boolean(),
@@ -8517,6 +8535,32 @@ export const zGitLabMember = z.object({
  */
 export const zCursorPageDtoGitLabMember = z.object({
 	content: z.array(zGitLabMember),
+	nextCursor: z.string().optional(),
+});
+
+export const zOutlineCollectionMember = z.object({
+	accessSources: z.array(zOutlineAccessSource),
+	person: zPerson,
+});
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoOutlineCollectionMember = z.object({
+	content: z.array(zOutlineCollectionMember),
+	nextCursor: z.string().optional(),
+});
+
+export const zOutlineGroupMember = z.object({
+	accountKeys: z.array(z.string()),
+	person: zPerson,
+});
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoOutlineGroupMember = z.object({
+	content: z.array(zOutlineGroupMember),
 	nextCursor: z.string().optional(),
 });
 
@@ -8830,7 +8874,6 @@ export const zReviewFeedback = z.object({
 	state: zFeedbackState,
 	stopReason: zFeedbackStopReason.nullable(),
 	textHidden: z.boolean(),
-	unverifiedHistory: z.boolean(),
 	withdrawn: z.boolean(),
 });
 
@@ -8882,7 +8925,6 @@ export const zReviewFeedbackDetail = z.object({
 	state: zFeedbackState,
 	stopReason: zFeedbackStopReason.nullable(),
 	textHidden: z.boolean(),
-	unverifiedHistory: z.boolean(),
 	withdrawn: z.boolean(),
 });
 
@@ -11432,10 +11474,6 @@ export const zReviewCheckDetail = z.object({
 	currentness: zCurrentness,
 	evidence: zCheckEvidence.nullable(),
 	evidenceHidden: z.boolean(),
-	evidenceVersion: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 	example: zCheckExample.nullable(),
 	explanation: z.string().nullable(),
 	facts: zWorkflowFacts.nullable(),
@@ -11626,10 +11664,6 @@ export const zReviewCheckDetailWritable = z.object({
 	currentness: zCurrentness,
 	evidence: zCheckEvidenceWritable.nullable(),
 	evidenceHidden: z.boolean(),
-	evidenceVersion: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 	example: zCheckExampleWritable.nullable(),
 	explanation: z.string().nullable(),
 	facts: zWorkflowFacts.nullable(),

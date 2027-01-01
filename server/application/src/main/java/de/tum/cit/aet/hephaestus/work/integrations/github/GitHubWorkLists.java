@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubWorkAnswers.GitH
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubWorkAnswers.GitHubPullRequestRowDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubWorkAnswers.GitHubWorkLabelDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -59,7 +60,7 @@ class GitHubWorkLists {
         var page = reads.list(workspaceId, act, CHANGES, parameters, paging);
         var ids = ids(page);
         if (ids.isEmpty()) return new CursorPageDTO<>(List.of(), page.next());
-        var found = stored.findListedChanges(workspaceId, ScmItemEvents.PULL_REQUEST, ids).stream()
+        var found = stored.findListedChanges(workspaceId, new ItemKind(ItemKind.GITHUB_PULL_REQUEST), ids).stream()
                 .collect(Collectors.toMap(change -> Objects.requireNonNull(change.getId()), Function.identity()));
         var labels = facts.labels(ScmItemEvents.PULL_REQUEST, ids);
         return new CursorPageDTO<>(
@@ -91,7 +92,7 @@ class GitHubWorkLists {
         var page = reads.list(workspaceId, act, ISSUES, parameters, paging);
         var ids = ids(page);
         if (ids.isEmpty()) return new CursorPageDTO<>(List.of(), page.next());
-        var found = stored.findListedIssues(workspaceId, ScmItemEvents.ISSUE, ids).stream()
+        var found = stored.findListedIssues(workspaceId, new ItemKind(ItemKind.GITHUB_ISSUE), ids).stream()
                 .collect(Collectors.toMap(issue -> Objects.requireNonNull(issue.getId()), Function.identity()));
         var labels = facts.labels(ScmItemEvents.ISSUE, ids);
         return new CursorPageDTO<>(

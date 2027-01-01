@@ -51,7 +51,7 @@ class ProductItemQueryTest extends BaseUnitTest {
             mock(ReviewWriters.class));
 
     @ParameterizedTest
-    @ValueSource(strings = {"scm.issue", "scm.pull_request"})
+    @ValueSource(strings = {"github.issue", "github.pull_request"})
     void shouldReadTheStoredVersionOfIssueAndPullRequestWork(String kind) {
         var item = stored(kind, null);
         when(source.currentVersion(item)).thenReturn(Optional.of(new ItemVersion("opaque-stored-version", null)));
@@ -62,7 +62,7 @@ class ProductItemQueryTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"scm.repository", "scm.pull_request_review", "slack.thread", "outline.document"})
+    @ValueSource(strings = {"github.repository", "github.pull_request_review", "chat.thread", "docs.document"})
     void shouldNotReadTheSourceWhenTheKindHasNoComparableWorkVersion(String kind) {
         stored(kind, null);
 
@@ -72,7 +72,7 @@ class ProductItemQueryTest extends BaseUnitTest {
 
     @Test
     void shouldNotReadTheSourceWhenTheItemWasRemoved() {
-        stored("scm.pull_request", Instant.parse("2026-10-20T10:00:00Z"));
+        stored("github.pull_request", Instant.parse("2026-10-20T10:00:00Z"));
 
         assertThat(query.currentWorkVersion(1, 2)).isEqualTo(ProductItemQuery.CurrentWorkVersion.Removed.INSTANCE);
         verifyNoInteractions(source);
@@ -80,7 +80,7 @@ class ProductItemQueryTest extends BaseUnitTest {
 
     @Test
     void shouldBeUnknownWhenTheSourceHasNoCurrentWork() {
-        var item = stored("scm.issue", null);
+        var item = stored("github.issue", null);
         when(source.currentVersion(item)).thenReturn(Optional.empty());
 
         assertThat(query.currentWorkVersion(1, 2)).isEqualTo(ProductItemQuery.CurrentWorkVersion.Unknown.INSTANCE);
@@ -91,7 +91,7 @@ class ProductItemQueryTest extends BaseUnitTest {
             value = ItemCaptureCode.class,
             names = {"SOURCE_NOT_READY", "VERSION_UNAVAILABLE", "ITEM_NOT_VISIBLE", "ITEM_REMOVED", "CONSENT_WITHHELD"})
     void shouldBeUnknownWhenTheSourceCannotShowItsWork(ItemCaptureCode code) {
-        var item = stored("scm.pull_request", null);
+        var item = stored("github.pull_request", null);
         when(source.currentVersion(item)).thenThrow(new ItemCaptureException(code, "Unavailable"));
 
         assertThat(query.currentWorkVersion(1, 2)).isEqualTo(ProductItemQuery.CurrentWorkVersion.Unknown.INSTANCE);
@@ -99,7 +99,7 @@ class ProductItemQueryTest extends BaseUnitTest {
 
     @Test
     void shouldAskOnlyTheSourceOfTheItemWhetherItsToolRefusesTheServer() {
-        var item = new ItemRef(1, 2, new ItemKind("slack.thread"), null);
+        var item = new ItemRef(1, 2, new ItemKind("chat.thread"), null);
         when(source.refusedForNow(item)).thenReturn(true);
         assertThat(query.refusedForNow(item)).isFalse();
 
@@ -110,7 +110,7 @@ class ProductItemQueryTest extends BaseUnitTest {
 
     @Test
     void shouldPropagateACaptureFailure() {
-        var item = stored("scm.pull_request", null);
+        var item = stored("github.pull_request", null);
         var failure = new ItemCaptureException(ItemCaptureCode.CAPTURE_FAILED, "Failed");
         when(source.currentVersion(item)).thenThrow(failure);
 
@@ -147,7 +147,7 @@ class ProductItemQueryTest extends BaseUnitTest {
 
     /** Item 2 of workspace 1, stored with {@code kind}; the source supports it when it is read. */
     private ItemRef stored(String kind, @Nullable Instant removedAt) {
-        var row = new WorkItems.Stored(2, kind, removedAt);
+        var row = new WorkItems.Stored(2, kind, removedAt, null, null, null);
         when(rows.items(1, Set.of(2L))).thenReturn(List.of(row));
         lenient().when(source.supports(any())).thenReturn(true);
         return new ItemRef(1, 2, new ItemKind(kind), null);
