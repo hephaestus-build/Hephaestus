@@ -51,6 +51,15 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
     List<String> placements(long workspaceId, long connectionId, String item, String message);
 
     @Query(value = """
+        SELECT a.readback_ref FROM agent_action a
+        WHERE a.workspace_id=:workspaceId AND a.kind='INTEGRATION' AND a.state='DONE'
+          AND a.action_source->'source'->>'item' IN (:items)
+          AND a.action_source->'source'->>'undo'='false' AND a.readback_ref IS NOT NULL
+        """, nativeQuery = true)
+    @Transactional(readOnly = true)
+    List<String> receiptsOn(long workspaceId, Collection<String> items);
+
+    @Query(value = """
         SELECT a.readback_ref FROM agent_action a WHERE a.workspace_id=:workspaceId AND a.kind='INTEGRATION'
           AND a.state='DONE' AND a.idempotency_key=:key AND a.action_source->'source'->>'undo'='false'
         """, nativeQuery = true)
