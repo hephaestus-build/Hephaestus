@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.mentoring.together.PersonalFeedback;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -16,7 +17,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class PersonalActions implements IntegrationActions.Authority {
     private final ConnectionClients clients;
-    private final PersonalFeedback feedback;
+    private final ObjectProvider<PersonalFeedback> feedback;
 
     @Override
     public String name() {
@@ -37,10 +38,11 @@ class PersonalActions implements IntegrationActions.Authority {
     public boolean hold(Source source) {
         Long account = source.targetAccount();
         return account != null
-                && feedback.hold(
-                        source.owner().workspace(),
-                        account,
-                        UUID.fromString(source.decision()),
-                        source.cause().at());
+                && feedback.getObject()
+                        .hold(
+                                source.owner().workspace(),
+                                account,
+                                UUID.fromString(source.decision()),
+                                source.cause().at());
     }
 }
