@@ -35,8 +35,9 @@ public record ProviderEvent(String subject, Details details, byte[] payload, Ins
         }
     }
 
-    /** The source server stays on the event after the connection is gone. Older deliveries can lack it. */
+    /** The source server stays on the event after the connection is gone. An installation awaiting adoption has no organization server. */
     public record Details(
+            @Nullable Long serverId,
             @Nullable String sourceServerUrl,
             @Nullable Sender sender,
             List<String> about,

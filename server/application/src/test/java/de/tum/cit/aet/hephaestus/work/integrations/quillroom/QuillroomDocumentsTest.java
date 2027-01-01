@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventHandler.Answer;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.docs.item.DocumentContentSource;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
@@ -24,7 +23,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -43,7 +41,7 @@ class QuillroomDocumentsTest extends BaseUnitTest {
     @Test
     void shouldRouteCollidingDocumentNumbersByToolAndRefuseUnboundHistory() {
         var documents = mock(OutlineDocumentRepository.class);
-        var outline = new DocumentItemSource(documents, mock(), mock(), mock(), mock(), mock());
+        var outline = new DocumentItemSource(documents, mock(), mock());
         var unbound = new ItemRef(7L, 44L, DocumentEvents.DOCUMENT, null);
         deliver(DRAFT, "Plan");
         for (var order : List.of(List.<ItemSource>of(outline, source), List.<ItemSource>of(source, outline))) {
@@ -70,7 +68,7 @@ class QuillroomDocumentsTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldReadOnlySelectedDocumentsAndRecheckAccessAndVersionAtCapture() {
+    void shouldReadOnlySelectedDocumentsAndRecheckAccessAndVersionAtPin() {
         var original = event(DRAFT, "First proposal");
         var steps = mock(EventSteps.class);
         assertThat(source.handle(original, steps)).isInstanceOf(Answer.Skipped.class);
@@ -102,14 +100,8 @@ class QuillroomDocumentsTest extends BaseUnitTest {
         assertThat(first.roles().getFirst().identity()).isEqualTo(AUTHOR);
         deliver(DRAFT, "Revision");
         assertThat(source.handle(original, steps)).isInstanceOf(Answer.Done.class);
-        var request = ItemSource.recordRequest(DocumentContentSource.SOURCE, null);
-        assertThatThrownBy(() -> source.capture(first, request)).isInstanceOf(ItemCaptureException.class);
+        assertThatThrownBy(() -> source.pin(DRAFT, first.version())).isInstanceOf(ItemCaptureException.class);
         var pinned = source.pin(DRAFT, null);
-        var files = source.capture(pinned, request).files();
-        assertThat(source.record(pinned, files).path("title").asString()).isEqualTo("Revision");
-        assertThat(new String(
-                        Objects.requireNonNull(files.get(DocumentContentSource.BODY_KEY)), StandardCharsets.UTF_8))
-                .isEqualTo("Text");
         assertThat(source.permits(DRAFT, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
                 .isTrue();
         assertThat(source.permits(DRAFT, SourceUsePurpose.CONVERSATIONAL_MENTORING))
@@ -118,11 +110,13 @@ class QuillroomDocumentsTest extends BaseUnitTest {
                 .isFalse();
 
         store.attest(DRAFT, Set.of(OTHER));
-        assertThatThrownBy(() -> source.capture(pinned, request)).isInstanceOf(ItemCaptureException.class);
+        assertThat(source.pin(DRAFT, pinned.version()).roles().getFirst().identity())
+                .isEqualTo(OTHER);
+        assertThat(pinned.roles().getFirst().identity()).isEqualTo(AUTHOR);
         store.deselect(DRAFT);
         assertThat(source.permits(DRAFT, SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .isFalse();
-        assertThatThrownBy(() -> source.capture(pinned, request)).isInstanceOf(ItemCaptureException.class);
+        assertThatThrownBy(() -> source.pin(DRAFT, pinned.version())).isInstanceOf(ItemCaptureException.class);
         assertThat(source.labels(7L, List.of(DRAFT))).isEmpty();
     }
 

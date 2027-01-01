@@ -28,21 +28,11 @@ import de.tum.cit.aet.hephaestus.connections.integrations.GitRefusal;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
-import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemTransactions;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmSourceFingerprints;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkCapture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitFetchFailures;
@@ -50,23 +40,13 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryLockManage
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryProperties;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTransportFixtures;
-import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
-import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepository;
-import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepository.FeatureLevels;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
-import de.tum.cit.aet.hephaestus.work.spi.ToolRepositories;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Instant;
-import java.util.List;
-import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.MergeCommand.FastForwardMode;
@@ -76,7 +56,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.mockito.Mock;
 import tools.jackson.databind.ObjectMapper;
 
 class ReviewRepositoryPreparerTest extends BaseUnitTest {
@@ -90,11 +69,8 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
     private final IdentityProviderLookup providers = mock(IdentityProviderLookup.class);
     private final GitCredentials credentials = mock(GitCredentials.class);
     private final StoredWorkReader stored = over(pullRequests, repositories);
-    private ScmCaptureContext context;
+    private ScmCaptureFixtures.Work context;
     private ReviewRepositoryPreparer preparer;
-
-    @Mock
-    private ToolRepositories tool;
 
     @BeforeEach
     void setupPinnedWork() {
@@ -118,52 +94,20 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
         when(providers.findById(4L))
                 .thenReturn(Optional.of(
                         new IdentityProviderLookup.Provider(4L, IdentityProviderType.GITHUB, "https://scm.example")));
-        preparer = new ReviewRepositoryPreparer(
-                git, stored, connections, credentials, new RepositoryMonitors(List.of(tool)), providers);
+        preparer = new ReviewRepositoryPreparer(git, stored, connections, credentials, providers);
     }
 
     @TempDir
     Path root;
 
     @Test
-    void shouldCaptureOnlyThePullRequestChangeWhenTheTargetAdvanced() throws Exception {
+    void shouldUseTheForkPointWhenTheTargetAdvanced() throws Exception {
         try (Git mirror = mirror()) {
             var base = commit(mirror, "reviewed.txt", "before");
             var head = commit(mirror, "reviewed.txt", "after");
             mirror.checkout().setName(base.name()).call();
             var target = commit(mirror, "target-only.txt", "other work");
-            var mapper = new ObjectMapper();
-            var content = contentSource(mapper);
-            var diff = PullRequestContentSource.DIFF;
-            var version = ScmVersion.pullRequest(target.name(), head.name(), "Work", null);
-            var context = ScmCaptureFixtures.withVersion(context(target, head), version);
-            var capture = content.capture(context, Set.of(PullRequestContentSource.CORE, diff));
-
-            var change = mapper.readTree(capture.files().get(PullRequestContentSource.CHANGE_FILE));
-            assertThat(change.path("base_sha").asString()).isEqualTo(base.name());
-            assertThat(change.path("changed_paths")).isEqualTo(mapper.valueToTree(List.of("reviewed.txt")));
-            assertThat(change.path("diff").asString())
-                    .contains("-before", "+after")
-                    .doesNotContain("target-only.txt");
-            var commits = mapper.readTree(capture.files().get(PullRequestContentSource.COMMITS_FILE))
-                    .path("commits");
-            assertThat(commits).hasSize(1);
-            assertThat(commits.get(0).path("sha").asString()).isEqualTo(head.name());
-            assertThat(commits.get(0).path("files").get(0).path("path").asString())
-                    .isEqualTo("reviewed.txt");
-            assertThat(capture.files().get("context/citable/old/reviewed.txt"))
-                    .isEqualTo("before\n".getBytes(StandardCharsets.UTF_8));
-            assertThat(capture.citableTexts()).anySatisfy(text -> {
-                assertThat(text.side()).isEqualTo(CitationSide.OLD);
-                assertThat(text.commit()).isEqualTo(base.name());
-                assertThat(text.path()).isEqualTo("reviewed.txt");
-            });
-            var source = mock(ScmItemService.class);
-            when(source.pin(context.pinned().item(), null)).thenReturn(context.pinned());
-            var current = new ScmSourceFingerprints(source, mock(ScmWorkCapture.class), new ScmItemTransactions())
-                    .fingerprints(context.pinned().item(), Set.of(diff), null, mapper);
-            assertThat(SourceFingerprint.of(mapper, diff, capture.stateFor(diff, Instant.EPOCH), capture.files()))
-                    .isEqualTo(current.get(diff));
+            assertThat(baseOf(target, head)).isEqualTo(base.name());
         }
     }
 
@@ -183,17 +127,13 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
                     .setFastForward(FastForwardMode.NO_FF)
                     .setMessage("Merge pull request")
                     .call();
-            var mapper = new ObjectMapper();
             var target = mirror.log()
                     .add(merge.getNewHead())
                     .setMaxCount(1)
                     .call()
                     .iterator()
                     .next();
-            var captured = contentSource(mapper).capture(context(target, head), Set.of(PullRequestContentSource.DIFF));
-            var change = mapper.readTree(captured.files().get(PullRequestContentSource.CHANGE_FILE));
-            assertThat(change.path("base_sha").asString()).isEqualTo(fork.name());
-            assertThat(change.path("changed_paths")).isEqualTo(mapper.valueToTree(List.of("reviewed.txt")));
+            assertThat(baseOf(target, head)).isEqualTo(fork.name());
         }
     }
 
@@ -218,11 +158,7 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
                     .call()
                     .iterator()
                     .next();
-            var mapper = new ObjectMapper();
-            var captured = contentSource(mapper).capture(context(target, head), Set.of(PullRequestContentSource.DIFF));
-            var change = mapper.readTree(captured.files().get(PullRequestContentSource.CHANGE_FILE));
-            assertThat(change.path("base_sha").asString()).isEqualTo(target.name());
-            assertThat(change.path("changed_paths")).isEqualTo(mapper.valueToTree(List.of("reviewed.txt")));
+            assertThat(baseOf(target, head)).isEqualTo(target.name());
         }
     }
 
@@ -232,28 +168,51 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
             commit(mirror, "reviewed.txt", "before");
             var head = commit(mirror, "reviewed.txt", "after");
             var target = commit(mirror, "target-only.txt", "target advanced");
-            var diff = PullRequestContentSource.DIFF;
-
-            var captured = contentSource(new ObjectMapper()).capture(context(target, head), Set.of(diff));
-
-            assertThat(captured.stateOverrides())
-                    .containsEntry(
-                            diff, new SourceCaptureState.Unavailable(SourceAbsenceReason.REVIEW_VERSION_UNAVAILABLE));
-            assertThat(captured.files()).doesNotContainKey(PullRequestContentSource.CHANGE_FILE);
+            assertThatThrownBy(() -> baseOf(target, head)).isInstanceOf(ItemCaptureException.class);
         }
     }
 
     @Test
-    void shouldCaptureAnEmptyChangeWhenTheHeadIsTheTarget() throws Exception {
+    void shouldSelectAnEmptyRangeWhenTheHeadIsTheTarget() throws Exception {
         try (Git mirror = mirror()) {
             var head = commit(mirror, "reviewed.txt", "before");
-            var diff = PullRequestContentSource.DIFF;
-
-            var captured = contentSource(new ObjectMapper()).capture(context(head, head), Set.of(diff));
-
-            assertThat(captured.contentStates()).containsEntry(diff, SourceContentState.EMPTY);
-            assertThat(captured.files()).containsKey(PullRequestContentSource.CHANGE_FILE);
+            assertThat(baseOf(head, head)).isEqualTo(head.name());
         }
+    }
+
+    private String baseOf(RevCommit target, RevCommit head) {
+        var manager = new GitRepositoryManager(
+                new GitRepositoryProperties(true, 1, 1024 * 1024, 1L << 40),
+                new GitRepositoryLockManager(),
+                new FabricLayout(root.toString()),
+                GitTransportFixtures.guarded(),
+                new SimpleMeterRegistry());
+        var realPreparer = new ReviewRepositoryPreparer(manager, stored, connections, credentials, providers);
+        var pin = ScmCaptureFixtures.context(
+                new ObjectMapper()
+                        .createObjectNode()
+                        .put("pull_request_id", 3)
+                        .put("repository_id", 2)
+                        .put("repository_full_name", "owner/repo")
+                        .put("commit_sha", head.name())
+                        .put("base_ref_oid", target.name()),
+                1L,
+                false);
+        return realPreparer
+                .prepareNow(realPreparer.remote(pin.pinned(), pin.work()))
+                .base();
+    }
+
+    private static PullRequest pull(String path) {
+        var repository = new Repository();
+        repository.setId(2L);
+        repository.setProviderId(4L);
+        repository.setNameWithOwner(path);
+        var pull = new PullRequest();
+        pull.setId(3L);
+        pull.setProviderId(4L);
+        pull.setRepository(repository);
+        return pull;
     }
 
     private Git mirror() throws Exception {
@@ -277,44 +236,6 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
                 .setMessage(content)
                 .setAuthor("Test", "test@example.test")
                 .call();
-    }
-
-    private PullRequestContentSource contentSource(ObjectMapper mapper) {
-        var manager = new GitRepositoryManager(
-                new GitRepositoryProperties(true, 1, 1024 * 1024, 1L << 40),
-                new GitRepositoryLockManager(),
-                new FabricLayout(root.toString()),
-                GitTransportFixtures.guarded(),
-                new SimpleMeterRegistry());
-        var realPreparer = new ReviewRepositoryPreparer(
-                manager, stored, connections, credentials, new RepositoryMonitors(List.of(tool)), providers);
-        return new PullRequestContentSource(
-                mapper, manager, stored, realPreparer, mock(DeliveredPullRequestCommentLookup.class));
-    }
-
-    private static PullRequest pull(String path) {
-        var repository = new Repository();
-        repository.setId(2L);
-        repository.setProviderId(4L);
-        repository.setNameWithOwner(path);
-        var pull = new PullRequest();
-        pull.setId(3L);
-        pull.setProviderId(4L);
-        pull.setRepository(repository);
-        return pull;
-    }
-
-    private ScmCaptureContext context(RevCommit target, RevCommit head) {
-        return ScmCaptureFixtures.context(
-                new ObjectMapper()
-                        .createObjectNode()
-                        .put("pull_request_id", 3)
-                        .put("repository_id", 2)
-                        .put("repository_full_name", "owner/repo")
-                        .put("commit_sha", head.name())
-                        .put("base_ref_oid", target.name()),
-                1L,
-                false);
     }
 
     @Test
@@ -372,27 +293,9 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldPermitOnlyTheMonitoredRepositoriesOfTheConnectedServer() {
-        when(connections.activeSources(1L))
-                .thenReturn(List.of(gitHubToken(7L, "https://scm.example"), gitHubToken(8L, "https://scm.example")));
-        when(tool.repositories(1L))
-                .thenReturn(List.of(repository(1L, 8L, 4L, "owner/repo"), repository(2L, 7L, 5L, "foreign/repo")));
-        when(providers.requireByIds(Set.of(4L, 5L)))
-                .thenReturn(Map.of(
-                        4L,
-                        new IdentityProviderLookup.Provider(4L, IdentityProviderType.GITHUB, "https://scm.example"),
-                        5L,
-                        new IdentityProviderLookup.Provider(5L, IdentityProviderType.GITHUB, "https://other.example")));
-
-        assertThat(preparer.permittedRepositories(1L))
-                .extracting(ReviewRepositoryPreparer.CheckoutRepository::path)
-                .containsExactly("owner/repo");
-    }
-
-    @Test
     void shouldRefuseAMissingProviderBeforeFetchingTheMirror() {
         when(providers.findById(4L)).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> preparer.authorize(context))
+        assertThatThrownBy(() -> preparer.remote(context.pinned(), context.work()))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         refused -> assertThat(refused.code()).isEqualTo(ItemCaptureCode.STORED_RECORD_INVALID));
@@ -402,7 +305,7 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
     void shouldRefuseWorkOutsideWorkspaceMonitors() {
         when(repositories.isConnected(1L, ScmCaptureFixtures.CONNECTION_ID, 2L, false))
                 .thenReturn(false);
-        assertThatThrownBy(() -> preparer.authorize(context))
+        assertThatThrownBy(() -> preparer.remote(context.pinned(), context.work()))
                 .isInstanceOf(ItemCaptureException.class)
                 .hasMessageContaining("does not monitor");
     }
@@ -430,7 +333,7 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
     void shouldRefuseCredentialsForAnotherOrigin() {
         when(connections.findActive(1L, ScmCaptureFixtures.CONNECTION_ID))
                 .thenReturn(Optional.of(gitHubToken(ScmCaptureFixtures.CONNECTION_ID, "https://other.example")));
-        assertThatThrownBy(() -> preparer.authorize(context))
+        assertThatThrownBy(() -> preparer.remote(context.pinned(), context.work()))
                 .isInstanceOf(ItemCaptureException.class)
                 .hasMessageContaining("another provider instance");
     }
@@ -450,7 +353,7 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
                 1L,
                 false);
 
-        assertThatThrownBy(() -> preparer.authorize(invalid))
+        assertThatThrownBy(() -> preparer.remote(invalid.pinned(), invalid.work()))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         refused -> assertThat(refused.code()).isEqualTo(ItemCaptureCode.STORED_RECORD_INVALID));
@@ -461,33 +364,16 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
         when(git.isRepositoryCloned(any())).thenReturn(true);
         when(git.commitExists(any(), anyString())).thenReturn(true);
         when(git.commitExists(any(), eq("b".repeat(40)))).thenReturn(false);
-        assertThatThrownBy(() -> preparer.prepare(context))
-                .isInstanceOf(ItemCaptureException.class)
-                .hasMessageContaining("Pinned review diff range");
+        assertThat(preparer.inMirror(preparer.remote(context.pinned(), context.work())))
+                .isEmpty();
     }
 
     @Test
     void shouldRefuseThePinnedRangeWhenTheMirrorIsNotOnThisServer() {
         when(git.isRepositoryCloned(any())).thenReturn(false);
 
-        assertThatThrownBy(() -> preparer.prepare(context))
-                .isInstanceOf(ItemCaptureException.class)
-                .hasMessageContaining("Pinned review diff range");
+        assertThat(preparer.inMirror(preparer.remote(context.pinned(), context.work())))
+                .isEmpty();
         verify(git, never()).commitExists(any(), anyString());
-    }
-
-    private static MonitoredRepository repository(long id, long connectionId, long providerId, String path) {
-        return new MonitoredRepository(
-                id * 10,
-                connectionId,
-                id,
-                id * 100,
-                providerId,
-                path,
-                null,
-                true,
-                false,
-                null,
-                new FeatureLevels(Set.of(), Set.of(), null));
     }
 }

@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -48,12 +49,19 @@ public interface OnWork {
 
     Optional<ScopedValue.Carrier> prepare(long workspaceId, long itemId);
 
-    Optional<Current> current(long workspaceId, long itemId, Optional<String> thread);
+    Optional<Current> current(long workspaceId, long itemId, Optional<String> thread, String text, String call);
 
     /** Bound only while the data read outside the transaction is admitted by the plan. */
     ScopedValue<Current> CURRENT = ScopedValue.newInstance();
 
-    record Current(Principal owner, long item, Optional<String> thread, State seen, List<Offered> offers) {}
+    record Current(
+            Principal owner,
+            long item,
+            Optional<String> thread,
+            State seen,
+            List<Offered> offers,
+            Set<String> readableLinks,
+            String call) {}
 
     Optional<Intent> receipt(long workspaceId, long itemId, String key);
 

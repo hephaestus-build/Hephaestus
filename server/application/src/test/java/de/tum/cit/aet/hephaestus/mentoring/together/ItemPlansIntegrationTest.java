@@ -6,6 +6,9 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.within;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Effect;
+import de.tum.cit.aet.hephaestus.connections.integrations.MessageId;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.mentoring.together.Answer.Done;
 import de.tum.cit.aet.hephaestus.mentoring.together.Answer.Reason;
 import de.tum.cit.aet.hephaestus.mentoring.together.Answer.Refused;
@@ -89,6 +92,33 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         jonas = accountId(persistUser("plan-jonas"));
         item = newItem(ws, 7001);
         work = Sessions.shared(item);
+    }
+
+    @Autowired
+    private PlanLock lock;
+
+    @Autowired
+    private SessionDeliveries deliveries;
+
+    @Test
+    void aReplayedRefusalDoesNotCountAsAnotherAnswer() {
+        var wake = SessionWoken.from(ws, work, "inbox:1", Instant.EPOCH, true);
+        transactions.executeWithoutResult(_ -> {
+            owners.ofWorkspaceJob(ws);
+            var input = new SessionDeliveries.Input(
+                    2, new ProviderVersion("rev"), Effect.TURN, new MessageId("m"), null, "t", null, List.of());
+            lock.lock(ws, item).observed(wake, input, "question", List.of(), Stops.ONCE);
+        });
+        for (String call : List.of("first", "first", "next")) {
+            transactions.executeWithoutResult(_ -> {
+                owners.ofWorkspaceJob(ws);
+                var question = deliveries
+                        .question(ws, item, 2, wake.id(), new MessageId("m"), "t", new ProviderVersion("rev"))
+                        .orElseThrow();
+                assertThat(question.refusedBefore(call)).isEqualTo(call.equals("next"));
+                if (question.refusedCall().isEmpty()) deliveries.refused(ws, item, wake.id(), call);
+            });
+        }
     }
 
     @Test

@@ -193,7 +193,7 @@ class PracticeStandingReplacementIntegrationTest extends AbstractCheckAdmissionI
 
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             checks.keepReplaced(workspace, deleted);
-            assertThat(checks.deleteWithoutFeedbackBasis(workspace, deleted)).isOne();
+            assertThat(checks.deleteExpired(workspace, deleted)).isOne();
         });
 
         var practice = snapshot();

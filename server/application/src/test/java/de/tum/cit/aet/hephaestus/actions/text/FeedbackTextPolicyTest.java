@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -163,5 +164,23 @@ class FeedbackTextPolicyTest extends BaseUnitTest {
                 .isEqualTo(Rule.LINK);
         assertThat(policy.broken("See https://en.wikipedia.org/wiki/Retry_(computing)/ for retries."))
                 .isEqualTo(Rule.LINK);
+    }
+
+    @Test
+    void keepsReadableCitationsAndTheLabelsOfOtherLinksOnTheSecondAttempt() {
+        var visible = Set.of(SUPPLIED);
+        var text = "See [export](" + SUPPLIED
+                + "), [the **decision**](https://elsewhere.test/hidden) and https://elsewhere.test/missing.";
+        var policy = FeedbackTextPolicy.forReply(visible);
+        assertThat(FeedbackTextPolicy.links(text))
+                .containsExactlyInAnyOrder(SUPPLIED, "https://elsewhere.test/hidden", "https://elsewhere.test/missing");
+        assertThat(policy.refusal(Map.of("comment", text))).isEqualTo(new Refusal(Rule.LINK, "comment"));
+        var repaired = FeedbackTextPolicy.withoutUnreadableLinks(text, visible);
+        assertThat(repaired)
+                .contains("export", SUPPLIED, "decision", "link unavailable.")
+                .doesNotContain("elsewhere.test");
+        assertThat(policy.refusal(Map.of("comment", repaired))).isNull();
+        assertThat(policy.refusal(Map.of("comment", "@someone " + repaired)))
+                .isEqualTo(new Refusal(Rule.MENTION, "comment"));
     }
 }

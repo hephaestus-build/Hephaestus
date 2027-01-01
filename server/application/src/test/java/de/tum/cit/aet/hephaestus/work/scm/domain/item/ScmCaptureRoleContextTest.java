@@ -6,7 +6,6 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.ExactPersonIdentityResolver;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -40,7 +39,6 @@ class ScmCaptureRoleContextTest extends BaseUnitTest {
                 .withBean(IdentityProviderLookup.class, () -> mock(IdentityProviderLookup.class))
                 .withBean(People.class, () -> mock(People.class))
                 .withBean(ItemEventService.class, () -> mock(ItemEventService.class))
-                .withBean(PersonDataCopyRecorder.class, () -> mock(PersonDataCopyRecorder.class))
                 .withBean(Removals.class, () -> mock(Removals.class))
                 .withPropertyValues(RuntimeRole.SERVER_PROPERTY + "=" + server)
                 .run(context -> {

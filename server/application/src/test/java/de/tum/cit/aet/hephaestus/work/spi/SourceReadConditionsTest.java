@@ -24,7 +24,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.Outline
 import de.tum.cit.aet.hephaestus.work.integrations.outline.item.DocumentItemSource;
 import de.tum.cit.aet.hephaestus.work.submission.adapter.CapturedWorkSource;
 import de.tum.cit.aet.hephaestus.work.submission.capture.CapturedVersionFacts;
-import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -34,18 +33,18 @@ class SourceReadConditionsTest extends BaseUnitTest {
     private static final SourceUsePurpose PURPOSE = SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
     private static final SourceReadAudience HUMAN = SourceReadAudience.HUMAN_RECORDED_STANDING;
     private final CapturedVersionFacts captured = mock();
-    private final CapturedWorkSource board = new CapturedWorkSource(captured, mock(), mock(), Clock.systemUTC());
+    private final CapturedWorkSource board = new CapturedWorkSource(captured);
     private final SlackThreadRepository threads = mock();
     private final SlackMessageRepository messages = mock();
     private final MessageTeams connections = mock();
     private final SlackThreadProjector projector = mock();
     private final ThreadItemSource thread =
-            new ThreadItemSource(threads, messages, projector, mock(), mock(), mock(), connections);
+            new ThreadItemSource(threads, messages, projector, mock(), mock(), connections);
 
     @Test
     void shouldReadNothingWhenTheKindOrSourceIsWrong() {
         OutlineDocumentPermission permission = mock();
-        var document = new DocumentItemSource(mock(), mock(), mock(), mock(), mock(), permission);
+        var document = new DocumentItemSource(mock(), mock(), permission);
         for (ItemSourceAccess source : List.<ItemSourceAccess>of(board, document, thread)) {
             assertThat(source.permits(new ItemRef(7, 1, new ItemKind("other.kind"), null), PURPOSE))
                     .isFalse();

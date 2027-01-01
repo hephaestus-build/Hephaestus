@@ -81,7 +81,7 @@ class CascadeTableTest extends BaseUnitTest {
 
     private static final String EXPORTS = "mentoring.runtime.ExportsOfAWorkspaceIntegrationTest#";
 
-    private static final String MENTOR_SLACK = "mentoring.integrations.slack.conversation.SlackConversationTest#";
+    private static final String MENTOR_SLACK = "mentoring.runtime.PersonalMessagePlacesIntegrationTest#";
     private static final String SAME_PERSON_PROOF =
             MENTOR_SLACK + "shouldSendAnAnswerOnlyToTheSamePersonInTheirDirectMessage";
 
@@ -104,8 +104,9 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeCause.REMOVAL,
                     CascadeDependent.WAITING_SLACK_MESSAGE,
                     Action.WITHDRAW,
-                    List.of(MENTOR_SLACK + "shouldTellTheSessionOnceHowAWithdrawnAnswerEnded"),
-                    "An answer that Slack did not confirm is taken back when Slack shows it."),
+                    List.of(MENTOR_SLACK
+                            + "thePlaceStaysWithTheOriginalSenderAndChannelThroughRetriesEditsAndDeletion"),
+                    "A deleted question cannot acquire a new delivery."),
             new Cell(
                     CascadeCause.SOURCE_ERASURE,
                     CascadeDependent.WAITING_SLACK_MESSAGE,
@@ -146,8 +147,8 @@ class CascadeTableTest extends BaseUnitTest {
                     Action.DELETE,
                     List.of(
                             "mentoring.runtime.PersonalSessionOperationsTest#shouldTakeOnlyADeletionFromAPersonWhoLeft",
-                            "mentoring.integrations.slack.conversation.SlackConversationTest"
-                                    + "#shouldTakeADeletedMessageAndItsSentAnswerFromTheMentorThatHoldsThem"),
+                            "mentoring.runtime.PersonalMessagePlacesIntegrationTest"
+                                    + "#shouldSendAnAnswerOnlyToTheSamePersonInTheirDirectMessage"),
                     "The session removes the message with each answer and note that rests on it"
                             + " (runtime/test/session-door.ts)."),
             new Cell(
@@ -327,9 +328,9 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL GitHub repository readers",
             "PostgreSQL GitLab project readers",
             "PostgreSQL Slack channel members",
-            "PostgreSQL Slack team members",
+            "PostgreSQL Slack workspace members",
             "PostgreSQL Slack mirror",
-            "PostgreSQL Slack personal context grants",
+            "PostgreSQL Slack direct message permissions",
             "PostgreSQL personal message delivery",
             "PostgreSQL `llm_usage_event`",
             "PostgreSQL account passkeys",
@@ -388,7 +389,6 @@ class CascadeTableTest extends BaseUnitTest {
             "artifact",
             "auth_event",
             "auth_rate_limit_bucket",
-            "card_command",
             "client_session",
             "client_sign_in_handoff",
             "commit_contributor",
@@ -409,8 +409,6 @@ class CascadeTableTest extends BaseUnitTest {
             "feedback_decision",
             "feedback_decision_actor",
             "feedback_response",
-            "feedback_thread_resolution",
-            "feedback_thread_resolution_actor",
             "git_commit",
             "git_commit_authored_content",
             "git_commit_committer",
@@ -530,7 +528,7 @@ class CascadeTableTest extends BaseUnitTest {
             "slack_participant_consent",
             "personal_message_delivery",
             "personal_message_place",
-            "slack_personal_context_grant",
+            "slack_direct_message_grant",
             "slack_thread",
             "sync_job",
             "trial",

@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item.SlackActivity
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item.ThreadReferences;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -650,6 +651,7 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         ConnectionFixtures.storeToken(tokens, connections, ws, IntegrationKind.SLACK, "fixture");
         var channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(ws);
+        channel.setServerId(WorkFixtures.slackServer(ws));
         channel.setConnectionId(source);
         channel.setSlackTeamId(team);
         channel.setSlackChannelId("C1");

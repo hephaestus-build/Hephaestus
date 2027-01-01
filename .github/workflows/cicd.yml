@@ -548,7 +548,10 @@ jobs:
               - 'pnpm-workspace.yaml'
             server:
               - 'runtime/**'
-              - 'scripts/github-course.ts'
+              - 'scripts/*-course.ts'
+              - 'scripts/lib/slack-turn.ts'
+              - 'scripts/slack-fake.ts'
+              - 'scripts/promises/server.ts'
               - 'scripts/lib/application-course.ts'
               - 'server/**'
               # Server tests read these pages; check-affected.test.ts holds them in step with
@@ -1753,7 +1756,7 @@ jobs:
   # The classes of the Gradle suites, beside the package job, so that the image does not wait for them. This job
   # compiles the main classes only as their classpath and does not upload them: every suite runs the main
   # classes of `server-package`. It runs when a job that reads test classes can run: a leg of `Test`, or
-  # `Database migrations` in `Build`. The GitHub course also runs on a migration-only draft.
+  # `Database migrations` in `Build`. The integration courses also run on a migration-only draft.
   server-test-classes:
     name: Server test classes
     needs: [detect-changes]

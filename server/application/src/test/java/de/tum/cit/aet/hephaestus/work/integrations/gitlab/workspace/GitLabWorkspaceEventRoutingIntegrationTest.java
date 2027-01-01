@@ -2560,7 +2560,10 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         var item = StoredWorkFixtures.selected(space, mergeRequest.getId());
         return Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT count(*) FROM item_relation WHERE workspace_id=? AND connection_id=? AND from_item_id=? AND kind='closes'",
-                Long.class, space, item.connectionId(), item.itemId()));
+                Long.class,
+                space,
+                item.connectionId(),
+                item.itemId()));
     }
 
     private long mergesOffered(MergeRequest mergeRequest) {

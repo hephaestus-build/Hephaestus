@@ -46,8 +46,8 @@ class ProviderEventReceiverTest extends BaseUnitTest {
     private static final IntegrationKind KIND = IntegrationKind.GITLAB;
     private static final String SUBJECT = "gitlab.?connection.11.push";
     private static final byte[] BODY = "{\"private\":\"work\"}".getBytes(StandardCharsets.UTF_8);
-    private static final Recipient FIRST = new Recipient(7, 11, "https://gitlab.example.test", 3);
-    private static final Recipient SECOND = new Recipient(8, 12, "https://other.example.test", 5);
+    private static final Recipient FIRST = new Recipient(7, 11, "https://gitlab.example.test", 31L, 3);
+    private static final Recipient SECOND = new Recipient(8, 12, "https://other.example.test", 32L, 5);
 
     private static final OrganizationContext HOST = new OrganizationContext(1, "host.example", true);
     private final ProviderEventReceiver.InstallationOwner installations =
@@ -75,6 +75,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
 
         var arrivals = arrivals();
         assertThat(arrivals).extracting(Arrival::workspaceId).containsExactly(7L, 8L);
+        assertThat(arrivals).extracting(a -> a.details().serverId()).containsExactly(31L, 32L);
         assertThat(arrivals).extracting(a -> a.details().connectionId()).containsExactly(11L, 12L);
         assertThat(arrivals).allSatisfy(arrival -> {
             assertThat(arrival.provider()).isEqualTo(KIND);

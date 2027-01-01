@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.actions.spi.IntegrationActions;
 import de.tum.cit.aet.hephaestus.actions.spi.IntegrationActions.Source;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionActions;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Location;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
@@ -72,9 +73,11 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
     private final AgentActions queue = mock(AgentActions.class);
     private final DirectMessagePermission permission = mock(DirectMessagePermission.class);
     private final IntegrationActions.Authority personal = mock(IntegrationActions.Authority.class);
+    private final ConnectionClients clients = mock(ConnectionClients.class);
     private final IntegrationOutbox actions = new IntegrationOutbox(
             queue,
             rows,
+            clients,
             permissions,
             egress,
             mapper,
@@ -85,6 +88,7 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
 
     @BeforeEach
     void personalAuthority() {
+        when(clients.open(OWNER)).thenReturn(client());
         when(personal.name()).thenReturn(IntegrationActions.PERSONAL);
     }
 
@@ -118,8 +122,7 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
         return "session";
     }
 
-    @Override
-    public ConnectionClient client(Principal owner) {
+    private ConnectionClient client() {
         return new ConnectionClient(RECEIVER, this, provider.reads());
     }
 
@@ -310,7 +313,7 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
         var receipt = confirmed("comment");
         when(rows.own(1, 2, "7")).thenReturn(List.of(receipt));
         var original = actions.confirmedMessage(OWNER, "7", "edit", "comment").orElseThrow();
-        var client = client(OWNER);
+        var client = client();
         String text = "a".repeat(120) + " last words";
         live.put(COMMENT, text);
         assertThat(actions.own(client, "7", "edit", SEEN).getFirst().text()).isEqualTo("a".repeat(120));
@@ -427,7 +430,6 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
         assertThat(source.targetAccount()).isEqualTo(4L);
         assertThat(source.item()).isNull();
         assertThat(source.decision()).isEqualTo(id.toString());
-        when(personal.client(OWNER)).thenReturn(client(OWNER));
         when(personal.hold(source)).thenReturn(true);
         when(permission.allows(OWNER, 4, "author")).thenReturn(false);
         var attempt = new ActionAttempt(
@@ -493,11 +495,11 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
     void shouldOfferOnlyEnabledDeclaredActionsOfThisConnection() {
         when(permissions.enabled(OWNER))
                 .thenReturn(Set.of(Integration.Operation.COMMENT, Integration.Operation.REOPEN));
-        assertThat(actions.available(client(OWNER)))
+        assertThat(actions.available(client()))
                 .containsExactly(new IntegrationActions.Offered(
                         "comment", Integration.Operation.COMMENT, "Comment on one paragraph.", true));
         when(permissions.enabled(OWNER)).thenReturn(Set.of());
-        assertThat(actions.available(client(OWNER))).isEmpty();
+        assertThat(actions.available(client())).isEmpty();
     }
 
     @Test

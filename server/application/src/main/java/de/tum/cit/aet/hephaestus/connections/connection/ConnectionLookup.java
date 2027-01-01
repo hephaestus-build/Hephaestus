@@ -27,9 +27,9 @@ public interface ConnectionLookup {
     /**
      * An active connection, locked until the transaction of the caller ends.
      *
-     * @param serverUrl the server that sent the event, as the identities of the tool name it. The erasure of a person
-     *     finds the events of a server by this value, also after the connection is gone.
+     * @param serverUrl the address verified at receipt
+     * @param serverId the server that issued the native subjects, retained after disconnect
      * @param lifecycleGeneration changes when the connection ends and starts again
      */
-    record Recipient(long workspaceId, long id, String serverUrl, long lifecycleGeneration) {}
+    record Recipient(long workspaceId, long id, String serverUrl, long serverId, long lifecycleGeneration) {}
 }

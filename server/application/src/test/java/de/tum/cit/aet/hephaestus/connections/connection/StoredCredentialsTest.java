@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces.Row;
+import de.tum.cit.aet.hephaestus.connections.contract.Connection;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.OAuthToken;
@@ -286,6 +287,21 @@ class StoredCredentialsTest extends BaseUnitTest {
         assertThat(workspaces.find(17L, IntegrationKind.GITHUB, ConnectionPurpose.WORK))
                 .hasValueSatisfying(app -> assertThat(app.token()).isNull());
         assertThat(workspaces.tokenReads()).isZero();
+    }
+
+    @Test
+    void shouldRejectADifferentDestinationBeforeReadingTheCredential() {
+        var source = new Connection(17L, 1L, IntegrationKind.GITLAB.path(), null);
+        var grant = new Connection.Grant(source, 3L, 1L);
+        workspaces.connect(17L, withGrant(gitLab(1L, 41L, SERVER), fence(1L, 3L, 1L)), "stored");
+
+        assertThatThrownBy(() ->
+                        workspaces.requireToken(grant, IntegrationKind.GITLAB, ConnectionPurpose.WORK, _ -> false))
+                .isInstanceOf(ConnectionEndedException.class);
+        assertThat(workspaces.tokenReads()).isZero();
+        assertThat(workspaces.requireToken(grant, IntegrationKind.GITLAB, ConnectionPurpose.WORK, _ -> true))
+                .contains(STORED);
+        assertThat(workspaces.tokenReads()).isOne();
     }
 
     private static ConnectionFencingToken fence(long connectionId, long lifecycle, long credential) {

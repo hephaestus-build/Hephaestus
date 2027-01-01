@@ -318,31 +318,32 @@ class GitHubPersonData implements IntegrationTables, ToolPersonRows {
                                 "github.deleted_item", IntegrationTable.internal("repository_id", "kind", "native_id"))
                         .ownedBy(List.of("repository_id", "kind", "native_id"), List.of("repository_id")),
                 IntegrationTable.item(
-                        "github.issue",
-                        nativeRole(byName, "github.issue_closer", "closed_by_id"),
-                        nativeRole(byName, "github.issue", "author_id", "title", "html_url", "body"),
-                        IntegrationTable.internal(
-                                "authored_text_erased",
-                                "closed_at",
-                                "comments_count",
-                                "created_at",
-                                "deleted_at",
-                                "discussions_observed_at",
-                                "id",
-                                "is_locked",
-                                "issue_type_id",
-                                "last_sync_at",
-                                "milestone_id",
-                                "native_id",
-                                "node_id",
-                                "number",
-                                "provider_id",
-                                "repository_id",
-                                "state",
-                                "state_reason",
-                                "sub_issues_completed",
-                                "sub_issues_total",
-                                "updated_at", "discussion_read_whole"))
+                                "github.issue",
+                                nativeRole(byName, "github.issue_closer", "closed_by_id"),
+                                nativeRole(byName, "github.issue", "author_id", "title", "html_url", "body"),
+                                IntegrationTable.internal(
+                                        "authored_text_erased",
+                                        "closed_at",
+                                        "comments_count",
+                                        "created_at",
+                                        "deleted_at",
+                                        "discussions_observed_at",
+                                        "id",
+                                        "is_locked",
+                                        "issue_type_id",
+                                        "last_sync_at",
+                                        "milestone_id",
+                                        "native_id",
+                                        "node_id",
+                                        "number",
+                                        "provider_id",
+                                        "repository_id",
+                                        "state",
+                                        "state_reason",
+                                        "sub_issues_completed",
+                                        "sub_issues_total",
+                                        "updated_at",
+                                        "discussion_read_whole"))
                         .ownedBy(List.of("id"), List.of("repository_id")),
                 IntegrationTable.child(
                                 "github.issue_assignee",
@@ -539,17 +540,6 @@ class GitHubPersonData implements IntegrationTables, ToolPersonRows {
                                         "state",
                                         "updated_at"))
                         .ownedBy(List.of("id"), List.of("pull_request_id")),
-                // The selection receipt is a UUID for the excluded path.
-                IntegrationTable.connection(
-                        "github.stopped_repository",
-                        IntegrationTable.internal(
-                                "workspace_id",
-                                "provider_id",
-                                "native_id",
-                                "receipt",
-                                "id",
-                                "connection_id",
-                                "included")),
                 // The slug and description belong to a team. Its people are in team_member.
                 IntegrationTable.child(
                                 "github.team",

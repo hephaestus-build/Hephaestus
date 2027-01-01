@@ -19,6 +19,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackCalls;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackRequests;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackRequests.Result;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackRequests.Write;
+import de.tum.cit.aet.hephaestus.platform.provider.EgressExempt;
+import de.tum.cit.aet.hephaestus.platform.provider.EgressExemption;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.io.IOException;
 import java.net.URI;
@@ -61,112 +63,125 @@ class SlackProviderTransport implements ProviderTransport {
                 .orElseThrow(SecurityException::new);
         var bot = Objects.requireNonNull(grant.botUserId());
         var principal = new Principal(receiver.workspaceId(), receiver.connectionId(), server, provider(), team, bot);
-        return new Transport() {
-            @Override
-            public Principal principal() {
-                return principal;
-            }
-
-            @Override
-            @SuppressWarnings("unchecked")
-            public <Q, R> R read(Read<Q, R> request, Q input) {
-                try {
-                    if (request == SlackRequests.AUTH && receiver.equals(input)) {
-                        var response = calls.read(grant, api -> api.authTest(r -> r));
-                        if (!response.isOk() || !team.equals(response.getTeamId()) || !bot.equals(response.getUserId()))
-                            throw new SecurityException("Slack did not confirm the team and bot");
-                        var scopes = response.getHttpResponseHeaders().entrySet().stream()
-                                .filter(e -> "x-oauth-scopes".equalsIgnoreCase(e.getKey()))
-                                .flatMap(e -> e.getValue().stream())
-                                .flatMap(v -> Arrays.stream(v.split(",")))
-                                .map(String::strip)
-                                .collect(Collectors.toSet());
-                        var supported = EnumSet.noneOf(Operation.class);
-                        if (scopes.contains("chat:write")) {
-                            supported.add(Operation.REPLY);
-                            supported.add(Operation.EDIT);
-                        }
-                        if (scopes.contains("reactions:write")) supported.add(Operation.REACT);
-                        supported.retainAll(allowed);
-                        return (R) new Server(origin, Optional.empty(), bot, scopes, supported);
-                    }
-                    if (request == SlackRequests.REPLIES && input instanceof SlackRequests.ChannelThread address) {
-                        var response = calls.read(
-                                grant,
-                                api -> api.conversationsReplies(r -> r.channel(address.channel())
-                                        .ts(address.root())
-                                        .includeAllMetadata(true)
-                                        .limit(100)));
-                        if (!response.isOk() || response.getMessages() == null)
-                            throw new IllegalStateException("Slack could not confirm the thread");
-                        return (R) List.copyOf(response.getMessages());
-                    }
-                    throw new IllegalArgumentException("Unknown Slack read");
-                } catch (IOException | SlackApiException unavailable) {
-                    throw new IllegalStateException("Slack read failed");
-                }
-            }
-
-            @Override
-            @SuppressWarnings("unchecked")
-            public <Q, R> R change(Change<Q, R> request, Q input) {
-                if (!(input instanceof Write write)) throw new IllegalArgumentException("Invalid Slack request");
-                var operation = request == SlackRequests.POST || request == SlackRequests.DELETE
-                        ? Operation.REPLY
-                        : request == SlackRequests.EDIT ? Operation.EDIT : Operation.REACT;
-                if (!allowed.contains(operation)) throw new SecurityException("Slack action disabled");
-                try {
-                    return (R) send(grant, request, write);
-                } catch (IOException | SlackApiException unavailable) {
-                    throw new IllegalStateException("Slack did not confirm the write");
-                }
-            }
-        };
+        return new Bound(principal, receiver, origin, allowed, grant, calls);
     }
 
-    private Result send(MessageGrant grant, Change<?, ?> operation, Write write) throws SlackApiException, IOException {
-        String channel = write.thread().channel();
-        String ts = write.stamp();
-        if (operation != SlackRequests.POST && !ts.matches("[0-9]{10}[.][0-9]{6}"))
-            throw new IllegalArgumentException("Missing Slack message");
-        return calls.sendAdmitted(
-                grant,
-                () -> {
-                    write.permit().admit(operation);
-                    return true;
-                },
-                api -> {
-                    if (operation == SlackRequests.POST) {
-                        var response = api.chatPostMessage(r -> r.channel(channel)
-                                .threadTs(write.thread().root())
-                                .text(write.value())
-                                .metadata(new Message.Metadata("hephaestus_reply", Map.of("delivery", write.marker())))
-                                .unfurlLinks(false)
-                                .unfurlMedia(false));
-                        if (response.isOk() && (!channel.equals(response.getChannel()) || response.getTs() == null))
-                            throw new IOException("Incomplete Slack receipt");
-                        return new Result(response.isOk(), Objects.requireNonNullElse(response.getTs(), ""));
+    /** The delivery gateway issues a single-use permit. Slack checks it at the last hop. */
+    @EgressExempt(EgressExemption.TRANSPORT)
+    private record Bound(
+            Principal principal,
+            Receiver receiver,
+            URI origin,
+            Set<Operation> allowed,
+            MessageGrant grant,
+            SlackCalls calls)
+            implements Transport {
+        @Override
+        @SuppressWarnings("unchecked")
+        public <Q, R> R read(Read<Q, R> request, Q input) {
+            try {
+                if (request == SlackRequests.AUTH && receiver.equals(input)) {
+                    var response = calls.read(grant, api -> api.authTest(r -> r));
+                    if (!response.isOk()
+                            || !principal.team().equals(response.getTeamId())
+                            || !principal.account().equals(response.getUserId()))
+                        throw new SecurityException("Slack did not confirm the team and bot");
+                    var scopes = response.getHttpResponseHeaders().entrySet().stream()
+                            .filter(e -> "x-oauth-scopes".equalsIgnoreCase(e.getKey()))
+                            .flatMap(e -> e.getValue().stream())
+                            .flatMap(v -> Arrays.stream(v.split(",")))
+                            .map(String::strip)
+                            .collect(Collectors.toSet());
+                    var supported = EnumSet.noneOf(Operation.class);
+                    if (scopes.contains("chat:write")) {
+                        supported.add(Operation.REPLY);
+                        supported.add(Operation.EDIT);
                     }
-                    if (operation == SlackRequests.EDIT) {
-                        var response =
-                                api.chatUpdate(r -> r.channel(channel).ts(ts).text(write.value()));
-                        return new Result(response.isOk(), ts);
-                    }
-                    if (operation == SlackRequests.DELETE) {
-                        var response = api.chatDelete(r -> r.channel(channel).ts(ts));
-                        return new Result(response.isOk() || "message_not_found".equals(response.getError()), ts);
-                    }
-                    if (operation == SlackRequests.REACT) {
-                        var response = api.reactionsAdd(
-                                r -> r.channel(channel).timestamp(ts).name(write.value()));
-                        return new Result(response.isOk(), ts);
-                    }
-                    if (operation == SlackRequests.UNREACT) {
-                        var response = api.reactionsRemove(
-                                r -> r.channel(channel).timestamp(ts).name(write.value()));
-                        return new Result(response.isOk() || "no_reaction".equals(response.getError()), ts);
-                    }
-                    throw new IllegalArgumentException("Unknown Slack write");
-                });
+                    if (scopes.contains("reactions:write")) supported.add(Operation.REACT);
+                    supported.retainAll(allowed);
+                    return (R) new Server(origin, Optional.empty(), principal.account(), scopes, supported);
+                }
+                if (request == SlackRequests.REPLIES && input instanceof SlackRequests.ChannelThread address) {
+                    var response = calls.read(
+                            grant,
+                            api -> api.conversationsReplies(r -> r.channel(address.channel())
+                                    .ts(address.root())
+                                    .includeAllMetadata(true)
+                                    .limit(100)));
+                    if (!response.isOk() || response.getMessages() == null)
+                        throw new IllegalStateException("Slack could not confirm the thread");
+                    return (R) List.copyOf(response.getMessages());
+                }
+                throw new IllegalArgumentException("Unknown Slack read");
+            } catch (IOException | SlackApiException unavailable) {
+                throw new IllegalStateException("Slack read failed");
+            }
+        }
+
+        @Override
+        @SuppressWarnings("unchecked")
+        public <Q, R> R change(Change<Q, R> request, Q input) {
+            if (!(input instanceof Write write)) throw new IllegalArgumentException("Invalid Slack request");
+            var operation = request == SlackRequests.POST || request == SlackRequests.DELETE
+                    ? Operation.REPLY
+                    : request == SlackRequests.EDIT ? Operation.EDIT : Operation.REACT;
+            if (!allowed.contains(operation)) throw new SecurityException("Slack action disabled");
+            try {
+                return (R) send(request, write);
+            } catch (IOException | SlackApiException unavailable) {
+                throw new IllegalStateException("Slack did not confirm the write");
+            }
+        }
+
+        private Result send(Change<?, ?> operation, Write write) throws SlackApiException, IOException {
+            String channel = write.thread().channel();
+            String ts = write.stamp();
+            if (operation != SlackRequests.POST && !ts.matches("[0-9]{10}[.][0-9]{6}"))
+                throw new IllegalArgumentException("Missing Slack message");
+            return calls.sendAdmitted(
+                    grant,
+                    () -> {
+                        write.permit().admit(operation);
+                        return true;
+                    },
+                    api -> {
+                        if (operation == SlackRequests.POST) {
+                            var response = api.chatPostMessage(r -> r.channel(channel)
+                                    .threadTs(write.thread().root())
+                                    .text(write.value())
+                                    .blocks(write.blocks())
+                                    .metadata(new Message.Metadata(
+                                            "hephaestus_reply", Map.of("delivery", write.marker())))
+                                    .unfurlLinks(false)
+                                    .unfurlMedia(false));
+                            if (response.isOk() && (!channel.equals(response.getChannel()) || response.getTs() == null))
+                                throw new IOException("Incomplete Slack receipt");
+                            return new Result(response.isOk(), Objects.requireNonNullElse(response.getTs(), ""));
+                        }
+                        if (operation == SlackRequests.EDIT) {
+                            var response = api.chatUpdate(r -> r.channel(channel)
+                                    .ts(ts)
+                                    .text(write.value())
+                                    .blocks(write.blocks()));
+                            return new Result(response.isOk(), ts);
+                        }
+                        if (operation == SlackRequests.DELETE) {
+                            var response =
+                                    api.chatDelete(r -> r.channel(channel).ts(ts));
+                            return new Result(response.isOk() || "message_not_found".equals(response.getError()), ts);
+                        }
+                        if (operation == SlackRequests.REACT) {
+                            var response = api.reactionsAdd(
+                                    r -> r.channel(channel).timestamp(ts).name(write.value()));
+                            return new Result(response.isOk(), ts);
+                        }
+                        if (operation == SlackRequests.UNREACT) {
+                            var response = api.reactionsRemove(
+                                    r -> r.channel(channel).timestamp(ts).name(write.value()));
+                            return new Result(response.isOk() || "no_reaction".equals(response.getError()), ts);
+                        }
+                        throw new IllegalArgumentException("Unknown Slack write");
+                    });
+        }
     }
 }

@@ -15,11 +15,13 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ActionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Change;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackRequests;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackConversationPosts;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.EarlierConnection;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelEvents;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item.SlackParts;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.workspaces.contract.LinkHosts;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -34,6 +36,7 @@ public final class SlackMessageEvents implements Integration.Listen<SlackMessage
     private final MessageTeams teams;
     private final AccountIdentityQuery identities;
     private final AccountMembershipQuery members;
+    private final LinkHosts hosts;
 
     @Override
     public Set<Change<?, ?>> writes() {
@@ -41,33 +44,38 @@ public final class SlackMessageEvents implements Integration.Listen<SlackMessage
     }
 
     @Override
-    public boolean permits(Principal owner, long account, String channel, String answers) {
-        if (!"slack".equals(owner.integration()) || !channel.matches("D[A-Z0-9]{1,31}") || !validTimestamp(answers))
-            return false;
+    public boolean linked(Principal owner, Place place) {
+        if (!"slack".equals(owner.integration())
+                || !place.channel().matches("D[A-Z0-9]{1,31}")
+                || !validTimestamp(place.message())
+                || owner.workspace() != place.receiver().workspaceId()
+                || owner.connection() != place.receiver().connectionId()
+                || owner.account().equals(place.sender())) return false;
         var team =
                 teams.findUse(owner.workspace(), owner.connection()).allowed().orElse(null);
-        if (team == null
-                || !owner.team().equals(team.teamId())
-                || !owner.account().equals(team.botUserId())
-                || (team.since() != null && EarlierConnection.owns(answers, team.since()))
-                || !members.isActiveMember(owner.workspace(), account)) return false;
-        return identities.activeLinksForAccount(account).stream()
-                .anyMatch(link -> owner.server() == link.providerId()
-                        && owner.team().equals(link.providerTeamId())
-                        && !link.providerUserKey().isBlank()
-                        && !owner.account().equals(link.providerUserKey()));
+        return team != null
+                && owner.team().equals(team.teamId())
+                && owner.account().equals(team.botUserId())
+                && (team.since() == null || !EarlierConnection.owns(place.message(), team.since()))
+                && members.isActiveMember(owner.workspace(), place.account())
+                && identities
+                        .resolveActiveAccountId(owner.server(), place.sender(), owner.team())
+                        .filter(account -> account == place.account())
+                        .isPresent();
     }
 
     @Override
     public Optional<String> send(ActionClient client, DirectReplies.Delivery delivery) {
-        var address =
-                new SlackRequests.Direct(delivery.channel(), delivery.thread().orElse(null));
-        if (!validTimestamp(delivery.answers())
-                || delivery.thread()
-                        .filter(root -> root.compareTo(delivery.answers()) > 0)
+        var address = new SlackRequests.Direct(
+                delivery.place().channel(), delivery.place().thread().orElse(null));
+        if (!validTimestamp(delivery.place().message())
+                || delivery.place()
+                        .thread()
+                        .filter(root -> root.compareTo(delivery.place().message()) > 0)
                         .isPresent()
                 || delivery.nativeId()
-                        .filter(id -> !validTimestamp(id) || id.compareTo(delivery.answers()) <= 0)
+                        .filter(id -> !validTimestamp(id)
+                                || id.compareTo(delivery.place().message()) <= 0)
                         .isPresent()) throw new IllegalArgumentException("Invalid Slack answer address");
         var operation = delivery.nativeId().isEmpty()
                 ? SlackRequests.POST
@@ -75,8 +83,15 @@ public final class SlackMessageEvents implements Integration.Listen<SlackMessage
         var marker = new CanonicalDigest().add(delivery.key()).hex();
         var result = client.sendAtTransport(
                 operation,
-                guard -> new SlackRequests.Write(
-                        address, delivery.nativeId().orElse(""), delivery.text().orElse(""), marker, guard));
+                guard -> delivery.text().isEmpty()
+                        ? new SlackRequests.Write(address, delivery.nativeId().orElseThrow(), "", marker, guard)
+                        : SlackConversationPosts.reply(
+                                address,
+                                delivery.nativeId().orElse(""),
+                                delivery.text().orElseThrow(),
+                                marker,
+                                hosts.of(client.principal().workspace()),
+                                guard));
         if (!result.accepted()) return Optional.empty();
         if (!validTimestamp(result.stamp())) throw new IllegalStateException("Slack did not identify its reply");
         return Optional.of(result.stamp());

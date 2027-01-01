@@ -2,8 +2,10 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredSlackMessageChanges;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackDependencies;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackDirectMessageGrants;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentoring.runtime.PersonalMessagePlaces;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
@@ -22,16 +24,27 @@ class SlackMessageRecoveryAdapter implements RestoredSlackMessageChanges {
 
     private final SlackThreadRepository threads;
     private final ToolDisconnects sources;
+    private final PersonalMessagePlaces places;
+    private final SlackDirectMessageGrants grants;
 
     SlackMessageRecoveryAdapter(
             SlackMessageRepository messages,
             SlackThreadRepository threads,
             ToolDisconnects sources,
+            PersonalMessagePlaces places,
+            SlackDirectMessageGrants grants,
             ApplicationEventPublisher events) {
         this.events = events;
         this.sources = sources;
+        this.places = places;
+        this.grants = grants;
         this.threads = threads;
         this.messages = messages;
+    }
+
+    @Override
+    public void stopDirectMessages() {
+        grants.clearRestoredGrants();
     }
 
     @Override
@@ -76,6 +89,7 @@ class SlackMessageRecoveryAdapter implements RestoredSlackMessageChanges {
     @Override
     @Transactional
     public void forgetAgain(long workspaceId, String slackTeamId, String channelId, String message, Instant at) {
+        places.withdraw(workspaceId, slackTeamId, channelId, message);
         sources.forgetMessage(workspaceId, slackTeamId, channelId, message, at);
     }
 }

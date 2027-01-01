@@ -14,10 +14,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.SqlArrayValue;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 import org.springframework.web.server.ResponseStatusException;
 
-@Component
+@Repository
 @RequiredArgsConstructor
 public class ScmPersonMirrorLookup implements ProviderPersonLookup {
     private final UserRepository users;
@@ -63,13 +63,14 @@ public class ScmPersonMirrorLookup implements ProviderPersonLookup {
     public List<String> names(Collection<Long> mirrorIds) {
         if (mirrorIds.isEmpty()) return List.of();
         // A review reads a committer's name as Git records it, and that can differ from the profile.
-        var ids = new SqlArrayValue("bigint", mirrorIds.toArray());
-        return jdbc.query("""
-                SELECT DISTINCT BTRIM(stored.name) FROM (
-                    SELECT login AS name FROM "user" WHERE id=ANY(?)
-                    UNION ALL SELECT name FROM "user" WHERE id=ANY(?)
-                    UNION ALL SELECT name FROM commit_contributor WHERE user_id=ANY(?)
-                ) stored WHERE BTRIM(stored.name)<>''
-                """, (rs, row) -> Objects.requireNonNull(rs.getString(1)), ids, ids, ids);
+        return jdbc.query(
+                """
+                SELECT DISTINCT BTRIM(stored.name) FROM "user" u
+                LEFT JOIN commit_contributor c ON c.user_id=u.id
+                CROSS JOIN LATERAL (VALUES (u.login), (u.name), (c.name)) stored(name)
+                WHERE u.id=ANY(?) AND BTRIM(stored.name)<>''
+                """,
+                (rs, row) -> Objects.requireNonNull(rs.getString(1)),
+                new SqlArrayValue("bigint", mirrorIds.toArray()));
     }
 }

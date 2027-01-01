@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredAccounts;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredCollectionErasures;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredPersonalContextGrants;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredSessionDeletions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredSlackChannelErasures;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredSlackMessageChanges;
@@ -36,7 +35,6 @@ class RecoverySteps {
     private final RestoredSlackChannelErasures slackChannels;
     private final RestoredSlackMessageChanges slackMessages;
     private final RestoredAccounts accounts;
-    private final RestoredPersonalContextGrants personalContext;
     private final RecoveryPeople people;
 
     /** Reads the identities that the facts about accounts name, and refuses a malformed one before the first step. */
@@ -46,8 +44,7 @@ class RecoverySteps {
 
     /** Main's steps, in their order. Each is idempotent: a target that is gone or already erased does nothing. */
     void reapply(List<Replay> replays, Instant restorePoint) {
-        // Whatever the manifest lists: a backup cannot know which grants were revoked after it.
-        var _ = personalContext.revokeAllAgain();
+        slackMessages.stopDirectMessages();
         for (var fact : RecoveryOrder.connectionEnds(replays))
             disconnects.endAgain(
                     RecoveryOrder.id(fact, "workspaceId"),

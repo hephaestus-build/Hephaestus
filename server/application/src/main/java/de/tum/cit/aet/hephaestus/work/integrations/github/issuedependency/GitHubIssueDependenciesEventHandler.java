@@ -106,6 +106,7 @@ public class GitHubIssueDependenciesEventHandler extends WorkEventHandling<GitHu
         }
 
         if (context.scopeId() != null)
-            issueDependencySyncService.processIssueDependencyEvent(context.scopeId(), blockedIssueId, blockingIssueId, action.isAdded());
+            issueDependencySyncService.processIssueDependencyEvent(
+                    context.scopeId(), blockedIssueId, blockingIssueId, action.isAdded());
     }
 }

@@ -130,7 +130,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
 
     @Autowired
     @FixtureSql.Rows
-    private JdbcTemplate fixtureRows;
+    protected JdbcTemplate fixtureRows;
 
     @Autowired
     protected PlatformTransactionManager transactionManager;

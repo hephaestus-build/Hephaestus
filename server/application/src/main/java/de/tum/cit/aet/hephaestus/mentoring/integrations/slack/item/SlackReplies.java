@@ -16,8 +16,10 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionCli
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ReadClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackRequests;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackRequests.Write;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackConversationPosts;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackAccess;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.contract.LinkHosts;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -31,6 +33,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class SlackReplies {
     private final SlackAccess access;
+    private final LinkHosts hosts;
 
     public List<Act<?>> declarations() {
         var reply = new ReversibleAction<>("slack.reply", Post.class, Absence.INCONCLUSIVE, new Replies());
@@ -136,7 +139,13 @@ public class SlackReplies {
             var result = action.client()
                     .sendAtTransport(
                             SlackRequests.POST,
-                            guard -> new Write(destination, "", action.target().text(), action.marker(), guard));
+                            guard -> SlackConversationPosts.reply(
+                                    destination,
+                                    "",
+                                    action.target().text(),
+                                    action.marker(),
+                                    hosts.of(action.client().principal().workspace()),
+                                    guard));
             return result.accepted() ? receipt(result.stamp(), destination.root()) : Failure.REFUSED;
         }
 
@@ -180,7 +189,13 @@ public class SlackReplies {
             var result = action.client()
                     .sendAtTransport(
                             SlackRequests.EDIT,
-                            guard -> new Write(destination, target.location().object(), target.text(), "", guard));
+                            guard -> SlackConversationPosts.reply(
+                                    destination,
+                                    target.location().object(),
+                                    target.text(),
+                                    "",
+                                    hosts.of(action.client().principal().workspace()),
+                                    guard));
             return result.accepted() ? receipt(result.stamp(), destination.root()) : Failure.REFUSED;
         }
 
@@ -188,7 +203,15 @@ public class SlackReplies {
         public FindResult find(Action<Correction, ConnectionClient> action) {
             var target = action.target();
             return own(action.client(), address(action.client(), target), target.location())
-                            .filter(m -> target.text().equals(m.getText()))
+                            .filter(m -> m.getBlocks() != null
+                                    && !m.getBlocks().isEmpty()
+                                    && SlackConversationPosts.answer(
+                                                    target.text(),
+                                                    hosts.of(action.client()
+                                                            .principal()
+                                                            .workspace()))
+                                            .getFirst()
+                                            .equals(m.getBlocks().getFirst()))
                             .isPresent()
                     ? new Performed(List.of(target.location()))
                     : Failure.UNKNOWN;

@@ -540,7 +540,7 @@ describe("the setup summary", () => {
 		await reread(queryClient, listModelAssignmentsQueryKey(ACME));
 		await waitFor(() =>
 			expect(setupRow("Review model").textContent).toContain(
-				"Only practices that need no model can run until a review model is ready.",
+				"Choose a review model so Hephaestus can answer questions in shared threads, including Slack channels. Until then, only practices that need no model can run.",
 			),
 		);
 	});

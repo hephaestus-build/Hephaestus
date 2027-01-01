@@ -100,7 +100,7 @@ public class StoredCredentials {
                 purpose);
     }
 
-    /** Check the client before reading the credential and the destination before giving it the token. */
+    /** Check both the client and the destination before reading the credential. */
     public Optional<BearerToken> requireToken(
             Grant grant,
             IntegrationKind client,
@@ -118,8 +118,13 @@ public class StoredCredentials {
             Predicate<StoredConnection> sameDestination) {
         var source = grant.connection();
         if (!client.path().equals(source.tool())) throw new ConnectionEndedException(source.workspaceId());
-        return require(source.workspaceId(), ConnectionFencingToken.from(grant), purpose)
-                .at(sameDestination);
+        var began = ConnectionFencingToken.from(grant);
+        return next(
+                source.workspaceId(),
+                began.connectionId(),
+                connection -> connection.fencingToken().equals(began)
+                        && sameDestination.test(StoredConnection.of(connection)),
+                purpose);
     }
 
     private StoredCredential next(

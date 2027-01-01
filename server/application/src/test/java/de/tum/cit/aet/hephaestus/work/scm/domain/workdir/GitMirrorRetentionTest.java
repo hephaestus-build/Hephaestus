@@ -1,11 +1,16 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.workdir;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.lang.ref.Reference;
@@ -13,6 +18,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.time.Instant;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -197,6 +203,32 @@ class GitMirrorRetentionTest extends BaseUnitTest {
         }
 
         assertThat(inventory().localRepositories()).containsExactlyInAnyOrder(OLDEST, NEWEST);
+    }
+
+    @Test
+    void checksRetentionInEachMirrorsOrganizationAndWorkspace() throws IOException {
+        mirror(OLDEST, 1, 1);
+        mirror(NEWEST, 1, 2);
+        var organizations = mock(OrganizationJobs.class);
+        var workspaces = mock(Workspaces.class);
+        var first = new OrganizationContext(11, "first.example", true);
+        var second = new OrganizationContext(22, "second.example", false);
+        when(organizations.all()).thenReturn(List.of(first, second));
+        when(workspaces.allIds())
+                .thenAnswer(call -> OrganizationJobs.requireCurrent().equals(first) ? List.of(1L) : List.of(2L));
+        when(monitors.removalRepositoryIds(1L, null)).thenAnswer(call -> {
+            assertThat(OrganizationJobs.requireCurrent()).isEqualTo(first);
+            assertThat(OrganizationJobs.currentWorkspace()).contains(1L);
+            return List.of(1L);
+        });
+        when(items.holdsRepository(2L, 3L)).thenAnswer(call -> {
+            assertThat(OrganizationJobs.requireCurrent()).isEqualTo(second);
+            assertThat(OrganizationJobs.currentWorkspace()).contains(2L);
+            return false;
+        });
+        assertThat(retention().removeUnretainedMirrors(organizations, workspaces))
+                .isOne();
+        assertThat(inventory().localRepositories()).containsExactly(OLDEST);
     }
 
     private GitMirrorRetention retention() {

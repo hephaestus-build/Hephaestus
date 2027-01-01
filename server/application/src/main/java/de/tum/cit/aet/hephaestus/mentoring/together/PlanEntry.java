@@ -60,6 +60,9 @@ class PlanEntry {
     @Column(name = "delivered_at")
     private @Nullable Instant deliveredAt;
 
+    @Column(name = "page_read_at")
+    private @Nullable Instant pageReadAt;
+
     /** The Finding that the session used to explain this problem. */
     @Column(name = "finding_id")
     private @Nullable UUID findingId;
@@ -165,6 +168,7 @@ class PlanEntry {
     }
 
     void receipt(String nativeId, Instant at) {
+        pageReadAt = null;
         deliveredAt = at;
         receipt = nativeId;
     }

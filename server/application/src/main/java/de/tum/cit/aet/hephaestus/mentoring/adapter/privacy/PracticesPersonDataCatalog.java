@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RunningActions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
-import de.tum.cit.aet.hephaestus.ai.contract.PersonalConversations;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.CopiedIdentityMatch;
 import de.tum.cit.aet.hephaestus.mentoring.export.ConversationAccountErasure;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCheckErasure;
@@ -22,8 +21,6 @@ import de.tum.cit.aet.hephaestus.mentoring.together.ErasedPlanWords;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemHistory;
-import java.util.Arrays;
-import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -67,8 +64,6 @@ import tools.jackson.databind.node.ObjectNode;
 @PersonDataStores(
         value = {
             "feedback_response",
-            "card_command",
-            "feedback_thread_resolution",
             "feedback_copy",
             "work_copy_generation",
             "review_feedback",
@@ -95,12 +90,7 @@ import tools.jackson.databind.node.ObjectNode;
             @PersonDataStores.Dependent(table = "problem_absence", store = "review_check"),
             @PersonDataStores.Dependent(table = "evidence", store = "review_check")
         })
-public class PracticesPersonDataCatalog
-        implements PersonDataCatalog.ConversationStores, PersonalConversations, ConversationAccountErasure {
-    private static final String THREAD_RESOLUTION_COLUMNS =
-            "id,workspace_id,item_id,thread_ref,copy_id,resolved,state,generation,actor,provider,"
-                    + "resolve_written,stop_reason,changed_at";
-
+public class PracticesPersonDataCatalog implements PersonDataCatalog.ConversationStores, ConversationAccountErasure {
     /** Whether a finding {@code s} of the check {@code check} meets the condition, seen or not. */
     private static String aFindingOf(String check, String condition) {
         return "EXISTS(SELECT 1 FROM finding s WHERE s.workspace_id=" + check + ".workspace_id AND s.check_id=" + check
@@ -233,9 +223,6 @@ public class PracticesPersonDataCatalog
             "SELECT id FROM feedback WHERE person_account_id=:account OR id IN(SELECT feedback_id FROM text_source WHERE"
                     + " check_id IN(" + CHECK_IDS + ")) OR id IN(" + FEEDBACK_THAT_NAMES_PERSON + ")";
 
-    /** The person's feedback with every revision of its quiet-edit lineages, which an erasure takes together. */
-    private static final String LINEAGE_IDS = FeedbackPersonDataStore.lineagesOf(FEEDBACK_IDS);
-
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final FeedbackCopyCleanupCustody custody;
@@ -247,15 +234,6 @@ public class PracticesPersonDataCatalog
     private final ConversationContextLocks context;
     private final OwnerScope owners;
     private final ErasedPlanWords planWords;
-
-    @Override
-    @WorkspaceAgnostic("A person can receive feedback in several workspaces")
-    public Set<UUID> reviewIds(long accountId) {
-        return Set.copyOf(jdbc.query(
-                "SELECT DISTINCT review_id FROM feedback WHERE person_account_id=:account",
-                Map.of("account", accountId),
-                (row, n) -> Objects.requireNonNull(row.getObject(1, UUID.class))));
-    }
 
     @Override
     @WorkspaceAgnostic("Erasure clears copies and feedback for this account in all its workspaces")
@@ -338,56 +316,6 @@ public class PracticesPersonDataCatalog
                                 "id,workspace_id,feedback_id,resolution,usefulness,comment,admins_may_read,created_at",
                                 "id,workspace_id",
                                 ""),
-                        new CardCommandPersonDataStore(jdbc, mapper, bindings, LINEAGE_IDS),
-                        // A thread resolution goes with the developer's copy.
-                        new CopyingPersonDataStore(
-                                jdbc,
-                                mapper,
-                                bindings,
-                                "feedback_thread_resolution",
-                                "feedback_thread_resolution",
-                                "t.copy_id IN(SELECT id FROM feedback_copy WHERE feedback_id IN " + LINEAGE_IDS + ")",
-                                THREAD_RESOLUTION_COLUMNS,
-                                "id,workspace_id",
-                                "") {
-                            @Override
-                            public long erase(PersonDataSelection selection, PersonScope frozenScope) {
-                                byWorkspace(selection).forEach(custody::eraseThreadMessages);
-                                return super.erase(selection, frozenScope);
-                            }
-
-                            // A resolution of another developer's feedback, which copied the person's data, is that
-                            // developer's: a person export names it by its keys alone.
-                            @Override
-                            public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
-                                long account = Objects.requireNonNullElse(frozenScope.accountId(), -1L);
-                                String full = Arrays.stream(THREAD_RESOLUTION_COLUMNS.split(","))
-                                        .map(column -> "'" + column + "',t." + column)
-                                        .collect(Collectors.joining(",", "jsonb_build_object(", ")"));
-                                return querySelected(
-                                                "(CASE WHEN EXISTS(SELECT 1 FROM feedback_copy c JOIN feedback f ON"
-                                                        + " f.id=c.feedback_id AND f.workspace_id=c.workspace_id WHERE"
-                                                        + " c.id=t.copy_id AND c.workspace_id=t.workspace_id AND f.person_account_id="
-                                                        + account
-                                                        + ") THEN "
-                                                        + full
-                                                        + " ELSE jsonb_build_object('id',t.id,'workspace_id',"
-                                                        + "t.workspace_id) END)::text",
-                                                """
-                                                (SELECT r.*, coalesce(m.wanted,false) AS resolved,
-                                                  CASE WHEN r.stop_reason IS NOT NULL THEN 'STOPPED'
-                                                    WHEN m.wanted IS DISTINCT FROM m.seen THEN 'PENDING' ELSE 'DONE' END AS state,
-                                                  m.generation,m.actor,m.provider,m.resolve_written
-                                                 FROM feedback_thread_resolution r
-                                                 JOIN LATERAL public.thread_receipt(r.workspace_id,r.id) m ON true) t
-                                                """,
-                                                selection)
-                                        .stream()
-                                        .sorted(Comparator.comparing(
-                                                row -> row.path("id").asString()))
-                                        .toList();
-                            }
-                        },
                         new SlackReplyDeletionPersonDataStore(copies, places, actions, slackReplyDeletion),
                         copies,
                         places,

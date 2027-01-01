@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAbsorptionContributor;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackDirectMessageGrants;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackPersonalContextGrantRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import org.springframework.core.annotation.Order;
@@ -13,15 +13,13 @@ import org.springframework.stereotype.Component;
 public class SlackAccountAbsorptionContributor implements AccountAbsorptionContributor {
     private final SlackMessageRepository messages;
     private final SlackThreadRepository threads;
-    private final SlackPersonalContextGrantRepository personalContext;
+    private final SlackDirectMessageGrants directMessage;
 
     public SlackAccountAbsorptionContributor(
-            SlackMessageRepository messages,
-            SlackThreadRepository threads,
-            SlackPersonalContextGrantRepository personalContext) {
+            SlackMessageRepository messages, SlackThreadRepository threads, SlackDirectMessageGrants directMessage) {
         this.messages = messages;
         this.threads = threads;
-        this.personalContext = personalContext;
+        this.directMessage = directMessage;
     }
 
     @Override
@@ -30,7 +28,7 @@ public class SlackAccountAbsorptionContributor implements AccountAbsorptionContr
         messages.absorbAuthorAccount(claimedAccountId, unclaimedAccountId);
         threads.absorbParticipantAccount(claimedAccountId, unclaimedAccountId);
         // A grant is the choice of the account that made it, so it does not move.
-        var _ = personalContext.deleteByAccountId(unclaimedAccountId);
+        var _ = directMessage.deleteByAccountId(unclaimedAccountId);
     }
 
     @Override

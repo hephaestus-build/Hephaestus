@@ -194,7 +194,8 @@ class DeliveredFeedbackTest extends BaseUnitTest {
                 visibility,
                 mock(FeedbackViews.class),
                 new QuotesInText(checks, mock(EvidenceRepository.class)),
-                comments);
+                comments,
+                descriptors);
         var message = new FeedbackQueryRepository.Message(
                 id,
                 check.id(),

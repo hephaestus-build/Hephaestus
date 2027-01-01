@@ -103,8 +103,8 @@ class GitLabReviewReadIntegrationTest extends GitLabTablesIntegrationTest {
         var stored = mock(ScmItemService.class, delegatesTo(items));
         doReturn(false).when(stored).fetchMissing(any());
         when(gitlab.ofWorkspace(workspaceId, connectionId)).thenReturn(answers);
-        var closing =
-                new GitLabClosingIssues(mergeRequests, storedWork, processor, new GitLabClosingIssueClient(gitlab), admission);
+        var closing = new GitLabClosingIssues(
+                mergeRequests, storedWork, processor, new GitLabClosingIssueClient(gitlab), admission);
         reader =
                 new GitLabSourceReader(activity, stored, sections, closing, new GitLabClosingInventory(gitlab), mapper);
     }

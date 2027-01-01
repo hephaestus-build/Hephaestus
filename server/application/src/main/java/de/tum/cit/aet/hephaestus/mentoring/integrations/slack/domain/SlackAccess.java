@@ -16,10 +16,10 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
-@Component
+@Repository
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 @RequiredArgsConstructor
@@ -52,20 +52,20 @@ public class SlackAccess {
             boolean complete) {}
 
     private static final String THREADS = """
-        SELECT t.item_id, k.server_id, t.slack_team_id, t.slack_channel_id, t.slack_thread_ts, t.last_ts,
-               c.is_public, (c.members_complete AND k.slack_team_members_complete)
+        SELECT t.item_id, k.provider_id, t.slack_team_id, t.slack_channel_id, t.slack_thread_ts, t.last_ts,
+               c.is_public, (c.members_complete AND c.team_members_complete)
         FROM slack.thread t
         JOIN item_connection i ON i.workspace_id=t.workspace_id AND i.connection_id=t.connection_id AND i.item_id=t.item_id
-        JOIN connection k ON k.workspace_id=i.workspace_id AND k.id=i.connection_id AND k.server_id=i.server_id
-             AND k.kind='SLACK' AND k.state='ACTIVE' AND k.provider_team_id=t.slack_team_id
+        JOIN active_connection k ON k.workspace_id=i.workspace_id AND k.connection_id=i.connection_id AND k.provider_id=i.server_id
+             AND k.kind='SLACK' AND k.provider_team_id=t.slack_team_id
         JOIN slack.channel c ON c.workspace_id=t.workspace_id AND c.connection_id=t.connection_id
-             AND c.slack_team_id=t.slack_team_id AND c.slack_channel_id=t.slack_channel_id
+             AND c.server_id=k.provider_id AND c.slack_team_id=t.slack_team_id AND c.slack_channel_id=t.slack_channel_id
         WHERE t.workspace_id=:workspaceId AND t.connection_id=:connectionId AND t.last_ts IS NOT NULL
           AND c.consent_state='ACTIVE' AND c.archived_at IS NULL AND c.readers_notice_at IS NOT NULL
           AND (:system OR EXISTS (
              SELECT 1 FROM slack.team_member tm
              WHERE tm.workspace_id=t.workspace_id AND tm.connection_id=t.connection_id AND tm.slack_team_id=t.slack_team_id
-               AND k.slack_team_members_complete AND tm.slack_user_id IN (:subjects)
+               AND c.team_members_complete AND tm.slack_user_id IN (:subjects)
                AND ((c.is_public AND NOT tm.guest) OR (c.members_complete AND EXISTS (
                  SELECT 1 FROM slack.channel_member cm
                  WHERE cm.workspace_id=tm.workspace_id AND cm.connection_id=tm.connection_id
@@ -176,7 +176,7 @@ public class SlackAccess {
         if (!"slack".equals(principal.integration()) || (item == 0 && (channel.isBlank() || root.isBlank())))
             return Optional.empty();
         var rows = rows(base(principal.workspace(), principal.connection(), true, Set.of(), THREADS + """
-            AND k.server_id=:server AND t.slack_team_id=:team
+            AND k.provider_id=:server AND t.slack_team_id=:team
             AND (:item=0 OR t.item_id=:item) AND (:channel='' OR t.slack_channel_id=:channel)
             AND (:root='' OR t.slack_thread_ts=:root)
             """)

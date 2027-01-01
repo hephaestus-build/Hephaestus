@@ -4,12 +4,15 @@ import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.GitOperationException;
 import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -23,6 +26,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicLong;
@@ -156,14 +160,24 @@ public class GitMirrorRetention {
     }
 
     /** @return how many mirrors were deleted */
-    public int removeUnretainedMirrors() {
+    public int removeUnretainedMirrors(OrganizationJobs organizations, Workspaces workspaces) {
         if (!mirrors.isEnabled()) return 0;
+        var local = localRepositories();
+        if (local.isEmpty()) return 0;
+        // Discover owners after listing the disk. A workspace created during the sweep may already have a mirror.
+        var owners = new HashMap<Long, OrganizationContext>();
+        for (var organization : organizations.all()) {
+            for (long id : organization.bind().call(workspaces::allIds)) owners.put(id, organization);
+        }
         int removed = 0;
-        for (RepositoryKey repository : localRepositories()) {
+        for (RepositoryKey repository : local) {
             try {
-                // Most mirrors are kept; check before waiting for a mirror lock that a long fetch may hold.
-                if (isRetained(repository)) continue;
-                if (deleteUnretainedRepository(repository, LOCK_WAIT, () -> isRetained(repository))) removed++;
+                var owner = owners.get(repository.workspaceId());
+                if (owner == null) {
+                    if (deleteUnretainedRepository(repository, LOCK_WAIT, () -> false)) removed++;
+                } else if (owner.bind()
+                        .call(() -> OrganizationJobs.workspace(repository.workspaceId())
+                                .call(() -> removeIfUnretained(repository)))) removed++;
             } catch (RuntimeException e) {
                 // One mirror that cannot be removed now must not keep the others; the next pass retries it.
                 log.warn(
@@ -240,6 +254,12 @@ public class GitMirrorRetention {
                     .log("Could not read the node's free disk space; only the volume's budget applies");
             return 0;
         }
+    }
+
+    private boolean removeIfUnretained(RepositoryKey repository) {
+        // Most mirrors are kept. Recheck under the lock only for a possible deletion.
+        return !isRetained(repository)
+                && deleteUnretainedRepository(repository, LOCK_WAIT, () -> isRetained(repository));
     }
 
     private boolean isRetained(RepositoryKey repository) {
@@ -374,10 +394,13 @@ public class GitMirrorRetention {
     @ConditionalOnBackgroundWork
     static class ScheduleConfiguration {
         @Bean
-        ScheduledTaskRegistrar gitMirrorRetentionTasks(GitMirrorRetention retention) {
+        ScheduledTaskRegistrar gitMirrorRetentionTasks(
+                GitMirrorRetention retention, OrganizationJobs organizations, Workspaces workspaces) {
             var tasks = new ScheduledTaskRegistrar();
             tasks.addFixedDelayTask(new FixedDelayTask(
-                    retention::removeUnretainedMirrors, Duration.ofMinutes(1), Duration.ofMinutes(1)));
+                    () -> retention.removeUnretainedMirrors(organizations, workspaces),
+                    Duration.ofMinutes(1),
+                    Duration.ofMinutes(1)));
             tasks.addFixedDelayTask(new FixedDelayTask(
                     retention::evictLeastRecentlyUsedMirrors, Duration.ofMinutes(1), Duration.ofMinutes(1)));
             return tasks;

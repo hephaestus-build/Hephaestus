@@ -40,10 +40,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.integrations.TokenCheck;
 import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSet;
-import de.tum.cit.aet.hephaestus.connections.integrations.github.InstallationNotFoundException;
-import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubResourceAdapter;
-import de.tum.cit.aet.hephaestus.connections.integrations.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.credential.GitLabTokenRotationClient;
@@ -76,7 +72,6 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.io.IOException;
 import java.io.Serial;
-import java.io.UncheckedIOException;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
@@ -197,7 +192,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#withInstallations")
+    @MethodSource("TestTool#withInstallations")
     void anAcceptedLateRemovalCannotDestroyAnAdmittedReplacement(IntegrationKind kind) {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -232,7 +227,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#withInstallations")
+    @MethodSource("TestTool#withInstallations")
     void aLiveOwnerInAnotherWorkspacePreventsRemoval(IntegrationKind kind) {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -466,7 +461,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#withInstallations")
+    @MethodSource("TestTool#withInstallations")
     void shouldSerializeCrossWorkspaceAdoptionBehindCapturedRemoval(IntegrationKind kind) throws Exception {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -542,7 +537,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#withInstallations")
+    @MethodSource("TestTool#withInstallations")
     void shouldObserveACrossWorkspaceOwnerThatCommitsBeforeRemoval(IntegrationKind kind) throws Exception {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -577,7 +572,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#withInstallations")
+    @MethodSource("TestTool#withInstallations")
     void shouldRetainEveryFenceWhenTheProviderHidesItsTargetBehind404(IntegrationKind kind) {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -592,7 +587,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#withInstallations")
+    @MethodSource("TestTool#withInstallations")
     void shouldResumeEachAdapterAfterACrashBeforeDispatchWithoutLosingItsFence(IntegrationKind kind) {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -612,7 +607,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#withInstallations")
+    @MethodSource("TestTool#withInstallations")
     void shouldRetainEachAdaptersFenceAfterACrashFollowingRemoteDispatch(IntegrationKind kind) {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -708,29 +703,6 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 .hasMessageContaining("still removing its webhook from the previous Outline address");
         assertThat(current(old).getConfig()).isEqualTo(old.getConfig());
         assertThat(state(removal)).isEqualTo(ProviderResourceOperationState.CHECKING);
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldResolveAuthenticatedAppAbsenceOnlyBeforeAnyPossibleDispatch(boolean previouslyDispatched) {
-        Wire provider = new Wire(IntegrationKind.GITHUB);
-        Context context = context(provider);
-        Connection old = owner(provider, false, false, ConnectionState.DISCONNECTED);
-        UUID id = request(context, old).getFirst();
-        if (previouslyDispatched) {
-            context.dispatcher().dispatch(id);
-            assertThat(provider.accepted).containsExactly(provider.oldRemoteKey());
-            context.clock().now = context.clock().now.plusSeconds(61);
-        }
-        provider.live.remove(provider.oldRemoteKey());
-        context.dispatcher().dispatch(id);
-        if (previouslyDispatched) {
-            assertThat(rows.findById(id).orElseThrow().getState())
-                    .isEqualTo(ProviderResourceOperationState.CONFIRMATION_REQUIRED);
-        } else {
-            assertThat(rows.existsById(id)).isFalse();
-            assertThat(provider.accepted).isEmpty();
-        }
     }
 
     @Test
@@ -909,7 +881,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#withInstallations")
+    @MethodSource("TestTool#withInstallations")
     void shouldTryARemovalAgainAfterAFaultOfHephaestusBeforeItsRequest(IntegrationKind kind) {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -952,7 +924,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#withInstallations")
+    @MethodSource("TestTool#withInstallations")
     void shouldKeepTheOutcomeOpenAfterAFaultOfHephaestusThatFollowsTheRequest(IntegrationKind kind) {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -1238,7 +1210,6 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         ProviderResourceAdapter adapter(ConnectionResources resources) {
             return switch (kind.name()) {
                 case "FIGMA" -> throw new IllegalArgumentException("Figma has no provider installation");
-                case "GITHUB" -> github();
                 case "GITLAB" -> gitlab(resources);
                 case "SLACK" -> slack(resources);
                 case "OUTLINE" -> outline(resources);
@@ -1269,7 +1240,6 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         String origin() {
             return switch (kind.name()) {
                 case "FIGMA" -> throw new IllegalArgumentException("Figma has no provider installation");
-                case "GITHUB" -> "https://github.com";
                 case "GITLAB" -> "https://gitlab.example.test";
                 case "SLACK" -> "https://slack.com";
                 case "OUTLINE" -> "https://outline.example.test";
@@ -1307,10 +1277,8 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         }
 
         ConnectionConfig config(boolean fresh, boolean sameBot) {
-            long id = fresh ? freshId : oldId;
             return switch (kind.name()) {
                 case "FIGMA" -> throw new IllegalArgumentException("Figma has no provider installation");
-                case "GITHUB" -> new GitHubAppConfig(id, 77L, origin());
                 case "GITLAB" -> new GitLabConfig(origin(), 99L, null);
                 case "SLACK" ->
                     new SlackConfig(
@@ -1386,8 +1354,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
             }
             if (faultBeforeRead) throw fault();
             if (refused) throw answered(401);
-            // GitHub answers 404 for an installation only when it is gone, and 403 when it hides one.
-            if (readUnavailable) throw answered(IntegrationKind.GITHUB.equals(kind) ? 403 : 404);
+            if (readUnavailable) throw answered(404);
         }
 
         /** What the client of this provider makes of an answer with an error status. */
@@ -1408,7 +1375,6 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         private RuntimeException thrownByClient(WebClientException failure) {
             return switch (kind.name()) {
                 case "FIGMA" -> throw new IllegalArgumentException("Figma has no provider installation");
-                case "GITHUB" -> new UncheckedIOException(new IOException("GitHub error", failure));
                 case "GITLAB" -> failure;
                 case "SLACK" -> new SlackOAuthException("internal_error", failure);
                 case "OUTLINE" -> new OutlineApiException("Outline error", failure);
@@ -1418,31 +1384,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
 
         /** No client throws this for its provider. */
         private RuntimeException fault() {
-            var fault = new IllegalStateException(FAULT_MESSAGE);
-            // GitHub's client wraps its own faults like those of GitHub.
-            return IntegrationKind.GITHUB.equals(kind)
-                    ? new UncheckedIOException(new IOException("GitHub error", fault))
-                    : fault;
-        }
-
-        private ProviderResourceAdapter github() {
-            var app = mock(GitHubAppTokenService.class);
-            when(app.isAppConfigured()).thenReturn(true);
-            when(app.appId()).thenReturn(77L);
-            when(app.installation(anyLong())).thenAnswer(call -> {
-                inspect();
-                if (!live.contains(call.getArgument(0, Long.class).toString()))
-                    throw new InstallationNotFoundException(call.getArgument(0, Long.class));
-                return new GitHubAppTokenService.AppInstallation(
-                        call.getArgument(0, Long.class), "Organization", null, null, null);
-            });
-            doAnswer(call -> {
-                        accept(call.getArgument(0, Long.class).toString());
-                        return null;
-                    })
-                    .when(app)
-                    .deleteInstallation(anyLong());
-            return new GitHubResourceAdapter(app);
+            return new IllegalStateException(FAULT_MESSAGE);
         }
 
         private ProviderResourceAdapter gitlab(ConnectionResources resources) {

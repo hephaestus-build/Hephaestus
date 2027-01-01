@@ -2,11 +2,11 @@ package de.tum.cit.aet.hephaestus.accounts.auth.provider;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
+import de.tum.cit.aet.hephaestus.accounts.auth.provider.IntegrationAppRepository.Registered;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider.ProviderType;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AppRegistration;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AppRegistrations;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
@@ -23,7 +23,6 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,7 +34,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Transactional
 public class IntegrationAppService implements AppRegistrations {
     private final EntityManager entities;
-    private final JdbcClient jdbc;
+    private final IntegrationAppRepository store;
     private final List<AppRegistration> providers;
     private final SystemSecrets secrets;
     private final AuthEventLogger audit;
@@ -90,30 +89,6 @@ public class IntegrationAppService implements AppRegistrations {
         return update(Scope.of(scope), id, request);
     }
 
-    private record Registered(UUID id, String kind, String serverUrl, boolean enabled) {}
-
-    private List<Registered> registered(Scope scope) {
-        // A login provider owns its credentials. Its administrator changes them on the sign-in page.
-        return jdbc
-                .sql("""
-            SELECT a.id,coalesce(a.type,s.type) AS kind,coalesce(a.server_url,s.server_url) AS server_url,
-                   a.disabled_at IS NULL AS enabled
-            FROM integration_app a
-            LEFT JOIN integration_server s ON s.id=a.server_id AND s.organization_id=a.organization_id
-            WHERE a.organization_id IS NOT DISTINCT FROM CAST(:organization AS bigint)
-              AND a.workspace_id IS NOT DISTINCT FROM CAST(:workspace AS bigint)
-              AND NOT EXISTS (SELECT FROM login_provider p WHERE p.app_id=a.id)
-            ORDER BY kind,server_url,a.id
-            """)
-                .param("organization", scope.organization())
-                .param("workspace", scope.workspace())
-                .query(Registered.class)
-                .list()
-                .stream()
-                .map(Objects::requireNonNull)
-                .toList();
-    }
-
     private AppRegistrationsDTO list(Scope scope) {
         var declarations = providers.stream()
                 .map(p -> new AppProviderDTO(
@@ -126,7 +101,7 @@ public class IntegrationAppService implements AppRegistrations {
                 .toList();
         return new AppRegistrationsDTO(
                 declarations,
-                registered(scope).stream()
+                store.registered(scope.organization(), scope.workspace()).stream()
                         .filter(r ->
                                 providers.stream().anyMatch(p -> p.kind().name().equals(r.kind())))
                         .map(row -> view(scope, row, load(row.id())))
@@ -142,29 +117,9 @@ public class IntegrationAppService implements AppRegistrations {
     }
 
     private IntegrationAppDTO view(Scope scope, Registered row, IntegrationApp app) {
-        List<AppConnectionDTO> affected = scope.organization() == null
-                ? List.of()
-                : jdbc
-                        .sql("""
-             SELECT c.workspace_id,c.id AS connection_id FROM connection c
-             JOIN workspace w ON w.id=c.workspace_id
-             WHERE c.app_id=:app AND w.organization_id=current_organization() AND c.state='ACTIVE'
-               AND (CAST(:workspace AS bigint) IS NULL OR c.workspace_id=:workspace)
-             ORDER BY c.workspace_id,c.id
-             """)
-                        .param("app", row.id())
-                        .param("workspace", scope.workspace())
-                        .query(AppConnectionDTO.class)
-                        .list()
-                        .stream()
-                        .map(Objects::requireNonNull)
-                        .toList();
-        long count = scope.organization() == null
-                ? jdbc.sql("SELECT public.app_connection_count(?)")
-                        .param(row.id())
-                        .query(Long.class)
-                        .single()
-                : affected.size();
+        List<AppConnectionDTO> affected =
+                scope.organization() == null ? List.of() : store.connections(row.id(), scope.workspace());
+        long count = scope.organization() == null ? store.connectionCount(row.id()) : affected.size();
         return new IntegrationAppDTO(
                 app.getId(),
                 row.kind(),
@@ -191,11 +146,8 @@ public class IntegrationAppService implements AppRegistrations {
     }
 
     private List<Registered> beforeChange(Scope scope) {
-        // Serialize enabling and creating apps, including the first one when no app row exists yet.
-        jdbc.sql("SELECT id FROM organization WHERE id=current_organization() FOR UPDATE")
-                .query(Long.class)
-                .single();
-        return registered(scope);
+        store.lockOrganization();
+        return store.registered(scope.organization(), scope.workspace());
     }
 
     private static void requireAvailable(List<Registered> rows, String kind, String url) {
@@ -234,7 +186,9 @@ public class IntegrationAppService implements AppRegistrations {
         var app = organization == null
                 ? IntegrationApp.offer(ProviderType.valueOf(request.kind()), request.serverUrl())
                 : IntegrationApp.onServer(
-                        organization, scope.workspace(), server(scope, request.kind(), request.serverUrl()));
+                        organization,
+                        scope.workspace(),
+                        store.server(scope.workspace(), request.kind(), request.serverUrl()));
         app.setClientId(credential(request.clientId()));
         app.replaceClientSecret(credential(request.clientSecret()), secrets);
         if (declaration.signingSecret()) {
@@ -247,29 +201,6 @@ public class IntegrationAppService implements AppRegistrations {
         entities.flush();
         var registered = new Registered(app.getId(), request.kind(), request.serverUrl(), true);
         return changed(scope, registered, app, "created");
-    }
-
-    private long server(Scope scope, String kind, String url) {
-        var existing = jdbc.sql("""
-            SELECT id FROM integration_server WHERE organization_id=current_organization() AND type=:kind AND server_url=:url
-            AND (workspace_id IS NULL OR workspace_id=:workspace) ORDER BY workspace_id NULLS FIRST LIMIT 1
-            """)
-                .param("kind", kind)
-                .param("url", url)
-                .param("workspace", scope.workspace())
-                .query(Long.class)
-                .optional();
-        if (existing.isPresent()) return existing.orElseThrow();
-        return jdbc.sql("""
-            INSERT INTO integration_server(organization_id,workspace_id,type,server_url,outline_origin)
-            VALUES(current_organization(),?,?,?,?) RETURNING id
-            """)
-                .param(scope.workspace())
-                .param(kind)
-                .param(url)
-                .param(IdentityProvider.outlineOrigin(kind, url))
-                .query(Long.class)
-                .single();
     }
 
     private IntegrationAppDTO update(Scope scope, UUID id, UpdateAppDTO request) {

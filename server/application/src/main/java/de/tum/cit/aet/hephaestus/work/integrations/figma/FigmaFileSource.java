@@ -7,8 +7,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Authorized;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -32,8 +30,6 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 
 /** The local version and its author select the practice. ItemParts reads the evidence on demand. */
 @Component
@@ -42,7 +38,6 @@ import tools.jackson.databind.ObjectMapper;
 @Transactional(readOnly = true, noRollbackFor = ItemCaptureException.class)
 class FigmaFileSource implements ItemSource, ItemSourceAccess, ModelItemLabels {
     private final FigmaFileRepository files;
-    private final ObjectMapper mapper;
 
     @Override
     public Set<ItemKind> kinds() {
@@ -164,19 +159,5 @@ class FigmaFileSource implements ItemSource, ItemSourceAccess, ModelItemLabels {
         var source = new WorkspaceConnectionRef(
                 IntegrationKind.FIGMA, item.workspaceId(), row.team(), Objects.requireNonNull(item.connectionId()));
         return new ItemSnapshot(item, version, source, Map.of(), List.of(writer), row.label());
-    }
-
-    @Override
-    public JsonNode record(ItemSnapshot pinned, Map<String, byte[]> capturedFiles) {
-        var row = current(pinned.item())
-                .filter(value -> value.file().version().equals(pinned.version().value()))
-                .orElseThrow(
-                        () -> new ItemCaptureException(ItemCaptureCode.VERSION_UNAVAILABLE, "The design has changed."));
-        return mapper.valueToTree(row.file().title());
-    }
-
-    @Override
-    public CaptureContribution capture(ItemSnapshot pinned, CaptureRequest request) {
-        return CaptureContribution.empty();
     }
 }

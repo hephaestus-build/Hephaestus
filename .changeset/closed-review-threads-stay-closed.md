@@ -1,5 +1,5 @@
 ---
-"hephaestus": patch
 ---
 
-When a problem returns after Hephaestus resolves its review thread, Hephaestus leaves the thread closed and can raise the problem in a new note.
+The release note about Checks and Findings covers this change.
+The shared session now decides whether to comment on the work.

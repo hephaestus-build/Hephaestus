@@ -38,7 +38,6 @@ class DefinerFunctionAllowlistDatabaseTest {
             // Only a matching active connection in this organization can adopt a pending installation.
             "public.bind_github_installation(installation bigint, native_account bigint, account_type text, p_workspace bigint)",
             "public.app_connection_count(p_app uuid)",
-            "public.webhook_registration(p_app uuid)",
             "public.audit_first_admin(p_created boolean)",
             "public.emergency_route(p_workspace bigint, p_actor bigint)",
             "public.github_installation_organization(p_installation bigint)",
@@ -51,8 +50,6 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.erase_calibration_captures(ws bigint, captures uuid[])",
             "public.erase_calibration_sources(ws bigint, kinds text, items bigint[])",
             "public.captured_version_facts(workspace bigint, works bigint[], versions uuid[], row_lock text)",
-            "public.card_command_keys(feedback_ids uuid[])",
-            "public.card_command_export(command_keys jsonb)",
             "public.delete_feedback_copy_locations(p_workspace bigint, cutoff timestamp with time zone)",
             "public.erase_person_feedback_copy_locations(identities jsonb, ids bigint[])",
             "public.keep_feedback_copy_locations(p_workspace bigint, copy_ids uuid[], locators text[],"

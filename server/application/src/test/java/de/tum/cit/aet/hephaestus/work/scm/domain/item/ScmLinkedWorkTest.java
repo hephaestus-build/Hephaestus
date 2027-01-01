@@ -48,9 +48,10 @@ class ScmLinkedWorkTest extends BaseUnitTest {
         var wrongSource = new Preview(visible(issue, 41, 8), null, null);
         var peer = new Preview(visible(issue, 42, 7), null, null);
         when(access.selectedRow(root)).thenReturn(Optional.of(40L));
-        when(items.closingLinks(1, List.of(40L))).thenReturn(List.of(
-                new ScmItemQueryRepository.ClosingLink(11, 40, 14L),
-                new ScmItemQueryRepository.ClosingLink(11, 40, 13L)));
+        when(items.closingLinks(1, List.of(40L)))
+                .thenReturn(List.of(
+                        new ScmItemQueryRepository.ClosingLink(11, 40, 14L),
+                        new ScmItemQueryRepository.ClosingLink(11, 40, 13L)));
         // The newest item comes first, so the withheld one does not use up the limit.
         var ids = List.of(11L, 14L, 13L);
         when(references.readIds(1, 9, ids, true))

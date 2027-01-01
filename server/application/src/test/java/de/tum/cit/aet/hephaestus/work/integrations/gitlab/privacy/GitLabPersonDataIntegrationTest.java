@@ -14,6 +14,8 @@ import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
+import de.tum.cit.aet.hephaestus.work.spi.WorkPeople;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.util.List;
@@ -68,6 +70,37 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
             owners.ofWorkspaceJob(workspace.getId());
             authoredChange = store(person);
             store(other);
+        });
+    }
+
+    @Test
+    void findsThePeopleAndCommitsOnlyOnTheRequestedChange(
+            @Autowired WorkPeople people,
+            @Autowired RecordedScmWork recorded,
+            @Autowired TransactionTemplate transactions) {
+        long repository = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT project_id FROM gitlab.merge_request WHERE id=?", Long.class, authoredChange));
+        long commit = id();
+        jdbc.update("""
+                INSERT INTO git_commit (id,repository_id,sha,message,authored_at,committed_at,additions,deletions,
+                    changed_files,author_id) VALUES (?,?,?,'Patch',now(),now(),1,0,1,?)
+                """, commit, repository, "a".repeat(40), other);
+        jdbc.update(
+                "INSERT INTO gitlab.merge_request_commit (merge_request_id,commit_id) VALUES (?,?)",
+                authoredChange,
+                commit);
+        transactions.executeWithoutResult(status -> {
+            owners.ofWorkspaceJob(workspace.getId());
+            var change = List.of(authoredChange);
+            assertThat(recorded.peopleOn(change).get(authoredChange)).containsExactlyInAnyOrder(person, other);
+            assertThat(people.itemsNaming(List.of(other))).contains(authoredChange);
+            assertThat(people.changesWrittenBy(List.of(other))).containsExactly(authoredChange);
+            assertThat(people.changesWrittenBy(List.of(person))).isEmpty();
+            assertThat(recorded.withUnlinkedAuthors(change)).isEmpty();
+            assertThat(recorded.repositoriesWithUnlinkedAuthors(List.of(repository, -1L)))
+                    .containsExactly(-1L);
+            assertThat(recorded.commitRepositoriesOf(new PersonScope(null, List.of(), List.of(other))))
+                    .containsExactly(repository);
         });
     }
 

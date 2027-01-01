@@ -172,7 +172,6 @@ class OutlineConnectionCourseTest extends BaseUnitTest {
         var receiver = new Receiver(1, 5);
         when(clients.open(receiver)).thenReturn(client);
         var routing = mock(EventRouter.Routing.class);
-        when(routing.client(receiver)).thenReturn(client);
         when(routing.facts(any(), eq(client.principal()), any()))
                 .thenReturn(new EventRouter.Facts(
                         true, true, false, false, false, false, false, Optional.empty(), Set.of(), Set.of()));
@@ -196,6 +195,7 @@ class OutlineConnectionCourseTest extends BaseUnitTest {
                 JsonMapper.shared(),
                 new PassThroughTransactionTemplate(),
                 routing,
+                clients,
                 source,
                 sync,
                 mock(),

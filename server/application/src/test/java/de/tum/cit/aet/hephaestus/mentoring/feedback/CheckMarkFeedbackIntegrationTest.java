@@ -8,14 +8,11 @@ import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckMarkService;
-import de.tum.cit.aet.hephaestus.reviews.check.ThreadEvidence;
-import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkChanged;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,9 +23,6 @@ class CheckMarkFeedbackIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     @Autowired
     CheckMarkService marks;
-
-    @Autowired
-    ThreadEvidence threads;
 
     @Autowired
     FeedbackGate gate;
@@ -101,24 +95,5 @@ class CheckMarkFeedbackIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(restored.getState()).isEqualTo(FeedbackState.READY);
         assertThat(gate.evaluate(restored, FeedbackCheckStage.EGRESS).reason())
                 .isEqualTo(FeedbackStopReason.FEEDBACK_OFF);
-    }
-
-    @Test
-    void shouldFindWhatFeedbackRestsOnOnlyInItsWorkspace() {
-        var parent = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
-        var check = negativeCheck();
-        bind(parent, check);
-        var other = createWorkspace(
-                "feedback-other",
-                "Feedback other",
-                "feedback-other-org",
-                AccountType.ORG,
-                persistUser("feedback-other-owner"));
-
-        // A request to resolve a thread reads what the feedback rests on only in its own workspace.
-        assertThat(threads.basis(workspace.getId(), parent.getId()))
-                .extracting(CheckFacts::id)
-                .containsExactly(check.getId());
-        assertThat(threads.basis(other.getId(), parent.getId())).isEmpty();
     }
 }

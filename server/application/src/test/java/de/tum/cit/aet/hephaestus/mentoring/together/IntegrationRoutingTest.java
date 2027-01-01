@@ -38,8 +38,8 @@ class IntegrationRoutingTest {
         var accounts = mock(AccountIdentityQuery.class);
         var members = mock(WorkspaceMemberships.class);
         var events = new ArrayList<Object>();
-        var routing = new IntegrationRouting(
-                mock(), items, accounts, members, mock(), mock(), mock(), mock(), events::add, mock());
+        var routing =
+                new IntegrationRouting(items, accounts, members, mock(), mock(), mock(), mock(), events::add, mock());
         var principal = new Principal(1, 2, 3, "chat", "team", "bot");
         var fact = new Observation(
                 Observation.Kind.MESSAGE_ADDED,
@@ -62,8 +62,8 @@ class IntegrationRoutingTest {
         var input = new Observation.DirectInput("Please explain the decision", false);
         EventRouter.decide(source, routing.facts(source, principal, Optional.empty()))
                 .forEach(route -> routing.direct(
-                        new Observation.DirectMessage(route.account().orElseThrow(), source, input)));
-        assertThat(events).containsExactly(new Observation.DirectMessage(4, source, input));
+                        new Observation.DirectMessage(route.account().orElseThrow(), source, principal.team(), input)));
+        assertThat(events).containsExactly(new Observation.DirectMessage(4, source, principal.team(), input));
         verifyNoInteractions(items);
     }
 
@@ -72,8 +72,7 @@ class IntegrationRoutingTest {
         var items = mock(ObservedItems.class);
         var actions = mock(IntegrationActions.class);
         var plans = mock(PlanLock.class);
-        var routing =
-                new IntegrationRouting(mock(), items, mock(), mock(), actions, mock(), mock(), plans, mock(), mock());
+        var routing = new IntegrationRouting(items, mock(), mock(), actions, mock(), mock(), plans, mock(), mock());
         var principal = new Principal(1, 2, 3, "notes", "team", "bot");
         var fact = new Observation(
                 Observation.Kind.MESSAGE_ADDED,
@@ -106,7 +105,7 @@ class IntegrationRoutingTest {
         assertThat(source.getValue().decision()).isEqualTo(wake.id().toString());
         assertThat(input.getValue().message().object()).isEqualTo("msg");
         var deliveries = mock(SessionDeliveries.class);
-        var authority = new QuestionActions(mock(), deliveries, items);
+        var authority = new QuestionActions(deliveries, items);
         when(items.holdForAction(principal, 4)).thenReturn(true);
         assertThat(authority.hold(source.getValue())).isFalse();
         when(deliveries.answering(1, 4, 2, wake.id(), cause.id())).thenReturn(true);

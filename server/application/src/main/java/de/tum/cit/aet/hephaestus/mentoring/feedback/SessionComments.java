@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.work.api.ObservedItems;
+import de.tum.cit.aet.hephaestus.work.evidence.WorkTools;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.time.Clock;
 import java.time.Duration;
@@ -58,6 +59,7 @@ class SessionComments implements PersonalFeedback.Delivery {
     private final SessionDeliveries deliveries;
     private final ProvenanceSigner provenance;
     private final Clock clock;
+    private final WorkTools tools;
 
     @Override
     public void startMessage(long workspace, long account, UUID receipt, String text, Instant at) {
@@ -70,7 +72,7 @@ class SessionComments implements PersonalFeedback.Delivery {
                 .isPresent();
     }
 
-    Optional<Current> current(long workspace, long item, Optional<String> thread) {
+    Optional<Current> current(long workspace, long item, Optional<String> thread, String text, String call) {
         var selected = items.selected(workspace, item)
                 .filter(s -> actions.installed(s.provider()))
                 .orElse(null);
@@ -79,11 +81,19 @@ class SessionComments implements PersonalFeedback.Delivery {
         if (!selected.provider().equals(client.principal().integration()))
             throw new SecurityException("Wrong integration");
         return actions.current(client, Long.toString(item), thread)
-                .map(seen -> new Current(client.principal(), item, thread, seen, actions.available(client)));
+                .map(seen -> new Current(
+                        client.principal(),
+                        item,
+                        thread,
+                        seen,
+                        actions.available(client),
+                        tools.readableLinks(
+                                workspace, item, client.principal().connection(), FeedbackTextPolicy.links(text)),
+                        call));
     }
 
     List<Offer> offers(long ws, long item) {
-        var current = current(ws, item, Optional.empty()).orElse(null);
+        var current = current(ws, item, Optional.empty(), "", "").orElse(null);
         if (current == null) return List.of();
         var result = new ArrayList<Offer>();
         current.offers().stream()
@@ -134,7 +144,7 @@ class SessionComments implements PersonalFeedback.Delivery {
     /** A live read of the shared session's own comments. A saved action does not prove that its text still stands. */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public List<Comment> delivered(long workspace, long item) {
-        var current = current(workspace, item, Optional.empty()).orElse(null);
+        var current = current(workspace, item, Optional.empty(), "", "").orElse(null);
         if (current == null) return List.of();
         var client = clients.open(new Receiver(workspace, current.owner().connection()));
         if (!client.principal().equals(current.owner())) return List.of();
@@ -280,6 +290,7 @@ class SessionComments implements PersonalFeedback.Delivery {
         }
         var action = offer;
         IntegrationActions.Original original = null;
+        SessionDeliveries.Question addressed = null;
         if (offer.operation() == Operation.EDIT || correcting.isPresent()) {
             var key = Objects.requireNonNull(inputs.get("originalKey"));
             original = actions.confirmedMessage(current.owner(), Long.toString(item), offer.name(), key)
@@ -327,6 +338,7 @@ class SessionComments implements PersonalFeedback.Delivery {
                     current.seen().version());
             if (question.isEmpty()) return refuse(ws, item, send);
             var asked = question.orElseThrow();
+            addressed = asked;
             cause = asked.cause();
             // The first addressed turn owns the answer, even after several edits to the question.
             if (asked.firstDelivery().isPresent()) {
@@ -359,7 +371,40 @@ class SessionComments implements PersonalFeedback.Delivery {
         }
         var words = text.toString();
         if (words.isBlank() || words.length() > 60000) return refuse(ws, item, send);
-        var blocked = FeedbackTextPolicy.suppliedBy(quotes).refusal(Map.of("comment", words));
+        boolean reply = offer.operation() == Operation.REPLY && send.covers().isEmpty();
+        var policy =
+                reply ? FeedbackTextPolicy.forReply(current.readableLinks()) : FeedbackTextPolicy.suppliedBy(quotes);
+        var blocked = policy.refusal(Map.of("comment", words));
+        var admittedText = send;
+        if (reply && addressed != null && blocked != null && blocked.rule() == FeedbackTextPolicy.Rule.LINK) {
+            if (!addressed.refusedBefore(current.call())) {
+                if (addressed.refusedCall().isEmpty()) deliveries.refused(ws, item, addressed.id(), current.call());
+                var missing = FeedbackTextPolicy.links(words).stream()
+                        .filter(link -> !current.readableLinks().contains(link))
+                        .sorted()
+                        .findFirst()
+                        .orElseThrow();
+                return sends.notAllowed(
+                        ws,
+                        item,
+                        send,
+                        "This link is not available to the readers of this thread: " + missing
+                                + ". Cite work they can open or answer without the link.");
+            }
+            words = FeedbackTextPolicy.withoutUnreadableLinks(words, current.readableLinks());
+            if (words.isBlank() || words.length() > 60000) return refuse(ws, item, send);
+            blocked = policy.refusal(Map.of("comment", words));
+            admittedText = new ItemSends.Send(
+                    send.key(),
+                    send.by(),
+                    send.kind(),
+                    send.covers(),
+                    send.dependsOn(),
+                    send.seen(),
+                    words,
+                    List.of(),
+                    send.words());
+        }
         if (blocked != null) return sends.notAllowed(ws, item, send, blocked.repair());
         var proof = provenance
                 .sign(ProvenanceRecord.Kind.FEEDBACK, words, model, now)
@@ -383,7 +428,7 @@ class SessionComments implements PersonalFeedback.Delivery {
                 send.key(),
                 false,
                 List.of(findings));
-        var admitted = sends.send(ws, item, send, pins);
+        var admitted = sends.send(ws, item, admittedText, pins);
         if (admitted instanceof Answer.Done<Intent>)
             actions.enqueue(source, input, null, null, now.plus(Duration.ofMinutes(30)));
         return admitted;

@@ -239,5 +239,4 @@ public interface GitLabIssueRepository extends JpaRepository<GitLabIssue, Long> 
             WHERE parent.workspace_id=:workspaceId AND p.id=:parentId
             """, nativeQuery = true)
     Children countChildren(long parentId, long workspaceId);
-
 }

@@ -14,7 +14,6 @@ text_source
 feedback_copy
 feedback_decision
 feedback_response
-feedback_thread_resolution
 identity
 issued_jwt
 item
@@ -53,7 +52,6 @@ slack.channel_consent_event
 slack.message
 slack.channel
 slack.participant_consent
-slack.personal_context_grant
 slack.thread
 sync_job
 work_copy_generation

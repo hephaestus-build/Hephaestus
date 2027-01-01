@@ -2,9 +2,6 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuedependency;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
-import de.tum.cit.aet.hephaestus.work.item.ItemRelations.Inventory;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex.IssueLink;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
@@ -14,12 +11,15 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepos
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.work.item.ItemRelations.Inventory;
 import de.tum.cit.aet.hephaestus.work.scm.common.RepeatedOutage;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex.IssueLink;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.time.Duration;
-import java.util.HashSet;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -159,8 +159,13 @@ public class GitLabIssueDependencySyncService {
         List<Map<String, Object>> links = new ArrayList<>();
         var seen = new HashSet<String>();
         for (int page = 1; ; page++) {
-            var answer = access.read(REQUEST_TIMEOUT, new ParameterizedTypeReference<List<Map<String, Object>>>() {},
-                    "/projects/{project}/issues/{iid}/links?per_page=100&page={page}", projectId, issue.getIid(), page);
+            var answer = access.read(
+                    REQUEST_TIMEOUT,
+                    new ParameterizedTypeReference<List<Map<String, Object>>>() {},
+                    "/projects/{project}/issues/{iid}/links?per_page=100&page={page}",
+                    projectId,
+                    issue.getIid(),
+                    page);
             var body = answer.getBody();
             if (body == null) return 0;
             for (var link : body) {
@@ -200,7 +205,9 @@ public class GitLabIssueDependencySyncService {
                 case "is_blocked_by" -> blockedBy.add(target);
                 case "blocks" -> blocking.add(target);
                 case "relates_to" -> related.add(target);
-                default -> { return 0; }
+                default -> {
+                    return 0;
+                }
             }
         }
         long workspace = read.connection().workspaceId();

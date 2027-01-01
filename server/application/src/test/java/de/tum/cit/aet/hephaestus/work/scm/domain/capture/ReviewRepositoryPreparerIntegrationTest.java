@@ -16,16 +16,14 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
@@ -33,15 +31,10 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryLockManage
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryProperties;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTransportFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTreeSnapshots;
-import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
@@ -53,18 +46,17 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
-class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
-    @Autowired
-    private TransactionTemplate transactions;
+class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest implements ServiceWorkspace {
+    @Override
+    public long serviceWorkspaceId() {
+        return context.pinned().item().workspaceId();
+    }
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
-
-    @Autowired
-    private RepositoryMonitors workspaceMonitors;
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -84,14 +76,8 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private StoredWorkReader stored;
 
-    @Autowired
-    private DeliveredPullRequestCommentLookup delivered;
-
-    @Autowired
-    private PersonDataCopyRecorder personCopies;
-
     private static final String HEAD = "a".repeat(40);
-    private ScmCaptureContext context;
+    private ScmCaptureFixtures.Work context;
     private ReviewRepositoryPreparer preparer;
     private GitCredentials credentials;
     private MockWebServer upstream;
@@ -141,8 +127,7 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
         when(git.isRepositoryCloned(any())).thenReturn(true);
         when(git.commitExists(any(), anyString())).thenReturn(true);
         when(git.reviewBase(any(), eq("b".repeat(40)), eq(HEAD))).thenReturn("b".repeat(40));
-        preparer =
-                new ReviewRepositoryPreparer(git, stored, connections, credentials, workspaceMonitors, providerLookup);
+        preparer = new ReviewRepositoryPreparer(git, stored, connections, credentials, providerLookup);
     }
 
     @AfterEach
@@ -159,8 +144,7 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
                 new FabricLayout(temporary.resolve("fabric").toString()),
                 GitTransportFixtures.simulator(upstream.getPort()),
                 new SimpleMeterRegistry());
-        var realPreparer =
-                new ReviewRepositoryPreparer(git, stored, connections, credentials, workspaceMonitors, providerLookup);
+        var realPreparer = new ReviewRepositoryPreparer(git, stored, connections, credentials, providerLookup);
 
         var remote = realPreparer.remote(context.pinned(), context.work());
 
@@ -171,60 +155,9 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepDescriptionAndDiscussionWhenGitLabCannotSupplyGitObjects() throws Exception {
-        upstream.enqueue(new MockResponse.Builder().code(404).build());
-        var properties = new GitRepositoryProperties(true, 1, 1024 * 1024, 1L << 40);
-        var locks = new GitRepositoryLockManager();
-        var layout = new FabricLayout(temporary.resolve("fabric").toString());
-        var transports = GitTransportFixtures.simulator(upstream.getPort());
-        var git = new GitRepositoryManager(properties, locks, layout, transports, new SimpleMeterRegistry());
-        var snapshots =
-                new GitTreeSnapshots(git, properties, locks, layout, transports, GitTransportFixtures.copyFence());
-        var realPreparer =
-                new ReviewRepositoryPreparer(git, stored, connections, credentials, workspaceMonitors, providerLookup);
-        var content = new PullRequestContentSource(new JsonMapper(), git, stored, realPreparer, delivered);
-        var tree = new RepositoryTreeContentSource(git, snapshots, realPreparer, personCopies);
-        var capture = new ScmCaptureContext(
-                context.pinned(), context.request(), context.work(), new ScmCapturePreparation(), context.capturedAt());
-        var remote = realPreparer.remote(capture.pinned(), capture.work());
-        capture.preparation().fetch(() -> realPreparer.fetch(remote));
-        // The product captures an item in one transaction, which loads what the record needs.
-        var captured =
-                Objects.requireNonNull(transactions.execute(status -> content.capture(capture, content.sourceKinds())));
-        var repository = tree.prepare(capture);
-        try {
-            assertThat(new String(
-                            Objects.requireNonNull(captured.files().get(PullRequestContentSource.DESCRIPTION_FILE)),
-                            StandardCharsets.UTF_8))
-                    .isEqualTo("Retained description");
-            assertThat(captured.files())
-                    .containsKey("context/comments.json")
-                    .doesNotContainKeys(PullRequestContentSource.CHANGE_FILE, PullRequestContentSource.COMMITS_FILE);
-            assertThat(captured.completeness())
-                    .containsEntry(PullRequestContentSource.CORE, SourceCompleteness.COMPLETE)
-                    .containsEntry(PullRequestContentSource.COMMENTS, SourceCompleteness.COMPLETE)
-                    .doesNotContainKey(PullRequestContentSource.DIFF);
-            assertThat(captured.stateOverrides())
-                    .containsEntry(
-                            PullRequestContentSource.DIFF,
-                            new SourceCaptureState.Unavailable(SourceAbsenceReason.REPOSITORY_FETCH_FAILED));
-            assertThat(repository.stateOverrides())
-                    .containsEntry(
-                            RepositoryTreeContentSource.KIND,
-                            new SourceCaptureState.Unavailable(SourceAbsenceReason.REPOSITORY_FETCH_FAILED));
-            assertThat(repository.files()).isEmpty();
-            assertThat(repository.filesOnDisk()).isEmpty();
-            assertThat(repository.directories()).isEmpty();
-            assertThat(upstream.getRequestCount()).isEqualTo(1);
-        } finally {
-            if (captured.cleanup() != null) captured.cleanup().close();
-            if (repository.cleanup() != null) repository.cleanup().close();
-        }
-    }
-
-    @Test
     void shouldPrepareTheGitLabRangeWhenTheProviderBaseIsTheMergeBase() {
-        var prepared = preparer.prepare(context);
+        var prepared = preparer.inMirror(preparer.remote(context.pinned(), context.work()))
+                .orElseThrow();
         assertThat(prepared.head()).isEqualTo(HEAD);
         assertThat(prepared.base()).isEqualTo("b".repeat(40));
     }

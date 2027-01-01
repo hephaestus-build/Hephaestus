@@ -39,11 +39,16 @@ const pluginRepositories = async (file: string) => {
 	return block.replaceAll(/\s*\/\/.*$/gmu, "");
 };
 
-void test("the GitHub course runs on server changes in every pull request tier", async () => {
+void test("the integration courses run on server changes in every pull request tier", async () => {
 	const tests = parseDocument(await readFile(".github/workflows/ci-tests.yml", "utf8"));
-	const courseJob = "server-github-course";
-	const command = namedStep(tests, ["jobs", courseJob], "Verify the GitHub course");
-	assert.equal(command.get("run"), "vp run test:server:github");
+	const filters = pathFilters(await readFile(".github/workflows/cicd.yml", "utf8"));
+	for (const course of ["github", "gitlab", "slack", "outline", "figma"]) {
+		const file = `scripts/${course}-course.ts`;
+		assert.ok(filters.server?.some((pattern) => minimatch(file, pattern)) === true, file);
+	}
+	const courseJob = "server-courses";
+	const command = namedStep(tests, ["jobs", courseJob], "Verify the integration courses");
+	assert.equal(command.get("run"), "vp run test:server:courses");
 	assert.equal(command.getIn(["env", "HEPHAESTUS_TEST_POSTGRES_IMAGE"]), "hephaestus-postgres:ci");
 	for (const [server, skip, draft, light, migration, expected] of [
 		[true, false, false, false, false, true],
@@ -1294,7 +1299,7 @@ void describe("ci-contract: server", () => {
 					(item) => item.get("uses") === "./.github/actions/restore-server-build",
 				);
 				const runsSuite = declared.some((item) =>
-					/test:server:(?:unit|integration|github)|:application:databaseTest/u.test(
+					/test:server:(?:unit|integration|courses)|:application:databaseTest/u.test(
 						String(item.get("run")),
 					),
 				);

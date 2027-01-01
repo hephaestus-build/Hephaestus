@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
@@ -38,6 +37,7 @@ import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
@@ -171,7 +171,8 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
                 schedulerProperties,
                 processor,
                 writes,
-                index, mock(ApplicationEventPublisher.class),
+                index,
+                mock(ApplicationEventPublisher.class),
                 GitHubRepositoryPagesFixture.overStoredConnections(context, client));
 
         service.syncSubIssuesForScope(workspace.getId());
@@ -258,7 +259,8 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
                 schedulerProperties,
                 processor,
                 writes,
-                index, publisher,
+                index,
+                publisher,
                 GitHubRepositoryPagesFixture.overStoredConnections(context, client(pages)));
 
         service.syncSubIssuesForScope(workspace.getId());

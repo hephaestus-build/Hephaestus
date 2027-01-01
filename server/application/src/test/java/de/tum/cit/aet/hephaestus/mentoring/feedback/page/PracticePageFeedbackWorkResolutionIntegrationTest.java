@@ -7,14 +7,12 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.mentoring.feedback.AbstractFeedbackIntegrationTest;
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.check.FeedbackViews;
 import de.tum.cit.aet.hephaestus.reviews.check.FeedbackViews.OpportunityRequest;
 import de.tum.cit.aet.hephaestus.reviews.check.PageChecks;
 import de.tum.cit.aet.hephaestus.reviews.check.trend.WorkResolution;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -35,10 +33,8 @@ class PracticePageFeedbackWorkResolutionIntegrationTest extends AbstractFeedback
     private FeedbackViews feedbackViews;
 
     @Test
-    void shouldOfferNoResultRecordedAtTheCutoff() {
-        var parent = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
+    void shouldOfferNoCheckRecordedAtTheCutoff() {
         var check = check();
-        bind(parent, check);
         occasionedByTheWork();
         assertThat(later(AT.minusSeconds(1), AT.plusSeconds(3600), check.getPracticeId()))
                 .extracting(CheckFacts::id)
@@ -47,9 +43,9 @@ class PracticePageFeedbackWorkResolutionIntegrationTest extends AbstractFeedback
     }
 
     @Test
-    void shouldOfferAResultAfterAnAcceptedMark() {
+    void shouldOfferACheckAfterAnAcceptedMark() {
         var check = check();
-        jdbc.update(
+        fixtureRows.update(
                 "INSERT INTO"
                         + " check_mark(id,workspace_id,check_id,kind,reason,created_by_id,created_at)"
                         + " VALUES (?,?,?,'ACCEPTED','Accepted for this change.',?,?)",
@@ -77,7 +73,7 @@ class PracticePageFeedbackWorkResolutionIntegrationTest extends AbstractFeedback
     }
 
     @Test
-    void shouldOfferOnlyResultsStrictlyBetweenTheBoundsOldestFirst() {
+    void shouldOfferOnlyChecksStrictlyBetweenTheBoundsOldestFirst() {
         var first = check();
         var start = laterCheck(first, CheckOutcome.MET, AT.plusSeconds(60));
         var tiedA = laterCheck(first, CheckOutcome.MET, AT.plusSeconds(120));
@@ -99,15 +95,13 @@ class PracticePageFeedbackWorkResolutionIntegrationTest extends AbstractFeedback
 
     @Test
     void shouldResolveAtTheThirdCleanItemAfterAProblemResetsTheRun() {
-        var parent = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
         var first = check();
-        bind(parent, first);
         laterCheck(first, CheckOutcome.MET, AT.plusSeconds(60));
         var problem = laterCheck(first, CheckOutcome.NOT_MET, AT.plusSeconds(120));
         var cleanA = laterCheck(first, CheckOutcome.MET, AT.plusSeconds(180));
         var cleanB = laterCheck(first, CheckOutcome.MET, AT.plusSeconds(180));
         var cleanC = laterCheck(first, CheckOutcome.MET, AT.plusSeconds(240));
-        var request = new OpportunityRequest(parent.getId(), first.getPracticeId(), developerId, AT);
+        var request = new OpportunityRequest(first.getId(), first.getPracticeId(), developerId, AT);
 
         var afterProblem = resolve(request, AT.plusSeconds(150));
         assertThat(afterProblem.resolvedAt()).isNull();
@@ -150,6 +144,7 @@ class PracticePageFeedbackWorkResolutionIntegrationTest extends AbstractFeedback
     }
 
     private void occasionedByTheWork() {
-        jdbc.update("UPDATE review SET origin='EVENT' WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
+        fixtureRows.update(
+                "UPDATE review SET origin='EVENT' WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
     }
 }

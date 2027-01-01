@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationEvents;
@@ -34,6 +35,7 @@ public class GitLabDeliveries {
     private final GitLabDiscussionReads discussions;
     private final Integration<?, ?, Change, ?> integration;
     private final EventRouter.Routing routing;
+    private final ConnectionClients clients;
     private final TransactionTemplate transactions;
 
     public void merge(Event event, GitLabMergeRequestEventDTO payload, StoredVersion stored, EventSteps steps) {
@@ -52,7 +54,7 @@ public class GitLabDeliveries {
                 .orElse(null);
         if (subject == null) return;
         var change = new GitLabObservations.Merge(subject.id(), subject.actor(), stored, payload);
-        IntegrationEvents.deliver(integration, change, event, steps, transactions, routing);
+        IntegrationEvents.deliver(integration, change, event, steps, transactions, routing, clients::open);
     }
 
     public void note(Event event, GitLabNoteEventDTO payload, EventSteps steps) {
@@ -81,7 +83,7 @@ public class GitLabDeliveries {
                 .parent(receiver, payload.project().id(), note.noteableId(), type, note.id(), note.authorId())
                 .orElse(null);
         if (work == null) return;
-        var client = routing.client(receiver);
+        var client = clients.open(receiver);
         var account = client.principal().account();
         for (var discussion : client.send(GitLabNotes.DISCUSSIONS, work.subject())) {
             if (!discussion.visible(work.nativeId())
@@ -119,7 +121,7 @@ public class GitLabDeliveries {
                     Optional.ofNullable(BaseGitLabProcessor.parseGitLabTimestamp(note.updatedAt())),
                     address,
                     pin.orElseThrow());
-            IntegrationEvents.deliver(integration, message, event, steps, transactions, routing);
+            IntegrationEvents.deliver(integration, message, event, steps, transactions, routing, clients::open);
             return;
         }
     }

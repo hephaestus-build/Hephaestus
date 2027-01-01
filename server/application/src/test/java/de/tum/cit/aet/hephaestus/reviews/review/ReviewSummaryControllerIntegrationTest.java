@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
@@ -12,7 +11,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.trace.ItemTraceQueryService;
@@ -20,7 +18,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
-import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
@@ -70,9 +67,6 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     @FixtureSql.Rows
     JdbcClient jdbc;
 
-    @Autowired
-    PracticeModelTestFixtures fixtures;
-
     Scenario scenario;
 
     long scenarioAccountId;
@@ -110,7 +104,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 scriptCall(check);
                 // Every other review starts from an event of the work; the others keep their requester.
                 if (recorded.size() % 2 == 0) eventOfReview.put(check.getReviewId(), startedByEvent(check));
-                fixtures.feedback(check, FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, "Recorded feedback");
+                if (recorded.size() == 1) data.commentAt(check, at);
                 recorded.add(check);
             }
         };
@@ -139,7 +133,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
             assertThat(outcomes.met()).isEqualTo(met ? 1 : 0);
             assertThat(outcomes.notMet()).isEqualTo(met ? 0 : 1);
             assertThat(summary.jobCount()).isEqualTo(1);
-            assertThat(summary.feedback().delivered()).isOne();
+            assertThat(summary.feedback().delivered()).isEqualTo(review == 1 ? 1 : 0);
             var event = eventOfReview.get(check.getReviewId());
             if (event == null) {
                 assertThat(summary.startedBy()).isNull();

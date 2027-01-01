@@ -39,6 +39,14 @@ class OrganizationIsolationDatabaseTest {
         String insertItem =
                 "INSERT INTO item(workspace_id,kind,server_id,source_tool,native_id) VALUES (?, 'github.repository', ?, 'GITHUB', '456')";
         refuse(owner, insertItem, a.workspace(), b.server());
+        String insertEvent = """
+                INSERT INTO provider_event(organization_id,workspace_id,server_id,provider,subject,scope_key,delivery_key,
+                                           payload,state,attempt,failures,lease_epoch)
+                VALUES (?,?,?,'github','github.a.b.issue','test',gen_random_uuid()::text,'','QUEUED',0,0,0)
+                """;
+        refuse(owner, insertEvent, a.id(), a.workspace(), b.server());
+        refuse(owner, insertEvent.replace("VALUES (?,?,?", "VALUES (?,NULL,?"), a.id(), b.server());
+        owner.update(insertEvent, a.id(), a.workspace(), a.server());
         assertThatThrownBy(() -> owner.update("""
                 INSERT INTO integration_server(organization_id,workspace_id,type,server_url)
                 SELECT organization_id,id,'GITHUB','https://github.com' FROM workspace WHERE id=?
@@ -61,10 +69,43 @@ class OrganizationIsolationDatabaseTest {
                 .containsExactly(workspaceServer);
         owner.update(insertItem, a.workspace(), workspaceServer);
         refuse(owner, insertItem, another, workspaceServer);
+        refuse(owner, insertEvent, a.id(), another, workspaceServer);
         refuse(owner, """
                 INSERT INTO connection(workspace_id,server_id,kind,credentials_associated_data,state,config,origin,server_url)
                 VALUES (?,?,'GITHUB',gen_random_uuid()::text,'ACTIVE','{"mode":"GITHUB_PAT"}','https://github.com','https://github.com')
                 """, another, workspaceServer);
+    }
+
+    @Test
+    void shouldKeepTheChannelOnItsOwnServerAfterDisconnect() {
+        var database = TestDatabaseCleanup.createMigratedDatabase("channel_server");
+        var owner = PostgreSQLTestContainer.ownerJdbc(database);
+        var a = organization(owner, "one.example.test");
+        long server = insert(owner, """
+                INSERT INTO integration_server(organization_id,type,server_url)
+                VALUES (?, 'SLACK', 'https://slack.com') RETURNING id
+                """, a.id());
+        long source = insert(owner, """
+                WITH app AS (
+                    INSERT INTO integration_app(id,organization_id,workspace_id,server_id,native_app_id,
+                                                signing_secret,client_id,client_secret,scopes,version)
+                    VALUES(gen_random_uuid(),?,?,?,'A1','sealed','test','sealed','read',1)
+                    RETURNING id,workspace_id,server_id
+                )
+                INSERT INTO connection(workspace_id,kind,credentials_associated_data,state,config,origin,
+                                       server_id,app_id,provider_team_id)
+                SELECT workspace_id,'SLACK',gen_random_uuid()::text,'ACTIVE','{"mode":"SLACK"}',
+                       'https://slack.com',server_id,id,'T1' FROM app RETURNING id
+                """, a.id(), a.workspace(), server);
+        long channel = insert(owner, """
+                INSERT INTO slack.channel(workspace_id,connection_id,server_id,slack_team_id,slack_channel_id)
+                SELECT workspace_id,connection_id,provider_id,provider_team_id,'C1' FROM active_connection
+                WHERE workspace_id=? AND connection_id=? RETURNING id
+                """, a.workspace(), source);
+        refuse(owner, "UPDATE slack.channel SET server_id=? WHERE id=?", a.server(), channel);
+        owner.update("UPDATE connection SET state='DISCONNECTED' WHERE id=?", source);
+        assertThat(owner.queryForObject("SELECT server_id FROM slack.channel WHERE id=?", Long.class, channel))
+                .isEqualTo(server);
     }
 
     @Test
@@ -227,8 +268,8 @@ class OrganizationIsolationDatabaseTest {
         jdbc.queryForObject("SELECT set_config(?, ?, true)", String.class, setting, Long.toString(value));
     }
 
-    private static void refuse(JdbcTemplate owner, String sql, Object foreign, Object local) {
-        assertThatThrownBy(() -> owner.update(sql, foreign, local))
+    private static void refuse(JdbcTemplate owner, String sql, Object... args) {
+        assertThatThrownBy(() -> owner.update(sql, args))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .rootCause()
                 .isInstanceOfSatisfying(

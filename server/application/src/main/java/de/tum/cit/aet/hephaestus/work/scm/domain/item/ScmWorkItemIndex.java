@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
-import de.tum.cit.aet.hephaestus.work.item.ItemRelations.Inventory;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
@@ -12,6 +11,7 @@ import de.tum.cit.aet.hephaestus.work.api.ItemImports;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.api.ItemText;
 import de.tum.cit.aet.hephaestus.work.item.ItemRelations;
+import de.tum.cit.aet.hephaestus.work.item.ItemRelations.Inventory;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
@@ -79,8 +79,8 @@ public class ScmWorkItemIndex {
     }
 
     /** The first read can bring the links before the opening event supplies the item. */
-    public boolean closes(long workspace, long repositoryId, long changeId, Instant updatedAt,
-            String place, List<Long> issueIds) {
+    public boolean closes(
+            long workspace, long repositoryId, long changeId, Instant updatedAt, String place, List<Long> issueIds) {
         var selection = forWrite(workspace, repositoryId, WorkReadTarget.connectionId(workspace));
         if (selection == null) return false;
         long connection = selection.source().connectionId();
@@ -104,7 +104,8 @@ public class ScmWorkItemIndex {
         return select(workspace, readers.getFirst().connectionId(), repository, access.provider(repository));
     }
 
-    public record IssueLink(long repositoryId, long id, @Nullable Instant updatedAt) {}
+    public record IssueLink(
+            long repositoryId, long id, @Nullable Instant updatedAt) {}
 
     private record SelectedIssue(long connection, Address address) {}
 
@@ -114,34 +115,55 @@ public class ScmWorkItemIndex {
         var selection = forWrite(workspace, issue.repositoryId(), connection);
         if (selection == null) return Optional.empty();
         return select(selection, issue.id(), ISSUES, selection.root().itemId())
-                .map(item -> new SelectedIssue(selection.source().connectionId(), description(item).at(updated.toString())));
+                .map(item -> new SelectedIssue(
+                        selection.source().connectionId(), description(item).at(updated.toString())));
     }
 
     public int dependencies(long workspace, IssueLink issue, Inventory side, List<IssueLink> peers) {
-        var root = issueAddress(workspace, WorkReadTarget.connectionId(workspace), issue).orElse(null);
+        var root = issueAddress(workspace, WorkReadTarget.connectionId(workspace), issue)
+                .orElse(null);
         if (root == null) return 0;
-        var addresses = peers.stream().map(peer -> issueAddress(workspace, root.connection(), peer))
-                .flatMap(Optional::stream).map(SelectedIssue::address).toList();
+        var addresses = peers.stream()
+                .map(peer -> issueAddress(workspace, root.connection(), peer))
+                .flatMap(Optional::stream)
+                .map(SelectedIssue::address)
+                .toList();
         return relations.replaceIssues(workspace, root.connection(), root.address(), side, addresses);
     }
 
     public void block(long workspace, IssueLink blocked, IssueLink blocker, boolean add) {
-        var root = issueAddress(workspace, WorkReadTarget.connectionId(workspace), blocked).orElse(null);
+        var root = issueAddress(workspace, WorkReadTarget.connectionId(workspace), blocked)
+                .orElse(null);
         if (root == null) return;
-        issueAddress(workspace, root.connection(), blocker).ifPresent(peer -> relations.blocker(
-                workspace, root.connection(), root.address(), peer.address(), add));
+        issueAddress(workspace, root.connection(), blocker)
+                .ifPresent(
+                        peer -> relations.blocker(workspace, root.connection(), root.address(), peer.address(), add));
     }
 
     public void duplicate(long workspace, IssueLink issue, @Nullable IssueLink canonical) {
-        var root = issueAddress(workspace, WorkReadTarget.connectionId(workspace), issue).orElse(null);
+        var root = issueAddress(workspace, WorkReadTarget.connectionId(workspace), issue)
+                .orElse(null);
         if (root == null) return;
         var target = Optional.ofNullable(canonical)
-                .flatMap(peer -> issueAddress(workspace, root.connection(), peer)).map(SelectedIssue::address);
+                .flatMap(peer -> issueAddress(workspace, root.connection(), peer))
+                .map(SelectedIssue::address);
         if (canonical != null && target.isEmpty()) return;
-        relations.replace(workspace, root.connection(), root.address(), "duplicate",
-                target.stream().map(address -> new ItemRelations.Target(
-                        new Address(address.kind(), address.item(), address.part(), Optional.empty(), Optional.empty()),
-                        Optional.empty(), "duplicateOf")).toList());
+        relations.replace(
+                workspace,
+                root.connection(),
+                root.address(),
+                "duplicate",
+                target.stream()
+                        .map(address -> new ItemRelations.Target(
+                                new Address(
+                                        address.kind(),
+                                        address.item(),
+                                        address.part(),
+                                        Optional.empty(),
+                                        Optional.empty()),
+                                Optional.empty(),
+                                "duplicateOf"))
+                        .toList());
     }
 
     public record ParentChange(boolean changed, @Nullable Long previous) {
@@ -149,8 +171,13 @@ public class ScmWorkItemIndex {
     }
 
     /** A removal event names the old parent. It cannot remove a later move to a different parent. */
-    public ParentChange parent(long workspace, long repositoryId, long childId, @Nullable Instant updatedAt,
-            ScmItemQueryRepository.@Nullable Related parent, @Nullable Long removeOnly) {
+    public ParentChange parent(
+            long workspace,
+            long repositoryId,
+            long childId,
+            @Nullable Instant updatedAt,
+            ScmItemQueryRepository.@Nullable Related parent,
+            @Nullable Long removeOnly) {
         if (updatedAt == null) return ParentChange.UNCHANGED;
         var source = forWrite(workspace, repositoryId, WorkReadTarget.connectionId(workspace));
         if (source == null) return ParentChange.UNCHANGED;
@@ -158,24 +185,30 @@ public class ScmWorkItemIndex {
         var child = select(source, childId, ISSUES, source.root().itemId()).orElse(null);
         if (child == null) return ParentChange.UNCHANGED;
         var previous = queries.parentIssue(workspace, connection, childId)
-                .map(ScmItemQueryRepository.Related::id).orElse(null);
+                .map(ScmItemQueryRepository.Related::id)
+                .orElse(null);
         if (removeOnly != null && !removeOnly.equals(previous)) return ParentChange.UNCHANGED;
         List<ItemRelations.Target> targets = List.of();
         if (parent != null) {
-            var holder = repositoryId == parent.repositoryId() ? source : forWrite(workspace, parent.repositoryId(), connection);
+            var holder = repositoryId == parent.repositoryId()
+                    ? source
+                    : forWrite(workspace, parent.repositoryId(), connection);
             if (holder == null) return ParentChange.UNCHANGED;
-            var target = select(holder, parent.id(), ISSUES, holder.root().itemId()).orElse(null);
+            var target =
+                    select(holder, parent.id(), ISSUES, holder.root().itemId()).orElse(null);
             if (target == null) return ParentChange.UNCHANGED;
             targets = List.of(new ItemRelations.Target(description(target), Optional.empty(), "parent"));
         }
-        boolean changed = relations.replace(workspace, connection, description(child).at(updatedAt.toString()), "parent", targets);
+        boolean changed = relations.replace(
+                workspace, connection, description(child).at(updatedAt.toString()), "parent", targets);
         return new ParentChange(changed, previous);
     }
 
     public Optional<Long> parentId(long workspace, long repositoryId, long childId) {
         var source = forWrite(workspace, repositoryId, WorkReadTarget.connectionId(workspace));
         if (source == null) return Optional.empty();
-        return queries.parentIssue(workspace, source.source().connectionId(), childId).map(ScmItemQueryRepository.Related::id);
+        return queries.parentIssue(workspace, source.source().connectionId(), childId)
+                .map(ScmItemQueryRepository.Related::id);
     }
 
     private static Address description(ItemRef item) {
@@ -281,12 +314,19 @@ public class ScmWorkItemIndex {
         for (var source : audience.imports()) {
             long workspace = source.workspaceId();
             if (stateChanged) {
-                queries.parentIssue(workspace, source.connectionId(), issue.id()).ifPresent(parent -> {
-                    var holder = access.claim(parent.repositoryId());
-                    if (stored.claimReaders(holder, workspace).contains(source))
-                        publish(new Audience(holder, List.of(source)), parent.id(), ISSUES, null,
-                                ScmItemEvents.ISSUE_UPDATED, event, actedAt(event));
-                });
+                queries.parentIssue(workspace, source.connectionId(), issue.id())
+                        .ifPresent(parent -> {
+                            var holder = access.claim(parent.repositoryId());
+                            if (stored.claimReaders(holder, workspace).contains(source))
+                                publish(
+                                        new Audience(holder, List.of(source)),
+                                        parent.id(),
+                                        ISSUES,
+                                        null,
+                                        ScmItemEvents.ISSUE_UPDATED,
+                                        event,
+                                        actedAt(event));
+                        });
             }
             if (!linkedChange) continue;
             for (var parent : queries.closingChanges(workspace, source.connectionId(), issue.id())) {

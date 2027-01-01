@@ -36,7 +36,6 @@ final class TableOwners {
             Map.entry("review_person", "reviews"),
             Map.entry("git_repository", "work"),
             Map.entry("github.pull_request_commit", "work"),
-            Map.entry("github.stopped_repository", "work"),
             Map.entry("github.workspace_team", "work"),
             Map.entry("outline.collection_group_membership", "work"),
             Map.entry("outline.collection_membership", "work"),
@@ -50,8 +49,7 @@ final class TableOwners {
             Map.entry("slack.channel_member", "mentoring.integrations.slack.domain"),
             Map.entry("slack.team_member", "mentoring.integrations.slack.domain"),
             Map.entry("personal_message_delivery", "mentoring"),
-            Map.entry("personal_message_place", "mentoring"),
-            Map.entry("card_command", "mentoring"));
+            Map.entry("personal_message_place", "mentoring"));
 
     /** Each mapped table and its owner module. */
     static Map<String, String> byTable(ApplicationModules modules) {

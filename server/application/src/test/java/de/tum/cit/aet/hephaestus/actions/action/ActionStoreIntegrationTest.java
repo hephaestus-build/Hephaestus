@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.actions.action.thread.ThreadMessageAdapter;
 import de.tum.cit.aet.hephaestus.actions.adapter.ActionPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.actions.notification.email.EmailAdapter;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.delivery.FeedbackSendAdapter;
@@ -1533,8 +1532,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @MethodSource("de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport#kinds")
     void shouldRefuseInDatabaseANewRevisionThatNoLookCanMakeSafe(ActionKind kind) {
-        boolean ownRecords =
-                Set.of(FeedbackSendAdapter.KIND, ThreadMessageAdapter.KIND).contains(kind);
+        boolean ownRecords = FeedbackSendAdapter.KIND.equals(kind);
         String again =
                 "UPDATE agent_action SET state = 'ADMITTED', wanted_revision = wanted_revision + %d, attempts = 0,"
                         + " payload = '{}', ended_at = NULL, stop_reason = NULL, write_started_at = NULL WHERE id = ?";

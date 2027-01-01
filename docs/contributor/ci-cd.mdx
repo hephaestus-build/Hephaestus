@@ -58,7 +58,7 @@ Quality / Server, Webapp, Webapp tests (1 of 3), Webapp tests (2 of 3), Webapp t
 Server package
 Server test classes
 Build / Generated API, Database migrations (1 of 2), Database migrations (2 of 2), PostgreSQL drills
-Server tests / Unit, Architecture, GitHub course, Integration (review), Integration (affected), Integration (1 of 7) … Integration (7 of 7)
+Server tests / Unit, Architecture, Integration courses, Integration (review), Integration (affected), Integration (1 of 7) … Integration (7 of 7)
 Browser tests / Webapp, Extension
 Images / linux/amd64, linux/arm64, Tag unchanged images
 Image publication / Scan, Manifest
@@ -1409,12 +1409,16 @@ The defects that only the shards find put the expected share at about 12 % to 16
 The merge group alone stays cheaper up to about 33 %.
 That brings back the runner contention of the old CI shape, so revisit the [status check timeout](#merge-policy) with it.
 
-### GitHub course
+### Integration courses
 
-A change to the server, runtime or GitHub course runs `vp run test:server:github`.
-The test starts the application and workflow runtime with PostgreSQL and recorded GitHub and model responses.
-It checks that two deliveries of one objection cause one correction on the same line.
-It also checks the results on the author's private page.
+A change to the server, runtime or a course runs `vp run test:server:courses`.
+One job uses the compiled server and test classes for GitHub, GitLab, Slack, Outline and Figma.
+Gradle runs up to two courses at a time. Each course starts the application and workflow runtime
+with its own PostgreSQL database and recorded provider and model responses.
+The job fails if any course fails, does not run or skips a test.
+
+For example, the GitHub course checks that two deliveries of one objection cause one correction
+on the same line. It also checks the results on the author's private page.
 
 ### Light tier for stacked layers
 
@@ -1424,7 +1428,7 @@ The merge group runs the checks selected for the combined diff.
 
 Thus, such a layer runs the **light tier**: `Changes`, the quality legs, Security, Release notes and Workflow lint.
 These are format, lint, types, prose and the quality legs' own tests.
-For a server change, the layer also runs `Server package`, `Server test classes`, `Generated API`, Unit and the GitHub course. This includes a change to migrations only.
+For a server change, the layer also runs `Server package`, `Server test classes`, `Generated API`, Unit and the integration courses. This includes a change to migrations only.
 If generated files of the layer are stale, the run keeps [their patch](#generated-file-drift).
 A layer that does not compile or that breaks a unit test fails on its own run.
 
@@ -1492,11 +1496,11 @@ Thus, a draft runs the **draft tier** until it is marked ready for review:
 - `Changes`, the quality legs, Security, Release notes and Workflow lint.
   These are format, lint, types, prose and the quality legs' own tests.
 - The unit and route tests of the changed packages, for example the webapp test shards and the extension tests.
-- For a server change, `Server package`, `Server test classes`, Unit, Architecture, the GitHub course and the generated-artifact checks.
+- For a server change, `Server package`, `Server test classes`, Unit, Architecture, the integration courses and the generated-artifact checks.
 
 Unlike the light tier, a draft also runs Architecture.
 A draft that changes only migrations skips Unit and Architecture under the [migration exception](#migration-checks-on-prs).
-It runs the GitHub course and the migration replay and drift check in `Generated API`.
+It runs the integration courses and the migration replay and drift check in `Generated API`.
 
 The draft tier skips the shared heavy suites:
 

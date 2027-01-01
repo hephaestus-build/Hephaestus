@@ -1,10 +1,14 @@
 package de.tum.cit.aet.hephaestus.connections.integrations;
 
+import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ActionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Change;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import org.springframework.modulith.NamedInterface;
 
 /** A listener for personal messages also knows how to deliver the answer to its original recipient. */
@@ -12,26 +16,52 @@ import org.springframework.modulith.NamedInterface;
 public interface DirectReplies {
     Set<Change<?, ?>> writes();
 
-    /** Check the linked account, the private channel and the message the person sent. */
-    boolean permits(Principal owner, long account, String channel, String answers);
+    /** The inbox records this address. The personal session receives only its ID. */
+    @NamedInterface(name = "integrations", propagate = false)
+    record Place(
+            UUID id,
+            Receiver receiver,
+            long account,
+            String sender,
+            String channel,
+            String message,
+            Optional<String> thread,
+            String revision,
+            boolean removed) {
+        public Place {
+            if (account <= 0
+                    || sender.isBlank()
+                    || channel.isBlank()
+                    || message.isBlank()
+                    || revision.isBlank()
+                    || thread.filter(String::isBlank).isPresent())
+                throw new IllegalArgumentException("Invalid direct message");
+        }
+
+        @Override
+        public String toString() {
+            return "Personal message place " + id;
+        }
+    }
+
+    boolean linked(Principal owner, Place place);
+
+    default Optional<String> deliver(ConnectionClient client, Delivery delivery, ProviderWriteGuard guard) {
+        var place = delivery.place();
+        if (!client.receiver().equals(place.receiver())
+                || !linked(client.principal(), place)
+                || (place.removed() && delivery.text().isPresent())) return Optional.empty();
+        return Requests.attempt(client, writes(), guard, writer -> send(writer, delivery));
+    }
 
     /** Return the native message ID on acceptance, or empty on explicit refusal. A lost answer must throw. */
     Optional<String> send(ActionClient client, Delivery delivery);
 
     /** A native ID addresses an edit. Without text it addresses a removal. */
     @NamedInterface(name = "integrations", propagate = false)
-    record Delivery(
-            String key,
-            String channel,
-            String answers,
-            Optional<String> thread,
-            Optional<String> nativeId,
-            Optional<String> text) {
+    record Delivery(String key, Place place, Optional<String> nativeId, Optional<String> text) {
         public Delivery {
             if (key.isBlank()
-                    || channel.isBlank()
-                    || answers.isBlank()
-                    || thread.filter(String::isBlank).isPresent()
                     || nativeId.filter(String::isBlank).isPresent()
                     || text.filter(String::isBlank).isPresent()
                     || (text.isEmpty() && nativeId.isEmpty()))

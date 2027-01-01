@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.runtime;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.review.AgreedMoment;
 import de.tum.cit.aet.hephaestus.reviews.spi.SessionTimers;
 import java.time.Instant;
@@ -43,6 +44,7 @@ class SessionTimerService implements SessionTimers {
 
     @Override
     @Transactional(readOnly = true)
+    @WorkspaceAgnostic("Lists workspace IDs before SessionMoments binds each workspace to advance its due timers")
     public List<Long> workspaces(Instant now) {
         return moments.workspaces(now);
     }

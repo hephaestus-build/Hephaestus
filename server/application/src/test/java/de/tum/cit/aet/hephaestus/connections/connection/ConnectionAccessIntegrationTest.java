@@ -215,8 +215,8 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
             read(WORKSPACE + "/work/outline/insights"),
             read(WORKSPACE + "/work/outline/documents/{itemId}"),
             write(HttpMethod.PATCH, WORKSPACE + "/slack/me/preferences", null),
-            write(HttpMethod.PUT, WORKSPACE + "/slack/me/personal-context", null),
-            write(HttpMethod.DELETE, WORKSPACE + "/slack/me/personal-context", null));
+            write(HttpMethod.PUT, WORKSPACE + "/slack/me/direct-messages", null),
+            write(HttpMethod.DELETE, WORKSPACE + "/slack/me/direct-messages", null));
 
     /** What a provider or its redirect calls. A signature or a one-time state protects these, not a sign-in. */
     private static final Set<String> PROVIDER = Set.of("GET /oauth/callback/{kind}", "POST /webhooks/{kind}/{*path}");
@@ -309,9 +309,9 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         "@workspaceSecure.isMemberWithoutElevation()",
                         "PATCH " + WORKSPACE + "/slack/me/preferences",
                         "@workspaceSecure.isMember()",
-                        "PUT " + WORKSPACE + "/slack/me/personal-context",
+                        "PUT " + WORKSPACE + "/slack/me/direct-messages",
                         "@workspaceSecure.isMemberWithoutElevation()",
-                        "DELETE " + WORKSPACE + "/slack/me/personal-context",
+                        "DELETE " + WORKSPACE + "/slack/me/direct-messages",
                         "@workspaceSecure.isMemberWithoutElevation()"));
     }
 

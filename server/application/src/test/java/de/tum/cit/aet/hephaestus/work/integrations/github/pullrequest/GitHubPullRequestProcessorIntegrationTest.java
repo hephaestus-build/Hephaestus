@@ -3,14 +3,14 @@ package de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.GitHubGraphQlTestMapper;
@@ -174,10 +174,17 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
         WorkspaceTestFixtures.connectGitHubApp(connections, testWorkspace, 7134902L);
         WorkspaceTestFixtures.linkOrganization(testWorkspace, testOrganization.getId());
         long workspace = testWorkspace.getId();
-        StoredWorkFixtures.connect(PostgreSQLTestContainer.ownerJdbc(), workspace,
-                WorkspaceTestFixtures.sourceId(workspace), new StoredWorkFixtures.Place(true, testRepository.getId(),
-                        testRepository.getProviderId(), testRepository.getNativeId(),
-                        testRepository.getNameWithOwner(), testRepository.getHtmlUrl()));
+        StoredWorkFixtures.connect(
+                PostgreSQLTestContainer.ownerJdbc(),
+                workspace,
+                WorkspaceTestFixtures.sourceId(workspace),
+                new StoredWorkFixtures.Place(
+                        true,
+                        testRepository.getId(),
+                        testRepository.getProviderId(),
+                        testRepository.getNativeId(),
+                        testRepository.getNameWithOwner(),
+                        testRepository.getHtmlUrl()));
     }
 
     private ProcessingContext createContext() {
@@ -667,7 +674,11 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
             PullRequest webhookStored = pullRequestRepository
                     .findByRepositoryIdAndNumber(testRepository.getId(), 26)
                     .orElseThrow();
-            assertThat(pullRequestRepository.findClosingIssuesById(testWorkspace.getId(), null, StoredWorkFixtures.selected(testWorkspace.getId(), webhookStored.getId()).itemId()))
+            assertThat(pullRequestRepository.findClosingIssuesById(
+                            testWorkspace.getId(),
+                            null,
+                            StoredWorkFixtures.selected(testWorkspace.getId(), webhookStored.getId())
+                                    .itemId()))
                     .isEmpty();
             eventListener.clear();
 
@@ -678,7 +689,11 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
             if (secondsNewer > 0) {
                 assertThat(stored.getReviewDecision()).isEqualTo(initialDecision);
                 assertThat(stored.getMergeStateStatus()).isEqualTo(initialStatus);
-                assertThat(pullRequestRepository.findClosingIssuesById(testWorkspace.getId(), null, StoredWorkFixtures.selected(testWorkspace.getId(), stored.getId()).itemId()))
+                assertThat(pullRequestRepository.findClosingIssuesById(
+                                testWorkspace.getId(),
+                                null,
+                                StoredWorkFixtures.selected(testWorkspace.getId(), stored.getId())
+                                        .itemId()))
                         .isEmpty();
                 assertThat(eventListener.inRepository(ScmDomainEvent.PullRequestUpdated.class, testRepository.getId()))
                         .isEmpty();
@@ -688,7 +703,11 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
             assertThat(stored.getMergeStateStatus()).isEqualTo(MergeStateStatus.CLEAN);
             assertThat(stored.getHeadCheckState()).isEqualTo(CheckState.SUCCESS);
             assertThat(stored.getHeadCheckSha()).isEqualTo("f".repeat(40));
-            assertThat(pullRequestRepository.findClosingIssuesById(testWorkspace.getId(), null, StoredWorkFixtures.selected(testWorkspace.getId(), stored.getId()).itemId()))
+            assertThat(pullRequestRepository.findClosingIssuesById(
+                            testWorkspace.getId(),
+                            null,
+                            StoredWorkFixtures.selected(testWorkspace.getId(), stored.getId())
+                                    .itemId()))
                     .extracting(Issue::getId)
                     .containsExactly(closed.getId());
             assertThat(eventListener.inRepository(ScmDomainEvent.PullRequestUpdated.class, testRepository.getId()))
