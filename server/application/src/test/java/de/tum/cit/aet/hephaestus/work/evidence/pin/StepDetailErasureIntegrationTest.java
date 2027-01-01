@@ -462,7 +462,8 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private void sweep(InMemoryEvidenceObjects bucket) {
-        var active = jdbc.queryForList("SELECT id FROM workspace WHERE id IN (?,?)", Long.class, workspace, other);
+        var active =
+                jdbc.query("SELECT id FROM workspace WHERE id IN (?,?)", (row, _) -> row.getLong(1), workspace, other);
         new ArtifactExpiry(
                         records,
                         bucket,
