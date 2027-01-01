@@ -3,13 +3,13 @@ import test, { mock } from "node:test";
 import type { Envelope, Note, Surface } from "#src/contract/session.ts";
 import {
 	failures,
-	Journal,
+	Conversations,
 	longest,
 	steps,
 	undecided,
 	replyId,
 	type End,
-} from "#src/session/journal.ts";
+} from "#src/session/conversations.ts";
 import { Memory } from "#src/session/memory.ts";
 import { opens } from "#src/session/readers.ts";
 import { unsaidNow, type Desk } from "#src/session/tools.ts";
@@ -30,7 +30,7 @@ function store() {
 				.toSorted(([a], [b]) => (a < b ? -1 : 1))
 				.map(([key, value]) => [key, structuredClone(value)]),
 	};
-	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the journal uses only these four calls
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the conversations uses only these four calls
 	return kv as unknown as SyncKvStorage;
 }
 const item: Readers = { item: "pr1" };
@@ -61,8 +61,8 @@ await test("a note without a clear answer about its readers is left out", async 
 });
 
 const standing = { id: "main", readers: maya, members: ["7"], state: "open" } as const;
-const wake = (journal: Journal) => {
-	journal.apply(
+const wake = (conversations: Conversations) => {
+	conversations.apply(
 		{
 			at: new Date().toISOString(),
 			cause: { source: "event", id: "n", root: "n", at: "2026-12-30T00:00:00Z" },
@@ -75,43 +75,42 @@ await test("the limits of a turn survive a stop of the process", () => {
 	mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-30T00:00:00Z") });
 	try {
 		const ended = (kv: SyncKvStorage) => {
-			const journal = new Journal(kv, "shared:pr1", standing);
-			const { position = 0 } = journal.pending()[0] ?? {};
-			const goesOn = journal.step(position);
-			const acts = journal.rows<{ body: { reason?: string } }>("entry:");
-			return goesOn ? undefined : acts.at(-1)?.body.reason;
+			const conversations = new Conversations(kv, "shared:pr1", standing);
+			const { position = 0 } = conversations.pending()[0] ?? {};
+			const goesOn = conversations.step(position);
+			return goesOn ? undefined : conversations.timeline.activity(0).at(-1)?.reason;
 		};
 		for (const { every, reason, count } of [
 			{ every: 1, reason: "The turn used too many steps.", count: steps },
 			{ every: longest / 10, reason: "The turn took too long.", count: 10 },
 		]) {
 			const kv = store();
-			const journal = new Journal(kv, "shared:pr1", standing);
-			wake(journal);
-			const turn = journal.wake();
+			const conversations = new Conversations(kv, "shared:pr1", standing);
+			wake(conversations);
+			const turn = conversations.wake();
 			assert.ok(turn);
-			journal.begin(turn, { items: [] });
+			conversations.begin(turn, { items: [] });
 			for (let n = 1; n <= count; n += 1) {
-				// Each request sees a new journal over the same store, as after a stop of the process.
+				// Each request sees a new conversations over the same store, as after a stop of the process.
 				assert.equal(ended(kv), undefined, `step ${String(n)}`);
 				mock.timers.tick(every);
 			}
 			assert.equal(ended(kv), reason);
-			assert.equal(journal.pending().length, 0);
+			assert.equal(conversations.pending().length, 0);
 			assert.deepEqual(
-				journal.callbacks().map(({ body }) => body),
+				conversations.callbacks().map(({ body }) => body),
 				[{ turn: turn.id, end: "limited", unfinished: { reason, items: [] } }],
 			);
-			assert.equal(journal.unread, false, "only new news starts another turn");
+			assert.equal(conversations.unread, false, "only new news starts another turn");
 		}
 	} finally {
 		mock.timers.reset();
 	}
 });
-// A session whose turns all fail because a call threw. Each access sees a new journal, as after a stop.
+// A session whose turns all fail because a call threw. Each access sees a new conversations, as after a stop.
 function thrower(address: "shared:pr1" | "personal:17/7", requests: number) {
 	const kv = store();
-	const open = () => new Journal(kv, address, standing);
+	const open = () => new Conversations(kv, address, standing);
 	let asked = 0;
 	let turns = 0;
 	const run = () => {
@@ -162,33 +161,33 @@ await test("news whose turns all fail has one count of requests and ends", () =>
 	}
 });
 await test("news that arrives during a turn does not start the count of that turn again", () => {
-	const journal = new Journal(store(), "shared:pr1", standing);
-	wake(journal);
-	const turn = journal.wake();
+	const conversations = new Conversations(store(), "shared:pr1", standing);
+	wake(conversations);
+	const turn = conversations.wake();
 	assert.ok(turn);
-	journal.begin(turn, { items: [] });
+	conversations.begin(turn, { items: [] });
 	for (let n = 1; n <= steps; n += 1) {
-		assert.ok(journal.step(turn.position));
+		assert.ok(conversations.step(turn.position));
 		if (n === 20) {
-			wake(journal);
-			journal.begin(journal.turn(turn.position) ?? turn, { items: [] });
+			wake(conversations);
+			conversations.begin(conversations.turn(turn.position) ?? turn, { items: [] });
 		}
 	}
-	assert.equal(journal.step(turn.position), false);
-	assert.equal(journal.unread, true, "the later news is not read with it");
-	const next = journal.wake();
-	assert.ok(next && journal.step(next.position), "and it has its own count");
+	assert.equal(conversations.step(turn.position), false);
+	assert.equal(conversations.unread, true, "the later news is not read with it");
+	const next = conversations.wake();
+	assert.ok(next && conversations.step(next.position), "and it has its own count");
 });
 await test("a stopped or replaced turn releases its reads without reporting a failure", () => {
 	for (const state of ["stopped", "superseded"] as const) {
-		const journal = new Journal(store(), "shared:pr1", standing);
-		wake(journal);
-		const turn = journal.wake();
+		const conversations = new Conversations(store(), "shared:pr1", standing);
+		wake(conversations);
+		const turn = conversations.wake();
 		assert.ok(turn);
-		journal.begin(turn, { items: [] });
-		journal.finish(turn, { state, reason: "Interrupted" });
+		conversations.begin(turn, { items: [] });
+		conversations.finish(turn, { state, reason: "Interrupted" });
 		assert.deepEqual(
-			journal.callbacks().map(({ body }) => body),
+			conversations.callbacks().map(({ body }) => body),
 			[{ turn: turn.id, end: "stopped" }],
 		);
 	}
@@ -196,35 +195,39 @@ await test("a stopped or replaced turn releases its reads without reporting a fa
 await test("a turn that decided nothing ends its news, and an emergency stop costs nothing", () => {
 	mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-30T00:00:00Z") });
 	try {
-		const journal = new Journal(store(), "shared:pr1", standing);
-		wake(journal);
+		const conversations = new Conversations(store(), "shared:pr1", standing);
+		wake(conversations);
 		const start = () => {
-			const turn = journal.wake();
+			const turn = conversations.wake();
 			assert.ok(turn);
-			journal.begin(turn, { items: [] });
+			conversations.begin(turn, { items: [] });
 			return turn;
 		};
 		for (let n = 0; n < steps + 5; n += 1) {
 			const turn = start();
-			assert.ok(journal.step(turn.position));
-			journal.pause(turn);
-			assert.equal(journal.wake(), undefined);
+			assert.ok(conversations.step(turn.position));
+			conversations.pause(turn);
+			assert.equal(conversations.wake(), undefined);
 			mock.timers.tick(300_000);
 		}
-		journal.finish(start(), { state: "failed", reason: undecided });
-		assert.equal(journal.unread, false);
+		conversations.finish(start(), { state: "failed", reason: undecided });
+		assert.equal(conversations.unread, false);
 	} finally {
 		mock.timers.reset();
 	}
 });
 await test("a claimed account is the person, and an erasure that arrived first wins", () => {
-	const journal = new Journal(store(), "shared:pr1", { ...standing, readers: item, members: [] });
+	const conversations = new Conversations(store(), "shared:pr1", {
+		...standing,
+		readers: item,
+		members: [],
+	});
 	const note = (id: string, about: string[], by = "session", readers: Readers = item) =>
-		journal.memory.write({ id, text: id, sources: [], about, readers, by }, null);
+		conversations.memory.write({ id, text: id, sources: [], about, readers, by }, null);
 	note("both", ["tool:80", "8"]);
 	note("own", ["9"], "tool:80", { people: ["tool:80", "9"] });
 	const claim = (subject: string, now: string) =>
-		journal.apply(
+		conversations.apply(
 			{
 				at: "2026-12-30T00:00:00Z",
 				cause: { source: "event", id: subject, at: "2026-12-30T00:00:00Z" },
@@ -234,21 +237,21 @@ await test("a claimed account is the person, and an erasure that arrived first w
 		);
 	claim("tool:80", "8");
 	assert.deepEqual(
-		journal.memory.current().map(({ about, by, readers }) => [about, by, readers]),
+		conversations.memory.current().map(({ about, by, readers }) => [about, by, readers]),
 		[
 			[["8"], "session", item],
 			[["9"], "8", { people: ["8", "9"] }],
 		],
 	);
-	assert.equal(journal.forget("8").notes, 2);
+	assert.equal(conversations.forget("8").notes, 2);
 	note("late", ["tool:81"]);
 	claim("tool:81", "8");
-	assert.deepEqual(journal.memory.current(), []);
+	assert.deepEqual(conversations.memory.current(), []);
 });
 function takenAnswer(surface: Surface, delivery: (nativeId: string) => End) {
 	const kv = store();
 	const personal = "personal:17/7";
-	const journal = new Journal(kv, personal, standing);
+	const conversations = new Conversations(kv, personal, standing);
 	const at = new Date().toISOString();
 	const cause = { source: "person", id: "7", at } as const;
 	const message = {
@@ -261,13 +264,13 @@ function takenAnswer(surface: Surface, delivery: (nativeId: string) => End) {
 		text: "Why?",
 		attachments: [],
 	};
-	journal.apply({ at, cause, body: { kind: "said", message } }, "asked");
-	const [turn] = journal.pending();
+	conversations.apply({ at, cause, body: { kind: "said", message } }, "asked");
+	const [turn] = conversations.pending();
 	assert.ok(turn);
-	journal.call(turn, "take", "first", {}, "pr1");
-	journal.call(turn, "take", "second", {}, "pr2");
-	journal.finish(turn, delivery(replyId(turn)), "Try the change.");
-	const reopened = new Journal(kv, personal, standing);
+	conversations.call(turn, "take", "first", {}, "pr1");
+	conversations.call(turn, "take", "second", {}, "pr2");
+	conversations.finish(turn, delivery(replyId(turn)), "Try the change.");
+	const reopened = new Conversations(kv, personal, standing);
 	const spoken = reopened.callbacks().flatMap((row) => (row.op === "spoken" ? [row.body] : []));
 	assert.equal(spoken.length, 2);
 	return { reopened, spoken, nativeId: replyId(turn) };
@@ -307,29 +310,29 @@ await test("only a confirmed app answer identifies its transcript entry on spoke
 	}
 });
 await test("a failed turn gives back what it holds", () => {
-	const journal = new Journal(store(), "personal:17/7", standing);
-	wake(journal);
-	const turn = journal.wake();
+	const conversations = new Conversations(store(), "personal:17/7", standing);
+	wake(conversations);
+	const turn = conversations.wake();
 	assert.ok(turn);
-	journal.begin(turn, { items: [{ item: "pr1", n: 1 }] });
-	const held = journal.turn(turn.position);
+	conversations.begin(turn, { items: [{ item: "pr1", n: 1 }] });
+	const held = conversations.turn(turn.position);
 	assert.ok(held);
-	journal.call(held, "take", "token", { entries: ["e"] }, "pr1");
-	assert.equal(journal.unread, false, "the open turn holds the wake");
+	conversations.call(held, "take", "token", { entries: ["e"] }, "pr1");
+	assert.equal(conversations.unread, false, "the open turn holds the wake");
 	// The caller's copy is from before the call. The plan entry is given back anyway.
-	journal.finish(turn, { state: "failed", reason: "It threw" });
-	assert.equal(journal.pending().length, 0);
+	conversations.finish(turn, { state: "failed", reason: "It threw" });
+	assert.equal(conversations.pending().length, 0);
 	assert.deepEqual(
-		journal.callbacks().map(({ op, body }) => [op, "end" in body ? body.end : undefined]),
+		conversations.callbacks().map(({ op, body }) => [op, "end" in body ? body.end : undefined]),
 		[
 			["spoken", undefined],
 			["ended", "failed"],
 		],
 		"what it read is not marked as read",
 	);
-	assert.equal(journal.unread, true, "the wake is not lost");
-	assert.equal(journal.wake(), undefined, "the next turn waits");
-	assert.ok(journal.wake(journal.retryAt), "and starts when its time comes");
+	assert.equal(conversations.unread, true, "the wake is not lost");
+	assert.equal(conversations.wake(), undefined, "the next turn waits");
+	assert.ok(conversations.wake(conversations.retryAt), "and starts when its time comes");
 });
 await test("erasing an old message takes the later answers that depend on it", () => {
 	const surface = {
@@ -348,27 +351,28 @@ await test("erasing an old message takes the later answers that depend on it", (
 		{ cause: system, body: { kind: "forget", connection: surface.conversation } },
 	];
 	for (const { cause, body } of erasures) {
-		const journal = new Journal(store(), "personal:17/7", standing);
+		const conversations = new Conversations(store(), "personal:17/7", standing);
 		const said = (nativeId: string, sender: string, at: string, uses?: number[]) => {
 			const words = { nativeId, sender, at, text: `Words of ${nativeId}` };
-			journal.post(
+			conversations.post(
 				{ conversation: "main", surface, revision: "1", attachments: [], ...words },
 				uses,
 			);
-			return journal.position;
+			return conversations.position;
 		};
 		const question = said("ts-1", "7", "2020-01-01T00:00:00Z");
 		const first = said("reply:1", "hephaestus", "2020-01-01T00:00:01Z", [question]);
 		said("reply:2", "hephaestus", "2022-01-01T00:00:00Z", [first]);
 		said("ts-9", "7", "2027-01-01T00:00:00Z");
-		const words = () => journal.messages("main").flatMap(({ text }) => (text === "" ? [] : [text]));
+		const words = () =>
+			conversations.messages("main").flatMap(({ text }) => (text === "" ? [] : [text]));
 		assert.deepEqual(words(), [
 			"Words of ts-1",
 			"Words of reply:1",
 			"Words of reply:2",
 			"Words of ts-9",
 		]);
-		journal.apply({ at: now, cause, body }, "erase");
+		conversations.apply({ at: now, cause, body }, "erase");
 		assert.deepEqual(words(), ["Words of ts-9"], body.kind);
 	}
 });
@@ -376,9 +380,9 @@ await test("a deletion that a restore undid is done again, up to its time", () =
 	const at = "2026-01-02T00:00:00Z";
 	const cause = { source: "event", id: "e", at } as const;
 	const left = (body: Extract<Envelope["body"], { kind: "deleted" }>) => {
-		const journal = new Journal(store(), "personal:17/7", standing);
+		const conversations = new Conversations(store(), "personal:17/7", standing);
 		const said = (nativeId: string, sender: string, time: string, uses?: number[]) => {
-			journal.post(
+			conversations.post(
 				{
 					conversation: "main",
 					surface: { kind: "app" },
@@ -391,15 +395,15 @@ await test("a deletion that a restore undid is done again, up to its time", () =
 				},
 				uses,
 			);
-			return journal.position;
+			return conversations.position;
 		};
 		const question = said("one", "7", "2026-01-01T00:00:00Z");
 		said("answer", "hephaestus", "2026-01-01T00:00:01.5Z", [question]);
 		said("two", "7", "2026-01-01T00:00:02Z");
 		said("later", "7", "2026-01-03T00:00:00Z");
-		journal.apply({ at, cause, body }, "again");
-		journal.apply({ at, cause, body }, "again");
-		return journal.messages("main").flatMap(({ text }) => (text === "" ? [] : [text]));
+		conversations.apply({ at, cause, body }, "again");
+		conversations.apply({ at, cause, body }, "again");
+		return conversations.messages("main").flatMap(({ text }) => (text === "" ? [] : [text]));
 	};
 	assert.deepEqual(left({ kind: "deleted", conversation: "main", message: "one" }), [
 		"two",
@@ -415,10 +419,10 @@ await test("a conversation that is deleted again takes the notes that rest on it
 	const at = "2026-01-02T00:00:00Z";
 	const cause = { source: "event", id: "e", at } as const;
 	const left = (times: Record<string, string>) => {
-		const journal = new Journal(store(), "personal:17/7", standing);
-		journal.open("main");
+		const conversations = new Conversations(store(), "personal:17/7", standing);
+		conversations.open("main");
 		for (const [nativeId, time] of Object.entries(times)) {
-			journal.post({
+			conversations.post({
 				conversation: "main",
 				surface: { kind: "app" },
 				revision: "1",
@@ -430,7 +434,7 @@ await test("a conversation that is deleted again takes the notes that rest on it
 			});
 		}
 		const note = (id: string, ...sources: Note["sources"]) =>
-			journal.memory.write(
+			conversations.memory.write(
 				{ id, text: id, sources, about: [], readers: standing.readers, by: "session" },
 				null,
 			);
@@ -439,30 +443,34 @@ await test("a conversation that is deleted again takes the notes that rest on it
 		note("early", from("conversation", "main"), from("message", "one"));
 		note("late", from("conversation", "main"), from("message", "later"));
 		note("elsewhere", from("conversation", "other"));
-		journal.apply({ at, cause, body: { kind: "deleted", conversation: "main" } }, "again");
-		return journal.memory.current().map(({ id }) => id);
+		conversations.apply({ at, cause, body: { kind: "deleted", conversation: "main" } }, "again");
+		return conversations.memory.current().map(({ id }) => id);
 	};
 	const one = "2026-01-01T00:00:00Z";
 	assert.deepEqual(left({ one, later: "2026-01-03T00:00:00Z" }), ["elsewhere", "late"]);
 	assert.deepEqual(left({}), ["elsewhere"]);
 });
 await test("each failure in a row waits longer, and a decision ends it", () => {
-	const journal = new Journal(store(), "shared:pr1", { ...standing, readers: item, members: [] });
-	wake(journal);
+	const conversations = new Conversations(store(), "shared:pr1", {
+		...standing,
+		readers: item,
+		members: [],
+	});
+	wake(conversations);
 	const next = () => {
-		const turn = journal.wake(journal.retryAt + 1);
+		const turn = conversations.wake(conversations.retryAt + 1);
 		assert.ok(turn);
-		journal.begin(turn, { items: [] });
+		conversations.begin(turn, { items: [] });
 		return turn;
 	};
 	const waits = Array.from({ length: failures - 1 }, () => {
-		journal.finish(next(), { state: "failed", reason: "No model" });
-		return Math.round((journal.retryAt - Date.now()) / 1000);
+		conversations.finish(next(), { state: "failed", reason: "No model" });
+		return Math.round((conversations.retryAt - Date.now()) / 1000);
 	});
 	assert.deepEqual(waits, [60, 300, 1500]);
-	journal.finish(next(), { state: "quiet", reason: "Nothing to say" });
-	assert.equal(journal.retryAt, 0);
-	assert.equal(journal.unread, false);
+	conversations.finish(next(), { state: "quiet", reason: "Nothing to say" });
+	assert.equal(conversations.retryAt, 0);
+	assert.equal(conversations.unread, false);
 });
 const point = (problem: string, blocked?: string) => ({
 	key: `${problem}|7|work`,
@@ -479,7 +487,11 @@ await test("a finding that may not be said now gives no reminder, and one that m
 		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the reminder uses only these parts
 		{
 			storage: { transactionSync: <T>(run: () => T) => run() },
-			journal: new Journal(kv, "shared:pr1", { ...standing, readers: item, members: [] }),
+			conversations: new Conversations(kv, "shared:pr1", {
+				...standing,
+				readers: item,
+				members: [],
+			}),
 			java: {
 				address: "shared:pr1",
 				together: async () => ({
@@ -497,20 +509,24 @@ await test("a finding that may not be said now gives no reminder, and one that m
 	assert.deepEqual(await unsaidNow(desk, "three"), ["old|7|work"]);
 });
 await test("a source that is gone takes the words of a call without an answer with it", () => {
-	const journal = new Journal(store(), "shared:pr1", { ...standing, readers: item, members: [] });
-	wake(journal);
-	const started = journal.wake();
+	const conversations = new Conversations(store(), "shared:pr1", {
+		...standing,
+		readers: item,
+		members: [],
+	});
+	wake(conversations);
+	const started = conversations.wake();
 	assert.ok(started);
 	const look = new Date().toISOString();
-	journal.took(started.position, { from: look, to: look });
-	const turn = journal.turn(started.position);
+	conversations.took(started.position, { from: look, to: look });
+	const turn = conversations.turn(started.position);
 	assert.ok(turn);
-	journal.call(turn, "say", "left", { text: "Copied" });
-	journal.sending(turn, "left", { text: "Copied" });
-	assert.equal(journal.inspect({ op: "waits", call: "left" }), true);
-	journal.call(turn, "say", "stays", { text: "Copied too" });
+	conversations.call(turn, "say", "left", { text: "Copied" });
+	conversations.sending(turn, "left", { text: "Copied" });
+	assert.equal(conversations.inspect({ op: "waits", call: "left" }), true);
+	conversations.call(turn, "say", "stays", { text: "Copied too" });
 	const at = new Date().toISOString();
-	journal.apply(
+	conversations.apply(
 		{
 			at,
 			cause: { source: "event", id: "u", at },
@@ -519,20 +535,20 @@ await test("a source that is gone takes the words of a call without an answer wi
 		"u",
 	);
 	// The tool of the old transcript still runs. It learns nothing more, and sends nothing more.
-	journal.answer(turn, "left", { text: "Copied again" });
-	assert.throws(() => journal.sending(turn, "stays", { text: "Copied too" }), /Superseded/u);
-	assert.throws(() => journal.call(turn, "say", "new", { text: "Copied" }), /Superseded/u);
-	assert.equal(journal.current(turn), false);
-	assert.equal(journal.inspect({ op: "waits", call: "left" }), false);
-	const now = journal.turn(turn.position);
-	assert.ok(now && journal.current(now));
+	conversations.answer(turn, "left", { text: "Copied again" });
+	assert.throws(() => conversations.sending(turn, "stays", { text: "Copied too" }), /Superseded/u);
+	assert.throws(() => conversations.call(turn, "say", "new", { text: "Copied" }), /Superseded/u);
+	assert.equal(conversations.current(turn), false);
+	assert.equal(conversations.inspect({ op: "waits", call: "left" }), false);
+	const now = conversations.turn(turn.position);
+	assert.ok(now && conversations.current(now));
 	assert.deepEqual(
 		now.calls.map(({ key, request, result }) => ({ key, request, result })),
 		[{ key: "left", request: {}, result: "Removed. Its answer is not known." }],
 	);
 });
-const answerStays = (looked: (journal: Journal, position: number) => void) => {
-	const journal = new Journal(store(), "personal:1/7", standing);
+const answerStays = (looked: (conversations: Conversations, position: number) => void) => {
+	const conversations = new Conversations(store(), "personal:1/7", standing);
 	const at = new Date().toISOString();
 	const message = {
 		conversation: "main",
@@ -545,31 +561,31 @@ const answerStays = (looked: (journal: Journal, position: number) => void) => {
 		attachments: [],
 	} as const;
 	const cause = { source: "event", id: "e", at } as const;
-	journal.apply({ at, cause, body: { kind: "said", message } }, "asked");
-	const [turn] = journal.pending();
+	conversations.apply({ at, cause, body: { kind: "said", message } }, "asked");
+	const [turn] = conversations.pending();
 	assert.ok(turn);
-	looked(journal, turn.position);
-	const now = journal.turn(turn.position);
+	looked(conversations, turn.position);
+	const now = conversations.turn(turn.position);
 	assert.ok(now);
-	journal.finish(now, { state: "confirmed", nativeId: "answer" }, "The answer");
+	conversations.finish(now, { state: "confirmed", nativeId: "answer" }, "The answer");
 	const body = {
 		kind: "uncopy",
 		from: "2026-01-01T00:00:00Z",
 		to: new Date().toISOString(),
 		items: ["pr1"],
 	} as const;
-	journal.apply({ at, cause, body }, "gone");
-	return journal.messages("main").some((one) => one.text === "The answer");
+	conversations.apply({ at, cause, body }, "gone");
+	return conversations.messages("main").some((one) => one.text === "The answer");
 };
-const showing = (items?: string[]) => (journal: Journal, position: number) => {
-	journal.looks(position, "one");
-	journal.looked(position, "one", items);
+const showing = (items?: string[]) => (conversations: Conversations, position: number) => {
+	conversations.looks(position, "one");
+	conversations.looked(position, "one", items);
 };
 // One look that names nothing leaves the whole answer without names.
-const partlyNamed = (journal: Journal, position: number) => {
-	showing(["pr2"])(journal, position);
-	showing()(journal, position);
-	showing(["pr2"])(journal, position);
+const partlyNamed = (conversations: Conversations, position: number) => {
+	showing(["pr2"])(conversations, position);
+	showing()(conversations, position);
+	showing(["pr2"])(conversations, position);
 };
 await test("the end of an item keeps what rests only on other items", () => {
 	assert.equal(answerStays(showing([])), true);
@@ -580,49 +596,64 @@ await test("the end of an item keeps what rests only on other items", () => {
 });
 await test("a session that shows nothing of what ends keeps its open turns and its transcripts", () => {
 	const kv = store();
-	const journal = new Journal(kv, "shared:pr1", { ...standing, readers: item, members: [] });
-	wake(journal);
-	const turn = journal.wake();
+	const conversations = new Conversations(kv, "shared:pr1", {
+		...standing,
+		readers: item,
+		members: [],
+	});
+	wake(conversations);
+	const turn = conversations.wake();
 	assert.ok(turn);
-	journal.looked(turn.position, "one", ["pr1"]);
+	conversations.looked(turn.position, "one", ["pr1"]);
 	const at = new Date().toISOString();
 	const body = { kind: "uncopy", from: "2026-01-01T00:00:00Z", to: at } as const;
 	const end = (id: string) => {
-		journal.apply({ at, cause: { source: "event", id, at }, body: { ...body, items: [id] } }, id);
+		conversations.apply(
+			{ at, cause: { source: "event", id, at }, body: { ...body, items: [id] } },
+			id,
+		);
 	};
 	end("pr2");
 	assert.equal(kv.get("reset"), undefined);
-	assert.equal(journal.turn(turn.position)?.transcript, turn.transcript);
+	assert.equal(conversations.turn(turn.position)?.transcript, turn.transcript);
 	end("pr1");
 	assert.equal(kv.get("reset"), true);
-	assert.equal(journal.turn(turn.position)?.transcript, turn.transcript + 1);
+	assert.equal(conversations.turn(turn.position)?.transcript, turn.transcript + 1);
 });
 await test("a look that a stop of the process left open counts for the next transcript", () => {
-	const journal = new Journal(store(), "shared:pr1", { ...standing, readers: item, members: [] });
-	wake(journal);
-	const turn = journal.wake();
+	const conversations = new Conversations(store(), "shared:pr1", {
+		...standing,
+		readers: item,
+		members: [],
+	});
+	wake(conversations);
+	const turn = conversations.wake();
 	assert.ok(turn);
-	journal.looks(turn.position, "one");
-	journal.reset();
-	const { copied } = journal.turn(turn.position) ?? {};
+	conversations.looks(turn.position, "one");
+	conversations.reset();
+	const { copied } = conversations.turn(turn.position) ?? {};
 	assert.ok(copied);
 	assert.equal(copied.items, undefined, "nobody can say what it showed");
 });
 await test("the end of an item starts a turn again whose call still looks", () => {
-	const journal = new Journal(store(), "shared:pr1", { ...standing, readers: item, members: [] });
-	wake(journal);
-	const turn = journal.wake();
+	const conversations = new Conversations(store(), "shared:pr1", {
+		...standing,
+		readers: item,
+		members: [],
+	});
+	wake(conversations);
+	const turn = conversations.wake();
 	assert.ok(turn);
-	journal.looks(turn.position, "one");
-	journal.call(turn, "say", "stays", { text: "Copied" });
+	conversations.looks(turn.position, "one");
+	conversations.call(turn, "say", "stays", { text: "Copied" });
 	const at = new Date().toISOString();
 	const body = { kind: "uncopy", from: "2026-01-01T00:00:00Z", to: at, items: ["pr9"] } as const;
-	journal.apply({ at, cause: { source: "event", id: "u", at }, body }, "u");
-	assert.equal(journal.current(turn), false);
-	assert.deepEqual(journal.turn(turn.position)?.calls, []);
+	conversations.apply({ at, cause: { source: "event", id: "u", at }, body }, "u");
+	assert.equal(conversations.current(turn), false);
+	assert.deepEqual(conversations.turn(turn.position)?.calls, []);
 });
 await test("a deleted question names its answer on the way to a tool", () => {
-	const journal = new Journal(store(), "personal:1/7", standing);
+	const conversations = new Conversations(store(), "personal:1/7", standing);
 	const surface = {
 		kind: "tool",
 		place: crypto.randomUUID(),
@@ -640,16 +671,16 @@ await test("a deleted question names its answer on the way to a tool", () => {
 		text: "Said by mistake",
 		attachments: [],
 	};
-	journal.apply({ at, cause, body: { kind: "said", message } }, "asked");
-	const [turn] = journal.pending();
+	conversations.apply({ at, cause, body: { kind: "said", message } }, "asked");
+	const [turn] = conversations.pending();
 	assert.ok(turn);
-	journal.call(turn, "reply", "one", { text: "An answer" });
-	journal.sending(turn, "one", { text: "An answer" });
-	journal.apply({ at, cause, body: { kind: "unsaid", surface, nativeId: "asked" } }, "gone");
-	assert.deepEqual(journal.pending(), []);
+	conversations.call(turn, "reply", "one", { text: "An answer" });
+	conversations.sending(turn, "one", { text: "An answer" });
+	conversations.apply({ at, cause, body: { kind: "unsaid", surface, nativeId: "asked" } }, "gone");
+	assert.deepEqual(conversations.pending(), []);
 	const session = "personal:1/7";
 	assert.deepEqual(
-		journal.callbacks().flatMap((row) => (row.op === "reply" ? [row.body] : [])),
+		conversations.callbacks().flatMap((row) => (row.op === "reply" ? [row.body] : [])),
 		[
 			{
 				key: `delete:${turn.id}`,
@@ -659,7 +690,7 @@ await test("a deleted question names its answer on the way to a tool", () => {
 		],
 	);
 	assert.deepEqual(
-		journal.callbacks().flatMap(({ op, body }) => (op === "removed" ? [body] : [])),
+		conversations.callbacks().flatMap(({ op, body }) => (op === "removed" ? [body] : [])),
 		[
 			{ session, conversation: "main", message: "asked" },
 			{ session, conversation: "main", message: turn.id, tool: true },
@@ -669,7 +700,7 @@ await test("a deleted question names its answer on the way to a tool", () => {
 
 await test("a corrected answer can depend on a later message in the same direct conversation", () => {
 	const kv = store();
-	const journal = new Journal(kv, "personal:1/7", standing);
+	const conversations = new Conversations(kv, "personal:1/7", standing);
 	const at = new Date().toISOString();
 	const cause = { source: "person", id: "7", at } as const;
 	const surface = {
@@ -688,24 +719,24 @@ await test("a corrected answer can depend on a later message in the same direct 
 			text: nativeId,
 			attachments: [],
 		};
-		journal.apply({ at, cause, body: { kind: "said", message } }, nativeId);
+		conversations.apply({ at, cause, body: { kind: "said", message } }, nativeId);
 	};
 	const respond = (text: string) => {
-		const [turn] = journal.pending();
+		const [turn] = conversations.pending();
 		assert.ok(turn);
-		journal.rests(
+		conversations.rests(
 			turn,
-			journal.messages("main").filter((m) => m.deleted !== true),
+			conversations.messages("main").filter((m) => m.deleted !== true),
 			true,
 		);
-		journal.finish(turn, confirmed("delivered"), text);
+		conversations.finish(turn, confirmed("delivered"), text);
 		return replyId(turn);
 	};
 	ask("question");
 	const first = respond("original");
 	ask("later");
 	const second = respond("later answer");
-	journal.apply(
+	conversations.apply(
 		{
 			at,
 			cause,
@@ -715,16 +746,19 @@ await test("a corrected answer can depend on a later message in the same direct 
 	);
 	assert.equal(respond("corrected"), first);
 	assert.deepEqual(
-		journal.messages("main").map((row) => row.text),
+		conversations.messages("main").map((row) => row.text),
 		["new words", "corrected", "later", "later answer"],
 	);
-	journal.apply({ at, cause, body: { kind: "unsaid", surface, nativeId: "later" } }, "delete");
+	conversations.apply(
+		{ at, cause, body: { kind: "unsaid", surface, nativeId: "later" } },
+		"delete",
+	);
 	assert.deepEqual(
-		journal.messages("main").map((row) => row.text),
+		conversations.messages("main").map((row) => row.text),
 		["new words", ""],
 	);
 	assert.deepEqual(
-		journal.callbacks().flatMap((row) => (row.op === "reply" ? [row.body.message] : [])),
+		conversations.callbacks().flatMap((row) => (row.op === "reply" ? [row.body.message] : [])),
 		[first, second],
 	);
 });

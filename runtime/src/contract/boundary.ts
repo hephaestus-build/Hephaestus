@@ -140,7 +140,7 @@ export interface Runtime {
 				owner: Durable;
 				query:
 					| History
-					| { op: "journal" | "conversations" | "notes"; after: number }
+					| { op: "activity" | "conversations" | "notes"; after: number }
 					| { op: "waits"; call: string };
 		  }
 		| { owner: Session; after: number },

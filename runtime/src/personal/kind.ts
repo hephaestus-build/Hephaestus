@@ -2,8 +2,8 @@ import { defineTool } from "@earendil-works/pi-durable";
 import { arr, obj, opt, str } from "@earendil-works/pi-schema";
 import { z } from "zod";
 import type { Delivery } from "#src/contract/session.ts";
+import { replyId, type Turn } from "#src/session/conversations.ts";
 import { profile } from "#src/session/java.ts";
-import { replyId, type Turn } from "#src/session/journal.ts";
 import type { Link } from "#src/session/timeline.ts";
 import {
 	answered,
@@ -77,7 +77,7 @@ export async function respond(
 	text: string,
 	references: readonly { id: string; text: string }[] = [],
 ) {
-	const { storage, journal, java } = desk;
+	const { storage, conversations, java } = desk;
 	const to = turn.asked?.surface ?? { kind: "app" };
 	// The app displays one link for each check.
 	const links = new Map<string, Link>();
@@ -98,13 +98,13 @@ export async function respond(
 		links.set(id, { kind: "CHECK", id, text: sentence });
 	}
 	// The conversation can change while Java answers.
-	if (!journal.current(turn)) {
+	if (!conversations.current(turn)) {
 		return report("Superseded", true);
 	}
 	storage.transactionSync(() =>
-		journal.timeline.progress(
+		conversations.timeline.progress(
 			turn,
-			journal.next(),
+			conversations.next(),
 			"WRITING",
 			undefined,
 			to.kind === "app" ? text : undefined,
@@ -129,9 +129,9 @@ export async function respond(
 			.catch(() => ({ state: "uncertain", reason: "No delivery receipt" }));
 	}
 	// The message has left, also when the transcript was dropped meanwhile.
-	const now = journal.turn(turn.position);
-	if (now && journal.current(now)) {
-		storage.transactionSync(() => journal.finish(now, status, text, [...links.values()]));
+	const now = conversations.turn(turn.position);
+	if (now && conversations.current(now)) {
+		storage.transactionSync(() => conversations.finish(now, status, text, [...links.values()]));
 	}
 	return report(status.state === "confirmed" ? "Sent." : `Not confirmed: ${status.reason}`, true);
 }

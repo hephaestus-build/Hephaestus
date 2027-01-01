@@ -1,5 +1,5 @@
-import type { Copied, Said, Surface } from "#src/contract/session.ts";
-import type { Turn } from "./journal.ts";
+import type { Activity, Copied, Said, Surface } from "#src/contract/session.ts";
+import type { Turn } from "./conversations.ts";
 import type { Inspection } from "./wire.ts";
 
 const self = "hephaestus";
@@ -33,6 +33,8 @@ interface Use {
 	count: number;
 }
 export interface State {
+	source: string;
+	outcome?: string;
 	id: string;
 	conversation: string;
 	requestId: string;
@@ -117,6 +119,7 @@ export class Timeline {
 			id: turn.id,
 			conversation: turn.room,
 			requestId: turn.request,
+			source: turn.cause.source,
 			createdAt: at,
 			status: "QUEUED",
 			surface: surface(turn.asked?.surface),
@@ -171,11 +174,22 @@ export class Timeline {
 		const stopped = status === "stopped" || status === "superseded";
 		const failed = status === "failed" || status === "refused";
 		const terminal = failed ? "FAILED" : "DONE";
+		let outcome = status;
+		if (stopped) {
+			outcome = "stopped";
+		}
+		if (failed) {
+			outcome = "failed";
+		}
+		if (status === "confirmed") {
+			outcome = "said";
+		}
 		this.kv.put(`status:${turn.id}`, {
 			...state,
 			change,
 			status: stopped ? "STOPPED" : terminal,
 			finishedAt: new Date().toISOString(),
+			outcome,
 			partialText: undefined,
 			delivery: deliveryState(status),
 			error: failed ? reason : stops.get(reason),
@@ -201,6 +215,37 @@ export class Timeline {
 		) {
 			this.kv.put(`read:${room}`, at);
 		}
+	}
+	// The activity page follows the same edits and removals as the conversation.
+	activity(after: number) {
+		const rows: Activity[] = [];
+		for (const [, state] of this.kv.list<State>({ prefix: "status:" })) {
+			if (state.change <= after || state.finishedAt === undefined || state.outcome === undefined) {
+				continue;
+			}
+			rows.push({
+				position: state.change,
+				at: state.finishedAt,
+				source: state.source,
+				kind: state.outcome,
+				conversation: state.conversation,
+				reason: state.error,
+			});
+		}
+		for (const [, m] of this.kv.list<Posted>({ prefix: "message:" })) {
+			const position = m.change ?? m.position;
+			if (position <= after || m.deleted === true || m.sender === self) {
+				continue;
+			}
+			rows.push({
+				position,
+				at: m.edited ?? m.at,
+				source: "person",
+				kind: m.edited === undefined ? "said" : "edited",
+				conversation: m.conversation,
+			});
+		}
+		return rows.toSorted((a, b) => a.position - b.position).slice(0, 51);
 	}
 	private turn(state: State) {
 		const running = state.status === "RUNNING";

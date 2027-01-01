@@ -2,16 +2,13 @@ import { z } from "zod";
 import type { Java, TurnEnd, Unfinished } from "#src/contract/boundary.ts";
 import type { Cause } from "#src/contract/review.ts";
 import type {
-	Act,
 	Conversation,
 	Copied,
 	Delivery,
-	Entry,
 	Envelope,
 	History,
 	HistoryPage,
 	Input,
-	Recorded,
 	Said,
 	Surface,
 } from "#src/contract/session.ts";
@@ -145,7 +142,7 @@ const locator = (surface: Extract<Said["surface"], { kind: "tool" }>, nativeId: 
 export const replyId = (turn: Turn) =>
 	turn.asked?.surface.kind === "tool" ? (turn.replaces ?? turn.id) : `reply:${turn.position}`;
 // All writes run inside one storage.transactionSync. Each entry, message and turn has its own row.
-export class Journal {
+export class Conversations {
 	private readonly kv: SyncKvStorage;
 	readonly timeline: Timeline;
 	readonly memory: Memory;
@@ -194,14 +191,6 @@ export class Journal {
 		this.kv.put(`room:${id}`, opened);
 		this.timeline.open(id);
 		return opened;
-	}
-	record(cause: Cause, body: Recorded | Act, at = new Date().toISOString()) {
-		const n = this.next();
-		this.kv.put(key("entry:", n), { n, at, cause, body } satisfies Entry);
-		return n;
-	}
-	entry(n: number) {
-		return this.kv.get<Entry>(key("entry:", n));
 	}
 	private callback(change: Callback) {
 		const n = this.next();
@@ -349,7 +338,7 @@ export class Journal {
 		}
 		const woken = this.kv.get<number>("woken") ?? 0;
 		const at = new Date(now).toISOString();
-		const cause = this.entry(woken)?.cause ?? { source: "event", id: "wake", at };
+		const cause = this.kv.get<Cause>("wakeCause") ?? { source: "event", id: "wake", at };
 		const turn = this.enqueue(cause, this.standing.id, at, `wake:${woken}`);
 		this.claim(turn);
 		this.save(turn);
@@ -413,16 +402,8 @@ export class Journal {
 			turn.calls.push({ op, key: callKey, request, item });
 			this.save(turn);
 		}
-		if (this.kv.get(`call:${callKey}`) === undefined) {
-			this.kv.put(`call:${callKey}`, { room: turn.room, turn: turn.id });
-			this.record(turn.cause, {
-				kind: "act",
-				act: "call",
-				conversation: turn.room,
-				turn: turn.id,
-				op,
-				key: callKey,
-			});
+		if (op === "reply") {
+			this.kv.put(`call:${callKey}`, { turn: turn.id });
 		}
 	}
 	sending(turn: Turn, callKey: string, request: object) {
@@ -583,17 +564,6 @@ export class Journal {
 			this.kv.delete("retry");
 			this.kv.delete("cost");
 		}
-		if (stands) {
-			return;
-		}
-		const act = end.state === "quiet" ? "quiet" : "failed";
-		this.record(turn.cause, {
-			kind: "act",
-			conversation: turn.room,
-			turn: turn.id,
-			act: end.state === "stopped" || end.state === "superseded" ? "stopped" : act,
-			reason: reason ?? end.state,
-		});
 	}
 	// `over`: no turn reads this news again by itself, so the plan says why nothing was decided.
 	private report({ id, seen }: Turn, end: End, over: boolean) {
@@ -632,13 +602,6 @@ export class Journal {
 				turn,
 			);
 		}
-		this.record(turn.cause, {
-			kind: "act",
-			conversation: turn.room,
-			turn: turn.id,
-			act: "said",
-			message: copy,
-		});
 		const settled = this.kv.get<Change<"receipt">>(`settled:${turn.id}`);
 		if (settled) {
 			this.kv.delete(`settled:${turn.id}`);
@@ -795,10 +758,8 @@ export class Journal {
 				}
 				return { content };
 			}
-			case "journal": {
-				return this.rows<Entry>("entry:")
-					.filter((row) => row.n > q.after)
-					.slice(0, 51);
+			case "activity": {
+				return this.timeline.activity(q.after);
 			}
 			case "notes": {
 				return this.memory.current();
@@ -841,7 +802,6 @@ export class Journal {
 			text,
 		});
 		this.post(message, undefined, turn);
-		this.record(cause, { kind: "said", conversation, message: nativeId, sender }, at);
 	}
 	// The message that has this place in a tool. Hephaestus's own words are never asked for so.
 	private fromTool({ surface, nativeId }: Change<"edited" | "unsaid">, sender?: string) {
@@ -901,12 +861,6 @@ export class Journal {
 			this.memory.lost([{ kind: "message", id: previous.nativeId }]);
 			this.reset();
 		}
-		this.record(cause, {
-			kind: "edited",
-			conversation: previous.conversation,
-			message: previous.nativeId,
-			sender: person,
-		});
 	}
 	private conversation(event: Change<"conversation">) {
 		if (event.op === "open") {
@@ -985,7 +939,6 @@ export class Journal {
 		if (old) {
 			this.reset();
 		}
-		this.record(cause, { kind: "note", id: event.id, by: person });
 	}
 	private stop(event: Change<"stop">) {
 		const state = this.timeline.state(event.turn);
@@ -1001,14 +954,11 @@ export class Journal {
 		this.kv.put(`gone:${subject}`, true);
 		const named = this.rows<Posted>("message:").filter((m) => m.sender === subject);
 		const notes = this.memory.forget(subject) + this.remove(named, true);
-		let entries = 0;
-		for (const [name, row] of this.kv.list<Entry>({ prefix: "entry:" })) {
-			if (actor(row.cause) === subject || ("sender" in row.body && row.body.sender === subject)) {
-				this.kv.delete(name);
-				entries += 1;
-			}
+		const cause = this.kv.get<Cause>("wakeCause");
+		if (cause && actor(cause) === subject) {
+			this.kv.delete("wakeCause");
 		}
-		return { notes, entries, messages: named.length };
+		return { notes, messages: named.length };
 	}
 	// Whether the message came over a connection that ended after it was written.
 	forgot({ surface, at }: Pick<Said, "surface" | "at">) {
@@ -1168,11 +1118,12 @@ export class Journal {
 		this.kv.delete(`status:${turn.id}`);
 		this.settle(turn);
 	}
-	private wakeUp(cause: Cause, body: Change<"wake">, at: string) {
+	private wakeUp(cause: Cause) {
 		if (!this.room(this.standing.id)) {
 			this.open(this.standing.id);
 		}
-		this.kv.put("woken", this.record(cause, body, at));
+		this.kv.put("woken", this.next());
+		this.kv.put("wakeCause", cause);
 		this.kv.delete("parked");
 		// The instance can go on by now, so this news does not wait for the next look.
 		if (this.kv.get<{ paused?: string }>("retry")?.paused !== undefined) {
@@ -1206,7 +1157,7 @@ export class Journal {
 				break;
 			}
 			case "receipt": {
-				const call = this.kv.get<{ room: string; turn: string }>(`call:${body.key}`);
+				const call = this.kv.get<{ turn: string }>(`call:${body.key}`);
 				requireState(call);
 				if (this.timeline.state(call.turn)?.finishedAt === undefined) {
 					// The receipt can arrive before the call that it answers has returned.
@@ -1214,16 +1165,14 @@ export class Journal {
 				} else {
 					this.timeline.settle(call.turn, this.next(), body.state);
 				}
-				this.record(cause, body, at);
 				break;
 			}
 			case "wake": {
-				this.wakeUp(cause, body, at);
+				this.wakeUp(cause);
 				break;
 			}
 			case "erase": {
 				// The session ends what it holds and answers with the counts. See `forget`.
-				this.record(cause, body, at);
 				break;
 			}
 			case "rename": {
@@ -1234,12 +1183,10 @@ export class Journal {
 					// A transcript still has the old id.
 					this.reset();
 				}
-				this.record(cause, body, at);
 				break;
 			}
 			case "forget": {
 				this.forgetTool(body, at);
-				this.record(cause, body, at);
 				break;
 			}
 			case "unsaid": {
@@ -1256,7 +1203,6 @@ export class Journal {
 			}
 			case "uncopy": {
 				this.uncopy(body);
-				this.record(cause, body, at);
 				break;
 			}
 		}
@@ -1377,11 +1323,6 @@ export class Journal {
 				this.memory.end(id, "source gone");
 			}
 		}
-		for (const [id, entry] of this.kv.list<Entry>({ prefix: "entry:" })) {
-			if ("conversation" in entry.body && rooms.has(entry.body.conversation) && before(entry.at)) {
-				this.kv.delete(id);
-			}
-		}
 		this.remove(
 			messages.filter((m) => before(m.at)),
 			true,
@@ -1392,22 +1333,8 @@ export class Journal {
 	private remove(named: readonly Posted[], whole: boolean, gone?: string) {
 		this.kv.put("epoch", this.timeline.epoch + 1);
 		const { removed, ids } = this.removeMessages(named, whole);
-		const rooms = new Set(named.map((m) => m.conversation));
 		if (gone !== undefined) {
-			rooms.add(gone);
 			this.removeRoom(gone);
-		}
-		for (const [id, { body }] of this.kv.list<Entry>({ prefix: "entry:" })) {
-			if (!("conversation" in body) || !rooms.has(body.conversation)) {
-				continue;
-			}
-			if (
-				body.conversation === gone ||
-				("message" in body && body.message !== undefined && ids.has(body.message)) ||
-				("turn" in body && ids.has(body.turn))
-			) {
-				this.kv.delete(id);
-			}
 		}
 		const turns = new Set(named.map((m) => m.turnId));
 		for (const turn of this.pending()) {

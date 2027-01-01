@@ -199,7 +199,7 @@ for (const { label, answer, most, stopped, end, reason } of [
 	world.db.reply("pr1", "a reply", "t9");
 	await world.until("the failed turn", () => world.ends.length === 1);
 	await delay(alarm);
-	// The next of its four turns starts after a minute. `journal.test.ts` counts all of them.
+	// The next of its four turns starts after a minute. `conversations.test.ts` counts all of them.
 	assert.equal(world.prompts.length, 5, "one request and four retries including the interruption");
 	assert.deepEqual(world.unfinished, []);
 }

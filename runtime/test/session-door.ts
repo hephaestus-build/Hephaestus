@@ -187,6 +187,28 @@ const count = async (n: number, conversation = side) =>
 		.object({ position: z.int(), status: z.literal("DONE"), room: z.literal(side) })
 		.parse(await timeline("turn", { id: submission.turn.id }));
 	assert.equal(asked.position, done.position);
+	const activity = async (after: number) =>
+		z
+			.array(
+				z.strictObject({
+					position: z.int(),
+					at: z.iso.datetime(),
+					source: z.string(),
+					kind: z.string(),
+					conversation: z.string(),
+					reason: z.string().optional(),
+				}),
+			)
+			.parse(await world.inspect(maya, { op: "activity", after }, "7"));
+	const actions = await activity(0);
+	assert.deepEqual(
+		actions.map((row) => [row.source, row.kind, row.conversation]),
+		[
+			["person", "said", side],
+			["person", "said", side],
+		],
+	);
+	assert.deepEqual(await activity(actions[0]?.position ?? 0), actions.slice(1));
 	const main = await list("main");
 	assert.equal(main.content.length, 0);
 

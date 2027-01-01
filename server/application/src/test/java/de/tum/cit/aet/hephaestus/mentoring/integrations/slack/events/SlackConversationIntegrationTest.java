@@ -1011,7 +1011,7 @@ class SlackConversationIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     /**
-     * Holds messages as {@code runtime/src/session/journal.ts} does: an input is taken once for its key, the same key
+     * Holds messages as {@code runtime/src/session/conversations.ts} does: an input is taken once for its key, the same key
      * with another input is a conflict, and a message without a text is gone.
      */
     private final class Session {
