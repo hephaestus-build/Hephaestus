@@ -67,8 +67,8 @@ FeedbackRepository#workspacesWithExpiredFeedback ALL_ROWS NEVER_SERVED retention
 FeedbackRepository#writtenByDeleteOf ALL_ROWS NEVER_SERVED retention and erasure select the ids that deletion changes
 ItemTraceRepository#reviewsForItem CHECKED_IN_JAVA its own SQL drops BOARD reviews with the text of BoardAudience.REVIEW_Q, which the guard cannot match once literals are blanked
 PracticesPersonDataCatalog#<clinit> ALL_ROWS NEVER_SERVED erasure selects the migrated checks and feedback in the erased person's workspaces, every audience; it clears their text or deletes them. Erasure and export also select the card commands of the person's feedback by workspace and operation ids
-PracticesPersonDataCatalog$4#erase ALL_ROWS NEVER_SERVED erasure finds the feedback whose copy record names the person, every audience; ids only
-PracticesPersonDataCatalog$4#forgetPlanWords ALL_ROWS NEVER_SERVED erasure finds the problems whose names and places a feedback plan copied, every audience; ids only
+PracticesPersonDataCatalog$3#erase ALL_ROWS NEVER_SERVED erasure finds the feedback whose copy record names the person, every audience; ids only
+PracticesPersonDataCatalog$3#forgetPlanWords ALL_ROWS NEVER_SERVED erasure finds the problems whose names and places a feedback plan copied, every audience; ids only
 PracticesPrivacyRepository#authoredWords ALL_ROWS NEVER_SERVED ReviewText reads the person's own words to erase copies across audiences
 PracticesPrivacyRepository#checkText ALL_ROWS NEVER_SERVED ReviewText finds checks that quote those words for erasure
 PracticesPrivacyRepository#hasAccountChecks ALL_ROWS NEVER_SERVED account absorption checks that no check still names the absorbed account
@@ -91,7 +91,7 @@ CheckHistoryRepository#forDeveloper CHECKED_IN_JAVA its own SQL applies BoardAud
 CheckHistoryRepository#forItem CHECKED_IN_JAVA its own SQL applies BoardAudience.REVIEW_Q, which the guard cannot match once literals are blanked
 CheckRepository#countMatching CHECKED_IN_JAVA CheckQueriesImpl's SQL builder applies BoardAudience.STAFF_CHECK for staff and BoardAudience.CHECK for personal reads
 CheckRepository#countProblems CHECKED_IN_JAVA CheckQueriesImpl's SQL builder applies BoardAudience.STAFF_CHECK for staff and BoardAudience.CHECK for personal reads
-CheckRepository#expiredUnreferencedIds ALL_ROWS NEVER_SERVED the retention job finds expired checks to delete; it serves no row to a reader
+CheckRepository#expiredIds ALL_ROWS NEVER_SERVED the retention job finds checks whose period has passed; ids only
 CheckRepository#findByIdAndWorkspaceId ALL_ROWS NEVER_SERVED writers and checks only: admission, the attempt read of the agent runtime, source authorization
 CheckRepository#findByWorkspaceIdAndIdIn CHECKED_IN_JAVA loads by ids that the caller's own guarded read or writer chose: a feedback's basis, one review's pairs, a guidance's sources, retention
 CheckRepository#findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc ONE_REVIEW the checks of one review whose audience the caller checked with BoardAudience.shown (practice profile, own trace, repair)
@@ -112,6 +112,7 @@ CheckRepository#lockByIdAndWorkspaceId ALL_ROWS NEVER_SERVED writers lock a chec
 CheckRepository#lockInIdOrder ALL_ROWS NEVER_SERVED erasure, retention and the withdrawal job lock checks in id order
 CheckRepository#ofAssignment ONE_REVIEW the checks of one practice and item of the review being written or compared
 CheckRepository#ordered ALL_ROWS NEVER_SERVED erasure reads the checks about work that a person changed, to delete those that do not tell who made the change; it serves no row
+CheckRepository#pins ALL_ROWS NEVER_SERVED check freshness reads the item version and the review of checks that its caller holds, to compare them with the work; no text and no outcome
 CheckRepository#placesOnWork CHECKED_IN_JAVA CheckQueriesImpl's SQL applies BoardAudience.REVIEW_RV to the reviews it reads
 CheckRepository#problemSelection CHECKED_IN_JAVA the private WHERE builder of problems and countProblems extends selection, which applies BoardAudience.STAFF_CHECK for staff and BoardAudience.CHECK for personal reads
 CheckRepository#problems CHECKED_IN_JAVA CheckQueriesImpl's SQL builder applies BoardAudience.STAFF_CHECK for staff and BoardAudience.CHECK for personal reads
@@ -119,7 +120,7 @@ CheckRepository#resultSelection CHECKED_IN_JAVA the private WHERE builder of lis
 CheckRepository#shareInIdOrder ALL_ROWS NEVER_SERVED feedback writers share-lock the checks they rest on in id order; the lock serves no row
 CheckRepository#shareWithProblemsInIdOrder ALL_ROWS NEVER_SERVED the writer of board feedback share-locks the checks that it rests on in id order; ids only
 CheckRepository#sourceCurrentness CHECKED_IN_JAVA the private WHERE builder of list, problems and their counts extends selection, which applies BoardAudience.STAFF_CHECK for staff and BoardAudience.CHECK for personal reads
-CheckRepository#withoutFeedbackBasis ALL_ROWS NEVER_SERVED the retention job finds checks that no feedback rests on; it returns ids only
+CheckRepository#stillExpired ALL_ROWS NEVER_SERVED the retention job asks again, after it locked the checks, which ones it may delete; ids only
 ReviewItemCopiedIdentityRepository#findCustody ALL_ROWS NEVER_SERVED source authorization reads the copy custody of review items to decide whether their sources may still be read; never shown
 ReviewItemRepository#candidateRefusals ONE_REVIEW the refusal reason of each done practice of the reviews that the summary page or trace history already selected for the reader; reason codes only
 ReviewItemRepository#endStates ALL_ROWS AGGREGATE_NO_TEXT review outcome meters: counts by state for metrics, no text and no outcome per review
@@ -143,7 +144,6 @@ ReviewItemRepository#progress ALL_ROWS AGGREGATE_NO_TEXT review progress counts 
 ReviewItemRepository#stateCounts ALL_ROWS NEVER_SERVED the command listener counts pairs by state; a count, no text
 ReviewLineageRepository#findChecksOfReview ONE_REVIEW ReviewLineageService admits only operational reviews through staffLineage or findForStaff
 ReviewPersonalSources#reviewIds ALL_ROWS NEVER_SERVED erasure and export find the reviews that the person requested, that name them, that have checks about them or that copied their work; ids only
-ReviewPracticeRepository#sourceCaptures ALL_ROWS NEVER_SERVED check freshness reads how each review captured its sources (kind, origin, decision), and check history reads when; no text and no outcome
 ReviewRepository#existNewerSealedReviewsOfEveryPractice ALL_ROWS NEVER_SERVED freshness asks whether later reviews of the item measured every practice again; a boolean
 ReviewRepository#existsNewerReviewTakingOverPractice ALL_ROWS NEVER_SERVED freshness asks whether a later review of the item takes the practice over; a boolean
 ReviewRepository#readCopies ALL_ROWS NEVER_SERVED the access check asks whether each earlier review stored a check; the answer holds only the ids of copies
