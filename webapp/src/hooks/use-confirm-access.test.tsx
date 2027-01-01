@@ -66,3 +66,33 @@ it("reads again only the sign-in options that failed, and stays retrying until t
 	);
 	expect(reads.user).toBe(userReads);
 });
+
+it("offers only the linked sign-in server even when another server has the same address", async () => {
+	const provider = {
+		providerType: "GITLAB",
+		displayName: "GitLab",
+		baseUrl: "https://gitlab.lrz.de",
+		use: "SIGN_IN",
+	};
+	server.use(
+		http.get("*/identity-providers", () =>
+			HttpResponse.json([
+				{ ...provider, serverId: 12, registrationId: "linked" },
+				{ ...provider, serverId: 13, registrationId: "another" },
+				{ ...provider, serverId: 12, registrationId: "workspace", use: "LINK_ONLY" },
+				{ ...provider, registrationId: "unknown" },
+			]),
+		),
+		http.get("*/user", () => HttpResponse.json(currentUser)),
+	);
+	const client = testQueryClient();
+	const { result } = renderHook(() => useConfirmAccess(true), {
+		wrapper: ({ children }: { children: ReactNode }) => (
+			<QueryClientProvider client={client}>{children}</QueryClientProvider>
+		),
+	});
+	await waitFor(() => expect(result.current.state.status).toBe("ready"));
+	const { state } = result.current;
+	assert(state.status === "ready");
+	expect(state.providers.map(({ registrationId }) => registrationId)).toStrictEqual(["linked"]);
+});

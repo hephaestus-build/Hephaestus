@@ -143,7 +143,7 @@ public record ScmOccasionEvidence(
     ScmOccasionEvidence pinned(ItemVersion version) {
         var parsed = ScmVersion.parse(version).orElseThrow(() -> new IllegalArgumentException("Invalid SCM version"));
         if (itemVersion != null
-                || !kind.equals(ScmItemEvents.PULL_REQUEST.value()) && !kind.equals(ScmItemEvents.MERGE_REQUEST.value())
+                || (!kind.equals(ScmItemEvents.PULL_REQUEST.value()) && !kind.equals(ScmItemEvents.MERGE_REQUEST.value()))
                 || !parsed.head().equals(work.head()))
             throw new IllegalArgumentException("The version is not this occasion's");
         var expected = ScmVersion.pullRequest(parsed.base(), parsed.head(), work.title(), work.body());

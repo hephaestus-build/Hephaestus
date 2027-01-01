@@ -41,56 +41,78 @@ export const delivery = z.union([
 	z.strictObject({ state: z.literal("confirmed"), nativeId: id }),
 	z.strictObject({ state: z.enum(["pending", "uncertain", "refused", "failed"]), reason: id }),
 ]);
-export const envelope = z.strictObject({
-	to: address,
-	at,
-	cause,
-	body: z.discriminatedUnion("kind", [
-		z.strictObject({ kind: z.literal("said"), message }),
-		z.strictObject({
-			kind: z.literal("edited"),
-			surface: surface.options[1],
-			nativeId: id,
-			revision: id,
-			text: text.nullable(),
-		}),
-		z.strictObject({ kind: z.literal("stop"), conversation: id, turn: id }),
-		z.strictObject({
-			kind: z.literal("conversation"),
-			id,
-			op: z.enum(["open", "archive", "reopen", "erase"]),
-		}),
-		z.strictObject({
-			kind: z.literal("mark"),
-			conversation: id,
-			message: id,
-			op: z.enum(["read", "up", "down", "clearVote", "erase"]),
-		}),
-		z.strictObject({
-			kind: z.literal("note"),
-			id,
-			expectedRevision: positive.nullable(),
-			text: text.nullable(),
-		}),
-		z.strictObject({ kind: z.literal("wake"), about: ref.optional() }),
-		z.strictObject({
-			kind: z.literal("receipt"),
-			key: id,
-			state: z.enum(["confirmed", "pending", "uncertain", "refused", "failed"]),
-		}),
-		z.strictObject({ kind: z.literal("erase"), subject: id }),
-		z.strictObject({ kind: z.literal("rename"), subject: id, now: id }),
-		z.strictObject({ kind: z.literal("forget"), connection: id }),
-		z.strictObject({ kind: z.literal("unsaid"), surface: surface.options[1], nativeId: id }),
-		z.strictObject({ kind: z.literal("deleted"), conversation: id, message: id.optional() }),
-		z.strictObject({
-			kind: z.literal("uncopy"),
-			from: at,
-			to: at,
-			items: z.array(id).min(1).optional(),
-		}),
-	]),
-}) satisfies z.ZodType<Envelope>;
+export const envelope = z
+	.strictObject({
+		to: address,
+		at,
+		cause,
+		body: z.discriminatedUnion("kind", [
+			z.strictObject({ kind: z.literal("said"), message }),
+			z.strictObject({
+				kind: z.literal("edited"),
+				surface: surface.options[1],
+				nativeId: id,
+				revision: id,
+				text: text.nullable(),
+			}),
+			z.strictObject({ kind: z.literal("stop"), conversation: id, turn: id }),
+			z.strictObject({
+				kind: z.literal("conversation"),
+				id,
+				op: z.enum(["open", "archive", "reopen", "erase"]),
+			}),
+			z.strictObject({
+				kind: z.literal("mark"),
+				conversation: id,
+				message: id,
+				op: z.enum(["read", "up", "down", "clearVote", "erase"]),
+			}),
+			z.strictObject({
+				kind: z.literal("note"),
+				id,
+				expectedRevision: positive.nullable(),
+				text: text.nullable(),
+			}),
+			z.discriminatedUnion("effect", [
+				z.strictObject({ kind: z.literal("wake"), cause: id, effect: z.literal("WAKE") }),
+				z.strictObject({
+					kind: z.literal("wake"),
+					cause: id,
+					item: id,
+					seen: positive,
+					effect: z.enum(["NOTE", "TURN", "REVIEW", "RECHECK", "CLARIFY"]),
+					version: id.optional(),
+					message: id.optional(),
+					thread: id.optional(),
+					parent: id.optional(),
+					findings: z.array(z.strictObject({ check: id, finding: id, version: id })),
+				}),
+			]),
+			z.strictObject({
+				kind: z.literal("receipt"),
+				key: id,
+				state: z.enum(["confirmed", "pending", "uncertain", "refused", "failed"]),
+			}),
+			z.strictObject({ kind: z.literal("erase"), subject: id }),
+			z.strictObject({ kind: z.literal("rename"), subject: id, now: id }),
+			z.strictObject({ kind: z.literal("forget"), connection: id }),
+			z.strictObject({ kind: z.literal("unsaid"), surface: surface.options[1], nativeId: id }),
+			z.strictObject({ kind: z.literal("deleted"), conversation: id, message: id.optional() }),
+			z.strictObject({
+				kind: z.literal("uncopy"),
+				from: at,
+				to: at,
+				items: z.array(id).min(1).optional(),
+			}),
+		]),
+	})
+	.refine(
+		({ to, cause: origin, body }) =>
+			body.kind !== "wake" ||
+			(body.cause === origin.root &&
+				origin.source === "event" &&
+				(body.effect === "WAKE" || to === `shared:${body.item}`)),
+	) satisfies z.ZodType<Envelope>;
 export const history = z.union([
 	z.strictObject({
 		op: z.literal("search"),

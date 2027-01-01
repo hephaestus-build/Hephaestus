@@ -56,7 +56,7 @@ it("shows only operational facts for Hephaestus activity, even when a response c
 					summary,
 					{
 						...summary,
-						kind: "mentor",
+						kind: "personal",
 						run: "other",
 						reason: "Personal words",
 						workflow: "Private workflow",
@@ -756,7 +756,7 @@ it("searches across conversation pages to the matching thread", async () => {
 	const searchRequests: (string | null)[] = [];
 	server.use(
 		...personalHandlers(),
-		http.get("*/workspaces/acme/mentor/activity", () => HttpResponse.json({ content: [] })),
+		http.get("*/workspaces/acme/activity", () => HttpResponse.json({ content: [] })),
 		http.get("*/workspaces/acme/conversations", () => HttpResponse.json([room])),
 		http.get("*/workspaces/acme/conversations/search", ({ request }) => {
 			const params = new URL(request.url).searchParams;
@@ -788,7 +788,7 @@ it("searches across conversation pages to the matching thread", async () => {
 it.each([
 	{ audience: "BOARD", kind: "review" },
 	{ audience: "PERSONAL", kind: "review" },
-	{ audience: "OPERATIONAL", kind: "mentor" },
+	{ audience: "OPERATIONAL", kind: "personal" },
 ])(
 	"does not fetch private steps on a direct admin link for $audience $kind",
 	async ({ audience, kind }) => {
@@ -1446,7 +1446,7 @@ it("loads the later activity of Hephaestus on request", async () => {
 	]);
 	server.use(
 		...personalHandlers(),
-		http.get("*/workspaces/acme/mentor/activity", ({ request }) => {
+		http.get("*/workspaces/acme/activity", ({ request }) => {
 			const cursor = new URL(request.url).searchParams.get("cursor");
 			cursors.push(cursor);
 			return HttpResponse.json(pages.get(cursor));

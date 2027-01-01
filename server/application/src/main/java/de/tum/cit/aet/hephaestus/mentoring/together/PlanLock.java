@@ -130,6 +130,23 @@ class PlanLock {
             return newsRows.numberOf(workspaceId, itemId, id).orElse(null);
         }
 
+        /** A provider decision and its wake share the plan lock and the commit. */
+        void observed(
+                SessionWoken wake, SessionDeliveries.Input input, String what, List<String> touches, Stops stops) {
+            var known = newsRows.observed(workspaceId, itemId, wake.cause());
+            if (known.isPresent()) {
+                var old = known.orElseThrow();
+                if (!wake.id().equals(old.getDeliveryId()) || !input.equals(old.getDelivery())) {
+                    throw new IllegalStateException("A session event used the same cause with different content");
+                }
+                return;
+            }
+            var row = new ItemNews(workspaceId, itemId, head.raise(), wake.cause(), what, touches, stops, null);
+            row.route(wake.id(), input);
+            newsRows.save(row);
+            if (stops != Stops.NEVER && !gone.contains(wake.session())) events.publishEvent(wake);
+        }
+
         /** Record a piece of news. The same id a second time changes nothing and returns the first number. */
         long arrive(String id, String what, List<String> touches, Stops stops, @Nullable String by) {
             Long known = arrived(id);
@@ -173,7 +190,7 @@ class PlanLock {
             }
             for (String session : sessions) {
                 if (!session.equals(by) && !gone.contains(session) && woken.add(session)) {
-                    events.publishEvent(SessionWoken.from(workspaceId, session, id));
+                    events.publishEvent(SessionWoken.from(workspaceId, session, id, clock.instant(), false));
                 }
             }
         }

@@ -7,11 +7,13 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
+import de.tum.cit.aet.hephaestus.work.evidence.WorkTools;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -669,11 +671,24 @@ class PinnedReadTest {
             var receipt = PartReceipt.answer(work, follow, absent).required("receipt");
             step.putArray("receipts").add(result.required("receipt")).add(receipt);
             claim.set("search", receipt);
-            var check = new EvidenceCoverage(work, q -> PartReceipt.answer(work, q, q.equals(open) ? opened : absent));
+            var check = new EvidenceCoverage(
+                    work,
+                    q -> new WorkTools.Answer(
+                            PartReceipt.answer(work, q, q.equals(open) ? opened : absent),
+                            q.equals(open) ? List.of(WRITER) : List.of()));
             assertThat(check.verifies(closure)).isEqualTo(args.equals(input));
+            if (args.equals(input))
+                assertThat(Objects.requireNonNull(check.cited()
+                                        .get(page.required("source").asString()))
+                                .writers())
+                        .containsExactly(WRITER);
         }
         quote.put("quote", "never read");
-        assertThat(new EvidenceCoverage(work, q -> PartReceipt.answer(work, q, q.equals(open) ? opened : absent))
+        assertThat(new EvidenceCoverage(
+                                work,
+                                q -> new WorkTools.Answer(
+                                        PartReceipt.answer(work, q, q.equals(open) ? opened : absent),
+                                        q.equals(open) ? List.of(WRITER) : List.of()))
                         .verifies(closure))
                 .isFalse();
     }

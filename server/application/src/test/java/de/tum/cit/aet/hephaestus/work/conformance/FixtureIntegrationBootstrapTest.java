@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -136,7 +137,7 @@ class FixtureIntegrationBootstrapTest extends BaseUnitTest {
     private static PracticeFacts practiceBoundTo(ItemEventName... events) {
         var definition = new PracticeDefinition(
                 "Assemble widgets carefully",
-                new ReviewOn(java.util.Arrays.stream(events).map(ItemEventName::common).toList(), Map.of()),
+                new ReviewOn(Arrays.stream(events).map(ItemEventName::common).toList(), Map.of()),
                 null,
                 AboutRole.AUTHOR,
                 new PracticeReads(List.of(FixtureIntegration.need())),

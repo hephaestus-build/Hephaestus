@@ -25,8 +25,8 @@ async function wake(world: World, key: string) {
 		world.post(work, "event", key, {
 			to: work,
 			at,
-			cause: { source: "event", id: key, at },
-			body: { kind: "wake" },
+			cause: { source: "event", id: key, root: key, at },
+			body: { kind: "wake", cause: key, effect: "WAKE" },
 		}),
 	);
 }
@@ -92,26 +92,11 @@ console.log("ok other news still reaches the session");
 {
 	await using world = await open();
 	world.requests.push({ id: "asked:GITHUB:1", offered: true });
-	const sent = world.db.call("send", {
-		key: "question",
-		from: world.personal("7"),
-		conversation: { kind: "item", id: "pr1" },
-		message: {
-			to: [work],
-			matters: [{ kind: "item", id: "pr1" }],
-			urgency: "next",
-			until: "answered",
-			text: "Did the author see the retry?",
-			sources: [],
-			expects: "nothing",
-			cause: { source: "person", id: "7", at: "2026-12-31T00:00:00Z", root: "question" },
-		},
-	});
-	assert.ok(sent.ok, JSON.stringify(sent));
+	world.db.reply("pr1", "question", "t9");
 	await wake(world, "first");
 	await world.until("the decision", () => world.requests[0]?.decided === true);
 	await world.until("a turn reads the message of the same wake", () =>
-		world.prompts.some((one) => one.raw.includes("Did the author see the retry?")),
+		world.prompts.some((one) => one.raw.includes("thread:t9")),
 	);
 }
 console.log("ok a message in the same wake still reaches the session");
@@ -150,3 +135,46 @@ console.log(
 	assert.equal(calls(world, "answer").length, 1);
 }
 console.log("ok a request that arrives while a turn starts");
+{
+	await using world = await open();
+	const at = new Date().toISOString();
+	const key = crypto.randomUUID();
+	const body = {
+		kind: "wake",
+		cause: "review:11",
+		effect: "TURN",
+		item: "pr1",
+		seen: 3,
+		version: "head",
+		message: "review:11",
+		parent: "review:9",
+		thread: "9",
+		findings: [{ check: "a", finding: "b", version: "1" }],
+	};
+	const send = async (changes: object = {}, id: string = key) =>
+		world.post(work, "event", id, {
+			to: work,
+			at,
+			cause: { source: "event", id: key, root: body.cause, at },
+			body: { ...body, ...changes },
+		});
+	for (const changes of [
+		{ cause: "other" },
+		{ effect: "UNKNOWN" },
+		{ effect: "WAKE" },
+		{ item: "pr2" },
+		{ item: undefined },
+		{ seen: undefined },
+		{ seen: 0 },
+		{ findings: undefined },
+		{ version: "a".repeat(513) },
+		{ findings: [{}] },
+	]) {
+		assert.deepEqual(await send(changes), { ok: false, reason: "invalid" });
+	}
+	assert.deepEqual(await send({}, "other"), { ok: false, reason: "invalid" });
+	const acceptedEvent = await send();
+	assert.ok(acceptedEvent.ok);
+	assert.deepEqual(await send(), acceptedEvent);
+	assert.deepEqual(await send({ version: "changed" }), { ok: false, reason: "conflict" });
+}

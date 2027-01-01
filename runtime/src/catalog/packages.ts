@@ -29,106 +29,106 @@ export const catalog: ReadonlyMap<string, Digests> = new Map([
 	[
 		"default",
 		{
-			source: "f3181f1771209eb42776f6a2bc4859a4641811eae8f1eb62bce7f7e516eea2f2",
-			executable: "bbc62860a612f681953fbb50436d680eff9dda5105a2ae3e21e46ac5aad97517",
+			source: "38cc4c6a2b88f807eb2760e1693338e75030ed5b6668b0ba06812ba212879d4b",
+			executable: "356e8a4ca961dffd1e67655957a4941311934c791cc975b4bc192b6e6b49fb44",
 		},
 	],
 	[
 		"asks-answerable-questions",
 		{
-			source: "a89c0e33572c6f2671b5c67cfef9208d7fd297d2ddd366f4b581f9925d463b22",
-			executable: "f65fd16855e470edb790109941960b3514af9b43665d044c74383b1840aa6617",
+			source: "d4c6d137a69d2dba618bf639ad18804324973973d375e9a3ba175f54288aa061",
+			executable: "663bcbabd995b57ad5e99e5dd8a6ea67fb1734914f210a82fb457b05934d041f",
 		},
 	],
 	[
 		"changes-dependencies-deliberately",
 		{
-			source: "75da718d981a8f15210daf43134e373833d9ae1327748f67b9350b277668a70f",
-			executable: "30d6facd535323f23c475b01939787a38741032d34fb76acdf00cc72d3c07945",
+			source: "13051c291b1076f414d21bc51ce861740138d3d41b0a46305fbae4a6f481937c",
+			executable: "f662965567a38f516009343e2d2bb3b9da2180664d9ef828a4fba82712119a03",
 		},
 	],
 	[
 		"closed-issue-outcome-recorded",
 		{
-			source: "a084e8fd313faed2277924f7cc10fa2c222257325a4557c948086b1bf0178891",
-			executable: "d7c47a3554f11eb6e2ea151a6ec8cedbb2fa6d000b82e31f996b7b9850ed9881",
+			source: "647a7cfbfcdf2931800702d30865a8c885897fd8efa9d1252d9ed9ba3d1da698",
+			executable: "470f792e7689d1184b136c62b322afdb656c1e9c04033e04defafad0d494da0f",
 		},
 	],
 	[
 		"commit-subjects-explain-each-change",
 		{
-			source: "08530a51960be44d80d4364d1882485e8930616315050425fcaff6e481542aac",
-			executable: "753770c7676345055f28bf0ef8c7831440dfb31e8d3e804784f961bcd88ead4f",
+			source: "f604b9d2bf47f41acab79bd5fa84882b3e698ad0eea44abb33a1e9e3fe3fb321",
+			executable: "a52f4a0caba9f4f4bc572a0be6bc44b71228945b146829c366d0dde46633c92f",
 		},
 	],
 	[
 		"commits-are-atomic-and-cohesive",
 		{
-			source: "04b32eda4771097ba9a6360f023cab6cc716bf2fc1e163a4b24f33a4520d8074",
-			executable: "21d8d7ad4b0bd9448c71cf08fbf3e3276419428b769e83a4b3836ba13ec8b29d",
+			source: "ccc1ddc32cad27a76b3d3690b572a07cacfd722d4143656546e2746ed1bf7090",
+			executable: "ceef9b849a61bd6abd9d014fc1eac411c589661e607c76f9c6df7d00856ac7e5",
 		},
 	],
 	[
 		"defers-review-asks-into-tracked-work",
 		{
-			source: "e5a49e9477c266ecd33a940dbe668c0b826a6dd3e9965897c98f7deacea13cfd",
-			executable: "64536781abf6faa27d60701cc7f4b9d24b047260312dbe5563fd8a50538d6def",
+			source: "7b8d16c866f94df204ea3e56a0b0ff494277ed4aa8da0879efa9526fa7e8a696",
+			executable: "832767811c740e66b16991fc11c6f47cd5d53aed998420de1016ee96790466f8",
 		},
 	],
 	[
 		"engaging-with-inline-review-comments",
 		{
-			source: "999d0458cf4de3da91563e91d2a3f904d7d947f7b18bbb5eb5b5fa39dce4854d",
-			executable: "25c3180664ff191d59e9c50c66554639fecdfa8a3ce9c3747eec3779ff95258d",
+			source: "eea439191bcafebd6817ecab17b77df3dc55c2274e34ef90e52f23eaffb3045a",
+			executable: "50f4a82095a9f763f8e2665f83aee3e2b76fd745e1c173445c2559aaf713807c",
 		},
 	],
 	[
 		"links-the-change-to-its-issue",
 		{
-			source: "483a2bf6088c3bec94ce82bc5574a0cc9e9f1b37591b3711ab699d08a594aa9f",
-			executable: "60df1a93b14e0a37e49fccc08066e050536b6bfc41743cbb7f72191fd7dd7375",
+			source: "359c41dbbd059ed1763593c5972bc6292e101948ef18fc17064a76608aaee8d7",
+			executable: "71de6973753b7279c11c9f2e0e6ddc046a6fe3a03123196dbda482b5125f8d5a",
 		},
 	],
 	[
 		"merged-past-unresolved-review-threads",
 		{
-			source: "df7c4351dab1da3689857ce5c87c23941e7d4c606d703cf90cf94fd4a83b8911",
-			executable: "15f15a2dcad99463505cdcb813d60273572cd39733a781f770eefb6e2fe805a1",
+			source: "f9d594786770da40746e348d43aa6405f791b1c113b64cb9c2df963799dfe930",
+			executable: "e80c88a66353f5ca9840987b51116b2d728efea3dd6051d3dd667e60a45f8659",
 		},
 	],
 	[
 		"merges-only-after-approval",
 		{
-			source: "f3e2c42bc6fefce6a77d74bf02b0a329442e69ea060c7ba8f8f3c3167f8212c8",
-			executable: "efef24c61be35b12b994d9e8c89c750e2402c4ecf4c2be184f088d6c1dbfe05d",
+			source: "d58d7dfb55af3092e7b5fb16e0363165591542c0add84e8639cfbe99224ba423",
+			executable: "d2551ca2f6dcbf1575ba2e7bdc65b9cad3e39b38b84748b490575abb78d85f7b",
 		},
 	],
 	[
 		"plans-the-work-in-an-issue-first",
 		{
-			source: "f0080eaaafa49764f582675d35e8dd4a5657631abfa3fd9d6498f61292924daf",
-			executable: "6fb618fcef06f4b683c4be547c4c9000bb9b9a9494d62b6686b0a9c7d0a6e85a",
+			source: "275b5b6235b452e454409bafd761f1f9118040c4514dbcfdd23adcd061688097",
+			executable: "c6ba5abc03107fa078ee23cae80b1e4005027c82ede6628c7c9b13c8b18b85a1",
 		},
 	],
 	[
 		"published-decisions-name-the-alternatives",
 		{
-			source: "9d10b8b67f060be55f7a31168e1689813d4052dc74f5687080d9f68928118f6e",
-			executable: "bda8de75ed5e4c933bc0e67362bc5d40a43c61e35c26d680b74e93f234696b51",
+			source: "72221a0baa7ad276182742d8caab95bf3cb22784fc1a71cebd278200cadad0a5",
+			executable: "077291a06bdd6bfa847b17abc45f294267ae8367a59f00ae6504e682e4379a9a",
 		},
 	],
 	[
 		"ships-a-preview-with-each-new-view",
 		{
-			source: "d6780598ed00d26a51b748fe50aeb5b338a3fc221dba5079fd4be98b1ec75af0",
-			executable: "3b734c314ffdd6cb334744275b6907146e53d285a0a38f694a97b5b2172f06da",
+			source: "f02396fbad68669767c1833e232981b842058bb5a9ddd324204794dce68667a9",
+			executable: "6c631e22263c8d980b5b3f0c6f065ce5bcc1b9d107f0ce0dd1aac296d2a50cdf",
 		},
 	],
 	[
 		"validates-and-escapes-untrusted-input",
 		{
-			source: "3c727f81469989311ebf6b95afe73570b6fab0957822ec203bee0c34837215ed",
-			executable: "3b2ff9c1f69669b08460e3d39046d8d3e7683ddc5ab141cda0c7c62c06ea8b75",
+			source: "cab40eff508cd2cf3e259a9914b7afb9cf1202de367c0960462113cc1bdb4ca9",
+			executable: "f1df551be74bbbc7a3cc94386f00f16e8b97a4065d285010e63e448868a1b4db",
 		},
 	],
 ]);

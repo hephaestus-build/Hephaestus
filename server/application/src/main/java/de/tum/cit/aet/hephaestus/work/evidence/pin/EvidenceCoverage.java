@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.evidence.pin;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
+import de.tum.cit.aet.hephaestus.work.evidence.WorkTools;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -16,7 +17,7 @@ import tools.jackson.databind.node.ObjectNode;
 /** Replay the bounded reads before trusting a receipt. A directory listing cannot substantiate a quote. */
 final class EvidenceCoverage {
     private final PinnedRead work;
-    private final Function<JsonNode, JsonNode> replayRead;
+    private final Function<JsonNode, WorkTools.Answer> replayRead;
     private final Map<String, SourceOperations.Entry> entries = new HashMap<>();
     private final Map<String, String> located = new HashMap<>();
     private final Map<JsonNode, String> searches = new HashMap<>();
@@ -29,10 +30,10 @@ final class EvidenceCoverage {
     }
 
     EvidenceCoverage(PinnedRead work) {
-        this(work, work::read);
+        this(work, query -> new WorkTools.Answer(work.read(query), List.of()));
     }
 
-    EvidenceCoverage(PinnedRead work, Function<JsonNode, JsonNode> replayRead) {
+    EvidenceCoverage(PinnedRead work, Function<JsonNode, WorkTools.Answer> replayRead) {
         this.replayRead = replayRead;
         this.work = work;
         for (var section : work.snapshot().sections()) {
@@ -80,7 +81,8 @@ final class EvidenceCoverage {
         for (var receipt : step.path("receipts")) {
             var query = receipt.path("query");
             if (query.has("cursor") && !continuations.contains(query)) throw EvidenceQuery.invalid();
-            var replay = replayRead.apply(query);
+            var answer = replayRead.apply(query);
+            var replay = answer.result();
             if (!receipt.equals(replay.path("receipt"))) throw EvidenceQuery.invalid();
             if (receipt.has("cursor") && query instanceof ObjectNode request)
                 continuations.add(request.deepCopy().put("cursor", EvidenceQuery.text(receipt, "cursor")));
@@ -100,7 +102,7 @@ final class EvidenceCoverage {
                             List.of(),
                             new SourceKind("work.part"),
                             null,
-                            List.of());
+                            answer.writers());
                     var priorEntry = entries.putIfAbsent(span.source(), original);
                     if (priorEntry != null && !original.equals(priorEntry)) throw EvidenceQuery.invalid();
                 }

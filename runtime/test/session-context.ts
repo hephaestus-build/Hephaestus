@@ -37,7 +37,14 @@ async function long(context: number, turns: number) {
 	assert.ok(world.summed.length > 0, "a summary was made");
 	assert.match(world.summed[0] ?? "", /Message 1 abcd/u);
 	const last = world.prompts.at(-1)?.raw ?? "";
-	assert.match(last, new RegExp(`Summary ${String(world.summed.length)}`, "u"));
+	// Background compaction can finish after the request has taken its transcript.
+	const used = Number(/Summary (?<count>\d+)/u.exec(last)?.groups?.count);
+	assert.ok(used > 0 && used >= world.summed.length - 1 && used <= world.summed.length);
+	for (const [index, summary] of world.summed.entries()) {
+		if (index > 0) {
+			assert.match(summary, new RegExp(`Summary ${index}\\b`, "u"));
+		}
+	}
 	assert.doesNotMatch(last, /Message 1 abcd/u);
 	assert.equal(world.prompts.length, turns, "each message was answered with one request");
 	// Another model. The conversation opens again with its newest messages, and they fit too.
@@ -232,9 +239,6 @@ console.log("ok a question outlives four stops of the process");
 console.log("ok news that arrives during a turn does not give that turn more requests");
 {
 	await using world = new World(facts);
-	for (const operation of ["send"]) {
-		world.missing.add(operation);
-	}
 	world.refuses.add("quiet");
 	const answers: string[] = [];
 	world.script = ({ results }) => {
@@ -394,3 +398,29 @@ console.log("ok a shared session that decided and then only wrote words has ende
 	assert.deepEqual(await world.answers("7"), ["Yes."]);
 }
 console.log("ok a session whose model is refused again and again tells the person");
+{
+	await using world = new World(facts);
+	const session = world.personal("7");
+	world.script = ({ results }) => {
+		switch (results.length) {
+			case 0: {
+				return { name: "quiet", arguments: { until: "2027-02-31" } };
+			}
+			case 1: {
+				return { name: "quiet", arguments: { until: "2027-03-01" } };
+			}
+			case 2: {
+				return { name: "quiet", arguments: {} };
+			}
+			default: {
+				return { name: "reply", arguments: { text: results.join(" ") } };
+			}
+		}
+	};
+	await world.open();
+	await accepted(world.say("7", "Pause feedback, then resume."));
+	await world.settled("the pause and its reversal", session);
+	assert.equal(world.calls.filter(({ op }) => op === "quiet").length, 2);
+	const answers = await world.answers("7");
+	assert.match(answers[0] ?? "", /Give a date.*paused until 2027-03-01.*resumed/u);
+}

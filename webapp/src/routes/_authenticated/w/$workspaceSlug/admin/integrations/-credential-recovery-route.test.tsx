@@ -164,6 +164,9 @@ function mockConnection(kind: "GITHUB" | "GITLAB", installationId?: number) {
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/sync/jobs", () =>
 			HttpResponse.json({ content: [], totalPages: 0 }),
 		),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/reviews", () =>
+			HttpResponse.json({ enabled: false }),
+		),
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/repositories", () =>
 			HttpResponse.json({
 				chosenInGitHub: installationId != null,
@@ -1469,7 +1472,7 @@ describe("Slack", () => {
 		await screen.findByText("Permissions unknown");
 		expect(screen.queryByText("Connected")).toBeNull();
 		scopes.answer({ accepted: true, missingPermissions: ["reactions:write"] });
-		await press(user, "Check again");
+		await press(user, "Check connection");
 		await screen.findByText("Permissions missing");
 		screen.getByText("reactions:write");
 

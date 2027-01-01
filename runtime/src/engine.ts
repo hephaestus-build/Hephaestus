@@ -2,16 +2,17 @@ import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloud
 import { z } from "zod";
 import { receiveCalibration } from "./calibration/index.ts";
 import { forget } from "./erasable.ts";
+import { draft } from "./graph/draft.ts";
 import { refused } from "./registry.ts";
 import { runReview } from "./review.ts";
 import { id, start } from "./schema.ts";
 import { receiveSession } from "./session/session.ts";
 import { event as runEvent, reached } from "./signals.ts";
+import { permission, startDigest } from "./start.ts";
 import { runText } from "./text.ts";
 import { bounded, Host, ownerKey, sha, type Env, type Assignment } from "./transport.ts";
 
 const runOwner = z.strictObject({ kind: z.literal("run"), id });
-const draft = z.strictObject({ workflow: id, source: z.string().min(1).max(262_144) });
 const control = z.strictObject({
 	owner: runOwner,
 	generation: z.int().positive(),
@@ -102,7 +103,7 @@ async function compile(
 	}
 	return env.EXECUTOR.fetch("http://executor/compile", {
 		method: "POST",
-		body: input.data.source,
+		body: JSON.stringify(input.data),
 		redirect: "manual",
 		signal: AbortSignal.timeout(15_000),
 	});
@@ -157,13 +158,11 @@ async function operate(
 	const instance = await ownerKey(auth);
 	try {
 		if ("to" in data) {
-			if (data.cause.id !== key) {
+			if ((data.event.kind === "reached" ? data.event.step : data.cause.id) !== key) {
 				return Response.json(refused("invalid"));
 			}
 			if (data.event.kind === "reached") {
-				return Response.json(
-					await env.RUN.getByName(instance).reached(instance, auth, data.event.step),
-				);
+				return Response.json(await env.RUN.getByName(instance).reached(instance, auth, data.event));
 			}
 			const binding =
 				data.event.kind === "reply"
@@ -173,7 +172,7 @@ async function operate(
 						}
 					: {};
 			return Response.json(
-				await env.RUN.getByName(instance).signal(instance, auth, {
+				await env.RUN.getByName(instance).signal(auth, {
 					...data,
 					event: data.event,
 					...binding,
@@ -203,7 +202,14 @@ export class Review extends WorkflowEntrypoint<Env, Assignment> {
 	async run(event: WorkflowEvent<Assignment>, step: WorkflowStep) {
 		const { binding, body } = event.payload;
 		const host = new Host(this.env, step, binding, event.instanceId, body.mode);
-		const result = body.mode === "text" ? await runText(host, body) : await runReview(host, body);
+		let result;
+		if (body.mode === "text") {
+			result = await runText(host, body);
+		} else {
+			const digest = await startDigest(body);
+			const decision = await host.java("start", digest, { owner: host.owner, digest }, permission);
+			result = decision.accepted ? await runReview(host, body) : (decision.outcome ?? "canceled");
+		}
 		await host.registry.finish(result);
 		return result;
 	}

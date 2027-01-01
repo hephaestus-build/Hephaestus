@@ -83,7 +83,8 @@ class OutlinePartsTest {
                         19, "[Plan](/doc/plan)\n![Diagram](/api/attachments.redirect?id=" + FILE + ")", null, null)));
         var parts = new OutlineParts(
                 new OutlineAccess(sources, viewers, documents), documents, viewers, permissions, providers);
-        var integration = new OutlineIntegration(sources, mock(), mock(), parts).outline(new OutlineActions(mock()));
+        var integration =
+                new OutlineIntegration(sources, mock(), mock(), parts, mock()).outline(new OutlineActions(mock()));
         reads = new PartReads<>(integration, grants, "VIEW");
     }
 

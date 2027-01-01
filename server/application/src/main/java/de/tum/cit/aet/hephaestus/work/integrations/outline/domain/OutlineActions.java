@@ -79,11 +79,16 @@ public class OutlineActions {
                                 (input, state) -> Post.from(input))),
                 new Act<>(
                         Operation.EDIT,
-                        new Edit<>("outline.edit", Correction.class, Absence.INCONCLUSIVE, new Corrections(), reply),
+                        new Edit<>(
+                                "outline.edit",
+                                Correction.class,
+                                Absence.INCONCLUSIVE,
+                                new Corrections(),
+                                Set.of(reply, comment)),
                         Set.of(UPDATE),
                         Set.of(),
                         new Usage<>(
-                                "Correct a reply that Hephaestus wrote. Keep the link to the document.",
+                                "Correct a comment or reply that Hephaestus wrote. Keep the link to the document.",
                                 (input, state) -> new Correction((ActionInput.Edit) input))),
                 new Act<>(
                         Operation.REACT,
@@ -237,6 +242,13 @@ public class OutlineActions {
         @Override
         public FindResult find(Action<Post, ConnectionClient> action) {
             return (FindResult) verify(action.client(), action.target(), commentId(action.marker()));
+        }
+
+        @Override
+        public Optional<String> preview(ConnectionClient client, ActionInput.Address address, Location location) {
+            return own(client, address, UUID.fromString(location.object()))
+                    .filter(row -> location.equals(location(row)))
+                    .map(Comment::text);
         }
 
         @Override

@@ -1,17 +1,18 @@
 import { z } from "zod";
 import type { Progress, RunEvent } from "#src/contract/graph.ts";
-import type { Coverage, Read, Reason, Version, Query } from "#src/contract/kit.ts";
+import type { Coverage, Read, PinnedRead, Reason, Version, Query } from "#src/contract/kit.ts";
 import { earlierStep, inputOf, replay, requireInput, samePath } from "./calibration/replay.ts";
 import { execute, WorkflowError, code } from "./channel.ts";
 import { investigate, tools, selectPages, conversation } from "./investigate.ts";
 import { model } from "./models.ts";
 import { partsOf } from "./parts.ts";
+import { readNames } from "./reads.ts";
 import {
 	admission,
 	answers,
 	id,
 	query,
-	read,
+	pinnedRead,
 	reason,
 	version,
 	quote,
@@ -34,7 +35,7 @@ const source = z.strictObject({
 const path = z.array(id).min(2).max(64);
 const role = id.optional();
 const command = z.discriminatedUnion("op", [
-	z.strictObject({ op: z.literal("read"), path, query }),
+	z.strictObject({ op: z.enum(readNames), path, query }).refine((c) => c.op === c.query.op),
 	z.strictObject({
 		op: z.literal("agent"),
 		path,
@@ -192,13 +193,14 @@ export async function runReview(host: Host, a: ReviewStart) {
 	}
 	// This invocation has a single owner, audience and pin. The validated query includes its cursor.
 	// Share the pending read, but record coverage separately for each caller.
-	const pages = new Map<string, Promise<Read>>();
+	const pages = new Map<string, Promise<PinnedRead>>();
 	async function readPage(key: string, q: Query) {
+		const { op, ...input } = q;
 		const r = await host.java(
-			"read",
+			op,
 			key,
-			{ owner: host.owner, pin, audience: host.binding.audience, query: q },
-			read,
+			{ owner: host.owner, pin, cause: a.cause, input },
+			pinnedRead(op),
 		);
 		if (!equal(r.receipt.pin, pin) || !equal(r.receipt.query, q)) {
 			throw new WorkflowError("UNAVAILABLE");
@@ -567,7 +569,7 @@ export async function runReview(host: Host, a: ReviewStart) {
 						);
 					}
 
-					if (c.op === "read") {
+					if ("query" in c) {
 						const result = await collect(where, c.query, scope);
 						value = result;
 						detail = await detailOf(["read", ...where], {

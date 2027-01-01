@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -40,7 +39,7 @@ class ItemEventServiceInvalidRecordTest extends BaseUnitTest {
             meters);
 
     @Test
-    void readsARecordWhileItsEventIsKeptButHonorsAnExplicitEarlierDeadline() {
+    void readsARecordWhileItsEventIsKeptButNeverAfterErasure() {
         var id = UUID.randomUUID();
         var row = mock(ItemEventRepository.EvidenceRow.class);
         when(repository.findEvidence(1, 2, id)).thenReturn(Optional.of(row));
@@ -49,7 +48,7 @@ class ItemEventServiceInvalidRecordTest extends BaseUnitTest {
         when(row.getRetained()).thenReturn(true);
         when(row.getEvidence()).thenReturn("{}");
         assertThat(events.evidence(1, 2, id).record()).isEqualTo("{}");
-        when(row.getEvidenceExpiresAt()).thenReturn(Instant.EPOCH);
+        when(row.getUnretained()).thenReturn("ERASED");
         assertThat(events.evidence(1, 2, id).record()).isNull();
     }
 

@@ -76,11 +76,8 @@ class ItemEvidenceTest {
     private final ItemReaders bindings = mock(ItemReaders.class);
     private final ItemEvidence evidence =
             new ItemEvidence(bindings, index, fence, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), objects);
-    private final NotebookProvider provider = spy(new NotebookProvider(
-            new HashMap<>(Map.of(
-                    "3",
-                    new Note(
-                            "3", "book", "author", "The @chosen words" + " ".repeat(1100), Instant.EPOCH, "v1", true)))));
+    private final NotebookProvider provider = spy(new NotebookProvider(new HashMap<>(Map.of(
+            "3", new Note("3", "book", "author", "The @chosen words" + " ".repeat(1100), Instant.EPOCH, "v1", true)))));
     private long blocked = -1;
     private boolean crash;
 
@@ -163,6 +160,7 @@ class ItemEvidenceTest {
         var personal = read(3, "personal");
         var opened = (Opened) evidence.open(workflow, ADDRESS);
         assertThat(opened.verifies("paragraph", "@chosen words")).isTrue();
+        assertThat(opened.writers()).containsExactly(new PersonIdentity(1, "author", null));
         assertThat(opened.verifies("paragraph", "different words")).isFalse();
         assertThat(opened.verifies("other", "chosen words")).isFalse();
         assertThat(evidence.open(shared, ADDRESS)).isEqualTo(opened);
@@ -194,13 +192,19 @@ class ItemEvidenceTest {
             assertThat(evidence.references(destination)).containsExactly(ref);
         }
         provider.stored().put("3", new Note("3", "book", "author", "replacement", Instant.EPOCH, "v2", true));
-        assertThat(evidence.open(trace, ref.address())).isEqualTo(new Unread(Gap.UNAVAILABLE));
+        var identity = Objects.requireNonNull(rows.values().iterator().next().metadata())
+                .pin()
+                .required("identity")
+                .asString();
+        when(index.version(1, identity)).thenReturn(Optional.of(ref.object()));
+        assertThat(evidence.open(trace, ref.address())).isEqualTo(original);
         evidence.release(1, Owner.WORK, work.cause());
         evidence.release(1, Owner.TRACE, trace.cause());
         doReturn(Gap.UNAVAILABLE).when(provider).open(any(), any());
         var later = new ItemEvidence(
                 bindings, index, fence, Clock.fixed(Instant.EPOCH.plusSeconds(31L * 86400), ZoneOffset.UTC), objects);
         assertThat(later.open(trace, ADDRESS)).isEqualTo(new Unread(Gap.UNAVAILABLE));
+        assertThat(later.open(finding, ref.address())).isEqualTo(original);
         for (var destination : List.of(finding, saved)) {
             assertThat(later.open(destination, ref)).isEqualTo(original);
             later.release(1, destination.owner(), destination.cause());
@@ -229,8 +233,7 @@ class ItemEvidenceTest {
         var reader = read(3, "personal");
         var original = (Opened) evidence.open(reader, ADDRESS);
         var clock = Clock.fixed(Instant.EPOCH, ZoneOffset.UTC);
-        var service = new EvidenceService(
-                null, index, objects, fence, clock, new Retention(24, 90), org.mockito.Mockito.mock());
+        var service = new EvidenceService(null, index, objects, fence, clock, new Retention(24, 90), mock());
         var scan = new EvidenceText(index, service, clock);
         var author = new TextErasure.Request(
                 UUID.randomUUID(), 1, new PersonScope(null, List.of(new PersonIdentity(1, "author", null)), List.of()));
@@ -293,8 +296,8 @@ class ItemEvidenceTest {
     private final Set<Long> unavailable = new HashSet<>();
 
     private Read bound(long connection, String item, String body) {
-        var notes = new NotebookProvider(
-                Map.of(item, new Note(item, "book", "author", body, Instant.EPOCH, "v1", true)));
+        var notes =
+                new NotebookProvider(Map.of(item, new Note(item, "book", "author", body, Instant.EPOCH, "v1", true)));
         var grants = new ItemReads.Grants() {
             @Override
             public Reader check(Request request) {
@@ -395,26 +398,78 @@ class ItemEvidenceTest {
         var text = "a".repeat(32767) + "🔎" + "tail";
         provider.stored().put("3", new Note("3", "book", "author", text, Instant.EPOCH, "v1", true));
         var input = EvidenceService.JSON.createObjectNode().put("item", "3").put("part", "body");
-        var first = tools.pinned(access, read.cause(), 3, "v1", "open", input);
+        var replay = tools.pinned(access, read.cause(), 3, "v1", "open", input);
+        assertThat(replay.writers()).containsExactly(new PersonIdentity(1, "author", null));
+        var first = replay.result();
+        assertThat(first.toString()).doesNotContain("author", "providerId", "writers");
         assertThat(first.required("item").asString()).isEqualTo("3");
         assertThat(first.required("gap").asString()).isEqualTo("incomplete");
         var next = input.deepCopy().put("cursor", first.required("cursor").asString());
-        var last = tools.pinned(access, read.cause(), 3, "v1", "open", next);
+        var last = tools.pinned(access, read.cause(), 3, "v1", "open", next).result();
         assertThat(last.has("gap")).isFalse();
         assertThat(first.at("/content/0/content").asString()
                         + last.at("/content/0/content").asString())
                 .isEqualTo(text);
         assertThat(last.required("evidence")).isEqualTo(first.required("evidence"));
         assertThat(tools.pinned(access, read.cause(), 3, "v1", "open", input.put("item", "4"))
+                        .result()
                         .has("content"))
                 .isFalse();
         assertThat(tools.pinned(access, read.cause(), 3, "v1", "open", input.put("item", "item:3"))
+                        .result()
                         .required("item")
                         .asString())
                 .isEqualTo("item:3");
         blocked = 3;
-        assertThat(tools.pinned(access, read.cause(), 3, "v1", "open", next).has("content"))
+        assertThat(tools.pinned(access, read.cause(), 3, "v1", "open", next)
+                        .result()
+                        .has("content"))
                 .isFalse();
+    }
+
+    @Test
+    void fixesAnIndependentPartOnFirstOpenAndRefusesAChangeOnReplay() throws IOException {
+        var items = mock(WorkItems.class);
+        when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "note"));
+        when(items.items(1, Set.of(3L))).thenReturn(List.of(new WorkItems.Stored(3, "note", null, 2L, null, null)));
+        var kind = Objects.requireNonNull(provider.kinds().get("note"));
+        doReturn(Map.of(
+                        "note",
+                        new Kind(
+                                kind.common(),
+                                kind.instructions(),
+                                kind.filterHelp(),
+                                kind.parts(),
+                                kind.relations(),
+                                Set.of("book"))))
+                .when(provider)
+                .kinds();
+        var read = read(3, "REVIEW");
+        when(bindings.bind(1, 2, 3, ItemReaders.Purpose.REVIEW)).thenReturn(read.reader());
+        var access = new PinnedSources.Access(1, 3, "run", UUID.randomUUID().toString(), 1, "PERSONAL");
+        var tools = new WorkTools(evidence, items, bindings);
+        var input = EvidenceService.JSON.createObjectNode().put("item", "3").put("part", "book");
+        var first = tools.pinned(access, read.cause(), 3, "document-revision", "open", input)
+                .result();
+        assertThat(first.required("version").asString()).isEqualTo("v1");
+        provider.stored().put("3", new Note("3", "different", "author", "edited", Instant.EPOCH, "v2", true));
+        assertThat(tools.pinned(access, read.cause(), 3, "document-revision", "open", input)
+                        .result())
+                .isEqualTo(first);
+        assertThat(tools.pinned(access, read.cause(), 3, "document-revision", "open", input.put("version", "v2"))
+                        .result()
+                        .required("reason")
+                        .asString())
+                .isEqualTo("refused");
+        doReturn(Optional.empty())
+                .when(provider)
+                .visibility(any(), eq(new Address("note", "3", "book", Optional.empty(), Optional.of("v1"))));
+        input.remove("version");
+        assertThat(tools.pinned(access, read.cause(), 3, "document-revision", "open", input)
+                        .result()
+                        .required("reason")
+                        .asString())
+                .isEqualTo("refused");
     }
 
     @Test
@@ -491,5 +546,70 @@ class ItemEvidenceTest {
             assertThat(receipts).hasSize(1);
             verify(objects, times(1)).put(eq(1L), any(), any());
         }
+    }
+
+    @Test
+    void aPersonalSessionStartsWithDiscoveryAndASharedSessionUsesTheSelectedDestination() throws IOException {
+        var items = mock(WorkItems.class);
+        var selected = new WorkItems.Stored(3, "note", null, 2L, null, null);
+        when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "note"));
+        when(items.items(1, Set.of(3L))).thenReturn(List.of(selected));
+        var personal = read(3, "PERSONAL");
+        var shared = read(0, "SHARED");
+        when(bindings.personal(1, 3)).thenReturn(personal.reader());
+        var root = ((PartReads<?>) shared.reader()).destination("note", "3");
+        assertThat(root).isEqualTo(ADDRESS.at("v1"));
+        when(bindings.shared(1, 2, "note", "3")).thenReturn(new ItemReaders.Destination(shared.reader(), root));
+        var tools = new WorkTools(evidence, items, bindings);
+        var find = EvidenceService.JSON.createObjectNode().put("kind", "note").put("filter", "");
+        var token = tools.personal(1, 3, personal.cause(), "find", find)
+                .at("/items/0/item")
+                .asString();
+        var input = EvidenceService.JSON.createObjectNode().put("item", token).put("part", "body");
+        var opened = tools.personal(1, 3, personal.cause(), "open", input);
+        assertThat(opened.required("state").asString()).isEqualTo("opened");
+        var ask = input.deepCopy().put("item", "3");
+        assertThat(tools.shared(1, 3, shared.cause(), "open", ask).required("evidence"))
+                .isEqualTo(opened.required("evidence"));
+        assertThat(receipts).hasSize(2);
+        assertThat(rows).hasSize(1);
+        assertThat(tools.personal(1, 0, personal.cause(), "find", find)
+                        .required("reason")
+                        .asString())
+                .isEqualTo("refused");
+        blocked = 3;
+        assertThat(tools.personal(1, 3, personal.cause(), "open", input).has("content"))
+                .isFalse();
+        when(items.items(1, Set.of(3L))).thenReturn(List.of(selected)).thenReturn(List.of());
+        assertThat(tools.shared(1, 3, shared.cause(), "open", ask).has("content"))
+                .isFalse();
+        doReturn(true).when(provider).restricted(any(), eq(root));
+        assertThatThrownBy(() -> ((PartReads<?>) shared.reader()).destination("note", "3"))
+                .isInstanceOf(SecurityException.class);
+    }
+
+    @Test
+    void allAudiencesDiscoverSearchAndReadAnAdditionalPartWithoutANewTool() throws IOException {
+        var items = mock(WorkItems.class);
+        when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "note"));
+        var tools = new WorkTools(evidence, items, bindings);
+        var find = EvidenceService.JSON.createObjectNode().put("kind", "note").put("filter", "");
+        for (var reader : List.of(read(0, "REVIEW"), read(0, "SHARED"), read(3, "PERSONAL"))) {
+            var first = tools.invoke(reader, List.of(), "find", find).at("/items/0");
+            assertThat(first.required("parts").has("book")).isTrue();
+            var ask = EvidenceService.JSON
+                    .createObjectNode()
+                    .put("item", first.required("item").asString())
+                    .put("part", "book")
+                    .put("version", "v1");
+            var result =
+                    tools.invoke(reader, List.of(), "search", ask.deepCopy().put("text", "book"));
+            assertThat(result.at("/items/0/part").asString()).isEqualTo("book");
+            var opened = tools.invoke(reader, List.of(), "open", ask);
+            assertThat(opened.at("/content/0/content").asString()).isEqualTo("book");
+            assertThat(opened.toString()).doesNotContain("@chosen");
+        }
+        assertThat(rows).hasSize(1);
+        assertThat(receipts).hasSize(3);
     }
 }

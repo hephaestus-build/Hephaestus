@@ -108,7 +108,7 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
                 mock(SourceSuppressions.class),
                 mock(PersonIdentityResolver.class),
                 mock(People.class));
-        when(items.rowId(org.mockito.ArgumentMatchers.any())).thenReturn(SOURCE);
+        when(items.rowId(any())).thenReturn(SOURCE);
         return new Read(
                 reader,
                 github() ? ScmItemEvents.REPOSITORY : ScmItemEvents.PROJECT,

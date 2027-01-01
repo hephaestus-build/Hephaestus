@@ -215,7 +215,7 @@ public class RunHistory {
         try {
             var kept = JSON.readTree(step);
             return "read".equals(kept.path("kind").asString(""))
-                    ? kept.at("/input/scope").asString(null)
+                    ? kept.at("/input/part").asString(null)
                     : null;
         } catch (JacksonException text) {
             // The step of a log keeps plain words.

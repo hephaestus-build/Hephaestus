@@ -615,6 +615,9 @@ const isImageBuild = (file: string): boolean => file.endsWith("Dockerfile");
 const isBundledPractice = (file: string): boolean =>
 	file.startsWith("server/application/src/main/resources/workflows/bundled/") ||
 	file === "runtime/src/catalog/workflows/changes-dependencies-deliberately.ts";
+// The GitLab schema lists the package managers that GitLab can report for a project.
+const gitLabSchema =
+	"server/generated-clients/src/main/resources/graphql/gitlab/schema.gitlab.graphql";
 const tracked = execFileSync("git", ["ls-files", "-z"], {
 	encoding: "utf8",
 	maxBuffer: CAPTURE_LIMIT_BYTES,
@@ -652,7 +655,7 @@ for (const file of tracked) {
 		file === "pnpm-lock.yaml"
 			? maskDependencyRuntimeMetadata(text, (name) => forbiddenWord.test(name))
 			: text;
-	if (!isBundledPractice(file) && forbiddenWord.test(runtimeText)) {
+	if (file !== gitLabSchema && !isBundledPractice(file) && forbiddenWord.test(runtimeText)) {
 		throw new Error(`${file} still references the retired package manager or runtime`);
 	}
 	if (!isImageBuild(file) && forbiddenCommand.test(text)) {

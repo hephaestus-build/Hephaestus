@@ -51,12 +51,24 @@ record RunJudgment(
         var complete = body.path("coverage")
                 .valueStream()
                 .flatMap(c -> c.path("receipts").valueStream())
-                .filter(r -> r.path("status").asString("").equals("complete") && !r.has("cursor"))
+                .filter(RunJudgment::openedWholePart)
                 .map(r -> r.path("scope").asString(""))
                 .collect(Collectors.toSet());
         return sections.required(assignment.practice()).stream()
                 .filter(section -> !complete.contains(section))
                 .toList();
+    }
+
+    // Replay verifies the cursor chain. A complete search or follow proves only what that query returned.
+    private static boolean openedWholePart(JsonNode receipt) {
+        var query = receipt.path("query");
+        var work = receipt.at("/pin/work");
+        return "complete".equals(receipt.path("status").asString(""))
+                && !receipt.has("cursor")
+                && "open".equals(query.path("op").asString(""))
+                && work.isString()
+                && work.equals(query.path("item"))
+                && !query.has("member");
     }
 
     private static String readerText(JsonNode node, String key) {
@@ -81,8 +93,8 @@ record RunJudgment(
                 String expected = readerText(claim, "expected");
                 String section = readerText(claim, "scope");
                 String boundary =
-                        "issueReference".equals(claim.at("/search/query/mode").asString(""))
-                                ? "Pull request title, description and branch"
+                        "follow".equals(claim.at("/search/query/op").asString(""))
+                            ? "Issues linked from the record"
                                 : section;
                 var kinds = assignment.practice().reads().stream()
                         .map(PinnedPractice.Read::source)

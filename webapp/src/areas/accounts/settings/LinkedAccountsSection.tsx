@@ -15,18 +15,13 @@ import { SETTINGS } from "@/lib/commands/settings-pages";
 import { asDate, formatDate } from "@/lib/dates";
 import type { LoadState } from "@/lib/panel-state";
 import { hasRegistrationId, isSignInProvider } from "@/lib/sign-in-providers";
-import { firstNonBlank, hasText } from "@/lib/text";
+import { firstNonBlank } from "@/lib/text";
 
 import { SettingsGroup, type SettingsGroupProps, SettingsRow } from "./SettingsGroup";
 
 export interface LinkedAccountsSectionProps {
 	identities: IdentityView[];
 	providers: IdentityProviderView[];
-	/**
-	 * The deployments the signed-in account is linked to, as the current user reports them: each
-	 * provider type with the canonical origin its identity came from, or an OIDC provider's issuer.
-	 */
-	linkedProviders: readonly { type: string; serverUrl?: string }[];
 	/**
 	 * Start the link flow for a provider. Re-runs sign-in with that provider and
 	 * attaches the resulting identity to the current account (top-level redirect).
@@ -48,7 +43,6 @@ export interface LinkedAccountsSectionProps {
 export function LinkedAccountsSection({
 	identities,
 	providers,
-	linkedProviders,
 	onLink,
 	onUnlink,
 	unlinkingId = null,
@@ -84,31 +78,17 @@ export function LinkedAccountsSection({
 		);
 	}
 
-	const linkedProviderTypes = new Set(
-		identities.map((identity) => identity.providerType.toUpperCase()),
+	// A workspace link at the same address does not connect the account to the organization's sign-in method.
+	const linkableProviders = providers.filter(
+		(provider) =>
+			provider.use !== "DEV_SIGN_IN" &&
+			!identities.some(
+				(identity) =>
+					identity.serverId === provider.serverId &&
+					provider.serverId !== undefined &&
+					(identity.use !== "LINK_ONLY" || provider.use === "LINK_ONLY"),
+			),
 	);
-
-	// A missing origin on either side cannot prove a match. Keep that deployment available.
-	const linkableProviders = providers.filter((provider) => {
-		if (provider.use === "DEV_SIGN_IN") {
-			return false;
-		}
-		const type = provider.providerType?.toUpperCase();
-		if (!hasText(type)) {
-			return true;
-		}
-		if (loginProvider(type).perInstance) {
-			// An origin, or an OIDC provider's exact issuer, on both sides.
-			const instance = provider.baseUrl;
-			return !(
-				hasText(instance) &&
-				linkedProviders.some(
-					(linked) => linked.type.toUpperCase() === type && linked.serverUrl === instance,
-				)
-			);
-		}
-		return !linkedProviderTypes.has(type);
-	});
 
 	// A provider without a stated use is no way to connect anything, so it is not offered.
 	const offeredProviders = linkableProviders.filter(

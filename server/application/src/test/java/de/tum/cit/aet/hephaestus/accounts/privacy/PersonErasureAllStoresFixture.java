@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
@@ -92,7 +93,7 @@ final class PersonErasureAllStoresFixture {
         rows = new SchemaRowSeeder(jdbc);
     }
 
-    void seed(Subject person) {
+    void seed(Subject person, ItemIndexService items) {
         long account = person.account();
         long workspace = person.workspace();
         Timestamp now = Timestamp.from(Instant.now());
@@ -599,7 +600,7 @@ final class PersonErasureAllStoresFixture {
                 Long.class,
                 person.result(),
                 workspace));
-        seedBoardReview(person, practice, now, later);
+        seedBoardReview(person, practice, now, later, items);
         seedHostPairing(person);
         personalCall(person.account());
         seedMentoringPlanPerson(person);
@@ -807,7 +808,8 @@ final class PersonErasureAllStoresFixture {
      * review is a copy of the person's review that names the captured version. The result names no person, so only the
      * review's requester finds it. The feedback rests on the version, so it goes with it.
      */
-    private void seedBoardReview(Subject person, long practice, Timestamp now, Timestamp later) {
+    private void seedBoardReview(
+            Subject person, long practice, Timestamp now, Timestamp later, ItemIndexService items) {
         long workspace = person.workspace();
         long work = Objects.requireNonNull(
                 owner.queryForObject("SELECT nextval('public.captured_work_id_seq')", Long.class));
@@ -854,11 +856,10 @@ final class PersonErasureAllStoresFixture {
                 now,
                 "expires_at",
                 later);
-        long item = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id, kind, submission_id) VALUES (?, 'design.board', ?) RETURNING id",
-                Long.class,
-                workspace,
-                work));
+        items.submit(workspace, new ItemKind(ItemKind.CAPTURED_BOARD), work);
+        long item = items.findSubmission(workspace, ItemKind.CAPTURED_BOARD, work)
+                .orElseThrow()
+                .itemId();
         UUID capture = UUID.randomUUID();
         row(
                 "calibration_capture",

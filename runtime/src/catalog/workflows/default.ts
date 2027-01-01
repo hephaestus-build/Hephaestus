@@ -1,6 +1,7 @@
 import type {
 	Answer,
 	Meta,
+	Kit,
 	Read,
 	Workflow,
 	Page,
@@ -36,11 +37,7 @@ export default (async (kit) =>
 			let cursor: string | undefined;
 			const seen = new Set<string>();
 			for (;;) {
-				const part = await kit.read("source", {
-					op: "source",
-					scope,
-					...at(cursor),
-				});
+				const part = await kit.open({ item: kit.pin.work, part: scope, ...at(cursor) });
 				evidence.push(part);
 				if (part.receipt.status === "complete") {
 					break;
@@ -54,45 +51,17 @@ export default (async (kit) =>
 		}
 		const commits = withdrawLongCommits(evidence);
 		if (key === "ready-and-traceable-handoff") {
-			const references = await kit.read("issueReferences", {
-				op: "search",
-				scope: "record",
-				mode: "issueReference",
-				pattern: "issue reference",
+			const references = await kit.follow({
+				item: kit.pin.work,
+				part: "record",
+				relation: "issues",
 			});
 			if (emptySearch(references)) {
 				evidence.push(references);
 			}
 		}
 		const names = scopes.has("repository") ? changedNames(evidence) : [];
-		const changed = new Set(
-			evidence
-				.filter((r) => r.receipt.scope === "change")
-				.flatMap((r) => r.pages)
-				.map((p) => p.path),
-		);
-		for (const pattern of names) {
-			let cursor: string | undefined;
-			const seen = new Set<string>();
-			for (;;) {
-				const uses = await kit.read("uses", {
-					op: "search",
-					scope: "repository",
-					mode: "literal",
-					pattern,
-					...at(cursor),
-				});
-				// The receipt stays in the evidence, so the run shows that callers and tests were read.
-				evidence.push({
-					receipt: uses.receipt,
-					pages: uses.pages.filter((p) => !changed.has(p.path)),
-				});
-				cursor = uses.receipt.cursor;
-				if (ended(cursor, seen)) {
-					break;
-				}
-			}
-		}
+		const matches = await repositoryUses(kit, evidence, names);
 		const supplied =
 			(scopes.has("change") || key === "describe-what-and-why") && fits(evidence, commits.apart);
 		const { selected, context, parts, skipped } = plan(evidence, target, overview);
@@ -101,7 +70,7 @@ export default (async (kit) =>
 			const note = skipped.map((p) => p.path).join("\n");
 			kit.log("excluded", `${skipped.length} files outside the practice or generated.\n${note}`);
 		}
-		const { apart, rest, searched } = divide(evidence, selected, parts.length > 0);
+		const { apart, rest, searched } = divide(evidence, selected, parts.length > 0, matches);
 		const uses = await kit.parallel("useParts", apart, async (part) =>
 			kit.agent(
 				"checkUses",
@@ -257,8 +226,8 @@ function bare(evidence: Read[]): Read[] {
 	);
 }
 function pick(evidence: Read[], pages: Page[]): Read[] {
-	return bare(evidence).map((r, i) =>
-		r.receipt.scope === "change" || evidence[i]?.receipt.query.op === "search"
+	return bare(evidence).map((r) =>
+		r.receipt.scope === "change" || r.receipt.scope === "repository"
 			? { receipt: r.receipt, pages: pages.filter((p) => p.receipt === r.receipt.id) }
 			: r,
 	);
@@ -287,24 +256,64 @@ function declaring(files: Page[], name: string) {
 }
 // One call holds the file list and the uses only if they fit beside the change.
 // Otherwise each name gets its own calls, and the judge lists the files with its tools.
-function divide(evidence: Read[], selected: Read[], split: boolean) {
+function divide(evidence: Read[], selected: Read[], split: boolean, matches: Map<string, Page[]>) {
 	if (split || weigh(selected) > partBytes) {
-		return { apart: useParts(evidence), rest: bare(selected), searched: false };
+		return { apart: useParts(evidence, matches), rest: bare(selected), searched: false };
 	}
 	const searched = evidence.some(
 		({ receipt }) => receipt.scope === "repository" && receipt.query.op === "search",
 	);
 	return { apart: [], rest: selected, searched };
 }
-function useParts(evidence: Read[]) {
-	const files = evidence.filter((r) => r.receipt.scope === "change").flatMap((r) => r.pages);
-	const names = new Map<string, Page[]>();
-	for (const { receipt, pages } of evidence) {
-		const { query, scope } = receipt;
-		if (scope === "repository" && query.op === "search" && pages.length > 0) {
-			names.set(query.pattern, [...(names.get(query.pattern) ?? []), ...pages]);
+async function repositoryUses(kit: Kit, evidence: Read[], names: readonly string[]) {
+	const changed = new Set(
+		evidence
+			.filter((r) => r.receipt.scope === "change")
+			.flatMap((r) => r.pages)
+			.map((p) => p.path),
+	);
+	const matches = new Map<string, Page[]>();
+	for (const pattern of names) {
+		const files: Page[] = [];
+		matches.set(pattern, files);
+		let cursor: string | undefined;
+		const seen = new Set<string>();
+		for (;;) {
+			const uses = await kit.search({
+				item: kit.pin.work,
+				part: "repository",
+				text: pattern,
+				...at(cursor),
+			});
+			evidence.push(uses);
+			const candidates = uses.result.state === "candidates" ? uses.result.items : [];
+			for (const match of candidates) {
+				const visited = new Set<string>();
+				let next: string | undefined;
+				do {
+					const opened = await kit.open({
+						item: match.item,
+						part: match.part,
+						member: match.member,
+						version: match.version,
+						...at(next),
+					});
+					const pages = opened.pages.filter((page) => !changed.has(page.path));
+					files.push(...pages);
+					evidence.push({ receipt: opened.receipt, pages });
+					next = opened.receipt.cursor;
+				} while (!ended(next, visited));
+			}
+			cursor = uses.receipt.cursor;
+			if (ended(cursor, seen)) {
+				break;
+			}
 		}
 	}
+	return matches;
+}
+function useParts(evidence: Read[], names: Map<string, Page[]>) {
+	const files = evidence.filter((r) => r.receipt.scope === "change").flatMap((r) => r.pages);
 	return [...names].flatMap(([name, pages]) => {
 		const context = declaring(files, name);
 		const room = partBytes - context.reduce((n, p) => n + size(p), 0);

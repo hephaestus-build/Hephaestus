@@ -99,8 +99,13 @@ class CatalogCriteriaCasesTest extends BaseUnitTest {
             }
             Set<String> covered = new HashSet<>();
             for (var scenario : mapper.readTree(Objects.requireNonNull(casesStream))) {
+                String kind = switch (scenario.required("workType").asString()) {
+                    case "pull_request" -> "change";
+                    case "issue" -> "issue";
+                    default -> throw new AssertionError("Unknown case work type");
+                };
                 for (var slug : scenario.path("expected").propertyNames()) {
-                    if (("scm." + scenario.path("workType").asString()).equals(automated.get(slug))) {
+                    if (kind.equals(automated.get(slug))) {
                         covered.add(slug);
                     }
                 }

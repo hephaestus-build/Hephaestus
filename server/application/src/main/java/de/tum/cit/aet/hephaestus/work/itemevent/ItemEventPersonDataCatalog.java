@@ -51,7 +51,7 @@ public class ItemEventPersonDataCatalog implements PersonDataCatalog.WorkStores 
                                 + " AS i(\"providerId\" bigint,subject text,\"teamId\" text)"
                                 + " WHERE CAST(p->'identity'->>'providerId' AS bigint)=i.\"providerId\""
                                 + " AND p->'identity'->>'subject'=i.subject))",
-                        "id,workspace_id,item_id,name,occurred_at,found_by,evidence_expires_at",
+                        "id,workspace_id,item_id,name,occurred_at,found_by",
                         "id",
                         "evidence=jsonb_build_object('unretained','ERASED')"),
                 new JdbcPersonDataStore(

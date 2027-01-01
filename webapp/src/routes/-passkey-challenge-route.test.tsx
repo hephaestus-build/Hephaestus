@@ -394,6 +394,7 @@ it("brings a recent sign-in before a first passkey back to the exact challenge, 
 		http.get("*/identity-providers", () =>
 			HttpResponse.json([
 				{
+					serverId: 11,
 					registrationId: "github",
 					displayName: "GitHub",
 					providerType: "GITHUB",
@@ -405,7 +406,7 @@ it("brings a recent sign-in before a first passkey back to the exact challenge, 
 		http.get("*/user", () =>
 			HttpResponse.json({
 				...currentUser,
-				linkedProviders: [{ type: "GITHUB", serverUrl: "https://github.com" }],
+				linkedProviders: [{ serverId: 11, type: "GITHUB", serverUrl: "https://github.com" }],
 			}),
 		),
 	);

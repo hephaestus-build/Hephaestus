@@ -429,7 +429,7 @@ describe("instance AI models route", () => {
 			http.get("*/user", () =>
 				HttpResponse.json({
 					...currentUser,
-					linkedProviders: [{ type: "GITLAB", serverUrl: "https://gitlab.lrz.de" }],
+					linkedProviders: [{ serverId: 12, type: "GITLAB", serverUrl: "https://gitlab.lrz.de" }],
 				}),
 			),
 		);

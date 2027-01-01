@@ -15,17 +15,21 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.ItemAccess;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.Snapshot;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Read;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncRun;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineActions;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineConversation;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineIntegration.Scope;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.sync.OutlineDocumentSyncService;
+import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import java.net.URI;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -39,6 +43,20 @@ class OutlineIntegration implements Integration.Connect, Integration.Read<Docume
     private final OutlineDocumentSyncService sync;
     private final OutlineConversation conversation;
     private final OutlineParts documents;
+    private final OutlineCollectionRepository collections;
+
+    @Value("${hephaestus.integration.outline.sync.cron}")
+    private String cron;
+
+    @Override
+    public String schedule() {
+        return cron;
+    }
+
+    @Override
+    public boolean sourcesWait(Receiver receiver) {
+        return collections.existsWaiting(receiver.workspaceId(), receiver.connectionId());
+    }
 
     @Bean
     Integration<Document, Listing, OutlineWebhookEvents.Payload, Scope> outline(OutlineActions actions) {
@@ -93,7 +111,19 @@ class OutlineIntegration implements Integration.Connect, Integration.Read<Docume
                         && g.grant().credentialGeneration() == run.version().credential())
                 .filter(g -> sources.accepts(g, Outline.Check.CURRENT))
                 .orElseThrow(SecurityException::new);
-        sync.syncWorkspace(grant, EventSteps.untracked());
+        var handle = run.handle();
+        switch (run.pass()) {
+            case WAITING -> sync.syncPendingCollections(grant, handle);
+            // The first pass cannot infer deletion from a document that it has not listed yet.
+            case FULL ->
+                sync.syncWorkspace(
+                        grant,
+                        handle,
+                        handle.firstRead() ? SyncJobType.INITIAL : SyncJobType.RECONCILIATION,
+                        EventSteps.untracked());
+            case BACKFILL -> throw new IllegalArgumentException("Outline has no backfill");
+        }
+        if (handle.isCancellationRequested()) handle.reportCancelled();
     }
 
     @Override

@@ -29,7 +29,9 @@ class LastChangeReviewRepositoryIntegrationTest extends BaseIntegrationTest {
     LastChangeReviewRepository changes;
 
     @ParameterizedTest
-    @EnumSource(value = IdentityProviderType.class, names = {"GITHUB", "GITLAB"})
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
     void followsOnlyProviderEventsOfTheSelectedChange(IdentityProviderType provider) {
         databaseTestUtils.cleanDatabase();
         var scenario = data.scenario();
@@ -44,9 +46,11 @@ class LastChangeReviewRepositoryIntegrationTest extends BaseIntegrationTest {
         assertThat(ready.itemId()).isEqualTo(item.itemId());
         assertThat(ready.event()).isEqualTo(event.value());
         var pushed = new ItemEventName(item.kind().value() + ".synchronized");
-        items.record(new ItemEventInput(ws, item.itemId(), pushed, "second", at.plusSeconds(1), FoundBy.WEBHOOK, null, null));
+        items.record(new ItemEventInput(
+                ws, item.itemId(), pushed, "second", at.plusSeconds(1), FoundBy.WEBHOOK, null, null));
         assertThat(changes.last(ws, connection).orElseThrow().event()).isEqualTo(pushed.value());
-        assertThat(changes.last(data.scenario().workspace().getId(), connection)).isEmpty();
+        assertThat(changes.last(data.scenario().workspace().getId(), connection))
+                .isEmpty();
         WorkFixtures.withdraw(ws, connection, item.itemId());
         assertThat(changes.last(ws, connection)).isEmpty();
     }

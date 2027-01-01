@@ -1,14 +1,13 @@
 import { z } from "zod";
 import type { Java as Wire } from "#src/contract/boundary.ts";
 import type { Subject } from "#src/contract/session.ts";
-import { equal, id, pin, query, read } from "#src/schema.ts";
+import { id } from "#src/schema.ts";
 import type { Together } from "#src/together/contract.ts";
 import type { Address, Readers } from "#src/together/forms.ts";
 import { javaRequest, sha, type Env, type SessionBinding } from "#src/transport.ts";
 
 import { RefusedError } from "./refused.ts";
 
-const available = z.strictObject({ state: z.literal("available"), value: pin });
 const opened = z.strictObject({ open: z.array(z.boolean()) });
 const goal = z.strictObject({
 	id,
@@ -33,7 +32,15 @@ export const offers = z.strictObject({
 			name: id,
 			words: z.string(),
 			inputs: z.array(z.strictObject({ name: id, words: z.string(), required: z.boolean() })),
-			own: z.array(z.strictObject({ key: id, name: id, at: z.string() })),
+			own: z.array(
+				z.strictObject({
+					key: id,
+					name: id,
+					at: z.string(),
+					thread: id.optional(),
+					text: z.string().optional(),
+				}),
+			),
 		}),
 	),
 });
@@ -141,26 +148,5 @@ export class Java {
 	}
 	async about(subject: Subject, key: string) {
 		return this.call("about", { subject }, subjectNow, key);
-	}
-	async resolve(work: string, revision: string | null) {
-		const { audience } = this.binding;
-		const resolved = await this.call("resolve", { work, revision, audience }, available);
-		if (
-			resolved.value.work !== work ||
-			(revision !== null && resolved.value.revision !== revision)
-		) {
-			throw new Error("Wrong revision");
-		}
-		return resolved.value;
-	}
-	async read(work: string, revision: string | null, request: unknown) {
-		const { audience } = this.binding;
-		const resolved = await this.resolve(work, revision);
-		const asked = query.parse(request);
-		const data = await this.call("read", { pin: resolved, query: asked, audience }, read);
-		if (!equal(data.receipt.pin, resolved) || !equal(data.receipt.query, asked)) {
-			throw new Error("Unrelated evidence");
-		}
-		return data;
 	}
 }
