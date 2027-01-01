@@ -12,6 +12,7 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentoring.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCheck;
@@ -63,7 +64,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -118,11 +118,20 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         fixtureRows.update("UPDATE review SET rollout_revision=4 WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
         piece = proposal(FeedbackDestination.PRACTICE_PAGE);
         supportedItem = new ItemRef(workspace.getId(), itemId, new ItemKind("github.pull_request"), null);
-        var selected = Mockito.mock(WorkDeclarations.Declaration.class);
-        when(selected.destinations()).thenReturn(Set.of(CopyCapability.PRACTICE_PAGE, CopyCapability.CONVERSATION));
-        when(selected.kind()).thenReturn(supportedItem.kind());
+        var selected = declaration(supportedItem.kind());
         when(declarations.commentsOn(supportedItem.kind())).thenReturn(true);
         when(declarations.selected(eq(workspace.getId()), any())).thenReturn(Map.of(itemId, selected));
+    }
+
+    private WorkDeclarations.Declaration declaration(ItemKind kind) {
+        var parts = context.getBeansOfType(Integration.class).values().stream()
+                .flatMap(tool -> tool.read().parts().kinds().entrySet().stream())
+                .filter(entry -> entry.getKey().equals(kind.value()))
+                .findFirst()
+                .orElseThrow()
+                .getValue();
+        return new WorkDeclarations.Declaration(
+                "github", kind, parts, Set.of(CopyCapability.PRACTICE_PAGE, CopyCapability.CONVERSATION), Set.of(), Set.of());
     }
 
     private void supportOnWorkFeedback() {
@@ -509,8 +518,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                         null)
                 .itemId());
         fixtureRows.update("UPDATE review SET rollout_revision=4 WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
-        var issue = Mockito.mock(WorkDeclarations.Declaration.class);
-        when(issue.destinations()).thenReturn(Set.of(CopyCapability.PRACTICE_PAGE, CopyCapability.CONVERSATION));
+        var issue = declaration(selectedKind);
         when(declarations.selected(eq(workspace.getId()), any())).thenReturn(Map.of(itemId, issue));
         fixtureRows.update("UPDATE account SET feedback_delivery_enabled=false WHERE id=?", developerId);
         var check = check();
