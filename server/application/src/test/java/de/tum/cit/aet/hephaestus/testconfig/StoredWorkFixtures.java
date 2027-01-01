@@ -163,6 +163,7 @@ public final class StoredWorkFixtures {
 
     /** The workspace takes the place through this connection. */
     public static long connect(JdbcTemplate jdbc, long workspaceId, long connectionId, Place place) {
+        WorkFixtures.registerServer(workspaceId, connectionId);
         return inserted(
                 jdbc,
                 "INSERT INTO " + place.connectedTable() + " (workspace_id, connection_id, provider_id, native_id, "
