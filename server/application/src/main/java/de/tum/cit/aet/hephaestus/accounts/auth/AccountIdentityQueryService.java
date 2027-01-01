@@ -20,6 +20,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -168,6 +169,25 @@ public class AccountIdentityQueryService implements AccountIdentityQuery, Identi
     public Map<String, Long> resolveActiveAccountIds(
             Long providerId, Collection<String> subjects, @Nullable String teamId) {
         return activeOwners(providerId, subjects, teamId);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Map<String, Long> holdActiveLinks(long providerId, Collection<String> subjects, String teamId) {
+        if (subjects.isEmpty()) return Map.of();
+        return identityRepository.holdActiveLinks(providerId, subjects, teamId).stream()
+                .collect(Collectors.toUnmodifiableMap(
+                        IdentityRepository.ActiveOwner::subject, IdentityRepository.ActiveOwner::identityId));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<String, LinkedAccount> activeLinks(long providerId, Collection<String> subjects, String teamId) {
+        if (subjects.isEmpty()) return Map.of();
+        return identityRepository.findEnabledOwners(providerId, subjects, teamId, Account.Status.ACTIVE).stream()
+                .collect(Collectors.toUnmodifiableMap(
+                        IdentityRepository.ActiveOwner::subject,
+                        owner -> new LinkedAccount(owner.identityId(), owner.accountId())));
     }
 
     private Map<String, Long> activeOwners(Long providerId, Collection<String> subjects, @Nullable String teamId) {
