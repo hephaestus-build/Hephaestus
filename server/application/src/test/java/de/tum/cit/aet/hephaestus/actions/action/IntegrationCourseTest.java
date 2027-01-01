@@ -230,7 +230,7 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
         open();
         var request = new AccessRule.Request("read", Set.of("body"));
         var reads = new ItemReads<>(this, provider, provider);
-        var links = new ItemLinks(NotebookProvider.ORIGIN, provider, reads);
+        var links = new ItemLinks<>(NotebookProvider.ORIGIN, provider, reads);
         var target = new ItemContent.Target("n", Optional.of("v1"), Optional.of("paragraph"));
         var url = links.link(request, target).orElseThrow();
         assertThat(links.resolve(request, url)).contains(target);
