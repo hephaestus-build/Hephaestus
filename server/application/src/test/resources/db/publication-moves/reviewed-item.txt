@@ -1,1 +1,0 @@
-mentor.slack.item.SlackThreadEventScheduler.onReviewCompleted reviews.spi.ReviewCompleted reviews.review.ReviewedItemListener.onReviewCompleted reviews.spi.ReviewCompleted

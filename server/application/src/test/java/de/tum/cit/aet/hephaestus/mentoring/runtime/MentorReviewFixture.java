@@ -22,7 +22,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * A person whose sealed reviews the mentor may answer, and the rows that a seal writes for one: an active, consenting
+ * A person whose sealed reviews the personal may answer, and the rows that a seal writes for one: an active, consenting
  * member of a fresh workspace with a linked identity, which the write fence admits. Writes as the table owner.
  */
 record MentorReviewFixture(JdbcTemplate owner, long account, long workspace) {
@@ -39,7 +39,7 @@ record MentorReviewFixture(JdbcTemplate owner, long account, long workspace) {
                 "UPDATE account SET status = 'ACTIVE', ai_choice = 'CLOUD', ai_choice_at = now(),"
                         + " feedback_delivery_enabled = true WHERE id = ?",
                 account);
-        var space = WorkspaceTestFixtures.activeWorkspace("mentor-review-" + UUID.randomUUID());
+        var space = WorkspaceTestFixtures.activeWorkspace("personal-review-" + UUID.randomUUID());
         space.getFeatures().setPracticesEnabled(true);
         long workspace = Objects.requireNonNull(workspaces.saveAndFlush(space).getId());
         owner.update(
@@ -86,25 +86,12 @@ record MentorReviewFixture(JdbcTemplate owner, long account, long workspace) {
                 RETURNING id
                 """, Long.class, workspace, ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         UUID review = UUID.randomUUID();
-        // ReviewCommandMigrationTest also seeds a schema in which a review does not record the kind of its item.
-        boolean recordsItemKind = Boolean.TRUE.equals(owner.queryForObject("""
-                SELECT EXISTS (SELECT FROM information_schema.columns
-                    WHERE table_schema = 'public' AND table_name = 'review' AND column_name = 'item_kind')
-                """, Boolean.class));
-        owner.update(
-                """
-                INSERT INTO review(id, workspace_id, item_id, %s kind, item_version, origin, ordered_at, feedback_producer,
+        owner.update("""
+                INSERT INTO review(id, workspace_id, item_id, item_kind, kind, item_version, origin, ordered_at, feedback_producer,
                     version_kind, audience, status, completed_at, stop_reason)
-                VALUES (?, ?, ?, %s 'ITEM', 'v1', 'REQUEST', now(), ?, 'ITEM_REVISION', 'PERSONAL', ?,
+                VALUES (?, ?, ?, 'scm.pull_request', 'ITEM', 'v1', 'REQUEST', now(), ?, 'ITEM_REVISION', 'PERSONAL', ?,
                     CASE WHEN ? IN ('QUEUED', 'RUNNING') THEN NULL ELSE now() END, ?)
-                """.formatted(recordsItemKind ? "item_kind," : "", recordsItemKind ? "'scm.pull_request'," : ""),
-                review,
-                workspace,
-                item,
-                producer,
-                status,
-                status,
-                stopReason);
+                """, review, workspace, item, producer, status, status, stopReason);
         return new Sealed(review, job(review, DIGEST));
     }
 
@@ -148,7 +135,7 @@ record MentorReviewFixture(JdbcTemplate owner, long account, long workspace) {
     }
 
     /**
-     * The live work-place handoff that the sealed job wrote for the mentor's composer. It keeps no file and names the
+     * The live work-place handoff that the sealed job wrote for the personal's composer. It keeps no file and names the
      * job's one ready receipt as its capture. Its keys are in canonical order, so its digest is the scope's.
      */
     void handoff(UUID job) {

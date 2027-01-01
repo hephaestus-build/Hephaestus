@@ -6,7 +6,7 @@ import { forgetSectionFold } from "@/components/patterns/page/section-folds";
  */
 export const LEVEL_FOLDS = {
 	review: ["what", "state", "practices", "calls", "files", "feedback-checks", "technical"],
-	result: ["what", "state", "details", "technical"],
+	check: ["what", "state", "details", "technical"],
 	problem: ["what", "why", "evidence", "next-step"],
 	feedback: ["what", "state", "says", "will-send", "answer", "based-on", "checks", "technical"],
 	practice: ["what", "state", "technical"],

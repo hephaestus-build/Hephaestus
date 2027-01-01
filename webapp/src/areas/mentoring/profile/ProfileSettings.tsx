@@ -45,12 +45,7 @@ export interface ProfileSettingsProps {
 }
 
 /** What a person tells Hephaestus about themselves: learning goals, how they want feedback, and one note. */
-export function ProfileSettings({
-	state,
-	onWrite,
-	onRemove,
-	onGoalState,
-}: ProfileSettingsProps) {
+export function ProfileSettings({ state, onWrite, onRemove, onGoalState }: ProfileSettingsProps) {
 	if (state.status === "error") {
 		return (
 			<QueryErrorAlert
@@ -78,7 +73,9 @@ export function ProfileSettings({
 						key={goal.id}
 						text={{ kind: "goal", saved: goal }}
 						description={
-							goal.startedBy === "HEPHAESTUS" ? "Hephaestus wrote this after you agreed." : undefined
+							goal.startedBy === "HEPHAESTUS"
+								? "Hephaestus wrote this after you agreed."
+								: undefined
 						}
 						{...actions}
 					>

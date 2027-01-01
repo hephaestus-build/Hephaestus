@@ -27,6 +27,6 @@ export const removeFeedbackPreference = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/user/mentor-profile/preferences/{id}",
+		url: "/user/profile/preferences/{id}",
 		...options,
 	});

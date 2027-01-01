@@ -4,7 +4,7 @@ import type {
 	FeedbackLocation,
 	ListReviewFeedbackData,
 	ListReviewProblemsData,
-	ListReviewResultsData,
+	ListReviewChecksData,
 	ListReviewsData,
 } from "@/api/types.gen";
 import { REVIEW_FILTER_MAX_LENGTH } from "@/areas/reviews/practice-trace/trace-format";
@@ -30,7 +30,7 @@ import { type ReviewScope, type ScopeSource, readScope, TIME_ORDERS } from "./re
 import { positiveIdParam, uuidParam } from "./review-selection";
 
 /**
- * Read by the query and by the skeleton that stands in for the results, so a skeleton cannot draw a
+ * Read by the query and by the skeleton that stands in for the checks, so a skeleton cannot draw a
  * different number of rows than the first page it replaces.
  */
 export const REVIEW_PAGE_SIZE = 25;
@@ -57,9 +57,9 @@ export const PRACTICE_REVIEW_READS: ReadonlySet<string> = new Set([
 	"getReviewReport",
 	"listReviewReportItems",
 	"listReviewReportProblems",
-	"listReviewResults",
-	"getReviewResult",
-	"listResultMarks",
+	"listReviewChecks",
+	"getReviewCheck",
+	"listCheckMarks",
 	"listReviewProblems",
 	"getReviewProblem",
 	"listReviewFeedback",
@@ -77,10 +77,10 @@ export const PRACTICE_REVIEW_READS: ReadonlySet<string> = new Set([
 	"getItemTrace",
 ]);
 
-/** The results list's orderings: the shared time order, then "Most actionable first", which is its own. */
+/** The checks list's orderings: the shared time order, then "Most actionable first", which is its own. */
 export const RESULT_SORTS = [...TIME_ORDERS, "ACTIONABILITY"] as const;
 
-export type ResultSort = (typeof RESULT_SORTS)[number];
+export type CheckSort = (typeof RESULT_SORTS)[number];
 
 const day = z.iso.date().optional().catch(undefined);
 const flag = z.boolean().optional().catch(undefined);
@@ -97,7 +97,7 @@ const enumValues = <T extends string>(allowed: readonly T[]) =>
 
 const scope = {
 	reviewId: uuidParam,
-	resultId: uuidParam,
+	checkId: uuidParam,
 	problemId: uuidParam,
 	feedbackId: uuidParam,
 	selectedPractice: z.string().min(1).max(REVIEW_FILTER_MAX_LENGTH).optional().catch(undefined),
@@ -109,7 +109,7 @@ const scope = {
 	to: day,
 	groupSlug: multiValue,
 	practiceSlug: multiValue,
-	// The time order every list shares. The results list widens it with an ordering of its own.
+	// The time order every list shares. The checks list widens it with an ordering of its own.
 	order: z.enum(TIME_ORDERS).optional().catch(undefined),
 };
 
@@ -137,7 +137,7 @@ export const feedbackSearchSchema = z
 	})
 	.transform(canonicalDateRange);
 
-export const resultsSearchSchema = z
+export const checksSearchSchema = z
 	.object({
 		...scope,
 		outcome: enumValues(statusValues(OUTCOME_DEFS)),
@@ -185,7 +185,7 @@ export const overviewSearchSchema = z
 	.transform(canonicalDateRange);
 
 export type FeedbackSearch = z.infer<typeof feedbackSearchSchema>;
-export type ResultsSearch = z.infer<typeof resultsSearchSchema>;
+export type ChecksSearch = z.infer<typeof checksSearchSchema>;
 export type ProblemsSearch = z.infer<typeof problemsSearchSchema>;
 export type ReviewsSearch = z.infer<typeof reviewsSearchSchema>;
 
@@ -227,7 +227,7 @@ export function reviewTabCountsQuery(search: ReviewScope) {
 		...scopeQuery(search),
 		itemId: search.itemId,
 		itemKind: search.itemKind,
-		resultId: search.resultId,
+		checkId: search.checkId,
 	};
 }
 
@@ -267,10 +267,10 @@ export function feedbackQuery(
 	};
 }
 
-export function resultsQuery(
-	search: Partial<ResultsSearch>,
+export function checksQuery(
+	search: Partial<ChecksSearch>,
 	size: number,
-): NonNullable<ListReviewResultsData["query"]> {
+): NonNullable<ListReviewChecksData["query"]> {
 	return {
 		...scopeQuery(search),
 		size,
@@ -293,7 +293,7 @@ export function problemsQuery(
 		...scopeQuery(search),
 		openOnly: false,
 		size,
-		resultId: search.resultId,
+		checkId: search.checkId,
 		itemId: search.itemId,
 		itemKind: search.itemKind,
 		severity: search.severity,

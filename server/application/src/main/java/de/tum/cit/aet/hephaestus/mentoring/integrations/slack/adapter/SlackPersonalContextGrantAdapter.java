@@ -24,7 +24,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Holds a grant for the mentor's authorization, and ends it with the relationship it names. A departure or an unlink
+ * Holds a grant for the personal's authorization, and ends it with the relationship it names. A departure or an unlink
  * revokes it, and a removal of the Slack app deletes it, in the writer's own transaction. So a rejoin, a relink or a
  * reconnect needs a new choice.
  */

@@ -1,0 +1,25 @@
+package de.tum.cit.aet.hephaestus.connections.connection;
+
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Authorized;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Find;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Matches;
+import java.util.List;
+import org.springframework.modulith.NamedInterface;
+
+/** Supply authenticated IDs. The audience of a shared session is the work's audience, never the sender. */
+@NamedInterface(name = "connection", propagate = false)
+public interface ItemReaders {
+    @NamedInterface(name = "connection", propagate = false)
+    enum Purpose { WORK, REVIEW, SHARED, PERSONAL, VIEW, CASE }
+
+    Authorized bind(long workspaceId, long connectionId, long accountId, Purpose purpose);
+
+    /** The verified event supplies the destination. Reuse this binding to check the reply before delivery. */
+    Authorized shared(long workspaceId, long connectionId, Address destination);
+
+    /** Same audience on other active connections. Credentials and subjects are resolved independently. */
+    List<Authorized> linked(Authorized source);
+
+    Matches find(long workspaceId, String provider, long accountId, Purpose purpose, Find query);
+}

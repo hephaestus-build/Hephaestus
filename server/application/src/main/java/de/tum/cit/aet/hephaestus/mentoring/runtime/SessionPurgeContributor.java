@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.runtime;
 
-import de.tum.cit.aet.hephaestus.mentoring.runtime.MentorHistory.EraseSession;
+import de.tum.cit.aet.hephaestus.mentoring.runtime.ConversationHistory.EraseSession;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeContributor;
 import lombok.RequiredArgsConstructor;
@@ -23,7 +23,7 @@ class SessionPurgeContributor implements WorkspacePurgeContributor {
 
     @Override
     public void deleteWorkspaceData(Long workspaceId) {
-        // A member could still download what their Mentor said here.
+        // A member could still download what Hephaestus said here.
         copies.withdrawExports(workspaceId);
         var addresses = sessions.takeOfWorkspace(workspaceId);
         for (String address : addresses) events.publishEvent(new EraseSession(workspaceId, address));

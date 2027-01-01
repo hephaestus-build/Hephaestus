@@ -23,7 +23,7 @@ import { SearchInput } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { accountName } from "@/lib/account-name";
-import { instanceAdminHead } from "@/lib/page-title";
+import { organizationAdminHead } from "@/lib/page-title";
 import {
 	problemDetailOf,
 	problemStatusOf,
@@ -42,7 +42,7 @@ const AppointOwnerDialog = lazy(async () => {
 });
 
 export const Route = createFileRoute("/_authenticated/admin/workspaces")({
-	head: instanceAdminHead(PAGE_LABELS["instance-workspaces"]),
+	head: organizationAdminHead(PAGE_LABELS["instance-workspaces"]),
 	validateSearch: z.object({ q: z.string().max(200).optional().catch(undefined) }),
 	component: AdminWorkspacesPage,
 });

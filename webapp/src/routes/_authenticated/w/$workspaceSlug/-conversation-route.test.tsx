@@ -101,9 +101,9 @@ function giveRoom(width: number, textPx = 16) {
 		}
 		unobserve = vi.fn();
 		disconnect() {
-			for (const observation of observed) {
-				if (observation.observer === this) {
-					observed.delete(observation);
+			for (const check of observed) {
+				if (check.observer === this) {
+					observed.delete(check);
 				}
 			}
 		}
@@ -2305,7 +2305,7 @@ it("links a problem and feedback Hephaestus showed to the developer's feedback o
 			},
 			{
 				id: "d8000000-0000-4000-8000-000000000003",
-				kind: "RESULT",
+				kind: "CHECK",
 				available: true,
 				itemUnavailable: false,
 				text: "An earlier pull request explained its decision well.",
@@ -2314,7 +2314,7 @@ it("links a problem and feedback Hephaestus showed to the developer's feedback o
 	});
 	server.use(
 		http.get(
-			"*/workspaces/acme/practices/results/d8000000-0000-4000-8000-000000000003/evidence/HEADER",
+			"*/workspaces/acme/practices/checks/d8000000-0000-4000-8000-000000000003/evidence/HEADER",
 			() => HttpResponse.json({ status: 404 }, { status: 404 }),
 		),
 	);

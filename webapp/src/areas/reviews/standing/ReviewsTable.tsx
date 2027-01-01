@@ -6,7 +6,7 @@ import { isAvailableReference } from "@/lib/item-reference";
 
 import { cn } from "cn";
 
-import type { ItemRef, ProfileReview, ReviewResultCounts } from "@/api/types.gen";
+import type { ItemRef, ProfileReview, ReviewCheckCounts } from "@/api/types.gen";
 import { OUTCOME_COUNT_KEYS, type ReviewSaw } from "@/areas/reviews/practice-trace/review-saw";
 import { ReviewOriginTag } from "@/areas/reviews/practice-trace/review-tags";
 import {
@@ -64,12 +64,12 @@ const COLUMNS: readonly RecordTableColumn[] = [
 /** The moment a review is listed at: when it finished, or when it was asked for while it runs. */
 const reviewedAt = ({ review }: ProfileReview): Date => review.completedAt ?? review.createdAt;
 
-function sawOf({ review, results }: ProfileReview): ReviewSaw {
-	const counts: ReviewResultCounts = { met: 0, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 };
-	for (const { outcome } of results) {
+function sawOf({ review, checks }: ProfileReview): ReviewSaw {
+	const counts: ReviewCheckCounts = { met: 0, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 };
+	for (const { outcome } of checks) {
 		counts[OUTCOME_COUNT_KEYS[outcome]] += 1;
 	}
-	return { status: review.status, results: counts };
+	return { status: review.status, checks: counts };
 }
 
 export function ReviewsTable({
@@ -143,7 +143,7 @@ export function ReviewsTable({
 							variant="plain"
 							icon={<ActivityIcon />}
 							title="No reviews of your work yet"
-							description="A review appears here as soon as it records an observation about your work."
+							description="A review appears here as soon as it records a check about your work."
 						/>
 					)
 				}

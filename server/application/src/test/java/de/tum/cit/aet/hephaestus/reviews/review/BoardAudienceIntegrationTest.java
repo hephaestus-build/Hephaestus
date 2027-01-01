@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -107,7 +107,8 @@ class BoardAudienceIntegrationTest extends BaseIntegrationTest {
         assertThat(plans.fullScans(standings.sql())).isEmpty();
         assertThat(plans.fullScans(cohort.sql())).isEmpty();
         assertThat(plans.fullScans(List.of(
-                        "SELECT r.id FROM review_check r WHERE r.workspace_id = ? AND r.id = ? AND " + BoardAudience.CHECK,
+                        "SELECT r.id FROM review_check r WHERE r.workspace_id = ? AND r.id = ? AND "
+                                + BoardAudience.CHECK,
                         "SELECT f.id FROM feedback f WHERE f.workspace_id = ? AND f.id = ? AND "
                                 + BoardAudience.FEEDBACK_READABLE)))
                 .isEmpty();

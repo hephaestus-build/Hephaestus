@@ -204,49 +204,6 @@ key is missing.
 {{- end -}}
 {{- end -}}
 
-{{/*
-The keys of the release Secret with a new name, as the old name and the new one. hephaestus-keys.sh copies the values,
-and scripts/hephaestus-keys.test.ts compares the lists.
-*/}}
-{{- define "hephaestus.renamedKeys" -}}
-GH_APP_CLIENT_SECRET: GITHUB_APP_CLIENT_SECRET
-GH_APP_PRIVATE_KEY: GITHUB_APP_PRIVATE_KEY
-WEBHOOK_SECRET: GITHUB_WEBHOOK_SECRET
-WEBHOOK_PREVIOUS_SECRET: GITHUB_WEBHOOK_SECRET_PREVIOUS
-WEBHOOK_PREVIOUS_SECRET_UNTIL: GITHUB_WEBHOOK_SECRET_PREVIOUS_UNTIL
-WEBHOOK_ROUTING_SECRET: HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY
-WEBHOOK_ROUTING_PREVIOUS_SECRET: HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY_PREVIOUS
-HEPHAESTUS_INTEGRATION_OAUTH_STATE_SECRET: HEPHAESTUS_CONNECTIONS_OAUTH_STATE_KEY
-GH_AUTH_TOKEN: GITHUB_CONTRIBUTORS_TOKEN
-HEPHAESTUS_INTEGRATION_SLACK_CLIENT_SECRET: SLACK_CLIENT_SECRET
-HEPHAESTUS_INTEGRATION_SLACK_SIGNING_SECRET: SLACK_SIGNING_SECRET
-HEPHAESTUS_INTEGRATION_SLACK_PREVIOUS_SIGNING_SECRET: SLACK_SIGNING_SECRET_PREVIOUS
-HEPHAESTUS_INTEGRATION_SLACK_PREVIOUS_SIGNING_SECRET_UNTIL: SLACK_SIGNING_SECRET_PREVIOUS_UNTIL
-{{- end -}}
-
-{{/*
-An upgrade must not start a server without a value that the Secret has only under its old name. Without a cluster, as
-in `helm template`, the server makes this check itself: it gets the old keys as well (hephaestus.env.renamedKeys).
-*/}}
-{{- define "hephaestus.renamedKeyCheck" -}}
-{{- $secret := lookup "v1" "Secret" .Release.Namespace .Values.secret.name -}}
-{{- if $secret -}}
-{{- $data := $secret.data | default dict -}}
-{{- range $old, $new := include "hephaestus.renamedKeys" . | fromYaml -}}
-{{- if and (hasKey $data $old) (ne (get $data $old) (get $data $new)) -}}
-{{- fail (printf "the Secret %s has a value under %s that %s does not have. Run sh hephaestus-keys.sh --namespace %s --secret %s --rename-keys of this release, and then upgrade again" $.Values.secret.name $old $new $.Release.Namespace $.Values.secret.name) -}}
-{{- end -}}
-{{- end -}}
-{{- end -}}
-{{- end -}}
-
-{{/* The old keys, so that the server can refuse a Secret in which one differs from its new name. */}}
-{{- define "hephaestus.env.renamedKeys" -}}
-{{- range $old, $new := include "hephaestus.renamedKeys" . | fromYaml }}
-{{ include "hephaestus.secretEnv" (dict "root" $ "env" $old "optional" true) }}
-{{- end }}
-{{- end -}}
-
 {{- define "hephaestus.databaseUrl" -}}
 {{- printf "postgresql://%s:%s/%s?sslmode=verify-full&sslrootcert=%s/ca.crt" (include "hephaestus.databaseHost" .) (include "hephaestus.databasePort" .) .Values.postgresql.database (include "hephaestus.postgresqlCaDirectory" .) -}}
 {{- end -}}
@@ -341,8 +298,7 @@ container names this version, commit and environment.
 
 {{/*
 The server verifies webhook deliveries and signs the state of integration connections in progress. Every key is
-optional for the kubelet, because the server refuses to start without a required one and names it. The kubelet would
-stop a Pod before the server can say that the Secret has old names.
+optional for the kubelet, because the server refuses to start without a required one and names it.
 */}}
 {{- define "hephaestus.env.ingestion" -}}
 {{ include "hephaestus.secretEnv" (dict "root" . "env" "GITHUB_WEBHOOK_SECRET" "optional" true) }}
@@ -354,7 +310,6 @@ stop a Pod before the server can say that the Secret has old names.
 {{ include "hephaestus.secretEnv" (dict "root" . "env" "SLACK_SIGNING_SECRET" "optional" true) }}
 {{ include "hephaestus.secretEnv" (dict "root" . "env" "SLACK_SIGNING_SECRET_PREVIOUS" "optional" true) }}
 {{ include "hephaestus.secretEnv" (dict "root" . "env" "SLACK_SIGNING_SECRET_PREVIOUS_UNTIL" "optional" true) }}
-{{- include "hephaestus.env.renamedKeys" . }}
 {{- end -}}
 
 {{/* The server reaches the SCM. */}}

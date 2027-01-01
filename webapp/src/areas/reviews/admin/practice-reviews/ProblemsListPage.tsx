@@ -4,6 +4,7 @@ import type { PagedListState } from "@/runtime/tanstack-query/infinite-list";
 import { ReviewListRefresh } from "./ReviewListRefresh";
 
 import { LoadMore, LOADING_MORE_ROWS } from "@/components/patterns/results/LoadMore";
+import type { PracticeFacetOption } from "./CheckFilters";
 import {
 	clearedProblemFacets,
 	clearedProblemFilters,
@@ -11,7 +12,6 @@ import {
 	ProblemFilters,
 } from "./ProblemFilters";
 import { ProblemRows, type ProblemRowsState } from "./ProblemRows";
-import type { PracticeFacetOption } from "./ResultFilters";
 import { clearedScope } from "./review-scope";
 import type { ProblemsSearch } from "./review-search";
 import type { ScopeRecordFilter } from "./ReviewScopeFilters";

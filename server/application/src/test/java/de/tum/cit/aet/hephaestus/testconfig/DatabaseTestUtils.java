@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.testconfig;
 import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestriction;
 import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestrictionRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestrictionService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.util.List;
@@ -15,8 +16,10 @@ import jdk.jfr.Label;
 import jdk.jfr.Name;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.env.Environment;
+import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Component
 public class DatabaseTestUtils {
@@ -50,10 +53,28 @@ public class DatabaseTestUtils {
     private final JdbcTemplate jdbc;
     private final String jdbcUrl;
 
-    public DatabaseTestUtils(IdentityRestrictionRepository restrictions, JdbcTemplate jdbc, Environment environment) {
+    private final OwnerScope owners;
+    private final TransactionTemplate transactions;
+
+    public DatabaseTestUtils(
+            IdentityRestrictionRepository restrictions,
+            JdbcTemplate jdbc,
+            Environment environment,
+            OwnerScope owners,
+            TransactionTemplate transactions) {
+        this.owners = owners;
+        this.transactions = transactions;
         this.restrictions = restrictions;
         this.jdbc = jdbc;
         jdbcUrl = environment.getRequiredProperty("spring.datasource.url");
+    }
+
+    /** Supply the test workspace independently of the row so the database checks its owner. */
+    public <R> R saveInWorkspace(long workspaceId, JpaRepository<R, ?> repository, R row) {
+        return Objects.requireNonNull(transactions.execute(status -> {
+            owners.keepWorkspaceJob(workspaceId);
+            return repository.saveAndFlush(row);
+        }));
     }
 
     /** The context migrated its database before this call. */

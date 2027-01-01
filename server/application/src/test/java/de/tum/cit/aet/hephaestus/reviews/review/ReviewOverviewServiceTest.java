@@ -16,8 +16,8 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewOverviewRepository.BucketC
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewOverviewRepository.OutcomeCount;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewOverviewRepository.StatusCount;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeCountsDTO;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Clock;

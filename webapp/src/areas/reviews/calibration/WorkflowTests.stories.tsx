@@ -87,7 +87,7 @@ export const Empty = meta.story({
 	},
 });
 
-/** An admin who cannot run tests now reads the results without the action. */
+/** An admin who cannot run tests now reads the checks without the action. */
 export const ReadOnly = meta.story({
 	args: { onRun: undefined, addTestCase: undefined },
 	play: async ({ canvas }) => {

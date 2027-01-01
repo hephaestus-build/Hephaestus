@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -36,8 +35,7 @@ class DocumentCaseAccessTest {
                 items,
                 admins,
                 mock(),
-                Clock.fixed(Instant.EPOCH, ZoneOffset.UTC),
-                new PracticeTrialProperties(Duration.ofDays(1)));
+                Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
         var deps = new CaseAccess.Dependencies(
                 1L,
                 DocumentEvents.DOCUMENT.value(),
@@ -60,9 +58,9 @@ class DocumentCaseAccessTest {
                 "digest",
                 deps);
         for (var item : List.of(
-                new ItemRef(7L, 42L, DocumentEvents.DOCUMENT, 101L, null, 23L, "QUILLROOM"),
-                new ItemRef(7L, 42L, DocumentEvents.DOCUMENT, 101L, null, 21L, "OUTLINE"),
-                new ItemRef(7L, 42L, DocumentEvents.DOCUMENT, 101L, null))) {
+                new ItemRef(7L, 42L, DocumentEvents.DOCUMENT, 23L),
+                new ItemRef(7L, 42L, DocumentEvents.DOCUMENT, 21L),
+                new ItemRef(7L, 42L, DocumentEvents.DOCUMENT, null))) {
             when(items.find(7L, 42L)).thenReturn(Optional.of(item));
             assertThat(access.check(saved, hold)).isEqualTo(CaseAccess.Access.ENDED);
         }

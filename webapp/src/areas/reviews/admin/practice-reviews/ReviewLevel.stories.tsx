@@ -127,7 +127,7 @@ const testReview = ready({
 async function expectPrivateTest() {
 	const panel = within(await settledDrawerPanel());
 	await expect(panel.getByText("This was a test of a practice.")).toBeVisible();
-	await expect(panel.queryByText("No observation")).toBeNull();
+	await expect(panel.queryByText("No check")).toBeNull();
 	await expect(panel.queryByText("Private test answer")).toBeNull();
 	await expect(panel.queryByRole("alert")).toBeNull();
 }
@@ -140,7 +140,7 @@ export const TrialRemoved = meta.story({
 	play: expectPrivateTest,
 });
 export const TrialWithheld = meta.story({
-	args: { review: testReview, trial: { outcomeRemoved: false, withheldReason: "RESULT_WITHHELD" } },
+	args: { review: testReview, trial: { outcomeRemoved: false, withheldReason: "CHECK_WITHHELD" } },
 	play: expectPrivateTest,
 });
 export const TrialResult = meta.story({
@@ -168,7 +168,7 @@ export const TrialResult = meta.story({
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByText("Not met · 1 problem")).toBeVisible();
 		await expect(panel.getByText("Private test answer")).toBeVisible();
-		await expect(panel.queryByText("No observation")).toBeNull();
+		await expect(panel.queryByText("No check")).toBeNull();
 	},
 });
 
@@ -220,8 +220,8 @@ export const Default = meta.story({
 });
 
 /**
- * A board review on an admin route: its status and cost, and none of its observations
- * (ADR 0167 decision 3). Its title is the kind of work, and no list of observations opens from it.
+ * A board review on an admin route: its status and cost, and none of its checks
+ * (ADR 0167 decision 3). Its title is the kind of work, and no list of checks opens from it.
  * Each of its times is a UTC day, so it says the date only and no wait or run time (ADR 0125
  * decision 14).
  */
@@ -292,7 +292,7 @@ export const PersonalReview = meta.story({
 		await expect(panel.getByText(PERSONAL_CALLS)).toBeVisible();
 		await expect(practiceGroup(panel, "Done (4)")).toHaveTextContent("Private");
 		await expect(panel.getByRole("table", { name: PRACTICES })).not.toHaveTextContent(
-			/No observation|Met|Not met/u,
+			/No check|Met|Not met/u,
 		);
 		for (const column of ["Model calls", "Length", "When"]) {
 			await expect(panel.queryByRole("columnheader", { name: column })).toBeNull();
@@ -311,8 +311,8 @@ if (firstPractice === undefined || secondPractice === undefined) {
 }
 
 /**
- * Each finished practice's counts open the Observations tab at exactly that practice's observations of this
- * review and that outcome, and its problems where it has a Not met result. Each link is named for
+ * Each finished practice's counts open the Checks tab at exactly that practice's checks of this
+ * review and that outcome, and its problems where it has a Not met check. Each link is named for
  * its practice too, since the same count can stand on several rows.
  */
 export const PracticeCountsOpenTheirResults = meta.story({
@@ -324,13 +324,13 @@ export const PracticeCountsOpenTheirResults = meta.story({
 					...firstPractice,
 					status: "DONE",
 					reason: null,
-					results: { met: 0, notMet: 2, doesNotApply: 0, couldNotDetermine: 1 },
+					checks: { met: 0, notMet: 2, doesNotApply: 0, couldNotDetermine: 1 },
 				},
 				{
 					...secondPractice,
 					status: "DONE",
 					reason: null,
-					results: { met: 1, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 },
+					checks: { met: 1, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 },
 				},
 			],
 		}),
@@ -349,7 +349,7 @@ export const PracticeCountsOpenTheirResults = meta.story({
 			[`Met, ${secondPractice.practiceName}`, secondPractice, "MET"],
 		] as const) {
 			const opened = listOpenedBy(list.getByRole("link", { name }));
-			await expect(opened.list).toBe("results");
+			await expect(opened.list).toBe("checks");
 			await expect(opened.search).toMatchObject({
 				reviewId,
 				practiceSlug: practice.practiceSlug,
@@ -371,10 +371,10 @@ export const PracticeCountsOpenTheirResults = meta.story({
 });
 
 /**
- * A practice whose run produced an observation that Hephaestus refused is done, and it says why it holds no
- * observation, so it never reads as a practice that found nothing.
+ * A practice whose run produced a check that Hephaestus refused is done, and it says why it holds no
+ * check, so it never reads as a practice that found nothing.
  */
-export const PracticeWithRefusedObservation = meta.story({
+export const PracticeWithRefusedCheck = meta.story({
 	args: {
 		review: ready({
 			...reviewDetailCompleted,
@@ -383,13 +383,13 @@ export const PracticeWithRefusedObservation = meta.story({
 					...firstPractice,
 					status: "DONE",
 					reason: "quote_unverified",
-					results: { met: 0, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 },
+					checks: { met: 0, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 },
 				},
 				{
 					...secondPractice,
 					status: "DONE",
 					reason: null,
-					results: { met: 1, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 },
+					checks: { met: 1, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 },
 				},
 			],
 		}),
@@ -408,25 +408,25 @@ export const ResultsRecordedWhileReady = meta.story({
 	args: {
 		review: ready({
 			...reviewDetailRunning,
-			results: { met: 2, notMet: 1, doesNotApply: 0, couldNotDetermine: 0 },
+			checks: { met: 2, notMet: 1, doesNotApply: 0, couldNotDetermine: 0 },
 			practices: [
 				{
 					...firstPractice,
 					status: "READY",
 					reason: null,
-					results: { met: 1, notMet: 1, doesNotApply: 0, couldNotDetermine: 0 },
+					checks: { met: 1, notMet: 1, doesNotApply: 0, couldNotDetermine: 0 },
 				},
 				{
 					...secondPractice,
 					status: "READY",
 					reason: null,
-					results: { met: 0, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 },
+					checks: { met: 0, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 },
 				},
 				...reviewDetailCompleted.practices
 					.filter((practice) => practice.status === "WITHHELD")
 					.map((practice) => ({
 						...practice,
-						results: { met: 1, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 },
+						checks: { met: 1, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 },
 					})),
 			],
 		}),
@@ -446,7 +446,7 @@ export const ResultsRecordedWhileReady = meta.story({
 			const opened = listOpenedBy(
 				within(recorded).getByRole("link", { name: `${name}, ${firstPractice.practiceName}` }),
 			);
-			await expect(opened.list).toBe("results");
+			await expect(opened.list).toBe("checks");
 			await expect(opened.search).toMatchObject({
 				reviewId: reviewDetailRunning.id,
 				practiceSlug: firstPractice.practiceSlug,
@@ -491,7 +491,7 @@ export const ActiveUsageNotRecordedYet = meta.story({
 
 /**
  * The review's feedback counts open the Feedback tab at exactly this review's feedback in that
- * delivery family, as its observation counts open the Observations tab. Each count carries its family's mark.
+ * delivery family, as its check counts open the Checks tab. Each count carries its family's mark.
  */
 export const FeedbackCountsOpenTheirFeedback = meta.story({
 	args: {
@@ -759,18 +759,18 @@ export const WithoutRuns = meta.story({
 	},
 });
 
-/** A review that stops after a practice finished keeps that practice's results. */
+/** A review that stops after a practice finished keeps that practice's checks. */
 export const TimedOutAfterSomeResults = meta.story({
 	args: {
 		review: ready({
 			...reviewDetailTimedOut,
-			results: { met: 1, notMet: 1, doesNotApply: 0, couldNotDetermine: 0 },
+			checks: { met: 1, notMet: 1, doesNotApply: 0, couldNotDetermine: 0 },
 			practices: [
 				{
 					...firstPractice,
 					status: "DONE",
 					reason: null,
-					results: { met: 1, notMet: 1, doesNotApply: 0, couldNotDetermine: 0 },
+					checks: { met: 1, notMet: 1, doesNotApply: 0, couldNotDetermine: 0 },
 				},
 			],
 		}),
@@ -781,16 +781,16 @@ export const TimedOutAfterSomeResults = meta.story({
 		within(panel.getByRole("list", { name: "History" })).getByText(
 			"It ran past the time it is allowed and was stopped.",
 		);
-		panel.getByText("Observations recorded before it stopped remain in this review.");
-		await expect(factValue(panelElement, "Observations")).toHaveTextContent(
+		panel.getByText("Checks recorded before it stopped remain in this review.");
+		await expect(factValue(panelElement, "Checks")).toHaveTextContent(
 			"1 met, 1 not met · View problems",
 		);
 	},
 });
 
 /**
- * A review with no results or feedback to show says "None available", not "None": "None" would read
- * as a clean result, and a review that failed in preparation checked nothing. Its version is an
+ * A review with no checks or feedback to show says "None available", not "None": "None" would read
+ * as a clean check, and a review that failed in preparation checked nothing. Its version is an
  * identifier, so it sits under Technical.
  */
 export const FailedInPreparation = meta.story({
@@ -798,7 +798,7 @@ export const FailedInPreparation = meta.story({
 	play: async () => {
 		const panelElement = await settledDrawerPanel();
 		const panel = within(panelElement);
-		await expect(factValue(panelElement, "Observations")).toHaveTextContent(/^None available$/u);
+		await expect(factValue(panelElement, "Checks")).toHaveTextContent(/^None available$/u);
 		await expect(factValue(panelElement, "Feedback")).toHaveTextContent(/^None available$/u);
 		await expect(panel.queryByText(/before it stopped/u)).toBeNull();
 		// One label in the whole sheet, and it is in Technical, not with the primary facts.
@@ -910,7 +910,7 @@ export const FoldedFeedbackChecksFail = meta.story({
 	},
 });
 
-/** Observations appear before the review calls. */
+/** Checks appear before the review calls. */
 export const WithCalls = meta.story({
 	args: { calls: { status: "ready", journal: callJournal(reviewDetailCompleted.id) } },
 	play: async () => {
@@ -951,8 +951,8 @@ export const CallsFailed = meta.story({
 	},
 });
 
-/** What each observation says and its feedback stand in the row of the practice. */
-export const WithObservations = meta.story({
+/** What each check says and its feedback stand in the row of the practice. */
+export const WithChecks = meta.story({
 	args: {
 		review: ready(reviewDetailTimed),
 		trace: { status: "ready", trace: reviewTraceOf(reviewDetailTimed) },
@@ -960,11 +960,11 @@ export const WithObservations = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByText("First feedback on the work delivered")).toBeVisible();
-		const observation = panel.getByRole("link", {
+		const check = panel.getByRole("link", {
 			name: "The controller delegates before it does anything else",
 		});
-		await expect(levelsOpenedBy(observation)).toStrictEqual([
-			"result:55555555-5555-5555-5555-555555555555",
+		await expect(levelsOpenedBy(check)).toStrictEqual([
+			"check:55555555-5555-5555-5555-555555555555",
 		]);
 	},
 });
@@ -975,7 +975,7 @@ export const WithObservations = meta.story({
  */
 export const WithRequestedReview = meta.story({
 	args: {
-		review: ready({ ...reviewDetailCompleted, status: "PARTIAL", stopReason: "RESULT_WITHHELD" }),
+		review: ready({ ...reviewDetailCompleted, status: "PARTIAL", stopReason: "CHECK_WITHHELD" }),
 		requestBlocked: REQUEST_BLOCKED.active,
 		requestOutcome: (
 			<ReviewRequestedNotice
@@ -1059,18 +1059,18 @@ export const Reflow = meta.story({
 	},
 });
 
-export const AmbiguousHistoricalResults = meta.story({
+export const UnsupportedEvidenceSettings = meta.story({
 	args: {
 		review: ready({
 			...reviewDetailCompleted,
 			status: "PARTIAL",
-			stopReason: "RESULT_WITHHELD",
-			results: { met: 1, notMet: 1, doesNotApply: 0, couldNotDetermine: 0 },
+			stopReason: "CHECK_WITHHELD",
+			checks: { met: 1, notMet: 1, doesNotApply: 0, couldNotDetermine: 0 },
 			practices: reviewDetailCompleted.practices.slice(0, 1).map((practice) => ({
 				...practice,
 				status: "WITHHELD",
-				reason: "LEGACY_AMBIGUOUS_RESULTS",
-				results: { met: 1, notMet: 1, doesNotApply: 0, couldNotDetermine: 0 },
+				reason: "source_contract_unsupported",
+				checks: { met: 1, notMet: 1, doesNotApply: 0, couldNotDetermine: 0 },
 				itemCounts: { listed: 1, reviewed: 0, withheld: 1, notReviewed: 0 },
 			})),
 		}),
@@ -1081,16 +1081,16 @@ export const AmbiguousHistoricalResults = meta.story({
 		await expect(list.getByText("Withheld (1)")).toBeVisible();
 		await expect(
 			list.getByText(
-				"This review keeps several historical observations for the same practice and work without choosing one as its answer.",
+				"Hephaestus cannot use this practice’s evidence settings for this work. Ask a workspace admin to check them.",
 			),
 		).toBeVisible();
-		await expect(list.queryByText("LEGACY_AMBIGUOUS_RESULTS")).toBeNull();
+		await expect(list.queryByText("source_contract_unsupported")).toBeNull();
 		// Partial is not an early stop: the History says why, and the sentence states only scope.
 		within(panel.getByRole("list", { name: "History" })).getByText(
-			"Its candidate observations were withheld.",
+			"Its candidate checks were withheld.",
 		);
 		await expect(
-			panel.getByText("Its observations and feedback cover only the practices it reviewed."),
+			panel.getByText("Its checks and feedback cover only the practices it reviewed."),
 		).toBeVisible();
 		await expect(panel.queryByText(/ended early/u)).toBeNull();
 	},

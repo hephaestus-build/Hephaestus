@@ -76,7 +76,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 class GitLabSourceReaderTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-03-01T10:00:00Z");
-    private static final ItemRef ITEM = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 3L, 4L, 5L, "GITLAB");
+    private static final ItemRef ITEM = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 5L);
     private static final Access ACCESS = new Access(1, 6, "mentor", "conversation", 1, "PERSONAL");
     private static final String HOST = "https://gitlab.example.test";
     private final GitLabWorkRepository work = mock(GitLabWorkRepository.class);

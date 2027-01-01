@@ -376,7 +376,7 @@ await test("selects the tooling tests for the bundled catalog and guidance they 
 
 await test("a change to a shipped workflow or its compiler rebuilds the server package", async () => {
 	for (const file of [
-		"runtime/src/converter/workflows/default.ts",
+		"runtime/src/catalog/workflows/default.ts",
 		"runtime/src/graph/publish.ts",
 		"runtime/package.json",
 	]) {

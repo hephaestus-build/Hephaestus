@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.ai.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
@@ -46,6 +47,9 @@ class SystemKeyRotationIntegrationTest extends BaseIntegrationTest {
     private LoginProviderRepository providers;
 
     @Autowired
+    private GitProviderRegistry servers;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
     @Test
@@ -61,7 +65,7 @@ class SystemKeyRotationIntegrationTest extends BaseIntegrationTest {
         } finally {
             // Other test contexts know only the active key, so no row of this test outlives it.
             connections.deleteById(connectionId);
-            providers.deleteById(providerId);
+            deleteProvider(providerId);
         }
     }
 
@@ -93,14 +97,23 @@ class SystemKeyRotationIntegrationTest extends BaseIntegrationTest {
         long targetId = providers.saveAndFlush(target).getId();
 
         try {
-            jdbc.update("UPDATE login_provider SET client_secret = ? WHERE id = ?", clientSecret(sourceId), targetId);
+            jdbc.update(
+                    "UPDATE integration_app SET client_secret = ? WHERE id = (SELECT app_id FROM login_provider WHERE id = ?)",
+                    clientSecret(sourceId),
+                    targetId);
 
             var moved = providers.findById(targetId).orElseThrow();
             assertThatThrownBy(() -> moved.clientSecret(secrets)).isInstanceOf(EncryptionException.class);
         } finally {
-            providers.deleteById(sourceId);
-            providers.deleteById(targetId);
+            deleteProvider(sourceId);
+            deleteProvider(targetId);
         }
+    }
+
+    private void deleteProvider(long providerId) {
+        jdbc.update(
+                "WITH removed AS (DELETE FROM login_provider WHERE id = ? RETURNING app_id) DELETE FROM integration_app WHERE id IN (SELECT app_id FROM removed)",
+                providerId);
     }
 
     private void rotate() {
@@ -114,16 +127,19 @@ class SystemKeyRotationIntegrationTest extends BaseIntegrationTest {
     }
 
     private String clientSecret(long providerId) {
-        return Objects.requireNonNull(
-                jdbc.queryForObject("SELECT client_secret FROM login_provider WHERE id = ?", String.class, providerId));
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT client_secret FROM integration_app WHERE id = (SELECT app_id FROM login_provider WHERE id = ?)",
+                String.class,
+                providerId));
     }
 
-    private static LoginProvider provider(String registrationId) {
+    private LoginProvider provider(String registrationId) {
         var provider = new LoginProvider();
         provider.setRegistrationId(registrationId);
         provider.setType(LoginProvider.ProviderType.GITLAB);
         provider.setDisplayName(registrationId);
         provider.setBaseUrl("https://" + registrationId + ".example.com");
+        provider.setServerId(servers.resolveProviderId("GITLAB", provider.getBaseUrl()));
         provider.setClientId("client-id");
         provider.setScopes("read_user");
         provider.setEnabled(false);

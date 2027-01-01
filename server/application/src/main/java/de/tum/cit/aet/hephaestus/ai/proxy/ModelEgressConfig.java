@@ -24,7 +24,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Refuses a model request that leaves the server without an admission: the runtime sends every model
- * call. The server's own HTTP clients come from injected Spring builders ({@code HttpClientConstructionArchTest}, and
+ * call. The server's own HTTP clients come from injected Spring builders ({@code OutboundEgressArchitectureTest}, and
  * {@code ModelCallBoundaryArchTest} for OkHttp and Reactor Netty), so these customizers see every request that server
  * code sends. A vendor SDK's own transport, such as Slack's, is outside them.
  *

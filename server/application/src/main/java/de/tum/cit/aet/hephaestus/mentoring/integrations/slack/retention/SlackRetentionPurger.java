@@ -60,7 +60,7 @@ public class SlackRetentionPurger {
 
         long messagesDeleted = slackMessageRepository.deleteByWorkspaceIdAndThreadIds(workspaceId, agedThreadIds);
 
-        threadRemoval.removeAged(workspaceId, agedThreadIds);
+        threadRemoval.remove(workspaceId, agedThreadIds);
         return messagesDeleted;
     }
 }

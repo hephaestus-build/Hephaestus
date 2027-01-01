@@ -6,7 +6,6 @@ import type { Comparison, TestPlan, VersionTest } from "./calibration";
 
 export const savedCase: SavedCase = {
 	caseRef: "case-1",
-	expected: null,
 	itemId: "52",
 	reference: exampleReference({
 		id: "52",

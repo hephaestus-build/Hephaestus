@@ -31,10 +31,10 @@ final class RuntimeRequests {
         return input.path("kind").asString("").equals("uncopy") ? input.toString() : key;
     }
 
-    MentorRuntime runtime() {
+    PersonalSessionRuntime runtime() {
         var beans = new DefaultListableBeanFactory();
         beans.registerSingleton("runtime", client);
-        return new MentorRuntime(beans.getBeanProvider(RuntimeClient.class));
+        return new PersonalSessionRuntime(beans.getBeanProvider(RuntimeClient.class));
     }
 
     long takenBy(String address) {

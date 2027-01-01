@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceListItemDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceMembershipDTO;
 import de.tum.cit.aet.hephaestus.workspaces.metrics.WorkspaceMetrics;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -28,6 +29,8 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 
 @Tag("integration")
 class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    @Autowired
+    private EmergencyAccessRepository grants;
 
     @Autowired
     private WebTestClient webTestClient;
@@ -60,6 +63,7 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 Objects.requireNonNull(persistAccount("Successor " + suffix).getId()), WorkspaceRole.MEMBER);
         instanceAdminId = Objects.requireNonNull(
                 persistInstanceAdmin("Instance admin " + suffix).getId());
+        grants.saveAndFlush(new EmergencyAccess(workspace, instanceAdminId, "Recover the owner", Instant.now()));
     }
 
     @Test

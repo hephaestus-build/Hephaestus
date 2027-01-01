@@ -1,10 +1,10 @@
 import { skipToken, type UseQueryResult, useQuery } from "@tanstack/react-query";
 import { getRouteApi, Navigate } from "@tanstack/react-router";
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";
-import { OwnObservationDetail, observationLinkSearch } from "./-OwnObservationDetail";
+import { OwnCheckDetail, checkLinkSearch } from "./-OwnCheckDetail";
 
-import { getOwnResultOptions } from "@/api/@tanstack/react-query.gen";
-import type { GroupRef, ResultDetail } from "@/api/types.gen";
+import { getOwnCheckOptions } from "@/api/@tanstack/react-query.gen";
+import type { GroupRef, CheckDetail } from "@/api/types.gen";
 import { composeGroupOverview, composeOverview } from "@/areas/mentoring/feedback/compose-overview";
 import { CopyOnTheWork, NoCopyOnTheWork } from "@/areas/mentoring/feedback/CopyOnTheWork";
 import type { FeedbackTab, PracticeTab } from "@/areas/mentoring/feedback/feedback-search";
@@ -50,13 +50,13 @@ import { usePracticeFocusSwitch } from "@/areas/reviews/practice-focus/use-pract
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
 import { AllPracticeGroupsTable } from "@/areas/reviews/standing/AllPracticeGroupsTable";
 import {
-	type ObservationFilter,
+	type CheckFilter,
 	listedResultOf,
-	type SelectedObservationState,
-} from "@/areas/reviews/standing/observation-filter";
+	type SelectedCheckState,
+} from "@/areas/reviews/standing/check-filter";
 import { isNeverApplied, NEVER_APPLIED } from "@/areas/reviews/standing/practice-folds";
 import {
-	practiceObservationsTab,
+	practiceChecksTab,
 	practiceTimeframe,
 } from "@/areas/reviews/standing/practice-level-slots";
 import {
@@ -86,7 +86,7 @@ import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { useNow } from "@/hooks/use-now";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { useWorkspaceFeatures } from "@/hooks/use-workspace-features";
-import type { WorkObservation } from "@/integrations/items/PracticeFeedbackCard";
+import type { WorkCheck } from "@/integrations/items/PracticeFeedbackCard";
 import { combinePanelStates, panelState, queryLoadState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
@@ -138,28 +138,23 @@ export function YourPractices() {
 	});
 	const openReviewId = openLevelId(detailStack, "review");
 	const openPracticeSlug = openLevelId(detailStack, "practice");
-	// The practice level's filter. The observation a link asked for is read on its own, because its
+	// The practice level's filter. The check a link asked for is read on its own, because its
 	// review may sit on a page of the feed that has not loaded.
-	const observationFilter: ObservationFilter = {
-		query: search.observationQuery,
-		outcome: search.observationOutcome,
-		since: search.observationSince,
-		workId: search.observationWork,
-		observationId: openPracticeSlug === undefined ? undefined : search.observation,
+	const checkFilter: CheckFilter = {
+		query: search.checkQuery,
+		outcome: search.checkOutcome,
+		since: search.checkSince,
+		workId: search.checkWork,
+		checkId: openPracticeSlug === undefined ? undefined : search.check,
 	};
-	const askedObservationOptions = getOwnResultOptions({
-		path: { workspaceSlug, resultId: observationFilter.observationId ?? "" },
+	const askedCheckOptions = getOwnCheckOptions({
+		path: { workspaceSlug, checkId: checkFilter.checkId ?? "" },
 	});
-	const askedObservation = useQuery({
-		...askedObservationOptions,
-		queryFn:
-			observationFilter.observationId === undefined ? skipToken : askedObservationOptions.queryFn,
+	const askedCheck = useQuery({
+		...askedCheckOptions,
+		queryFn: checkFilter.checkId === undefined ? skipToken : askedCheckOptions.queryFn,
 	});
-	useQueryReadRefusal(
-		askedObservationOptions.queryKey,
-		askedObservation.isError,
-		askedObservation.error,
-	);
+	useQueryReadRefusal(askedCheckOptions.queryKey, askedCheck.isError, askedCheck.error);
 	const reviews = usePracticeProfileReviews({
 		workspaceSlug,
 		listOpen: openLevelId(detailStack, "reviews") !== undefined || openReviewId !== undefined,
@@ -183,10 +178,7 @@ export function YourPractices() {
 		groupSlug: openLevelId(detailStack, "practice-group"),
 		practiceSlug: openPracticeSlug,
 		practiceStandings,
-		since:
-			search.observationSince === undefined
-				? undefined
-				: reviewRangeStart(now, search.observationSince),
+		since: search.checkSince === undefined ? undefined : reviewRangeStart(now, search.checkSince),
 	});
 
 	// The page and every level over it show the three together, so they load and fail as one;
@@ -232,12 +224,12 @@ export function YourPractices() {
 	};
 	const openPractice = (practiceSlug: string, practiceTab?: PracticeTab) =>
 		pushPractice(practiceSlug, practiceTab === undefined ? undefined : { practiceTab });
-	// A card's piece of work opens the observation that recorded it, as a review row's "Open
-	// observation" does. The own result read checks it again when it opens.
-	const openObservation = (practiceSlug: string, work: WorkObservation) =>
+	// A card's piece of work opens the check that recorded it, as a review row's "Open
+	// check" does. The own result read checks it again when it opens.
+	const openCheck = (practiceSlug: string, work: WorkCheck) =>
 		pushPractice(practiceSlug, {
-			practiceTab: "results",
-			...observationLinkSearch({ id: work.observationId, item: work.ref }),
+			practiceTab: "checks",
+			...checkLinkSearch({ id: work.checkId, item: work.ref }),
 		});
 
 	// The copy of a card on the work is the card owner's alone, and this page lists only their own
@@ -254,7 +246,7 @@ export function YourPractices() {
 					workspaceName,
 					readiness: overview.reviewReadiness,
 					activeReview: overview.activeReview ?? undefined,
-					finishedWithoutObservations: overview.finishedWithoutObservations ?? undefined,
+					finishedWithoutChecks: overview.finishedWithoutChecks ?? undefined,
 					...firstReviewLinks({
 						workspaceSlug,
 						isAdmin,
@@ -272,7 +264,7 @@ export function YourPractices() {
 		header: (
 			<PracticeProfilePageHeader
 				latestReview={composed.latestReview}
-				attempt={firstRun?.activeReview ?? firstRun?.finishedWithoutObservations}
+				attempt={firstRun?.activeReview ?? firstRun?.finishedWithoutChecks}
 				standing={
 					<PracticeStandingSummary
 						counts={countPracticeStandings(practiceStandings)}
@@ -295,7 +287,7 @@ export function YourPractices() {
 		renderCopy,
 		onOpenGroup: openGroup,
 		onOpenPractice: openPractice,
-		onOpenObservation: openObservation,
+		onOpenCheck: openCheck,
 		feedbackTab: search.feedback,
 		onFeedbackTabChange: (tab: FeedbackTab) => setView({ feedback: tab }),
 		firstRun:
@@ -307,31 +299,27 @@ export function YourPractices() {
 		state: page,
 	} satisfies PracticeProfilePageProps;
 
-	// The practice level's parts that the route draws: the standing and guidance, the Observations
+	// The practice level's parts that the route draws: the standing and guidance, the Checks
 	// tab from the review history, and the timeframe over both tabs.
 	const practiceParts: PracticeLevelParts = {
 		...practiceLevelParts(detail),
-		observations: practiceObservationsTab({
+		checks: practiceChecksTab({
 			practice: detail.practice,
 			feed: reviewHistory,
-			filter: observationFilter,
+			filter: checkFilter,
 			onFilterChange: (filter) =>
 				setView({
-					observation: filter.observationId,
-					observationQuery: filter.query,
-					observationOutcome: filter.outcome,
-					observationSince: filter.since,
-					observationWork: filter.workId,
+					check: filter.checkId,
+					checkQuery: filter.query,
+					checkOutcome: filter.outcome,
+					checkSince: filter.since,
+					checkWork: filter.workId,
 				}),
-			selected: selectedObservationState(
-				askedObservation,
-				observationFilter.observationId,
-				openPracticeSlug,
-			),
-			renderObservation: (result) => (
-				<OwnObservationDetail
+			selected: selectedCheckState(askedCheck, checkFilter.checkId, openPracticeSlug),
+			renderCheck: (result) => (
+				<OwnCheckDetail
 					workspaceSlug={workspaceSlug}
-					resultId={result.id}
+					checkId={result.id}
 					practiceSlug={result.practiceSlug}
 					practice={detail.practice ?? detail.described}
 					onGuide={() => setView({ practiceTab: "guide" })}
@@ -339,11 +327,9 @@ export function YourPractices() {
 			),
 			skeletonRows: REVIEW_PAGE_SIZE,
 		}),
-		// The timeframe keeps the observation a link asked for open while the server reads
+		// The timeframe keeps the check a link asked for open while the server reads
 		// another range.
-		timeframe: practiceTimeframe(now, search.observationSince, (observationSince) =>
-			setView({ observationSince }),
-		),
+		timeframe: practiceTimeframe(now, search.checkSince, (checkSince) => setView({ checkSince })),
 	};
 
 	return (
@@ -379,7 +365,7 @@ export function YourPractices() {
 				groupOverview={(groupSlug) => composeGroupOverview(overview, groupSlug)}
 				ratingProps={feedback.ratingProps}
 				renderCopy={renderCopy}
-				onOpenObservation={openObservation}
+				onOpenCheck={openCheck}
 				onOpenPractice={(practiceSlug) => stackControls.open(practiceLevel(practiceSlug))}
 				practiceTab={search.practiceTab}
 				markedFeedbackId={search.feedbackCard}
@@ -422,22 +408,22 @@ export function YourPractices() {
 								reviewOutcome: next.outcome,
 							})
 						}
-						observationLink={(result) => (
+						checkLink={(result) => (
 							<InlineLink
 								className={ROW_LINK_CLASS}
-								aria-label={`Open observation for ${result.practiceName}`}
+								aria-label={`Open check for ${result.practiceName}`}
 								render={
 									<DetailStackLink
 										entry={practiceLevel(result.practiceSlug)}
 										levelSearch={{
 											...REVIEW_SELECTION_CLEARED,
-											practiceTab: "results",
-											...observationLinkSearch(result),
+											practiceTab: "checks",
+											...checkLinkSearch(result),
 										}}
 									/>
 								}
 							>
-								Open observation
+								Open check
 								<RowLinkArrow />
 							</InlineLink>
 						)}
@@ -445,11 +431,9 @@ export function YourPractices() {
 						onOpenPractice={openPractice}
 						positionOnWork={openListed?.positionOnWork}
 						totalOnWork={openListed?.totalOnWork}
-						// The observation open over this review, from the address: after a reload the row
+						// The check open over this review, from the address: after a reload the row
 						// the reader came from is still marked once they go back.
-						openedObservationId={
-							openPracticeSlug === undefined ? undefined : observationFilter.observationId
-						}
+						openedCheckId={openPracticeSlug === undefined ? undefined : checkFilter.checkId}
 					/>
 				)}
 				onSelectionChange={setView}
@@ -476,13 +460,13 @@ const NO_WORDS = { whyItMatters: null, whatGoodLooksLike: null };
 
 /**
  * The practice level's standing and guidance. A practice with no standing shows its words and
- * guidance alone; one whose counting observations all say it did not apply says so over its guide.
+ * guidance alone; one whose counting checks all say it did not apply says so over its guide.
  */
 function practiceLevelParts({
 	practice,
 	described,
 	guidance,
-}: PracticeGroupDetail): Omit<PracticeLevelParts, "observations" | "timeframe"> {
+}: PracticeGroupDetail): Omit<PracticeLevelParts, "checks" | "timeframe"> {
 	const words = practice ?? described ?? NO_WORDS;
 	const note =
 		practice !== undefined && isNeverApplied(practice) ? NEVER_APPLIED.description : undefined;
@@ -517,20 +501,20 @@ function OwnCopy({
 }
 
 /**
- * The asked observation's state for the practice level: loading, failed, read, or one of another
+ * The asked check's state for the practice level: loading, failed, read, or one of another
  * practice. The own endpoint owns authorization; the level also checks identity, so a stale or
  * misrouted answer never shows another practice's words under this practice.
  */
-function selectedObservationState(
-	query: UseQueryResult<ResultDetail, unknown>,
-	resultId: string | undefined,
+function selectedCheckState(
+	query: UseQueryResult<CheckDetail, unknown>,
+	checkId: string | undefined,
 	practiceSlug: string | undefined,
-): SelectedObservationState | undefined {
-	if (resultId === undefined || practiceSlug === undefined) {
+): SelectedCheckState | undefined {
+	if (checkId === undefined || practiceSlug === undefined) {
 		return undefined;
 	}
-	return panelState(query, (result): SelectedObservationState =>
-		result.id === resultId && result.practiceSlug === practiceSlug
+	return panelState(query, (result): SelectedCheckState =>
+		result.id === checkId && result.practiceSlug === practiceSlug
 			? { status: "ready", result: listedResultOf(result) }
 			: { status: "elsewhere" },
 	);

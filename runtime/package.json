@@ -8,7 +8,7 @@
 	"exports": "./src/contract/kit.ts",
 	"scripts": {
 		"build": "node build.ts",
-		"test": "node --test test/*.test.ts test/workerd.ts src/converter/*.test.ts src/together/*.test.ts",
+		"test": "node --test test/*.test.ts test/workerd.ts src/catalog/*.test.ts src/together/*.test.ts",
 		"typecheck": "tsc -p tsconfig.json"
 	},
 	"dependencies": {

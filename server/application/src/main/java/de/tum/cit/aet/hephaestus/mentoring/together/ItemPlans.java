@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The feedback plan of an item: its news, its updates, its entries, and what a Mentor tells from it. Each step is one
+ * The feedback plan of an item: its news, its updates, its entries, and what a personal session tells from it. Each step is one
  * transaction under the lock of the item's number ({@link PlanLock}). A caller that is already in a transaction joins
  * it, so updates and their plan entries are written in one step. {@link ItemSends} has the sends to the work.
  *
@@ -313,7 +313,7 @@ public class ItemPlans {
     }
 
     /**
-     * A Mentor takes private entries before it talks about them. Its standing answer confirms the token. A problem
+     * A personal session takes private entries before it talks about them. Its standing answer confirms the token. A problem
      * that changed after it was told is taken to correct it.
      *
      * @param asked the person asked about it in this turn, so a second voice is an answer. Without it, a point that
@@ -368,7 +368,7 @@ public class ItemPlans {
     }
 
     /**
-     * The Mentor's answer stands with this text, or it never came (null). A point that the answer is not about is
+     * Hephaestus's answer stands with this text, or it never came (null). A point that the answer is not about is
      * free again. A second call changes nothing.
      */
     @Transactional
@@ -443,7 +443,7 @@ public class ItemPlans {
             }
             if (entry.getState() == Entry.State.PLANNED || entry.getState() == Entry.State.SAYING) {
                 boolean taken = entry.getState() == Entry.State.SAYING;
-                entry.close(PlanLock.MENTOR_ENDED);
+                entry.close(PlanLock.PERSONAL_SESSION_ENDED);
                 if (taken) {
                     step.freeAgain(step.otherPlace(entry));
                 }
@@ -453,7 +453,7 @@ public class ItemPlans {
         return step.arrive("ended:" + session, "session ended", List.of(), Stops.NEVER, null);
     }
 
-    /** The entries that a session holds. A Mentor that restarts asks this and frees what it did not say. */
+    /** The entries that a session holds. A personal session that restarts asks this and frees what it did not say. */
     @Transactional(readOnly = true)
     public List<Held> held(long workspaceId, long itemId, String by) {
         locks.bind(workspaceId);

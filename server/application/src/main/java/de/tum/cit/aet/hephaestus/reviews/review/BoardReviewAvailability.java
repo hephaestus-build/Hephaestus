@@ -53,15 +53,15 @@ public class BoardReviewAvailability {
     }
 
     private Map<UUID, SubmittedVersions.Ref> refs(long workspaceId, List<Review> submitted) {
-        var boards = items.findAll(
+        var boards = items.submissionIds(
                 workspaceId,
                 submitted.stream().map(Review::getItemId).distinct().toList());
         Map<UUID, SubmittedVersions.Ref> refs = new HashMap<>();
         for (var review : submitted) {
             var item = boards.get(review.getItemId());
-            var ref = item == null || !item.kind().isCapturedWork()
+            var ref = item == null
                     ? null
-                    : SubmittedVersions.Ref.of(item.sourceId(), review.getItemVersion());
+                    : SubmittedVersions.Ref.of(item, review.getItemVersion());
             if (ref != null) refs.put(review.getId(), ref);
         }
         return refs;

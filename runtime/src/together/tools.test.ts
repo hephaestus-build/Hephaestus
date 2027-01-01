@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { Database } from "./fake.ts";
 import type { Address, Source } from "./forms.ts";
-import { inboxText, internalIds, isEmpty, personText, readOf } from "./render.ts";
+import { inboxText, internalIds, isEmpty, readOf } from "./render.ts";
 import { mentorOnly, type Seat, together } from "./tools.ts";
 
 // One turn of a session, as the session class would give it to the tools.
@@ -71,7 +71,7 @@ const wake = (db: Database, session: Address) => {
 await test("two sessions: a question, its answer, and nothing left unread", async () => {
 	const db = database();
 	const work = together(seat(db, work7));
-	const mentor = together(seat(db, mayas));
+	const personal = together(seat(db, mayas));
 
 	const question = {
 		to: ["personal of item:pr-7"],
@@ -113,7 +113,7 @@ await test("two sessions: a question, its answer, and nothing left unread", asyn
 	// Killed before `read`: the same input again.
 	assert.equal(wake(db, mayas).text, first.text);
 
-	const answered = await mentor.send.run(
+	const answered = await personal.send.run(
 		{
 			about: ["item:pr-7"],
 			text: "Yes. She asked about it last week.",
@@ -134,7 +134,7 @@ await test("two sessions: a question, its answer, and nothing left unread", asyn
 	assert.match(back.text, /message-1 to personal:team\/maya: answered/u);
 	back.done();
 	assert.equal(isEmpty(db.call("inbox", { session: work7 })), true);
-	// The other Mentor still has it: the question is open for a session that looks.
+	// The other personal session still has it: the question is open for a session that looks.
 	assert.match(
 		await work.look.run({ about: "item:pr-7" }, onWork),
 		/Open with personal:team\/jonas \(waiting\)/u,
@@ -170,8 +170,8 @@ await test("an answer with a wrong id can be corrected; the same question again 
 
 await test("private words: not delivered as a message", async () => {
 	const db = database();
-	const mentor = together(seat(db, mayas));
-	const told = await mentor.send.run(
+	const personal = together(seat(db, mayas));
+	const told = await personal.send.run(
 		{
 			to: ["shared:pr-7"],
 			about: ["item:pr-7"],
@@ -184,7 +184,7 @@ await test("private words: not delivered as a message", async () => {
 		told,
 		/shared:pr-7: NOT delivered\. a reader of the receiver may not open a source/u,
 	);
-	const passed = await mentor.send.run(
+	const passed = await personal.send.run(
 		{
 			to: ["shared:pr-7"],
 			about: ["item:pr-7"],
@@ -201,7 +201,7 @@ await test("private words: not delivered as a message", async () => {
 await test("a task: started once, offered, accepted, returned", async () => {
 	const db = database();
 	const work = together(seat(db, work7));
-	const mentor = together(seat(db, mayas));
+	const personal = together(seat(db, mayas));
 	const start = {
 		about: ["item:pr-7"],
 		name: "explain-retry",
@@ -229,7 +229,7 @@ await test("a task: started once, offered, accepted, returned", async () => {
 		/already exists as task-1, owned by shared:pr-7/u,
 	);
 	assert.match(
-		await mentor.steer.run({ task: "task-1", text: "Shorter." }, withMaya),
+		await personal.steer.run({ task: "task-1", text: "Shorter." }, withMaya),
 		/^Refused: task-1 is not a task of yours/u,
 	);
 
@@ -245,27 +245,27 @@ await test("a task: started once, offered, accepted, returned", async () => {
 		/task-1, of shared:pr-7, running: "Explain it in two sentences\."\n {2}Offered to you: It is hers to explain\./u,
 	);
 	assert.equal(
-		await mentor.answer_offer.run({ task: "task-1", accept: true }, withMaya),
+		await personal.answer_offer.run({ task: "task-1", accept: true }, withMaya),
 		"You own task-1 now.",
 	);
 	assert.match(await work.steer.run({ task: "task-1", text: "Shorter." }, onWork), /^Refused/u);
-	assert.equal(await mentor.give_back.run({ task: "task-1" }, withMaya), "task-1 is returned.");
+	assert.equal(await personal.give_back.run({ task: "task-1" }, withMaya), "task-1 is returned.");
 	assert.match(await work.look.run({ about: "item:pr-7" }, onWork), /task-1, yours, givenBack/u);
 });
 
 await test("a task of another session is seen before the same work starts twice, without private words", async () => {
 	const db = database();
 	const work = together(seat(db, work7));
-	const mentor = together(seat(db, mayas));
+	const personal = together(seat(db, mayas));
 	const check = { about: ["item:pr-7"], name: "check", text: "Does the retry work?" };
 	await work.start_task.run(check, onWork);
 	const own = { about: ["item:pr-7"], name: "her-question", text: "SECRET: she is afraid of it." };
 	assert.match(
-		await mentor.start_task.run(own, withMaya),
+		await personal.start_task.run(own, withMaya),
 		/^Nothing was started\..*\n- task-1, of shared:pr-7: "Does the retry work\?"\n.*ask that session/u,
 	);
 	assert.match(
-		await mentor.start_task.run({ ...own, besides: "task-1" }, withMaya),
+		await personal.start_task.run({ ...own, besides: "task-1" }, withMaya),
 		/^Started task-2/u,
 	);
 	const task2 = db.tasks.get("task-2");
@@ -277,9 +277,9 @@ await test("a task of another session is seen before the same work starts twice,
 	const looked = await work.look.run({ about: "item:pr-7" }, onWork);
 	assert.match(looked, /task-2, of personal:team\/maya, running: \(its words are not for/u);
 	const refused = await work.start_task.run({ ...check, name: "again" }, onWork);
-	await mentor.hand_over.run({ task: "task-2", to: "shared:pr-7", why: "SECRET why" }, withMaya);
+	await personal.hand_over.run({ task: "task-2", to: "shared:pr-7", why: "SECRET why" }, withMaya);
 	assert.doesNotMatch(looked + refused + wake(db, work7).text, /SECRET/u);
-	assert.match(await mentor.look.run({ about: "item:pr-7" }, withMaya), /SECRET: she is afraid/u);
+	assert.match(await personal.look.run({ about: "item:pr-7" }, withMaya), /SECRET: she is afraid/u);
 });
 
 await test("a form that is not right is refused in words, and nothing is written", async () => {
@@ -309,17 +309,17 @@ await test("internal ids in a text for people are found", () => {
 	assert.deepEqual(internalIds("In place: nothing. At work: one test.", known), []);
 });
 
-await test("a Mentor passes on the day of the quiet and nothing else", async () => {
+await test("a personal session passes on the day of the quiet and nothing else", async () => {
 	const db = database();
-	const mentor = mentorOnly(seat(db, mayas));
+	const personal = mentorOnly(seat(db, mayas));
 	assert.match(
-		await mentor.quiet.run({ until: "until her mother is out of hospital" }, withMaya),
+		await personal.quiet.run({ until: "until her mother is out of hospital" }, withMaya),
 		/^Refused: give the day/u,
 	);
-	assert.match(await mentor.quiet.run({ until: "2027-01-04" }, withMaya), /holds back until 2027/u);
+	assert.match(await personal.quiet.run({ until: "2027-01-04" }, withMaya), /holds back until 2027/u);
 	const quiet = () =>
 		db.call("person", { session: work7, item: "pr-7", person: "maya" }).quietUntil;
 	assert.equal(quiet(), "2027-01-04");
-	await mentor.quiet.run({}, { ...withMaya, turn: "m2" });
+	await personal.quiet.run({}, { ...withMaya, turn: "m2" });
 	assert.equal(quiet(), undefined);
 });

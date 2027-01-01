@@ -99,7 +99,7 @@ public class BoardReviewRequestService {
         if (chosen.isEmpty() || chosen.size() != practiceIds.size())
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.PRACTICES_NOT_ELIGIBLE);
-        var item = items.findSource(workspaceId, ItemKind.CAPTURED_BOARD, version.boardId())
+        var item = items.findSubmission(workspaceId, ItemKind.CAPTURED_BOARD, version.boardId())
                 .orElseThrow(() -> refused(null));
         var pinned = version.versionId().toString();
         String practiceVersions = chosen.stream()

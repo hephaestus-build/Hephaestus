@@ -52,7 +52,6 @@ public record ReviewFeedbackDetailDTO(
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean bodyTruncated,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean textHidden,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean unverifiedHistory,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int checkCount,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) FeedbackCopyCountsDTO copyCounts,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean withdrawn,

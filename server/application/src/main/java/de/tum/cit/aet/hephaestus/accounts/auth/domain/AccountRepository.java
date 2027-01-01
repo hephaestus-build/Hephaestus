@@ -240,10 +240,13 @@ public interface AccountRepository extends JpaRepository<Account, Long>, AuditAc
         String getStatus();
 
         String getAppRole();
+
+        boolean isOrganizationAdmin();
     }
 
     @Query(
-            value = "SELECT status AS \"status\", app_role AS \"appRole\" FROM account WHERE id = :id FOR SHARE",
+            value =
+                    "SELECT status AS \"status\", app_role AS \"appRole\", organization_admin AS \"organizationAdmin\" FROM account WHERE id = :id FOR SHARE",
             nativeQuery = true)
     Optional<IssuanceAuthority> lockAuthorityForShare(@Param("id") Long id);
 
@@ -251,6 +254,16 @@ public interface AccountRepository extends JpaRepository<Account, Long>, AuditAc
             value = "SELECT organization_admin FROM account WHERE id = :id AND status = 'ACTIVE' FOR SHARE",
             nativeQuery = true)
     Optional<Boolean> lockOrganizationAdminForShare(@Param("id") long id);
+
+    /** Lock both participants and all current administrators in the order used for status changes and erasure. */
+    @Query(value = """
+        SELECT id FROM account
+        WHERE id IN (:target, :actor) OR (organization_admin AND status = 'ACTIVE')
+        ORDER BY id FOR NO KEY UPDATE
+        """, nativeQuery = true)
+    List<Long> lockOrganizationAdministrators(@Param("target") long target, @Param("actor") long actor);
+
+    boolean existsByOrganizationAdminTrueAndStatusAndIdNot(Account.Status status, long id);
 
     /** The instance role of an active account, share-locked. The row of any other account stays unlocked. */
     @Query(value = "SELECT app_role FROM account WHERE id = :id AND status = 'ACTIVE' FOR SHARE", nativeQuery = true)
@@ -321,26 +334,13 @@ public interface AccountRepository extends JpaRepository<Account, Long>, AuditAc
         """, nativeQuery = true)
     List<Long> lockTargetAndActiveAdmins(@Param("targetId") long targetId);
 
-    /**
-     * Break-glass first-admin promotion (backs {@code POST /auth/bootstrap-admin}). Promotes the
-     * given account to {@code APP_ADMIN} in a single atomic statement, but ONLY while no ACTIVE
-     * {@code APP_ADMIN} exists — so it self-disables the instant a real admin appears (the {@code
-     * NOT EXISTS} is the gate). Returns the number of rows updated: {@code 1} on success, {@code 0}
-     * if an admin already exists or the account is already {@code APP_ADMIN}.
-     *
-     * <p><b>Concurrency:</b> the single statement removes the read-modify-write count TOCTOU within
-     * a node, but under READ COMMITTED the {@code NOT EXISTS} subquery takes no predicate lock on
-     * the (empty) admin set, so two concurrent break-glass calls promoting DIFFERENT accounts can
-     * both see {@code NOT EXISTS} as true and each promote one — yielding two simultaneous
-     * first-admins. That is acceptable for this one-time operator-gated path (the demotion guard at
-     * {@link #lockTargetAndActiveAdmins} still serializes demotions); it is NOT
-     * a hard single-winner gate.
-     */
+    /** The caller holds the bootstrap lock. Only the first installation setup grants both roles. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
         UPDATE Account a
-           SET a.appRole = de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.AppRole.APP_ADMIN
-         WHERE a.id = :id
+           SET a.appRole = de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.AppRole.APP_ADMIN,
+               a.organizationAdmin = CASE WHEN :first THEN true ELSE a.organizationAdmin END
+         WHERE a.id = :id AND a.status = de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.ACTIVE
            AND a.appRole <> de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.AppRole.APP_ADMIN
            AND NOT EXISTS (
                SELECT 1 FROM Account b
@@ -348,5 +348,5 @@ public interface AccountRepository extends JpaRepository<Account, Long>, AuditAc
                   AND b.status = de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.ACTIVE
            )
         """)
-    int promoteToFirstAdminIfNoneExists(@Param("id") Long id);
+    int promoteToFirstAdminIfNoneExists(@Param("id") Long id, @Param("first") boolean first);
 }

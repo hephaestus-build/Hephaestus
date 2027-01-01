@@ -25,7 +25,7 @@ import {
 	PracticeFeedbackCard,
 	type PracticeFeedbackCardEntry,
 	PracticeFeedbackCardSkeleton,
-	type WorkObservation,
+	type WorkCheck,
 } from "@/integrations/items/PracticeFeedbackCard";
 import type { LoadState } from "@/lib/panel-state";
 
@@ -36,7 +36,7 @@ import { CARD_GUIDANCE, newestFirst } from "./practice-feedback-cards";
 
 const TAB_LABELS: Record<PracticeTab, string> = {
 	feedback: "Feedback",
-	results: "Observations",
+	checks: "Checks",
 	guide: "Guide",
 };
 
@@ -70,7 +70,7 @@ export interface PracticeDetailLevelProps {
 	 */
 	guide?: ReactNode;
 	/**
-	 * What the level shows for a practice with no standing and no observation asked for: its
+	 * What the level shows for a practice with no standing and no check asked for: its
 	 * guidance, or why that cannot be shown yet.
 	 */
 	guidanceOnly?: ReactNode;
@@ -80,10 +80,10 @@ export interface PracticeDetailLevelProps {
 	 */
 	tab: PracticeTab;
 	onTabChange?: (tab: PracticeTab) => void;
-	/** The Observations tab, which the route draws from the review history. */
-	observations: PracticeObservationsTab;
+	/** The Checks tab, which the route draws from the review history. */
+	checks: PracticeChecksTab;
 	/**
-	 * The span the level shows, which narrows the Feedback tab's cards and the Observations tab
+	 * The span the level shows, which narrows the Feedback tab's cards and the Checks tab
 	 * alike. Without it the level shows every card and offers no timeframe.
 	 */
 	timeframe?: PracticeTimeframe;
@@ -99,21 +99,21 @@ export interface PracticeDetailLevelProps {
 	 * only the feedback's owner reads it; without it the cards show none.
 	 */
 	renderCopy?: (feedbackId: string) => ReactNode;
-	/** Opens the observation behind a piece of work on a card, on its practice's Observations tab. */
-	onOpenObservation?: (practiceSlug: string, work: WorkObservation) => void;
+	/** Opens the check behind a piece of work on a card, on its practice's Checks tab. */
+	onOpenCheck?: (practiceSlug: string, work: WorkCheck) => void;
 	state: LoadState;
 }
 
-/** The practice level's Observations tab, as the route draws it. */
-export interface PracticeObservationsTab {
-	/** The tab's panel: the practice's observations in one history. */
+/** The practice level's Checks tab, as the route draws it. */
+export interface PracticeChecksTab {
+	/** The tab's panel: the practice's checks in one history. */
 	content: ReactNode;
 	/** The number beside the tab's name; absent while the history cannot be counted exactly. */
 	count?: number;
 	/** What the tab shows while the level loads. */
 	skeleton: ReactNode;
 	/**
-	 * A link asked for one observation: the level shows its tabs for it, also for a practice with no
+	 * A link asked for one check: the level shows its tabs for it, also for a practice with no
 	 * standing.
 	 */
 	asked: boolean;
@@ -121,7 +121,7 @@ export interface PracticeObservationsTab {
 
 /** The span the practice level shows, as the route draws and reads it. */
 export interface PracticeTimeframe {
-	/** The control right of the tabs, on the Feedback and Observations tabs. */
+	/** The control right of the tabs, on the Feedback and Checks tabs. */
 	control: ReactNode;
 	/** Where the span starts; absent for all time. */
 	since?: Date;
@@ -157,12 +157,12 @@ export function PracticeDetailLevel({
 	guidanceOnly,
 	tab,
 	onTabChange,
-	observations,
+	checks,
 	timeframe,
 	feedbackCards = NO_CARDS,
 	ratingProps,
 	renderCopy,
-	onOpenObservation,
+	onOpenCheck,
 	state,
 }: PracticeDetailLevelProps) {
 	const keptCard = useKeptCard(markedFeedbackId);
@@ -173,13 +173,13 @@ export function PracticeDetailLevel({
 	);
 	const feedbackCount = (feedback.open ? 1 : 0) + feedback.resolved.length;
 	// Each tab counts what it shows, its filters and the timeframe applied, so the number beside a
-	// tab's name is the one count. Feedback arrives whole; the Observations tab brings its own count.
+	// tab's name is the one count. Feedback arrives whole; the Checks tab brings its own count.
 	const counts: Partial<Record<PracticeTab, number>> = {
-		results: observations.count,
+		checks: checks.count,
 		feedback: feedbackCount,
 	};
 	// The Guide tab holds the introduction, its picture and any guide, so the feedback and the
-	// observations each lead their own tab. A practice with none of them has no Guide tab, and a link
+	// checks each lead their own tab. A practice with none of them has no Guide tab, and a link
 	// to it lands on the feedback.
 	const hasGuide = guide !== undefined;
 	const tabs = PRACTICE_TABS.filter((candidate) => candidate !== "guide" || hasGuide);
@@ -191,8 +191,8 @@ export function PracticeDetailLevel({
 			// The tabs and the one they open on, as they will be laid out.
 			<div className="flex flex-col gap-4">
 				<LineTabsSkeleton tabs={tabs.length} />
-				{shownTab === "results" ? (
-					observations.skeleton
+				{shownTab === "checks" ? (
+					checks.skeleton
 				) : (
 					<LoadingRegion label="Loading feedback…">
 						<div className="flex flex-col gap-2.5">
@@ -213,7 +213,7 @@ export function PracticeDetailLevel({
 				}
 			/>
 		);
-	} else if (practice || observations.asked) {
+	} else if (practice || checks.asked) {
 		body = (
 			<Tabs
 				value={shownTab}
@@ -235,7 +235,7 @@ export function PracticeDetailLevel({
 						))}
 					</TabsList>
 					{/* Right of the tabs, the span the level shows: it narrows the Feedback tab's cards and the
-					    Observations tab alike, as the reviews list's timeframe narrows its list. The Guide tab
+					    Checks tab alike, as the reviews list's timeframe narrows its list. The Guide tab
 					    does not change over time, so it shows no timeframe. */}
 					{timeframe !== undefined && shownTab !== "guide" && (
 						<div className="pb-1.5">{timeframe.control}</div>
@@ -247,13 +247,13 @@ export function PracticeDetailLevel({
 						onShowAllTime={feedback.hiddenByTime ? timeframe?.onShowAllTime : undefined}
 						ratingProps={ratingProps}
 						renderCopy={renderCopy}
-						onOpenObservation={onOpenObservation}
+						onOpenCheck={onOpenCheck}
 						onOpenGroup={onOpenGroup}
 						markedFeedbackId={markedFeedbackId}
 						onFeedbackArrivalShown={onFeedbackArrivalShown}
 					/>
 				</TabsContent>
-				<TabsContent value="results">{observations.content}</TabsContent>
+				<TabsContent value="checks">{checks.content}</TabsContent>
 				{hasGuide && <TabsContent value="guide">{guide}</TabsContent>}
 			</Tabs>
 		);
@@ -291,7 +291,7 @@ function PracticeFeedbackSection({
 	feedback,
 	ratingProps,
 	renderCopy,
-	onOpenObservation,
+	onOpenCheck,
 	onOpenGroup,
 	markedFeedbackId,
 	onFeedbackArrivalShown,
@@ -302,13 +302,13 @@ function PracticeFeedbackSection({
 	onShowAllTime?: () => void;
 	ratingProps?: (feedbackId: string) => FeedbackRatingProps;
 	renderCopy?: (feedbackId: string) => ReactNode;
-	onOpenObservation?: (practiceSlug: string, work: WorkObservation) => void;
+	onOpenCheck?: (practiceSlug: string, work: WorkCheck) => void;
 	onOpenGroup?: () => void;
 	markedFeedbackId?: string;
 	onFeedbackArrivalShown?: () => void;
 }) {
 	// The arrival is this mount's: kept here, while the address lets go of the id at once, so a
-	// later visit to the tab (Observations and back) does not play it again. A new link arrives with
+	// later visit to the tab (Checks and back) does not play it again. A new link arrives with
 	// the id again and plays it again. The card it marked keeps its wrapper after the sheen, so the
 	// card is not remounted and keeps any focus inside it.
 	const [seen, setSeen] = useState(markedFeedbackId);
@@ -354,9 +354,7 @@ function PracticeFeedbackSection({
 						{...ratingProps?.(card.feedbackId)}
 						copy={renderCopy?.(card.feedbackId)}
 						onOpenGroup={onOpenGroup && (() => onOpenGroup())}
-						onOpenObservation={
-							onOpenObservation && ((work) => onOpenObservation(card.practiceSlug, work))
-						}
+						onOpenCheck={onOpenCheck && ((work) => onOpenCheck(card.practiceSlug, work))}
 					/>
 				</>
 			)}
@@ -446,7 +444,7 @@ function NoFeedbackShown({ onShowAllTime }: { onShowAllTime?: () => void }) {
 			description={
 				onShowAllTime
 					? "Choose a longer timeframe to see earlier feedback."
-					: `${CARD_GUIDANCE} Open an observation to find links to comments.`
+					: `${CARD_GUIDANCE} Open a check to find links to comments.`
 			}
 			action={
 				onShowAllTime && (

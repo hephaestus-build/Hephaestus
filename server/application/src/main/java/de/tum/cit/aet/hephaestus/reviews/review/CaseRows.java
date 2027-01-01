@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.Dependencies;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedCaseRepository.CaptureRow;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedCaseRepository.Details;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedCaseRepository.Owner;
+import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import java.time.Instant;
@@ -33,6 +34,7 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 class CaseRows {
     private final SavedCaseRepository store;
+    private final Retention retention;
     private final JsonMapper json;
     private final OwnerScope owners;
     private final Optional<CalibrationCleanup> cleanup;
@@ -46,7 +48,7 @@ class CaseRows {
                         c.item(),
                         c.version(),
                         c.capturedAt(),
-                        c.expiresAt(),
+                        c.capturedAt(),
                         c.digest(),
                         json.writeValueAsString(c.dependencies())),
                 text(note));
@@ -110,7 +112,7 @@ class CaseRows {
                 row.itemId(),
                 row.itemVersion(),
                 row.capturedAt(),
-                row.expiresAt(),
+                retention.historyEnd(row.lastActivity()),
                 row.digest(),
                 json.readValue(row.dependencies(), Dependencies.class));
     }
@@ -150,10 +152,6 @@ class CaseRows {
 
     List<Owner> owners() {
         return store.findOwners();
-    }
-
-    boolean expired(long workspace, long owner, UUID id, Instant now, Instant cutoff) {
-        return store.existsExpired(workspace, owner, id, now, cutoff);
     }
 
     /** SET NULL updates these same trials. As for source erasure, take their locks before the capture. */

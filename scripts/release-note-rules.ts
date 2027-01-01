@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 
+import { installsFirstSchema } from "./lib/changelog.ts";
 import { verifyRevert } from "./verify-revert.ts";
 
 /** Image contents and the Chrome extension, without tests and in-tree documentation. */
@@ -214,7 +215,13 @@ export function releaseNoteProblems(base: string, cwd = process.cwd()): string[]
 		);
 	}
 	const fragmentsRemoved = changed("DR", ".migration/*.md");
-	if (fragmentsRemoved.length > 0) {
+	const master = "server/application/src/main/resources/db/master.xml";
+	const blob = (ref: string) =>
+		execFileSync("git", ["ls-tree", "--format=%(objectname)", ref, "--", master], {
+			cwd,
+			encoding: "utf8",
+		}).trim();
+	if (fragmentsRemoved.length > 0 && !installsFirstSchema(blob(base), blob("HEAD"))) {
 		problems.push(
 			`Pending migration fragments may be edited, but not deleted or renamed: ${fragmentsRemoved.join(", ")}. Restore them with \`git checkout ${base} -- ${fragmentsRemoved.join(" ")}\`.`,
 		);

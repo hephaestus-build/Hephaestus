@@ -29,9 +29,7 @@ class MigrationRollbackConventionTest extends HephaestusArchitectureTest {
             assertThat(calls.stream()
                             .filter(MigrationRollbackConventionTest::updatesEntireMaster)
                             .toList())
-                    .as(
-                            "%s must use PracticeMigrationFixture.upgradeOnly/rollbackOnly for its own changelog",
-                            type.getName())
+                    .as("%s must use PracticeDatabase.upgradeOnly/rollbackOnly for its own changelog", type.getName())
                     .isEmpty();
         }
     }

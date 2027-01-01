@@ -245,25 +245,25 @@ const publicReader = {
 	id: "work",
 	person: "41",
 	place: "WORK",
-	reviewChecks: [{ id: "public-reviewCheck", lineNotes: true }],
+	checks: [{ id: "public-reviewCheck", lineNotes: true }],
 	said: [{ at: "2026-12-28T15:00:00Z", text: "Public earlier advice" }],
 } as const;
 const privateReader = {
 	id: "page",
 	person: "41",
 	place: "PAGE",
-	reviewChecks: [{ id: "private-reviewCheck", reason: "Private source material" }],
+	checks: [{ id: "private-reviewCheck", reason: "Private source material" }],
 	earlier: [
 		{ id: "earlier-private-reviewCheck", practice: "P", reason: "Private history of person 41" },
 	],
 	said: [{ at: "2026-12-28T15:00:00Z", text: "Private earlier advice" }],
 } as const;
-const publicAnswer = { text: "Public guidance", reviewChecks: ["public-reviewCheck"], notes: [] };
+const publicAnswer = { text: "Public guidance", checks: ["public-reviewCheck"], notes: [] };
 const pageForAnotherPerson = {
 	...privateReader,
 	id: "another-page",
 	person: "42",
-	reviewChecks: [{ id: "another-reviewCheck", reason: "The second reader's private source" }],
+	checks: [{ id: "another-reviewCheck", reason: "The second reader's private source" }],
 	earlier: [
 		{ id: "earlier-another-reviewCheck", practice: "P", reason: "Private history of person 42" },
 	],
@@ -280,12 +280,12 @@ const privateAnswer = {
 			practice: "P",
 			title: "Use a checklist",
 			text: "Private guidance",
-			reviewChecks: ["private-reviewCheck"],
+			checks: ["private-reviewCheck"],
 		},
 	],
 };
 
-void test("the gateway requires earlier observations only on the practice page", () => {
+void test("the gateway requires earlier checks only on the practice page", () => {
 	assert.equal(readerSchema.safeParse([{ ...publicReader, earlier: [] }]).success, false);
 	const { earlier: _earlier, ...withoutEarlier } = privateReader;
 	assert.equal(readerSchema.safeParse([withoutEarlier]).success, false);
@@ -339,7 +339,7 @@ void test("each feedback call sees just its reader and keeps its corrections the
 		assert.match(task.prompt, /public-reviewCheck.*Public earlier advice/su);
 		assert.match(task.prompt, /"lineNotes":true/u);
 		assert.doesNotMatch(task.prompt, /"earlier"|onWork|Private|private-reviewCheck|second reader/u);
-		assert.deepEqual(await task.answer({ ...publicAnswer, reviewChecks: ["wrong"] }), {
+		assert.deepEqual(await task.answer({ ...publicAnswer, checks: ["wrong"] }), {
 			refused: "The checks field must name a check of this reader.",
 		});
 		return accept(task, publicAnswerWithNote);
@@ -377,7 +377,7 @@ void test("feedback scripts cannot read answers, supply data or work, or omit th
 			import { agent, z } from "@hephaestus/workflow";
 			export const meta = { name: "Feedback", phases: [] };
 			export default async ({ readers }) => {
-				if (readers.some((reader) => "reviewChecks" in reader || "said" in reader)) {
+				if (readers.some((reader) => "checks" in reader || "said" in reader)) {
 					throw new Error("The program received reader data.");
 				}
 				const schema = z.strictObject({ nothing: z.literal(true) });

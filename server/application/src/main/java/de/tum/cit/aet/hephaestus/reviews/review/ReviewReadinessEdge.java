@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckFreshness;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
@@ -127,7 +127,8 @@ class ReviewReadinessEdge {
                 .toList();
         // A current check of a version with the same meaning key still answers the current version.
         var reviewed = meanings.meanings(
-                        workspaceId, current.stream().map(ReviewCheck::getPracticeId).collect(Collectors.toSet()))
+                        workspaceId,
+                        current.stream().map(ReviewCheck::getPracticeId).collect(Collectors.toSet()))
                 .alike(current.stream()
                         .map(check -> Objects.requireNonNull(check.getPracticeVersionId()))
                         .collect(Collectors.toSet()));

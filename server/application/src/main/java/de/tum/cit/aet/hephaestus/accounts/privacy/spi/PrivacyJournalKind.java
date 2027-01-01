@@ -26,9 +26,8 @@ public enum PrivacyJournalKind {
      * connections. The list is empty when only the workspace carried the login.
      */
     NAMESPACE_ERASED("workspaceId", "connectionIds"),
-    ENTRY_DELETED("workspaceId", "entryId"),
     /** A person deleted one message of a conversation with their Mentor, or all of it up to {@code through}. */
-    CONVERSATION_DELETED("workspaceId", "accountId", "through"),
+    CONVERSATION_DELETED("workspaceId", "accountId", "through", "conversation"),
     SLACK_CHANNEL_ERASED("workspaceId", "channelId"),
     /**
      * The author edited or deleted a message in Slack. A stored message of a channel is named by {@code messageId}. A
@@ -36,10 +35,10 @@ public enum PrivacyJournalKind {
      * the time of the change.
      */
     SLACK_MESSAGE_CHANGED("workspaceId", "change"),
-    SLACK_PARTICIPANT_WITHDRAWN("workspaceId", "slackTeamId", "scope", "decidedAt"),
+    SLACK_PARTICIPANT_WITHDRAWN("workspaceId", "slackTeamId", "scope", "decidedAt", "slackUserIds"),
     REPOSITORY_REMOVED("workspaceId"),
     RECORD_DELETED("recordId"),
-    MEMBERSHIP_ENDED("accountId", "workspaceId"),
+    MEMBERSHIP_ENDED("accountId", "workspaceId", "endedBy"),
     ACCOUNT_SUSPENDED("accountId"),
     SESSION_REVOKED("accountId", "through", "target"),
     CONSENT_WITHDRAWN("accountId", "consentId"),
@@ -53,12 +52,7 @@ public enum PrivacyJournalKind {
     RESEARCH_DATASET_RELEASED("datasetId", "workspaceId", "receiptDigest", "releasedAt", "useUntil", "subjectLinks"),
     RESEARCH_REMOVAL_OWED("datasetId", "rowKey", "reason"),
     RESEARCH_REMOVAL_RECORDED("datasetId", "rowKeys", "removedAt"),
-    RESEARCH_MAPPING_ERASED("datasetId", "closure", "closedAt"),
-    /** The four facts about team projects come from earlier releases. The journal keeps them, and none is written. */
-    TEAM_VERSION_WITHDRAWN("workspaceId", "versionId"),
-    TEAM_REMOVED("workspaceId", "teamId"),
-    TEAM_MEMBER_REMOVED("workspaceId", "teamId", "accountId"),
-    TEAM_WORK_END_CHANGED("workspaceId", "endScope", "cleared");
+    RESEARCH_MAPPING_ERASED("datasetId", "closure", "closedAt");
 
     private final String requiredReferences;
 

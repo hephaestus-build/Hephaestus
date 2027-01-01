@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.model;
 
 import de.tum.cit.aet.hephaestus.reviews.spi.About;
-import de.tum.cit.aet.hephaestus.reviews.spi.RawCheckAccess;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.RawCheckAccess;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -16,10 +16,8 @@ import java.util.List;
 import java.util.UUID;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
-import lombok.Builder.Default;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.Immutable;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -171,32 +169,17 @@ public class ReviewCheck {
     @RawCheckAccess
     private String @Nullable [] recordedSourceKinds;
 
-    @Default
-    @ColumnDefault("1")
-    @Column(name = "evidence_version", nullable = false, updatable = false)
-    private short evidenceVersion = EvidenceVersion.CAPTURED;
-
     @Column(name = "recorded_at", nullable = false, updatable = false)
     private Instant recordedAt;
 
     /**
-     * When a newer check replaced this one, where the stored checks cannot say so: an earlier release recorded it, or
-     * the newer check is deleted. Every other replacement is computed. Set once, by the deletion.
+     * When a newer check replaced this one, where the stored checks cannot say so: the newer check was deleted. Every other replacement is computed. Set once, by the deletion.
      */
     @Column(name = "replaced_at", updatable = false)
     private @Nullable Instant replacedAt;
 
-    /** When a release before the runs ended the check. Only a person's export reads it. */
-    @Column(name = "ended_at", updatable = false)
-    private @Nullable Instant endedAt;
-
-    /** Why that release ended the check. Null exactly when {@link #endedAt} is. */
-    @Column(name = "end_reason", length = 24, updatable = false)
-    private @Nullable String endReason;
-
     /** {@link CheckFacts#carriesCapturedProof()} in SQL, for a query that names the check table {@code r}. */
-    public static final String CAPTURED_PROOF_SQL = "(r.evidence_version=" + EvidenceVersion.CAPTURED
-            + " AND r.summary IS NOT NULL AND r.explanation IS NOT NULL)";
+    public static final String CAPTURED_PROOF_SQL = "(r.summary IS NOT NULL AND r.explanation IS NOT NULL)";
 
     public About about() {
         return new About(aboutAccountId, aboutRole);
@@ -204,11 +187,6 @@ public class ReviewCheck {
 
     public @Nullable List<String> sourceKinds() {
         return recordedSourceKinds == null ? null : List.of(recordedSourceKinds);
-    }
-
-    /** True for migrated history, which stays read-only. */
-    public boolean isMigratedHistory() {
-        return evidenceVersion == EvidenceVersion.MIGRATED;
     }
 
     /** {@link CheckFacts#isAdmissibleProof()} of this record. */
@@ -229,7 +207,6 @@ public class ReviewCheck {
                 about(),
                 outcome,
                 summary,
-                isMigratedHistory(),
                 recordedAt,
                 explanation != null,
                 sourceKinds());

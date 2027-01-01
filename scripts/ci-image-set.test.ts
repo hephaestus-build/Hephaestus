@@ -125,7 +125,6 @@ const PATHS = [
 	"docs/user/index.mdx",
 	".github/workflows/cicd.yml",
 	// What only the release checks on the change select: the drill, the runtime probe and the SBOM check.
-	"scripts/chart-upgrade-drill.ts",
 	"scripts/qualify-runtime-image.ts",
 	"scripts/check-release-sbom.ts",
 ];
@@ -304,7 +303,7 @@ function* cases(): Generator<Case> {
 	}
 }
 
-const CONSUMERS = ["Kubernetes", "Release-preflight", "Chart-upgrade", "Runtime-qualification"];
+const CONSUMERS = ["Kubernetes", "Release-preflight", "Runtime-qualification"];
 const buildInputs = cicd.getIn(["jobs", "Build", "with"]);
 assert.ok(isMap(buildInputs));
 
@@ -317,7 +316,6 @@ const READ = new Set(
 			"vulnerability-database",
 			"Image-build",
 			"Docker",
-			"Database-upgrade",
 			"Server-image",
 			...CONSUMERS,
 		].map((name) => String(cicd.getIn(["jobs", name, "if"]))),
@@ -358,7 +356,6 @@ function needed(entry: Case): Record<string, boolean | undefined> {
 				: entry.filters.kubernetes === "true" ||
 					(entry.event === "workflow_dispatch" && entry.eviction === true)),
 		"Release-preflight": !fails && evidence,
-		"Chart-upgrade": builtAtAll && selects("chart-upgrade"),
 		"Runtime-qualification": builtAtAll && (selects("runtime-qualification") || evidence),
 	};
 }
@@ -606,7 +603,6 @@ for (const event of ["pull_request", "merge_group"]) {
 					generatedApi: buildJob("server-api"),
 					databaseMigrations: databaseWorkers.every(buildJob),
 					postgresDrills: buildJob("postgres-drill"),
-					seededUpgrade: job("Database-upgrade"),
 					startup: job("Server-image"),
 					builtImages: result.built,
 					kubernetes: result.consumers.Kubernetes,
@@ -616,7 +612,6 @@ for (const event of ["pull_request", "merge_group"]) {
 					generatedApi: changedHelper,
 					databaseMigrations: queueProof,
 					postgresDrills: changedHelper,
-					seededUpgrade: imageProof,
 					startup: imageProof,
 					builtImages: { server: imageProof, runtime: false, postgres: imageProof },
 					kubernetes: false,
@@ -725,9 +720,6 @@ void test("each image consumer runs when selected and has all the images it need
 	}
 	// Each consumer is reached on every event it serves, or the test proves nothing about it.
 	assert.deepEqual([...reached].toSorted(), [
-		"Chart-upgrade on merge_group",
-		"Chart-upgrade on pull_request",
-		"Chart-upgrade on workflow_dispatch",
 		"Kubernetes on merge_group",
 		"Kubernetes on pull_request",
 		"Kubernetes on push",
@@ -748,7 +740,6 @@ const SELECT_CONSUMERS = [
 	"kubernetes",
 	"queue-run",
 	"release-preflight",
-	"chart-upgrade",
 	"runtime-qualification",
 ];
 
@@ -813,9 +804,9 @@ void test(
 				assert.equal(await fails(skipped), true, `${stage} skipped on ${label}`);
 			}
 		}
-		// Each of the four stages on a pull request, in a merge group and in a manual run, and Kubernetes on a
+		// Each of the three stages on a pull request, in a merge group and in a manual run, and Kubernetes on a
 		// push that no merge group tested.
-		assert.equal(demanded.size, 13, [...demanded].join(", "));
+		assert.equal(demanded.size, CONSUMERS.length * 3 + 1, [...demanded].join(", "));
 		assert.ok(demanded.has("Kubernetes on push"));
 	},
 );
@@ -928,7 +919,6 @@ void test("an image build scans only with the run's advisory snapshot", () => {
 		"head-images",
 		"unfiltered",
 		"ci-config",
-		"seeded-upgrade",
 		"queue-server-image",
 	];
 	for (const name of varied) {
@@ -1006,7 +996,6 @@ void test("an image build scans only with the run's advisory snapshot", () => {
 			should_skip: coin(),
 			unfiltered: "false",
 			"queue-images-complete": "false",
-			"seeded-upgrade": "false",
 			"queue-server-image": "false",
 		};
 	};
@@ -1019,11 +1008,6 @@ void test("an image build scans only with the run's advisory snapshot", () => {
 		should_skip: "false",
 		unfiltered: event === "push" || event === "workflow_dispatch" ? "true" : "false",
 		"queue-images-complete": event === "push" ? coin() : "false",
-		// A merge group that selects the upgrade also selects the server image.
-		"seeded-upgrade":
-			event === "push" || (event === "merge_group" && chosen["server-image"] === "true")
-				? coin()
-				: "false",
 		"queue-server-image":
 			event === "merge_group" && (chosen["server-image"] === "true" || chosen.kubernetes === "true")
 				? coin()

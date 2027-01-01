@@ -51,21 +51,21 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.delivery.FeedbackTargetResol
 import de.tum.cit.aet.hephaestus.mentoring.feedback.metrics.FeedbackMetrics;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
-import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.check.Standing;
 import de.tum.cit.aet.hephaestus.reviews.check.ThreadEvidence;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.AbstractCheckAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemState;
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
@@ -771,12 +771,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractCheckAdmissionInte
     void shouldHandAThreadToPeopleWhenItsWritingAccountReopensIt() {
         var first = sealed("own1", 30, CheckOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
-        sealed(
-                "own2",
-                20,
-                CheckOutcome.MET,
-                c -> withProblems(c, List.of()),
-                cited -> CapturedTextProbe.Presence.GONE);
+        sealed("own2", 20, CheckOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
         askToResolve(thread);
         assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Done.class);
 

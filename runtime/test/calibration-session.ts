@@ -11,7 +11,7 @@ import { answered, Workers } from "./workers.ts";
 
 const token = randomBytes(32).toString("hex");
 const id = randomUUID();
-const owner = { kind: "calibration", id };
+const owner = { kind: "case", id };
 const calls: string[] = [];
 const first = randomUUID();
 const second = randomUUID();

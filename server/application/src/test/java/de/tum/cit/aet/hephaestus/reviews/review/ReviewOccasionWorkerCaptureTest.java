@@ -171,7 +171,7 @@ class ReviewOccasionWorkerCaptureTest {
     @Test
     void shouldCompleteThePublicationAndDecideNothingWhileTheToolRefusesTheWork() {
         offer(ItemCaptureCode.SOURCE_NOT_READY);
-        when(items.refusedForNow(new ItemRef(WORKSPACE, ITEM, KIND, 1L, null))).thenReturn(true);
+        when(items.refusedForNow(new ItemRef(WORKSPACE, ITEM, KIND, null))).thenReturn(true);
 
         assertThatCode(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM), claim))
                 .doesNotThrowAnyException();
@@ -183,7 +183,7 @@ class ReviewOccasionWorkerCaptureTest {
     @Test
     void shouldCompleteThePublicationAndDecideNothingWhileTheProviderPausesTheTool() {
         offer(ItemCaptureCode.SOURCE_NOT_READY);
-        when(items.toolPaused(new ItemRef(WORKSPACE, ITEM, KIND, 1L, null))).thenReturn(true);
+        when(items.toolPaused(new ItemRef(WORKSPACE, ITEM, KIND, null))).thenReturn(true);
 
         assertThatCode(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM), claim))
                 .doesNotThrowAnyException();
@@ -484,7 +484,7 @@ class ReviewOccasionWorkerCaptureTest {
                 .run(any());
         when(workspaces.findByIdForUpdate(WORKSPACE))
                 .thenReturn(Optional.of(mock(WorkspaceQueries.ReviewWorkspace.class)));
-        when(items.find(WORKSPACE, ITEM)).thenReturn(Optional.of(new ItemRef(WORKSPACE, ITEM, KIND, 1L, null)));
+        when(items.find(WORKSPACE, ITEM)).thenReturn(Optional.of(new ItemRef(WORKSPACE, ITEM, KIND, null)));
         when(itemOptions.occasion(KIND, PUSHED)).thenReturn(OccasionKind.IMMEDIATE);
         when(events.ready(WORKSPACE, ITEM))
                 .thenReturn(List.of(

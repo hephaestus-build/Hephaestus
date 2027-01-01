@@ -205,8 +205,7 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
             names = {"ABSENCE_NOT_SEARCHED", "SOURCE_UNAVAILABLE", "MET_COVERAGE_INCOMPLETE"})
     void shouldGiveTheToolThePracticeProgressThatThePageShows(CandidateRefusal refusal) {
         var work = data.onOtherWork(scm);
-        var kept =
-                data.check(work, CheckOutcome.MET, LATER_AT, ReviewStatus.PARTIAL, ReviewStopReason.CHECK_WITHHELD);
+        var kept = data.check(work, CheckOutcome.MET, LATER_AT, ReviewStatus.PARTIAL, ReviewStopReason.CHECK_WITHHELD);
         var id = kept.getReviewId();
         // Admission refuses the second practice's only candidate. Closure leaves the reason on its item.
         data.withheldAtCreation(work, kept);

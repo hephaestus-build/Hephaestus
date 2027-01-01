@@ -1,7 +1,7 @@
 import { ReviewFeedSkeleton } from "@/areas/reviews/profile/ReviewFeed";
 import { FilterToggle } from "@/components/patterns/results/FilterToggle";
 
-import { shownObservations } from "./observation-filter";
+import { shownChecks } from "./check-filter";
 import {
 	ALL_TIME,
 	REVIEW_TIMEFRAME_OPTIONS,
@@ -9,25 +9,25 @@ import {
 	reviewRangeStart,
 } from "./practice-profile-search";
 import {
-	observationCount,
-	PracticeObservations,
-	type PracticeObservationsProps,
+	checkCount,
+	PracticeChecks,
+	type PracticeChecksProps,
 	practiceReviews,
-} from "./PracticeObservations";
+} from "./PracticeChecks";
 
 /**
- * The practice level's Observations tab, which the level takes as a slot: the history, its count
+ * The practice level's Checks tab, which the level takes as a slot: the history, its count
  * and its placeholder. The count is what the history shows, its filters and the timeframe applied,
- * and only once every page is loaded: paged results cannot supply an exact count.
+ * and only once every page is loaded: paged checks cannot supply an exact count.
  */
-export function practiceObservationsTab(props: PracticeObservationsProps) {
+export function practiceChecksTab(props: PracticeChecksProps) {
 	const { practice, feed, filter, selected, skeletonRows } = props;
 	return {
-		content: <PracticeObservations {...props} />,
+		content: <PracticeChecks {...props} />,
 		count:
 			feed.status === "ready" && !feed.hasMore
-				? observationCount(
-						shownObservations(
+				? checkCount(
+						shownChecks(
 							practiceReviews(feed, practice),
 							filter,
 							selected?.status === "ready" ? selected.result : undefined,
@@ -35,13 +35,13 @@ export function practiceObservationsTab(props: PracticeObservationsProps) {
 					)
 				: undefined,
 		skeleton: <ReviewFeedSkeleton rows={skeletonRows} />,
-		asked: filter.observationId !== undefined,
+		asked: filter.checkId !== undefined,
 	};
 }
 
 /**
  * The practice level's timeframe: the span it shows, which narrows its Feedback tab's cards and its
- * Observations tab alike, as the reviews list's timeframe narrows its list. `now` is the caller's
+ * Checks tab alike, as the reviews list's timeframe narrows its list. `now` is the caller's
  * clock (`useNow`), so the span moves with it.
  */
 export function practiceTimeframe(

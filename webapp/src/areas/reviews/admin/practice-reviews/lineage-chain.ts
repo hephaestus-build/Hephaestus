@@ -2,7 +2,7 @@ import type {
 	ItemRef,
 	ProblemSummary,
 	ReviewBoundFeedback,
-	ReviewBoundResult,
+	ReviewBoundCheck,
 	ReviewLineage,
 	ReviewLineageNode,
 	ReviewRef,
@@ -82,7 +82,7 @@ export function toneChip(variant: BadgeVariant): string {
 	return TONE_CHIP[variant];
 }
 
-export interface LineageResult extends ReviewBoundResult {
+export interface LineageCheck extends ReviewBoundCheck {
 	problems: ProblemSummary[];
 }
 
@@ -95,7 +95,7 @@ export interface LineageRecords {
 	root: ReviewLineageNode | undefined;
 	item: ItemRef | undefined;
 	reviews: ReviewRef[];
-	results: LineageResult[];
+	checks: LineageCheck[];
 	feedback: LineageFeedback[];
 }
 
@@ -114,21 +114,21 @@ export function lineageRecords(lineage: ReviewLineage): LineageRecords {
 			.filter((node) => node?.kind === kind);
 	const item = lineage.nodes.find((node) => node.item !== null)?.item ?? undefined;
 	const reviews: ReviewRef[] = [];
-	const results: LineageResult[] = [];
+	const checks: LineageCheck[] = [];
 	const feedback: LineageFeedback[] = [];
 	for (const node of lineage.nodes) {
 		if (node.review !== null) {
 			reviews.push(node.review);
 		}
-		if (node.result !== null) {
+		if (node.check !== null) {
 			const problems = targets(node.id, "PROBLEM")
 				.map((entry) => entry?.problem ?? null)
 				.filter((entry) => entry !== null);
-			results.push({ ...node.result, problems });
+			checks.push({ ...node.check, problems });
 		}
 		if (node.feedback !== null) {
-			const basis = sources(node.id, "RESULT")
-				.map((entry) => entry?.result?.id)
+			const basis = sources(node.id, "CHECK")
+				.map((entry) => entry?.check?.id)
 				.filter((entry) => entry !== undefined);
 			const problemBasis = sources(node.id, "PROBLEM")
 				.map((entry) => entry?.problem?.id)
@@ -136,14 +136,14 @@ export function lineageRecords(lineage: ReviewLineage): LineageRecords {
 			feedback.push({ ...node.feedback, basis, problemBasis });
 		}
 	}
-	return { root: byKey.get(lineage.rootId), item, reviews, results, feedback };
+	return { root: byKey.get(lineage.rootId), item, reviews, checks, feedback };
 }
 
 export function feedbackOf(
 	feedback: readonly LineageFeedback[],
-	resultId: string,
+	checkId: string,
 ): LineageFeedback[] {
-	return feedback.filter((entry) => entry.basis.includes(resultId));
+	return feedback.filter((entry) => entry.basis.includes(checkId));
 }
 
 /** Where feedback went; undefined for a destination that this build does not know. */
@@ -285,51 +285,51 @@ const OUTCOME_ORDER: readonly Outcome[] = [
 ];
 
 export function verdictCounts(
-	results: readonly ReviewBoundResult[],
+	checks: readonly ReviewBoundCheck[],
 ): { outcome: Outcome; count: number }[] {
 	return OUTCOME_ORDER.map((outcome) => ({
 		outcome,
-		count: results.filter((result) => result.outcome === outcome).length,
+		count: checks.filter((check) => check.outcome === outcome).length,
 	})).filter((entry) => entry.count > 0);
 }
 
-export function verdictSummary(results: readonly ReviewBoundResult[]): string {
-	const parts = verdictCounts(results).map(
+export function verdictSummary(checks: readonly ReviewBoundCheck[]): string {
+	const parts = verdictCounts(checks).map(
 		({ outcome, count }) => `${count} ${definitionFor(OUTCOME_DEFS, outcome).label.toLowerCase()}`,
 	);
-	return `${countOf(results.length, "observation", "observations")}: ${parts.join(", ")}`;
+	return `${countOf(checks.length, "check", "checks")}: ${parts.join(", ")}`;
 }
 
 export interface NumberedResult {
-	result: LineageResult;
+	check: LineageCheck;
 	number: number;
 }
 
 export type NumberedById = ReadonlyMap<string, NumberedResult>;
 
-// Number results from their full review so every trace keeps the same identities.
-export function numberedResults(results: readonly LineageResult[]): NumberedResult[] {
-	const byTime = [...results].sort(
+// Number checks from their full review so every trace keeps the same identities.
+export function numberedResults(checks: readonly LineageCheck[]): NumberedResult[] {
+	const byTime = [...checks].sort(
 		(a, b) => a.recordedAt.getTime() - b.recordedAt.getTime() || a.id.localeCompare(b.id, "en"),
 	);
-	const groups = new Map<string, LineageResult[]>();
-	for (const result of byTime) {
-		const group = groups.get(result.practiceSlug) ?? [];
-		group.push(result);
-		groups.set(result.practiceSlug, group);
+	const groups = new Map<string, LineageCheck[]>();
+	for (const check of byTime) {
+		const group = groups.get(check.practiceSlug) ?? [];
+		group.push(check);
+		groups.set(check.practiceSlug, group);
 	}
-	return [...groups.values()].flat().map((result, index) => ({ result, number: index + 1 }));
+	return [...groups.values()].flat().map((check, index) => ({ check, number: index + 1 }));
 }
 
 export interface StageCounts {
-	results: number;
+	checks: number;
 	feedback: number;
 	reached: number;
 }
 
-export function stageCounts(records: Pick<LineageRecords, "results" | "feedback">): StageCounts {
+export function stageCounts(records: Pick<LineageRecords, "checks" | "feedback">): StageCounts {
 	return {
-		results: records.results.length,
+		checks: records.checks.length,
 		feedback: records.feedback.length,
 		reached: records.feedback.filter(reachedDeveloper).length,
 	};

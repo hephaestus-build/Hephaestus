@@ -28,7 +28,7 @@ export const Default = meta.story({
 	},
 });
 
-/** Every observation that counts says that the practice did not apply: no standing yet, and why. */
+/** Every check that counts says that the practice did not apply: no standing yet, and why. */
 export const NeverApplied = meta.story({
 	args: { practice: { ...focusedChanges, standing: "NO_OPPORTUNITY", doesNotApplyOnly: true } },
 	play: async ({ canvas }) => {
@@ -37,7 +37,7 @@ export const NeverApplied = meta.story({
 	},
 });
 
-/** The standing includes earlier observations whose criterion version is unavailable. */
+/** The standing includes earlier checks whose criterion version is unavailable. */
 export const EarlierReviewsCriteriaUnknown = meta.story({
 	args: {
 		practice: {
@@ -74,7 +74,7 @@ export const NotReviewedYet = meta.story({
 });
 
 /**
- * The observations that count did not settle the question, and not all of them say that the
+ * The checks that count did not settle the question, and not all of them say that the
  * practice did not apply: the badge gives the standing's own sentence, not "This is not a gap".
  */
 export const NothingSettled = meta.story({

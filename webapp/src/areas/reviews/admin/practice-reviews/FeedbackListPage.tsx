@@ -9,7 +9,7 @@ import {
 	FeedbackFilters,
 	hasFeedbackFilter,
 } from "./FeedbackFilters";
-import { FeedbackResults, type FeedbackResultsState } from "./FeedbackResults";
+import { FeedbackReviewChecks, type FeedbackReviewChecksState } from "./FeedbackReviewChecks";
 import { clearedScope } from "./review-scope";
 import { type FeedbackSearch, scopeQuery } from "./review-search";
 import { ReviewListRefresh } from "./ReviewListRefresh";
@@ -26,7 +26,7 @@ export interface FeedbackListPageProps {
 	record?: ScopeRecordFilter;
 }
 
-/** The practice of personal feedback comes from a personal observation, so the server never matches on it. */
+/** The practice of personal feedback comes from a personal check, so the server never matches on it. */
 const PERSONAL_FEEDBACK_NOTE =
 	"Feedback from personal reviews stays off this list while you filter by practice or group.";
 
@@ -39,7 +39,7 @@ function narrowsByPractice(search: FeedbackSearch): boolean {
 function resultsState(
 	rows: ReviewFeedback[],
 	onClearFilters: (() => void) | undefined,
-): FeedbackResultsState {
+): FeedbackReviewChecksState {
 	if (rows.length > 0) {
 		return { status: "ready", feedback: rows };
 	}
@@ -75,11 +75,11 @@ export function FeedbackListPage({
 			{narrowsByPractice(search) && (
 				<p className="text-sm text-muted-foreground">{PERSONAL_FEEDBACK_NOTE}</p>
 			)}
-			{feedback.status !== "ready" && <FeedbackResults state={feedback} />}
+			{feedback.status !== "ready" && <FeedbackReviewChecks state={feedback} />}
 			{feedback.status === "ready" && (
 				<>
 					<ReviewListRefresh failure={feedback.refreshFailure} noun="feedback" />
-					<FeedbackResults
+					<FeedbackReviewChecks
 						state={resultsState(rows, hasFilter ? reset : undefined)}
 						loadingMore={feedback.isLoadingMore ? LOADING_MORE_ROWS : undefined}
 					/>

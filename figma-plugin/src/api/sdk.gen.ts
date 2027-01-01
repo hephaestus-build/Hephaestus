@@ -227,7 +227,7 @@ export const listHostBoardReviews = <ThrowOnError extends boolean = false>(
 /**
  * Read a review of a board
  *
- * The review with its feedback and its observations. A review of another board is unknown here.
+ * The review with its feedback and its checks. A review of another board is unknown here.
  */
 export const getHostBoardReview = <ThrowOnError extends boolean = false>(
 	options: Options<GetHostBoardReviewData, ThrowOnError>,
@@ -262,7 +262,7 @@ export const getBoardEvidence = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews/{reviewId}/results/{resultId}/evidence/{index}",
+		url: "/workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews/{reviewId}/checks/{checkId}/evidence/{index}",
 		...options,
 	});
 

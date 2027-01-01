@@ -49,6 +49,9 @@ public class SlackThread {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "item_id", updatable = false, nullable = false)
+    private long itemId;
+
     @Column(name = "workspace_id", nullable = false)
     private Long workspaceId;
 

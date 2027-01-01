@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Propagation;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class SessionSubjects {
-    private final MentorRuntime runtime;
+    private final PersonalSessionRuntime runtime;
     private final Clock clock;
     private final CopyEnds copies;
 

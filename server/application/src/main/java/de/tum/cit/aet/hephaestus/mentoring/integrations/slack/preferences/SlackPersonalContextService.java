@@ -23,7 +23,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * The owner's grant of ADR 0161 to use their personal context in the direct messages of a workspace's Slack app. The
- * grant is written while the guards that the mentor's capture holds are held, so an unlink, a departure or a disconnect
+ * grant is written while the guards that the personal's capture holds are held, so an unlink, a departure or a disconnect
  * either commits first and refuses it, or commits after it and ends it.
  */
 @Service

@@ -123,7 +123,7 @@ public class SlackReplyRemovals {
     }
 
     /**
-     * Takes a Mentor's answer out of Slack after the person deleted the question. The id of its action names the answer,
+     * Takes a personal session's answer out of Slack after the person deleted the question. The id of its action names the answer,
      * as in the locator that a person's erasure uses.
      *
      * @param removal names the answer by its Slack timestamp, or has none when Slack did not confirm the answer

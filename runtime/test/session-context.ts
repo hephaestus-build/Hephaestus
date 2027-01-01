@@ -23,7 +23,7 @@ async function long(context: number, turns: number) {
 		arguments: { text: `Read ${String(asked).slice(0, 10).trim()}` },
 	});
 	await world.open();
-	const maya = world.mentor("7");
+	const maya = world.personal("7");
 	const latest = async () => {
 		const answers = await world.answers("7");
 		return answers.at(-1);
@@ -67,16 +67,16 @@ console.log("ok a model with a large context");
 	world.script = () => ({ name: "practices", arguments: {} });
 	await world.open();
 	await accepted(world.say("7", "Is this fine?"));
-	await world.settled("the end of a turn that never decides", world.mentor("7"));
+	await world.settled("the end of a turn that never decides", world.personal("7"));
 	assert.equal(world.prompts.length, 40, "it is not tried again");
 	assert.deepEqual(await world.answers("7"), []);
 	world.script = () => ({ name: "reply", arguments: { text: "Yes." } });
 	await accepted(world.say("7", "And now?"));
-	await world.settled("the answer to the next question", world.mentor("7"));
+	await world.settled("the answer to the next question", world.personal("7"));
 	const answers = await world.answers("7");
 	assert.equal(answers.at(-1), "Yes.");
-	const mentor = `session:${world.mentor("7")}`;
-	assert.deepEqual(world.ends, [`${mentor}|limited`, `${mentor}|decided`]);
+	const personal = `session:${world.personal("7")}`;
+	assert.deepEqual(world.ends, [`${personal}|limited`, `${personal}|decided`]);
 }
 console.log("ok a model that never ends its turn");
 {
@@ -88,7 +88,7 @@ console.log("ok a model that never ends its turn");
 		items: {},
 		history: {},
 	});
-	const mentor = world.mentor("7");
+	const personal = world.personal("7");
 	const step = { name: "practices", arguments: {} };
 	world.script = () => {
 		const { length } = world.prompts;
@@ -100,11 +100,11 @@ console.log("ok a model that never ends its turn");
 	};
 	await world.open();
 	await accepted(world.say("7", "Is this fine?"));
-	await world.settled("the end of a turn that failed once and was stopped once", mentor);
+	await world.settled("the end of a turn that failed once and was stopped once", personal);
 	const tries = new Set(world.prompts.map(({ raw }) => raw.split("Input of this turn.").length));
 	assert.ok(tries.size > 1, "the turn had more than one try");
 	assert.equal(world.prompts.length, 40, "neither a try nor a stop starts the count again");
-	assert.deepEqual(world.ends, [`session:${mentor}|limited`]);
+	assert.deepEqual(world.ends, [`session:${personal}|limited`]);
 }
 console.log("ok the steps of a turn count over its tries and a stop of the process");
 
@@ -205,10 +205,10 @@ console.log("ok a model that fails each time waits before it is asked again, als
 		world.prompts.length <= 4 ? "stop" : { name: "reply", arguments: { text: "Yes." } };
 	await world.open();
 	await accepted(world.say("7", "Is this fine?"));
-	await world.settled("the answer after the stops", world.mentor("7"));
+	await world.settled("the answer after the stops", world.personal("7"));
 	const answers = await world.answers("7");
 	assert.deepEqual(answers, ["Yes."]);
-	assert.deepEqual(world.ends, [`session:${world.mentor("7")}|decided`]);
+	assert.deepEqual(world.ends, [`session:${world.personal("7")}|decided`]);
 }
 console.log("ok a question outlives four stops of the process");
 {
@@ -245,7 +245,7 @@ console.log("ok news that arrives during a turn does not give that turn more req
 	};
 	await world.open();
 	await accepted(world.say("7", "Write to me again."));
-	await world.settled("the answer after a refusal", world.mentor("7"));
+	await world.settled("the answer after a refusal", world.personal("7"));
 	assert.match(answers[0] ?? "", /^Refused \(invalid\)\. Nothing was done\./u);
 	assert.equal(world.calls.filter(({ op }) => op === "quiet").length, 1, "it is not sent again");
 	const { tools } = z
@@ -265,11 +265,11 @@ console.log("ok a tool that Java does not have is not offered, and a refusal is 
 			: { name: "reply", arguments: { text: "I cannot see it." } };
 	await world.open();
 	await accepted(world.say("7", "What about that one?"));
-	await world.settled("the answer about an item that is not there", world.mentor("7"));
+	await world.settled("the answer about an item that is not there", world.personal("7"));
 	assert.ok(world.calls.some(({ op }) => op === "spoken"));
 	world.script = () => ({ name: "reply", arguments: { text: "Yes." } });
 	await accepted(world.say("7", "And now?"));
-	await world.settled("the answer to the next question", world.mentor("7"));
+	await world.settled("the answer to the next question", world.personal("7"));
 	const answers = await world.answers("7");
 	assert.equal(answers.at(-1), "Yes.");
 }
@@ -287,17 +287,17 @@ const turns = z.object({
 const count = (world: World, name: string) => world.calls.filter(({ op }) => op === name).length;
 for (const paused of ["reserve", "dispatch"] as const) {
 	await using world = new World(facts);
-	const mentor = world.mentor("7");
+	const personal = world.personal("7");
 	world.script = () => ({ name: "reply", arguments: { text: "Yes." } });
 	await world.open();
 	world.paused = paused;
 	await accepted(world.say("7", "Is this fine?"));
-	await world.settled("the stopped turn", mentor);
+	await world.settled("the stopped turn", personal);
 	await delay(alarm);
 	assert.equal(count(world, paused), 1, "the refused call is not repeated");
 	const page = turns.parse(
 		await world.inspect(
-			mentor,
+			personal,
 			{ op: "timeline", section: "page", conversation: "main", size: 10 },
 			"7",
 		),
@@ -316,11 +316,11 @@ for (const paused of ["reserve", "dispatch"] as const) {
 	await delay(alarm);
 	assert.equal(world.prompts.length, 0, "the question is not asked again after the release");
 	await accepted(world.say("7", "And now?"));
-	await world.settled("the answer to a new question", mentor);
+	await world.settled("the answer to a new question", personal);
 	assert.deepEqual(await world.answers("7"), ["Yes."]);
 	assert.equal(world.prompts.length, 1);
 }
-console.log("ok an emergency stop ends the turn of a Mentor, and nothing repeats it");
+console.log("ok an emergency stop ends the turn of a personal session, and nothing repeats it");
 {
 	await using world = new World(facts);
 	world.script = () => ({ name: "end", arguments: { reason: "Read" } });
@@ -370,14 +370,14 @@ console.log("ok an emergency stop keeps the news of a shared session, and costs 
 console.log("ok a shared session that decided and then only wrote words has ended its turn");
 {
 	await using world = new World(facts);
-	const mentor = world.mentor("7");
+	const personal = world.personal("7");
 	await world.open();
 	world.refuses.add("model");
 	await accepted(world.say("7", "Is this fine?"));
 	await world.until("the failed turn", async () => {
 		const page = turns.parse(
 			await world.inspect(
-				mentor,
+				personal,
 				{ op: "timeline", section: "page", conversation: "main", size: 10 },
 				"7",
 			),
@@ -390,7 +390,7 @@ console.log("ok a shared session that decided and then only wrote words has ende
 	world.refuses.clear();
 	world.script = () => ({ name: "reply", arguments: { text: "Yes." } });
 	await accepted(world.say("7", "And now?"));
-	await world.settled("the answer to a new question", mentor);
+	await world.settled("the answer to a new question", personal);
 	assert.deepEqual(await world.answers("7"), ["Yes."]);
 }
 console.log("ok a session whose model is refused again and again tells the person");

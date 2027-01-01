@@ -54,7 +54,7 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
     /** The detection query of the admin runbook (the Revision section of the #5225 design). */
     private static final String DETECTION = """
             SELECT r.provider_id, r.provider_user_key
-            FROM identity_restriction r JOIN identity_provider p ON p.id=r.provider_id
+            FROM identity_restriction r JOIN integration_server p ON p.id=r.provider_id
             WHERE r.kind='ERASED' AND p.type='OUTLINE' AND r.provider_team_id='' AND r.active_request_id IS NULL
             """;
 
@@ -128,7 +128,7 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
 
         // The earlier erasure completed: its request keeps no scope, and the restriction has no active request.
         var administrator = new Account("Erasure administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         long admin = Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         UUID earlier = UUID.randomUUID();
         jdbc.sql("INSERT INTO person_data_request(id,administrator_account_id,state,counts_json,completed_json,"
@@ -245,7 +245,7 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
 
     /**
      * #5225: the detection query lists only a completed instance-only Outline erasure. It leaves out a restriction that
-     * an active request owns, a team-keyed erasure, a {@code HIDE_PUBLIC} restriction, and an erasure on another
+     * an active request owns, a team-keyed erasure, and an erasure on another
      * provider. Only an Outline request without a team covers the person in every team.
      */
     @Test
@@ -273,16 +273,11 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
                 .param("provider", outline)
                 .update();
         restrict(outline, "team-erased", COPY_TEAM, "ERASED");
-        restrict(outline, "hidden", "", "HIDE_PUBLIC");
         restrict(gitlab, "gitlab-erased", "", "ERASED");
 
         assertThat(detected())
                 .contains(outline + ":completed")
-                .doesNotContain(
-                        outline + ":resumable",
-                        outline + ":team-erased",
-                        outline + ":hidden",
-                        gitlab + ":gitlab-erased");
+                .doesNotContain(outline + ":resumable", outline + ":team-erased", gitlab + ":gitlab-erased");
     }
 
     /** The rows that one Outline person's copy left in a workspace of its own. */
@@ -296,8 +291,8 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
      */
     private Leftover leftover(String origin, String subject) {
         var scenario = data.scenario();
-        var check = data.operationalCheck(
-                scenario, CheckOutcome.MET, Instant.now().minusSeconds(3600));
+        var check =
+                data.operationalCheck(scenario, CheckOutcome.MET, Instant.now().minusSeconds(3600));
         long developer = Objects.requireNonNull(scenario.account().getId());
         long workspaceId = check.getWorkspaceId();
 
@@ -358,8 +353,7 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
         document.setUpdatedBySubject(subject);
         document.setCollaboratorSubjects(List.of(subject));
         documents.saveAndFlush(document);
-        return new Leftover(
-                subject, workspaceId, check.getReviewId(), check.getId(), feedback, document.getId(), job);
+        return new Leftover(subject, workspaceId, check.getReviewId(), check.getId(), feedback, document.getId(), job);
     }
 
     /** The count of the copy, its review's items, the check and the feedback of {@code rows}, in that order. */

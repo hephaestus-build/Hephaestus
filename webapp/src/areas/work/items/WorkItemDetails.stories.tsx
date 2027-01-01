@@ -79,15 +79,15 @@ const ready = {
 	review: {
 		recordedAt: minutesBefore(18),
 		counts: { NOT_MET: 1, MET: 1 },
-		results: [
+		checks: [
 			{
-				resultId: "10",
+				checkId: "10",
 				practiceName: "Describe the change",
 				outcome: "MET",
 				explanation: "The description tells the reader how to reproduce the lost route.",
 			},
 			{
-				resultId: "11",
+				checkId: "11",
 				practiceName: "Test the reported problem",
 				outcome: "NOT_MET",
 				explanation:
@@ -147,13 +147,11 @@ export const Default = meta.story({
 		await expect(canvas.getByText("routes/restore-on-reload")).toAppearBefore(reviewHeading);
 		await expect(await canvas.findByRole("heading", { name: "Test plan" })).toBeVisible();
 		const findings = within(
-			await canvas.findByRole("list", { name: "Practice results" }, { timeout: 5000 }),
+			await canvas.findByRole("list", { name: "Practice checks" }, { timeout: 5000 }),
 		);
 		const problem = findings.getByText("Test the reported problem").closest("li");
 		await expect(problem).toHaveTextContent(/Not met.*Reload the page and check/u);
-		await expect(
-			canvas.queryByRole("list", { name: "Practice results in this review" }),
-		).toBeNull();
+		await expect(canvas.queryByRole("list", { name: "Practice checks in this review" })).toBeNull();
 		await expect(canvas.getByText("Not met")).toBeVisible();
 		const toggle = canvas.getByRole("button", { name: "1 practice met" });
 		await expect(problem).toAppearBefore(toggle);
@@ -211,7 +209,7 @@ export const EarlierActivity = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Older activity isn’t shown here.")).toBeVisible();
-		await expect(canvas.queryByRole("list", { name: "Practice results" })).toBeNull();
+		await expect(canvas.queryByRole("list", { name: "Practice checks" })).toBeNull();
 	},
 });
 
@@ -282,9 +280,9 @@ function reviewWithFinding(piece: EvidencePiece, explanation: string) {
 		recordedAt: minutesBefore(23),
 		counts: { NOT_MET: 1 },
 		link: <a href="#review" />,
-		results: [
+		checks: [
 			{
-				resultId: "13",
+				checkId: "13",
 				practiceName: "Name the next step",
 				outcome: "NOT_MET",
 				evidence: (
@@ -469,10 +467,10 @@ const boardState = {
 export const Board = meta.story({
 	args: { state: boardState, partLink },
 	play: async ({ canvas }) => {
-		const results = within(
-			await canvas.findByRole("list", { name: "Practice results" }, { timeout: 5000 }),
+		const checks = within(
+			await canvas.findByRole("list", { name: "Practice checks" }, { timeout: 5000 }),
 		);
-		await expect(await results.findByRole("link", { name: "What we try next" })).toHaveAttribute(
+		await expect(await checks.findByRole("link", { name: "What we try next" })).toHaveAttribute(
 			"href",
 			"#sticky:12:22",
 		);
@@ -481,7 +479,7 @@ export const Board = meta.story({
 			"#sticky:12:22",
 		);
 		await expect(canvas.getAllByText(boardFinding)).toHaveLength(1);
-		await expect(results.queryByText(boardFinding)).toBeNull();
+		await expect(checks.queryByText(boardFinding)).toBeNull();
 		await expect(canvas.queryByText(/^As of /u)).toBeNull();
 	},
 });
@@ -508,7 +506,7 @@ export const StaffReview = meta.story({
 			review: {
 				...ready.review,
 				reviewedPerson: { id: "17", displayName: "Sam Rivera" },
-				results: undefined,
+				checks: undefined,
 				link: <a href="#reviews" />,
 			},
 		},
@@ -516,9 +514,9 @@ export const StaffReview = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/Review of Sam Rivera’s work/u)).toBeVisible();
 		await expect(canvas.getByRole("heading", { name: "Hephaestus review" })).toBeVisible();
-		await expect(canvas.queryByRole("list", { name: "Practice results" })).toBeNull();
+		await expect(canvas.queryByRole("list", { name: "Practice checks" })).toBeNull();
 		await expect(
-			canvas.getByRole("list", { name: "Practice results in this review" }),
+			canvas.getByRole("list", { name: "Practice checks in this review" }),
 		).toHaveTextContent("1 not met");
 	},
 });
@@ -583,9 +581,9 @@ function reviewedChange(
 			recordedAt: minutesBefore(2),
 			counts: { NOT_MET: 1 },
 			link: <a href="#review" />,
-			results: [
+			checks: [
 				{
-					resultId: "12",
+					checkId: "12",
 					explanation: finding,
 					practiceName: "Handle errors",
 					outcome: "NOT_MET",
@@ -647,7 +645,7 @@ export const ReviewedPullRequest = meta.story({
 	args: { state: reviewedChange(pullDetail, 24, saveFinding) },
 	play: async ({ canvas, userEvent }) => {
 		const evidence = within(
-			await canvas.findByRole("list", { name: "Practice results" }, { timeout: 5000 }),
+			await canvas.findByRole("list", { name: "Practice checks" }, { timeout: 5000 }),
 		);
 		const jump = await evidence.findByRole("link", { name: /route.ts:24/u });
 		await expect(evidence.queryByText(saveFinding)).toBeNull();
@@ -665,7 +663,7 @@ export const EarlierCommit = meta.story({
 	args: { state: reviewedChange(pullDetail, 24, saveFinding, "1aa74c3") },
 	play: async ({ canvas, userEvent }) => {
 		const evidence = within(
-			await canvas.findByRole("list", { name: "Practice results" }, { timeout: 5000 }),
+			await canvas.findByRole("list", { name: "Practice checks" }, { timeout: 5000 }),
 		);
 		await expect(
 			await evidence.findByText("Selected new line", {}, { timeout: 5000 }),
@@ -689,7 +687,7 @@ export const ReviewedMergeRequest = meta.story({
 	},
 	play: async ({ canvas, userEvent }) => {
 		const evidence = within(
-			await canvas.findByRole("list", { name: "Practice results" }, { timeout: 5000 }),
+			await canvas.findByRole("list", { name: "Practice checks" }, { timeout: 5000 }),
 		);
 		await expect(await evidence.findByRole("link", { name: /load-route.ts:17/u })).toBeVisible();
 		await userEvent.click(canvas.getByRole("tab", { name: /^Changes/u }));
@@ -705,9 +703,9 @@ export const LinkedFinding = meta.story({
 		partLink: (anchor) => <a href={`#${anchor}`} />,
 	},
 	play: async ({ canvas }) => {
-		const results = within(await canvas.findByRole("list", { name: "Practice results" }));
+		const checks = within(await canvas.findByRole("list", { name: "Practice checks" }));
 		await expect(canvas.queryByRole("link", { name: "Open review" })).toBeNull();
-		await expect(await results.findByRole("link", { name: /route.ts:24/u })).toHaveAttribute(
+		await expect(await checks.findByRole("link", { name: /route.ts:24/u })).toHaveAttribute(
 			"href",
 			`#${line}`,
 		);

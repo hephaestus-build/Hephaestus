@@ -439,6 +439,7 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
         provider.setType(LoginProvider.ProviderType.GITHUB);
         provider.setDisplayName("GitHub");
         provider.setBaseUrl("https://passkey.example");
+        provider.setServerId(namespaces.resolveProviderId(provider.getType().name(), provider.getBaseUrl()));
         provider.setClientId("test-client-id");
         provider.replaceClientSecret("test-client-secret", secrets);
         provider.setScopes("read:user");

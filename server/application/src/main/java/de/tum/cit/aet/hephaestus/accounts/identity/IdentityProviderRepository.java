@@ -12,8 +12,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 /** Provider instances are registered when sources activate, including sources with no account login. */
-@WorkspaceAgnostic(
-        "IdentityProvider models a vendor instance (github.com, gitlab.lrz.de) shared across all workspaces; tenant scoping is enforced on the Connection aggregate.")
+@WorkspaceAgnostic("Sign-in uses organization servers. Workspace servers must be requested by ID.")
 public interface IdentityProviderRepository extends JpaRepository<IdentityProvider, Long> {
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup$Provider(
@@ -32,7 +31,7 @@ public interface IdentityProviderRepository extends JpaRepository<IdentityProvid
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup$Provider(
                 p.id, p.type, p.serverUrl)
-            FROM IdentityProvider p WHERE p.type = :type AND p.serverUrl = :serverUrl
+            FROM IdentityProvider p WHERE p.type = :type AND p.serverUrl = :serverUrl AND p.workspaceId IS NULL
             """)
     Optional<IdentityProviderLookup.Provider> findViewByTypeAndServerUrl(IdentityProviderType type, String serverUrl);
 
@@ -46,6 +45,8 @@ public interface IdentityProviderRepository extends JpaRepository<IdentityProvid
     @Query("SELECT p.id FROM IdentityProvider p WHERE p.type = :type")
     List<Long> findIdsByType(IdentityProviderType type);
 
+    @Query(
+            "SELECT p FROM IdentityProvider p WHERE p.type = :type AND p.serverUrl = :serverUrl AND p.workspaceId IS NULL")
     Optional<IdentityProvider> findByTypeAndServerUrl(IdentityProviderType type, String serverUrl);
 
     default void registerSourceInstance(String type, String serverUrl) {
@@ -54,9 +55,9 @@ public interface IdentityProviderRepository extends JpaRepository<IdentityProvid
 
     @Modifying
     @Query(value = """
-            INSERT INTO identity_provider(type,server_url,outline_origin,created_at)
+            INSERT INTO integration_server(type,server_url,outline_origin,created_at)
             VALUES (:type,:serverUrl,:outlineOrigin,now())
-            ON CONFLICT(type,server_url) DO NOTHING
+            ON CONFLICT(organization_id,workspace_id,type,server_url) DO NOTHING
             """, nativeQuery = true)
     void insertSourceInstance(String type, String serverUrl, @Nullable String outlineOrigin);
 }

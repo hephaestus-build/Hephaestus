@@ -72,7 +72,7 @@ export const ITEM_EVENT_REASON_SENTENCES = {
 	MEMBER_AI_DECLINED: "The developer’s AI choice does not allow an AI review.",
 	PERSON_DATA_ERASED: "The person’s data was erased.",
 	FEEDBACK_MODE_OFF:
-		"Every practice that reviews on this event has feedback mode Off. Those practices record observations at a milestone of the work, such as when it is opened, marked ready or merged.",
+		"Every practice that reviews on this event has feedback mode Off. Those practices record checks at a milestone of the work, such as when it is opened, marked ready or merged.",
 	SUBJECT_UNLINKED: "The person the work is about has no account in this workspace.",
 	MERGE_ACTOR_UNAVAILABLE: "Whoever merged the work could not be identified.",
 	MODEL_UNAVAILABLE: "The assigned AI model was unavailable.",
@@ -96,7 +96,7 @@ export const ITEM_EVENT_REASON_SENTENCES = {
 	REVIEW_IN_PROGRESS:
 		"An earlier review of the same work still includes a practice that this event selects, or an earlier automatic review has not started yet. This event is decided again after that review starts, ends or is replaced.",
 	ALREADY_CURRENT:
-		"Every practice that reviews on this event already has a current observation of this work.",
+		"Every practice that reviews on this event already has a current check of this work.",
 } satisfies Record<ItemEventReason, string>;
 
 export const UNKNOWN_REVIEW_REQUEST_REASON_SENTENCE =

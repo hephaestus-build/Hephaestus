@@ -72,7 +72,7 @@ class SessionCallErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Test
     void shouldExportAndDetachTheCallsOfThePersonsSessionsOnly() {
-        UUID mentor = open(mentorOf(person));
+        UUID personal = open(mentorOf(person));
         UUID calibration = open(new Binding(workspace, "calibration:" + UUID.randomUUID(), person, 1, "OPERATIONAL"));
         UUID other = open(mentorOf(colleague));
         UUID work = open(new Binding(workspace, "session:shared:5", 0, 1, "OPERATIONAL"));
@@ -88,12 +88,12 @@ class SessionCallErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .satisfies(entry -> assertThat(entry.path("session_calls")
                                 .valueStream()
                                 .map(call -> call.path("id").asString()))
-                        .containsExactlyInAnyOrder(mentor.toString(), calibration.toString()));
+                        .containsExactlyInAnyOrder(personal.toString(), calibration.toString()));
         // A call that opens after the selection belongs to the same sessions.
         UUID late = open(mentorOf(person), "c".repeat(64));
         assertThat(in(() -> store.erase(selection, scope))).isEqualTo(1);
 
-        for (UUID call : List.of(mentor, calibration, late)) {
+        for (UUID call : List.of(personal, calibration, late)) {
             assertThat(row(call))
                     .containsEntry("session_account_id", null)
                     .containsEntry("call_state", "SETTLED")
@@ -102,7 +102,7 @@ class SessionCallErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
                             bound -> assertThat((BigDecimal) bound).isEqualByComparingTo("0.50"));
             assertThat(cause(call)).as("what started the turn").isNull();
         }
-        assertThat(row(mentor).get("source_id"))
+        assertThat(row(personal).get("source_id"))
                 .as("the digest of the account no longer finds the call")
                 .isNotEqualTo(attempt(mentorOf(person), CALL).run());
         assertThat(List.of(row(other), row(work))).isEqualTo(untouched);
@@ -182,7 +182,7 @@ class SessionCallErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
                 VALUES (?, ?, 'RUNTIME_SESSION', 'CONVERSATION_TURN', ?, 1, 'CHAT', ?, CAST(? AS jsonb), ?, 'OPEN', 'PRICED',
                     'PRICED', 1, 1, 0, 0.50, now(), now() + interval '1 minute', now(), now())
                 """, id, workspace, attempt.run(), call, """
-                {"role":"mentor","maxInput":100,"maxOutput":10,"inputDigest":"%s","cause":{"source":"person","root":"asked"}}
+                {"role":"personal","maxInput":100,"maxOutput":10,"inputDigest":"%s","cause":{"source":"person","root":"asked"}}
                 """.formatted(INPUT), attempt.sessionAccount());
         return id;
     }

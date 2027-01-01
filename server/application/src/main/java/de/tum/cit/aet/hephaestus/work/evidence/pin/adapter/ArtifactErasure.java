@@ -36,7 +36,10 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 @PersonDataStores(
         value = "artifact",
-        dependents = @PersonDataStores.Dependent(table = "artifact_dependency", store = "artifact"))
+        dependents = {
+            @PersonDataStores.Dependent(table = "artifact_dependency", store = "artifact"),
+            @PersonDataStores.Dependent(table = "artifact_reference", store = "artifact")
+        })
 @ErasesColumns("artifact_dependency.account_id")
 public class ArtifactErasure implements PersonDataCatalog.WorkStores, WorkspacePurgeContributor, WorkspaceBoundPurge {
     private final NamedParameterJdbcTemplate jdbc;

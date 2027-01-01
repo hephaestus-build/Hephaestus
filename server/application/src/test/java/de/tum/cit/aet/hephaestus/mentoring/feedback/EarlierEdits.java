@@ -33,7 +33,12 @@ final class EarlierEdits {
      * {@code summary} and each note on {@code note}. The review keeps the public history that the edit was composed on.
      */
     static UUID store(
-            ApplicationContext context, UUID target, UUID reviewId, String words, ReviewCheck summary, ReviewCheck note) {
+            ApplicationContext context,
+            UUID target,
+            UUID reviewId,
+            String words,
+            ReviewCheck summary,
+            ReviewCheck note) {
         var feedback = context.getBean(FeedbackRepository.class);
         var copies = context.getBean(FeedbackCopyRepository.class);
         var mapper = context.getBean(JsonMapper.class);

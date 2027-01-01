@@ -42,12 +42,12 @@ import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.contract.ChecksAdmitted;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.model.Finding;
 import de.tum.cit.aet.hephaestus.reviews.model.ProblemAbsence;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemAbsenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRecords;
-import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.AbstractCheckAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.ItemEventState;
@@ -69,15 +69,15 @@ import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemState;
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompleted;
@@ -313,7 +313,8 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         assertThat(bobsCheck.getFacts()).isNotNull();
         var scope = new PersonScope(bob, List.of(), List.of());
         var stores = TestDataOwner.contributors(catalogs).stream()
-                .filter(s -> Set.of("review_person", "review_check", "review_item").contains(s.store()))
+                .filter(s ->
+                        Set.of("review_person", "review_check", "review_item").contains(s.store()))
                 .toList();
         assertThat(stores)
                 .extracting(PersonDataContributor::store)
@@ -715,7 +716,8 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var problem = seenBy(admitted("v1", 30, CheckOutcome.NOT_MET, CapturedTextProbe.NONE))
                 .getFirst();
         var met = admitted(version, 20, CheckOutcome.MET, CapturedTextProbe.NONE);
-        assertThat(findings.findByWorkspaceIdAndCheckIdIn(scenario.workspace().getId(), List.of(met))).isEmpty();
+        assertThat(findings.findByWorkspaceIdAndCheckIdIn(scenario.workspace().getId(), List.of(met)))
+                .isEmpty();
         assertThat(notSeenBy(met)).containsExactly(problem);
         assertThat(stateOf(problem)).isEqualTo(state);
         assertThat(applicationEvents.stream(
@@ -1160,9 +1162,10 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var trial = admissions.pending(
                 scenario, Instant.now(), scenarioAccountId, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
         // A copy of a real check row that names the trial: only the trial guard can refuse it.
-        assertThatThrownBy(() -> jdbc.sql("INSERT INTO review_check SELECT (jsonb_populate_record(NULL::review_check, to_jsonb(r)"
-                                + " || jsonb_build_object('id', CAST(:id AS text), 'review_id', CAST(:trial AS text),"
-                                + " 'revision', CAST(:version AS text)))).* FROM review_check r WHERE r.id=:saved")
+        assertThatThrownBy(() -> jdbc.sql(
+                                "INSERT INTO review_check SELECT (jsonb_populate_record(NULL::review_check, to_jsonb(r)"
+                                        + " || jsonb_build_object('id', CAST(:id AS text), 'review_id', CAST(:trial AS text),"
+                                        + " 'revision', CAST(:version AS text)))).* FROM review_check r WHERE r.id=:saved")
                         .param("id", UUID.randomUUID().toString())
                         .param("trial", trial.review().getId().toString())
                         .param("version", trial.review().getItemVersion())

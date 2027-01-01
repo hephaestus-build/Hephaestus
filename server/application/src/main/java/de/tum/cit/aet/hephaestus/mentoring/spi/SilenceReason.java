@@ -49,13 +49,8 @@ public enum SilenceReason {
         return switch (this) {
             case NOTHING_TO_SAY, NOT_ENABLED, NO_LINKED_AUTHOR, PERSON_NOT_ELIGIBLE, MODEL_UNAVAILABLE, NO_FEEDBACK ->
                 NO_FEEDBACK;
-            case REVIEW_NOT_FINISHED,
-                    NEWER_REVIEW,
-                    WORK_CHANGED,
-                    CHECKS_ONLY,
-                    WORK_ONLY,
-                    PERSON_ONLY,
-                    NOT_WRITTEN -> this;
+            case REVIEW_NOT_FINISHED, NEWER_REVIEW, WORK_CHANGED, CHECKS_ONLY, WORK_ONLY, PERSON_ONLY, NOT_WRITTEN ->
+                this;
         };
     }
 }

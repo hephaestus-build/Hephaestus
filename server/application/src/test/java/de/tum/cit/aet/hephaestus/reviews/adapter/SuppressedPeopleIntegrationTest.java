@@ -32,21 +32,19 @@ class SuppressedPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 VALUES (973304,973303,?,'only-linked','SIGN_IN')
                 """, gitHub);
         restrict(gitHub, "erased", "ERASED");
-        restrict(gitHub, "hidden", "HIDE_PUBLIC");
         restrict(973302, "outline-erased", "ERASED");
         var erased = new PersonCopyIdentity("GITHUB", "https://github.com", "erased", null);
-        var hidden = new PersonCopyIdentity("GITHUB", "https://github.com", "hidden", null);
         var linked = new PersonCopyIdentity("GITHUB", "https://github.com", "only-linked", null);
         var elsewhere = new PersonCopyIdentity("GITHUB", "https://github-973301.test", "erased", null);
         var firstTeam = new PersonCopyIdentity("OUTLINE", "https://outline-973302.test", "outline-erased", "team-1");
         var secondTeam = new PersonCopyIdentity("OUTLINE", "https://outline-973302.test", "outline-erased", "team-2");
 
-        assertThat(List.of(erased, hidden, linked, elsewhere, firstTeam, secondTeam))
+        assertThat(List.of(erased, linked, elsewhere, firstTeam, secondTeam))
                 .filteredOn(person -> people.isSuppressed(List.of(person)))
-                .as("another restriction, a link, or the same key at another server refuses nothing;"
+                .as("a link, or the same key at another server refuses nothing;"
                         + " an Outline erasure without a team refuses each team")
                 .containsExactly(erased, firstTeam, secondTeam);
-        assertThat(people.isSuppressed(List.of(hidden, erased)))
+        assertThat(people.isSuppressed(List.of(linked, erased)))
                 .as("one erased person refuses the whole copy")
                 .isTrue();
     }

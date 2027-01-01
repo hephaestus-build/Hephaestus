@@ -44,7 +44,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @OwnerScope.StoredOwnerOperation
 public class BoardFeedbackDesk implements BoardFeedbackDoor {
-    private static final String RULES = resource("mentor/board-feedback.md");
+    private static final String RULES = resource("mentoring/board-feedback.md");
 
     private final OwnerScope owners;
     private final ConversationContextShare context;

@@ -65,14 +65,10 @@ class WorkActivityTest {
     }
 
     private static WorkActivityReader.Event event(Origin origin, long item, @Nullable Person actor, String at) {
-        var ref = new ItemRef(
-                1,
+        var ref = new ItemRef(1,
                 item,
                 new ItemKind(origin.equals(CHAT) ? "chat.thread" : "scm.pull_request"),
-                item,
-                null,
-                Long.valueOf(origin.sourceKey()),
-                origin.provider());
+                Long.valueOf(origin.sourceKey()));
         return new WorkActivityReader.Event(ref, origin, actor, "DID", Instant.parse(at));
     }
 

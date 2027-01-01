@@ -181,8 +181,7 @@ class BoardFeedbackDeskTest {
     /** A mark that commits after the read of the board is seen by the hold. */
     @Test
     void shouldNotStoreWordsThatRestOnACheckMarkedIncorrect() {
-        when(checks.holdForBoard(
-                        WS, Set.of(row.versionId()), Set.of(row.check().id()), Set.of()))
+        when(checks.holdForBoard(WS, Set.of(row.versionId()), Set.of(row.check().id()), Set.of()))
                 .thenReturn(Map.of(row.check().id(), new Checks.Held.MarkedIncorrect()));
         assertThat(desk.write(WS, ITEM, words(read(), "Add a route"))).isEqualTo(Answer.CHANGED);
         verifyNoInteractions(records, store);

@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.ai.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationLlmConfig;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.turn.exception.ConversationRefusedException;
-import de.tum.cit.aet.hephaestus.mentoring.runtime.MentorRuntime;
+import de.tum.cit.aet.hephaestus.mentoring.runtime.PersonalSessionRuntime;
 import de.tum.cit.aet.hephaestus.mentoring.usage.LlmBudgetExhaustedException;
 import de.tum.cit.aet.hephaestus.mentoring.usage.LlmBudgetNotChosenException;
 import de.tum.cit.aet.hephaestus.mentoring.usage.LlmUnpricedUsageBlockedException;
@@ -38,7 +38,7 @@ import org.springframework.stereotype.Service;
 @NamedInterface(name = "conversation-turn")
 public class ConversationAdmission {
 
-    private final MentorRuntime runtime;
+    private final PersonalSessionRuntime runtime;
     private final RunModelRoutes routes;
     private final MemberAiPreferences memberAiPreferences;
     private final Removals removals;

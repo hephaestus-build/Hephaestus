@@ -480,11 +480,7 @@ Set `namespace` to its namespace.
    In its step 6, leave out closing the Statistics page.
    No server ran after the final backup, so no choice of an admin or a person can be lost.
 
-   - **The source release is later than `v1.0.0-rc.31`:** do its steps 1 to 7.
-     Write the manifest of step 7 also when no erasure followed the backup.
-   - **The source release is `v1.0.0-rc.31` or earlier:** do its steps 1 to 6.
-     The source release cannot do step 7.
-     It is not necessary here, because step 4 proved that no server ran and no erasure followed the backup.
+   Do steps 1 to 7. Write the manifest of step 7 also when no erasure followed the backup.
 7. Run the [read-only erasure check](./upgrade#check-for-erasure-requests) on the selected database before you reopen access.
    To retry the target, keep the restored source release stopped.
    If `applied.json` already names the target, restore `applied-before-cutover.json` to `applied.json`.
@@ -503,7 +499,6 @@ Set `namespace` to its namespace.
    Use the command of step 1.
    Keep the public address limited to recovery operators through step 9 of the restore procedure.
    Do steps 8 to 14 of [Recover the live installation](./backup-restore#recover-the-live-installation) with the verified chart of that release.
-   If you omitted its step 7, skip the steps that [Restore a backup of an earlier release](./backup-restore#restore-a-backup-of-an-earlier-release) names.
    If you did not close the Statistics page, only remove the address limit in step 10. Keep silent mode on.
    Keep `/etc/hephaestus/chart.yaml` in step with the values of each step, because the next tick applies that file.
 
@@ -547,8 +542,6 @@ Set `channel` to the `HEPHAESTUS_CHANNEL` of the host.
      After a failed index rebuild, that commit must also repair the cause.
    - **Return to the earlier commit.** This needs a backup from before the interrupted upgrade.
      Use the chart of the earlier commit.
-     If `v1.0.0-rc.31` contains that commit, first read the conditions in [Restore a backup of an earlier release](./backup-restore#restore-a-backup-of-an-earlier-release).
-     If one of them is not true, do not return. Go forward instead.
      Restore the backup with [Recover the live installation](./backup-restore#recover-the-live-installation).
      Then promote that commit with **allow-rollback** and **freeze**, and go to step 7.
      Without **freeze**, the next successful build of `main` applies the change to the restored database again.

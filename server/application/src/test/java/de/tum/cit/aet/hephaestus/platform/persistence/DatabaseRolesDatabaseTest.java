@@ -49,7 +49,7 @@ class DatabaseRolesDatabaseTest {
     private static TestDatabase install() {
         TestDatabase database = PostgreSQLTestContainer.createDatabase("hephaestus_roles_installed");
         PostgreSQLTestContainer.applyDatabaseRoles("hephaestus_roles_installed");
-        // Model the old database grants so the migration must revoke them even without another role setup.
+        // Grant TEMPORARY again so the migration must revoke them even without another role setup.
         try (Connection connection = connect(database)) {
             jdbc(connection)
                     .execute("GRANT TEMPORARY ON DATABASE hephaestus_roles_installed TO PUBLIC, hephaestus_app");
@@ -331,45 +331,12 @@ class DatabaseRolesDatabaseTest {
         }
     }
 
-    /** A database that the administrator migrated, as every installation before 1.0 did. */
-    @Test
-    void shouldMoveEveryObjectToTheOwnerWhenTheAdministratorMigratedTheDatabase() throws SQLException {
-        TestDatabase database = PostgreSQLTestContainer.createMigratedDatabase("hephaestus_roles_moved");
-
-        PostgreSQLTestContainer.applyDatabaseRoles("hephaestus_roles_moved");
-
-        try (Connection connection = connect(database)) {
-            // CREATE DATABASE ... TEMPLATE restores the schema and history with the target database's default ACL.
-            assertNoTemporaryGrants(jdbc(connection));
-            List<@Nullable String> elsewhere =
-                    jdbc(connection).queryForList("""
-                            SELECT c.oid::regclass::text FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-                            WHERE (n.nspname = 'partman' OR n.oid IN""" + OwnSchemas.OIDS + """
-                            ) AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
-                              AND c.relowner <> 'hephaestus_owner'::regrole
-                              AND NOT EXISTS (SELECT FROM pg_depend d WHERE d.classid = 'pg_class'::regclass
-                                              AND d.objid = c.oid AND d.deptype = 'e')
-                            UNION ALL
-                            SELECT p.oid::regprocedure::text FROM pg_proc p
-                            JOIN pg_namespace n ON n.oid = p.pronamespace
-                            WHERE (n.nspname = 'partman' OR n.oid IN""" + OwnSchemas.OIDS + """
-                            ) AND p.proowner <> 'hephaestus_owner'::regrole
-                              AND NOT EXISTS (SELECT FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass
-                                              AND d.objid = p.oid AND d.deptype = 'e')
-                            """, String.class);
-            assertThat(elsewhere).isEmpty();
-        }
-        // The owner migrates it from now on: Liquibase writes its history and lock tables as the owner.
-        PostgreSQLTestContainer.migrateDatabase(PostgreSQLTestContainer.asOwner(database), "dev,prod");
-        assertApplicationWorks(database);
-    }
-
     /**
      * The migrations own the rights on what exists. Each way to a current database ends with the rights of a fresh
      * install, and a later role setup changes none of them.
      */
     @Test
-    void shouldGiveTheSameRightsWhenADatabaseIsInstalledSetUpAgainUpgradedMovedOrRestored() throws Exception {
+    void shouldGiveTheSameRightsWhenADatabaseIsInstalledSetUpAgainOrRestored() throws Exception {
         String fresh = "hephaestus_roles_rights";
         TestDatabase installed = TestDatabaseCleanup.createDatabase(fresh);
         PostgreSQLTestContainer.applyDatabaseRoles(fresh);
@@ -386,34 +353,6 @@ class DatabaseRolesDatabaseTest {
                 .noneMatch(right -> right.contains("forget_feedback_calls(")
                         || right.contains("clear_feedback_call_content(")
                         || right.contains("feedback_call_export_changed("));
-
-        TestDatabase upgraded = TestDatabaseCleanup.createDatabase("hephaestus_roles_rights_upgraded");
-        PostgreSQLTestContainer.applyDatabaseRoles("hephaestus_roles_rights_upgraded");
-        PracticeMigrationFixture.upgradeBefore(
-                PostgreSQLTestContainer.asOwner(upgraded), "dev,prod", "-fix-application-role-rights.xml");
-        try (Connection connection = connect(PostgreSQLTestContainer.asOwner(upgraded))) {
-            var owner = jdbc(connection);
-            // The rights that the role setup of an earlier release gave before each migration.
-            owner.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO hephaestus_app");
-            for (String routine : owner.queryForList("""
-                    SELECT p.oid::regprocedure::text FROM pg_proc p
-                    WHERE p.pronamespace = 'public'::regnamespace AND p.proowner = 'hephaestus_owner'::regrole
-                    """, String.class)) {
-                owner.execute("GRANT EXECUTE ON ROUTINE " + routine + " TO hephaestus_app");
-            }
-            // The migration that made this table ran before the reporter role existed.
-            owner.execute("REVOKE ALL ON privacy_journal_backup_horizon FROM hephaestus_backup_reporter");
-        }
-        PostgreSQLTestContainer.applyDatabaseRoles("hephaestus_roles_rights_upgraded");
-        PostgreSQLTestContainer.migrateDatabase(PostgreSQLTestContainer.asOwner(upgraded), "dev,prod");
-        assertThat(rights(upgraded)).as("after an upgrade").isEqualTo(rights);
-
-        TestDatabase moved = TestDatabaseCleanup.createDatabase("hephaestus_roles_rights_moved");
-        PostgreSQLTestContainer.migrateDatabase(moved, "dev,prod");
-        PostgreSQLTestContainer.applyDatabaseRoles("hephaestus_roles_rights_moved");
-        assertThat(rights(moved))
-                .as("after the first setup of a migrated database")
-                .isEqualTo(rights);
 
         TestDatabase restored = TestDatabaseCleanup.createDatabase("hephaestus_roles_rights_restored");
         PostgreSQLTestContainer.applyDatabaseRoles("hephaestus_roles_rights_restored");

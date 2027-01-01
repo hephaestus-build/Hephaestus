@@ -26,7 +26,7 @@ public interface Checks {
 
     /**
      * What a held check is: it stands, or the reason why not. When more than one reason is true, the answer is the first
-     * of {@link MarkedIncorrect}, {@link Emptied} and {@link Lapsed}.
+     * of {@link MarkedIncorrect} and {@link Lapsed}.
      */
     sealed interface Held {
         /** A check that no longer holds can still supply text about earlier work. */
@@ -42,9 +42,6 @@ public interface Checks {
 
         /** Marked incorrect. The mark can be removed. */
         record MarkedIncorrect() implements Held {}
-
-        /** The check is still there, but it holds no text. Only a migrated check can lose its text. */
-        record Emptied() implements Held {}
 
         /**
          * It no longer says what holds. A hold answers {@link NoLongerHolds#NEWER_CHECK} only: a check goes with

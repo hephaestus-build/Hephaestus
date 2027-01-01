@@ -22,7 +22,7 @@ public record ReviewPracticeDTO(
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "The practice's outcome counts; null for a personal review, whose checks are"
-                        + " private")
+                description =
+                        "The practice's outcome counts; null for a personal review, whose checks are" + " private")
         @Nullable
         ReviewCheckCountsDTO checks) {}

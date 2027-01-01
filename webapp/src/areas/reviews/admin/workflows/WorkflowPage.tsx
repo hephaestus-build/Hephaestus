@@ -104,7 +104,7 @@ export function WorkflowPage(props: WorkflowPageProps) {
 					className="space-y-4 rounded-lg border p-4 lg:col-start-2 lg:row-start-1"
 					data-agent-hidden=""
 				>
-					<h2 className="font-semibold">Mentor of Calibration</h2>
+					<h2 className="font-semibold">Hephaestus during calibration</h2>
 					{guidance}
 				</aside>
 				<Tabs<"source" | "versions" | "tests">

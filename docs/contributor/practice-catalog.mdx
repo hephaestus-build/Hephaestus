@@ -306,17 +306,3 @@ Guidance owns whyItMatters, whatGoodLooksLike, goingWell, visual and guide.
 Going well text is stored for every practice, including custom practices.
 There is no catalog-only lookup for that sentence.
 The [visuals guide](./practice-visuals.mdx) owns validated SVG and guide content.
-
-### Upgrade from scripts to workflows
-
-Hephaestus refuses a script in each save of a practice.
-
-The migration appends a version with the bundled workflow to each unchanged copy and puts it in use.
-A copy is unchanged if its script equals the script in its stored catalog base. Line ends and outer spaces do not count.
-An instance admin can change the script of a catalog entry.
-Then the migration converts only a copy with the script in the base of that entry.
-
-The new version keeps the meaning key.
-Its publication has the channel `UPGRADE` and names the version before it.
-The migration rewrites no stored version and converts no draft or proposal.
-The [upgrade guide](/admin/upgrade#switch-practice-reviews-to-workflows) says what an operator does.

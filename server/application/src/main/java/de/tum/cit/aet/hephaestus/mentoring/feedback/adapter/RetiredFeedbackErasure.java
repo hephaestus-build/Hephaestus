@@ -5,8 +5,8 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackLineages;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentoring.together.ErasedPlanWords;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckErasureCause;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Answers Reviews' {@link FeedbackErasure} with the mentor's own rules for its copies. */
+/** Answers Reviews' {@link FeedbackErasure} with the personal's own rules for its copies. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor

@@ -48,10 +48,10 @@ export const Default = meta.story({
 });
 
 export const OnThePracticeLevel = meta.story({
-	// The practice level opens one row on arrival, the newest (`observation-filter.ts`).
+	// The practice level opens one row on arrival, the newest (`check-filter.ts`).
 	args: {
 		showPracticeName: false,
-		openOnArrival: (result) => result.id === detailReview.results[0]?.id,
+		openOnArrival: (result) => result.id === detailReview.checks[0]?.id,
 	},
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.queryByText("Ask questions a teammate can answer")).not.toBeInTheDocument();
@@ -76,10 +76,10 @@ export const Empty = meta.story({
 });
 
 function MovingTarget(args: ComponentProps<typeof ReviewTimeline>) {
-	const [target, setTarget] = useState(detailReview.results[0]?.id);
+	const [target, setTarget] = useState(detailReview.checks[0]?.id);
 	return (
 		<>
-			<button type="button" onClick={() => setTarget(thread.results[0]?.id)}>
+			<button type="button" onClick={() => setTarget(thread.checks[0]?.id)}>
 				Move the target
 			</button>
 			<ReviewTimeline {...args} openOnArrival={(result) => result.id === target} />

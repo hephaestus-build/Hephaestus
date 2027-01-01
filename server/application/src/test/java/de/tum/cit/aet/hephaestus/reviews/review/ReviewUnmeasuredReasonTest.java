@@ -29,9 +29,7 @@ class ReviewUnmeasuredReasonTest {
                         Arrays.stream(CandidateRefusal.values()).map(CandidateRefusal::wireValue),
                         Stream.of(
                                 "COPY_AUTHORITY_UNAVAILABLE",
-                                "inadmissible_results",
-                                "LEGACY_AMBIGUOUS_CHECKS",
-                                "LEGACY_REUSE_UNBOUND"))
+                                "inadmissible_checks"))
                 .flatMap(reasons -> reasons);
     }
 

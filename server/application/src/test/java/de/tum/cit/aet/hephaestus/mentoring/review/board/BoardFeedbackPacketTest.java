@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentoring.review.board;
 
+import static de.tum.cit.aet.hephaestus.mentoring.review.board.BoardPacketFixtures.check;
 import static de.tum.cit.aet.hephaestus.mentoring.review.board.BoardPacketFixtures.citing;
 import static de.tum.cit.aet.hephaestus.mentoring.review.board.BoardPacketFixtures.named;
-import static de.tum.cit.aet.hephaestus.mentoring.review.board.BoardPacketFixtures.check;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.mentoring.board.BoardPost;
@@ -27,8 +27,7 @@ class BoardFeedbackPacketTest {
     private final ObjectMapper json = new ObjectMapper();
     private final UUID review = UUID.randomUUID();
     private final UUID version = UUID.randomUUID();
-    private final SealedBoardCheck current =
-            check(3, CheckOutcome.NOT_MET, "The route has no fallback", version, AT);
+    private final SealedBoardCheck current = check(3, CheckOutcome.NOT_MET, "The route has no fallback", version, AT);
 
     private BoardFeedbackPacket packet(List<SealedBoardCheck> rows, @Nullable PreviousBoardReview previous) {
         return BoardFeedbackPacket.of(json, review, rows, previous).orElseThrow();

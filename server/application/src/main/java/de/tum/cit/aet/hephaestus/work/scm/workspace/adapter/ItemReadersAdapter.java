@@ -110,13 +110,6 @@ class ItemReadersAdapter implements ItemReaders {
     }
 
     private static ItemRef ref(long workspaceId, Stored item) {
-        return new ItemRef(
-                workspaceId,
-                item.id(),
-                new ItemKind(item.kind()),
-                item.sourceId(),
-                item.parentId(),
-                item.connectionId(),
-                item.sourceTool());
+        return new ItemRef(workspaceId, item.id(), new ItemKind(item.kind()), item.connectionId());
     }
 }

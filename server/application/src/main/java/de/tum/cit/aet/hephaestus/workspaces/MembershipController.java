@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
-import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
@@ -55,11 +54,6 @@ public class MembershipController {
         Membership membership = workspaceMembershipService.getMembership(context.id(), CurrentAccount.requireId());
         WorkspaceRole effectiveRole =
                 context.roles().stream().reduce(WorkspaceRole::highest).orElse(membership.getRole());
-        if (effectiveRole != WorkspaceRole.OWNER
-                && effectiveRole != WorkspaceRole.ADMIN
-                && SecurityUtils.isSuperAdmin()) {
-            effectiveRole = WorkspaceRole.ADMIN;
-        }
         return ResponseEntity.ok(views.one(context.id(), membership, effectiveRole));
     }
 
@@ -129,8 +123,7 @@ public class MembershipController {
     @RequiresRecentSignIn(refusal = "WORKSPACE_OWNER_CHANGE")
     public ResponseEntity<Void> appointOwner(
             WorkspaceContext context, @Valid @RequestBody AppointOwnerRequestDTO request) {
-        // Only instance-admin authority makes this change. The filter elevates only an instance admin who is not a
-        // member, so the route marks the audit row itself for one who is.
+        // The appointment uses emergency access even if the caller is a member.
         WorkspaceElevationContext.set(context.id());
         ownerAppointments.appoint(context.id(), accountId(request.accountId()));
         return ResponseEntity.noContent().build();

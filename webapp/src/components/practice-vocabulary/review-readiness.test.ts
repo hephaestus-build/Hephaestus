@@ -74,7 +74,7 @@ describe("workspace review model readiness", () => {
 		expect(
 			reviewReadinessDescription({ enabled: true, model: { status: "ready", binding: inHouse } }),
 		).toBe(
-			"Practice reviews are on and a review model declared as In-house is ready. It reviews the work of every member except those who chose No AI. Feedback mode decides separately where observations become feedback.",
+			"Practice reviews are on and a review model declared as In-house is ready. It reviews the work of every member except those who chose No AI. Feedback mode decides separately where checks become feedback.",
 		);
 		expect(
 			reviewReadinessDescription({

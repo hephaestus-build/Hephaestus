@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus.reviews.check;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.reviews.check.dto.PracticeStandingDTO;
 import de.tum.cit.aet.hephaestus.reviews.check.dto.PracticeStandingCheckDTO;
-import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding;
+import de.tum.cit.aet.hephaestus.reviews.check.dto.PracticeStandingDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import java.util.List;

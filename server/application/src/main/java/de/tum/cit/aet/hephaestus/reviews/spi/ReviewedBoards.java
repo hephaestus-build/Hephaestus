@@ -4,7 +4,7 @@ import java.util.Collection;
 import java.util.Set;
 import java.util.UUID;
 
-/** The board and version state that the Mentor needs for feedback (ADR 0165). */
+/** The board and version state that Hephaestus needs for feedback (ADR 0165). */
 public interface ReviewedBoards {
     /**
      * Whether the workspace has the board, with its row share-locked until the caller's transaction ends. Requires a

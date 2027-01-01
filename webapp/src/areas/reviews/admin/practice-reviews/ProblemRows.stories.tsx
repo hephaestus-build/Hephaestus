@@ -112,7 +112,7 @@ export const EvidenceHidden = meta.story({
 				hiddenRow(first, "cccccccc-cccc-cccc-cccc-cccccccccccc"),
 				{
 					...hiddenRow(first, "dddddddd-dddd-dddd-dddd-dddddddddddd"),
-					resultId: "eeeeeeee-0000-0000-0000-000000000000",
+					checkId: "eeeeeeee-0000-0000-0000-000000000000",
 					item: gitlabMergeRequest,
 				},
 			],
@@ -123,8 +123,8 @@ export const EvidenceHidden = meta.story({
 		await expect(within(table).getAllByText("Details hidden")).toHaveLength(2);
 		for (const [role, name] of [
 			["link", /^Open problem Details hidden/u],
-			["button", /^Track observation Details hidden/u],
-			["link", /^Trace observation Details hidden/u],
+			["button", /^Track check Details hidden/u],
+			["link", /^Trace check Details hidden/u],
 		] as const) {
 			const controls = within(table).getAllByRole(role, { name });
 			await expect(
@@ -134,7 +134,7 @@ export const EvidenceHidden = meta.story({
 	},
 });
 
-export const ResultMarkedIncorrect = meta.story({
+export const CheckMarkedIncorrect = meta.story({
 	args: {
 		state: {
 			status: "ready",

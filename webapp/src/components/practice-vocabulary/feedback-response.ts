@@ -3,13 +3,13 @@ import { hasText } from "@/lib/text";
 
 /**
  * The reader's response to each piece of their feedback, as a route wires it: one object handed
- * down the feed to every piece. A result can be the basis of several pieces of feedback, so every
- * write names the feedback, never the result.
+ * down the feed to every piece. A check can be the basis of several pieces of feedback, so every
+ * write names the feedback, never the check.
  */
 export interface FeedbackResponseControls {
 	/**
 	 * Applies `change` over the response that stands — the one being written, else `recorded` — and
-	 * writes the complete result, so a new resolution keeps the usefulness and a new usefulness
+	 * writes the complete check, so a new resolution keeps the usefulness and a new usefulness
 	 * keeps the resolution. A key present with no value removes that dimension. A response with nothing
 	 * left in it is cleared. Settles with whether the response was saved, so that a surface keeps what
 	 * the reader typed until it was.

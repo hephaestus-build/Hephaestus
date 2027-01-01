@@ -688,7 +688,7 @@ void describe("ci-contract: server", () => {
 			"package.json",
 			"pnpm-lock.yaml",
 			"runtime/package.json",
-			"runtime/src/converter/workflows/default.ts",
+			"runtime/src/catalog/workflows/default.ts",
 			"runtime/src/graph/publish.ts",
 			".github/actions/setup-toolchain/action.yml",
 			".github/actions/setup-caches/action.yml",

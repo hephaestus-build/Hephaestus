@@ -6,15 +6,12 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.MapsId;
 import jakarta.persistence.Table;
 import java.io.Serial;
 import java.io.Serializable;
-import java.util.Locale;
 import lombok.AllArgsConstructor;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
@@ -23,7 +20,6 @@ import lombok.Setter;
 import lombok.ToString;
 import org.hibernate.annotations.SQLDelete;
 import org.hibernate.jdbc.Expectation;
-import org.jspecify.annotations.Nullable;
 
 @Entity
 @Table(name = "repository_collaborator", schema = "github")
@@ -53,44 +49,20 @@ public class RepositoryCollaborator {
     @ToString.Exclude
     private User user;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "permission", length = 32, nullable = false)
-    private Permission permission = Permission.UNKNOWN;
+    @Column(name = "permission", columnDefinition = "text", nullable = false)
+    private String permission;
 
-    public RepositoryCollaborator(Repository repository, User user, Permission permission) {
+    public RepositoryCollaborator(Repository repository, User user, String permission) {
         this.repository = repository;
         this.user = user;
-        this.permission = permission == null ? Permission.UNKNOWN : permission;
+        this.permission = permission;
         this.id.setRepositoryId(repository.getId());
         this.id.setUserId(user.getId());
     }
 
     /** The provider's current role; an unknown one replaces a known one, which then proves nothing. */
-    public void updatePermission(@Nullable Permission permission) {
-        this.permission = permission == null ? Permission.UNKNOWN : permission;
-    }
-
-    public enum Permission {
-        READ,
-        TRIAGE,
-        WRITE,
-        MAINTAIN,
-        ADMIN,
-        UNKNOWN;
-
-        public static Permission fromGitHubValue(@Nullable String value) {
-            if (value == null || value.isBlank()) {
-                return UNKNOWN;
-            }
-            return switch (value.toLowerCase(Locale.ROOT)) {
-                case "read", "pull" -> READ;
-                case "triage" -> TRIAGE;
-                case "write", "push" -> WRITE;
-                case "maintain" -> MAINTAIN;
-                case "admin" -> ADMIN;
-                default -> UNKNOWN;
-            };
-        }
+    public void updatePermission(String permission) {
+        this.permission = permission;
     }
 
     @Embeddable

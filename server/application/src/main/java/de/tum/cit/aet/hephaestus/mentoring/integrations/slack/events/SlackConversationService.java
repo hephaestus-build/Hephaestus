@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.turn.ConversationRefusal;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.MentorSlack;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackConversation;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackNotice;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackNoticeActions;
@@ -28,17 +28,17 @@ import org.springframework.stereotype.Service;
 
 /**
  * What a person does in their direct message with Hephaestus in Slack: a message, an edit or a deletion goes to their
- * Mentor. What Hephaestus answers without the Mentor, such as a refusal, is a fixed notice.
+ * Mentor. What Hephaestus answers without Hephaestus, such as a refusal, is a fixed notice.
  */
 @Service
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 public class SlackConversationService {
-    private @Nullable MentorSlack mentor;
+    private @Nullable SlackConversation personal;
 
     @Autowired(required = false)
-    void mentor(MentorSlack runtime) {
-        this.mentor = runtime;
+    void personal(SlackConversation runtime) {
+        this.personal = runtime;
     }
 
     private static final Logger log = LoggerFactory.getLogger(SlackConversationService.class);
@@ -151,7 +151,7 @@ public class SlackConversationService {
         if (!checkMembership(source, teamId, channelId, slackUserId, attempt)) {
             return;
         }
-        var recipient = mentor;
+        var recipient = personal;
         if (recipient == null || !conversationReadinessQuery.isReady(workspaceId)) {
             reply(
                     source,
@@ -191,7 +191,7 @@ public class SlackConversationService {
             reply(source, teamId, slackUserId, channelId, replyTs, messageTs, FILE_ONLY, false, accountId, attempt);
             return;
         }
-        var said = new MentorSlack.Message(teamId, channelId, messageTs);
+        var said = new SlackConversation.Message(teamId, channelId, messageTs);
         boolean taken = recipient.submit(workspaceId, accountId, said, replyTs, text, message.withFile());
         if (!taken) log.info("Slack DM not answered: workspace={} reason=refused_for_good", workspaceId);
         try {
@@ -209,8 +209,8 @@ public class SlackConversationService {
                         attempt);
             else writes.write(source, () -> attempt.claim(SUBMISSION_RECEIPT));
         } catch (ConnectionEndedException ended) {
-            // The erasure of a disconnect tells the Mentors that it knows. This message can be the first of its
-            // person, and its Mentor can start after that. A new token erases nothing.
+            // The erasure of a disconnect tells Hephaestuss that it knows. This message can be the first of its
+            // person, and its personal session can start after that. A new token erases nothing.
             if (writes.storedWorkspace(teamId).isEmpty()) recipient.revise(workspaceId, said, slackUserId, null, null);
             throw ended;
         }
@@ -224,12 +224,12 @@ public class SlackConversationService {
             String teamId, String channelId, String slackUserId, EditedMessage edited, EventSteps attempt) {
         pointToHelp(teamId, channelId, slackUserId, edited, attempt);
         // The help comes first: it must not wait for a runtime that does not answer.
-        var recipient = mentor;
+        var recipient = personal;
         if (recipient != null && !slackUserId.isBlank() && !edited.editedTs().isBlank())
             writes.storedWorkspace(teamId)
                     .ifPresent(ws -> recipient.revise(
                             ws,
-                            new MentorSlack.Message(teamId, channelId, edited.ts()),
+                            new SlackConversation.Message(teamId, channelId, edited.ts()),
                             slackUserId,
                             edited.editedTs(),
                             edited.text()));
@@ -286,16 +286,16 @@ public class SlackConversationService {
         return true;
     }
 
-    /** The person deleted a message: what waits of it ends, and their Mentor forgets it. */
+    /** The person deleted a message: what waits of it ends, and Hephaestus forgets it. */
     public void handleDelete(
             String teamId, String channelId, String slackUserId, String deletedTs, EventSteps attempt) {
         if (channelId.isBlank() || deletedTs.isBlank()) return;
-        var recipient = mentor;
+        var recipient = personal;
         writes.storedWorkspace(teamId).ifPresent(workspaceId -> {
             writes.endWaiting(workspaceId, channelId, deletedTs, attempt);
             if (recipient != null)
                 recipient.revise(
-                        workspaceId, new MentorSlack.Message(teamId, channelId, deletedTs), slackUserId, null, null);
+                        workspaceId, new SlackConversation.Message(teamId, channelId, deletedTs), slackUserId, null, null);
         });
     }
 

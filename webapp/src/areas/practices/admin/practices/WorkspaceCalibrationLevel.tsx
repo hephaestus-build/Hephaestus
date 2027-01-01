@@ -245,7 +245,7 @@ const testStatus = {
 function Report({ report: { saved, tests } }: { report: Comparison }) {
 	return (
 		<>
-			<p>These results describe this saved work only.</p>
+			<p>These checks describe this saved work only.</p>
 			<SavedWork saved={saved} limitations={saved.limitations} />
 			<SideBySide>
 				{tests.map((test) => (

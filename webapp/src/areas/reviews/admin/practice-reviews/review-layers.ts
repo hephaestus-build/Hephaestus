@@ -5,7 +5,7 @@ import { hasText } from "@/lib/text";
 import type { PracticeReviewLevel } from "./review-levels";
 import type { ReviewSelection } from "./review-selection";
 
-export type RecordKind = "review" | "result" | "problem" | "feedback" | "item" | "practice";
+export type RecordKind = "review" | "check" | "problem" | "feedback" | "item" | "practice";
 
 export interface RecordRef {
 	kind: RecordKind;
@@ -24,7 +24,7 @@ function isRecordId(kind: RecordKind, id: string): boolean {
 			return hasText(id);
 		}
 		case "review":
-		case "result":
+		case "check":
 		case "problem":
 		case "feedback": {
 			return uuid.safeParse(id).success;
@@ -34,7 +34,7 @@ function isRecordId(kind: RecordKind, id: string): boolean {
 
 const RECORD_KINDS: readonly RecordKind[] = [
 	"review",
-	"result",
+	"check",
 	"problem",
 	"feedback",
 	"item",
@@ -68,19 +68,19 @@ export function levelRecord(level: PracticeReviewLevel): RecordRef | undefined {
 
 export function recordSelection(
 	record: RecordRef,
-	context: { reviewId?: string; resultId?: string } = {},
+	context: { reviewId?: string; checkId?: string } = {},
 ): ReviewSelection | undefined {
 	switch (record.kind) {
 		case "review": {
 			return { kind: "review", reviewId: record.id };
 		}
-		case "result": {
-			return { kind: "result", resultId: record.id, reviewId: context.reviewId };
+		case "check": {
+			return { kind: "check", checkId: record.id, reviewId: context.reviewId };
 		}
 		case "problem": {
-			return context.resultId === undefined
+			return context.checkId === undefined
 				? undefined
-				: { kind: "result", resultId: context.resultId, reviewId: context.reviewId };
+				: { kind: "check", checkId: context.checkId, reviewId: context.reviewId };
 		}
 		case "feedback": {
 			return { kind: "feedback", feedbackId: record.id, reviewId: context.reviewId };
@@ -100,8 +100,8 @@ export function selectionRecord(selection: ReviewSelection): RecordRef {
 		case "review": {
 			return { kind: "review", id: selection.reviewId };
 		}
-		case "result": {
-			return { kind: "result", id: selection.resultId };
+		case "check": {
+			return { kind: "check", id: selection.checkId };
 		}
 		case "feedback": {
 			return { kind: "feedback", id: selection.feedbackId };

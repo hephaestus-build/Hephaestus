@@ -75,7 +75,7 @@ public class ThreadReferences implements ItemReferenceSource.Live {
             var current = whole(workspaceId, items);
             var finalCheck = live.recheck();
             for (var item : items) {
-                var id = item.sourceId();
+                var id = threads.threadId(item);
                 var connection = item.connectionId();
                 if (id == null
                         || connection == null
@@ -153,7 +153,7 @@ public class ThreadReferences implements ItemReferenceSource.Live {
     private Map<Long, ProviderReference> read(long workspaceId, Collection<ItemRef> items, Rows rows) {
         var grouped = new HashMap<Long, Map<Long, Long>>();
         for (var item : items) {
-            Long source = item.sourceId();
+            Long source = threads.threadId(item);
             Long connection = item.connectionId();
             if (source != null
                     && connection != null

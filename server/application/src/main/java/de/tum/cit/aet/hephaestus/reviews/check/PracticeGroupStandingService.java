@@ -6,8 +6,8 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeGro
 import de.tum.cit.aet.hephaestus.reviews.check.PracticeStandingService.StandingSnapshot.PracticeStandingSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.check.dto.FeedbackSourceCountDTO;
 import de.tum.cit.aet.hephaestus.reviews.check.dto.PracticeGroupStandingDTO;
-import de.tum.cit.aet.hephaestus.reviews.check.dto.PracticeStandingDTO;
 import de.tum.cit.aet.hephaestus.reviews.check.dto.PracticeStandingCheckDTO;
+import de.tum.cit.aet.hephaestus.reviews.check.dto.PracticeStandingDTO;
 import de.tum.cit.aet.hephaestus.reviews.check.dto.TrendSupportDTO;
 import de.tum.cit.aet.hephaestus.reviews.check.trend.PracticeTrend;
 import de.tum.cit.aet.hephaestus.reviews.check.trend.PracticeTrendService;

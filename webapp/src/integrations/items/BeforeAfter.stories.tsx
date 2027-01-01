@@ -298,7 +298,7 @@ const pairs = [
 	},
 	{
 		id: "BA-18",
-		label: "Mentor · Sources for an answer",
+		label: "Hephaestus · Sources for an answer",
 		before: "Your recent pull requests and issues",
 		after: <Sentence parts={sentence("Your recent", work.many, "and issues")} />,
 		reason:

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.oauth;
 
-import de.tum.cit.aet.hephaestus.platform.http.WebClientConnectors;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -9,9 +8,6 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
-import org.springframework.boot.http.client.HttpClientSettings;
-import org.springframework.boot.http.client.HttpRedirects;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -40,20 +36,13 @@ public class GitHubEmailOAuth2UserService implements OAuth2UserService<OAuth2Use
     private static final Logger log = LoggerFactory.getLogger(GitHubEmailOAuth2UserService.class);
     private static final ParameterizedTypeReference<List<Map<String, Object>>> EMAIL_LIST =
             new ParameterizedTypeReference<>() {};
-    private static final String EMAILS_URI = "https://api.github.com/user/emails";
 
     private final DefaultOAuth2UserService delegate;
     private final RestClient restClient;
 
-    public GitHubEmailOAuth2UserService(RestClient.Builder restClients, DefaultOAuth2UserService delegate) {
+    public GitHubEmailOAuth2UserService(RestClient restClient, DefaultOAuth2UserService delegate) {
         this.delegate = delegate;
-        this.restClient = restClients
-                .clone()
-                .requestFactory(ClientHttpRequestFactoryBuilder.jdk()
-                        .build(HttpClientSettings.defaults()
-                                .withTimeouts(WebClientConnectors.CONNECT_TIMEOUT, WebClientConnectors.READ_TIMEOUT)
-                                .withRedirects(HttpRedirects.DONT_FOLLOW)))
-                .build();
+        this.restClient = restClient;
     }
 
     @Override
@@ -79,7 +68,11 @@ public class GitHubEmailOAuth2UserService implements OAuth2UserService<OAuth2Use
         try {
             List<Map<String, Object>> emails = restClient
                     .get()
-                    .uri(EMAILS_URI)
+                    .uri(userRequest
+                                    .getClientRegistration()
+                                    .getProviderDetails()
+                                    .getUserInfoEndpoint()
+                                    .getUri() + "/emails")
                     .header(
                             HttpHeaders.AUTHORIZATION,
                             "Bearer " + userRequest.getAccessToken().getTokenValue())

@@ -1,12 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { listPracticeGroupsOptions, listPracticesOptions } from "@/api/@tanstack/react-query.gen";
-import type { FacetSource } from "@/areas/reviews/admin/practice-reviews/facet-source";
 import {
 	groupFacetOptions,
 	type PracticeFacetOption,
 	practiceFacetOptions,
-} from "@/areas/reviews/admin/practice-reviews/ResultFilters";
+} from "@/areas/reviews/admin/practice-reviews/CheckFilters";
+import type { FacetSource } from "@/areas/reviews/admin/practice-reviews/facet-source";
 
 export interface ReviewScopeSources {
 	groups: FacetSource;

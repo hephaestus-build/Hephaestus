@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.evidence.pin;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.work.evidence.ArtifactsRetiring;
 import de.tum.cit.aet.hephaestus.work.evidence.ArtifactsRetiring.Reason;
 import de.tum.cit.aet.hephaestus.work.evidence.CopiedItems;
@@ -40,6 +41,7 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
     record Details(String requestDigest, String authority, JsonNode pin, int bytes) {}
 
     private final ArtifactRepository rows;
+    private final SystemSecrets secrets;
     private final ObjectMapper mapper;
     private final OwnerScope owners;
     private final ApplicationEventPublisher events;
@@ -60,12 +62,15 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
     @Override
     public Optional<Stored> find(long workspaceId, String request) {
         bind(workspaceId);
-        return rows.find(workspaceId, request)
-                .map(row -> new Stored(
-                        row.getId(), row.getExpiresAt(), row.getState(), row.getObjectVersion(), metadata(row)));
+        return rows.find(workspaceId, request).map(row -> stored(workspaceId, row));
     }
 
-    private @Nullable Metadata metadata(ArtifactRepository.StoredRow row) {
+    private Stored stored(long workspaceId, ArtifactRepository.StoredRow row) {
+        return new Stored(row.getId(), row.getExpiresAt(), row.getState(), row.getObjectVersion(),
+                metadata(workspaceId, row));
+    }
+
+    private @Nullable Metadata metadata(long workspaceId, ArtifactRepository.StoredRow row) {
         String json = row.getMetadata();
         if (json == null) return null;
         var details = mapper.readValue(json, Details.class);
@@ -76,7 +81,8 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
                 details.bytes(),
                 List.of(row.getPeople()),
                 List.of(row.getSources()),
-                row.getReviewId());
+                row.getReviewId(),
+                ObjectKey.open(secrets, workspaceId, row.getId(), Objects.requireNonNull(row.getObjectKey())));
     }
 
     @Override
@@ -111,7 +117,36 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
     }
 
     @Override
-    public boolean begin(long workspaceId, String request, UUID id, Instant expires, Metadata metadata) {
+    public void recordRead(long workspaceId, UUID object, String kind, UUID owner, String authority, JsonNode address, @Nullable Long connectionId) {
+        bind(workspaceId);
+        if (!workspaces.holdActive(workspaceId) || rows.retain(workspaceId, object) != 1) throw new SecurityException();
+        if (rows.recordRead(workspaceId, object, kind, owner, authority, mapper.writeValueAsString(address), connectionId) != 1)
+            throw new SecurityException();
+    }
+
+    @Override
+    public void release(long workspaceId, String kind, UUID owner) {
+        bind(workspaceId);
+        var ids = rows.owned(workspaceId, kind, owner);
+        if (ids.isEmpty()) return;
+        rows.release(workspaceId, kind, owner, ids.toArray(UUID[]::new));
+        rows.unreferenced(workspaceId, ids.toArray(UUID[]::new));
+    }
+
+    @Override
+    public List<JsonNode> reads(long workspaceId, String authority) {
+        bind(workspaceId);
+        return rows.reads(workspaceId, authority).stream().map(mapper::readTree).toList();
+    }
+
+    @Override
+    public List<JsonNode> referring(long workspaceId, String target) {
+        bind(workspaceId);
+        return rows.referring(workspaceId, target).stream().map(mapper::readTree).toList();
+    }
+
+    @Override
+    public boolean begin(long workspaceId, String request, UUID id, @Nullable Instant expires, Metadata metadata) {
         bind(workspaceId);
         // A purge can end between the check of the source and this write. No later step would find the new copy.
         if (!workspaces.holdActive(workspaceId)) return false;
@@ -119,6 +154,7 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
         return rows.reserve(
                         workspaceId,
                         new Reservation(id, request, expires, mapper.writeValueAsString(details), metadata.reviewId()),
+                        metadata.key().seal(secrets, workspaceId, id),
                         metadata.dependencies().toArray(String[]::new),
                         metadata.accounts().toArray(Long[]::new))
                 > 0;
@@ -221,6 +257,7 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
     /** Invalidate before any network call, including after a crash between PUT and publication. */
     public List<Address> due(long workspaceId, int limit) {
         bind(workspaceId);
+        // ArtifactExpiry holds the exclusive copy fence until this transaction commits.
         var candidates = rows.due(workspaceId, DETAIL, limit);
         retire(workspaceId, candidates, Reason.EXPIRED);
         return candidates.stream()
@@ -231,5 +268,29 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
     public void removed(Address address) {
         bind(address.workspaceId());
         rows.removed(address.workspaceId(), address.id());
+    }
+
+    record Copy(Stored row, String request) {}
+
+    public List<Copy> page(long workspaceId, UUID after, String[] writers, boolean own) {
+        bind(workspaceId);
+        if (own && writers.length == 0) return List.of();
+        return rows.page(workspaceId, after, writers, own).stream()
+                .map(row -> new Copy(stored(workspaceId, row), row.getRequestKey())).toList();
+    }
+
+    /** The replacement has already been published. Move references and destroy the old key in one commit. */
+    public void redact(long workspaceId, UUID id, @Nullable UUID replacement) {
+        bind(workspaceId);
+        var family = rows.family(workspaceId, id);
+        for (var trace : rows.owners(workspaceId, id, "TRACE")) {
+            retireDetails(workspaceId, List.of(trace));
+            release(workspaceId, "TRACE", trace);
+        }
+        if (replacement != null) {
+            if (replacement.equals(id) || rows.retain(workspaceId, replacement) != 1) throw new SecurityException();
+            if (rows.move(workspaceId, id, replacement) == 0) rows.unreferenced(workspaceId, new UUID[]{replacement});
+        }
+        retire(workspaceId, family, Reason.WITHDRAWN);
     }
 }

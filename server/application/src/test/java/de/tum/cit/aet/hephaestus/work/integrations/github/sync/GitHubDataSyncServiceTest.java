@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.commit.CommitMetadataE
 import de.tum.cit.aet.hephaestus.work.integrations.github.commit.GitHubCommitBackfillService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
+import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHRepositoryPermission;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuedependency.GitHubIssueDependencySyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuetype.GitHubIssueTypeSyncService;
@@ -50,7 +51,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryR
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.GitHubCollaboratorSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.GitHubCollaboratorSyncService.CollaboratorListing;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.GitHubCollaboratorSyncService.ListedCollaborator;
-import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.RepositoryCollaborator;
 import de.tum.cit.aet.hephaestus.work.integrations.github.subissue.GitHubSubIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.GitHubTeamSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.dto.GitHubUserDTO;
@@ -658,7 +658,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
     private static ListedCollaborator listed(long databaseId) {
         return new ListedCollaborator(
                 new GitHubUserDTO(null, databaseId, "login" + databaseId, null, null, null, null, User.Type.USER),
-                RepositoryCollaborator.Permission.READ);
+                GHRepositoryPermission.READ.name());
     }
 
     /**
@@ -690,9 +690,14 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         order.verify(syncTargetProvider).updateSyncTimestamp(eq(SYNC_TARGET_ID), eq(SyncType.COLLABORATORS), any());
     }
 
-    @ParameterizedTest(name = "{0} waits with {1}")
-    @CsvSource({"RATE_LIMITED,RATE_LIMITED", "INCOMPLETE,LISTING_INCOMPLETE"})
-    void shouldLetTheReadersWaitWhenTheListingStops(CollaboratorListing.Outcome outcome, ProofReason reason) {
+    @ParameterizedTest(name = "{0} with {1} waits with {2}")
+    @CsvSource({
+        "RATE_LIMITED,READ,RATE_LIMITED",
+        "INCOMPLETE,READ,LISTING_INCOMPLETE",
+        "COMPLETE,UNRECOGNIZED,LISTING_INCOMPLETE"
+    })
+    void shouldWaitWhenTheListingCannotProveAccess(
+            CollaboratorListing.Outcome outcome, String permission, ProofReason reason) {
         readOf(Repository.Visibility.PRIVATE, true);
         ReadersRead read = new ReadersRead(SCOPE_ID, SYNC_TARGET_ID, NATIVE_ID, PROVIDER_ID, 3L, Instant.EPOCH);
         when(syncTargetProvider.beginReadersProof(eq(SCOPE_ID), eq(SYNC_TARGET_ID), eq(NATIVE_ID), eq(PROVIDER_ID)))
@@ -700,7 +705,12 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         when(syncTargetProvider.readersListingDue(eq(SCOPE_ID), eq(SYNC_TARGET_ID), any(), any()))
                 .thenReturn(true);
         when(collaboratorSyncService.listCollaborators(SCOPE_ID, REPOSITORY_ID, NATIVE_ID))
-                .thenReturn(new CollaboratorListing(GRANT, outcome, List.of(listed(11L)), null, 0));
+                .thenReturn(new CollaboratorListing(
+                        GRANT,
+                        outcome,
+                        List.of(new ListedCollaborator(listed(11L).user(), permission)),
+                        null,
+                        0));
 
         service.syncSyncTarget(syncTarget(null, null));
 

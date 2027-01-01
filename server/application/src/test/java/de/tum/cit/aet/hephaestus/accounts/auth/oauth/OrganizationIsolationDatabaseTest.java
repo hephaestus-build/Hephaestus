@@ -1,0 +1,196 @@
+package de.tum.cit.aet.hephaestus.accounts.auth.oauth;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
+import java.sql.SQLException;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import org.assertj.core.api.SoftAssertions;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.jdbc.support.JdbcTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+@Tag("database")
+@ExtendWith(TestDatabaseCleanup.class)
+class OrganizationIsolationDatabaseTest {
+    @Test
+    void shouldKeepTheSamePersonAndProjectSeparateOnTwoHosts() {
+        var database = TestDatabaseCleanup.createMigratedDatabase("organization_isolation");
+        var owner = PostgreSQLTestContainer.ownerJdbc(database);
+        var a = organization(owner, "one.example.test");
+        var b = organization(owner, "two.example.test");
+        assertThat(a.account()).isNotEqualTo(b.account());
+        assertThat(a.workspace()).isNotEqualTo(b.workspace());
+        assertThat(a.server()).isNotEqualTo(b.server());
+
+        // Use the schema owner so row policies cannot hide a missing foreign key.
+        refuse(owner, "UPDATE membership SET account_id = ? WHERE workspace_id = ?", b.account(), a.workspace());
+        refuse(owner, "UPDATE membership SET workspace_id = ? WHERE account_id = ?", b.workspace(), a.account());
+        refuse(owner, "UPDATE identity SET provider_id = ? WHERE account_id = ?", b.server(), a.account());
+        refuse(owner, "UPDATE identity SET account_id = ? WHERE provider_id = ?", b.account(), a.server());
+        refuse(owner, "UPDATE membership SET organization_id = ? WHERE account_id = ?", b.id(), a.account());
+        refuse(owner, "UPDATE identity SET organization_id = ? WHERE account_id = ?", b.id(), a.account());
+        refuse(owner, "UPDATE login_provider SET app_id = ? WHERE server_id = ?", b.app(), a.server());
+        refuse(owner, "UPDATE integration_app SET server_id = ? WHERE id = ?", b.server(), a.app());
+        refuse(owner, "UPDATE integration_server SET workspace_id = ? WHERE id = ?", b.workspace(), a.server());
+
+        var app = PostgreSQLTestContainer.asApplication(database);
+        try (var source = new SingleConnectionDataSource(app.jdbcUrl(), app.username(), app.password(), true)) {
+            var jdbc = new JdbcTemplate(source);
+            var tx = new TransactionTemplate(new JdbcTransactionManager(source));
+            var checks = new SoftAssertions();
+            for (var customer : List.of(a, b)) {
+                var other = customer.equals(a) ? b : a;
+                tx.executeWithoutResult(status -> {
+                    bind(jdbc, "hephaestus.organization_id", customer.id());
+                    bind(jdbc, "hephaestus.owner_account", customer.account());
+                    bind(jdbc, "hephaestus.owner_workspace", customer.workspace());
+                    checks.assertThat(jdbc.queryForList(
+                                    "SELECT id FROM account WHERE display_name ILIKE '%sam%'", Long.class))
+                            .containsExactly(customer.account());
+                    checks.assertThat(jdbc.queryForList("SELECT id FROM workspace WHERE slug='project'", Long.class))
+                            .containsExactly(customer.workspace());
+                    checks.assertThat(jdbc.queryForList(
+                                    "SELECT workspace_id FROM workspace_slug_history WHERE old_slug='before'",
+                                    Long.class))
+                            .containsExactly(customer.workspace());
+                    checks.assertThat(jdbc.queryForList("SELECT account_id FROM membership", Long.class))
+                            .containsExactly(customer.account());
+                    checks.assertThat(jdbc.queryForList(
+                                    "SELECT id FROM integration_server WHERE server_url='https://github.com'",
+                                    Long.class))
+                            .containsExactly(customer.server());
+                    checks.assertThat(jdbc.queryForList(
+                                    "SELECT account_id FROM identity WHERE provider_user_key='321'", Long.class))
+                            .containsExactly(customer.account());
+                    checks.assertThat(jdbc.queryForList(
+                                    "SELECT app_id FROM login_provider WHERE registration_id='github'", UUID.class))
+                            .containsExactly(customer.app());
+                    checks.assertThat(jdbc.queryForList(
+                                    "SELECT id FROM integration_app WHERE organization_id IS NOT NULL", UUID.class))
+                            .containsExactly(customer.app());
+                    checks.assertThat(jdbc.queryForObject("SELECT count(*) FROM account", Long.class))
+                            .isEqualTo(1L);
+                    checks.assertThat(jdbc.update(
+                                    "UPDATE account SET display_name = 'Renamed' WHERE id = ?", other.account()))
+                            .isZero();
+                    checks.assertThat(jdbc.queryForList("SELECT account_id FROM account_export", Long.class))
+                            .as("export")
+                            .containsExactly(customer.account());
+                    checks.assertThat(jdbc.queryForList("SELECT account_id FROM issued_jwt", Long.class))
+                            .as("sessions")
+                            .containsExactly(customer.account());
+                    checks.assertThat(jdbc.queryForList("SELECT account_id FROM passkey_credential", Long.class))
+                            .as("passkeys")
+                            .containsExactly(customer.account());
+                    checks.assertThat(jdbc.queryForList(
+                                    "SELECT account_id FROM auth_event WHERE event_type = 'LOGIN'", Long.class))
+                            .as("audit")
+                            .containsExactly(customer.account());
+                    checks.assertThat(jdbc.queryForList(
+                                    "SELECT workspace_id FROM sync_job WHERE status = 'PENDING'", Long.class))
+                            .as("jobs")
+                            .containsExactly(customer.workspace());
+                    bind(jdbc, "hephaestus.owner_account", other.account());
+                    checks.assertThat(jdbc.queryForList("SELECT account_id FROM account_export", Long.class))
+                            .as("foreign export owner")
+                            .isEmpty();
+                    status.setRollbackOnly();
+                });
+                checks.assertThat(jdbc.queryForList("SELECT id FROM account", Long.class))
+                        .as("unbound connection")
+                        .isEmpty();
+            }
+            checks.assertAll();
+        }
+    }
+
+    private static void bind(JdbcTemplate jdbc, String setting, long value) {
+        jdbc.queryForObject("SELECT set_config(?, ?, true)", String.class, setting, Long.toString(value));
+    }
+
+    private static void refuse(JdbcTemplate owner, String sql, Object foreign, Object local) {
+        assertThatThrownBy(() -> owner.update(sql, foreign, local))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .rootCause()
+                .isInstanceOfSatisfying(
+                        SQLException.class,
+                        error -> assertThat(error.getSQLState()).isEqualTo("23503"));
+    }
+
+    private static Customer organization(JdbcTemplate owner, String host) {
+        long id = insert(owner, "INSERT INTO organization(name, host) VALUES ('Course', ?) RETURNING id", host);
+        long account = insert(owner, """
+                INSERT INTO account(organization_id, display_name, primary_email, primary_email_verified_at)
+                VALUES (?, 'Sam', 'sam@example.test', now()) RETURNING id
+                """, id);
+        long workspace = insert(owner, """
+                INSERT INTO workspace(organization_id, display_name, slug, status, created_at)
+                VALUES (?, 'Project', 'project', 'ACTIVE', now()) RETURNING id
+                """, id);
+        long server = insert(owner, """
+                INSERT INTO integration_server(organization_id, type, server_url, created_at)
+                VALUES (?, 'GITHUB', 'https://github.com', now()) RETURNING id
+                """, id);
+        owner.update("""
+                INSERT INTO membership(organization_id, workspace_id, account_id, joined_at)
+                VALUES (?, ?, ?, now())
+                """, id, workspace, account);
+        owner.update("""
+                INSERT INTO identity(organization_id, account_id, provider_id, provider_user_key, linked_via, linked_at)
+                VALUES (?, ?, ?, '321', 'SIGN_IN', now())
+                """, id, account, server);
+        var app = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO integration_app(id,organization_id,server_id,client_id,client_secret,scopes,version)
+                VALUES (?,?,?,'client','sealed','read:user',0)
+                """, app, id, server);
+        owner.update("""
+                INSERT INTO login_provider(organization_id,server_id,app_id,registration_id,type,display_name,base_url,enabled,seeded_from_env)
+                VALUES (?,?,?,'github','GITHUB','GitHub','https://github.com',true,false)
+                """, id, server, app);
+        owner.update(
+                "INSERT INTO workspace_slug_history(organization_id,workspace_id,old_slug,changed_at) VALUES (?,?,'before',now())",
+                id,
+                workspace);
+        var tx = new TransactionTemplate(new JdbcTransactionManager(Objects.requireNonNull(owner.getDataSource())));
+        tx.executeWithoutResult(status -> {
+            bind(owner, "hephaestus.organization_id", id);
+            bind(owner, "hephaestus.owner_account", account);
+            bind(owner, "hephaestus.owner_workspace", workspace);
+            owner.update("INSERT INTO account_export(account_id) VALUES (?)", account);
+            owner.update(
+                    "INSERT INTO issued_jwt(jti,account_id,expires_at) VALUES (gen_random_uuid(),?,now()+interval '1 hour')",
+                    account);
+            owner.update(
+                    "INSERT INTO passkey_credential(id,record_json,account_id) VALUES (?, '{}', ?)",
+                    UUID.randomUUID().toString(),
+                    account);
+            owner.update("INSERT INTO auth_event(account_id,event_type,result) VALUES (?,'LOGIN','SUCCESS')", account);
+            long connection = insert(owner, """
+                    INSERT INTO connection(workspace_id,kind,credentials_associated_data,state,config,origin,server_url)
+                    VALUES (?,'GITHUB',gen_random_uuid()::text,'ACTIVE','{"mode":"GITHUB_PAT"}','https://github.com','https://github.com') RETURNING id
+                    """, workspace);
+            owner.update(
+                    "INSERT INTO sync_job(workspace_id,connection_id,kind,type,trigger_source) VALUES (?,?,'GITHUB','INITIAL','SCHEDULED')",
+                    workspace,
+                    connection);
+        });
+        return new Customer(id, account, workspace, server, app);
+    }
+
+    private static long insert(JdbcTemplate owner, String statement, Object value) {
+        return Objects.requireNonNull(owner.queryForObject(statement, Long.class, value));
+    }
+
+    private record Customer(long id, long account, long workspace, long server, UUID app) {}
+}

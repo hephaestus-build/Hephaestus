@@ -176,7 +176,7 @@ public class AccountWebController {
         var instances = instances(identities);
         var names = accountService.oidcProviderNames(instances.values().stream()
                 .filter(provider -> provider.type() == IdentityProviderType.OIDC)
-                .flatMap(provider -> provider.address().stream())
+                .map(provider -> provider.id())
                 .toList());
         List<IdentityViewDTO> views = identities.stream()
                 .map(identity -> toView(
@@ -256,13 +256,11 @@ public class AccountWebController {
             boolean canDisconnect,
             AuthIntentCookie.@Nullable Confirmation confirmation,
             IdentityProviderLookup.Provider provider,
-            Map<String, String> issuerNames) {
+            Map<Long, String> issuerNames) {
         String providerType = provider.type().name();
         String displayName = profile != null
                 ? profile.displayName()
-                : provider.type() == IdentityProviderType.OIDC
-                        ? provider.address().map(issuerNames::get).orElse(null)
-                        : null;
+                : provider.type() == IdentityProviderType.OIDC ? issuerNames.get(provider.id()) : null;
         return new IdentityViewDTO(
                 il.getId(),
                 providerType,

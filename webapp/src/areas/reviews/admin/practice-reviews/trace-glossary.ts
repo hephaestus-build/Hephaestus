@@ -1,7 +1,7 @@
 import { DELIVERY_STATE_DEFS } from "@/areas/reviews/vocabulary/delivery-state-defs";
 
 /** The terms the story uses that a reader may not know, each with the words the product docs give it. */
-export type TraceTerm = "event" | "result" | "withheld" | "coalesced";
+export type TraceTerm = "event" | "check" | "withheld" | "coalesced";
 
 export interface TraceTermDef {
 	label: string;
@@ -18,8 +18,8 @@ export const TRACE_TERMS: Record<TraceTerm, TraceTermDef> = {
 		description:
 			"Something that happened on the work, such as opened, new commits or merged. A review starts at an event.",
 	},
-	result: {
-		label: "Observation",
+	check: {
+		label: "Check",
 		description: "The record of reviewing one practice against one piece of reviewed work.",
 	},
 	withheld: {
@@ -34,12 +34,12 @@ export const TRACE_TERMS: Record<TraceTerm, TraceTermDef> = {
 };
 
 /** The words in a sentence the glossary explains, once each, in the order they come. */
-const TERM_PATTERN = /\b(?<term>observations?|withheld|coalesced|events?)\b/giu;
+const TERM_PATTERN = /\b(?<term>checks?|withheld|coalesced|events?)\b/giu;
 
 function termOf(word: string): TraceTerm {
 	const lower = word.toLowerCase();
-	if (lower.startsWith("observation")) {
-		return "result";
+	if (lower.startsWith("check")) {
+		return "check";
 	}
 	if (lower.startsWith("event")) {
 		return "event";

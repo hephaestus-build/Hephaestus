@@ -6,7 +6,7 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { groups, packagingGroup } from "@/stories/practice-profile-story-mock-data";
 import { daysBefore } from "@/stories/story-clock";
 
-import { notMetOwnResult as notMet, ownResults } from "./fixtures";
+import { notMetOwnCheck as notMet, ownChecks } from "./fixtures";
 import { ReviewPracticeTable, ReviewPracticeTableSkeleton } from "./ReviewPracticeTable";
 
 const GROUP_OF_PRACTICE: Record<string, string> = {
@@ -22,38 +22,38 @@ const meta = preview.meta({
 	component: ReviewPracticeTable,
 	parameters: { layout: "padded" },
 	args: {
-		results: ownResults,
+		checks: ownChecks,
 		groupOf,
 		filters: {},
 		onFiltersChange: fn(),
 		onOpenPractice: fn(),
-		observationLink: (result) => (
+		checkLink: (result) => (
 			<InlineLink
-				href={`#observation-${result.id}`}
+				href={`#check-${result.id}`}
 				tone="action"
 				className={ROW_LINK_CLASS}
-				aria-label={`Open observation for ${result.practiceName}`}
+				aria-label={`Open check for ${result.practiceName}`}
 			>
-				Open observation
+				Open check
 				<RowLinkArrow />
 			</InlineLink>
 		),
-		emptyMessage: "This review recorded no observation about you.",
+		emptyMessage: "This review recorded no check about you.",
 	},
 	argTypes: {
-		results: { control: false },
+		checks: { control: false },
 		groupOf: { control: false },
 	},
 });
 
 /**
- * With a link to each observation in its practice, the Observation column holds only the link:
+ * With a link to each check in its practice, the Check column holds only the link:
  * the practice level shows the words, problems and next steps.
  */
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByRole("link", { name: `Open observation for ${notMet.practiceName}` }),
+			canvas.getByRole("link", { name: `Open check for ${notMet.practiceName}` }),
 		).toBeVisible();
 		await expect(
 			canvas.queryByText("Two controllers query the database directly"),
@@ -78,9 +78,9 @@ export const Default = meta.story({
 	},
 });
 
-/** Without such a link, the column names the observation and counts its problems. */
-export const WithoutObservationLinks = meta.story({
-	args: { observationLink: undefined },
+/** Without such a link, the column names the check and counts its problems. */
+export const WithoutCheckLinks = meta.story({
+	args: { checkLink: undefined },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Two controllers query the database directly")).toBeVisible();
 		await expect(canvas.getByText("2 problems")).toBeVisible();
@@ -138,16 +138,16 @@ export const FilterByOutcome = meta.story({
 		await expect(canvas.getByText(notMet.practiceName)).toBeVisible();
 		await expect(canvas.queryByText("Product language")).not.toBeInTheDocument();
 		await expect(canvas.queryByText("Descriptive pull requests")).not.toBeInTheDocument();
-		// The admin Observations tab's Outcome facet, with its Reset.
+		// The admin Checks tab's Outcome facet, with its Reset.
 		await userEvent.click(canvas.getByRole("button", { name: "Clear" }));
 		await expect(args.onFiltersChange).toHaveBeenCalledWith({});
 	},
 });
 
-/** A press anywhere on a row follows its Open observation link; a press on the pill is the pill's. */
-export const RowOpensItsObservation = meta.story({
+/** A press anywhere on a row follows its Open check link; a press on the pill is the pill's. */
+export const RowOpensItsCheck = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
-		const link = canvas.getByRole("link", { name: `Open observation for ${notMet.practiceName}` });
+		const link = canvas.getByRole("link", { name: `Open check for ${notMet.practiceName}` });
 		const row = link.closest("tr");
 		if (row === null) {
 			throw new Error("The link sits in a row.");
@@ -170,12 +170,12 @@ export const RowOpensItsObservation = meta.story({
 });
 
 /**
- * Back from an observation, its row is the one marked with the accent bar on its leading edge, and
+ * Back from a check, its row is the one marked with the accent bar on its leading edge, and
  * says it is the current one.
  */
-export const MarksTheObservationOpenedLast = meta.story({
+export const MarksTheCheckOpenedLast = meta.story({
 	play: async ({ canvas, userEvent }) => {
-		const link = canvas.getByRole("link", { name: `Open observation for ${notMet.practiceName}` });
+		const link = canvas.getByRole("link", { name: `Open check for ${notMet.practiceName}` });
 		link.addEventListener("click", (event) => event.preventDefault());
 		const row = link.closest("tr");
 		if (row === null) {
@@ -186,12 +186,12 @@ export const MarksTheObservationOpenedLast = meta.story({
 		await expect(row).toHaveAttribute("aria-current", "true");
 		const bar = getComputedStyle(row.querySelector("th") ?? row, "::before");
 		await expect(bar.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
-		// Another observation opened from its row takes the mark over.
+		// Another check opened from its row takes the mark over.
 		const other = canvas
-			.getByRole("link", { name: "Open observation for Descriptive pull requests" })
+			.getByRole("link", { name: "Open check for Descriptive pull requests" })
 			.closest("tr");
 		other
-			?.querySelector("[data-observation-link] a")
+			?.querySelector("[data-check-link] a")
 			?.addEventListener("click", (event) => event.preventDefault());
 		const otherCell = other?.querySelector("th");
 		if (otherCell === null || otherCell === undefined) {
@@ -203,29 +203,29 @@ export const MarksTheObservationOpenedLast = meta.story({
 	},
 });
 
-/** After a reload with the observation open over the review, its row is marked from the address. */
-export const MarksTheObservationFromTheAddress = meta.story({
-	args: { openedObservationId: notMet.id },
+/** After a reload with the check open over the review, its row is marked from the address. */
+export const MarksTheCheckFromTheAddress = meta.story({
+	args: { openedCheckId: notMet.id },
 	play: async ({ canvas }) => {
 		const row = canvas
-			.getByRole("link", { name: `Open observation for ${notMet.practiceName}` })
+			.getByRole("link", { name: `Open check for ${notMet.practiceName}` })
 			.closest("tr");
 		await expect(row).toHaveAttribute("aria-current", "true");
 	},
 });
 
 export const MarkedIncorrect = meta.story({
-	args: { results: [{ ...notMet, markedIncorrectAt: daysBefore(1) }] },
+	args: { checks: [{ ...notMet, markedIncorrectAt: daysBefore(1) }] },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Marked incorrect")).toBeVisible();
 	},
 });
 
-export const ExactObservationLink = meta.story({
+export const ExactCheckLink = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByRole("link", { name: `Open observation for ${notMet.practiceName}` }),
-		).toHaveAttribute("href", `#observation-${notMet.id}`);
+			canvas.getByRole("link", { name: `Open check for ${notMet.practiceName}` }),
+		).toHaveAttribute("href", `#check-${notMet.id}`);
 		await expect(canvas.queryByRole("button", { name: /^Show evidence/u })).toBeNull();
 	},
 });
@@ -244,15 +244,15 @@ export const NarrowViewport = meta.story({
 	play: async ({ canvas }) => {
 		const table = canvas.getByRole("table", { name: "Every practice in this review" });
 		const frame = table.parentElement?.getBoundingClientRect();
-		const link = canvas.getByRole("link", { name: `Open observation for ${notMet.practiceName}` });
+		const link = canvas.getByRole("link", { name: `Open check for ${notMet.practiceName}` });
 		await expect(link.getBoundingClientRect().right).toBeLessThanOrEqual(frame?.right ?? 0);
 	},
 });
 
 export const Empty = meta.story({
-	args: { results: [] },
+	args: { checks: [] },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("This review recorded no observation about you.")).toBeVisible();
+		await expect(canvas.getByText("This review recorded no check about you.")).toBeVisible();
 	},
 });
 

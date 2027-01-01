@@ -16,8 +16,7 @@ interface LearningGoalRepository extends JpaRepository<LearningGoal, UUID> {
 
     /** One change of a person's profile at a time. The key covers the goals, the preferences and the note. */
     @Query(
-            value =
-                    "SELECT count(pg_advisory_xact_lock(hashtextextended('profile:' || CAST(:accountId AS text), 0)))",
+            value = "SELECT count(pg_advisory_xact_lock(hashtextextended('profile:' || CAST(:accountId AS text), 0)))",
             nativeQuery = true)
     long lockOwner(@Param("accountId") long accountId);
 }

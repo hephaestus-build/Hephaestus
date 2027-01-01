@@ -13,6 +13,7 @@ import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.auth.metrics.AuthMetrics;
 import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketLimit;
 import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketResolver;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.platform.web.RequestRoutes;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -190,11 +191,11 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("getOwnReview", "work-read"),
                         Map.entry("getOwnGroupStandings", "work-read"),
                         Map.entry("getOwnPracticeStandings", "work-read"),
-                        Map.entry("listOwnResults", "work-read"),
+                        Map.entry("listOwnChecks", "work-read"),
                         Map.entry("getMyReview", "work-read"),
                         Map.entry("resolveWorkAcrossWorkspaces", "work-read"),
-                        Map.entry("listReviewResults", "work-read"),
-                        Map.entry("getReviewResult", "work-read"),
+                        Map.entry("listReviewChecks", "work-read"),
+                        Map.entry("getReviewCheck", "work-read"),
                         Map.entry("listReviewProblems", "work-read"),
                         Map.entry("getReviewProblem", "work-read"),
                         Map.entry("getReviewLineage", "work-read"),
@@ -224,7 +225,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("getGitLabInsights", "work-read"),
                         Map.entry("getOutlineComparison", "provider-call"),
                         Map.entry("getOutlineDocument", "provider-call"),
-                        Map.entry("getOwnResult", "provider-call"),
+                        Map.entry("getOwnCheck", "provider-call"),
                         Map.entry("listPracticeCases", "provider-call"),
                         Map.entry("listTestCases", "provider-call"),
                         Map.entry("getPracticeComparison", "provider-call"),
@@ -248,7 +249,6 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("createWorkspace", "provider-call"),
                         Map.entry("getConnectionTokenState", "provider-call"),
                         Map.entry("getProductFeedbackDestinations", "provider-call"),
-                        Map.entry("getSlackScopes", "provider-call"),
                         Map.entry("createConnection", "provider-call"),
                         Map.entry("continueStartedSetup", "provider-call"),
                         Map.entry("getConnectionMembers", "provider-call"),
@@ -441,6 +441,23 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
 
         assertThat(response.getStatus()).isEqualTo(503);
         verify(chain, never()).doFilter(any(), any());
+    }
+
+    @Test
+    void signInBudgetsAreSeparateForTheSameNetworkOnTwoHosts() throws Exception {
+        var limited = filter(props());
+        for (long id : List.of(1L, 2L)) {
+            new OrganizationContext(id, "school" + id + ".example.test", id == 1)
+                    .bind()
+                    .call(() -> {
+                        limited.doFilter(
+                                new MockHttpServletRequest("GET", "/api/public/usage"),
+                                new MockHttpServletResponse(),
+                                mock(FilterChain.class));
+                        return null;
+                    });
+        }
+        assertThat(store).containsOnlyKeys("org:1:public-usage:ip:127.0.0.1", "org:2:public-usage:ip:127.0.0.1");
     }
 
     @Test

@@ -2,7 +2,7 @@ import { type LinkOptions, linkOptions } from "@tanstack/react-router";
 import { docUrl } from "@/lib/docs-url";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { releaseNotesUrl } from "@/lib/source-links";
-import { instanceEntries, workspaceAdminEntries } from "./admin-pages";
+import { instanceEntries, organizationEntries, workspaceAdminEntries } from "./admin-pages";
 import { accountPages, memberEntries } from "./member-pages";
 import type { NavigationEntry } from "./navigation-entry";
 import { settingsLink } from "./settings-pages";
@@ -22,6 +22,7 @@ export const COMMAND_GROUPS = [
 	"Admin",
 	"Your account",
 	"Instance administration",
+	"Organization administration",
 	"Switch workspace",
 	"Actions",
 	"Help",
@@ -92,6 +93,7 @@ export interface CommandListInputs {
 	isOwner: boolean;
 	/** An instance admin (ADR 0017). */
 	isAppAdmin: boolean;
+	isOrganizationAdmin?: boolean;
 	/** Whether the sidebar lists Ask Hephaestus. */
 	showConversation: boolean;
 }
@@ -106,6 +108,7 @@ export function commandList({
 	isAdmin,
 	isOwner,
 	isAppAdmin,
+	isOrganizationAdmin = false,
 	showConversation,
 }: CommandListInputs): Command[] {
 	const commands: Command[] = [];
@@ -165,6 +168,9 @@ export function commandList({
 		page(id, "Your account", link, keywords);
 	}
 	page("ai-choice", "Your account", settingsLink("ai", "ai-choice"), ["model", "No AI", "cloud"]);
+	if (isOrganizationAdmin) {
+		entryPages("Organization administration", organizationEntries(chromeWorkspace));
+	}
 	if (isAppAdmin) {
 		entryPages("Instance administration", instanceEntries(chromeWorkspace));
 	}

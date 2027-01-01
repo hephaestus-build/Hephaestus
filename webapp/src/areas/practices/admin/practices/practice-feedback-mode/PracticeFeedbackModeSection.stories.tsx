@@ -722,7 +722,7 @@ export const OffDirectAndInherited = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /^Testing\b/u }));
 		const off =
-			"Reviews still record observations. Hephaestus sends no feedback on the work, on practice pages, or in conversations.";
+			"Reviews still record checks. Hephaestus sends no feedback on the work, on practice pages, or in conversations.";
 		const inherited = canvas.getByText("Covers the new branch").closest("li");
 		const direct = canvas.getByText("Names what it asserts").closest("li");
 		if (!(inherited instanceof HTMLElement) || !(direct instanceof HTMLElement)) {

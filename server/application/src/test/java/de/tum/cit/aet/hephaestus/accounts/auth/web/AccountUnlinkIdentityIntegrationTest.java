@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
@@ -40,6 +41,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
+
+    @Autowired
+    private GitProviderRegistry servers;
 
     @Autowired
     private WebTestClient webTestClient;
@@ -407,6 +411,7 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
         provider.setType(LoginProvider.ProviderType.OIDC);
         provider.setDisplayName("School Login");
         provider.setBaseUrl(issuer);
+        provider.setServerId(servers.resolveProviderId(provider.getType().name(), provider.getBaseUrl()));
         provider.setClientId("client-id");
         provider.replaceClientSecret("client-secret", systemSecrets);
         provider.setScopes("openid profile email");
@@ -541,6 +546,7 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
             login.setType(loginType);
             login.setDisplayName(type.name());
             login.setBaseUrl(serverUrl);
+            login.setServerId(servers.resolveProviderId(login.getType().name(), login.getBaseUrl()));
             login.setClientId("client-id");
             login.replaceClientSecret("client-secret", systemSecrets);
             login.setScopes(

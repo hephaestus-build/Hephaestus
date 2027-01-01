@@ -139,7 +139,9 @@ public class GroupWorkspaceMembers {
                 .findActive(workspaceId, grant.connectionId())
                 .filter(active -> active.fencingToken().equals(grant))
                 .orElse(null);
-        if (source == null
+        if (root.getWorkspaceId() != workspaceId
+                || root.getConnectionId() != grant.connectionId()
+                || source == null
                 || providers
                         .findProviderId(source.kind().name(), source.serverUrl())
                         .filter(root.getProviderId()::equals)

@@ -33,12 +33,14 @@ class StandingWorkspaceAccessAdapter implements StandingWorkspaceAccess {
         Optional<Workspace> workspace = workspaces.findById(workspaceId).filter(WorkspaceAdmission::serves);
         if (activeInstanceAdmin.isEmpty() || workspace.isEmpty()) return false;
 
-        boolean instanceAdmin = activeInstanceAdmin.get();
         Set<WorkspaceRole> roles = memberships
                 .findByWorkspace_IdAndId_AccountId(workspaceId, accountId)
                 .flatMap(WorkspaceAdmission::roleOf)
                 .map(Set::of)
-                .orElseGet(() -> WorkspaceAdmission.elevatedRoles(workspace.get(), instanceAdmin));
-        return WorkspaceAdmission.grants(roles, instanceAdmin, required);
+                .orElseGet(Set::of);
+        return WorkspaceAdmission.grants(roles, required)
+                || (activeInstanceAdmin.get()
+                        && !workspace.get().isPersonal()
+                        && memberships.hasEmergencyAccess(workspaceId, accountId));
     }
 }

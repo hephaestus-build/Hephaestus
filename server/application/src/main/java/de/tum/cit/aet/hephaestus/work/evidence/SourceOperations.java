@@ -42,7 +42,7 @@ public interface SourceOperations {
                     || generation <= 0
                     || audience.isBlank()
                     || ownerId.isBlank()
-                    || !Set.of("review", "run", "mentor", "calibration").contains(ownerKind)) {
+                    || !Set.of("review", "run", "personal", "case").contains(ownerKind)) {
                 throw new IllegalArgumentException("Invalid evidence authority");
             }
         }
@@ -54,8 +54,8 @@ public interface SourceOperations {
         public boolean isForItsPerson() {
             return accountId > 0
                     && switch (ownerKind) {
-                        case "mentor" -> audience.equals("PERSONAL");
-                        case "calibration" -> audience.equals("OPERATIONAL");
+                        case "personal" -> audience.equals("PERSONAL");
+                        case "case" -> audience.equals("OPERATIONAL");
                         default -> audience.equals("PERSONAL") || audience.equals("OPERATIONAL");
                     };
         }

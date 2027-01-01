@@ -19,23 +19,21 @@ import { StoppedBanner } from "@/areas/actions/admin/instance/StoppedBanner";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { problemIsRetryable } from "@/lib/problem-detail";
 import { useAuth } from "@/runtime/auth/AuthContext";
-import { isAppAdmin, resolveCurrentUser } from "@/runtime/auth/guard";
+import { isAppAdmin as hasInstanceRole, resolveCurrentUser } from "@/runtime/auth/guard";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
-/**
- * The client is not a security boundary — every `/admin` endpoint is enforced server-side by
- * `hasAuthority('app_admin')` (ADR 0017), so this guard only avoids a pointless flash of admin UI.
- *
- * The banner of silent mode or of the emergency stop is pinned by the layout rather than per page: an engaged brake must stay
- * visible wherever the operator navigates.
- */
+import { organizationPage } from "@/lib/commands/admin-pages";
+
 export const Route = createFileRoute("/_authenticated/admin")({
 	search: {
 		middlewares: [retainSearchParams<typeof RootRoute.types.fullSearchSchema>(["chromeWorkspace"])],
 	},
-	beforeLoad: async ({ context }) => {
+	beforeLoad: async ({ context, location }) => {
 		const user = await resolveCurrentUser(context.queryClient);
-		if (!isAppAdmin(user)) {
+		const allowed = organizationPage(location.pathname)
+			? user?.roles?.includes("organization_admin") === true
+			: hasInstanceRole(user);
+		if (!allowed) {
 			throw redirect({ to: "/" });
 		}
 	},
@@ -43,6 +41,16 @@ export const Route = createFileRoute("/_authenticated/admin")({
 });
 
 function AdminLayout() {
+	const { isAppAdmin } = useAuth();
+	return (
+		<>
+			{isAppAdmin && <InstanceBanner />}
+			<Outlet />
+		</>
+	);
+}
+
+function InstanceBanner() {
 	const { getUserId } = useAuth();
 	const silentModeOptions = adminGetSilentModeOptions();
 	const silentModeQuery = useQuery(silentModeOptions);
@@ -74,14 +82,9 @@ function AdminLayout() {
 			/>
 		);
 	}
-	return (
-		<>
-			{topStrip ? (
-				<div data-slot="page-notice" className="mx-auto mb-6 w-full max-w-6xl">
-					{topStrip}
-				</div>
-			) : null}
-			<Outlet />
-		</>
-	);
+	return topStrip ? (
+		<div data-slot="page-notice" className="mx-auto mb-6 w-full max-w-6xl">
+			{topStrip}
+		</div>
+	) : null;
 }

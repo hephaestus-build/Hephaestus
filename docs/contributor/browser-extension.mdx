@@ -196,9 +196,7 @@ The flow is in `docs/auth-architecture.md`.
 
 - `GET /identity-providers` reports a `use` for each provider.
   The extension offers `SIGN_IN` registrations for sign-in and shows a separate form for `DEV_SIGN_IN`.
-  It skips `LINK_ONLY` and unknown values.
-  If all rows omit `use`, the extension checks the version on the same server.
-  It uses the old provider types only for published 1.0.0 release candidates through `1.0.0-rc.31`.
+  It skips `LINK_ONLY`, missing values and unknown values.
 - `GET /user/work?url=` (`resolveWorkAcrossWorkspaces`) answers which workspaces of the caller know the work of a page.
   It belongs to the account, not to a workspace.
   It asks each workspace where the caller is an active member and that has a GitHub or GitLab connection.
@@ -216,10 +214,10 @@ The flow is in `docs/auth-architecture.md`.
   The report then offers the others and takes none for the reader.
 - The worker shares one `/user/work` read in flight per session generation and address between report reads.
   A confirmation reads again.
-- Feedback and results come from the chosen workspace only, when the report shows them.
+- Feedback and checks come from the chosen workspace only, when the report shows them.
   The worker first asks that workspace's `review-context` whether the work is still there.
-  It then reads `GET …/practices/feedback/on-work` (`getOwnDeliveredWorkFeedback`) or `GET …/practices/results` (`listOwnResults`).
-- A server without `/user/work` answers 404, and the report says that the server is too old.
+  It then reads `GET …/practices/feedback/on-work` (`getOwnDeliveredWorkFeedback`) or `GET …/practices/checks` (`listOwnChecks`).
+- If `/user/work` fails, the report shows the error.
 - The comments list each piece of feedback's practices, delivery time, and recorded provider comments, for the caller, regardless of role.
   It includes the provider comment handle and recorded permalink, but never a body.
   The worker counts one comment per handle and keeps handles private.
@@ -237,10 +235,9 @@ The flow is in `docs/auth-architecture.md`.
 ### Shared vocabulary
 
 The server sends a label beside some review codes.
-The extension shows the label text for the outcome and severity of a result and for the status of a review.
+The extension shows the label text for the outcome and severity of a check and for the status of a review.
 It also shows the label text for the reason why the server refused a review request.
-A server older than these labels sends none.
-Then the extension shows the word from the webapp's registries.
+For an absent label, the extension uses the word from the webapp's registries.
 Icons, tones, descriptions and the currentness note always come from the registries.
 
 The registries are under `webapp/src/components/practice-vocabulary/*-defs.ts`, imported by path. `@/api/*` resolves to the
@@ -401,14 +398,14 @@ and [Primer's progressive disclosure](https://primer.style/product/ui-patterns/p
 one attributed summary line — "Only level 1 can be expanded and collapsed".
 It opens into flat second-level rows for the reader's comments.
 Each row links to that comment on the provider. Then the
-reader's results, practice, outcome and one sentence each, and under a not met result the one-line
+reader's checks, practice, outcome and one sentence each, and under a not met check the one-line
 summary of each problem. Then the precise review time and the
 links into the web app. Nothing inside opens further, and nothing repeats what the line already says.
 
 Each action has one visible placement. The report omits successfully empty groups, but still shows loading and failure states.
 
 Keep Hephaestus visibly identified even when the report has a warning or error. Provider styling
-must not make a Hephaestus result look like a provider's merge check.
+must not make a Hephaestus check look like a provider's merge check.
 
 The report participates in the page's normal scrolling. Do not contain overscroll.
 Do not forward wheel events through the frame bridge.

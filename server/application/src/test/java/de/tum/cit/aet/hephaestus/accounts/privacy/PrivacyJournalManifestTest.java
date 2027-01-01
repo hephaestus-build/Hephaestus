@@ -31,9 +31,9 @@ class PrivacyJournalManifestTest {
 
     @Test
     void shouldReadBackTheMessageReferencesThatTheJournalWrites() {
-        Map<String, Object> refs = Map.of("workspaceId", 37L, "entryId", UUID.randomUUID());
+        Map<String, Object> refs = Map.of("recordId", UUID.randomUUID());
 
-        assertThat(readBack(PrivacyJournalKind.ENTRY_DELETED, refs)).isEqualTo(refs);
+        assertThat(readBack(PrivacyJournalKind.RECORD_DELETED, refs)).isEqualTo(refs);
     }
 
     @Test
@@ -146,7 +146,6 @@ class PrivacyJournalManifestTest {
         assertThat(readBack(PrivacyJournalKind.PERSON_ERASED, refs)).isEqualTo(refs);
     }
 
-    /** A fact of an earlier release names no identity. */
     @Test
     void shouldReadBackTheIdentitiesOfAFactAboutAnAccountAndAcceptAFactWithoutThem() {
         var identities = List.of(
@@ -159,7 +158,7 @@ class PrivacyJournalManifestTest {
                 PrivacyJournalKind.AI_CHOICE_NARROWED,
                 Map.of("accountId", 37L, "choice", "NO_AI", "decidedAt", Instant.parse("2026-12-19T13:00:00Z")),
                 PrivacyJournalKind.MEMBERSHIP_ENDED,
-                Map.of("accountId", 37L, "workspaceId", 5L));
+                Map.of("accountId", 37L, "workspaceId", 5L, "endedBy", "ADMIN"));
         facts.forEach((kind, refs) -> {
             assertThat(readBack(kind, refs)).isEqualTo(refs);
             var named = new HashMap<>(refs);
@@ -299,9 +298,9 @@ class PrivacyJournalManifestTest {
     @Test
     void shouldRefuseContentInARecoveryFact() {
         assertThatThrownBy(() -> PrivacyJournalReferences.validate(
-                        PrivacyJournalKind.ENTRY_DELETED,
-                        Map.of("workspaceId", 37L, "entryId", UUID.randomUUID(), "message", "private words")))
+                        PrivacyJournalKind.RECORD_DELETED,
+                        Map.of("recordId", UUID.randomUUID(), "message", "private words")))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Invalid recovery references for ENTRY_DELETED");
+                .hasMessage("Invalid recovery references for RECORD_DELETED");
     }
 }

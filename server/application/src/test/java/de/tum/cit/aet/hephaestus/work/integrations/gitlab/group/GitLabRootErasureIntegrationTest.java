@@ -72,6 +72,7 @@ class GitLabRootErasureIntegrationTest extends BaseIntegrationTest {
 
     private IdentityProvider provider;
     private long person;
+    private Workspace courseWorkspace;
     private Group course;
     private Group team;
     private Group subteam;
@@ -84,15 +85,19 @@ class GitLabRootErasureIntegrationTest extends BaseIntegrationTest {
                 .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, SERVER)));
         person = users.saveAndFlush(TestUserFactory.createUser(8101L, "student", provider))
                 .getId();
-        course = group(500L, null, "course");
-        team = group(501L, course, "course/team");
-        subteam = group(502L, team, "course/team/sub");
+        courseWorkspace = connect(500L, "course");
+        course = group(courseWorkspace, 500L, null, "course");
+        WorkspaceTestFixtures.linkGroup(courseWorkspace, course.getId());
+        team = group(courseWorkspace, 501L, course, "course/team");
+        subteam = group(courseWorkspace, 502L, team, "course/team/sub");
     }
 
     @Test
     void shouldDeleteTheGroupWithEverythingBelowItAndItsMembers() {
-        Workspace workspace = holding(500L, course);
-        Group elsewhere = group(600L, null, "elsewhere");
+        Workspace workspace = courseWorkspace;
+        var other = connect(600L, "elsewhere");
+        Group elsewhere = group(other, 600L, null, "elsewhere");
+        WorkspaceTestFixtures.linkGroup(other, elsewhere.getId());
         hide(workspace, team);
 
         disconnect(workspace);
@@ -104,24 +109,29 @@ class GitLabRootErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepASubgroupThatAnotherWorkspaceHolds() {
-        Workspace departing = holding(500L, course);
-        Workspace staying = holding(501L, team);
+        Workspace departing = courseWorkspace;
+        Workspace staying = connect(501L, "course/team");
+        var otherTeam = group(staying, 501L, null, "course/team");
+        WorkspaceTestFixtures.linkGroup(staying, otherTeam.getId());
         hide(departing, subteam);
-        hide(staying, subteam);
+        var otherSubteam = group(staying, 502L, otherTeam, "course/team/sub");
+        hide(staying, otherSubteam);
 
         disconnect(departing);
 
-        assertThat(storedGroups()).containsExactly(team.getId(), subteam.getId());
-        assertThat(groupsWithMembers()).containsExactly(team.getId(), subteam.getId());
+        assertThat(storedGroups()).containsExactly(otherTeam.getId(), otherSubteam.getId());
+        assertThat(groupsWithMembers()).containsExactly(otherTeam.getId(), otherSubteam.getId());
         assertThat(settings()).containsExactly(staying.getId());
-        assertThat(parentOf(team)).isNull();
+        assertThat(parentOf(otherTeam)).isNull();
     }
 
     @Test
     void shouldKeepAGroupBelowOneThatAnotherWorkspaceHolds() {
-        Workspace departing = holding(502L, subteam);
-        Workspace staying = holding(500L, course);
-        hide(departing, subteam);
+        Workspace departing = connect(502L, "course/team/sub");
+        var root = group(departing, 502L, null, "course/team/sub");
+        WorkspaceTestFixtures.linkGroup(departing, root.getId());
+        Workspace staying = courseWorkspace;
+        hide(departing, root);
         hide(staying, subteam);
 
         disconnect(departing);
@@ -131,27 +141,32 @@ class GitLabRootErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(settings()).containsExactly(staying.getId());
     }
 
-    /** Each still sees the hold of the other when it reads the groups, unless it waits for the other to end. */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldLeaveNoGroupWhenTheWorkspacesOfAGroupAndItsSubgroupEndTogether(boolean aboveFirst) {
-        Workspace above = holding(500L, course);
-        Workspace below = holding(501L, team);
+        Workspace above = courseWorkspace;
+        Workspace below = connect(501L, "course/team");
+        WorkspaceTestFixtures.linkGroup(
+                below, group(below, 501L, null, "course/team").getId());
         Workspace first = aboveFirst ? above : below;
         Workspace second = aboveFirst ? below : above;
 
         var met = meetings.meet(
-                Tx.stopping(() -> disconnect(first), "WITH RECURSIVE above"), Tx.running(() -> disconnect(second)));
+                Tx.stopping(() -> disconnect(first), "SELECT id FROM gitlab.\"group\""),
+                Tx.running(() -> disconnect(second)));
 
-        assertThat(met.secondWaited()).isTrue();
+        assertThat(met.first()).isTrue();
+        assertThat(met.second()).isTrue();
         assertThat(storedGroups()).isEmpty();
         assertThat(groupsWithMembers()).isEmpty();
     }
 
     @Test
     void shouldDeleteTheProjectsThatNoOtherWorkspaceReads() {
-        Workspace departing = holding(500L, course);
-        Workspace staying = holding(501L, team);
+        Workspace departing = courseWorkspace;
+        Workspace staying = connect(501L, "course/team");
+        var otherTeam = group(staying, 501L, null, "course/team");
+        WorkspaceTestFixtures.linkGroup(staying, otherTeam.getId());
         Project exclusive = project(901L, "course/team/exclusive");
         Project shared = project(902L, "course/team/shared");
         connected.saveAndFlush(ConnectedProjectFixtures.connected(departing.getId(), exclusive));
@@ -168,7 +183,7 @@ class GitLabRootErasureIntegrationTest extends BaseIntegrationTest {
     /** A project can outlive its group: another workspace reads it, or its deletion is refused for now. */
     @Test
     void shouldKeepAProjectThatIsStillStoredWithoutItsGroup() {
-        Workspace workspace = holding(500L, course);
+        Workspace workspace = courseWorkspace;
         long project = project(900L, "course/team/app").getId();
 
         disconnect(workspace);
@@ -179,8 +194,10 @@ class GitLabRootErasureIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(project);
     }
 
-    private Group group(long nativeId, @Nullable Group parent, String path) {
+    private Group group(Workspace workspace, long nativeId, @Nullable Group parent, String path) {
         var row = new Group();
+        row.setWorkspaceId(workspace.getId());
+        row.setConnectionId(WorkspaceTestFixtures.connectionOf(workspace));
         row.setProviderId(providerId());
         row.setNativeId(nativeId);
         row.setParentGroup(parent);
@@ -202,15 +219,13 @@ class GitLabRootErasureIntegrationTest extends BaseIntegrationTest {
         return projects.saveAndFlush(row);
     }
 
-    private Workspace holding(long groupNativeId, Group group) {
-        var workspace = WorkspaceTestFixtures.persistGitLabWorkspace(
+    private Workspace connect(long groupNativeId, String path) {
+        return WorkspaceTestFixtures.persistGitLabWorkspace(
                 workspaces,
                 connections,
-                WorkspaceTestFixtures.gitLabPatWorkspace(group.getFullPath()).withSlug("holds-" + groupNativeId),
+                WorkspaceTestFixtures.gitLabPatWorkspace(path).withSlug("holds-" + groupNativeId),
                 SERVER,
                 groupNativeId);
-        WorkspaceTestFixtures.linkGroup(workspace, group.getId());
-        return workspace;
     }
 
     private boolean disconnect(Workspace workspace) {

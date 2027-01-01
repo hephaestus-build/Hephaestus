@@ -310,7 +310,7 @@
 - Team members can now take a submitted version back in the app. "Withdraw this version" on the project review page is open to every current member of the team. Before anything is deleted, a confirmation says what goes now, what an hourly cleanup deletes later and what stays. Afterwards the version's reviews show "Evidence no longer available". A withdrawal cannot be undone, but the team can submit a new version. A place that a message from Hephaestus cites no longer reads "No longer available" while the work is still there.
 - Copies on GitHub and GitLab now carry a stable delivery key and generation for recovery after a restore.
 
-  **Operators:** This is a stopped upgrade. Drain started writes to GitHub and GitLab before you stop every runtime role. See [Drain copies on the work before upgrade](https://docs.hephaestus.build/admin/upgrade-notes/work-copy-delivery-keys).
+  **Operators:** This is a stopped upgrade. Drain started writes to GitHub and GitLab before you stop every runtime role. See [Drain copies on the work before upgrade](https://docs.hephaestus.build/admin/upgrade-to-1-0).
 
 ### Patch Changes
 
@@ -674,7 +674,7 @@
 - The practice feedback and research switches keep keyboard focus while your choice saves. A spinner appears in the switch if the save takes more than a second.
 - GitHub and GitLab push events no longer reset the recorded line counts for a commit when the event omits those counts.
 - Practice reviews skip disabled model assignments and can use another enabled assignment that meets the review's data handling rules. The conversation team model lookup also skips disabled assignments.
-- The announcement that a Slack channel is monitored carries a delivery key like other Slack notices, so recovery finds it after a restore. [Drain Slack posts before upgrade](https://docs.hephaestus.build/admin/upgrade-notes/slack-delivery-keys) now names it.
+- The announcement that a Slack channel is monitored carries a delivery key like other Slack notices, so recovery finds it after a restore. [Drain Slack posts before upgrade](https://docs.hephaestus.build/admin/upgrade-to-1-0) now names it.
 - The review trace now shows when work waits because Hephaestus may not read it yet, for example in a paused Slack channel.
   When consent returns before the event expires, Hephaestus can retry the review if the recorded version is still available.
 - In a Slack direct message, Hephaestus now uses only the Slack part of your conversation, your workspace's practices and your workspace's name. It no longer looks at your work, code, observations or feedback from Slack. Ask in the app for those. The Slack switch for your personal context keeps your consent. Hephaestus does not use your personal context in Slack yet, with the switch on or off.
@@ -1479,7 +1479,7 @@
 
 - The instance database records privacy facts for erasure recovery, including when someone withdraws Slack channel-message consent. The backup job reports its oldest recovery point. When the report is missing or stale, the journal keeps every fact until a new report arrives.
 
-  **Operators:** If the chart manages your backups, rerun the release key setup with backups enabled to add the backup reporter password. See [privacy journal retention](https://docs.hephaestus.build/admin/upgrade-notes/privacy-journal).
+  **Operators:** If the chart manages your backups, rerun the release key setup with backups enabled to add the backup reporter password. See [privacy journal retention](https://docs.hephaestus.build/admin/upgrade-to-1-0).
 
 - Operators can publish Hephaestus in numbers: the totals of their instance for each closed half-year, at `GET /api/public/usage`, with no sign-in. It shows workspaces, developers whose work was reviewed, reviewed work, practice reviews, and practice feedback delivered. Each figure is rounded down, and a half-year shows figures only if at least 5 workspaces and 5 developers took part. It is off by default. Set `config.publicUsage.enabled`, or turn it on with `PUT /api/admin/settings/public-usage`. The first release covers every closed half-year since the first practice review. An instance admin can withdraw a released half-year or one of its figures for good. The reads have their own rate limit, 60 each minute by default (`HEPHAESTUS_RATE_LIMIT_PUBLIC_USAGE_CAPACITY`, `HEPHAESTUS_RATE_LIMIT_PUBLIC_USAGE_PERIOD`).
 - Product feedback drafts use the sandbox runtime. If the runtime is off or the model times out, the report goes on without a draft.
@@ -2533,7 +2533,7 @@
 
 - A host's reconciler now accepts a later release that adds or removes a chart image, and each release proves that the previous release's verifier accepts it before it publishes.
 
-  **Operators:** a pull-based host with reconciler tooling from before 1.0.0-rc.4 stops at that release with `does not pin the v1.0.0-rc.4 images`. Follow [Hosts with reconciler tooling from before 1.0.0-rc.4](https://docs.hephaestus.build/admin/upgrade-to-1-0#hosts-with-reconciler-tooling-from-before-100-rc4) once, before you resume the timer.
+  **Operators:** a pull-based host with reconciler tooling from before 1.0.0-rc.4 stops at that release with `does not pin the v1.0.0-rc.4 images`. Follow [Hosts with reconciler tooling from before 1.0.0-rc.4](https://docs.hephaestus.build/admin/upgrade-to-1-0) once, before you resume the timer.
 
 - Product feedback now follows one defined set of states, so a report's status only says what really happened. A report bound for the admins no longer reads **Filing** while it waits, and no status suggests that an email went out. **Operators:** stop every role before this upgrade, because stored states are renamed.
 - Sending product feedback now takes one step. Write a sentence and select **Send**: a first report no longer asks you to choose between public and private first. A report stays private unless you select **Post as a public GitHub issue**, and Hephaestus remembers that choice for your next report. The notice after sending says where the report went and how to make it public. Instance admins now get a link to their own private issues in **Your reports**. Each report now carries the page route and release without a step. A route holds no name or ID, and it reaches a public issue only with your choice. The composer no longer sends browser details. **Operators:** add the page route and the release to your privacy notice if it lists what a report carries.

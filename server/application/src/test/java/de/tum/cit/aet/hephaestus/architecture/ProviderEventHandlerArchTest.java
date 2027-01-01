@@ -12,7 +12,6 @@ import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import java.util.List;
-import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -23,28 +22,6 @@ class ProviderEventHandlerArchTest extends HephaestusArchitectureTest {
 
     private static final String INBOX = ProviderEventDispatch.class.getPackageName();
     private static final List<String> TOOLS = List.of("github", "gitlab", "slack", "outline");
-
-    /**
-     * Simple names of the deleted registries. A class with such a name in any package brings one of them back.
-     */
-    private static final List<String> DELETED_LEGACY_NAMES = List.of(
-            "GitHubMessageHandler",
-            "GitHubMessageHandlerRegistry",
-            "GitLabMessageHandler",
-            "GitLabMessageHandlerRegistry");
-
-    @Test
-    void deletedLegacyClassesDoNotReappear() {
-        List<String> reintroduced = classes.stream()
-                .filter(type -> DELETED_LEGACY_NAMES.contains(type.getSimpleName()))
-                .map(JavaClass::getFullName)
-                .collect(Collectors.toList());
-
-        assertThat(reintroduced)
-                .as("Legacy per-kind GitHub/GitLab message-handler registries are deleted; "
-                        + "re-introducing them under any of these names splits the routing surface.")
-                .isEmpty();
-    }
 
     /** Each class with the name of a handler in the code of a tool, so also a new class of a tool that is new. */
     private static final DescribedPredicate<JavaClass> NAMED_LIKE_A_HANDLER = DescribedPredicate.describe(

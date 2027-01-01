@@ -92,7 +92,7 @@ interface GitLabPlaceRepository extends Repository<User, Long> {
         FROM gitlab.connected_project c JOIN gitlab.project p ON p.provider_id=c.provider_id AND p.native_id=c.native_id
         JOIN gitlab.project_member m ON m.project_id=p.id
         JOIN public."user" u ON u.id=m.user_id AND u.provider_id=p.provider_id
-        LEFT JOIN gitlab."group" source ON source.provider_id=p.provider_id AND source.native_id=m.from_group_native_id
+        LEFT JOIN gitlab."group" source ON source.connection_id=c.connection_id AND source.provider_id=p.provider_id AND source.native_id=m.from_group_native_id
         WHERE c.workspace_id=:workspaceId AND p.id=ANY(CAST(:projects AS bigint[]))
           AND c.unavailable_since IS NULL AND u.type IN ('USER','BOT') AND""" + CURRENT, nativeQuery = true)
     List<Held> projectMembers(long workspaceId, Long[] projects);
@@ -104,7 +104,7 @@ interface GitLabPlaceRepository extends Repository<User, Long> {
             SELECT DISTINCT ON (m.group_id, m.user_id) m.group_id, m.user_id, m.access_level, m.origin, m.expires_at,
                 source.id AS from_group_id
             FROM gitlab.group_member m JOIN gitlab."group" g ON g.id = m.group_id
-            LEFT JOIN gitlab."group" source ON source.provider_id = g.provider_id
+            LEFT JOIN gitlab."group" source ON source.connection_id = g.connection_id AND source.provider_id = g.provider_id
                 AND source.native_id = m.from_group_native_id
             WHERE m.group_id = ANY(CAST(:groups AS bigint[])) AND m.group_id IN (SELECT id FROM tree) AND""" + CURRENT + """
             ORDER BY m.group_id, m.user_id,

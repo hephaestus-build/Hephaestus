@@ -20,10 +20,10 @@ export const WithResults = meta.story({
 		review: {
 			...summary,
 			link: <a href="#review" />,
-			results: [
-				{ resultId: "1", practiceName: "Describe the change", outcome: "MET" },
+			checks: [
+				{ checkId: "1", practiceName: "Describe the change", outcome: "MET" },
 				{
-					resultId: "2",
+					checkId: "2",
 					practiceName: "Test the reported problem",
 					outcome: "NOT_MET",
 					explanation: "Reload the map and check that the stop stays on the route.",
@@ -46,7 +46,7 @@ export const CountsOnly = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/Review of Sam Rivera/u)).toBeVisible();
 		await expect(
-			canvas.getByRole("list", { name: "Practice results in this review" }),
+			canvas.getByRole("list", { name: "Practice checks in this review" }),
 		).toBeVisible();
 		await expect(canvas.queryByRole("link")).toBeNull();
 	},

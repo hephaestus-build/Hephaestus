@@ -19,7 +19,7 @@ import de.tum.cit.aet.hephaestus.ai.run.model.RunModelStarts;
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource;
-import de.tum.cit.aet.hephaestus.mentoring.runtime.MentorRuntime;
+import de.tum.cit.aet.hephaestus.mentoring.runtime.PersonalSessionRuntime;
 import de.tum.cit.aet.hephaestus.mentoring.usage.LlmBudgetExhaustedException;
 import de.tum.cit.aet.hephaestus.mentoring.usage.LlmBudgetNotChosenException;
 import de.tum.cit.aet.hephaestus.mentoring.usage.LlmUnpricedUsageBlockedException;
@@ -38,7 +38,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 class ConversationAdmissionTest extends BaseUnitTest {
-    private final MentorRuntime runtime = mock(MentorRuntime.class);
+    private final PersonalSessionRuntime runtime = mock(PersonalSessionRuntime.class);
     private final RunModelRoutes routes = mock(RunModelRoutes.class);
     private final MemberAiPreferences preferences = mock(MemberAiPreferences.class);
     private final RunModelStarts models = mock(RunModelStarts.class);

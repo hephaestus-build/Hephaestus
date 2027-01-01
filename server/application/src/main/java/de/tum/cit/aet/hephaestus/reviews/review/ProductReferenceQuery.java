@@ -72,7 +72,7 @@ public class ProductReferenceQuery {
             return Map.of();
         }
         List<StoredItem> stored = rows.items(workspaceId, Set.copyOf(ids)).stream()
-                .map(row -> new StoredItem(ProductItemQuery.ref(workspaceId, row), row.removedAt()))
+                .map(row -> new StoredItem(ProductItemQuery.ref(workspaceId, row), row.removedAt(), row.parentId()))
                 .toList();
         var refs = stored.stream().map(StoredItem::ref).toList();
         var account = SecurityUtils.getCurrentAccountId();
@@ -88,7 +88,7 @@ public class ProductReferenceQuery {
                     new ItemRefDTO(
                             Long.toString(ref.itemId()),
                             ref.kind().value(),
-                            ref.parentId() == null ? null : Long.toString(ref.parentId()),
+                            item.parentId() != null && visible.get(ref.itemId()) instanceof ProviderReference.Visible ? Long.toString(item.parentId()) : null,
                             item.removedAt(),
                             admitted(item, visible.get(ref.itemId()))));
         }));
@@ -127,7 +127,7 @@ public class ProductReferenceQuery {
                 }));
     }
 
-    private record StoredItem(ItemRef ref, @Nullable Instant removedAt) {}
+    private record StoredItem(ItemRef ref, @Nullable Instant removedAt, @Nullable Long parentId) {}
 
     public Map<Long, AccountRefDTO> accounts(long workspaceId, Collection<Long> ids) {
         if (ids.isEmpty()) return Map.of();

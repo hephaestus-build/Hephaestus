@@ -220,7 +220,7 @@ test.describe("inline review activity", () => {
 			{ type: "cancel-review", tabId, workspaceSlug: "ext-e2e", reviewId: QUEUED_REVIEW },
 			{ type: "retry-result-processing", tabId, workspaceSlug: "ext-e2e", reviewId: FAILED_REVIEW },
 			{ type: "get-review-details", workspaceSlug: "ext-e2e" },
-			{ type: "list-results", workspaceSlug: "ext-e2e", scope: "workspace" },
+			{ type: "list-checks", workspaceSlug: "ext-e2e", scope: "workspace" },
 			{
 				type: "open-action",
 				workspaceSlug: "ext-e2e",
@@ -301,7 +301,7 @@ test.describe("inline review activity", () => {
 		context,
 	}) => {
 		const options = await signIn(context, "e2e", { admin: true });
-		const hold = await holdServer(context, /\/practices\/results$/u);
+		const hold = await holdServer(context, /\/practices\/checks$/u);
 		const page = await providerPage(context);
 		await providerTab(page, GITLAB_MR);
 		const inline = await openInline(page);
@@ -319,7 +319,7 @@ test.describe("inline review activity", () => {
 		await hold.release();
 		for (const surface of [inline, issueInline]) {
 			await expect(surface.getByRole("link", { name: /^Open in Hephaestus/u })).toHaveCount(0);
-			await expect(surface.getByRole("region", { name: "Your observations" })).toHaveCount(0);
+			await expect(surface.getByRole("region", { name: "Your checks" })).toHaveCount(0);
 			await expect(surface.getByRole("list", { name: "Comments for you" })).toHaveCount(0);
 			await expect(line(surface)).toContainText("Sign in to");
 		}
@@ -329,7 +329,7 @@ test.describe("inline review activity", () => {
 		context,
 	}) => {
 		const options = await signIn(context, "e2e", { admin: true });
-		const hold = await holdServer(context, /\/practices\/results$/u);
+		const hold = await holdServer(context, /\/practices\/checks$/u);
 		const page = await providerPage(context);
 		await providerTab(page, GITLAB_MR);
 		const frame = await openInline(page);
@@ -351,7 +351,7 @@ test.describe("inline review activity", () => {
 		await expect(line(frame)).toContainText("Sign in to");
 		await expect(frame.locator(`a[href="${TRACE_URL}"]`)).toHaveCount(0);
 		await expect(frame.getByRole("list", { name: "Comments for you" })).toHaveCount(0);
-		await expect(frame.getByRole("region", { name: "Your observations" })).toHaveCount(0);
+		await expect(frame.getByRole("region", { name: "Your checks" })).toHaveCount(0);
 	});
 
 	test("changes a frame's workspace without retaining the previous workspace's links", async ({
@@ -425,7 +425,7 @@ test.describe("a developer who is not an admin", () => {
 		await expect(page).toHaveURL(`${GITLAB_MR6}#note_926001`);
 	});
 
-	test("sees their own results and request on their work, and no admin detail on another's", async ({
+	test("sees their own checks and request on their work, and no admin detail on another's", async ({
 		context,
 	}) => {
 		await acceptNotice("e2e-dev", { admin: false });
@@ -439,10 +439,10 @@ test.describe("a developer who is not an admin", () => {
 		await providerTab(own, GITLAB_MR6);
 		const ownFrame = await openInline(own);
 		await expectWork(ownFrame, feedbackPage(MR6_ITEM_ID));
-		const results = ownFrame.getByRole("region", { name: "Your observations" });
-		await expect(results.getByRole("listitem")).toHaveCount(4);
-		await expect(results).toContainText("Not met · 1 problem · Major");
-		await expect(results.getByRole("list", { name: "Problems" })).toHaveText(
+		const checks = ownFrame.getByRole("region", { name: "Your checks" });
+		await expect(checks.getByRole("listitem")).toHaveCount(4);
+		await expect(checks).toContainText("Not met · 1 problem · Major");
+		await expect(checks.getByRole("list", { name: "Problems" })).toHaveText(
 			"Synthetic browser-test problem; no model reviewed this work.",
 		);
 		expect(readsOf(reads, "/members/me")).toStrictEqual([]);
@@ -453,7 +453,7 @@ test.describe("a developer who is not an admin", () => {
 		expect(readsOf(reads, `/practices/items/${MR6_ITEM_ID}/reviews`)).toStrictEqual([]);
 		expect(readsOf(reads, `/practices/items/${MR6_ITEM_ID}/own-trace`)).toStrictEqual([]);
 		expect(
-			readsOf(reads, "/practices/results").map((url) => url.searchParams.get("itemId")),
+			readsOf(reads, "/practices/checks").map((url) => url.searchParams.get("itemId")),
 		).toContain(MR6_ITEM_ID);
 		expect(readsOf(reads, PRACTICE_PAGE_FEEDBACK)).toStrictEqual([]);
 		await expect(ownFrame.getByRole("button", { name: "Request review" }).first()).toBeVisible();

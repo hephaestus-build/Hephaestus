@@ -13,7 +13,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 /**
- * What the Mentor wrote from one board review. A row never changes: the database deletes it when a row that it rests on
+ * What Hephaestus wrote from one board review. A row never changes: the database deletes it when a row that it rests on
  * goes ({@link BoardFeedbackSource}).
  */
 @Entity

@@ -150,7 +150,7 @@ export const control = z.strictObject({
 	cursor: id.optional(),
 });
 export type Inspection = z.infer<typeof inspect>["query"];
-// One person had two accounts. The Mentor of the one that stays takes the other's conversations.
+// One person had two accounts. The personal session of the one that stays takes the other's conversations.
 export const absorption = z.strictObject({
 	owner,
 	generation: z.literal(1),

@@ -44,7 +44,7 @@ export interface Entry {
 	person: string;
 	place: Place;
 	state: "planned" | "saying" | "said" | "closed";
-	/** The saved intent (work) or the token of the Mentor that took it (private). */
+	/** The saved intent (work) or the token of the personal session that took it (private). */
 	held?: string;
 	receipt?: string;
 	/** The result changed after it was told here: the writer of this place owes the correction in words. */
@@ -76,7 +76,7 @@ export interface Intent {
 export interface Item {
 	n: number;
 	revision: string;
-	/** A person has one Mentor in each workspace: `personal:<workspace>/<person>`. */
+	/** A person has one personal session in each workspace: `personal:<workspace>/<person>`. */
 	workspace: string;
 	/** The one session that writes on the work. */
 	writer: string;
@@ -116,8 +116,8 @@ export const entryKey = (problem: string, person: string, place: Place) =>
 	`${problem}|${person}|${place}`;
 export const mentorOf = (item: Pick<Item, "workspace">, person: string) =>
 	`personal:${item.workspace}/${person}`;
-/** A tool account without a person has no Mentor, so nothing is planned for it in private. */
-const hasMentor = (person: string) => !person.startsWith("tool:");
+/** A tool account without a person has no personal session, so nothing is planned for it in private. */
+const hasPersonalSession = (person: string) => !person.startsWith("tool:");
 export function newItem(workspace: string, writer: string, revision: string): Item {
 	return {
 		n: 0,
@@ -269,7 +269,7 @@ function freeAgain(item: Item, entry: Entry | undefined) {
 	if (state === "open" && !gone) {
 		entry.state = "planned";
 	} else {
-		entry.reason = gone ? "the Mentor ended" : state;
+		entry.reason = gone ? "the personal session ended" : state;
 	}
 }
 function plan(item: Item, problem: Problem) {
@@ -277,13 +277,13 @@ function plan(item: Item, problem: Problem) {
 		for (const place of problem.personal
 			? (["private"] as const)
 			: (["work", "private"] as const)) {
-			if (place === "private" && !hasMentor(person)) {
+			if (place === "private" && !hasPersonalSession(person)) {
 				continue;
 			}
 			const key = entryKey(problem.id, person, place);
 			item.entries[key] ??=
 				place === "private" && item.gone[mentorOf(item, person)] === true
-					? { problem: problem.id, person, place, state: "closed", reason: "the Mentor ended" }
+					? { problem: problem.id, person, place, state: "closed", reason: "the personal session ended" }
 					: { problem: problem.id, person, place, state: "planned" };
 		}
 	}
@@ -867,7 +867,7 @@ function tell(item: Item, entry: Entry, kind: Intent["kind"], native: string, de
 }
 
 /**
- * A Mentor takes private entries before it talks about them. Taking returns the token that
+ * A personal session takes private entries before it talks about them. Taking returns the token that
  * its standing answer confirms. A problem that changed after it was told is taken to correct it.
  */
 export function take(
@@ -925,7 +925,7 @@ export function take(
 }
 
 /**
- * The Mentor's answer stands with this text, or it never came (no text). A point that the answer
+ * The personal session's answer stands with this text, or it never came (no text). A point that the answer
  * is not about is free again. A second call changes nothing.
  */
 export function spoken(item: Item, by: string, token: string, text?: string) {
@@ -970,7 +970,7 @@ export function spoken(item: Item, by: string, token: string, text?: string) {
 	return item.n;
 }
 
-/** The entries that a session holds. A Mentor that restarts asks this and frees what it did not say. */
+/** The entries that a session holds. A personal session that restarts asks this and frees what it did not say. */
 export function held(item: Item, by: string) {
 	return Object.entries(item.entries)
 		.filter(([, entry]) => entry.state === "saying" && writerOf(item, entry) === by)
@@ -991,7 +991,7 @@ export function ended(item: Item, session: string) {
 			const taken = entry.state === "saying";
 			delete entry.held;
 			entry.state = "closed";
-			entry.reason = "the Mentor ended";
+			entry.reason = "the personal session ended";
 			if (taken) {
 				freeAgain(item, otherPlace(item, entry));
 			}

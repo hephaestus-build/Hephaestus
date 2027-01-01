@@ -136,8 +136,6 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
         project.setWebUrl("https://gitlab.lrz.de/hephaestustest/demo-repository");
         project.setVisibility(ProjectVisibility.PRIVATE);
         project.setDefaultBranch("main");
-        project.setGroup(groups.save(group));
-        this.project = projects.save(project);
         var workspace = new Workspace();
         workspace.setWorkspaceSlug("push-fixture");
         workspace.setDisplayName("Push fixture");
@@ -151,7 +149,11 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
                 connection,
                 new Connection.Root(42L, AccountType.ORG, Objects.requireNonNull(workspace.getAccountLogin()), null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
-        connections.saveAndFlush(connection);
+        group.setWorkspaceId(workspace.getId());
+        group.setConnectionId(
+                Objects.requireNonNull(connections.saveAndFlush(connection).getId()));
+        project.setGroup(groups.save(group));
+        this.project = projects.save(project);
         connectedProjects.saveAndFlush(ConnectedProjectFixtures.connected(workspace.getId(), project));
 
         this.workspace = workspace;

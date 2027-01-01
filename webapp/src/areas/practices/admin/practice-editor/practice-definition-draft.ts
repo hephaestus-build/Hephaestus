@@ -158,7 +158,7 @@ function textOrNull(text: string): string | null {
 	return hasText(trimmed) ? trimmed : null;
 }
 
-/** Text that the review reads keeps the space around it: a changed character makes earlier results old. */
+/** Text that the review reads keeps the space around it: a changed character makes earlier checks old. */
 function reviewTextOrNull(text: string): string | null {
 	return hasText(text.trim()) ? text : null;
 }
