@@ -549,10 +549,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 beans.getAutowireCapableBeanFactory().initializeBean(service, "personDataWithPausedJournal"));
     }
 
-    /** Reads person data as the person-data job does: in a transaction bound to the person's account. */
-    private <T> T asJob(long account, Supplier<T> read) {
+    /** A person-data job binds the account and the exact identities of the selection. */
+    private <T> T asPerson(PersonScope person, Supplier<T> read) {
         return Objects.requireNonNull(transactions.execute(status -> {
-            ownerScope.ofJob(account);
+            ownerScope.ofPerson(person.accountId(), person.identities());
             return read.get();
         }));
     }
@@ -2780,8 +2780,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         // Shared source aggregates change; compare the other person's own rows.
         PersonScope otherPrimaryScope =
                 new PersonScope(otherScope.accountId(), otherScope.identities(), otherScope.userIds());
-        var otherSelection = asJob(otherId, () -> registry.select(otherPrimaryScope));
-        Map<String, Object> otherRows = asJob(otherId, () -> {
+        var otherSelection = asPerson(otherPrimaryScope, () -> registry.select(otherPrimaryScope));
+        Map<String, Object> otherRows = asPerson(otherPrimaryScope, () -> {
             Map<String, Object> rows = new TreeMap<>();
             for (var contributor : TestDataOwner.contributors(catalogs))
                 rows.put(
@@ -3217,8 +3217,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         // Both closures may retain only anonymised, tombstone or control rows. The store of each such row says why
         // nothing of the person is left in it. A store that needs no such exception any more must lose it.
         var resolvedAfter = resolver.resolve(targetAccount.getId(), frozen.identities());
-        Map<String, Long> reselected = asJob(targetId, () -> registry.counts(registry.select(resolvedAfter)));
-        var frozenAfter = asJob(targetId, () -> registry.select(frozen));
+        Map<String, Long> reselected = asPerson(resolvedAfter, () -> registry.counts(registry.select(resolvedAfter)));
+        var frozenAfter = asPerson(frozen, () -> registry.select(frozen));
         Map<String, List<Long>> remaining = new TreeMap<>();
         for (var store : registry.stores()) {
             long resolvedRows = Objects.requireNonNull(reselected.get(store.store()));
@@ -3231,11 +3231,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 .as("Rows still selected after erasure [re-resolved, frozen]: %s", remaining)
                 .isEqualTo(RETAINED_AFTER_ERASURE);
         assertThat(registry.stores())
-                .allSatisfy(store -> assertThat(asJob(
-                                targetId,
-                                () -> List.of(
-                                        store.left(resolvedAfter).rows(),
-                                        store.left(frozen).rows())))
+                .allSatisfy(store -> assertThat(List.of(
+                                asPerson(
+                                        resolvedAfter,
+                                        () -> store.left(resolvedAfter).rows()),
+                                asPerson(frozen, () -> store.left(frozen).rows())))
                         .as("rows left in %s [re-resolved, frozen]", store.store())
                         .allSatisfy(rows -> assertThat(rows).isEmpty()));
         assertThat(accounts.findById(Objects.requireNonNull(targetAccount.getId()))
@@ -3300,8 +3300,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                     .isEqualTo(1);
         }
         for (var contributor : TestDataOwner.contributors(catalogs)) {
-            assertThat(asJob(
-                            otherId,
+            assertThat(asPerson(
+                            otherPrimaryScope,
                             () -> PersonDataBundles.records(
                                     contributor,
                                     Objects.requireNonNull(otherSelection.get(contributor.store())),
