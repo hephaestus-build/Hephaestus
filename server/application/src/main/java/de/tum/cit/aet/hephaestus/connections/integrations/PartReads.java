@@ -243,6 +243,22 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
     }
 
     @Override
+    public Optional<ItemContent> metadata(Address address) {
+        if (!purpose.equals("VIEW")
+                || accountId() <= 0
+                || shared.isPresent()
+                || !address.part().equals("metadata")
+                || address.version().isPresent()
+                || address.member().isPresent()
+                || !declared(address)) return Optional.empty();
+        var before = visibility(address);
+        if (before.isEmpty()) return Optional.empty();
+        return reads.get(request(address), address.item())
+                .filter(value -> address.item().equals(value.item()))
+                .filter(value -> before.equals(visibility(address.at(value.version()))));
+    }
+
+    @Override
     public Answer open(Address address) {
         var kind = kinds.get(address.kind());
         if (kind == null || !kind.parts().containsKey(address.part())) return Gap.UNSUPPORTED;
