@@ -20,12 +20,17 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * {@link ErasedAddresses} in {@code identity_restriction}. A row names its request only until the erasure is complete,
  * because the request leads from the hash to the person ({@link IdentityRestrictionService#release}).
+ *
+ * <p>Each call needs a transaction, because PostgreSQL learns the organization when one starts. A commit sync calls it with
+ * none open.
  */
 @Component
+@Transactional
 @RequiredArgsConstructor
 @WorkspaceAgnostic("An erasure holds at a provider, whichever workspace reads its commits")
 class ErasedAddressHashes implements ErasedAddresses {
