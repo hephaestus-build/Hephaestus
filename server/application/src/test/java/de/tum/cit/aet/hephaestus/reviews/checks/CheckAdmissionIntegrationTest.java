@@ -1560,7 +1560,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     @Test
     void shouldSayWhyAResultNoLongerHoldsOnceItsWorkChangedAndANewerResultCame() {
         var input = eventInput();
-        var at = input.occurredAt().truncatedTo(ChronoUnit.MICROS);
+        var at = Objects.requireNonNull(input.occurredAt()).truncatedTo(ChronoUnit.MICROS);
         long workspace = input.workspaceId();
         var current = data.check(scenario, CheckOutcome.NOT_MET, at.minusSeconds(30));
         var source = productItems.require(workspace, input.itemId());
@@ -1588,8 +1588,10 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     void shouldJudgeAResultThatAnEarlierReleaseEndedByTheWorkAsItIsNow() {
         var input = eventInput();
         long workspace = input.workspaceId();
-        var ended =
-                data.check(scenario, CheckOutcome.NOT_MET, input.occurredAt().minusSeconds(30));
+        var ended = data.check(
+                scenario,
+                CheckOutcome.NOT_MET,
+                Objects.requireNonNull(input.occurredAt()).minusSeconds(30));
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             jdbcTemplate.execute("SET LOCAL session_replication_role = replica");
             jdbcTemplate.update(
