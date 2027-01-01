@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionResult;
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.context.commands.action.IssueActions;
 import de.tum.cit.aet.hephaestus.context.commands.action.RestoreBarrier;
 import de.tum.cit.aet.hephaestus.context.commands.action.RestoreChecks;
@@ -50,7 +49,6 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
@@ -66,9 +64,6 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
             new ProductFeedbackIssues.Issue(77, "I_public", "https://github.com/drill/public/issues/77");
     private static final ProductFeedbackIssues.Issue PRIVATE_ISSUE =
             new ProductFeedbackIssues.Issue(12, "I_private", "https://github.com/drill/private/issues/12");
-
-    @Autowired
-    private ApplicationContext context;
 
     @Autowired
     private RestoreBarrier barrier;
@@ -149,6 +144,7 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
         reportIssues = fixtureSql.asCaller(reportIssues);
         executor = fixtureSql.asCaller(executor);
         removal = fixtureSql.asCaller(removal);
+        barrier = fixtureSql.asCaller(barrier);
         erasure = fixtureSql.asCaller(erasure);
         rows = new IssueRows(jdbc, actions, reportIssues, transactions);
         when(updates.states(List.of(PRIVATE_ISSUE.nodeId())))
@@ -376,7 +372,7 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
 
     /** The barrier covers the whole instance. Set aside earlier tests' live rows as RestoreReconcileTest does. */
     private Instant hold(UUID id) {
-        Instant heldSince = ActionTestSupport.raiseBarrier(context);
+        Instant heldSince = barrier.raise().heldSince();
         fixtureRows.update("""
                 UPDATE agent_action SET restore_outcome = 'REPEATS', check_after = NULL
                  WHERE restore_outcome = 'PENDING' AND id <> ?
