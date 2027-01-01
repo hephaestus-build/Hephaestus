@@ -245,7 +245,7 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
 
     /**
      * #5225: the detection query lists only a completed instance-only Outline erasure. It leaves out a restriction that
-     * an active request owns, a team-keyed erasure, a {@code HIDE_PUBLIC} restriction, and an erasure on another
+     * an active request owns, a team-keyed erasure, and an erasure on another
      * provider. Only an Outline request without a team covers the person in every team.
      */
     @Test
@@ -273,16 +273,11 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
                 .param("provider", outline)
                 .update();
         restrict(outline, "team-erased", COPY_TEAM, "ERASED");
-        restrict(outline, "hidden", "", "HIDE_PUBLIC");
         restrict(gitlab, "gitlab-erased", "", "ERASED");
 
         assertThat(detected())
                 .contains(outline + ":completed")
-                .doesNotContain(
-                        outline + ":resumable",
-                        outline + ":team-erased",
-                        outline + ":hidden",
-                        gitlab + ":gitlab-erased");
+                .doesNotContain(outline + ":resumable", outline + ":team-erased", gitlab + ":gitlab-erased");
     }
 
     /** The rows that one Outline person's copy left in a workspace of its own. */

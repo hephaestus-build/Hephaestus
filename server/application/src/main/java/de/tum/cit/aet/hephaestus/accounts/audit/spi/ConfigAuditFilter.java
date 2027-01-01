@@ -23,13 +23,7 @@ public record ConfigAuditFilter(
         @Nullable Instant from,
         @Nullable Instant to) {
     public String @Nullable [] entityTypeNames() {
-        if (entityTypes == null || entityTypes.isEmpty()) {
-            return null;
-        }
-        return entityTypes.stream()
-                .flatMap(value -> value.storedSpellings().stream())
-                .distinct()
-                .toArray(String[]::new);
+        return names(entityTypes);
     }
 
     public String @Nullable [] actionNames() {

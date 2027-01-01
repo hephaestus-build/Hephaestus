@@ -1571,10 +1571,10 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
     /**
      * A listed identity that the account does not link is done only when its restriction's request finished or is the
-     * account's own. A restriction of another kind, or owned by another person's request, leaves it to the administrator.
+     * account's own. An address restriction or another person's request leaves it to the administrator.
      */
     @ParameterizedTest
-    @ValueSource(strings = {"OWN_REQUEST", "OTHER_REQUEST", "HIDE_PUBLIC"})
+    @ValueSource(strings = {"OWN_REQUEST", "OTHER_REQUEST", "ERASED_ADDRESS"})
     void shouldTakeAnUnlinkedIdentityAsDoneOnlyFromItsRestrictionsRequest(String restriction, CapturedOutput output)
             throws Exception {
         var administrator = new Account("Recovery administrator");
@@ -1595,7 +1595,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                         + " VALUES (gen_random_uuid(), ?, ?, '', ?, ?)",
                 provider,
                 subject,
-                restriction.equals("HIDE_PUBLIC") ? "HIDE_PUBLIC" : "ERASED",
+                restriction.equals("ERASED_ADDRESS") ? "ERASED_ADDRESS" : "ERASED",
                 switch (restriction) {
                     case "OWN_REQUEST" -> own;
                     case "OTHER_REQUEST" -> foreign;

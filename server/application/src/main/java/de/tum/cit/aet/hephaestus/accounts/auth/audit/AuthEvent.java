@@ -36,14 +36,6 @@ public class AuthEvent {
     @Nullable
     private Long accountId;
 
-    /** The SCM user an earlier {@code USER_VIEW} disclosed, who may have no account. View as user is removed. */
-    @Column(name = "viewed_actor_id")
-    @Nullable
-    private Long viewedActorId;
-
-    @Column(name = "viewed_account_id")
-    private @Nullable Long viewedAccountId;
-
     @Column(name = "acting_account_id")
     @Nullable
     private Long actingAccountId;
@@ -99,8 +91,6 @@ public class AuthEvent {
     private boolean elevatedViaInstanceAdmin;
 
     public enum EventType {
-        /** A read through View as user, which is removed. Only earlier rows carry it. */
-        USER_VIEW,
         LOGIN,
         PASSKEY_CHANGED,
         PASSKEY_VERIFIED,
@@ -125,8 +115,6 @@ public class AuthEvent {
         // window, not per request — see WorkspaceElevationRecorder.
         WORKSPACE_ELEVATION,
         INSTANCE_EVENT_REPLAYED,
-        /** The earlier spelling of {@link #INSTANCE_EVENT_REPLAYED}. Only earlier rows carry it. */
-        INSTALLATION_EVENT_REPLAYED,
         // An instance admin's decision on a GitHub App installation: GLOBAL, like the installation's record.
         GITHUB_INSTALLATION_ADOPTED,
         GITHUB_INSTALLATION_DECLINED,
@@ -137,9 +125,6 @@ public class AuthEvent {
         WORKSPACE_DELETION,
         // Refusal of a provider adoption-fence release without a recent sign-in; success is on config audit.
         PROVIDER_RESOURCE_RELEASE,
-        // Historical only: a change of the repository that held a workspace's practices, refused for want of a recent
-        // sign-in. Nothing writes it now (ADR 0199).
-        PRACTICE_REPOSITORY_CHANGE,
         // A change of a workspace's own AI provider connection, refused for want of a recent sign-in; the change
         // itself is on the workspace's config audit trail.
         WORKSPACE_LLM_CONNECTION_CHANGE,
@@ -177,12 +162,8 @@ public class AuthEvent {
         OPERATOR_STATEMENT_CHANGED,
         // An instance admin removed a login that an earlier person erasure left on a purged personal workspace.
         PERSON_DATA_NAMESPACE_REMEDIED,
-        // No code writes it since public activity pages were removed. Stored events keep the type.
-        PUBLIC_ACTIVITY_CHANGED,
         // The public usage page was turned on or off.
         PUBLIC_USAGE_CHANGED,
-        // Only in rows of earlier releases, where an admin could withdraw a figure of that page.
-        PUBLIC_USAGE_WITHDRAWN,
         // Where instance product feedback is filed: GLOBAL, and it changes where personal data goes.
         PRODUCT_FEEDBACK_DESTINATIONS_CHANGED,
         // An admin confirmed that a maintainer finished an erased report's manual step on GitHub.
@@ -220,8 +201,6 @@ public class AuthEvent {
         e.eventType = data.type();
         e.result = data.result();
         e.accountId = data.accountId();
-        e.viewedActorId = data.viewedActorId();
-        e.viewedAccountId = data.viewedAccountId();
         e.actingAccountId = data.actingAccountId();
         e.failureReason = data.failureReason();
         e.providerId = data.gitProviderId();

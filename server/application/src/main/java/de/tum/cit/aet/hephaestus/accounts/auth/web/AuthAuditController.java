@@ -89,8 +89,6 @@ public class AuthAuditController {
             @Schema(requiredMode = RequiredMode.REQUIRED) boolean elevatedViaInstanceAdmin,
             @Nullable Long accountId,
             @Nullable Long actingAccountId,
-            @Nullable Long viewedActorId,
-            @Nullable Long viewedAccountId,
             @Nullable AuthAuditAccountDTO account,
             @Nullable AuthAuditAccountDTO actor,
             @Nullable String failureReason,
@@ -147,11 +145,8 @@ public class AuthAuditController {
                 0, authAuditService.count(filter.toFilter()) - data.events().size());
         var identities = data.identities();
         StringBuilder csv = new StringBuilder();
-        // A new column is APPENDED, never inserted: an operator's parser keyed on column order
-        // keeps
-        // working, and one keyed on the header picks the new column up.
         csv.append(
-                "occurred_at_utc,event_type,result,account_id,account_name,account_email,acting_account_id,actor_name,actor_email,failure_reason,workspace_id,ip_address,user_agent,details,elevated_via_instance_admin,viewed_actor_id,viewed_account_id\n");
+                "occurred_at_utc,event_type,result,account_id,account_name,account_email,acting_account_id,actor_name,actor_email,failure_reason,workspace_id,ip_address,user_agent,details,elevated_via_instance_admin\n");
         for (AuthEvent e : data.events()) {
             ConfigAuditActorRefDTO account = AuthAuditService.refOf(e.getAccountId(), identities);
             ConfigAuditActorRefDTO actor = AuthAuditService.refOf(e.getActingAccountId(), identities);
@@ -172,9 +167,7 @@ public class AuthAuditController {
                             e.getIpInet(),
                             e.getUserAgent(),
                             e.getDetails(),
-                            Boolean.toString(e.isElevatedViaInstanceAdmin()),
-                            str(e.getViewedActorId()),
-                            str(e.getViewedAccountId())));
+                            Boolean.toString(e.isElevatedViaInstanceAdmin())));
         }
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"audit-log.csv\"")
@@ -196,8 +189,6 @@ public class AuthAuditController {
                 e.isElevatedViaInstanceAdmin(),
                 e.getAccountId(),
                 e.getActingAccountId(),
-                e.getViewedActorId(),
-                e.getViewedAccountId(),
                 toRef(AuthAuditService.refOf(e.getAccountId(), identities)),
                 toRef(AuthAuditService.refOf(e.getActingAccountId(), identities)),
                 e.getFailureReason(),

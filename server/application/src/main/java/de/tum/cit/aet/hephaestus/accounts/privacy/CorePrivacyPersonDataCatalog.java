@@ -304,20 +304,14 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                         mapper,
                         "auth_event",
                         "auth_event",
-                        "t.account_id = :account OR t.acting_account_id = :account OR"
-                                + " t.viewed_account_id=:account OR t.viewed_actor_id = ANY(:users)",
+                        "t.account_id = :account OR t.acting_account_id = :account",
                         "id,occurred_at,event_type,result,failure_reason,provider_id,workspace_id,ip_inet,user_agent",
                         "id,occurred_at",
                         "ip_inet=NULL,user_agent=NULL,details=NULL,account_id=CASE WHEN"
                                 + " account_id=:account THEN NULL ELSE account_id"
                                 + " END,acting_account_id=CASE WHEN acting_account_id=:account THEN"
-                                + " NULL ELSE acting_account_id END,viewed_actor_id=CASE WHEN"
-                                + " viewed_account_id=:account OR viewed_actor_id=ANY(:users) THEN NULL"
-                                + " ELSE viewed_actor_id END,viewed_account_id=CASE WHEN"
-                                + " viewed_account_id=:account THEN NULL ELSE viewed_account_id END") {
-                    // The address and browser of an event belong to whoever made the request: an admin who blocked
-                    // the person, or a viewer of their page. A person export shows them only for the person's own
-                    // requests.
+                                + " NULL ELSE acting_account_id END") {
+                    // A person's export includes the address and browser only for their own requests.
                     @Override
                     public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
                         long account = Objects.requireNonNullElse(frozenScope.accountId(), -1L);
