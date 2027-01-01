@@ -117,7 +117,8 @@ class WorkReadAccessTest extends BaseUnitTest {
         when(repositories.features(WORKSPACE, READER))
                 .thenReturn(Map.of(new Source(7, REPOSITORY), Feature.ALL, new Source(22, REPOSITORY), Feature.ALL));
         when(items.findAlsoRemoved(WORKSPACE, REPOSITORY_ITEM))
-                .thenReturn(Optional.of(new ItemRef(WORKSPACE, REPOSITORY_ITEM, new ItemKind("github.repository"), 22L)));
+                .thenReturn(
+                        Optional.of(new ItemRef(WORKSPACE, REPOSITORY_ITEM, new ItemKind("github.repository"), 22L)));
         assertThat(access.permits(WORKSPACE, new Reviewed(null, PULL_REQUEST), READER))
                 .isFalse();
 

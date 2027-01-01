@@ -1,8 +1,14 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
@@ -28,9 +34,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+@Tag("unit")
 class SessionCommentsTest {
     private final IntegrationActions actions = mock();
     private final ObservedItems items = mock();
@@ -69,7 +77,9 @@ class SessionCommentsTest {
         when(points.hold(1, List.of())).thenReturn(new PointsOnWork.Points(Map.of(), Map.of()));
         when(sends.notAllowed(eq(1L), eq(4L), eq(send), anyString()))
                 .thenReturn(new Answer.Refused<>(Answer.Reason.NOT_ALLOWED, 4, List.of()));
-        when(signer.sign(any(), anyString(), isNull(), any())).thenReturn(mock(ProvenanceSigner.Signed.class));
+        var signature = mock(ProvenanceSigner.Signed.class);
+        when(signature.jws()).thenReturn("signature");
+        when(signer.sign(any(), anyString(), isNull(), any())).thenReturn(signature);
         when(sends.send(1, 4, send)).thenReturn(new Answer.Done<>(4, mock(Intent.class)));
     }
 
@@ -100,6 +110,8 @@ class SessionCommentsTest {
         assertThat(source.getValue().cause()).isEqualTo(cause);
         assertThat(edit.getValue().originalKey()).isEqualTo("answer");
         assertThat(edit.getValue().message()).isEqualTo(location);
+        assertThat(edit.getValue().text()).isEqualTo(send.text());
+        assertThat(edit.getValue().provenance()).contains("signature");
     }
 
     @Test

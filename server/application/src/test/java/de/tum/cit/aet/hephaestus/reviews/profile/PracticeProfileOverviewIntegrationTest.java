@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.reviews.profile;
 
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
@@ -270,8 +270,8 @@ class PracticeProfileOverviewIntegrationTest extends BaseIntegrationTest {
         var definition = DefinitionTestFixtures.withReviewOn(
                 DefinitionTestFixtures.withAbout(DefinitionTestFixtures.definition(), AboutRole.REVIEWER),
                 new ReviewOn(List.of("submitted"), Map.of()));
-        var practice = versions.create(
-                new PracticeVersionService.NewPractice(ws, "review-quality", PracticeKind.of(kind), definition, null, 0, reader));
+        var practice = versions.create(new PracticeVersionService.NewPractice(
+                ws, "review-quality", PracticeKind.of(kind), definition, null, 0, reader));
         var check = data.check(
                 new Scenario(scenario.workspace(), reviewer, practice, work), CheckOutcome.MET, Instant.now());
         jdbc.sql("""

@@ -225,7 +225,7 @@ jobs:
       # server below does not answer.
       - name: Run extension end-to-end tests against the built server
         env:
-          E2E_SERVER_URL: http://127.0.0.1:8080
+          E2E_SERVER_URL: http://localhost:8080
           E2E_WEB_APP_URL: http://localhost:4200
           HEPHAESTUS_E2E_RUNTIME_STATE: ${{ runner.temp }}/e2e-runtime
           # The promise tests start their stand-in for GitLab and the model provider at this address.
@@ -347,7 +347,7 @@ jobs:
         # Also after a failed test above, but not after a failed setup, which already fails the job.
         if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
         env:
-          E2E_SERVER_URL: http://127.0.0.1:8080
+          E2E_SERVER_URL: http://localhost:8080
           E2E_SERVER_LOG: restarts-server.log
           HEPHAESTUS_E2E_RUNTIME_STATE: ${{ runner.temp }}/restarts-runtime
           # The test starts its stand-in for GitLab and the model provider at this address.

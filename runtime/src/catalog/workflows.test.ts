@@ -7,14 +7,16 @@ import type {
 	Kit,
 	Page,
 	Pin,
+	PinnedRead,
 	Quote,
+	Query,
 	Read,
 	Scope,
 	Target,
 	Workflow,
 } from "#src/contract/kit.ts";
 import { investigate, tools } from "#src/investigate.ts";
-import { quote as quoteSchema, parseAnswer, read as readSchema } from "#src/schema.ts";
+import { quote as quoteSchema, parseAnswer } from "#src/schema.ts";
 import questions from "./workflows/asks-answerable-questions.ts";
 import dependencies from "./workflows/changes-dependencies-deliberately.ts";
 import issue from "./workflows/closed-issue-outcome-recorded.ts";
@@ -131,6 +133,72 @@ async function run(
 		jsonSchema: {},
 		parse: (value: unknown) => quoteSchema.array().parse(value),
 	};
+	async function fixture(query: Exclude<Query, { op: "find" }>): Promise<Read> {
+		const scope = query.part;
+		reads.push(scope);
+		const value = sources[scope] ?? (scope === "record" ? [record] : []);
+		const all =
+			value === "withheld"
+				? []
+				: value.filter((p) => query.member === undefined || query.member === p.path);
+		const start = Number(query.cursor ?? 0);
+		const pages = all
+			.slice(start, start + 1)
+			.map((p) => (query.member === undefined ? p : { ...p, receipt: `member-${p.receipt}` }));
+		const base = {
+			id: pages[0]?.receipt ?? scope,
+			pin,
+			query,
+			scope,
+			scanned: pages.length,
+			total: pages.length,
+			matches: pages.length + (skippedMatch && start === 0 ? 1 : 0),
+		};
+		if (start + 1 < all.length) {
+			return {
+				pages,
+				receipt: {
+					...base,
+					status: "partial",
+					cursor: String(start + 1),
+					omitted: [{ reason: "INCOMPLETE" }],
+				},
+			};
+		}
+		return {
+			pages,
+			receipt:
+				value === "withheld"
+					? { ...base, status: "withheld", omitted: [{ reason: "WITHHELD" }] }
+					: { ...base, status: "complete", omitted: [] },
+		};
+	}
+	async function candidates(
+		query: Extract<Query, { op: "search" | "follow" }>,
+	): Promise<PinnedRead<"search">> {
+		const part = await fixture(query);
+		return {
+			...part,
+			pages: [],
+			result: {
+				state: "candidates",
+				items: part.pages.map((p) => ({
+					item: query.item,
+					part: query.part,
+					member: p.path,
+					kind: "change",
+					common: "change",
+					instructions: "",
+					filterHelp: "",
+					parts: {},
+					relations: {},
+				})),
+				...(part.receipt.status === "complete"
+					? { completeAt: pin.revision }
+					: { gap: "incomplete" }),
+			},
+		};
+	}
 	const kit: Kit = {
 		pin,
 		targets,
@@ -142,44 +210,33 @@ async function run(
 		pipeline: async (name, items, first, next) =>
 			each(name, items, async (item) => next(await first(item), item)),
 		step: async (_name, _options, body) => body(),
-		async read(_name, query): Promise<Read> {
-			if (query.op !== "source" && query.op !== "search") {
-				throw new Error("Unexpected read");
-			}
-			const { scope } = query;
-			reads.push(scope);
-			const value = sources[scope] ?? (scope === "record" ? [record] : []);
-			const all = value === "withheld" ? [] : value;
-			const start = Number(query.cursor ?? 0);
-			const pages = all.slice(start, start + 1);
-			const base = {
-				id: pages[0]?.receipt ?? scope,
-				pin,
-				query,
-				scope,
-				scanned: pages.length,
-				total: pages.length,
-				matches: pages.length + (skippedMatch && start === 0 ? 1 : 0),
-			};
-			if (start + 1 < all.length) {
-				return {
-					pages,
-					receipt: {
-						...base,
-						status: "partial",
-						cursor: String(start + 1),
-						omitted: [{ reason: "INCOMPLETE" }],
-					},
-				};
-			}
+		async find() {
+			throw new Error("Unexpected find");
+		},
+		async open(args) {
+			const part = await fixture({ op: "open", ...args });
 			return {
-				pages,
-				receipt:
-					value === "withheld"
-						? { ...base, status: "withheld", omitted: [{ reason: "WITHHELD" }] }
-						: { ...base, status: "complete", omitted: [] },
+				...part,
+				result:
+					part.receipt.status === "complete"
+						? {
+								state: "opened",
+								...args,
+								version: pin.revision,
+								kind: "change",
+								common: "change",
+								instructions: "",
+								filterHelp: "",
+								parts: {},
+								relations: {},
+								content: [],
+								evidence: part.receipt.id,
+							}
+						: { state: "gap", reason: "incomplete" },
 			};
 		},
+		search: async (args) => candidates({ op: "search", ...args }),
+		follow: async (args) => candidates({ op: "follow", ...args }),
 		async agent(name, prompt, options) {
 			const pages = (options.evidence ?? []).flatMap((read) => read.pages);
 			const call = { name, prompt, pages, tools: options.tools, focus: options.focus ?? [] };
@@ -359,9 +416,11 @@ await test("the default workflow reads every page of the uses of each changed na
 	const result = await run(standard, { change: [diff], repository: files }, undefined, [
 		{ ...target, practice: { ...practice, required: [...practice.required] } },
 	]);
-	// Two pages of the repository itself, then two pages of the search for readRoute.
+	// Two pages of the repository itself, then two searches with one open per match.
 	assert.deepEqual(result.reads, [
 		"change",
+		"repository",
+		"repository",
 		"repository",
 		"repository",
 		"repository",
@@ -448,7 +507,20 @@ async function review(sources: Sources, replies: unknown[]) {
 							tools: tools.parse(options.tools),
 						},
 						[...(options.evidence ?? [])],
-						async (query) => readSchema.parse(await kit.read("extra", query)),
+						async (query) => {
+							if (query.op === "find") {
+								throw new Error("Unexpected find");
+							}
+							const { op, ...params } = query;
+							if (op === "open") {
+								return kit.open(params);
+							}
+							if (query.op === "search") {
+								const { op: _, ...args } = query;
+								return kit.search(args);
+							}
+							throw new Error("Unexpected read");
+						},
 						async (body) => {
 							prompts.push(body.map((message) => message.content).join("\n"));
 							return { answer: JSON.stringify(replies.shift()) };
@@ -468,7 +540,7 @@ await test("a wrong citation returns to the same investigation with the earlier 
 	const original = page("recovery", "The next build restores the missing section.");
 	const later = page("message", "The next test checks a log.");
 	const { value, prompts } = await review({ record: [original], tests: [later] }, [
-		{ op: "read", query: { op: "source", scope: "tests" } },
+		{ op: "open", item: "work", part: "tests" },
 		verdict({ ...later, text: original.text }),
 		verdict(original),
 	]);
@@ -480,7 +552,7 @@ await test("a wrong citation returns to the same investigation with the earlier 
 });
 
 await test("a withheld search cannot support a claim that a test is missing", async () => {
-	const query = { op: "search", scope: "tests", mode: "literal", pattern: "restore" } as const;
+	const query = { op: "search", item: "work", part: "tests", text: "restore" } as const;
 	const search = {
 		id: "tests",
 		scope: "tests",
@@ -494,8 +566,8 @@ await test("a withheld search cannot support a claim that a test is missing", as
 	} as const;
 	const claim = {
 		kind: "missing",
-		expected: query.pattern,
-		scope: query.scope,
+		expected: query.text,
+		scope: query.part,
 		search,
 		statement: "There is no restore test.",
 		quotes: [quote(record)],
@@ -505,7 +577,7 @@ await test("a withheld search cannot support a claim that a test is missing", as
 		kind: "check",
 		judgment: { outcome: "NOT_MET", summary: "No restore test.", findings: [claim] },
 	} satisfies Answer;
-	const read = { op: "read", query };
+	const read = query;
 	const denied = await review({ tests: "withheld" }, [read, finding, finding]);
 	assert.match(denied.prompts.at(-1) ?? "", /UNPROVEN_ABSENCE/u);
 	assert.deepEqual(denied.branches, [{ id: target.id, ok: false, reason: "UNPROVEN_ABSENCE" }]);

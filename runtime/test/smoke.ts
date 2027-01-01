@@ -53,17 +53,17 @@ const rounds = new Map([
 // The step of the earlier run, as Java kept it. Only its first round exists.
 const earlierQuestions: unknown[] = [];
 let remembered = false;
-const waiting = fault === "wait" || fault === "timeout" || fault === "expired";
+const waiting = fault === "early" || fault === "wait" || fault === "timeout" || fault === "expired";
 const nested = fault?.startsWith("child") ?? false;
-const childSource = `export default async ({agent,answer,read})=>{
- const page=await read("read",{op:"source",scope:"record"})
+const childSource = `export default async ({agent,answer,open})=>{
+ const page=await open({item:"work",part:"record"},"read")
  return agent("judge","Check.",{schema:answer,role:"independent",label:"Judge",evidence:[page]})
 }`;
 const dependency = { id: "child", workflow: "sub", digest: digest(childSource) };
 function workflow() {
 	if (parts) {
-		return `export default async ({targets,each,read,agent,answer})=>each("targets",targets,async target=>{
- const page=await read("read",{op:"source",scope:"record"})
+		return `export default async ({targets,each,open,agent,answer})=>each("targets",targets,async target=>{
+ const page=await open({item:"work",part:"record"},"read")
  const parts=Array.from({length:${requested}},(_,n)=>({id:String(n)}))
  const results=await each("parts",parts,part=>agent("judge","Check "+part.id,{schema:answer,role:"judge",label:"Judge",target,evidence:[page]}))
  if(!results.every(result=>result.ok))throw new Error("Missing part")
@@ -97,14 +97,14 @@ function workflow() {
  const result=await waitFor("reply",{thread:"thread",author:"author",withinMs:${fault === "timeout" ? 200 : 42 * 86_400_000}})
  return {kind:"unchecked",reason:result.kind==="reply"?"INELIGIBLE":"WAIT_EXPIRED"}
 })`
-		: `export default async ({targets,each,read,agent,answer})=>each("targets",targets,async target=>{
+		: `export default async ({targets,each,open,agent,answer})=>each("targets",targets,async target=>{
  if(target.id==="b")throw new Error("branch")
  let round=0
- const page=await read("read",{op:"source",scope:"record"})
+ const page=await open({item:"work",part:"record"},"read")
  ${
 		fault === undefined
-			? `await read("repeat",{scope:"record",op:"source"})
- await read("next",{op:"source",scope:"record",cursor:"other"})`
+			? `await open({part:"record",item:"work"},"repeat")
+ await open({item:"work",part:"record",cursor:"other"},"next")`
 			: ""
  }
  return agent("judge","Check.",{schema:answer,role:"judge",label:"Judge",target,evidence:[page],
@@ -201,6 +201,8 @@ const received: string[] = [];
 const calls: string[] = [];
 const records: string[] = [];
 const reservations = new Set<string>();
+const starts: string[] = [];
+const readAttempts: string[] = [];
 const queries: unknown[] = [];
 const kept = new Map<string, string[]>();
 const continued: unknown[] = [];
@@ -220,7 +222,7 @@ function earlierStep() {
 		output: "EARLIER-ANSWER",
 		round: 1,
 		target: "old-a",
-		tools: [{ op: "source", scope: "record" }],
+		tools: [{ op: "open", item: "work", part: "record" }],
 		turns: [],
 	});
 	return { state: "available", value: { text } };
@@ -327,6 +329,20 @@ function repeated(receipt: string, raw: string, reserved?: object) {
 function page(query: unknown) {
 	const text = JSON.stringify(query).includes('"cursor"') ? long : "One.";
 	return {
+		result: {
+			state: "opened",
+			item: "work",
+			part: "record",
+			kind: "change",
+			common: "change",
+			instructions: "",
+			filterHelp: "",
+			parts: {},
+			relations: {},
+			version: "revision",
+			evidence: "receipt",
+			content: [],
+		},
 		receipt: {
 			id: "receipt",
 			pin,
@@ -395,12 +411,23 @@ async function refused(op: string, res: ServerResponse) {
 	res.end();
 	return true;
 }
-const watches = new Map<string, string>();
-async function timeout(step: string) {
+const selector = z.strictObject({ author: z.string(), thread: z.string() });
+const watch = z.object({ step: z.string(), cause: z.string(), until: z.iso.datetime(), selector });
+const reach = z.object({
+	id: z.string(),
+	at: z.iso.datetime(),
+	selector,
+	payload: z.object({ kind: z.literal("reply"), pin: z.unknown() }),
+});
+const watches = new Map<string, z.infer<typeof watch>>();
+const early = new Map<string, z.infer<typeof reach>>();
+let pendingDelivery: Promise<void> | undefined;
+async function deliver(step: string, id: string, payload: object, delayMs = 1) {
+	await delay(delayMs);
 	const body = {
-		cause: { id: step, source: "moment", at: new Date().toISOString() },
+		cause: { id, source: "moment", at: new Date().toISOString() },
 		to: { kind: "run", id: run },
-		event: { kind: "reached", step },
+		event: { kind: "reached", step, payload },
 	};
 	const response = await fetch(`http://127.0.0.1:${host.port}/internal/runtime/event`, {
 		method: "POST",
@@ -409,31 +436,61 @@ async function timeout(step: string) {
 	});
 	assert.deepEqual(await response.json(), { ok: true, value: { position: 0 } });
 }
-function watch(body: object) {
-	assert.ok(
-		"step" in body &&
-			typeof body.step === "string" &&
-			"selector" in body &&
-			typeof body.selector === "string" &&
-			"until" in body &&
-			typeof body.until === "string" &&
-			"cause" in body,
+function matches(request: z.infer<typeof watch>, candidate: z.infer<typeof reach>) {
+	return (
+		request.cause !== candidate.id &&
+		request.selector.author === candidate.selector.author &&
+		request.selector.thread === candidate.selector.thread
 	);
-	const { step } = body;
-	watches.set(step, body.selector);
+}
+async function register(body: object) {
+	if (fault === "early") {
+		await signal("before", "author", "thread");
+	}
+	const request = watch.parse(body);
+	const { step, until } = request;
+	watches.set(step, request);
+	const winner = [...early.values()].find((e) => matches(request, e));
 	if (fault === "timeout") {
-		setTimeout(
-			() => {
-				void timeout(step);
-			},
-			Math.max(1, Date.parse(body.until) - Date.now()),
+		pendingDelivery = deliver(
+			step,
+			`timeout:${step}`,
+			{ kind: "timeout" },
+			Math.max(1, Date.parse(until) - Date.now()),
 		);
 	}
+	return { registered: true, winner };
 }
-function writeReceipt(slot: string, body: object) {
-	return "attempt" in body && "call" in body
-		? JSON.stringify([slot, body.call, body.attempt])
-		: slot;
+function observe(body: object, res: ServerResponse) {
+	const event = reach.parse(body);
+	const previous = early.get(event.id);
+	if (previous && JSON.stringify(previous) !== JSON.stringify(event)) {
+		return res.writeHead(409).end();
+	}
+	early.set(event.id, event);
+	const steps = [...watches.values()].filter((w) => matches(w, event)).map((w) => w.step);
+	if (steps[0] !== undefined) {
+		pendingDelivery = deliver(steps[0], event.id, event.payload);
+	}
+	return res.end(JSON.stringify({ ok: true, value: { steps } }));
+}
+function writeKey(op: string, body: object) {
+	const slot = op === "close" && "target" in body ? String(body.target) : op;
+	const receipt =
+		"attempt" in body && "call" in body ? JSON.stringify([slot, body.call, body.attempt]) : slot;
+	return { slot, receipt };
+}
+function startPermission(body: object) {
+	const input = z
+		.strictObject({
+			owner: z.strictObject({ kind: z.literal("run"), id: z.literal(run) }),
+			digest: z.string().regex(/^[0-9a-f]{64}$/u),
+		})
+		.parse(body);
+	starts.push(input.digest);
+	assert.equal(starts[0], input.digest);
+	const blocked = fault === "late-start" || (fault === "stopped-start" && starts.length > 1);
+	return { accepted: !blocked };
 }
 async function mock(req: IncomingMessage, res: ServerResponse) {
 	let raw = "";
@@ -451,12 +508,11 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 	assert.equal(req.headers["x-runtime-owner"], headers["x-runtime-owner"]);
 	assert.equal(workspace, "17");
 	assert.equal(req.url, `/internal/runtime/${op}`);
-	const slot = op === "close" && "target" in body ? String(body.target) : op;
+	const { slot, receipt } = writeKey(op, body);
 	if (refuseClose(slot, body, res)) {
 		return;
 	}
 	const paid = ["reserve", "dispatch", "settle"].includes(op) || slot === "a";
-	const receipt = writeReceipt(slot, body);
 	const prior = writes.get(receipt);
 	if (paid) {
 		if (await refused(op, res)) {
@@ -466,17 +522,14 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 	}
 	const ok = (value: unknown) => res.end(JSON.stringify({ ok: true, value }));
 	switch (op) {
+		case "start": {
+			return ok(startPermission(body));
+		}
 		case "watch": {
-			watch(body);
-			return ok({ registered: true });
+			return ok(await register(body));
 		}
 		case "reach": {
-			assert.ok("selector" in body);
-			return ok({
-				steps: [...watches]
-					.filter(([, selector]) => selector === body.selector || body.selector === "revision")
-					.map(([step]) => step),
-			});
+			return observe(body, res);
 		}
 		case "context": {
 			if ("op" in body && body.op === "earlier") {
@@ -485,10 +538,17 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 			}
 			return ok({ state: "available", value: packageFor(body) });
 		}
-		case "read": {
-			assert.ok("query" in body);
-			queries.push(body.query);
-			return ok(page(body.query));
+		case "open": {
+			if (fault === "read-outage") {
+				readAttempts.push(raw);
+				res.writeHead(503).end();
+				return;
+			}
+
+			assert.ok("input" in body);
+			const query = { op, ...z.record(z.string(), z.unknown()).parse(body.input) };
+			queries.push(query);
+			return ok(page(query));
 		}
 		case "detail": {
 			await (fault === "wait" ? waitingSeen.promise : undefined);
@@ -784,12 +844,12 @@ async function wake() {
 	waitingSeen.resolve(null);
 	await delay(300);
 	await interrupt("wait");
-	assert.deepEqual(await signal("e1", "other", "thread"), { ok: true, value: { position: 1 } });
-	assert.deepEqual(await signal("e2", "author", "other"), { ok: true, value: { position: 2 } });
-	assert.deepEqual(await signal("e2", "author", "other"), { ok: true, value: { position: 2 } });
+	assert.deepEqual(await signal("e1", "other", "thread"), { ok: true, value: { position: 0 } });
+	assert.deepEqual(await signal("e2", "author", "other"), { ok: true, value: { position: 0 } });
+	assert.deepEqual(await signal("e2", "author", "other"), { ok: true, value: { position: 0 } });
 	assert.deepEqual(await signal("e2", "author", "thread"), { ok: false, reason: "conflict" });
 	assert.ok(!received.includes("end"));
-	assert.deepEqual(await signal("e3", "author", "thread"), { ok: true, value: { position: 3 } });
+	assert.deepEqual(await signal("e3", "author", "thread"), { ok: true, value: { position: 0 } });
 }
 function inspectDetails() {
 	for (const [hash, pieces] of kept) {
@@ -807,7 +867,7 @@ function inspectDetails() {
 }
 async function compileDraft() {
 	const owner = "workflow:check";
-	async function compile(code: string, principal = "account:7") {
+	async function compile(code: string, principal = "account:7", declarations?: object) {
 		const response = await fetch(`http://127.0.0.1:${host.port}/internal/runtime/compile`, {
 			method: "POST",
 			headers: { ...headers, "x-runtime-principal": principal, "x-runtime-owner": owner },
@@ -815,7 +875,7 @@ async function compileDraft() {
 				op: "compile",
 				workspace: "17",
 				key: "check",
-				body: { workflow: "check", source: code },
+				body: { workflow: "check", source: code, declarations },
 			}),
 		});
 		return response.json();
@@ -823,7 +883,13 @@ async function compileDraft() {
 	const draft =
 		'export const meta={name:"Check",inputs:[],roles:{}}; throw Error("must not execute"); export default async ({log}) => log("one","ok")';
 	assert.deepEqual(await compile(draft, "system"), { ok: false, reason: "denied" });
-	assert.deepEqual(await compile("!"), { ok: false, reason: "invalid" });
+	assert.match(JSON.stringify(await compile("!")), /"diagnostic":"workflow.ts:1:/u);
+	const declarations = { inputs: [], roles: [], kinds: [], parts: ["discussion"], relations: [] };
+	const read = draft.replace('log("one","ok")', 'kit.open({item,part:"comment"})');
+	assert.match(
+		JSON.stringify(await compile(read, "account:7", declarations)),
+		/workflow.ts:1: .*comment.*discussion/u,
+	);
 	const result = await compile(draft);
 	assert.match(JSON.stringify(result), /"nodes":\["one"\]/u);
 }
@@ -833,14 +899,31 @@ async function expiry() {
 	}
 	assert.deepEqual(await signal("e1", "late-author", "thread"), {
 		ok: true,
-		value: { position: 1 },
+		value: { position: 0 },
 	});
-	const copies = ["sample detail", "late-author"];
+	const copies = ["sample detail"];
+	await workers.forgets(["late-author"]);
 	await workers.holds(copies);
 	// A running workflow can still accept a reply six weeks after it started.
 	assert.equal(watches.size, 1);
-	assert.deepEqual(await signal("e3", "author", "thread"), { ok: true, value: { position: 2 } });
+	assert.deepEqual(await signal("e3", "author", "thread"), { ok: true, value: { position: 0 } });
 	await erasure();
+}
+async function lateStart() {
+	if (fault === "late-start") {
+		assert.deepEqual(await post(assignment), { ok: false, reason: "gone" });
+		assert.equal(starts.length, 1);
+	} else {
+		assert.deepEqual(await post(assignment), { ok: true, value: { state: "queued" } });
+		for (let n = 0; n < 40 && starts.length < 2; n += 1) {
+			await delay(50);
+		}
+		assert.equal(starts.length, 2);
+		await delay(100);
+		assert.deepEqual(await control("status"), { ok: true, value: { state: "canceled" } });
+	}
+	assert.deepEqual(received, []);
+	assert.deepEqual(calls, []);
 }
 async function exercise() {
 	if (fault === undefined) {
@@ -874,7 +957,7 @@ async function exercise() {
 		await wake();
 	}
 	// Another engine waits for the lease of a lost one to expire.
-	const tries = bucket === undefined ? 150 : 600;
+	const tries = bucket === undefined && fault !== "read-outage" ? 150 : 600;
 	for (let n = 0; n < tries && !received.includes("end"); n += 1) {
 		if (failures.length > 0) {
 			break;
@@ -885,6 +968,17 @@ async function exercise() {
 		throw failures[0];
 	}
 	await stopping;
+	await pendingDelivery;
+	if (fault === "early") {
+		assert.ok(!records.some((r) => r.includes('"waiting"')));
+	}
+	if (fault === "read-outage") {
+		assert.ok(received.includes("end"));
+		assert.equal(readAttempts.length, 5);
+		assert.equal(new Set(readAttempts).size, 1);
+		assert.deepEqual(calls.toSorted(), ["a=WORKFLOW_FAILED", "b=WORKFLOW_FAILED"]);
+		return;
+	}
 	console.log(received, calls);
 	assert.ok(received.includes("end"));
 	if (fault === "timeout") {
@@ -968,7 +1062,7 @@ function assertCalls() {
 const cut = fault === "stop" && Number(env.WORKERD_CLUSTER_STOP_TIMEOUT_MS ?? 8000) < 12_000;
 function assertFinishedSteps() {
 	inspectDetails();
-	for (const operation of ["read", "agent"]) {
+	for (const operation of ["open", "agent"]) {
 		const entry = records.find(
 			(r) => r.includes(`"operation":"${operation}"`) && r.includes('"state":"finished"'),
 		);
@@ -983,8 +1077,8 @@ function assertFinishedSteps() {
 		assert.ok(!entry.includes("One."));
 	}
 	assert.deepEqual(queries, [
-		{ op: "source", scope: "record" },
-		{ op: "source", scope: "record", cursor: "other" },
+		{ op: "open", item: "work", part: "record" },
+		{ op: "open", item: "work", part: "record", cursor: "other" },
 	]);
 }
 function assertModelCalls() {
@@ -1025,7 +1119,11 @@ function assertModelCalls() {
 	]);
 }
 
-await exercise();
+if (fault === "late-start" || fault === "stopped-start") {
+	await lateStart();
+} else {
+	await exercise();
+}
 
 function parseRequest(raw: string) {
 	const packet: unknown = JSON.parse(raw);

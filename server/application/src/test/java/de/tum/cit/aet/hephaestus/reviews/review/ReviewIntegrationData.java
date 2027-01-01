@@ -1,14 +1,12 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.ai.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
@@ -45,7 +43,9 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContract;
@@ -172,7 +172,13 @@ public class ReviewIntegrationData {
         memberships.saveAndFlush(membership);
         var item = select(workspace.getId(), kind, nativeId, null, null);
         var practice = versions.create(new PracticeVersionService.NewPractice(
-                workspace.getId(), practiceSlug, PracticeKind.of(item.getKind()), definition, null, 0, account.getId()));
+                workspace.getId(),
+                practiceSlug,
+                PracticeKind.of(item.getKind()),
+                definition,
+                null,
+                0,
+                account.getId()));
         return new Scenario(workspace, account, practice, item);
     }
 
@@ -194,14 +200,18 @@ public class ReviewIntegrationData {
         return new Scenario(s.workspace(), s.account(), s.practice(), item);
     }
 
-    private Item select(long workspaceId, ItemKind kind, long nativeId, @Nullable Long connection, @Nullable Long parent) {
+    private Item select(
+            long workspaceId, ItemKind kind, long nativeId, @Nullable Long connection, @Nullable Long parent) {
         long id;
         if (kind.isCapturedWork()) {
             index.submit(workspaceId, kind, nativeId);
-            id = index.findSubmission(workspaceId, kind.value(), nativeId).orElseThrow().itemId();
+            id = index.findSubmission(workspaceId, kind.value(), nativeId)
+                    .orElseThrow()
+                    .itemId();
         } else {
             long owner = connection == null ? WorkFixtures.active(workspaceId, kind) : connection;
-            id = WorkFixtures.supply(workspaceId, owner, kind, Long.toString(nativeId), parent).itemId();
+            id = WorkFixtures.supply(workspaceId, owner, kind, Long.toString(nativeId), parent)
+                    .itemId();
         }
         return items.findByIdAndWorkspaceId(id, workspaceId).orElseThrow();
     }

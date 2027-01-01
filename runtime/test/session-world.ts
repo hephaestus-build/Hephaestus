@@ -12,8 +12,8 @@ import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import type { SubjectNow } from "#src/contract/session.ts";
-import { Database, type Facts } from "#src/together/fake.ts";
 import type { Address } from "#src/together/forms.ts";
+import { Database, type Facts } from "./fake.ts";
 
 import { answered, Workers } from "./workers.ts";
 
@@ -71,7 +71,26 @@ async function bodyOf(request: IncomingMessage) {
 
 // The calls that Java answers the same each time.
 const always = new Map<string, object>([
-	["resolve", { state: "unavailable" }],
+	["find", { state: "candidates", items: [] }],
+	["follow", { state: "candidates", items: [] }],
+	["search", { state: "candidates", items: [] }],
+	[
+		"open",
+		{
+			state: "opened",
+			item: "pr1",
+			kind: "pull_request",
+			common: "change",
+			part: "discussion",
+			instructions: "Read the thread.",
+			filterHelp: "",
+			parts: { discussion: "Threads." },
+			relations: {},
+			version: "A",
+			evidence: "e1",
+			content: [{ place: "comment", kind: "text", content: "Please add a test." }],
+		},
+	],
 	["dispatch", { state: "send" }],
 	["settle", { recorded: true }],
 	[
@@ -81,9 +100,16 @@ const always = new Map<string, object>([
 				{
 					name: "comment",
 					words: "Write one comment on the item.",
+					inputs: [{ name: "place", words: "Where to comment", required: false }],
+					own: [],
+				},
+				{
+					name: "reply",
+					words: "Answer in a thread.",
 					inputs: [
-						{ name: "text", words: "What people read", required: false },
-						{ name: "notes", words: "Texts at places of the change", required: false },
+						{ name: "text", words: "Answer", required: true },
+						{ name: "thread", words: "The thread", required: true },
+						{ name: "message", words: "The message", required: true },
 					],
 					own: [],
 				},
@@ -91,7 +117,7 @@ const always = new Map<string, object>([
 		},
 	],
 ]);
-const operations = ["follow", "say", "send", "start", "task"];
+const operations = ["say"];
 export class World extends AsyncDisposableStack {
 	readonly token = randomBytes(32).toString("hex");
 	readonly db: Database;
@@ -101,7 +127,8 @@ export class World extends AsyncDisposableStack {
 	// What the model was asked to sum up, when a conversation was too long for it.
 	readonly summed: string[] = [];
 	// Every call that a session made to Java, in order.
-	readonly calls: { owner: string; op: string; key: string; cause?: unknown }[] = [];
+	readonly calls: { owner: string; op: string; key: string; turn?: unknown; cause?: unknown }[] =
+		[];
 	readonly looks = new Map<string, { item: string; question: string }>();
 	readonly appears: string[] = [];
 	// How each turn ended, as the operator learns it.
@@ -120,7 +147,7 @@ export class World extends AsyncDisposableStack {
 	// Runs once while Java answers this operation.
 	readonly during = new Map<string, () => Promise<void>>();
 	// Wakes for sessions that this package does not run.
-	readonly elsewhere: string[] = [];
+
 	// Changed by a release: the model that Java binds.
 	model = "one";
 	// The operations that Java does not have, and those that it refuses.
@@ -130,12 +157,6 @@ export class World extends AsyncDisposableStack {
 	paused?: "reserve" | "dispatch";
 	// The size of its context, in tokens.
 	context = 200_000;
-	// What Java says about the retention: by default nothing is old, and nothing is asked again.
-	retention = {
-		messages: "2000-01-01T00:00:00Z",
-		copies: "2000-01-01T00:00:00Z",
-		next: "2100-01-01T00:00:00Z",
-	};
 	// Wakes that are held back, to choose the order of a scenario.
 	hold: (session: Address) => boolean = none;
 	// The model answers after this. A script that returns "stop" stops the process instead, and "fail" is
@@ -211,10 +232,10 @@ export class World extends AsyncDisposableStack {
 			return same;
 		}
 		if (op === "asked") {
-			const { messages } = this.db.call("inbox", {
+			const { news } = this.db.call("inbox", {
 				session: `shared:${owner.slice("session:shared:".length)}`,
 			});
-			const waits = this.requests.length === 0 || this.otherNews || messages.length > 0;
+			const waits = this.requests.length === 0 || this.otherNews || news.length > 0;
 			return {
 				requests: this.requests
 					.filter((one) => one.decided === undefined)
@@ -300,9 +321,6 @@ export class World extends AsyncDisposableStack {
 						},
 					],
 				};
-			}
-			case "retention": {
-				return this.retention;
 			}
 			case "reply": {
 				this.sent.set(key, z.object({ text: z.string() }).parse(body).text);
@@ -447,7 +465,13 @@ export class World extends AsyncDisposableStack {
 		const owner = String(request.headers["x-runtime-owner"]);
 		const wire = envelope.parse(JSON.parse(raw));
 		const name = op === "together" ? z.object({ op: z.string() }).parse(wire.body).op : op;
-		this.calls.push({ owner, op: name, key: wire.key, cause: wire.body.cause });
+		this.calls.push({
+			owner,
+			op: name,
+			key: wire.key,
+			cause: wire.body.cause,
+			...(wire.body.turn === undefined ? {} : { turn: wire.body.turn }),
+		});
 		if (this.die(`${name}:before`)) {
 			response.destroy();
 			return;
@@ -706,9 +730,7 @@ export class World extends AsyncDisposableStack {
 	// Java wakes a session until the session has taken the wake. A wake has one key.
 	private async pump() {
 		for (const wake of this.db.takeWakes()) {
-			if (!wake.session.startsWith("personal:") && !wake.session.startsWith("shared:")) {
-				this.elsewhere.push(wake.session);
-			} else if (!this.waking.some((one) => one.session === wake.session)) {
+			if (!this.waking.some((one) => one.session === wake.session)) {
 				this.wakes += 1;
 				this.waking.push({ session: wake.session, key: `wake-${String(this.wakes)}` });
 			}
@@ -722,8 +744,8 @@ export class World extends AsyncDisposableStack {
 			const sent = await this.post(wake.session, "event", wake.key, {
 				to: wake.session,
 				at,
-				cause: { source: "event", id: wake.key, at },
-				body: { kind: "wake" },
+				cause: { source: "event", id: wake.key, root: wake.key, at },
+				body: { kind: "wake", cause: wake.key, effect: "WAKE" },
 			}).catch(() => undefined);
 			if (sent?.ok === true) {
 				taken.add(wake.key);

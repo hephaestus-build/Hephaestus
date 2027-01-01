@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -73,6 +72,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThread
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
@@ -1783,8 +1783,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                         DefinitionTestFixtures.definition(kind, slug, "Check the authored practice.", null),
                         new ReviewOn(List.of(), Map.of())),
                 false);
-        var practice = practiceVersions.create(
-                new PracticeVersionService.NewPractice(workspace.getId(), slug, PracticeKind.of(kind), definition, null, 0, accountId));
+        var practice = practiceVersions.create(new PracticeVersionService.NewPractice(
+                workspace.getId(), slug, PracticeKind.of(kind), definition, null, 0, accountId));
         return Objects.requireNonNull(practice.getCurrentVersion().getId());
     }
 

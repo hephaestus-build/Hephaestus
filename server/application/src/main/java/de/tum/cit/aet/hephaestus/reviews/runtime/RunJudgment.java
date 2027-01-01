@@ -92,10 +92,9 @@ record RunJudgment(
             if (text(claim, "kind").equals("missing")) {
                 String expected = readerText(claim, "expected");
                 String section = readerText(claim, "scope");
-                String boundary =
-                        "follow".equals(claim.at("/search/query/op").asString(""))
-                            ? "Issues linked from the record"
-                                : section;
+                String boundary = "follow".equals(claim.at("/search/query/op").asString(""))
+                        ? "Issues linked from the record"
+                        : section;
                 var kinds = assignment.practice().reads().stream()
                         .map(PinnedPractice.Read::source)
                         .filter(kind -> sections.holds(kind, section))

@@ -1,0 +1,223 @@
+import {
+	defineDoc,
+	defineTask,
+	SubmissionSettled,
+	type Conversation,
+	type TaskId,
+	type EntryId,
+} from "@earendil-works/pi-durable";
+import { z } from "zod";
+import type { Envelope } from "#src/contract/session.ts";
+import { sha } from "#src/transport.ts";
+import { cx } from "./index.ts";
+import { offers, parts, type Java } from "./java.ts";
+import { results } from "./reads.ts";
+import { RefusedError } from "./refused.ts";
+import { character } from "./tools.ts";
+
+export const instructions = `${character}
+Answer the person in the current thread with your final text. Use the supplied item reference directly. Check earlier feedback before you answer. Never report success without a receipt.`;
+
+interface Question {
+	turn: string;
+	cause: Envelope["cause"];
+	item: string;
+	message: string;
+	thread: string;
+	version: string;
+	seen: number;
+}
+const admissions = defineDoc<{ requests: Record<string, { id: TaskId; digest: string }> }>({
+	kind: "session.questions",
+	version: 1,
+	scope: "conversation",
+	history: "latest",
+	fork: "initial",
+	initial: () => ({ requests: {} }),
+	checkpointWhen: () => false,
+});
+const receipt = z.strictObject({
+	state: z.enum(["missing", "pending", "confirmed", "unconfirmed", "stopped"]),
+	nativeId: z.string().optional(),
+});
+
+async function question(java: Java, { item, message, version, cause, turn }: Question) {
+	const input = { item: `item:${item}`, part: "discussion", member: message, version };
+	const result = await java.call("open", { input, cause, turn }, results.open);
+	if (
+		result.state !== "opened" ||
+		result.item !== input.item ||
+		result.part !== input.part ||
+		result.member !== message ||
+		result.version !== version ||
+		result.cursor !== undefined ||
+		result.gap !== undefined ||
+		result.content.length === 0
+	) {
+		return;
+	}
+	const { offers: available } = await java.call("offers", {}, offers);
+	if (available.some((offer) => offer.name === "reply")) {
+		return JSON.stringify(result);
+	}
+}
+
+async function reply(java: Java, { cause, message, thread, seen }: Question, text: string) {
+	const key = `reply:${cause.id}`;
+	// Pi committed the answer. After a lost acknowledgment the outbox may already own it.
+	const status = await java.call("receipt", { key }, receipt);
+	if (status.state !== "missing") {
+		return;
+	}
+	await java.together("say", key, {
+		item: parts(java.address).subject,
+		by: java.address,
+		key,
+		kind: "tell",
+		covers: [],
+		dependsOn: ["revision", `thread:${thread}`],
+		seen,
+		text,
+		action: { name: "reply", input: { text, message, thread } },
+	});
+}
+type Phase = { phase: "submit" | "settle" | "confirm" } | { phase: "reply"; answer: EntryId };
+export function questions(java: Java) {
+	const confirm = defineTask<Question, Phase, null>({
+		name: "session.question",
+		version: 1,
+		initial: () => ({ phase: "submit" }),
+		phases: {
+			async submit(task, runtime, ctx) {
+				const room = await runtime.conversation(runtime.conversationId, ctx);
+				if (!room) {
+					throw new Error("Missing conversation");
+				}
+				const { cause, message, thread, version } = task.input;
+				let content: string | undefined;
+				try {
+					content = await question(java, task.input);
+				} catch (error) {
+					if (!(error instanceof RefusedError || error instanceof z.ZodError)) {
+						return runtime.sleepUntil(runtime.now() + 1000, task.state.checkpoint, ctx);
+					}
+				}
+				if (content === undefined) {
+					return runtime.commit(
+						() => ({ status: "running", checkpoint: { phase: "confirm" } }),
+						ctx,
+					);
+				}
+				await runtime.commit(async (tx) => {
+					await room.admit(tx, {
+						type: "input",
+						requestId: cause.id,
+						content,
+						entry: {
+							kind: "session.question",
+							data: { turn: task.input.turn, cause: { ...cause }, message, thread, version },
+						},
+						whenBusy: "followUp",
+						notify: { taskId: task.id, key: "end" },
+					});
+					return {
+						status: "sleeping",
+						signals: [SubmissionSettled.key("end")],
+						checkpoint: { phase: "settle" },
+					};
+				}, ctx);
+			},
+			async settle(_, runtime, ctx) {
+				const signal = await runtime.readSignal(SubmissionSettled, "end", ctx);
+				if (signal?.kind !== "value") {
+					throw new Error("Missing settlement");
+				}
+				const end = signal.value;
+				await runtime.commit(
+					() => ({
+						status: "running",
+						checkpoint:
+							end.type === "input" && end.status === "done"
+								? { phase: "reply", answer: end.answer }
+								: { phase: "confirm" },
+					}),
+					ctx,
+				);
+			},
+			async reply(task, runtime, ctx) {
+				const entry = await runtime.entry(task.state.checkpoint.answer, ctx);
+				const answer = entry?.model?.find((m) => m.role === "assistant");
+				if (answer?.stopReason === "stop") {
+					const text = answer.content
+						.filter((block) => block.type === "text")
+						.map((block) => block.text)
+						.join("")
+						.trim();
+					if (text) {
+						try {
+							await reply(java, task.input, text);
+						} catch (error) {
+							if (!(error instanceof RefusedError)) {
+								return runtime.sleepUntil(runtime.now() + 1000, task.state.checkpoint, ctx);
+							}
+						}
+					}
+				}
+				await runtime.commit(() => ({ status: "running", checkpoint: { phase: "confirm" } }), ctx);
+			},
+			async confirm(task, runtime, ctx) {
+				const { id } = task.input.cause;
+				try {
+					// An already withdrawn delivery has no row to update.
+					await java.call("decided", { id }, z.strictObject({ recorded: z.boolean() }), id);
+				} catch (error) {
+					if (!(error instanceof RefusedError)) {
+						return runtime.sleepUntil(runtime.now() + 1000, task.state.checkpoint, ctx);
+					}
+				}
+				await runtime.commit(
+					() => ({ status: "terminal", outcome: { status: "completed", result: null } }),
+					ctx,
+				);
+			},
+		},
+		abort: async (_, runtime, ctx) =>
+			runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), ctx),
+	});
+	return {
+		confirm,
+		async admit(room: Conversation, event: Envelope) {
+			const { body, cause, to } = event;
+			if (
+				body.kind !== "wake" ||
+				(body.effect !== "TURN" && body.effect !== "CLARIFY") ||
+				to !== java.address ||
+				body.item === undefined ||
+				to !== `shared:${body.item}` ||
+				body.message === undefined ||
+				body.thread === undefined ||
+				body.version === undefined ||
+				body.seen === undefined ||
+				!z.uuid().safeParse(cause.id).success
+			) {
+				return "invalid";
+			}
+			const { item, message, thread, version, seen } = body;
+			const input = { turn: crypto.randomUUID(), cause, item, message, thread, version, seen };
+			const digest = await sha(JSON.stringify(event));
+			return room.commit(async (tx) => {
+				const state = await tx.doc(admissions, room.id);
+				const old = state.requests[cause.id];
+				if (old) {
+					return old.digest === digest ? old.id : "conflict";
+				}
+				const id = await tx.createTask(confirm, input, {
+					ownership: { kind: "conversation" },
+					background: true,
+				});
+				state.requests[cause.id] = { id, digest };
+				return id;
+			}, cx);
+		},
+	};
+}

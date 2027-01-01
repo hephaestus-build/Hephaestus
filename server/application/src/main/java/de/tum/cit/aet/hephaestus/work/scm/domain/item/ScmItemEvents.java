@@ -15,7 +15,8 @@ public final class ScmItemEvents {
     public static final ItemKind PROJECT = new ItemKind(ItemKind.GITLAB_PROJECT);
     public static final ItemKind WORK_ITEM = new ItemKind(ItemKind.GITLAB_WORK_ITEM);
     public static final ItemKind MERGE_REQUEST = new ItemKind(ItemKind.GITLAB_MERGE_REQUEST);
-    public static final Set<ItemKind> ALL = Set.of(ISSUE, PULL_REQUEST, PULL_REQUEST_REVIEW, REPOSITORY, PROJECT, WORK_ITEM, MERGE_REQUEST);
+    public static final Set<ItemKind> ALL =
+            Set.of(ISSUE, PULL_REQUEST, PULL_REQUEST_REVIEW, REPOSITORY, PROJECT, WORK_ITEM, MERGE_REQUEST);
     /** The kinds that are a change, so a problem can have an introduced or worsened basis. */
     public static final Set<ItemKind> CHANGES = Set.of(PULL_REQUEST, PULL_REQUEST_REVIEW, MERGE_REQUEST);
 
@@ -37,9 +38,11 @@ public final class ScmItemEvents {
     public static final ItemEventName ISSUE_DELETED = new ItemEventName("github.issue.deleted");
     public static final ItemEventName MERGE_REQUEST_OPENED = new ItemEventName("gitlab.merge_request.opened");
     public static final ItemEventName MERGE_REQUEST_READY = new ItemEventName("gitlab.merge_request.ready");
-    public static final ItemEventName MERGE_REQUEST_SYNCHRONIZED = new ItemEventName("gitlab.merge_request.synchronized");
+    public static final ItemEventName MERGE_REQUEST_SYNCHRONIZED =
+            new ItemEventName("gitlab.merge_request.synchronized");
     public static final ItemEventName MERGE_REQUEST_EDITED = new ItemEventName("gitlab.merge_request.edited");
-    public static final ItemEventName MERGE_REQUEST_LINKED_ISSUE_UPDATED = new ItemEventName("gitlab.merge_request.linked_issue_updated");
+    public static final ItemEventName MERGE_REQUEST_LINKED_ISSUE_UPDATED =
+            new ItemEventName("gitlab.merge_request.linked_issue_updated");
     public static final ItemEventName MERGE_REQUEST_MERGED = new ItemEventName("gitlab.merge_request.merged");
     public static final ItemEventName MERGE_REQUEST_CLOSED = new ItemEventName("gitlab.merge_request.closed");
     public static final ItemEventName WORK_ITEM_OPENED = new ItemEventName("gitlab.work_item.opened");
@@ -65,15 +68,28 @@ public final class ScmItemEvents {
     public static final Set<String> LINKED_PULL_REQUEST_MATERIAL_FIELDS =
             Set.of("headRefOid", "title", "body", CLOSING_ISSUES_FIELD);
 
-    private static final Set<ItemEventName> MILESTONES = Set.of(PULL_REQUEST_OPENED, PULL_REQUEST_READY, ISSUE_OPENED, MERGE_REQUEST_OPENED, MERGE_REQUEST_READY, WORK_ITEM_OPENED);
+    private static final Set<ItemEventName> MILESTONES = Set.of(
+            PULL_REQUEST_OPENED,
+            PULL_REQUEST_READY,
+            ISSUE_OPENED,
+            MERGE_REQUEST_OPENED,
+            MERGE_REQUEST_READY,
+            WORK_ITEM_OPENED);
     // An outcome or a reviewer's own review is its own moment: a later push never joins it.
     private static final Set<ItemEventName> AT_ONCE = Set.of(
-            PULL_REQUEST_MERGED, PULL_REQUEST_CLOSED, PULL_REQUEST_REVIEW_SUBMITTED, ISSUE_CLOSED, ISSUE_DELETED, MERGE_REQUEST_MERGED, MERGE_REQUEST_CLOSED, WORK_ITEM_CLOSED, WORK_ITEM_DELETED);
+            PULL_REQUEST_MERGED,
+            PULL_REQUEST_CLOSED,
+            PULL_REQUEST_REVIEW_SUBMITTED,
+            ISSUE_CLOSED,
+            ISSUE_DELETED,
+            MERGE_REQUEST_MERGED,
+            MERGE_REQUEST_CLOSED,
+            WORK_ITEM_CLOSED,
+            WORK_ITEM_DELETED);
 
     public static ItemEventDefinition declare(ItemEventName name, String label, boolean recommended, boolean bindable) {
-        ItemVersionScheme scheme = name.kind().isChange()
-                ? ItemVersionScheme.HEAD_COMMIT
-                : ItemVersionScheme.CONTENT_DIGEST;
+        ItemVersionScheme scheme =
+                name.kind().isChange() ? ItemVersionScheme.HEAD_COMMIT : ItemVersionScheme.CONTENT_DIGEST;
         return new ItemEventDefinition(
                 name, label, ItemEventDefinition.Trigger.PROVIDER, scheme, recommended, bindable, occasion(name));
     }
