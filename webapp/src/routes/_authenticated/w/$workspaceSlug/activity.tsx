@@ -16,6 +16,7 @@ import { ConversationList } from "@/areas/mentoring/activity/ConversationList";
 import { HephaestusActivityPage } from "@/areas/mentoring/activity/HephaestusActivityPage";
 import { PersonalNotes } from "@/areas/mentoring/activity/PersonalNotes";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
+import { OPENS_CONVERSATION } from "@/lib/agent-confirm";
 import { pageHead } from "@/lib/page-title";
 import { panelState } from "@/lib/panel-state";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
@@ -35,7 +36,15 @@ function Activity() {
 	return (
 		<HephaestusActivityPage
 			back={
-				<PageBackLink render={<Link to="/w/$workspaceSlug/conversation" params={path} />}>
+				<PageBackLink
+					render={
+						<Link
+							to="/w/$workspaceSlug/conversation"
+							params={path}
+							data-agent-confirm={OPENS_CONVERSATION}
+						/>
+					}
+				>
 					Back to Conversation
 				</PageBackLink>
 			}

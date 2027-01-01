@@ -242,10 +242,14 @@ export const CheckOnWork = meta.story({
 	args: { workspaceSlug: WORKSPACE_SLUG, message: { ...ANSWER, text: "", links: [check] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
-		const destination = new URL(
-			canvas.getByRole<HTMLAnchorElement>("link", { name: "Open check" }).href,
-		);
+		const link = canvas.getByRole<HTMLAnchorElement>("link", { name: "Open check" });
+		const destination = new URL(link.href);
 		await expect(destination.pathname).toBe("/w/aet/practices");
+		// The profile records a read when it loads, so a browser assistant asks first (ADR 0170).
+		await expect(link).toHaveAttribute(
+			"data-agent-confirm",
+			"Opens your practices and records that you have seen the feedback on them.",
+		);
 		const search = parseSearch(destination.search);
 		await expect(search.detail).toContain("practice:explain-decisions");
 		await expect(search.check).toBe(EARLIER_RESULT_ID);

@@ -4,6 +4,7 @@ import {
 	type DetailStackEntry,
 	detailSearch,
 } from "@/components/patterns/details/drawer/detail-stack";
+import { OPENS_PRACTICE_PROFILE } from "@/lib/agent-confirm";
 import type { Command } from "@/lib/commands/command-list";
 
 /**
@@ -34,6 +35,8 @@ export interface DataPage {
 	mark?: ReactElement;
 	keywords: readonly string[];
 	link: LinkOptions;
+	/** What a load of the page records, as for a page of the command list. */
+	loadWrites?: string;
 }
 
 /** A page that the palette can list under Recent: a command's page or a page that data names. */
@@ -100,6 +103,7 @@ export function dataPages({
 					params,
 					search: { view: "yours", ...detailSearch(practice.level) },
 				}),
+				loadWrites: OPENS_PRACTICE_PROFILE,
 			});
 		}
 	}

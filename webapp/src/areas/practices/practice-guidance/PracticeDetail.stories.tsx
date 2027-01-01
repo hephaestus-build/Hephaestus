@@ -1,5 +1,6 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
+import { OPENS_PRACTICE_PROFILE } from "@/lib/agent-confirm";
 import { bundledGuidance, bundledPractice } from "@/stories/practice-guidance-story-mock-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { PracticeDetail } from "./PracticeDetail";
@@ -23,9 +24,10 @@ const meta = preview.meta({
 export const Member = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: practice.name })).toBeVisible();
-		await expect(
-			canvas.getByRole("link", { name: "View in your practice profile" }),
-		).toHaveAttribute("href", expect.stringContaining("/w/acme/practices?"));
+		const profile = canvas.getByRole("link", { name: "View in your practice profile" });
+		await expect(profile).toHaveAttribute("href", expect.stringContaining("/w/acme/practices?"));
+		// The profile records a read when it loads, so a browser assistant asks first (ADR 0170).
+		await expect(profile).toHaveAttribute("data-agent-confirm", OPENS_PRACTICE_PROFILE);
 		await expect(canvas.queryByRole("link", { name: "Practice setup" })).toBeNull();
 		await expect(canvas.getByText(practice.whyItMatters)).toBeVisible();
 	},

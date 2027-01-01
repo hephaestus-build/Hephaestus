@@ -357,12 +357,16 @@ export const PracticesByName = meta.story({
 		await userEvent.type(field, "clear desc");
 		const practices = await screen.findByRole("group", { name: "Practices" });
 		const settings = screen.getByRole("group", { name: "Practice settings" });
+		// The reader's own practice opens the practice profile, which records a read. Its setup does not.
 		await expect(
 			within(practices).getByRole("option", { name: "Clear pull request descriptions" }),
-		).toBeVisible();
+		).toHaveAttribute(
+			"data-agent-confirm",
+			"Opens your practices and records that you have seen the feedback on them.",
+		);
 		await expect(
 			within(settings).getByRole("option", { name: "Clear pull request descriptions" }),
-		).toBeVisible();
+		).not.toHaveAttribute("data-agent-confirm");
 		await expect(
 			within(screen.getByRole("group", { name: "Members" })).getByRole("option", {
 				name: "Search members for “clear desc”",

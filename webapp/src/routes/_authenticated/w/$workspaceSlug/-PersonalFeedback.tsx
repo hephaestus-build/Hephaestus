@@ -13,6 +13,7 @@ import { exposedFeedback } from "@/components/practice-vocabulary/own-delivery-s
 
 import { useWorkspaceFeatures } from "@/hooks/use-workspace-features";
 
+import { OPENS_PRACTICE_PROFILE } from "@/lib/agent-confirm";
 import { usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { offsetPageParams } from "@/runtime/tanstack-query/list-pages";
 
@@ -66,6 +67,7 @@ export function PersonalFeedback({
 						to="/w/$workspaceSlug/practices"
 						params={{ workspaceSlug }}
 						search={{ view: "yours" }}
+						data-agent-confirm={OPENS_PRACTICE_PROFILE}
 					/>
 				) : undefined
 			}

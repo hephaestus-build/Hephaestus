@@ -14,6 +14,7 @@ import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from "@/componen
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
 import { conversationSource } from "@/integrations/items/conversation";
+import { OPENS_CONVERSATION } from "@/lib/agent-confirm";
 import { formatDateTime } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
@@ -156,6 +157,7 @@ export function ConversationList({
 													to="/w/$workspaceSlug/conversation"
 													params={{ workspaceSlug }}
 													search={{ conversation: conversation.id }}
+													data-agent-confirm={OPENS_CONVERSATION}
 												/>
 											}
 										>
@@ -243,6 +245,7 @@ function SearchResults({ workspaceSlug, search: { term, state }, onClear }: Sear
 												entry: match.entryId,
 												thread: match.parentEntryId,
 											}}
+											data-agent-confirm={OPENS_CONVERSATION}
 										/>
 									}
 								>

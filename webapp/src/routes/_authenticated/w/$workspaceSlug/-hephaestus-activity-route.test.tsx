@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeAll, beforeEach, expect, it } from "vitest";
 
+import { OPENS_CONVERSATION } from "@/lib/agent-confirm";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { loadRouteCode, renderRouteAt, ROUTE_RENDER_WAIT } from "@/test/router-harness";
@@ -96,9 +97,14 @@ it("lists what happened with the newest line first, and leads to the conversatio
 		"/w/acme/conversation?conversation=main",
 		`/w/acme/conversation?conversation=${OTHER}`,
 	]);
-	expect(screen.getByRole("link", { name: "Back to Conversation" }).getAttribute("href")).toBe(
-		"/w/acme/conversation",
-	);
+	const back = screen.getByRole("link", { name: "Back to Conversation" });
+	expect(back.getAttribute("href")).toBe("/w/acme/conversation");
+	// The conversation marks its answers read when it loads, so each link to it carries the question.
+	expect(
+		[back, ...screen.getAllByRole("link", { name: "Open conversation" })].map(
+			(link) => link.dataset.agentConfirm,
+		),
+	).toStrictEqual([OPENS_CONVERSATION, OPENS_CONVERSATION, OPENS_CONVERSATION]);
 });
 
 it("says that the activity could not load and reads it again from Retry", async () => {

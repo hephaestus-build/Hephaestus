@@ -29,6 +29,7 @@ import { isAvailableReference } from "@/lib/item-reference";
 import { rendersContent } from "@/lib/react-node";
 import { hasText } from "@/lib/text";
 
+import { OPENS_PRACTICE_PROFILE } from "@/lib/agent-confirm";
 import { AnswerUse } from "./AnswerUse";
 
 /** The developer the conversation belongs to, as their messages are signed. */
@@ -133,6 +134,7 @@ function LinkBody({ link, workspaceSlug }: { link: ConversationLink; workspaceSl
 									to="/w/$workspaceSlug/practices"
 									params={{ workspaceSlug: workspace }}
 									preload={false}
+									data-agent-confirm={OPENS_PRACTICE_PROFILE}
 									search={{
 										view: "yours",
 										detail: [detailStackKey(practiceLevel(practice))],

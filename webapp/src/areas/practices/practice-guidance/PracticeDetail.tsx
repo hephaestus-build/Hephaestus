@@ -9,6 +9,7 @@ import { practiceSetupLevel } from "@/components/practice-vocabulary/practice-se
 import { PracticeDefinitionSkeleton } from "@/components/practice-vocabulary/PracticeDefinitionSkeleton";
 import { InlineLink } from "@/components/ui/inline-link";
 import { LoadingRegion } from "@/components/ui/loading-region";
+import { OPENS_PRACTICE_PROFILE } from "@/lib/agent-confirm";
 import type { PanelState } from "@/lib/panel-state";
 import { PracticeGuidance } from "./PracticeGuidance";
 
@@ -71,6 +72,7 @@ export function PracticeDetail({
 									to="/w/$workspaceSlug/practices"
 									params={{ workspaceSlug }}
 									search={{ view: "yours", ...detailSearch(practiceLevel(practiceSlug)) }}
+									data-agent-confirm={OPENS_PRACTICE_PROFILE}
 								/>
 							}
 						>
