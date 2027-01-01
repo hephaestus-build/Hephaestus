@@ -8551,11 +8551,9 @@ paths:
           description: Workspace list
         "404":
           content:
-            application/json:
+            application/problem+json:
               schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/WorkspaceListItem"
+                $ref: "#/components/schemas/ProblemDetail"
           description: The organization is unavailable at this address
         "4XX":
           content:
@@ -39124,20 +39122,20 @@ components:
     Identity:
       type: object
       properties:
-        providerId:
-          type: integer
-          format: int64
-          exclusiveMinimum: 0
         providerTeamId:
           type: string
           maxLength: 255
           minLength: 1
+        serverId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
         subject:
           type: string
           maxLength: 255
           minLength: 1
       required:
-      - providerId
+      - serverId
       - subject
     IdentityProviderUse:
       type: string
@@ -46665,15 +46663,15 @@ components:
         login:
           type: string
           description: The login at the provider. Absent if Hephaestus knows none
-        providerId:
-          type: integer
-          format: int64
         providerTeamId:
           type: string
+        serverId:
+          type: integer
+          format: int64
         subject:
           type: string
       required:
-      - providerId
+      - serverId
       - subject
     ResourceCounts:
       type: object

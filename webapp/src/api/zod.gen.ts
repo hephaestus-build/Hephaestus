@@ -2428,8 +2428,8 @@ export const zHostWorkspace = z.object({
 });
 
 export const zIdentity = z.object({
-	providerId: z.int(),
 	providerTeamId: z.string().min(1).max(255).optional(),
+	serverId: z.int(),
 	subject: z.string().min(1).max(255),
 });
 
@@ -5191,8 +5191,8 @@ export const zResetPracticeRequest = z.object({
  */
 export const zResolvedIdentity = z.object({
 	login: z.string().optional(),
-	providerId: z.int(),
 	providerTeamId: z.string().optional(),
+	serverId: z.int(),
 	subject: z.string(),
 });
 

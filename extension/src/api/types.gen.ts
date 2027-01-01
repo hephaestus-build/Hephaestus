@@ -5669,8 +5669,8 @@ export type HostWorkspace = {
 };
 
 export type Identity = {
-	providerId: number;
 	providerTeamId?: string;
+	serverId: number;
 	subject: string;
 };
 
@@ -10055,8 +10055,8 @@ export type ResolvedIdentity = {
 	 * The login at the provider. Absent if Hephaestus knows none
 	 */
 	login?: string;
-	providerId: number;
 	providerTeamId?: string;
+	serverId: number;
 	subject: string;
 };
 
@@ -23075,7 +23075,7 @@ export type ListWorkspacesErrors = {
 	/**
 	 * The organization is unavailable at this address
 	 */
-	404: Array<WorkspaceListItem>;
+	404: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */

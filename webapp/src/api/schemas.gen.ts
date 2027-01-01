@@ -11221,15 +11221,15 @@ export const HostWorkspaceSchema = {
 export const IdentitySchema = {
 	type: "object",
 	properties: {
-		providerId: {
-			type: "integer",
-			format: "int64",
-			exclusiveMinimum: 0,
-		},
 		providerTeamId: {
 			type: "string",
 			maxLength: 255,
 			minLength: 1,
+		},
+		serverId: {
+			type: "integer",
+			format: "int64",
+			exclusiveMinimum: 0,
 		},
 		subject: {
 			type: "string",
@@ -11237,7 +11237,7 @@ export const IdentitySchema = {
 			minLength: 1,
 		},
 	},
-	required: ["providerId", "subject"],
+	required: ["serverId", "subject"],
 } as const;
 
 export const IdentityProviderUseSchema = {
@@ -20385,18 +20385,18 @@ export const ResolvedIdentitySchema = {
 			type: "string",
 			description: "The login at the provider. Absent if Hephaestus knows none",
 		},
-		providerId: {
-			type: "integer",
-			format: "int64",
-		},
 		providerTeamId: {
 			type: "string",
+		},
+		serverId: {
+			type: "integer",
+			format: "int64",
 		},
 		subject: {
 			type: "string",
 		},
 	},
-	required: ["providerId", "subject"],
+	required: ["serverId", "subject"],
 } as const;
 
 export const ResourceCountsSchema = {
