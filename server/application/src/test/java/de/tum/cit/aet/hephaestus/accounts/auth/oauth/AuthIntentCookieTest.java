@@ -4,6 +4,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import jakarta.servlet.http.Cookie;
 import java.time.Clock;
@@ -66,6 +67,25 @@ class AuthIntentCookieTest extends BaseUnitTest {
         assertThat(cleared.getValue()).isEmpty();
         assertThat(request.getSession(false)).isNull();
         return result;
+    }
+
+    @Test
+    void copiedIntentAndConfirmationCannotCrossHostsOrFollowAReassignedHost() {
+        var issuing = new OrganizationContext(1, "a.example.test", true);
+        var intent = issuing.bind().call(() -> seal(intentAt(T0.toEpochMilli())));
+        var confirmed = issuing.bind().call(AuthIntentCookieTest::confirmation);
+        issuing.bind().run(() -> {
+            assertThat(readBack(at(T0), intent)).isNotNull();
+            assertThat(consume(confirmed, 42L, T0)).isNotNull();
+        });
+        for (var target : new OrganizationContext[] {
+            new OrganizationContext(1, "b.example.test", true), new OrganizationContext(2, "a.example.test", false)
+        }) {
+            target.bind().run(() -> {
+                assertThat(readBack(at(T0), intent)).isNull();
+                assertThat(consume(confirmed, 42L, T0)).isNull();
+            });
+        }
     }
 
     @Test
