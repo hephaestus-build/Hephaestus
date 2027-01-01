@@ -27,6 +27,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
@@ -195,8 +196,7 @@ public class IntegrationActions implements ActionAdapter {
                     var source = o.source();
                     var binding =
                             dispatcher(source).declaration(source.action()).binding();
-                    if (!(binding instanceof ActionHandler.ReversibleAction<?> action))
-                        return java.util.stream.Stream.<Own>empty();
+                    if (!(binding instanceof ActionHandler.ReversibleAction<?> action)) return Stream.<Own>empty();
                     var address = new ActionInput.Address(item, source.thread());
                     return action
                             .handler()

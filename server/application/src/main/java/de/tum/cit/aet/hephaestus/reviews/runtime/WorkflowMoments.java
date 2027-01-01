@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.work.api.ObservedItems;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -53,7 +54,7 @@ class WorkflowMoments {
             var selector = selector(body.path("selector"));
             String cause = text(body, "cause");
             var due = Instant.parse(text(body, "until"));
-            require(due.getNano() % 1000 == 0, "invalid");
+            require(due.equals(due.truncatedTo(ChronoUnit.MICROS)), "invalid");
             var row = rows.stream()
                     .filter(m -> step.equals(m.getStep()))
                     .findFirst()
