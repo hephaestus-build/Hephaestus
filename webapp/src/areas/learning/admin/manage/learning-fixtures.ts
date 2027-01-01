@@ -8,6 +8,7 @@ import type {
 	DraftContent,
 	EntryCriterion,
 	EntryVersion,
+	EntryVersionText,
 	LearningRef,
 	ManagedEntry,
 	OfferedLearning,
@@ -31,6 +32,7 @@ function entry(
 		position: null,
 		origin: "CATALOG",
 		releaseOffered: false,
+		currentVersion: rest.state === "DRAFT" ? null : 3,
 		draft: null,
 		icon: null,
 		color: null,
@@ -173,11 +175,19 @@ const catalogText: DraftContent = {
 	pictures: [],
 };
 
+const versionInUse: EntryVersionText = { ...practiceText, number: 3 };
+const secondVersion: EntryVersionText = { ...catalogText, number: 2 };
+const firstVersion: EntryVersionText = { ...catalogText, name: "Keep commits small", number: 1 };
+
+/** The whole text of each version in `entryVersions`, as the read of one version answers. */
+export const entryVersionTexts = [versionInUse, secondVersion, firstVersion];
+
+const listed = ({ name, summary, number }: EntryVersionText) => ({ name, summary, number });
+
 /** Newest first: the text of the workspace in use, and two texts of the catalog before it. */
 export const entryVersions: EntryVersion[] = [
 	{
-		...practiceText,
-		number: 3,
+		...listed(versionInUse),
 		publishedAt: daysBefore(2),
 		createdBy: mockAdmin,
 		current: true,
@@ -185,8 +195,7 @@ export const entryVersions: EntryVersion[] = [
 		sourceCommit: null,
 	},
 	{
-		...catalogText,
-		number: 2,
+		...listed(secondVersion),
 		publishedAt: daysBefore(30),
 		createdBy: null,
 		current: false,
@@ -194,9 +203,7 @@ export const entryVersions: EntryVersion[] = [
 		sourceCommit: "4f2a9c1",
 	},
 	{
-		...catalogText,
-		name: "Keep commits small",
-		number: 1,
+		...listed(firstVersion),
 		publishedAt: daysBefore(90),
 		createdBy: null,
 		current: false,
@@ -439,6 +446,7 @@ const offeredLearning = (
 	icon,
 	color,
 	text: shown({ name, summary, ...text }),
+	offeredTag: "v2.4.0",
 	material,
 });
 

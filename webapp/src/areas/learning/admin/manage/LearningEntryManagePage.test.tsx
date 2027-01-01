@@ -9,7 +9,7 @@ import { renderWithRouter } from "@/test/router-harness";
 
 import { EntryTextEditor } from "./EntryTextEditor";
 import type { DraftContent } from "./learning-api";
-import { entryByKey, practiceText } from "./learning-fixtures";
+import { entryByKey, entryVersions, practiceText } from "./learning-fixtures";
 import {
 	LearningEntryManagePage,
 	type LearningEntryManagePageProps,
@@ -21,7 +21,9 @@ type Props = LearningEntryManagePageProps;
 const withDraft = entryByKey("keep-each-commit-to-one-logical-change");
 const ready = (content: DraftContent, entry = withDraft) =>
 	({ status: "ready", entry, content }) as const;
-/** The same practice after another admin saved its draft. */
+/** An ACTIVE practice with version 3 in use and no draft. */
+const published = entryByKey("keep-the-change-reviewable");
+/** The practice with the draft after another admin saved that draft. */
 const savedAgain = {
 	...withDraft,
 	draft: { revision: 4, updatedAt: hoursBefore(1), updatedBy: null },
@@ -33,6 +35,7 @@ function pageProps(overrides: Partial<Props> = {}): Props {
 		back: <Link to="/">Back to Learning</Link>,
 		state: ready(practiceText),
 		versions: { status: "ready", versions: [] },
+		readingVersion: null,
 		checkedBy: { status: "ready", criteria: [] },
 		workflowLink: () => <Link to="/" />,
 		competencies: [],
@@ -50,6 +53,8 @@ function pageProps(overrides: Partial<Props> = {}): Props {
 		onSetState: vi.fn(),
 		onDelete: vi.fn(),
 		onUseVersion: vi.fn(),
+		onReadVersion: vi.fn(),
+		onCloseVersion: vi.fn(),
 		...overrides,
 	};
 }
@@ -166,7 +171,35 @@ describe("LearningEntryManagePage keeps the text of the admin", () => {
 		expect(props.onSaveDraft).toHaveBeenCalledWith({
 			content: { ...practiceText, summary: "My summary." },
 			expectedRevision: 3,
+			currentVersion: null,
 		});
+	});
+
+	it("starts a draft from the version that the admin read, also after a refresh brought another one", async () => {
+		const props = await renderPage({ state: ready(practiceText, published) });
+		await write(summaryField(), "My summary.");
+		await act(async () =>
+			route.change({
+				state: ready({ ...practiceText, summary: "Theirs." }, { ...published, currentVersion: 4 }),
+			}),
+		);
+
+		await press(button("Save draft"));
+
+		expect(props.onSaveDraft).toHaveBeenCalledWith({
+			content: { ...practiceText, summary: "My summary." },
+			expectedRevision: null,
+			currentVersion: 3,
+		});
+	});
+
+	it("uses a version for the entry that the page shows", async () => {
+		const props = await renderPage({ versions: { status: "ready", versions: entryVersions } });
+
+		// jsdom joins the number to the words of the button without the space that a browser keeps.
+		await press(screen.getByRole("button", { name: /^Use this version ?2$/u }));
+
+		expect(props.onUseVersion).toHaveBeenCalledExactlyOnceWith(entryVersions[1], withDraft);
 	});
 
 	it("discards the draft that the admin asked about, also after a refresh brought a newer one", async () => {
@@ -202,6 +235,7 @@ describe("LearningEntryManagePage keeps the text of the admin", () => {
 		expect(props.onSaveDraft).toHaveBeenCalledWith({
 			content: { ...practiceText, summary: "My second summary." },
 			expectedRevision: 4,
+			currentVersion: null,
 		});
 	});
 

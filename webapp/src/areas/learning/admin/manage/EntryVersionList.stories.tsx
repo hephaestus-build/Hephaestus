@@ -4,13 +4,16 @@ import preview from "#.storybook/preview";
 import { Stateful } from "@/stories/stateful";
 
 import { EntryVersionList } from "./EntryVersionList";
-import { entryVersions } from "./learning-fixtures";
+import { entryVersionTexts, entryVersions } from "./learning-fixtures";
 
 const meta = preview.meta({
 	component: EntryVersionList,
 	parameters: { layout: "padded" },
 	args: {
 		state: { status: "ready", versions: entryVersions },
+		reading: null,
+		onRead: fn(),
+		onCloseReading: fn(),
 		pendingNumber: null,
 		disabled: false,
 		onUse: fn(),
@@ -67,12 +70,90 @@ export const UseAnEarlierVersion = meta.story({
 	},
 });
 
-/** An admin reads an earlier text before bringing it back. */
+const textOf = (number: number) => {
+	const version = entryVersionTexts.find((text) => text.number === number);
+	return version === undefined
+		? ({ status: "loading" } as const)
+		: ({ status: "ready", version } as const);
+};
+
+/**
+ * An admin reads an earlier text before bringing it back. The list has each name and summary, and
+ * the page of a version is read when it opens. One text is open at a time.
+ */
 export const ReadAnEarlierText = meta.story({
-	play: async ({ canvas }) => {
+	render: (args) => (
+		<Stateful initial={null as number | null}>
+			{(number, read) => (
+				<EntryVersionList
+					{...args}
+					reading={number === null ? null : { number, text: textOf(number) }}
+					onRead={(opened) => {
+						args.onRead(opened);
+						read(opened);
+					}}
+					onCloseReading={() => read(null)}
+				/>
+			)}
+		</Stateful>
+	),
+	play: async ({ args, canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Text of version 1" }));
+		await expect(args.onRead).toHaveBeenCalledWith(1);
 		await expect(await canvas.findByText("Keep commits small")).toBeVisible();
 		await expect(canvas.getByRole("heading", { level: 3, name: "How to do it" })).toBeVisible();
+
+		await userEvent.click(canvas.getByRole("button", { name: "Text of version 3" }));
+		await waitFor(async () => {
+			await expect(canvas.queryByText("Keep commits small")).toBeNull();
+		});
+		await expect(canvas.getByRole("button", { name: "Text of version 3" })).toHaveAttribute(
+			"aria-expanded",
+			"true",
+		);
+	},
+});
+
+/** The name and the summary come from the list, so they show while the page is on its way. */
+export const TextLoading = meta.story({
+	args: { reading: { number: 2, text: { status: "loading" } } },
+	play: async ({ canvas }) => {
+		await expect(
+			await canvas.findByRole("region", { name: "Loading the page of version 2" }),
+		).toBeVisible();
+		await expect(canvas.getByText("Each commit does one thing.")).toBeVisible();
+	},
+});
+
+export const TextLoadError = meta.story({
+	args: {
+		reading: {
+			number: 2,
+			text: { status: "error", error: { status: 500 }, pending: false, onRetry: fn() },
+		},
+	},
+	play: async ({ args, canvas }) => {
+		await expect(await canvas.findByText("We could not load the page of version 2")).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
+		await expect(
+			args.reading?.text.status === "error" && args.reading.text.onRetry,
+		).toHaveBeenCalledOnce();
+	},
+});
+
+/** A competency can have a name and a summary only. */
+export const TextWithoutAPage = meta.story({
+	args: {
+		reading: {
+			number: 2,
+			text: {
+				status: "ready",
+				version: { number: 2, name: "Working together", summary: "", page: null, pictures: [] },
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(await canvas.findByText("This version has no page.")).toBeVisible();
 	},
 });
 

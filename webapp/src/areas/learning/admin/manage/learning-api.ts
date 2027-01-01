@@ -34,6 +34,12 @@ export interface ManagedEntry extends LearningRef {
 	origin: "OWN" | "CATALOG" | "CHANGED_HERE";
 	/** The catalog has a newer text. */
 	releaseOffered: boolean;
+	/**
+	 * The version in use, or `null` for an entry that was never published. The server takes it with
+	 * the first save of a draft, with the use of a version and with the delete, and it refuses if
+	 * another version is in use by then.
+	 */
+	currentVersion: number | null;
 	draft: DraftInfo | null;
 	/** Only a competency has a mark. */
 	icon: string | null;
@@ -59,7 +65,10 @@ export interface DraftContent {
 	pictures: LearningPicture[];
 }
 
-export interface EntryVersion extends DraftContent {
+/** A published text in the list of versions, without its page and its pictures. */
+export interface EntryVersion {
+	name: string;
+	summary: string;
 	number: number;
 	publishedAt: Date;
 	createdBy: AccountRef | null;
@@ -67,6 +76,11 @@ export interface EntryVersion extends DraftContent {
 	current: boolean;
 	fromCatalog: boolean;
 	sourceCommit: string | null;
+}
+
+/** The whole text of one version. */
+export interface EntryVersionText extends DraftContent {
+	number: number;
 }
 
 /**
@@ -139,6 +153,11 @@ export interface OfferedLearning extends Omit<CatalogRef, "name"> {
 	icon: string | null;
 	color: string | null;
 	text: ShownText;
+	/**
+	 * Stands for this text and the texts of its material. The take sends it back, and the server
+	 * refuses if the catalog changed one of them since.
+	 */
+	offeredTag: string;
 	/** Of a competency: in order. */
 	material: CatalogRef[];
 }

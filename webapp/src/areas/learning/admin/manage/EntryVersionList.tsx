@@ -22,11 +22,18 @@ import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
-import type { EntryVersion } from "./learning-api";
+import type { EntryVersion, EntryVersionText } from "./learning-api";
 
 export interface EntryVersionListProps {
 	/** Newest first. An entry that was never published has none, and the section does not show. */
 	state: PanelState<{ versions: readonly EntryVersion[] }>;
+	/**
+	 * The version whose whole text is open, with that text as the route read it. The list has the
+	 * name and the summary of each version, and one page is read when the admin opens it.
+	 */
+	reading: { number: number; text: PanelState<{ version: EntryVersionText }> } | null;
+	onRead: (number: number) => void;
+	onCloseReading: () => void;
 	/** The version that is on its way to being the one in use. */
 	pendingNumber: number | null;
 	/** Another write of this entry runs. */
@@ -39,7 +46,15 @@ export interface EntryVersionListProps {
  * Each published text of a competency or a practice. Members see the version in use. An admin reads
  * an earlier text and brings it back.
  */
-export function EntryVersionList({ state, pendingNumber, disabled, onUse }: EntryVersionListProps) {
+export function EntryVersionList({
+	state,
+	reading,
+	onRead,
+	onCloseReading,
+	pendingNumber,
+	disabled,
+	onUse,
+}: EntryVersionListProps) {
 	const heading = useRef<HTMLHeadingElement>(null);
 	if (state.status === "ready" && state.versions.length === 0) {
 		return null;
@@ -80,7 +95,16 @@ export function EntryVersionList({ state, pendingNumber, disabled, onUse }: Entr
 										version.createdBy !== null &&
 										` by ${accountName(version.createdBy)}`}
 								</ItemDescription>
-								<Collapsible>
+								<Collapsible
+									open={reading?.number === version.number}
+									onOpenChange={(open) => {
+										if (open) {
+											onRead(version.number);
+										} else {
+											onCloseReading();
+										}
+									}}
+								>
 									<CollapsibleSummary>Text of version {version.number}</CollapsibleSummary>
 									<CollapsibleContent className="space-y-2 pt-2">
 										<p className="font-medium wrap-anywhere">{version.name}</p>
@@ -89,12 +113,8 @@ export function EntryVersionList({ state, pendingNumber, disabled, onUse }: Entr
 												{version.summary}
 											</p>
 										)}
-										{hasText(version.page) && (
-											<EntryPageMarkdown
-												page={version.page}
-												pictures={version.pictures}
-												headingLevel={3}
-											/>
+										{reading?.number === version.number && (
+											<VersionPage number={version.number} text={reading.text} />
 										)}
 									</CollapsibleContent>
 								</Collapsible>
@@ -115,6 +135,37 @@ export function EntryVersionList({ state, pendingNumber, disabled, onUse }: Entr
 				</ItemGroup>
 			)}
 		</Section>
+	);
+}
+
+function VersionPage({
+	number,
+	text,
+}: {
+	number: number;
+	text: NonNullable<EntryVersionListProps["reading"]>["text"];
+}) {
+	if (text.status === "loading") {
+		return (
+			<LoadingRegion role="region" label={`Loading the page of version ${number}`}>
+				<Skeleton className="h-32 w-full" />
+			</LoadingRegion>
+		);
+	}
+	if (text.status === "error") {
+		return (
+			<QueryErrorAlert
+				title={`We could not load the page of version ${number}`}
+				error={text.error}
+				pending={text.pending}
+				onRetry={text.onRetry}
+			/>
+		);
+	}
+	return hasText(text.version.page) ? (
+		<EntryPageMarkdown page={text.version.page} pictures={text.version.pictures} headingLevel={3} />
+	) : (
+		<p className="text-sm text-muted-foreground">This version has no page.</p>
 	);
 }
 

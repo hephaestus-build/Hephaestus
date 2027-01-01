@@ -8,7 +8,7 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
 import { deferred } from "@/test/async";
 
-import type { DraftConflict, DraftContent, ManagedEntry } from "./learning-api";
+import type { DraftContent, ManagedEntry } from "./learning-api";
 import {
 	competencyText,
 	entryByKey,
@@ -19,6 +19,7 @@ import {
 	practiceText,
 } from "./learning-fixtures";
 import {
+	type EntryConflict,
 	type EntryTextWrite,
 	LearningEntryManagePage,
 	type LearningEntryManagePageProps,
@@ -37,6 +38,7 @@ const meta = preview.meta({
 		back: <PageBackLink render={<a href="?page=learning" />}>Back to Learning</PageBackLink>,
 		state: { status: "ready", entry: withDraft, content: practiceText },
 		versions: { status: "ready", versions: entryVersions },
+		readingVersion: null,
 		checkedBy: { status: "ready", criteria: [] },
 		workflowLink: ({ key }) => <a href={`?page=workflow&key=${key}`} />,
 		competencies,
@@ -54,6 +56,8 @@ const meta = preview.meta({
 		onSetState: fn(),
 		onDelete: fn(),
 		onUseVersion: fn(),
+		onReadVersion: fn(),
+		onCloseVersion: fn(),
 	},
 });
 
@@ -114,6 +118,7 @@ export const SaveADraft = meta.story({
 		await expect(args.onSaveDraft).toHaveBeenCalledWith({
 			content: { ...practiceText, summary: "One commit, one change." },
 			expectedRevision: null,
+			currentVersion: published.currentVersion,
 		});
 		await expect(args.onPublish).not.toHaveBeenCalled();
 	},
@@ -127,6 +132,7 @@ export const PublishWithChanges = meta.story({
 		await expect(args.onPublish).toHaveBeenCalledWith({
 			content: { ...practiceText, name: `${practiceText.name} at a time` },
 			expectedRevision: withDraft.draft?.revision,
+			currentVersion: null,
 			changes: true,
 		});
 	},
@@ -165,6 +171,7 @@ export const UnfinishedDraft = meta.story({
 		await expect(args.onSaveDraft).toHaveBeenCalledWith({
 			content: { ...practiceText, summary: "", page: null },
 			expectedRevision: withDraft.draft?.revision,
+			currentVersion: null,
 		});
 
 		await userEvent.click(canvas.getByRole("button", { name: "Publish" }));
@@ -279,7 +286,7 @@ const theirs: DraftContent = { ...practiceText, summary: "Grace wrote this summa
 
 type SaveAnswer =
 	| { saved: DraftContent }
-	| { conflict: DraftConflict["reason"] }
+	| { conflict: EntryConflict["reason"] }
 	| { failed: true };
 
 /**
@@ -288,25 +295,24 @@ type SaveAnswer =
  */
 function DraftHost({
 	firstSave,
+	entry = withDraft,
 	...props
 }: LearningEntryManagePageProps & {
 	firstSave: (write: EntryTextWrite) => SaveAnswer | Promise<SaveAnswer>;
+	entry?: ManagedEntry;
 }) {
-	const [server, setServer] = useState<{ entry: ManagedEntry; content: DraftContent }>({
-		entry: withDraft,
-		content: practiceText,
-	});
-	const [conflict, setConflict] = useState<DraftConflict | null>(null);
+	const [server, setServer] = useState({ entry, content: practiceText });
+	const [conflict, setConflict] = useState<EntryConflict | null>(null);
 	const [pending, setPending] = useState<LearningEntryManagePageProps["pending"]>(null);
 	const [saves, setSaves] = useState(0);
 	const take = (content: DraftContent) => {
-		setServer(({ entry }) => ({
+		setServer((held) => ({
 			entry: {
-				...entry,
+				...held.entry,
 				draft: {
-					revision: (entry.draft?.revision ?? 0) + 1,
+					revision: (held.entry.draft?.revision ?? 0) + 1,
 					updatedAt: minutesBefore(0),
-					updatedBy: entry.draft?.updatedBy ?? null,
+					updatedBy: held.entry.draft?.updatedBy ?? null,
 				},
 			},
 			content,
@@ -330,11 +336,15 @@ function DraftHost({
 					return take(answer.saved);
 				}
 				if ("conflict" in answer) {
-					setConflict({
-						reason: answer.conflict,
-						updatedBy: answer.conflict === "CHANGED" ? otherAdmin : null,
-						updatedAt: answer.conflict === "CHANGED" ? minutesBefore(5) : null,
-					});
+					setConflict(
+						answer.conflict === "OTHER_VERSION"
+							? { reason: answer.conflict }
+							: {
+									reason: answer.conflict,
+									updatedBy: answer.conflict === "CHANGED" ? otherAdmin : null,
+									updatedAt: answer.conflict === "CHANGED" ? minutesBefore(5) : null,
+								},
+					);
 				}
 				return false;
 			}}
@@ -344,9 +354,9 @@ function DraftHost({
 			}}
 			onLoadLatest={async () => {
 				void props.onLoadLatest();
-				if (conflict?.reason === "GONE") {
-					// The other admin published the draft, so the server holds no draft now.
-					setServer(({ entry }) => ({ entry: { ...entry, draft: null }, content: theirs }));
+				if (conflict !== null && conflict.reason !== "CHANGED") {
+					// The other admin published a text, so the server holds no draft now.
+					setServer((held) => ({ entry: { ...held.entry, draft: null }, content: theirs }));
 					setConflict(null);
 					return true;
 				}
@@ -375,6 +385,7 @@ export const SecondAdminSavedFirst = meta.story({
 		await expect(args.onSaveDraft).toHaveBeenCalledWith({
 			content: { ...practiceText, summary: "My summary." },
 			expectedRevision: withDraft.draft?.revision,
+			currentVersion: null,
 		});
 
 		const title = await canvas.findByText(/Grace Hopper saved this draft/u);
@@ -449,6 +460,26 @@ export const LoadThePublishedText = meta.story({
 		await expect(canvas.getByText("Members see this text.")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Publish" })).toBeDisabled();
 		await expect(canvas.queryByRole("button", { name: "Discard draft" })).toBeNull();
+	},
+});
+
+/**
+ * No draft was open, and another admin published a text before the first save. The page keeps the
+ * text of this admin. It starts a draft with it, or it loads the text that is in use now.
+ */
+export const AnotherVersionInUse = meta.story({
+	render: (args) => (
+		<DraftHost {...args} entry={published} firstSave={() => ({ conflict: "OTHER_VERSION" })} />
+	),
+	play: async ({ canvas }) => {
+		const summary = await saveAChange(canvas);
+		const title = await canvas.findByText("Another text is in use now");
+		await expect(title.closest("[data-slot=alert]")).toHaveTextContent(
+			"Another admin published a text or put another version in use. Your text is still here, and it is not saved.",
+		);
+		await expect(summary).toHaveValue("My summary.");
+		await expect(canvas.getByRole("button", { name: "Save as a new draft" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Load the published text" })).toBeVisible();
 	},
 });
 
@@ -579,6 +610,7 @@ export const Competency = meta.story({
 		await expect(args.onPublish).toHaveBeenCalledWith({
 			content: competencyText,
 			expectedRevision: competency.draft?.revision,
+			currentVersion: null,
 			changes: false,
 		});
 	},

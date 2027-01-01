@@ -59,18 +59,30 @@ import { type ListChange, MaterialCompetenciesDialog } from "./MaterialCompetenc
 /** The write of this entry that is on its way. */
 export type EntryWrite = "SAVE" | "PUBLISH" | "DISCARD" | "COMPETENCIES" | "STATE";
 
-/** A text for the server, with the draft that the admin read before the first change. */
+/** A text for the server, with what the admin read before the first change. */
 export interface EntryTextWrite {
 	content: DraftContent;
-	/** `null`: the entry had no draft then. */
+	/** The draft that was open then. `null`: the entry had none, and this write starts one. */
 	expectedRevision: number | null;
+	/**
+	 * For a write that starts a draft: the version whose text the admin changed. `null` with a draft
+	 * open, and for an entry that was never published.
+	 */
+	currentVersion: number | null;
 }
+
+/**
+ * Why the server refused a save or a publication with 409. `OTHER_VERSION`: the write was to start
+ * a draft, and another version came into use since the page read the text.
+ */
+export type EntryConflict = DraftConflict | { reason: "OTHER_VERSION" };
 
 export type PublishAnswer = "PUBLISHED" | "SAVED" | "REFUSED";
 
 /** What the admin changed and what the change started from. The page holds none while it shows the server's text. */
 interface TextEdit {
 	revision: number | null;
+	version: number | null;
 	base: DraftContent;
 	text: DraftContent;
 }
@@ -91,6 +103,7 @@ export interface LearningEntryManagePageProps {
 		refreshFailure?: RefreshFailure;
 	}>;
 	versions: EntryVersionListProps["state"];
+	readingVersion: EntryVersionListProps["reading"];
 	/** Not read for an entry that was never published and that nothing names: its section does not show. */
 	checkedBy: EntryCheckedByProps["state"];
 	workflowLink: EntryCheckedByProps["workflowLink"];
@@ -100,7 +113,7 @@ export interface LearningEntryManagePageProps {
 	/** The version that is on its way to being the one in use. */
 	pendingVersion: number | null;
 	/** The server refused the last save or publication, because another admin was faster. */
-	conflict: DraftConflict | null;
+	conflict: EntryConflict | null;
 	/**
 	 * The server refused the last save or publication for what the text holds, such as HTML in the page
 	 * or a picture with a script. `reason` is the server's sentence. The text stays on the screen.
@@ -134,8 +147,13 @@ export interface LearningEntryManagePageProps {
 	onSetState: (entry: ManagedEntry, state: "ACTIVE" | "ARCHIVED") => void;
 	/** Asks first: a deleted entry does not come back. */
 	onDelete: (entry: ManagedEntry) => void;
-	/** Runs at once: the version that was in use stays in the list. */
-	onUseVersion: (version: EntryVersion) => void;
+	/**
+	 * Runs at once: the version that was in use stays in the list. The entry is the one that the page
+	 * showed, so the server can refuse when another version is in use by then.
+	 */
+	onUseVersion: (version: EntryVersion, entry: ManagedEntry) => void;
+	onReadVersion: EntryVersionListProps["onRead"];
+	onCloseVersion: EntryVersionListProps["onCloseReading"];
 }
 
 /**
@@ -149,10 +167,13 @@ export function LearningEntryManagePage({
 	back,
 	state,
 	versions,
+	readingVersion,
 	checkedBy,
 	workflowLink,
 	pendingVersion,
 	onUseVersion,
+	onReadVersion,
+	onCloseVersion,
 	...page
 }: LearningEntryManagePageProps) {
 	if (state.status !== "ready") {
@@ -195,9 +216,12 @@ export function LearningEntryManagePage({
 			)}
 			<EntryVersionList
 				state={versions}
+				reading={readingVersion}
+				onRead={onReadVersion}
+				onCloseReading={onCloseVersion}
 				pendingNumber={pendingVersion}
 				disabled={page.pending !== null}
-				onUse={onUseVersion}
+				onUse={(version) => onUseVersion(version, entry)}
 			/>
 		</PageLayout>
 	);
@@ -224,7 +248,15 @@ function EntryText({
 	onDelete,
 }: Omit<
 	LearningEntryManagePageProps,
-	"state" | "versions" | "checkedBy" | "workflowLink" | "pendingVersion" | "onUseVersion"
+	| "state"
+	| "versions"
+	| "readingVersion"
+	| "checkedBy"
+	| "workflowLink"
+	| "pendingVersion"
+	| "onUseVersion"
+	| "onReadVersion"
+	| "onCloseVersion"
 > & {
 	entry: ManagedEntry;
 	content: DraftContent;
@@ -249,9 +281,10 @@ function EntryText({
 
 	const shown = edit?.text ?? content;
 	const isDirty = edit !== null;
-	// A refresh can bring a newer draft while the admin writes. The text belongs to the draft that
-	// the admin read, so the server can refuse it instead of replacing the newer one.
-	const readRevision = edit === null ? (entry.draft?.revision ?? null) : edit.revision;
+	// A refresh can bring a newer draft or another version while the admin writes. The text belongs
+	// to what the admin read, so the server can refuse it instead of replacing the newer one.
+	const read = edit ?? { revision: entry.draft?.revision ?? null, version: entry.currentVersion };
+	const readRevision = read.revision;
 	const busy = pending !== null || versionPending || loadingLatest;
 	const unsavedChanges = useUnsavedChanges({
 		isDirty,
@@ -261,7 +294,7 @@ function EntryText({
 	const isCompetency = entry.kind === "COMPETENCY";
 
 	const change = (text: DraftContent) => {
-		const from = edit ?? { revision: entry.draft?.revision ?? null, base: content };
+		const from = edit ?? { ...read, base: content };
 		setEdit(deepEqual(text, from.base) ? null : { ...from, text });
 	};
 	// The admin's text goes only when the server has answered: then the page shows the server's text.
@@ -291,7 +324,11 @@ function EntryText({
 		}
 		void settle(write());
 	};
-	const written = { content: shown, expectedRevision: readRevision };
+	const written = {
+		content: shown,
+		expectedRevision: readRevision,
+		currentVersion: readRevision === null ? read.version : null,
+	};
 	const loadLatest = async () => {
 		setLoadingLatest(true);
 		await settle(onLoadLatest()).finally(() => setLoadingLatest(false));
@@ -359,9 +396,12 @@ function EntryText({
 								<AlertTitle>{conflictTitle(conflict)}</AlertTitle>
 								<AlertDescription>
 									<p>
-										{conflict.reason === "CHANGED"
-											? "Your text is still here, and it is not saved. Save it over theirs, or load theirs and lose what you wrote."
-											: "Another admin published or discarded it. Your text is still here, and it is not saved."}
+										{conflict.reason === "CHANGED" &&
+											"Your text is still here, and it is not saved. Save it over theirs, or load theirs and lose what you wrote."}
+										{conflict.reason === "GONE" &&
+											"Another admin published or discarded it. Your text is still here, and it is not saved."}
+										{conflict.reason === "OTHER_VERSION" &&
+											"Another admin published a text or put another version in use. Your text is still here, and it is not saved."}
 									</p>
 									<div className="mt-3 flex flex-wrap gap-2">
 										<Button
@@ -565,10 +605,14 @@ function publishProblems(
 	return problems.filter((problem) => problem !== false);
 }
 
-function conflictTitle({ reason, updatedBy, updatedAt }: DraftConflict) {
-	if (reason === "GONE") {
+function conflictTitle(conflict: EntryConflict) {
+	if (conflict.reason === "OTHER_VERSION") {
+		return "Another text is in use now";
+	}
+	if (conflict.reason === "GONE") {
 		return "This draft is no longer there";
 	}
+	const { updatedBy, updatedAt } = conflict;
 	return (
 		<>
 			{updatedBy === null ? "Another admin" : accountName(updatedBy)} saved this draft
