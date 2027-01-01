@@ -216,7 +216,7 @@ class SlackDirectMessageGrantIntegrationTest extends AbstractWorkspaceIntegratio
     /** An owner of the Slack workspace can export the message, perhaps without access to the repository. */
     @Test
     void shouldSendOnlyTheFixedTextWhenThePersonHasAGoalAndANote() {
-        profiles.saveGoalFromSession(account, null, "goal", "Learn to handle errors", "active");
+        profiles.saveGoalFromSession(workspace.getId(), account, null, "goal", "Learn to handle errors", "active");
         PostgreSQLTestContainer.ownerJdbc()
                 .update(
                         "INSERT INTO own_note(id,account_id,text,revision) VALUES (?,?,?,1)",

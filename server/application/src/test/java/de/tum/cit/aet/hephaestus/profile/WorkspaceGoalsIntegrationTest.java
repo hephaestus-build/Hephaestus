@@ -46,6 +46,9 @@ class WorkspaceGoalsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     WorkspaceLifecycleService lifecycle;
 
     @Autowired
+    Profiles profiles;
+
+    @Autowired
     OwnerScope owners;
 
     @Autowired
@@ -75,6 +78,33 @@ class WorkspaceGoalsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var ofTwo = goals(two).getFirst();
         send(HttpMethod.PUT, one, "/" + ofTwo.id(), state(ofTwo, LearningGoal.State.ENDED), HttpStatus.CONFLICT);
         assertThat(goals(two).getFirst()).isEqualTo(ofTwo);
+    }
+
+    @Test
+    @WithMentorUser
+    void shouldGiveTheMentorAGoalWithACompetencyOnlyInTheWorkspaceOfTheCompetency() {
+        var one = joined("goals-mentor-one");
+        var two = joined("goals-mentor-two");
+        competency(one, TESTING, "Testing");
+        add(one, new AddLearningGoalDTO("Smaller tests", TESTING));
+        var tied = goals(one).getFirst();
+        add(two, new AddLearningGoalDTO("Ask sooner", null));
+        long account = Objects.requireNonNull(
+                owner.queryForObject("SELECT DISTINCT account_id FROM learning_goal", Long.class));
+
+        assertThat(wordsForMentor(one, account)).containsExactly("Smaller tests", "Ask sooner");
+        assertThat(wordsForMentor(two, account)).containsExactly("Ask sooner");
+
+        profiles.saveGoalFromSession(id(two), account, tied.id(), "call", "Other words", "ended");
+        assertThat(goals(one).getFirst()).isEqualTo(tied);
+        profiles.saveGoalFromSession(id(one), account, tied.id(), "call", "Other words", "reached");
+        assertThat(wordsForMentor(one, account)).containsExactly("Other words", "Ask sooner");
+    }
+
+    private List<String> wordsForMentor(Workspace workspace, long account) {
+        return profiles.forSession(id(workspace), account).goals().stream()
+                .map(LearningGoalDTO::words)
+                .toList();
     }
 
     @Test

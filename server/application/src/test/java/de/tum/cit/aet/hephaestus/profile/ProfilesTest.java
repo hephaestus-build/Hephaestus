@@ -243,28 +243,28 @@ class ProfilesTest {
             return saved;
         });
         when(goals.findByAccountIdOrderByCreatedAtAscIdAsc(7)).thenReturn(made);
-        profiles.saveGoalFromSession(7, null, "call", "Write smaller tests", "active");
-        profiles.saveGoalFromSession(7, null, "call", "Write smaller tests", "active");
+        profiles.saveGoalFromSession(1, 7, null, "call", "Write smaller tests", "active");
+        profiles.saveGoalFromSession(1, 7, null, "call", "Write smaller tests", "active");
         assertThat(made).singleElement().satisfies(goal -> {
             assertThat(goal.getStartedBy()).isEqualTo(LearningGoal.StartedBy.HEPHAESTUS);
             assertThat(goal.getRevision()).isEqualTo(1);
         });
         var id = made.getFirst().getId();
-        profiles.saveGoalFromSession(7, id, "later call", "Write smaller tests", "reached");
-        assertThat(profiles.forSession(7).goals()).singleElement().satisfies(goal -> {
+        profiles.saveGoalFromSession(1, 7, id, "later call", "Write smaller tests", "reached");
+        assertThat(profiles.forSession(1, 7).goals()).singleElement().satisfies(goal -> {
             assertThat(goal.state()).isEqualTo(LearningGoal.State.REACHED);
             assertThat(goal.revision()).isEqualTo(2);
         });
-        profiles.saveGoalFromSession(7, id, "last call", "Write smaller tests", "ended");
-        assertThat(profiles.forSession(7).goals()).isEmpty();
+        profiles.saveGoalFromSession(1, 7, id, "last call", "Write smaller tests", "ended");
+        assertThat(profiles.forSession(1, 7).goals()).isEmpty();
         assertThat(profiles.read().goals()).hasSize(1);
 
         made.clear();
         when(goals.findByIdAndAccountId(id, 7)).thenReturn(Optional.empty());
         when(journal.confirmIfRecorded(id, PrivacyJournalKind.RECORD_DELETED, Map.<String, Object>of("recordId", id)))
                 .thenReturn(true);
-        profiles.saveGoalFromSession(7, null, "call", "Write smaller tests", "active");
-        profiles.saveGoalFromSession(7, id, "later call", "Write smaller tests", "active");
+        profiles.saveGoalFromSession(1, 7, null, "call", "Write smaller tests", "active");
+        profiles.saveGoalFromSession(1, 7, id, "later call", "Write smaller tests", "active");
         assertThat(made).isEmpty();
     }
 
@@ -288,7 +288,7 @@ class ProfilesTest {
         assertThat(goal.getCompetencyId()).isEqualTo(21);
         assertThat(goal.getRevision()).isEqualTo(2);
 
-        profiles.saveGoalFromSession(7, id, "call", "Write small tests", "active");
+        profiles.saveGoalFromSession(1, 7, id, "call", "Write small tests", "active");
         assertThat(goal.getWords()).isEqualTo("Write small tests");
         assertThat(goal.getWorkspaceId()).isEqualTo(1);
         assertThat(goal.getCompetencyId()).isEqualTo(21);
@@ -314,7 +314,7 @@ class ProfilesTest {
                         21L,
                         LearningGoal.State.ACTIVE,
                         Instant.EPOCH)));
-        assertThat(profiles.forSession(7).goals()).isEmpty();
+        assertThat(profiles.forSession(1, 7).goals()).isEmpty();
         assertThat(profiles.read().goals()).hasSize(1);
     }
 
@@ -327,7 +327,7 @@ class ProfilesTest {
                 .isInstanceOf(ResponseStatusException.class);
         profiles.savePreference(new SaveFeedbackPreferenceDTO("practice", "3", "With an example"));
         profiles.savePreferenceFromSession(7, "practice", "3", "call", "Long");
-        assertThat(profiles.forSession(7).preferences()).singleElement().satisfies(one -> {
+        assertThat(profiles.forSession(1, 7).preferences()).singleElement().satisfies(one -> {
             assertThat(one.id()).isEqualTo(id);
             assertThat(one.words()).isEqualTo("Long");
         });

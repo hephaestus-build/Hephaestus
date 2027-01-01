@@ -103,7 +103,7 @@ class SessionProfileTest {
 
     @Test
     void shouldGiveTheProfileInTheShapeOfTheSessionContract() {
-        when(profiles.forSession(7))
+        when(profiles.forSession(11, 7))
                 .thenReturn(new ProfileDTO(
                         List.of(),
                         List.of(
@@ -121,16 +121,16 @@ class SessionProfileTest {
 
     @Test
     void shouldChangeOnlyWhatTheMentorMayWrite() {
-        when(profiles.forSession(7)).thenReturn(new ProfileDTO(List.of(), List.of(), null));
+        when(profiles.forSession(11, 7)).thenReturn(new ProfileDTO(List.of(), List.of(), null));
         profile.change(11, 7, "key", json.readTree("""
                 {"op":"goal","goal":{"words":"Write smaller tests","state":"active"}}
                 """));
-        verify(profiles).saveGoalFromSession(7, null, "key", "Write smaller tests", "active");
+        verify(profiles).saveGoalFromSession(11, 7, null, "key", "Write smaller tests", "active");
         var goal = UUID.randomUUID();
         profile.change(11, 7, "key", json.readTree("""
                 {"op":"goal","goal":{"id":"%s","words":"Write smaller tests","state":"reached"}}
                 """.formatted(goal)));
-        verify(profiles).saveGoalFromSession(7, goal, "key", "Write smaller tests", "reached");
+        verify(profiles).saveGoalFromSession(11, 7, goal, "key", "Write smaller tests", "reached");
         profile.change(11, 7, "key", json.readTree("""
                 {"op":"preference","preference":{"words":"Short","on":"always"}}
                 """));
@@ -155,7 +155,7 @@ class SessionProfileTest {
     void shouldRefuseAnyOtherChange(String change) {
         assertThatThrownBy(() -> profile.change(11, 7, "key", json.readTree(change)))
                 .isInstanceOf(IllegalArgumentException.class);
-        verify(profiles, never()).saveGoalFromSession(anyLong(), any(), any(), any(), any());
+        verify(profiles, never()).saveGoalFromSession(anyLong(), anyLong(), any(), any(), any(), any());
         verify(profiles, never()).savePreferenceFromSession(anyLong(), any(), any(), any(), any());
     }
 }

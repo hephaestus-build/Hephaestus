@@ -14649,7 +14649,7 @@ END
 $$;
 CREATE TRIGGER delete_goals_without_words BEFORE DELETE ON public.learning_entry
     FOR EACH ROW WHEN (OLD.kind = 'COMPETENCY') EXECUTE FUNCTION public.delete_goals_without_words();
--- What the goals of the bound account name. A person reads their goals of every workspace at once, also of one that they left.
+-- What the goals of the bound account name. A person reads their goals of every workspace at once, also of one that they left. The name is the one in use now, so they also see a later rename there.
 CREATE FUNCTION public.own_goal_competencies()
     RETURNS TABLE(goal_id uuid, workspace_id bigint, workspace_slug text, key text, name text)
     LANGUAGE sql STABLE SECURITY DEFINER
