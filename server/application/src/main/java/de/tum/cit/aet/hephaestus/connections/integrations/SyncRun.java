@@ -15,15 +15,19 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import org.springframework.modulith.NamedInterface;
 
 /** The integration chooses traversal order. A skipped list cannot supply evidence of absence. */
+@NamedInterface(name = "integrations", propagate = false)
 public final class SyncRun<T, P> {
+    @NamedInterface(name = "integrations", propagate = false)
     public enum Saved {
         STORED,
         UNCHANGED,
         STALE
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     public enum Removal {
         ABSENT,
         NOT_PUBLISHED,
@@ -31,11 +35,13 @@ public final class SyncRun<T, P> {
         OBJECT_REFUSED
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     public interface Transactions {
         <R> R commit(ConnectionVersion version, Supplier<R> change);
     }
 
     /** The integration compares this local revision under lock, independently of the remote version. */
+    @NamedInterface(name = "integrations", propagate = false)
     public static final class ConfirmedRemoval {
         private final String id;
         private final long revision;
@@ -60,32 +66,42 @@ public final class SyncRun<T, P> {
         }
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     public record ListKey(String container, String list) {}
 
+    @NamedInterface(name = "integrations", propagate = false)
     public record FullPageRequest(String itemType, ListKey key, Optional<String> cursor) {}
 
+    @NamedInterface(name = "integrations", propagate = false)
     public record Page<P>(List<String> ids, Optional<String> next, P content) {
         public Page {
             ids = List.copyOf(ids);
         }
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     public sealed interface Answer<T> permits Found, Gone, Refused, Unavailable {}
 
+    @NamedInterface(name = "integrations", propagate = false)
     public record Found<T>(String id, T value) implements Answer<T> {}
 
+    @NamedInterface(name = "integrations", propagate = false)
     public record Gone<T>(String id) implements Answer<T> {}
 
+    @NamedInterface(name = "integrations", propagate = false)
     public record Refused<T>(String id) implements Answer<T> {}
 
+    @NamedInterface(name = "integrations", propagate = false)
     public record Unavailable<T>() implements Answer<T> {}
 
+    @NamedInterface(name = "integrations", propagate = false)
     public record Stored(String container, long revision) {}
 
     private final ConnectionClient client;
     private final ConnectionVersion version;
     private final Transactions transactions;
 
+    @NamedInterface(name = "integrations", propagate = false)
     public enum Disposition {
         KEEP,
         NOT_PUBLISHED,
@@ -93,9 +109,11 @@ public final class SyncRun<T, P> {
     }
 
     /** The integration registers one authoritative lookup for each item type. */
+    @NamedInterface(name = "integrations", propagate = false)
     public record Family<T>(Read<String, Answer<T>> read, Function<T, String> id, Function<T, Disposition> classify) {}
 
     /** A window is an ordinary client read. Only full listings can certify absence. */
+    @NamedInterface(name = "integrations", propagate = false)
     public record Coverage<T, P>(
             Map<String, Stored> before, Map<ListKey, Read<FullPageRequest, Page<P>>> full, Family<T> family) {}
 
@@ -117,8 +135,10 @@ public final class SyncRun<T, P> {
         return itemTypes.computeIfAbsent(name, key -> new ItemType(key, coverage.apply(key)));
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     public record Candidate(String kind, String id, long revision) {}
 
+    @NamedInterface(name = "integrations", propagate = false)
     public enum Comparison {
         MATCH,
         CONTENT_CHANGED,
@@ -127,6 +147,7 @@ public final class SyncRun<T, P> {
         UNAVAILABLE
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     public record Verification(Instant at, Map<Candidate, Comparison> results) {
         public Verification {
             results = Map.copyOf(results);
@@ -172,6 +193,7 @@ public final class SyncRun<T, P> {
         return new Verification(at, result);
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     public final class ItemType {
         private final String name;
         private final Family<T> family;

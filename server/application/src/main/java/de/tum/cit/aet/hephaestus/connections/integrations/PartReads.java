@@ -16,8 +16,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.springframework.modulith.NamedInterface;
 
 /** One instance per authenticated binding. Never take the connection or audience from a tool argument. */
+@NamedInterface(name = "integrations", propagate = false)
 public final class PartReads<A extends AccessParameters> {
     private final ItemReads<ItemContent, ItemContent, A> reads;
     private final ItemParts<A> source;
@@ -98,8 +100,8 @@ public final class PartReads<A extends AccessParameters> {
                     && (!search.root().item().equals(item.item())
                             || !search.root().kind().equals(item.kind())
                             || !search.root().part().equals(item.part())
-                            || search.root().version().isPresent()
-                                    && !search.root().version().equals(item.version()))) return gap(Gap.UNAVAILABLE);
+                            || (search.root().version().isPresent()
+                                    && !search.root().version().equals(item.version())))) return gap(Gap.UNAVAILABLE);
             if (visibility(item).isEmpty()) return gap(Gap.REFUSED);
         }
         return page;
