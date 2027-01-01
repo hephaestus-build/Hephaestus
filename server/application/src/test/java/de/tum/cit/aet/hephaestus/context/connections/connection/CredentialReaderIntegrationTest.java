@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceInteg
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import java.time.Duration;
 import java.time.Instant;
@@ -88,7 +89,7 @@ class CredentialReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long workspaceId = workspace.getId();
         CountDownLatch locked = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        Thread holder = new Thread(() -> transactionTemplate.executeWithoutResult(__ -> {
+        Thread holder = new Thread(OrganizationJobs.capture(() -> transactionTemplate.executeWithoutResult(__ -> {
             connectionRepository.acquireLifecycleLock(id, workspaceId);
             locked.countDown();
             try {
@@ -96,7 +97,7 @@ class CredentialReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
-        }));
+        })));
         holder.start();
         assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
         try {

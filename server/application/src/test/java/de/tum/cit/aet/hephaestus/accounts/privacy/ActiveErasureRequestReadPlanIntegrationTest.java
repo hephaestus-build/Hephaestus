@@ -87,7 +87,8 @@ class ActiveErasureRequestReadPlanIntegrationTest extends BaseIntegrationTest {
     void shouldStillHoldInTheCallersSnapshotWhatACompletedRemovalNoLongerHolds() {
         UUID result = UUID.randomUUID();
         UUID removal = request(
-                PersonDataRequest.State.ERASING, "{\"result\":{\"rows\":[{\"columns\":{\"id\":\"" + result + "\"}}]}}");
+                PersonDataRequest.State.ERASING,
+                "{\"review_check\":{\"rows\":[{\"columns\":{\"id\":\"" + result + "\"}}]}}");
         var snapshot = new TransactionTemplate(transactionManager);
         snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
         var meanwhile = new TransactionTemplate(transactionManager);
@@ -124,7 +125,7 @@ class ActiveErasureRequestReadPlanIntegrationTest extends BaseIntegrationTest {
 
     /** Reaches each state the way the service does; only the preview expiry is SQL. */
     private void request(PersonDataRequest.State state, UUID result) {
-        request(state, "{\"result\":{\"rows\":[{\"columns\":{\"id\":\"" + result + "\"}}]}}");
+        request(state, "{\"review_check\":{\"rows\":[{\"columns\":{\"id\":\"" + result + "\"}}]}}");
     }
 
     private UUID request(PersonDataRequest.State state, String selections) {

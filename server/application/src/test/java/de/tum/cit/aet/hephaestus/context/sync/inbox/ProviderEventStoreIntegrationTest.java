@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.Assertions.within;
 
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.TestTool;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedException;
@@ -566,8 +567,8 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     void leavesAnUnsupportedProviderQueuedWithoutBlockingOtherProviders() {
         var version = new Arrival(
                 null,
-                IntegrationKind.FIGMA,
-                "figma.file.version",
+                new IntegrationKind("LATER_TOOL", IntegrationFamily.DOCUMENTATION, "Later tool"),
+                "later.file.version",
                 "version",
                 false,
                 ProviderEvents.details(),

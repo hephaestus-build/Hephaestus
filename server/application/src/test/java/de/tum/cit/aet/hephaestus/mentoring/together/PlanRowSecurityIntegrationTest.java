@@ -110,8 +110,8 @@ class PlanRowSecurityIntegrationTest extends AbstractWorkspaceIntegrationTest {
                                 .hasMessageContaining(function + ": no account is bound");
                     }
                 });
-        assertThatThrownBy(() -> jdbc.queryForObject(
-                        "SELECT count(*) FROM claim_person_plan_rows(?,?)", Long.class, jonas, maya))
+        assertThatThrownBy(() -> transactions.executeWithoutResult(_ -> jdbc.queryForObject(
+                        "SELECT count(*) FROM claim_person_plan_rows(?,?)", Long.class, jonas, maya)))
                 .rootCause()
                 .hasMessageContaining("admission required");
         owner.update("UPDATE account SET status = 'UNCLAIMED' WHERE id = ?", jonas);

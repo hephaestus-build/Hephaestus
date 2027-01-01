@@ -258,6 +258,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         provider.setType(LoginProvider.ProviderType.GITLAB);
         provider.setDisplayName("GitLab Example");
         provider.setBaseUrl(baseUrl);
+        provider.setServerId(persistedId(gitLabInstance(baseUrl).getId()));
         provider.setClientId("test-client-id");
         provider.replaceClientSecret("test-client-secret", systemSecrets);
         provider.setScopes("read_user");

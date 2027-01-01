@@ -403,8 +403,10 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
         UUID other = pending();
         var ref = references.findByOperation_Id(mine).getFirst();
         String slug = workspaces.findById(ref.getWorkspaceId()).orElseThrow().getWorkspaceSlug();
-        var actor = persistAccount("operation reader " + UUID.randomUUID());
-        String token = "mock-jwt-admin-" + actor.getId();
+        // An instance admin reads a workspace only as its member.
+        var actor =
+                ensureAdminMembership(workspaces.findById(ref.getWorkspaceId()).orElseThrow());
+        String token = "mock-jwt-admin-" + Objects.requireNonNull(actor.getAccountId());
         http.get()
                 .uri("/workspaces/" + slug + "/connections/" + ref.getConnectionId() + "/provider-resource-cleanup")
                 .headers(headers -> headers.setBearerAuth(token))
