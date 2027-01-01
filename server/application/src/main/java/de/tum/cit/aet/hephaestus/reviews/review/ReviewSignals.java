@@ -1,9 +1,13 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckFactsQuery;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckCommunicationRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.reviews.check.PageReadSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAnswers;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminMembership;
 import java.time.Instant;
@@ -36,7 +40,10 @@ public class ReviewSignals {
 
     private final ReviewRepository reviews;
     private final WorkReadAccess access;
-    private final ReviewAnswers answers;
+    private final CheckCommunicationRepository communication;
+    private final CheckFactsQuery checks;
+    private final CheckVisibilityPolicy visibility;
+    private final OwnerScope owners;
     private final Practices practices;
 
     public enum Signal {
@@ -112,7 +119,7 @@ public class ReviewSignals {
             var visible = candidates.stream()
                     .filter(a -> readable.contains(reviewed(a)))
                     .toList();
-            if (signal.answer()) links.putAll(answers(ws, account, visible, signal));
+            if (signal.answer()) links.putAll(answers(ws, visible, signal));
             for (var attempt : visible) {
                 var feedback = links.get(attempt.checkId());
                 if (signal.answer() && feedback == null) continue;
@@ -168,15 +175,18 @@ public class ReviewSignals {
         return new WorkReadAccess.Reviewed(attempt.reviewId(), attempt.itemId());
     }
 
-    private Map<UUID, List<UUID>> answers(long ws, long account, List<Attempt> attempts, Signal signal) {
+    private Map<UUID, List<UUID>> answers(long ws, List<Attempt> attempts, Signal signal) {
         var ids =
                 attempts.stream().map(Attempt::checkId).filter(Objects::nonNull).collect(Collectors.toSet());
         if (ids.isEmpty()) return Map.of();
-        var links = answers.matching(ws, account, ids, signal.name(), MAX_ROWS + 1);
-        return links.stream()
+        var permitted = visibility.permitsHistory(
+                ws, checks.facts(ws, ids), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+        if (permitted.isEmpty()) return Map.of();
+        owners.keepWorkspaceJob(ws);
+        return communication.matchingAnswers(ws, permitted, signal.name(), PageRequest.ofSize(MAX_ROWS + 1)).stream()
                 .collect(Collectors.groupingBy(
-                        ReviewAnswers.Link::getCheckId,
-                        Collectors.mapping(ReviewAnswers.Link::getFeedbackId, Collectors.toList())));
+                        CheckCommunicationRepository.Answer::getCheckId,
+                        Collectors.mapping(CheckCommunicationRepository.Answer::getFindingId, Collectors.toList())));
     }
 
     private static Day count(LocalDate day, List<Attempt> attempts, Map<UUID, List<UUID>> links) {

@@ -7,6 +7,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,6 +34,32 @@ public interface CheckCommunicationRepository extends Repository<ReviewCheck, UU
         GROUP BY f.id, f.check_id, f.problem_id ORDER BY deliveredAt DESC, f.id
         """, nativeQuery = true)
     List<BoundFeedback> boundFeedback(long ws, Collection<UUID> ids);
+
+    // A private or cleared answer supersedes an earlier answer that staff could read.
+    @Query(value = """
+        SELECT DISTINCT f.check_id AS checkId, f.id AS findingId
+        """ + SHARED + """
+         AND f.check_id IN (:ids)
+         AND EXISTS (
+             SELECT 1 FROM (
+                 SELECT a.resolution, a.usefulness, a.comment IS NOT NULL AS commented, a.admins_may_read
+                 FROM feedback_response a
+                 WHERE a.workspace_id=f.workspace_id AND a.feedback_id=f.id
+                 ORDER BY a.created_at DESC, a.id::text DESC LIMIT 1
+             ) answer
+             WHERE answer.admins_may_read
+               AND (answer.resolution IS NOT NULL OR answer.usefulness IS NOT NULL OR answer.commented)
+               AND (:signal='ANSWERED' OR answer.resolution=:signal OR answer.usefulness=:signal)
+         )
+        ORDER BY f.check_id, f.id
+        """, nativeQuery = true)
+    List<Answer> matchingAnswers(long ws, Collection<UUID> ids, String signal, Pageable page);
+
+    interface Answer {
+        UUID getCheckId();
+
+        UUID getFindingId();
+    }
 
     interface BoundFeedback {
         UUID getId();
