@@ -100,7 +100,7 @@ public class WorkspaceBudgets {
         return budgets.balance(workspaceId, purse).orElseThrow();
     }
 
-    record Pair(LlmBudget.Balance instance, LlmBudget.Balance own) {
+    public record Pair(LlmBudget.Balance instance, LlmBudget.Balance own) {
         LlmBudget.Balance forSource(UsageFundingSource source) {
             return source == UsageFundingSource.INSTANCE ? instance : own;
         }
@@ -109,6 +109,13 @@ public class WorkspaceBudgets {
     Pair read(long workspaceId) {
         List<LlmBudget.Balance> rows = budgets.balances(workspaceId);
         return new Pair(find(rows, "INSTANCE"), find(rows, "WORKSPACE"));
+    }
+
+    /** The commit ended the binding of its transaction, so this read has a transaction and a binding of its own. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
+    public Pair readAfterCommit(long workspaceId) {
+        owners.ofWorkspaceJob(workspaceId);
+        return read(workspaceId);
     }
 
     private static LlmBudget.Balance find(List<LlmBudget.Balance> rows, String purse) {

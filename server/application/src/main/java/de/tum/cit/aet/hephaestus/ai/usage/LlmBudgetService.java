@@ -150,9 +150,8 @@ public class LlmBudgetService implements RunModelBudgets {
      *
      * @return {@code null} when the instance purse has no cap
      */
-    @Transactional(readOnly = true)
     public @Nullable MeasuredSpend measuredInstanceSpend(Long workspaceId) {
-        var row = budgets.read(workspaceId).instance();
+        var row = budgets.readAfterCommit(workspaceId).instance();
         var limit = row.monthlyUsd();
         return limit == null ? null : new MeasuredSpend(row.confirmedUsd(), limit);
     }
