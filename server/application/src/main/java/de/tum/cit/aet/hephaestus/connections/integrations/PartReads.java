@@ -159,7 +159,7 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
         return reads.read(request(address), access -> {
             if (access.permitted().filter(ids -> !ids.contains(address.item())).isPresent()) return Optional.empty();
             var projection = source.visibility(access, address).filter(value -> !value.isBlank());
-            if (accountId() != 0 || projection.isEmpty()) return projection;
+            if (accountId() != 0 || purpose.equals("WORK") || projection.isEmpty()) return projection;
             boolean workspace = source.workspaceVisible(access, address);
             return projection.filter(value -> shared.map(audience -> audience.covers(
                     connectionId(), address, value, workspace, source.shareWithMembers())).orElse(workspace));

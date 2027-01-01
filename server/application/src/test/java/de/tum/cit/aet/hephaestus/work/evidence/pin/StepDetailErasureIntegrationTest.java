@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CleanupRuns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
@@ -92,8 +93,6 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
             assertThat(records.begin(id, KEY, detail, Instant.now().plusSeconds(86_400), metadata))
                     .isTrue();
             objects.put(id, detail, new byte[1]);
-            // Another unpublished copy goes after five minutes.
-            age(id, "created_at=now()-interval '1 hour'");
         }
     }
 
@@ -164,11 +163,11 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRemoveAnUnpublishedDetailAtItsExpiryAndNotBefore() {
+    void shouldRemoveAnAbandonedDetailAfterTheRecoveryWindow() {
         sweep(objects);
         assertUntouched(workspace);
 
-        age(workspace, "created_at=now()-interval '2 days',expires_at=now()-interval '1 second'");
+        age(workspace, "created_at=now()-interval '6 minutes'");
         sweep(objects);
 
         assertThat(records.find(workspace, KEY).orElseThrow().state()).isEqualTo("expired");
@@ -213,7 +212,7 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
                         List.of(person),
                         List.of(new SourceOperations.Section("record", "complete", List.of(), List.of())),
                         "proof")));
-        var evidence = new EvidenceService(sources, records, objects, fence, Clock.systemUTC());
+        var evidence = new EvidenceService(sources, records, objects, fence, Clock.systemUTC(), new Retention(24, 90));
         var pin = evidence.pin(
                 new PinnedSources.Access(workspace, person, "review", review.toString(), 1, "PERSONAL"),
                 review,
@@ -266,7 +265,7 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
                         List.of(person),
                         List.of(new SourceOperations.Section("record", "complete", List.of(), List.of())),
                         "proof")));
-        var evidence = new EvidenceService(sources, records, objects, fence, Clock.systemUTC());
+        var evidence = new EvidenceService(sources, records, objects, fence, Clock.systemUTC(), new Retention(24, 90));
         var pin = evidence.pin(
                 new PinnedSources.Access(workspace, person, "review", review.toString(), 1, "PERSONAL"),
                 review,
@@ -322,7 +321,7 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
                         List.of(person),
                         List.of(new SourceOperations.Section("record", "complete", List.of(), List.of())),
                         "proof")));
-        var evidence = new EvidenceService(sources, records, objects, fence, Clock.systemUTC());
+        var evidence = new EvidenceService(sources, records, objects, fence, Clock.systemUTC(), new Retention(24, 90));
         var details = new StepDetailService(evidence, records, fence, Clock.systemUTC());
         String step = "b".repeat(64);
         var told = kept(evidence, details, step, List.of());
@@ -401,7 +400,7 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
         var saved = UUID.randomUUID();
         long admin = positiveId();
         var access = new PinnedSources.Access(workspace, admin, "case", saved.toString(), 1, "OPERATIONAL");
-        var evidence = new EvidenceService(sources, records, objects, fence, Clock.systemUTC());
+        var evidence = new EvidenceService(sources, records, objects, fence, Clock.systemUTC(), new Retention(24, 90));
         var copy = UUID.fromString(
                 evidence.saveCase(access, saved, 4, "a").at("/manifest/id").asString());
         erased(SourceDependencies.item(workspace, 6));

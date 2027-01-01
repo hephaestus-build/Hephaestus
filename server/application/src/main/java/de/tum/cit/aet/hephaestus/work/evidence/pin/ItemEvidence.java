@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Find;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Follow;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Located;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Search;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Matches;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
@@ -54,6 +55,32 @@ class ItemEvidence implements WorkReads {
         return readers.find(workspaceId, provider, accountId, purpose, query);
     }
 
+    @Override
+    public Capture captureChanges(long workspaceId, long connectionId, UUID cause, Address changes) {
+        if (changes.version().isEmpty() || changes.member().isPresent()) throw new IllegalArgumentException();
+        long opened = 0;
+        var gap = Optional.<Gap>empty();
+        try {
+            var read = new Read(bind(workspaceId, connectionId, 0, Purpose.WORK), cause, Owner.WORK);
+            var page = new Page(0, 100);
+            while (true) {
+                var files = search(read, new Search(changes, "", page));
+                for (var file : files.items()) {
+                    if (file.member().isEmpty()) return new Capture(opened, Optional.of(Gap.INCOMPLETE));
+                    var result = open(read, file);
+                    if (result instanceof Opened saved) {
+                        opened++;
+                        if (saved.gap().isPresent()) gap = saved.gap();
+                    } else gap = Optional.of(((Unread) result).reason());
+                }
+                if (files.next().isEmpty()) return new Capture(opened, gap.or(files::gap));
+                page = files.next().orElseThrow();
+            }
+        } catch (SecurityException denied) {
+            return new Capture(opened, Optional.of(Gap.REFUSED));
+        }
+    }
+
     record Body(ItemContent content, Optional<Gap> gap) {}
 
     private static String identity(Authorized reader, Address address, String visibility) {
@@ -78,6 +105,10 @@ class ItemEvidence implements WorkReads {
         try (var _ = fence.capture()) {
             var visibility = reader.visibility(address);
             if (visibility.isEmpty()) return new Unread(Gap.REFUSED);
+            if (address.version().isPresent()) {
+                var known = index.version(reader.workspaceId(), identity(reader, address, visibility.get()));
+                if (known.isPresent()) return stored(read, new Reference(address, known.get()), parts);
+            }
             var answer = reader.open(address);
             if (answer instanceof Gap gap) return new Unread(gap);
             var content = (Content) answer;
