@@ -142,7 +142,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         assertThat(listed).singleElement().satisfies(entry -> {
             assertThat(entry.slackAccountConnected()).isFalse();
             assertThat(entry.channelMessagesAllowed()).isTrue();
-            assertThat(entry.personalContext().granted()).isFalse();
+            assertThat(entry.directMessagesAllowed()).isFalse();
         });
 
         var answer = Objects.requireNonNull(patch(false)

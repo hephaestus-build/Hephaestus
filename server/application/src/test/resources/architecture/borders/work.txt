@@ -15,5 +15,4 @@ Mentoring SlackChannelMessageHandler
 Mentoring SlackIngestService
 Mentoring SlackMessageService
 Mentoring SlackParticipantConsentGate
-Mentoring SlackPersonalContextGrantRepository
 Mentoring SlackSendException

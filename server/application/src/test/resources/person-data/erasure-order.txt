@@ -39,7 +39,7 @@ AI llm_usage_event
 WORK activity_automation
 MENTORING slack_message
 MENTORING slack_thread
-MENTORING slack_personal_context_grant
+MENTORING slack_direct_message_grant
 MENTORING slack_channel_consent_event
 MENTORING slack_participant_consent
 MENTORING slack_channel_member

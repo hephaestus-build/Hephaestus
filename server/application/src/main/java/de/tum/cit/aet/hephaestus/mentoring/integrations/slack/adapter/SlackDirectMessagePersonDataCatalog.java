@@ -17,13 +17,13 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@PersonDataStores("slack_personal_context_grant")
-@ErasesColumns("slack.personal_context_grant.slack_user_id")
-public class SlackPersonalContextPersonDataCatalog
+@PersonDataStores("slack_direct_message_grant")
+@ErasesColumns("slack.direct_message_grant.slack_user_id")
+public class SlackDirectMessagePersonDataCatalog
         implements PersonDataCatalog.ConversationStores, PersonDataCatalog.ProviderStores {
     @Override
     public List<ProviderTable> providerTables() {
-        return List.of(ProviderTable.connection("slack.personal_context_grant"));
+        return List.of(ProviderTable.connection("slack.direct_message_grant"));
     }
 
     private final NamedParameterJdbcTemplate jdbc;
@@ -34,11 +34,11 @@ public class SlackPersonalContextPersonDataCatalog
         return List.of(new LiveJdbcPersonDataStore(
                 jdbc,
                 mapper,
-                "slack_personal_context_grant",
-                "slack.personal_context_grant",
+                "slack_direct_message_grant",
+                "slack.direct_message_grant",
                 "t.account_id = :account",
-                "id,workspace_id,account_id,connection_id,team_id,slack_user_id,generation,terms_version,granted_at,revoked_at",
-                "id",
+                "workspace_id,account_id,connection_id,slack_user_id,granted_at",
+                "workspace_id,account_id",
                 ""));
     }
 }

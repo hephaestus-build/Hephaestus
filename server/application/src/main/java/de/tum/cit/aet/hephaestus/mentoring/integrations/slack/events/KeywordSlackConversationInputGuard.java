@@ -38,7 +38,7 @@ public class KeywordSlackConversationInputGuard implements SlackConversationInpu
                     + "local emergency services. You deserve real support, and it’s okay to ask for it.";
 
     static final String THREADING_RESPONSE =
-            "I reply in this DM thread. I answer in direct messages and use channel messages only as allowed context.";
+            "I reply where you ask. In a connected channel, start your question with @Hephaestus and I’ll answer in the thread.";
 
     private final OperatorStatementQuery operator;
 

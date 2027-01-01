@@ -52,7 +52,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredMemberships;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredNamespaceErasures;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredPeople;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredPersonalContextGrants;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredRecordDeletions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredRepositoryRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredResearch;
@@ -3065,22 +3064,22 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     void shouldRevokeRestoredSlackGrantsEvenWithoutLaterFacts() throws Exception {
         var slack = ConnectionFixtures.slack(workspace.getId(), new SlackConfig("T-restore", null, null));
         long connectionId = Objects.requireNonNull(connections.save(slack).getId());
-        long grant = Objects.requireNonNull(
-                jdbc.queryForObject("""
-                INSERT INTO slack.personal_context_grant
-                    (workspace_id,account_id,connection_id,team_id,slack_user_id,generation,terms_version,granted_at)
-                VALUES (?,?,?,'T-restore','UTARGET',1,1,now()) RETURNING id
-                """, Long.class, workspace.getId(), ownerAccount, connectionId));
+        jdbc.update("""
+                INSERT INTO slack.direct_message_grant
+                    (workspace_id,account_id,connection_id,slack_user_id,granted_at)
+                VALUES (?,?,?,'UTARGET',now())
+                """, workspace.getId(), ownerAccount, connectionId);
 
         recover("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":true,"facts":[]}
                 """);
 
         assertThat(jdbc.queryForObject(
-                        "SELECT revoked_at IS NOT NULL FROM slack.personal_context_grant WHERE id=?",
-                        Boolean.class,
-                        grant))
-                .isTrue();
+                        "SELECT count(*) FROM slack.direct_message_grant WHERE workspace_id=? AND account_id=?",
+                        Long.class,
+                        workspace.getId(),
+                        ownerAccount))
+                .isZero();
     }
 
     /** No fact names a withdrawn confirmation, so a recovery asks each person again. */
@@ -3864,7 +3863,6 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                                     beans.getBean(RestoredSlackChannelErasures.class),
                                     beans.getBean(RestoredSlackMessageChanges.class),
                                     beans.getBean(RestoredAccounts.class),
-                                    beans.getBean(RestoredPersonalContextGrants.class),
                                     new RecoveryPeople(
                                             resolver,
                                             beans.getBean(Removals.class),

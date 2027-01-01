@@ -53,7 +53,7 @@ slack.channel_consent_event
 slack.message
 slack.channel
 slack.participant_consent
-slack.personal_context_grant
+slack.direct_message_grant
 slack.thread
 sync_job
 work_copy_generation

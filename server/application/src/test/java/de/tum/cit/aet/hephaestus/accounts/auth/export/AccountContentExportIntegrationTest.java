@@ -95,9 +95,9 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
                 VALUES (?,?,'Write tests first','PERSON','ACTIVE',1,now())
                 """, UUID.randomUUID(), account);
         owner.update("""
-                INSERT INTO slack.personal_context_grant
-                    (workspace_id,account_id,connection_id,team_id,slack_user_id,generation,terms_version,granted_at)
-                VALUES (?,?,?,'TGRANT','UUNLINKED',1,1,now())
+                INSERT INTO slack.direct_message_grant
+                    (workspace_id,account_id,connection_id,slack_user_id,granted_at)
+                VALUES (?,?,?,'UUNLINKED',now())
                 """, workspace, account, connection.getId());
         owner.update("""
                 INSERT INTO mentoring_plan(id,workspace_id,draft,revision,audience,created_at,updated_at)
@@ -116,8 +116,8 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
         assertThat(file.path("profile").path("goals"))
                 .singleElement()
                 .satisfies(goal -> assertThat(goal.path("words").asString()).isEqualTo("Write tests first"));
-        assertThat(file.path("slackPersonalContext")).singleElement().satisfies(grant -> {
-            assertThat(grant.path("slackTeamId").asString()).isEqualTo("TGRANT");
+        assertThat(file.path("slackDirectMessages")).singleElement().satisfies(grant -> {
+            assertThat(grant.has("grantedAt")).isTrue();
             assertThat(grant.has("revokedAt")).isFalse();
         });
         assertThat(file.toString()).doesNotContain("UUNLINKED");
@@ -162,7 +162,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
 
         var file = export(account);
         assertThat(file.has("profile")).isFalse();
-        assertThat(file.path("slackPersonalContext")).isEmpty();
+        assertThat(file.path("slackDirectMessages")).isEmpty();
         assertThat(file.path("mentoringPlanMilestones")).isEmpty();
         var bundle = mapper.treeToValue(file, Contents.class);
         assertThat(file.path("feedbackReceived").path(0).propertyNames())
@@ -276,7 +276,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
                 file,
                 "schemaVersion generatedAt account identities workspaceMemberships featureFlags preferences authEvents"
                         + " aiChoice? notificationPreferences passkeys feedbackReceived feedbackResponses"
-                        + " profile? conversationHistory? slackPersonalContext capturedWork boardReviewChecks mentoringPlanMilestones");
+                        + " profile? conversationHistory? slackDirectMessages capturedWork boardReviewChecks mentoringPlanMilestones");
         fields(
                 file.path("account"),
                 "id displayName primaryEmail? timeZone? status createdAt passkeyProtectionEnabled");
@@ -296,7 +296,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
         fields(
                 file.path("feedbackResponses"),
                 "workspace feedbackId resolution? usefulness? comment? adminsMayRead createdAt");
-        fields(file.path("slackPersonalContext"), "workspace? slackTeamId termsVersion grantedAt revokedAt?");
+        fields(file.path("slackDirectMessages"), "workspace? grantedAt");
         fields(file.path("capturedWork"), "workspace versionId kind title? extent capturedAt expiresAt content");
         fields(
                 file.path("boardReviewChecks"),

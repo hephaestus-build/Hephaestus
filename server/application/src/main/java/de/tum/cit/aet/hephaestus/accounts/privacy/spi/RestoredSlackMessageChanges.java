@@ -7,6 +7,7 @@ import java.time.Instant;
  * Slack after the recovery point, as the erasure recovery manifest lists it.
  */
 public interface RestoredSlackMessageChanges {
+    void stopDirectMessages();
 
     /**
      * A deleted message is tombstoned again. An edited message loses its restored words and keeps no edit time, so the

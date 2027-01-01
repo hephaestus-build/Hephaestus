@@ -87,7 +87,7 @@ final class ErasureOrder {
             new Step(WORK, "activity_automation"),
             new Step(MENTORING, "slack_message"),
             new Step(MENTORING, "slack_thread"),
-            new Step(MENTORING, "slack_personal_context_grant"),
+            new Step(MENTORING, "slack_direct_message_grant"),
             new Step(MENTORING, "slack_channel_consent_event"),
             new Step(MENTORING, "slack_participant_consent"),
             new Step(MENTORING, "slack_channel_member"),
