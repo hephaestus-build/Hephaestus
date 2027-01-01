@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.practice;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
@@ -74,7 +75,7 @@ class PracticeWorkflowRoutesIntegrationTest extends BaseIntegrationTest {
         first = id(slug);
         doReturn(JsonMapper.shared().readTree("{\"graph\":{\"name\":\"Hand-off\",\"roles\":{}},\"dependencies\":[]}"))
                 .when(runtimeClient)
-                .compile(anyLong(), anyLong(), anyString(), anyString());
+                .compile(anyLong(), anyLong(), anyString(), anyString(), any());
     }
 
     @Test

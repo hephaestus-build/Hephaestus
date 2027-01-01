@@ -50,15 +50,19 @@ class ConnectionReviewsTest {
     private final WorkspaceFeatures features = new WorkspaceFeatures();
     private final WorkspaceRepository work = mock();
     private final Integration<?, ?, ?, ?> provider = mock();
-    private final ConnectionReviews reviews =
-            new ConnectionReviews(workspaces, members, rows, audit, new WorkspaceSettingsService(work, mock()), List.of(provider));
+    private final ConnectionReviews reviews = new ConnectionReviews(
+            workspaces, members, rows, audit, new WorkspaceSettingsService(work, mock()), List.of(provider));
     private final Connection connection = spy(new Connection());
 
     ConnectionReviewsTest() {
         doReturn(IntegrationKind.GITHUB).when(connection).getKind();
         when(provider.provider()).thenReturn("github");
-        var actions = List.<Integration.Act<?>>of(action(Operation.COMMENT), action(Operation.REPLY),
-                action(Operation.REACT), action(Operation.EDIT), action(Operation.DIRECT_MESSAGE));
+        var actions = List.<Integration.Act<?>>of(
+                action(Operation.COMMENT),
+                action(Operation.REPLY),
+                action(Operation.REACT),
+                action(Operation.EDIT),
+                action(Operation.DIRECT_MESSAGE));
         when(provider.actions()).thenReturn(actions);
         doReturn(ConnectionState.ACTIVE).when(connection).getState();
         when(workspaces.lockActive(1)).thenReturn(Optional.of(mock()));
@@ -78,8 +82,11 @@ class ConnectionReviewsTest {
     @Test
     void commentsUseOnlySupportedOperationsAndTurningOffClearsOldGrants() {
         when(members.holdAdmin(1, 3)).thenReturn(true);
-        var actions = List.<Integration.Act<?>>of(action(Operation.COMMENT), action(Operation.REPLY),
-                action(Operation.REACT), action(Operation.DIRECT_MESSAGE));
+        var actions = List.<Integration.Act<?>>of(
+                action(Operation.COMMENT),
+                action(Operation.REPLY),
+                action(Operation.REACT),
+                action(Operation.DIRECT_MESSAGE));
         when(provider.actions()).thenReturn(actions);
         reviews.choose(1, 2, 3, true);
         assertThat(connection.getAllowedActions())

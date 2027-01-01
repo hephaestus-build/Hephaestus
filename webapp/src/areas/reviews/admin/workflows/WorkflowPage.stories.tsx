@@ -81,3 +81,19 @@ export const CalibrationFromReview = meta.story({
 		await expect(canvas.getByText("Hephaestus during calibration")).toBeVisible();
 	},
 });
+
+export const InvalidDraft = meta.story({
+	args: {
+		diagnostic: {
+			source: published.source,
+			line: 1,
+			message: 'Unknown name "discussion". Choose from comments.',
+		},
+	},
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Edit" }));
+		await expect(await canvas.findByRole("alert")).toHaveTextContent(
+			'Line 1 · Unknown name "discussion". Choose from comments.',
+		);
+	},
+});

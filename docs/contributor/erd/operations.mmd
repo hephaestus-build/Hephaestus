@@ -89,7 +89,7 @@ erDiagram
     }
 
     PublicUsagePolicy {
-        BIGINT id PK
+        BIGINT organization_id PK,FK
         BIGINT version "NOT NULL"
         BOOLEAN public_usage_allowed
     }
@@ -143,11 +143,13 @@ erDiagram
     }
 
     Account["Account · Accounts"]
+    Organization["Organization · Accounts"]
     Workspace["Workspace · Workspaces"]
 
     %% Relationships
     %% One-to-One relationships
     ProductFeedback ||--|| ProductFeedbackFiling : has
+    Organization ||--|| PublicUsagePolicy : has
 
     %% One-to-Many relationships
     Account ||--o{ ProductFeedback : account_id
@@ -163,4 +165,5 @@ erDiagram
     classDef referenceEntity stroke-dasharray:5 5
 
     class Account referenceEntity
+    class Organization referenceEntity
     class Workspace referenceEntity

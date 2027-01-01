@@ -29,12 +29,12 @@ class StoredTransitionQualificationTest {
                 VALUES(997112,997112,'GITHUB','997112','ACTIVE','https://github.com','https://github.com',997112,
                     '{"mode":"GITHUB_APP","enabledStreams":[]}');
             INSERT INTO github.connected_repository(id,workspace_id,connection_id,provider_id,generated_paths,name_with_owner,native_id)
-                VALUES(997112,997112,997112,(SELECT id FROM identity_provider WHERE type='GITHUB' AND server_url='https://github.com'),'[]','repo/w997112',997112);
+                VALUES(997112,997112,997112,(SELECT id FROM integration_server WHERE type='GITHUB' AND server_url='https://github.com'),'[]','repo/w997112',997112);
             """;
 
     /** An erased GitHub person whose provider row still has its profile. */
     private static final String RESTRICTED_PROFILE = """
-            INSERT INTO identity_provider(id,type,server_url) VALUES(997120,'GITHUB','https://github-997120.test');
+            INSERT INTO integration_server(id,type,server_url) VALUES(997120,'GITHUB','https://github-997120.test');
             INSERT INTO "user"(id,native_id,provider_id,login,name,email,avatar_url,html_url,type)
                 VALUES(997120,997120,997120,'real-login','Real Name','real@example.com','a','h','USER');
             INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)
@@ -93,7 +93,7 @@ class StoredTransitionQualificationTest {
                     "account authority_generation 0 -> 1 when an identity is unlinked (ADR 0134)",
                     """
                     INSERT INTO account(id,display_name,status) VALUES(997107,'Unlinked person','ACTIVE');
-                    INSERT INTO identity_provider(id,type,server_url) VALUES(997107,'SLACK','https://slack-997107.test');
+                    INSERT INTO integration_server(id,type,server_url) VALUES(997107,'SLACK','https://slack-997107.test');
                     INSERT INTO identity(id,account_id,provider_id,provider_user_key,provider_team_id,linked_via)
                         VALUES(997107,997107,997107,'U997107','T997107','MANUAL')""",
                     "UPDATE identity SET disabled_at = now() WHERE id = 997107",
@@ -126,7 +126,7 @@ class StoredTransitionQualificationTest {
                         VALUES(997110,997110,'GITHUB','997110','ACTIVE','https://github.com','https://github.com',997110,'{"mode":"GITHUB_APP"}');
                     INSERT INTO github.connected_repository(id,workspace_id,connection_id,provider_id,generated_paths,name_with_owner,native_id,
                             proof_connection_id,proof_access_generation)
-                        VALUES(997110,997110,997110,(SELECT id FROM identity_provider WHERE type='GITHUB' AND server_url='https://github.com'),'[]','course/w997110',997110,997110,1)""", """
+                        VALUES(997110,997110,997110,(SELECT id FROM integration_server WHERE type='GITHUB' AND server_url='https://github.com'),'[]','course/w997110',997110,997110,1)""", """
                     UPDATE github.connected_repository
                     SET proof_generation = proof_generation + 1, readers_synced_at = statement_timestamp(),
                         visibility_class = 'RESTRICTED', proof_state = 'PROVEN', proof_reason = 'READERS_LISTED'
@@ -140,10 +140,10 @@ class StoredTransitionQualificationTest {
                         VALUES(997111,'w997111','W997111','w997111','ORG','ACTIVE');
                         INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,server_url,origin,github_installation_id,config)
                         VALUES(997111,997111,'GITHUB','997111','ACTIVE','https://github.com','https://github.com',997111,'{"mode":"GITHUB_APP"}');
-                    INSERT INTO identity_provider(id,type,server_url) VALUES(997111,'GITHUB','https://github-997111.test');
+                    INSERT INTO integration_server(id,type,server_url) VALUES(997111,'GITHUB','https://github-997111.test');
                     INSERT INTO github.connected_repository(id,workspace_id,connection_id,provider_id,generated_paths,name_with_owner,native_id,
                             visibility_class,proof_state,proof_reason,readers_synced_at,proof_connection_id,proof_access_generation)
-                        VALUES(997111,997111,997111,(SELECT id FROM identity_provider WHERE type='GITHUB' AND server_url='https://github.com'),'[]','course/w997111',997111,'RESTRICTED','PROVEN','READERS_LISTED',now(),997111,1);
+                        VALUES(997111,997111,997111,(SELECT id FROM integration_server WHERE type='GITHUB' AND server_url='https://github.com'),'[]','course/w997111',997111,'RESTRICTED','PROVEN','READERS_LISTED',now(),997111,1);
                     INSERT INTO github.repository_access(workspace_id,connected_repository_id,provider_id,reader_native_id)
                         VALUES(997111,997111,997111,1)""",
                     """
@@ -174,7 +174,7 @@ class StoredTransitionQualificationTest {
                         """,
                     """
                     INSERT INTO github.connected_repository(id,workspace_id,connection_id,provider_id,generated_paths,name_with_owner,native_id)
-                        VALUES(997113,997112,997112,(SELECT id FROM identity_provider WHERE type='GITHUB' AND server_url='https://github.com'),'[]','course/w997113',997113),(997114,997113,997113,(SELECT id FROM identity_provider WHERE type='GITHUB' AND server_url='https://github.com'),'[]','course/w997113',997113)""",
+                        VALUES(997113,997112,997112,(SELECT id FROM integration_server WHERE type='GITHUB' AND server_url='https://github.com'),'[]','course/w997113',997113),(997114,997113,997113,(SELECT id FROM integration_server WHERE type='GITHUB' AND server_url='https://github.com'),'[]','course/w997113',997113)""",
                     """
                     SELECT array_agg(proof_state || ' ' || proof_reason ORDER BY monitor_id)
                         = ARRAY['FAILED CREDENTIAL_REVOKED', 'PENDING AWAITING_READERS']
@@ -351,7 +351,7 @@ class StoredTransitionQualificationTest {
             new StoredTransition(
                     "a review thread stays with its replies when its root comment is deleted",
                     """
-                    INSERT INTO identity_provider(id,type,server_url) VALUES(997126,'GITHUB','https://github-997126.test');
+                    INSERT INTO integration_server(id,type,server_url) VALUES(997126,'GITHUB','https://github-997126.test');
                     INSERT INTO github.repository(id,native_id,provider_id,name,name_with_owner,is_private,is_archived,
                             is_disabled,html_url,visibility)
                         VALUES(997126,997126,997126,'repo','repo/w997126',false,false,false,'h','PUBLIC');

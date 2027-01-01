@@ -44,16 +44,23 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
                             "change",
                             "Open the description or search the changed files.",
                             "Search by title, repository or #number.",
-                            Map.of("description", "Title and description", "change", "File patches at a head commit",
-                                    "discussion", "Search comments or open one issue: or review: member"),
-                            Map.of("closes", "Issues this pull request closes"), Set.of("description", "discussion")),
+                            Map.of(
+                                    "description",
+                                    "Title and description",
+                                    "change",
+                                    "File patches at a head commit",
+                                    "discussion",
+                                    "Search comments or open one issue: or review: member"),
+                            Map.of("closes", "Issues this pull request closes"),
+                            Set.of("description", "discussion")),
             GITHUB_ISSUE,
                     new Kind(
                             "issue",
                             "Open the issue or follow its closing pull requests.",
                             "Search by title, repository or #number.",
                             Map.of("description", "Title and description", "discussion", "Issue comments"),
-                            Map.of("closes", "Pull requests that close this issue"), Set.of("discussion")));
+                            Map.of("closes", "Pull requests that close this issue"),
+                            Set.of("discussion")));
     private final GitHubSelection selection;
     private final GitHubSubjects subjects;
     private final GitHubChanges changes;
@@ -117,8 +124,12 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
         var kind = KINDS.get(address.kind());
         if (kind == null || !kind.parts().containsKey(address.part())) return Optional.empty();
         boolean comments = address.part().equals("discussion");
-        boolean files = address.part().equals("change") || (comments && address.kind().equals(GITHUB_PULL_REQUEST)
-                && address.member().map(member -> !member.startsWith("issue:")).orElse(true));
+        boolean files = address.part().equals("change")
+                || (comments
+                        && address.kind().equals(GITHUB_PULL_REQUEST)
+                        && address.member()
+                                .map(member -> !member.startsWith("issue:"))
+                                .orElse(true));
         if (!files && !comments && address.member().isPresent()) return Optional.empty();
         return selection
                 .one(access, address.item(), files)
@@ -138,8 +149,10 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
 
     private static ItemContent root(Work row) {
         if (!GITHUB_PULL_REQUEST.equals(row.kind())) return description(row);
-        return new ItemContent(row.id(), row.version(), List.of(
-                new ItemContent.Part("head", ItemContent.Kind.TEXT, row.version(), List.of())));
+        return new ItemContent(
+                row.id(),
+                row.version(),
+                List.of(new ItemContent.Part("head", ItemContent.Kind.TEXT, row.version(), List.of())));
     }
 
     private static ItemContent description(Work row) {

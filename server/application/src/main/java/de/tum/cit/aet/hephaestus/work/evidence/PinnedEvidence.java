@@ -8,14 +8,7 @@ import tools.jackson.databind.JsonNode;
 
 /** Operations that may read object storage. The caller checks assignment ownership before calling them. */
 public interface PinnedEvidence {
-    /** A session requests current work only with an explicit null revision. */
-    JsonNode resolve(PinnedSources.Access access, String key, JsonNode body);
-
-    JsonNode read(PinnedSources.Access access, JsonNode body);
-
     JsonNode pin(PinnedSources.Access access, UUID reviewId, long itemId, String revision);
-
-    JsonNode read(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode body);
 
     /** The caller authenticates the assignment and supplies the operation separately from its arguments. */
     JsonNode read(

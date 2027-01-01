@@ -220,7 +220,7 @@ function viewOf(port: WorkPort, people: Readonly<Record<string, string>>) {
 	})();
 	const pr = {
 		get record() {
-			const value = record(records["change"].schema, "author", "author_id");
+			const value = record(records.change.schema, "author", "author_id");
 			return {
 				...value,
 				state: value.is_merged ? ("MERGED" as const) : value.state,
@@ -401,7 +401,7 @@ function viewOf(port: WorkPort, people: Readonly<Record<string, string>>) {
 	};
 	const issue = {
 		get record() {
-			return record(records["issue"].schema, "author", "author_id");
+			return record(records.issue.schema, "author", "author_id");
 		},
 		evidence: (field: RecordFields<"issue">) => {
 			const captured = primary();
@@ -411,7 +411,7 @@ function viewOf(port: WorkPort, people: Readonly<Record<string, string>>) {
 	};
 	const doc = {
 		get record() {
-			return record(records["document"].schema, undefined, "createdByAccountId");
+			return record(records.document.schema, undefined, "createdByAccountId");
 		},
 		body: async () =>
 			read(async (reader, captured) => {
@@ -423,7 +423,7 @@ function viewOf(port: WorkPort, people: Readonly<Record<string, string>>) {
 	const chat = {
 		get record() {
 			const captured = primary();
-			const value = record(records["conversation"].schema);
+			const value = record(records.conversation.schema);
 			return {
 				...value,
 				messages: value.messages.map((item, index) => {
@@ -451,7 +451,7 @@ function viewOf(port: WorkPort, people: Readonly<Record<string, string>>) {
 	};
 	const board = {
 		get record() {
-			return record(records["design"].schema);
+			return record(records.design.schema);
 		},
 		elements: async () => boardField("elements"),
 		tree: async () => boardField("tree"),
@@ -514,7 +514,7 @@ function viewOf(port: WorkPort, people: Readonly<Record<string, string>>) {
 	return {
 		change: pr,
 		review: pr,
-		issue: issue,
+		issue,
 		document: doc,
 		conversation: chat,
 		design: board,
