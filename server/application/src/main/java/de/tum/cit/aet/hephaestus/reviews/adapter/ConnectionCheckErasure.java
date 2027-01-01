@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Component
 @ConditionalOnServerRole
-@Order(1) // Before the Mentor: the reviews come before the conversation rows.
+@Order(1) // Before Hephaestus: the reviews come before the conversation rows.
 @RequiredArgsConstructor
 public class ConnectionCheckErasure implements ConnectionDataErasure {
     private final DerivedCheckEraser eraser;

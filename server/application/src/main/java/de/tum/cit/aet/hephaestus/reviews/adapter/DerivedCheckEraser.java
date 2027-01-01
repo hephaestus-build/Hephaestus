@@ -31,7 +31,7 @@ import org.springframework.stereotype.Component;
  *
  * <p>It locks the reviews, then the checks in id order, then reads and locks their feedback, then the copies, as
  * the feedback writer takes them. The writer holds each check it cites, so its feedback commits
- * before the read or waits until the checks are gone. The mentor holds the feedback side ({@link FeedbackErasure}).
+ * before the read or waits until the checks are gone. The personal holds the feedback side ({@link FeedbackErasure}).
  * Unless the checks reach their retention, the caller of an erasure already holds the workspace's context fence: a
  * caller that takes it too late is refused here.
  */
@@ -152,7 +152,7 @@ class DerivedCheckEraser {
 
     /**
      * Erases {@code ids} and the feedback based on them, each with its whole quiet-edit lineage, in the caller's
-     * transaction; returns the rows erased. The cause tells the mentor whether the answers that showed the feedback
+     * transaction; returns the rows erased. The cause tells the personal whether the answers that showed the feedback
      * go too.
      */
     int erase(long ws, List<UUID> ids, CheckErasureCause cause) {

@@ -387,7 +387,7 @@ export function mentorOnly<C>(seat: Seat<C>) {
 					return "Refused: give the day as YYYY-MM-DD, and nothing else.";
 				}
 				const request = {
-					mentor: seat.session,
+					personal: seat.session,
 					...(a.until === undefined ? {} : { until: a.until }),
 				};
 				await write(api, "quiet", request, async (key) => seat.call("quiet", { ...request, key }));
@@ -400,9 +400,9 @@ export function mentorOnly<C>(seat: Seat<C>) {
 }
 
 const same = (api: ToolExecutionApi) => api;
-export function togetherTools(seat: Seat, mentor: boolean) {
+export function togetherTools(seat: Seat, personal: boolean) {
 	return [
 		...Object.values(together(seat)).map((tool) => tool.register(same)),
-		...(mentor ? Object.values(mentorOnly(seat)).map((tool) => tool.register(same)) : []),
+		...(personal ? Object.values(mentorOnly(seat)).map((tool) => tool.register(same)) : []),
 	];
 }

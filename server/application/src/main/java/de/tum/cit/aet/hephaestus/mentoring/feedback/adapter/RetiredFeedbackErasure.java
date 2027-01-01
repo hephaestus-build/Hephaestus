@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Answers Reviews' {@link FeedbackErasure} with the mentor's own rules for its copies. */
+/** Answers Reviews' {@link FeedbackErasure} with the personal's own rules for its copies. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor

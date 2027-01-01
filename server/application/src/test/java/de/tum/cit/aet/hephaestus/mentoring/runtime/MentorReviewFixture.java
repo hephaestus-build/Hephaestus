@@ -22,7 +22,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * A person whose sealed reviews the mentor may answer, and the rows that a seal writes for one: an active, consenting
+ * A person whose sealed reviews the personal may answer, and the rows that a seal writes for one: an active, consenting
  * member of a fresh workspace with a linked identity, which the write fence admits. Writes as the table owner.
  */
 record MentorReviewFixture(JdbcTemplate owner, long account, long workspace) {
@@ -39,7 +39,7 @@ record MentorReviewFixture(JdbcTemplate owner, long account, long workspace) {
                 "UPDATE account SET status = 'ACTIVE', ai_choice = 'CLOUD', ai_choice_at = now(),"
                         + " feedback_delivery_enabled = true WHERE id = ?",
                 account);
-        var space = WorkspaceTestFixtures.activeWorkspace("mentor-review-" + UUID.randomUUID());
+        var space = WorkspaceTestFixtures.activeWorkspace("personal-review-" + UUID.randomUUID());
         space.getFeatures().setPracticesEnabled(true);
         long workspace = Objects.requireNonNull(workspaces.saveAndFlush(space).getId());
         owner.update(
@@ -148,7 +148,7 @@ record MentorReviewFixture(JdbcTemplate owner, long account, long workspace) {
     }
 
     /**
-     * The live work-place handoff that the sealed job wrote for the mentor's composer. It keeps no file and names the
+     * The live work-place handoff that the sealed job wrote for the personal's composer. It keeps no file and names the
      * job's one ready receipt as its capture. Its keys are in canonical order, so its digest is the scope's.
      */
     void handoff(UUID job) {

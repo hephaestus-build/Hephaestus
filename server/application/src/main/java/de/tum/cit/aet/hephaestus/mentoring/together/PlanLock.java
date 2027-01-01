@@ -29,11 +29,11 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class PlanLock {
-    static final String MENTOR_ENDED = "the Mentor ended";
+    static final String PERSONAL_SESSION_ENDED = "the personal session ended";
     static final String STARTED_REVIEW = "review started";
     static final String ENDED_REVIEW = "review ended";
     static final String COMPLETED_REVIEW = "completed review";
-    /** They stop no send. The shared session and the Mentors of the people with an open private entry learn them. */
+    /** They stop no send. The shared session and Hephaestuss of the people with an open private entry learn them. */
     private static final Set<String> WAKING = Set.of(STARTED_REVIEW, COMPLETED_REVIEW, ENDED_REVIEW);
 
     private final OwnerScope owners;
@@ -85,7 +85,7 @@ class PlanLock {
     static String writerOf(long workspaceId, long itemId, PlanEntry entry) {
         return entry.place() == Place.WORK
                 ? Sessions.shared(itemId)
-                : Objects.requireNonNull(People.mentor(workspaceId, entry.person()));
+                : Objects.requireNonNull(People.personal(workspaceId, entry.person()));
     }
 
     static Set<String> touchesOf(Map<EntryKey, PlanEntry> entries, List<EntryKey> covers, List<String> dependsOn) {
@@ -163,12 +163,12 @@ class PlanLock {
             Set<String> sessions = new LinkedHashSet<>();
             sessions.add(Sessions.shared(itemId));
             for (PlanEntry entry : entries.values()) {
-                String mentor = People.mentor(workspaceId, entry.person());
+                String personal = People.personal(workspaceId, entry.person());
                 boolean concerned = WAKING.contains(what)
                         ? entry.place() == Place.PRIVATE && entry.getState() == Entry.State.PLANNED
                         : touches.contains(Touch.problem(entry.problemId()));
-                if (mentor != null && concerned) {
-                    sessions.add(mentor);
+                if (personal != null && concerned) {
+                    sessions.add(personal);
                 }
             }
             for (String session : sessions) {
@@ -208,13 +208,13 @@ class PlanLock {
             for (String person : people) {
                 for (Place place : problem.isPersonal() ? List.of(Place.PRIVATE) : List.of(Place.WORK, Place.PRIVATE)) {
                     EntryKey key = new EntryKey(problem.problemId(), person, place);
-                    String mentor = People.mentor(workspaceId, person);
-                    if (entries.containsKey(key) || (place == Place.PRIVATE && mentor == null)) {
+                    String personal = People.personal(workspaceId, person);
+                    if (entries.containsKey(key) || (place == Place.PRIVATE && personal == null)) {
                         continue;
                     }
                     PlanEntry entry = new PlanEntry(workspaceId, itemId, key);
-                    if (place == Place.PRIVATE && gone.contains(mentor)) {
-                        entry.close(MENTOR_ENDED);
+                    if (place == Place.PRIVATE && gone.contains(personal)) {
+                        entry.close(PERSONAL_SESSION_ENDED);
                     }
                     entries.put(key, entryRows.save(entry));
                 }
@@ -320,7 +320,7 @@ class PlanLock {
             if (open && !mentorGone) {
                 entry.freeAgain(true, null);
             } else if (mentorGone) {
-                entry.freeAgain(false, MENTOR_ENDED);
+                entry.freeAgain(false, PERSONAL_SESSION_ENDED);
             } else {
                 entry.freeAgain(false, problem == null ? null : name(problem.getState()));
             }

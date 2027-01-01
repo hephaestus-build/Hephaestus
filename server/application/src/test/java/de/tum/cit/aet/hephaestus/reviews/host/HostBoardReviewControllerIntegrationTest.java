@@ -370,7 +370,7 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
         assertThat(reviews()).containsExactly(started(asker, stored.versionId()));
     }
 
-    /** The Mentor's reads for one person have no rule about boards, because a board review has nobody to be about. */
+    /** Hephaestus's reads for one person have no rule about boards, because a board review has nobody to be about. */
     @Test
     void shouldFreezeNoPersonInTheAssignmentOfABoardReview() {
         var stored =

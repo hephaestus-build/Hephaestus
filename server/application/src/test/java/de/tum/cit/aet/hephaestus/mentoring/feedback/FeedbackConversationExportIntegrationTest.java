@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExportService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.testconfig.EmptyMentorHistory;
+import de.tum.cit.aet.hephaestus.testconfig.EmptyConversationHistory;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
@@ -21,7 +21,7 @@ import tools.jackson.databind.JsonNode;
  * The account export shows the words of a conversation receipt only where the receipt itself stores them. A receipt of
  * this release stores none.
  */
-class FeedbackConversationExportIntegrationTest extends AbstractFeedbackIntegrationTest implements EmptyMentorHistory {
+class FeedbackConversationExportIntegrationTest extends AbstractFeedbackIntegrationTest implements EmptyConversationHistory {
     @Autowired
     AccountExportService exports;
 

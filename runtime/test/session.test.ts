@@ -9,7 +9,7 @@ import { conversation, cx, sessionModels } from "#src/session/index.ts";
 
 await test("the session resumes the same room and meters each turn independently", async (t) => {
 	const calls: string[] = [];
-	const models = sessionModels("mentor", async (request, call) => {
+	const models = sessionModels("personal", async (request, call) => {
 		calls.push(call);
 		assert.equal(request.method, "POST");
 		const chunk = {
@@ -24,7 +24,7 @@ await test("the session resumes the same room and meters each turn independently
 	const open = async () => openNodeSqliteStorage(path.join(dir, "session.db"));
 	const options = { models, registry: createRegistry(), settings: { retry: { enabled: false } } };
 	const first = await Harness.open(await open(), options, cx);
-	const room = await conversation(first, undefined, "Help.", "mentor");
+	const room = await conversation(first, undefined, "Help.", "personal");
 	const ask = async (target: typeof room, requestId: string) => {
 		const submission = await target.submit(
 			{ type: "input", content: "Check again.", requestId },
@@ -36,7 +36,7 @@ await test("the session resumes the same room and meters each turn independently
 	await ask(room, "one");
 	await first.close(cx);
 	const second = await Harness.open(await open(), options, cx);
-	const reopened = await conversation(second, room.id, "Help.", "mentor");
+	const reopened = await conversation(second, room.id, "Help.", "personal");
 	await ask(reopened, "one");
 	await ask(reopened, "two");
 	assert.equal(calls.length, 2);

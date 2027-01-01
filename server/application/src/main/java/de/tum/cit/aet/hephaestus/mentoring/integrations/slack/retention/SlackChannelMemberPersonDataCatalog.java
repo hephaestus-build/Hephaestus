@@ -21,7 +21,7 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 @PersonDataStores("slack_channel_member")
 @ErasesColumns("slack.channel_member.slack_user_id")
-public class SlackChannelMemberPersonDataCatalog implements PersonDataCatalog.MentorStores {
+public class SlackChannelMemberPersonDataCatalog implements PersonDataCatalog.ConversationStores {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final IdentityProviderLookup providers;

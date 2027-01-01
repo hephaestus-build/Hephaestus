@@ -33,8 +33,8 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 @RequiredArgsConstructor
 public class SlackNoticeActions {
-    /** Only the key of an answer of the Mentor has this part. */
-    static final String MENTOR = ":mentor:";
+    /** Only the key of an answer of Hephaestus has this part. */
+    static final String PERSONAL = ":personal:";
 
     /** The start of an answer's name in its session. */
     private static final String ANSWER = "reply:";
@@ -55,24 +55,24 @@ public class SlackNoticeActions {
         actions.enqueue(request(workspaceId, teamId, userId, accountId, notice, source));
     }
 
-    /** Where an answer of the Mentor goes. {@code name} is its {@link #answerName}. */
+    /** Where an answer of Hephaestus goes. {@code name} is its {@link #answerName}. */
     record Answer(String team, String user, long account, String name) {}
 
     /** @return false when the session removed the answer before it arrived here */
     @Transactional
     public boolean answer(long workspaceId, Answer to, SlackNotice notice) {
-        var mentor = Objects.requireNonNull(notice.mentor());
+        var personal = Objects.requireNonNull(notice.personal());
         names.lock(workspaceId, LOCK + to.name());
         if (replies.refusesMentorAnswer(workspaceId, to.name())) return false;
-        String source = to.team() + ":" + notice.channelId() + ":" + notice.messageTs() + MENTOR + to.account() + ":"
-                + mentor.key() + ":" + to.name();
+        String source = to.team() + ":" + notice.channelId() + ":" + notice.messageTs() + PERSONAL + to.account() + ":"
+                + personal.key() + ":" + to.name();
         actions.enqueue(request(workspaceId, to.team(), to.user(), to.account(), notice, source));
         return true;
     }
 
     /**
      * An answer as the outbox names it: the person whose Mentor wrote it, and its number there. So it keeps its name when
-     * the Mentor of another account takes it over.
+     * the personal session of another account takes it over.
      *
      * @param message the name in the session of {@code account}, as {@code SessionReplies.Reply} gives it
      * @return null for a message that is not an answer
@@ -115,7 +115,7 @@ public class SlackNoticeActions {
     }
 
     /**
-     * The person deleted a message to their Mentor: an answer that waits is not sent, and one that Slack can have is
+     * The person deleted a message to Hephaestus: an answer that waits is not sent, and one that Slack can have is
      * taken out of the direct message.
      *
      * @param linked the account that is linked to the sender now, or null when Slack named no sender or none is linked
@@ -176,7 +176,7 @@ public class SlackNoticeActions {
     }
 
     /**
-     * The Mentor's answer to a deleted message, as its removal needs it.
+     * Hephaestus's answer to a deleted message, as its removal needs it.
      *
      * @param ts when Slack posted it, or null when Slack did not confirm it
      * @param deliveryKey what its metadata in Slack carries
@@ -187,7 +187,7 @@ public class SlackNoticeActions {
         }
     }
 
-    /** Empty when the removal is not for an answer of a Mentor, or the outbox no longer has the answer. */
+    /** Empty when the removal is not for an answer of a personal session, or the outbox no longer has the answer. */
     @Transactional
     public Optional<DeletedAnswer> deletedAnswer(long workspaceId, UUID id, SlackReplyRemovals.Removal removal) {
         return actions.newestWithKeyPrefix(
@@ -204,7 +204,7 @@ public class SlackNoticeActions {
     private void tellWithdrawn(long workspaceId, LaneAction answer) {
         if (live(answer.state())) return;
         String mentorKey = answer.idempotencyKey().split(":", -1)[7];
-        events.publishEvent(new MentorSlack.Settlement(
+        events.publishEvent(new SlackConversation.Settlement(
                 workspaceId, answer.id(), mentorKey, answer.state() == ActionState.UNCERTAIN ? "uncertain" : "failed"));
     }
 
@@ -213,7 +213,7 @@ public class SlackNoticeActions {
     }
 
     private static String mentorPrefix(long workspaceId, String team, String channel, String ts) {
-        return "slack_notice:" + workspaceId + ":" + team + ":" + channel + ":" + ts + MENTOR;
+        return "slack_notice:" + workspaceId + ":" + team + ":" + channel + ":" + ts + PERSONAL;
     }
 
     static String lane(long workspaceId, String channel) {

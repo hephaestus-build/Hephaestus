@@ -128,7 +128,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/mentor/notes/{id}",
+		"operation": "DELETE /workspaces/{workspaceSlug}/notes/{id}",
 		"access": "internal"
 	},
 	{
@@ -737,11 +737,11 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/mentor/activity",
+		"operation": "GET /workspaces/{workspaceSlug}/activity",
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/mentor/notes",
+		"operation": "GET /workspaces/{workspaceSlug}/notes",
 		"access": "internal"
 	},
 	{
@@ -2117,7 +2117,7 @@
 		]
 	},
 	{
-		"operation": "PUT /workspaces/{workspaceSlug}/mentor/notes/{id}",
+		"operation": "PUT /workspaces/{workspaceSlug}/notes/{id}",
 		"access": "internal"
 	},
 	{

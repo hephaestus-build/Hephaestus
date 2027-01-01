@@ -26,8 +26,8 @@ public class PracticesWorkspacePurgeAdapter implements WorkspacePurgeContributor
     public void deleteWorkspaceData(Long ws) {
         // Deleting items cascades to review_occasion so a personal space purge can keep its account owner bound.
         // The lock order of this step: versions, reviews, results, then feedback and its copies.
-        // The mentor cleanup runs earlier and deletes every mentor row of the workspace, so the review deletion
-        // cascades into no mentor row (transactions.mdx § 6).
+        // The personal cleanup runs earlier and deletes every personal row of the workspace, so the review deletion
+        // cascades into no personal row (transactions.mdx § 6).
         // The end of each connection runs earlier in the same transaction and locks reviews and results in its own
         // pass,
         // so this order alone does not keep a purge out of a cycle with retention there.

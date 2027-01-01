@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RunningActions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.ai.contract.PersonalConversations;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.CopiedIdentityMatch;
-import de.tum.cit.aet.hephaestus.mentoring.export.MentorAccountErasure;
+import de.tum.cit.aet.hephaestus.mentoring.export.ConversationAccountErasure;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCheckErasure;
@@ -100,7 +100,7 @@ import tools.jackson.databind.node.ObjectNode;
             @PersonDataStores.Dependent(table = "evidence", store = "review_check")
         })
 public class PracticesPersonDataCatalog
-        implements PersonDataCatalog.MentorStores, PersonalConversations, MentorAccountErasure {
+        implements PersonDataCatalog.ConversationStores, PersonalConversations, ConversationAccountErasure {
     private static final String THREAD_RESOLUTION_COLUMNS =
             "id,workspace_id,item_id,thread_ref,copy_id,resolved,state,generation,actor,provider,"
                     + "resolve_written,stop_reason,changed_at";

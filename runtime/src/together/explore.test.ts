@@ -44,7 +44,7 @@ const holds: Record<string, Scenario> = {
 		serious: true,
 		budget: { quiet: 1 },
 	},
-	"a serious finding, a Mentor whose answer never comes and a crash": {
+	"a serious finding, a personal session whose answer never comes and a crash": {
 		problems: 1,
 		serious: true,
 		budget: { fail: 1, crashWork: 1 },
@@ -54,17 +54,17 @@ const holds: Record<string, Scenario> = {
 		serious: true,
 		budget: { leave: 1, quiet: 1, crashWork: 1 },
 	},
-	"one voice, a tool that refuses and a Mentor whose answer never comes": {
+	"one voice, a tool that refuses and a personal session whose answer never comes": {
 		problems: 1,
 		budget: { refuse: 1, fail: 1 },
 	},
 };
 const deep: Record<string, Scenario> = {
-	"a Mentor that crashes while a result is withdrawn": {
+	"a personal session that crashes while a result is withdrawn": {
 		problems: 1,
-		budget: { crashMentor: 1, withdraw: 1 },
+		budget: { crashPersonalSession: 1, withdraw: 1 },
 	},
-	"a Mentor whose answer never comes while a result changes": {
+	"a personal session whose answer never comes while a result changes": {
 		problems: 1,
 		budget: { fail: 1, change: 1 },
 	},
@@ -283,10 +283,10 @@ await test("a private point that the answer is not about stays open in both plac
 		{ problem: "P1", people: ["maya"], state: "open", names: ["nightly"] },
 		{ problem: "P2", people: ["maya"], state: "open", names: ["toCsv"] },
 	]);
-	const mentor = "personal:team/maya";
+	const personal = "personal:team/maya";
 	const both = ["P1|maya|private", "P2|maya|private"];
-	assert.equal(protocol.take(item, mentor, "m1", both).ok, true);
-	protocol.spoken(item, mentor, "m1", "What does `nightly` do if the upload fails?");
+	assert.equal(protocol.take(item, personal, "m1", both).ok, true);
+	protocol.spoken(item, personal, "m1", "What does `nightly` do if the upload fails?");
 	assert.equal(item.entries["P1|maya|private"]?.state, "said");
 	assert.equal(item.entries["P1|maya|work"]?.state, "planned");
 	assert.partialDeepStrictEqual(item.entries["P2|maya|private"], {
@@ -294,11 +294,11 @@ await test("a private point that the answer is not about stays open in both plac
 		reason: "the answer was not about it",
 	});
 	assert.equal(item.entries["P2|maya|work"]?.state, "planned");
-	assert.deepEqual(protocol.held(item, mentor), []);
+	assert.deepEqual(protocol.held(item, personal), []);
 	// A correction is owed in words that no name can prove, and it is not said again.
 	protocol.resultChanged(item, "change-1", "P1", "withdrawn");
-	assert.equal(protocol.take(item, mentor, "m2", ["P1|maya|private"]).ok, true);
-	protocol.spoken(item, mentor, "m2", "I was wrong about that.");
+	assert.equal(protocol.take(item, personal, "m2", ["P1|maya|private"]).ok, true);
+	protocol.spoken(item, personal, "m2", "I was wrong about that.");
 	const corrected = item.entries["P1|maya|private"];
 	assert.equal(corrected.state, "said");
 	assert.equal(corrected.owes, undefined);
@@ -308,8 +308,8 @@ await test("a private point that the answer is not about stays open in both plac
 	protocol.reviewCompleted(other, "review-1", "A", [
 		{ problem: "P1", people: ["maya"], state: "open" },
 	]);
-	assert.equal(protocol.take(other, mentor, "m1", ["P1|maya|private"]).ok, true);
-	protocol.spoken(other, mentor, "m1", "Who would have to know about it?");
+	assert.equal(protocol.take(other, personal, "m1", ["P1|maya|private"]).ok, true);
+	protocol.spoken(other, personal, "m1", "Who would have to know about it?");
 	assert.equal(other.entries["P1|maya|private"]?.state, "said");
 });
 

@@ -152,7 +152,7 @@ export function metered(
 			session === undefined
 				? { kind: "calibration", id: binding.owner.slice(12) }
 				: { kind: "session", address: session };
-		// A durable session's role is its kind: `mentor` or `work`.
+		// A durable session's role is its kind: `personal` or `work`.
 		const role = session?.slice(0, session.indexOf(":")) ?? "calibration";
 		const inputDigest = await sha(content);
 		// A rate limit ends one attempt. The next attempt waits while the pool pauses.

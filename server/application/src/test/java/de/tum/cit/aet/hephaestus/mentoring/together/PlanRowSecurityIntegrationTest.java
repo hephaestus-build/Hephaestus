@@ -139,7 +139,7 @@ class PlanRowSecurityIntegrationTest extends AbstractWorkspaceIntegrationTest {
         owner.update("INSERT INTO item_news_head(item_id,workspace_id,n,revision) VALUES (?,?,1,'A')", item, workspace);
         for (long person : people) {
             UUID problem = UUID.randomUUID();
-            String mentor = Sessions.personal(workspace, person);
+            String personal = Sessions.personal(workspace, person);
             owner.update("""
                     INSERT INTO feedback_plan_problem(item_id,workspace_id,problem_id,state,version,revision,personal,
                         serious,places,names) VALUES (?,?,?,'OPEN',1,'A',false,false,'{}','{}')
@@ -152,28 +152,28 @@ class PlanRowSecurityIntegrationTest extends AbstractWorkspaceIntegrationTest {
             owner.update("""
                     INSERT INTO send_intent(item_id,workspace_id,intent_key,by_session,kind,covers,parts,depends_on,seen,state)
                     VALUES (?,?,?,?,'TELL','{}','{}','{}',1,'SAVED')
-                    """, item, workspace, "send-" + person, mentor);
+                    """, item, workspace, "send-" + person, personal);
             owner.update("""
                     INSERT INTO item_news(item_id,workspace_id,n,news_id,what,touches,stops,by_session)
                     VALUES (?,?,?,?,'being said','{}','NEVER',?)
-                    """, item, workspace, person, "news-" + person, mentor);
+                    """, item, workspace, person, "news-" + person, personal);
             owner.update(
                     "INSERT INTO person_quiet(workspace_id,account_id,quiet_until)"
                             + " VALUES (?,?,now() + interval '1 day')",
                     workspace,
                     person);
             owner.update(
-                    "INSERT INTO send_pass(item_id,workspace_id,sender,n) VALUES (?,?,?,1)", item, workspace, mentor);
+                    "INSERT INTO send_pass(item_id,workspace_id,sender,n) VALUES (?,?,?,1)", item, workspace, personal);
             owner.update(
                     "INSERT INTO session_item_read(item_id,workspace_id,session,n) VALUES (?,?,?,1)",
                     item,
                     workspace,
-                    mentor);
+                    personal);
             owner.update(
                     "INSERT INTO feedback_plan_ended_session(item_id,workspace_id,session) VALUES (?,?,?)",
                     item,
                     workspace,
-                    mentor);
+                    personal);
             owner.update(
                     "INSERT INTO session_person(workspace_id,session,subject) VALUES (?,?,CAST(? AS text))",
                     workspace,

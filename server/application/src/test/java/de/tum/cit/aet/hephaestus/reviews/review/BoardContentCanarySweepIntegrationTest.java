@@ -30,7 +30,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.EmptyMentorHistory;
+import de.tum.cit.aet.hephaestus.testconfig.EmptyConversationHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
@@ -116,7 +116,7 @@ import tools.jackson.databind.json.JsonMapper;
  * administrators may call it.
  */
 @Tag("integration")
-class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest implements EmptyMentorHistory {
+class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest implements EmptyConversationHistory {
     private static final String BOARD = "BOARDCANARY7Q2X";
     private static final String SELECTION = "SELECTIONCANARY4Q8G";
     private static final String SUBMISSION = "SUBMISSIONCANARY6Z5C";
@@ -184,8 +184,8 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             W + "/conversation/events",
             W + "/conversations",
             W + "/conversations/search",
-            W + "/mentor/activity",
-            W + "/mentor/notes");
+            W + "/activity",
+            W + "/notes");
 
     private static final String OWN_EVIDENCE = W + "/practices/checks/{checkId}/evidence/{piece}";
     /**
@@ -346,10 +346,10 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     W + "/conversations",
                     "The caller's own Personal session, addressed by their account. No session runs here."),
             Map.entry(
-                    W + "/mentor/activity",
+                    W + "/activity",
                     "The caller's own Personal session, addressed by their account. No session runs here."),
             Map.entry(
-                    W + "/mentor/notes",
+                    W + "/notes",
                     "The caller's own Personal session, addressed by their account. No session runs here."),
             Map.entry(W + "/work/durations", "WorkDurationsDTO: numbers and times of repository work."),
             Map.entry(

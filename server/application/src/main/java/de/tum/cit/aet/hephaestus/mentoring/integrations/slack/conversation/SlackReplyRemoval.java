@@ -16,7 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackReplyRemovals.Removal;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackSendException;
-import de.tum.cit.aet.hephaestus.mentoring.metrics.MentorMetrics;
+import de.tum.cit.aet.hephaestus.mentoring.metrics.ConversationMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -63,7 +63,7 @@ class SlackReplyRemoval {
         var client = slack.getIfAvailable();
         if (port == null || client == null) return new ActionResult.Cancelled(ActionStopReason.NOT_CONFIGURED);
         if (removal.ts() != null) return delete(attempt, port, removal, removal.ts());
-        var mentor = notices.stream()
+        var personal = notices.stream()
                 .flatMap(answers -> answers
                         .deletedAnswer(
                                 Objects.requireNonNull(attempt.workspaceId()),
@@ -72,15 +72,15 @@ class SlackReplyRemoval {
                         .stream())
                 .findFirst()
                 .orElse(null);
-        if (mentor == null) return findAndDelete(attempt, port, client, removal, attempt.deliveryKey());
+        if (personal == null) return findAndDelete(attempt, port, client, removal, attempt.deliveryKey());
         // Before its send ends, a look into the direct message can miss it.
-        if (mentor.running()) return new ActionResult.Defer(SlackMessageAdapter.REREAD);
-        if (mentor.ts() != null)
-            return removal.reaches(mentor.ts())
-                    ? delete(attempt, port, removal, mentor.ts())
+        if (personal.running()) return new ActionResult.Defer(SlackMessageAdapter.REREAD);
+        if (personal.ts() != null)
+            return removal.reaches(personal.ts())
+                    ? delete(attempt, port, removal, personal.ts())
                     : new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
-        return mentor.state() == ActionState.UNCERTAIN
-                ? findAndDelete(attempt, port, client, removal, mentor.deliveryKey())
+        return personal.state() == ActionState.UNCERTAIN
+                ? findAndDelete(attempt, port, client, removal, personal.deliveryKey())
                 : new ActionResult.Done(null);
     }
 
@@ -206,7 +206,7 @@ class SlackReplyRemoval {
     }
 
     private void count(String outcome, String code) {
-        meters.counter(MentorMetrics.ERASED_REPLY_DELETES, "outcome", outcome, "code", code)
+        meters.counter(ConversationMetrics.ERASED_REPLY_DELETES, "outcome", outcome, "code", code)
                 .increment();
     }
 

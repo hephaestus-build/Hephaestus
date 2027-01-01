@@ -94,7 +94,7 @@ console.log("ok other news still reaches the session");
 	world.requests.push({ id: "asked:GITHUB:1", offered: true });
 	const sent = world.db.call("send", {
 		key: "question",
-		from: world.mentor("7"),
+		from: world.personal("7"),
 		conversation: { kind: "item", id: "pr1" },
 		message: {
 			to: [work],

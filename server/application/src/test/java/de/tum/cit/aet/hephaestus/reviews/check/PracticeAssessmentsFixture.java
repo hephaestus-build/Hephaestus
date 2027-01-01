@@ -19,7 +19,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 
-/** The Mentor's port over a mocked history, for a reader who may open all work that a test does not close. */
+/** Hephaestus's port over a mocked history, for a reader who may open all work that a test does not close. */
 public final class PracticeAssessmentsFixture {
     private PracticeAssessmentsFixture() {}
 

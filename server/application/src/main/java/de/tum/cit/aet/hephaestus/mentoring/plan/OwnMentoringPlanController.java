@@ -27,7 +27,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 
-/** The Mentoring Plans that a member of the workspace sees. Instance-admin elevation gives no access. */
+/** Mentoring Plans that a member of the workspace sees. Instance-admin elevation gives no access. */
 @WorkspaceScopedController
 @TeamOnly
 @RequestMapping("/mentoring-plans")
@@ -41,7 +41,7 @@ class OwnMentoringPlanController {
     @GetMapping
     @Operation(
             operationId = "listOwnMentoringPlans",
-            summary = "List the Mentoring Plans that you see",
+            summary = "List Mentoring Plans that you see",
             description = "The published plans that are for you or that name you as the person to ask, with your own"
                     + " dates.")
     @ApiResponse(responseCode = "200", description = "The plans, the one that starts first at the top")

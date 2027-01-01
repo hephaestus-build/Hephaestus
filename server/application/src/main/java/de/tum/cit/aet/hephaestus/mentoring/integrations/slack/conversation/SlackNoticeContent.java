@@ -27,7 +27,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
-/** Who may get a notice, what it shows, and what its end changes. An answer of the Mentor is such a notice. */
+/** Who may get a notice, what it shows, and what its end changes. An answer of Hephaestus is such a notice. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -46,12 +46,12 @@ class SlackNoticeContent {
     private final LinkHosts linkHosts;
     private final Workspaces workspaces;
     /** A server without the agent runtime has none. */
-    private final ObjectProvider<MentorSlack> mentors;
+    private final ObjectProvider<SlackConversation> mentors;
 
     boolean mayGo(long workspaceId, SlackNotice notice) {
-        if (notice.mentor() == null) return true;
-        var mentor = mentors.getIfAvailable();
-        return mentor != null && mentor.current(workspaceId, notice);
+        if (notice.personal() == null) return true;
+        var personal = mentors.getIfAvailable();
+        return personal != null && personal.current(workspaceId, notice);
     }
 
     /** Null when the notice can go. */
@@ -67,26 +67,26 @@ class SlackNoticeContent {
         return notice.linkAccount() && onboarding.getIfAvailable() == null ? ActionStopReason.NOT_CONFIGURED : null;
     }
 
-    /** Slack refuses the token now. Only an answer of the Mentor waits for it. */
+    /** Slack refuses the token now. Only an answer of Hephaestus waits for it. */
     boolean waitsForToken(ActionAttempt attempt, SlackNotice notice) {
-        return notice.mentor() != null
+        return notice.personal() != null
                 && connections
                         .findUse(Objects.requireNonNull(attempt.workspaceId()))
                         .tokenRefused();
     }
 
     /**
-     * What stops an answer of the Mentor although its write is marked; null when it goes. The session is the one place
+     * What stops an answer of Hephaestus although its write is marked; null when it goes. The session is the one place
      * that knows whether the answer still stands: it can have removed it with a message that the answer rests on, or
      * have answered in other words. Its call that withdraws the answer here can arrive later.
      */
     @Nullable
     ActionResult heldBack(ActionAttempt attempt, SlackNotice notice) {
-        if (notice.mentor() == null) return null;
-        var mentor = mentors.getIfAvailable();
-        var stands = mentor == null
-                ? MentorSlack.Stands.UNKNOWN
-                : mentor.stands(Objects.requireNonNull(attempt.workspaceId()), attempt.idempotencyKey(), notice);
+        if (notice.personal() == null) return null;
+        var personal = mentors.getIfAvailable();
+        var stands = personal == null
+                ? SlackConversation.Stands.UNKNOWN
+                : personal.stands(Objects.requireNonNull(attempt.workspaceId()), attempt.idempotencyKey(), notice);
         return switch (stands) {
             case YES -> null;
             case NO -> new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
@@ -103,18 +103,18 @@ class SlackNoticeContent {
     record Shown(List<LayoutBlock> blocks, String text) {}
 
     /**
-     * An answer of the Mentor is a text of a model, so the link rule applies to it. The first one in a direct message
+     * An answer of Hephaestus is a text of a model, so the link rule applies to it. The first one in a direct message
      * says that an AI system wrote it.
      */
     Shown shown(ActionAttempt attempt, SlackNotice notice) {
-        if (notice.mentor() == null)
+        if (notice.personal() == null)
             return new Shown(notice.linkAccount() ? onboarding.getObject().linkCtaBlocks() : List.of(), notice.text());
         long workspaceId = Objects.requireNonNull(attempt.workspaceId());
         var hosts = linkHosts.of(workspaceId);
         var blocks = SlackConversationPosts.answer(notice.text(), hosts);
         String text = SlackConversationPosts.notification(ModelLinks.neutralize(notice.text(), hosts));
         String lane = SlackNoticeActions.lane(workspaceId, notice.channelId());
-        if (actions.existsDoneInLane(workspaceId, lane, SlackNoticeActions.MENTOR)) return new Shown(blocks, text);
+        if (actions.existsDoneInLane(workspaceId, lane, SlackNoticeActions.PERSONAL)) return new Shown(blocks, text);
         String workspace =
                 workspaces.find(workspaceId).map(WorkspaceFacts::displayName).orElse(null);
         return new Shown(
@@ -124,17 +124,17 @@ class SlackNoticeContent {
     }
 
     /**
-     * Only an answer of the Mentor has an owner. The delivery key stays with the original account. The subject follows a
+     * Only an answer of Hephaestus has an owner. The delivery key stays with the original account. The subject follows a
      * verified account claim.
      */
     void ended(ActionEnded ended) {
-        if (!ended.idempotencyKey().contains(SlackNoticeActions.MENTOR)) return;
+        if (!ended.idempotencyKey().contains(SlackNoticeActions.PERSONAL)) return;
         long workspace = Objects.requireNonNull(ended.workspaceId());
         var key = ended.idempotencyKey().split(":", -1);
         if (key.length != 9
                 || !"slack_notice".equals(key[0])
                 || !Long.toString(workspace).equals(key[1])
-                || !"mentor".equals(key[5])) throw new IllegalStateException("Invalid mentor notice key");
+                || !"personal".equals(key[5])) throw new IllegalStateException("Invalid personal notice key");
         var receipt = ended.state() == ActionState.DONE && ended.readbackRef() != null
                 ? Receipt.from(mapper, ended.readbackRef())
                 : null;
@@ -151,6 +151,6 @@ class SlackNoticeContent {
                                             receipt.channelId(),
                                             receipt.ts(),
                                             ended.id().toString())));
-        mentors.ifAvailable(mentor -> mentor.ended(ended, key[7], receipt != null));
+        mentors.ifAvailable(personal -> personal.ended(ended, key[7], receipt != null));
     }
 }

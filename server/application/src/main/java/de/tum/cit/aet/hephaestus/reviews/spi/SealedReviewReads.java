@@ -7,12 +7,12 @@ import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
-/** The sealed rows of a review, for the mentor's review handler. */
+/** The sealed rows of a review, for the personal's review handler. */
 @RawCheckAccess
 public interface SealedReviewReads {
 
     /**
-     * The admitted checks and their problems of a board review whose feedback the mentor writes, or none. Every check
+     * The admitted checks and their problems of a board review whose feedback the personal writes, or none. Every check
      * reads a version that is still available, and names no person. A review with any check frozen by an active erasure
      * or based on a suppressed source returns none.
      */

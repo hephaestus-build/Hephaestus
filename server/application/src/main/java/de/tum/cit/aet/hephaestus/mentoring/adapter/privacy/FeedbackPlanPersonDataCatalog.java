@@ -24,9 +24,9 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * Where the feedback plan of an item names the person: as somebody to tell, and as the owner of the Mentor that wrote,
+ * Where the feedback plan of an item names the person: as somebody to tell, and as the owner of Hephaestus that wrote,
  * read or ended there. The plan names a person by their account ID, or by {@code tool:<account ID>} while they cannot
- * sign in, and a Mentor by its address. Such a text has no foreign key, so the deletion of the account does not take it.
+ * sign in, and a personal session by its address. Such a text has no foreign key, so the deletion of the account does not take it.
  *
  * <p>The rows open only to their workspace, and a request spans workspaces while its account is bound. So it reaches
  * them through {@code person_plan_rows} and {@code erase_person_plan_rows}, which compare the bound account. These
@@ -54,7 +54,7 @@ import tools.jackson.databind.node.ObjectNode;
     "send_pass.sender",
     "session_person.subject"
 })
-public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.MentorStores {
+public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.ConversationStores {
     private static final String SESSION_PERSON = "session_person";
 
     private final NamedParameterJdbcTemplate jdbc;

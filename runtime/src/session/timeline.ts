@@ -25,7 +25,7 @@ export type Posted = Said & {
 	copied?: Copied;
 	links?: Link[];
 };
-// An observation that an answer is about, with the Mentor's sentence about it. Java reads the observation again
+// An observation that an answer is about, with the personal session's sentence about it. Java reads the observation again
 // for each reader. The sentence is a part of the answer and goes when the answer goes.
 export interface Link {
 	kind: "CHECK";

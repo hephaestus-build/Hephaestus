@@ -249,7 +249,7 @@ enum TableScope {
                         "client_sign_in_handoff",
                         "identity",
                         "issued_jwt",
-                        "mentor_contact_settings",
+                        "contact_settings",
                         "mentoring_plan_person_milestone",
                         "notification_subscription",
                         "passkey_credential",

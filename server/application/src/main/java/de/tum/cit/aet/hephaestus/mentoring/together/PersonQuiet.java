@@ -12,7 +12,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 /**
- * A person said "not now" to their Mentor. It holds for every item of the workspace until the time. The reason is
+ * A person said "not now" to Hephaestus. It holds for every item of the workspace until the time. The reason is
  * never stored.
  */
 @Entity

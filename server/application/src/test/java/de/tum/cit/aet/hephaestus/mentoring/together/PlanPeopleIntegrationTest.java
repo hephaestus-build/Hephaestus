@@ -192,28 +192,28 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldLeaveNothingOfAnErasedPersonAndKeepWhatTheOthersAreTold() {
-        String mentor = Sessions.personal(ws, maya);
+        String personal = Sessions.personal(ws, maya);
         review(found(P1, People.person(maya)), found(P2, People.person(jonas)), found(P3, People.toolAccount(maya)));
         assertThat(send("w1", key(P1, maya, Place.WORK), key(P2, jonas, Place.WORK)))
                 .isInstanceOf(Done.class);
         assertThat(send("w2", new EntryKey(P3, People.toolAccount(maya), Place.WORK)))
                 .isInstanceOf(Done.class);
-        plans.quiet(ws, "q1", mentor, maya, Instant.now().plus(1, ChronoUnit.DAYS));
+        plans.quiet(ws, "q1", personal, maya, Instant.now().plus(1, ChronoUnit.DAYS));
         owner.update(
                 "INSERT INTO feedback_plan_ended_session(item_id,workspace_id,session) VALUES (?,?,?)",
                 item,
                 ws,
-                mentor);
+                personal);
         owner.update(
-                "INSERT INTO session_item_read(item_id,workspace_id,session,n) VALUES (?,?,?,1)", item, ws, mentor);
-        owner.update("INSERT INTO send_pass(item_id,workspace_id,sender,n) VALUES (?,?,?,1)", item, ws, mentor);
+                "INSERT INTO session_item_read(item_id,workspace_id,session,n) VALUES (?,?,?,1)", item, ws, personal);
+        owner.update("INSERT INTO send_pass(item_id,workspace_id,sender,n) VALUES (?,?,?,1)", item, ws, personal);
         together.appears(ws, work, List.of(People.person(maya), People.person(jonas)));
         owner.update(
                 "INSERT INTO session_person(workspace_id,session,subject) VALUES (?,?,?)",
                 ws,
                 work,
                 People.toolAccount(maya));
-        together.appears(ws, mentor, List.of(People.person(jonas)));
+        together.appears(ws, personal, List.of(People.person(jonas)));
         var person = new PersonScope(maya, List.of(), List.of());
 
         assertThat(catalog.contributors())
@@ -232,16 +232,16 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(textsOnTheItem())
                 .noneMatch(text -> text.contains("|" + maya + "|")
                         || text.contains(People.toolAccount(maya))
-                        || text.contains(mentor)
+                        || text.contains(personal)
                         || text.contains("quiet:" + maya)
                         || text.startsWith(maya + " wants"));
         assertThat(subjectsOf(work)).containsExactly(People.person(jonas));
-        assertThat(subjectsOf(mentor)).isEmpty();
+        assertThat(subjectsOf(personal)).isEmpty();
         assertThat(told(work))
                 .extracting(SessionSubject::subject, SessionSubject::now)
                 .containsExactlyInAnyOrder(tuple(People.person(maya), null), tuple(People.toolAccount(maya), null));
         // The person's own Mentor ends as a whole.
-        assertThat(told(mentor)).isEmpty();
+        assertThat(told(personal)).isEmpty();
         Picture left = plans.picture(ws, item);
         assertThat(left.problems()).extracting(Problem::id).containsExactly(P2);
         sends.attempt(ws, item, "w1");

@@ -13,7 +13,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
-/** The person's profile as their Mentor reads it, and the changes that the person asked the Mentor for. */
+/** The person's profile as Hephaestus reads it, and the changes that the person asked Hephaestus for. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor

@@ -1,4 +1,4 @@
-/** The feedback that the Mentor writes from board reviews, one piece for each review, for everybody who opens the board. */
+/** The feedback that Hephaestus writes from board reviews, one piece for each review, for everybody who opens the board. */
 @NullMarked
 package de.tum.cit.aet.hephaestus.mentoring.board;
 

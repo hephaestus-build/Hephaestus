@@ -34,7 +34,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
- * Reviews locks the checks in id order, then the mentor erases the feedback that cites them, then Reviews deletes the
+ * Reviews locks the checks in id order, then the personal erases the feedback that cites them, then Reviews deletes the
  * checks: the order that composition takes them in.
  */
 @Tag("unit")
@@ -151,7 +151,7 @@ class DerivedCheckEraserOrderTest {
         };
     }
 
-    /** A Mentor and the session of the item can repeat what they read, and no row shows that. */
+    /** A personal session and the session of the item can repeat what they read, and no row shows that. */
     @Test
     void shouldTellTheSessionsOfTheErasedResultsUnlessRetentionErases() {
         var ids = List.of(UUID.randomUUID());

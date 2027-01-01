@@ -159,12 +159,12 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "PracticesPersonDataCatalog", // SlackReplyDeletion exists only while Slack is enabled; without
                     // it the erasure freezes no reply, and the administrator resolves the replies.
                     "SlackReplyDeletionPersonDataStore", // The same optional Slack port, read when a preview freezes.
-                    "MentorRuntime", // The client of the runtime exists only with its address; without it a call
+                    "PersonalSessionRuntime", // The client of the runtime exists only with its address; without it a call
                     // answers 503.
                     "DeclaredActions", // Exists on every role; the tools' ActionTargets are server-only.
                     "WorkComments", // The writers and addresses of a tool are server-only, and GitLab's exist only
                     // while GitLab is enabled.
-                    "MentorCallbacks", // Slack replies are optional on the server.
+                    "PersonalCallbacks", // Slack replies are optional on the server.
                     "SlackManifest", // The discussion is server-only, and it needs the registry that includes this
                     // manifest.
                     "SlackMessageContent", // Slack is optional on the server.

@@ -195,7 +195,7 @@ export interface Java {
 	>;
 	// What the question of a turn is about, as it is when the turn starts.
 	about: Pair<{ owner: Durable; subject: Subject }, SubjectNow>;
-	// What Hephaestus observed in the work of the Mentor's person: a list, or one check with the quotes
+	// What Hephaestus observed in the work of the personal session's person: a list, or one check with the quotes
 	// that the person may open now. `found` is false for an id that this person cannot read and for a request that is refused.
 	checks: Pair<
 		{
@@ -230,7 +230,7 @@ export interface Java {
 	// of conversations, `copies` the shorter one of what tools read. The setting, its margin
 	// and the weekly date are Java's.
 	retention: Pair<{ owner: Durable }, { messages: string; copies: string; next: string }>;
-	// A Mentor's answer in a direct message of a tool. It leaves through Actions.
+	// A personal session's answer in a direct message of a tool. It leaves through Actions.
 	reply: Pair<
 		{
 			owner: Durable;

@@ -20,7 +20,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
-/** The Mentor owns the words and the decision to withhold them. Delivery records the provider's answer. */
+/** Hephaestus owns the words and the decision to withhold them. Delivery records the provider's answer. */
 @Repository
 @Transactional
 @RequiredArgsConstructor
