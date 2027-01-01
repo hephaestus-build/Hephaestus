@@ -199,7 +199,11 @@ export class CourseModel {
 			this.question = questionModel(example.question);
 		}
 	}
-	stage: "review" | "image" | "comment" | "recheck" | "objection" | "edit" | "done" = "review";
+	get stage() {
+		return this.question && this.question.stage !== "done" ? this.question.stage : this.reviewStage;
+	}
+	private reviewStage: "review" | "image" | "comment" | "recheck" | "objection" | "edit" | "done" =
+		"review";
 	failed = false;
 	private entry?: string;
 
@@ -218,7 +222,7 @@ export class CourseModel {
 			const { evidence: reads } = recheckInput.parse(JSON.parse(first));
 			const item = reads[0]?.receipt.pin.work;
 			assert.ok(item !== undefined && item.length > 0 && first.includes(this.example.place));
-			this.stage = "image";
+			this.reviewStage = "image";
 			return { name: "open", args: { item, part: "image", member: this.example.place } };
 		}
 		if (this.stage === "review" || this.stage === "image") {
@@ -227,7 +231,7 @@ export class CourseModel {
 				assert.deepEqual(pixels, [`data:image/png;base64,${this.example.frameImage}`]);
 			}
 			const args = review(this.example, first, false);
-			this.stage = "comment";
+			this.reviewStage = "comment";
 			return { name: "respond", args };
 		}
 		const { instruction, evidence: reads } = recheckInput.parse(JSON.parse(first));
@@ -235,7 +239,7 @@ export class CourseModel {
 		const item = reads[0]?.receipt.pin.work;
 		assert.ok(member !== undefined && item !== undefined);
 		if (this.stage === "recheck") {
-			this.stage = "objection";
+			this.reviewStage = "objection";
 			return { name: "open", args: { item, part: this.example.discussion, member } };
 		}
 		assert.ok(this.stage === "objection" && second !== undefined);
@@ -248,7 +252,7 @@ export class CourseModel {
 			),
 		);
 		const args = review(this.example, first, true);
-		this.stage = "edit";
+		this.reviewStage = "edit";
 		return { name: "respond", args };
 	}
 
@@ -257,7 +261,7 @@ export class CourseModel {
 		const entry = /^- (?<entry>\S+\|work): for .* on the work, planned/mu.exec(now)?.groups?.entry;
 		if (this.stage === "comment" && entry !== undefined && now.includes("Explain the fallback")) {
 			this.entry = entry;
-			this.stage = "recheck";
+			this.reviewStage = "recheck";
 			return say(this.example.place, entry, this.example.comment);
 		}
 		const previous = this.entry;
@@ -273,7 +277,7 @@ export class CourseModel {
 					now,
 				)?.groups;
 			assert.ok(original?.originalKey !== undefined && original.text === this.example.comment);
-			this.stage = "done";
+			this.reviewStage = "done";
 			const correction = say(this.example.place, previous, this.example.correction, {
 				originalKey: original.originalKey,
 				thread: original.thread,
