@@ -14,6 +14,9 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
+import de.tum.cit.aet.hephaestus.work.evidence.WorkTools;
+import java.io.IOException;
 import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
@@ -290,5 +293,35 @@ class ItemEvidenceTest {
             assertThat(evidence.followLinks(right, back).items()).isEmpty();
             unavailable.remove(connection);
         }
+    }
+
+    @Test
+    void theFourOperationsUseTheDeclarationAndRejectUnknownNamesAndBindings() throws IOException {
+        var items = mock(WorkItems.class);
+        when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "note"));
+        var tools = new WorkTools(evidence, items, bindings);
+        var input = EvidenceService.JSON.createObjectNode().put("kind", "missing").put("filter", "");
+        var read = read(3, "PERSONAL");
+        var fixed = List.of(ADDRESS.at("v1"));
+        assertThat(tools.invoke(read, fixed, "find", input).at("/valid/0").asString()).isEqualTo("note");
+        var first = tools.invoke(read, fixed, "find", input.put("kind", "note")).at("/items/0");
+        assertThat(first.path("parts").has("body")).isTrue();
+        var open = EvidenceService.JSON.createObjectNode().put("item", first.required("item").asString())
+                .put("part", "missing");
+        assertThat(tools.invoke(read, fixed, "open", open).at("/valid/0").asString()).isEqualTo("body");
+        open.put("part", "body");
+        assertThat(tools.invoke(read, fixed, "open", open).at("/content/0/content").asString()).contains("@chosen");
+        var wrong = open.deepCopy().put("version", "v2");
+        assertThat(tools.invoke(read, fixed, "open", wrong).path("reason").asString()).isEqualTo("refused");
+        var follow = open.deepCopy().put("relation", "unknown");
+        assertThat(tools.invoke(read, fixed, "follow", follow).path("valid").toString())
+                .isEqualTo("[\"links\",\"mentions\"]");
+        var absent = open.deepCopy().put("text", "absent");
+        assertThat(tools.invoke(read, fixed, "search", absent).path("completeAt").asString()).isEqualTo("v1");
+        for (String field : List.of("workspace", "connection", "audience", "run", "principal", "versionPolicy")) {
+            assertThat(tools.invoke(read, fixed, "open", open.deepCopy().put(field, "fake")).has("content")).isFalse();
+        }
+        blocked = 3;
+        assertThat(tools.invoke(read, fixed, "open", open).path("reason").asString()).isEqualTo("refused");
     }
 }
