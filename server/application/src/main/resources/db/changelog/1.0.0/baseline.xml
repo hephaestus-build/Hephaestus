@@ -15,8 +15,6 @@
         </preConditions>
         <sqlFile path="baseline.sql" relativeToChangelogFile="true" splitStatements="false"/>
         <sql splitStatements="false"><![CDATA[
-            INSERT INTO public.identity_provider (type, server_url)
-            VALUES ('GITHUB', 'https://github.com'), ('GITLAB', 'https://gitlab.com'), ('SLACK', 'https://slack.com');
             INSERT INTO public.public_usage_policy (id) VALUES (1);
             INSERT INTO public.silent_mode (id) VALUES (1);
             INSERT INTO public.emergency_stop (id) VALUES (1);

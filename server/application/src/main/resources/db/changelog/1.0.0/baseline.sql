@@ -8,7 +8,6 @@ CREATE SCHEMA gitlab;
 
 CREATE SCHEMA lifecycle_private;
 
-
 ALTER SCHEMA lifecycle_private OWNER TO hephaestus_owner;
 
 CREATE SCHEMA outline;
@@ -35,7 +34,6 @@ CREATE FUNCTION github.any_workspace_awaits_team_sync(workspaces bigint[], since
         LEFT JOIN public.workspace_sync_state s ON s.workspace_id=asked.id AND s.connection_id=src.connection_id
         WHERE org.id IS NULL OR s.teams_synced_at IS NULL OR s.teams_synced_at <= since)
 $$;
-
 
 ALTER FUNCTION github.any_workspace_awaits_team_sync(workspaces bigint[], since timestamp with time zone, provider bigint) OWNER TO hephaestus_owner;
 
@@ -115,7 +113,6 @@ CREATE FUNCTION github.erase_repository_readers(identities jsonb) RETURNS bigint
           AND r.provider_id = k.provider_id AND r.reader_native_id = k.reader_native_id RETURNING 1
     ) SELECT count(*) FROM erased
 $$;
-
 
 ALTER FUNCTION github.erase_repository_readers(identities jsonb) OWNER TO hephaestus_owner;
 
@@ -263,7 +260,6 @@ BEGIN
     PERFORM FROM github.pull_request w WHERE w.id IN (SELECT i.source_id FROM public.item i WHERE i.id = ANY (items) AND i.kind = 'scm.pull_request') ORDER BY w.id FOR SHARE;
 END $$;
 
-
 ALTER FUNCTION github.item_sources(items bigint[]) OWNER TO hephaestus_owner;
 
 CREATE FUNCTION github.milestone_keeps_authored_text_erased() RETURNS trigger
@@ -369,7 +365,6 @@ CREATE FUNCTION github.repository_reader_keys(identities jsonb) RETURNS TABLE(wo
     WHERE EXISTS (SELECT 1 FROM jsonb_to_recordset(identities) i("providerId" bigint, subject text)
                   WHERE i."providerId" = r.provider_id AND i.subject = r.reader_native_id::text)
 $$;
-
 
 ALTER FUNCTION github.repository_reader_keys(identities jsonb) OWNER TO hephaestus_owner;
 
@@ -672,7 +667,6 @@ CREATE FUNCTION gitlab.connections_of_project(p_provider bigint, p_native bigint
     WHERE m.provider_id = p_provider AND m.native_id = p_native
 $$;
 
-
 ALTER FUNCTION gitlab.connections_of_project(p_provider bigint, p_native bigint) OWNER TO hephaestus_owner;
 
 CREATE FUNCTION gitlab.end_listings_of_deleted_project() RETURNS trigger
@@ -693,7 +687,6 @@ BEGIN
     RETURN NULL;
 END
 $$;
-
 
 ALTER FUNCTION gitlab.end_listings_of_deleted_project() OWNER TO hephaestus_owner;
 
@@ -721,7 +714,6 @@ CREATE FUNCTION gitlab.erase_project_readers(identities jsonb) RETURNS bigint
     ) SELECT count(*) FROM erased
 $$;
 
-
 ALTER FUNCTION gitlab.erase_project_readers(identities jsonb) OWNER TO hephaestus_owner;
 
 CREATE FUNCTION gitlab.forget_project_readers(p_provider bigint, p_projects bigint[], p_readers bigint[]) RETURNS integer
@@ -746,7 +738,6 @@ BEGIN
 END
 $$;
 
-
 ALTER FUNCTION gitlab.forget_project_readers(p_provider bigint, p_projects bigint[], p_readers bigint[]) OWNER TO hephaestus_owner;
 
 CREATE FUNCTION gitlab.forget_readers_after_move() RETURNS trigger
@@ -758,15 +749,19 @@ DECLARE
     projects bigint[];
 BEGIN
     IF EXISTS (SELECT FROM gitlab."group" n JOIN gitlab."group" o ON starts_with(n.full_path || '/', o.full_path || '/')
-        WHERE n.id = (becomes ->> parent)::bigint AND o.id = (was ->> parent)::bigint AND n.full_path = gitlab.namespace_of(becomes ->> path)) THEN
+        WHERE n.connection_id = o.connection_id AND n.workspace_id = o.workspace_id
+          AND n.id = (becomes ->> parent)::bigint AND o.id = (was ->> parent)::bigint AND n.full_path = gitlab.namespace_of(becomes ->> path)) THEN
         RETURN NULL;
     END IF;
     -- A group takes along what lies under it now, and what still names its old path: a project or a group whose own parent was never read hangs
     -- higher up, and only its path says that it lay in this group.
     projects := CASE TG_TABLE_NAME WHEN 'project' THEN ARRAY[NEW.id] ELSE gitlab.projects_given_by_group(NEW.id, NULL)
-        || ARRAY(SELECT p.id FROM gitlab.project p WHERE p.provider_id = NEW.provider_id AND starts_with(p.path_with_namespace, (was ->> path) || '/'))
+        || ARRAY(SELECT p.id FROM gitlab.project p WHERE p.provider_id = NEW.provider_id
+        AND EXISTS (SELECT 1 FROM gitlab.connected_project cp WHERE cp.provider_id=p.provider_id AND cp.native_id=p.native_id
+            AND cp.connection_id=NEW.connection_id AND cp.workspace_id=NEW.workspace_id)
+        AND starts_with(p.path_with_namespace, (was ->> path) || '/'))
         || ARRAY(SELECT unnest(gitlab.projects_given_by_group(g.id, NULL)) FROM gitlab."group" g
-            WHERE g.provider_id = NEW.provider_id AND g.id <> NEW.id AND starts_with(g.full_path, (was ->> path) || '/')) END;
+            WHERE g.connection_id = NEW.connection_id AND g.workspace_id = NEW.workspace_id AND g.id <> NEW.id AND starts_with(g.full_path, (was ->> path) || '/')) END;
     UPDATE gitlab.project SET readers_listed_at = NULL, readers_generation = readers_generation + 1 WHERE id = ANY (projects);
     PERFORM gitlab.forget_readers_of_projects(projects, NULL);
     RETURN NULL;
@@ -823,7 +818,6 @@ BEGIN
     PERFORM FROM gitlab.merge_request w WHERE w.id IN (SELECT i.source_id FROM public.item i WHERE i.id = ANY (items) AND i.kind = 'scm.pull_request') ORDER BY w.id FOR SHARE;
 END $$;
 
-
 ALTER FUNCTION gitlab.item_sources(items bigint[]) OWNER TO hephaestus_owner;
 
 CREATE FUNCTION gitlab.merge_request_keeps_authored_text_erased() RETURNS trigger
@@ -861,7 +855,6 @@ CREATE FUNCTION gitlab.move_connected_projects(p_provider bigint, p_native bigin
         AND m.provider_id = p.provider_id AND m.native_id = p.native_id AND m.path_with_namespace = p_from
 $$;
 
-
 ALTER FUNCTION gitlab.move_connected_projects(p_provider bigint, p_native bigint, p_from text) OWNER TO hephaestus_owner;
 
 CREATE FUNCTION gitlab.namespace_of(path text) RETURNS text
@@ -887,7 +880,6 @@ BEGIN
     RETURN narrowed;
 END
 $_$;
-
 
 ALTER FUNCTION gitlab.narrow_connected_projects(p_provider_id bigint, p_native_id bigint) OWNER TO hephaestus_owner;
 
@@ -926,7 +918,6 @@ CREATE FUNCTION gitlab.project_reader_keys(identities jsonb) RETURNS TABLE(works
                   WHERE i."providerId" = r.provider_id AND i.subject = r.reader_native_id::text)
 $$;
 
-
 ALTER FUNCTION gitlab.project_reader_keys(identities jsonb) OWNER TO hephaestus_owner;
 
 CREATE FUNCTION gitlab.projects_given_by_group(p_group bigint, p_user_ids bigint[]) RETURNS bigint[]
@@ -935,12 +926,14 @@ CREATE FUNCTION gitlab.projects_given_by_group(p_group bigint, p_user_ids bigint
     AS $$
     WITH RECURSIVE invited AS MATERIALIZED (SELECT m.group_id, m.from_group_native_id FROM gitlab.group_member m WHERE m.from_group_native_id IS NOT NULL AND (p_user_ids IS NULL OR m.user_id = ANY (p_user_ids))),
     shared AS MATERIALIZED (SELECT m.project_id, m.from_group_native_id FROM gitlab.project_member m WHERE m.from_group_native_id IS NOT NULL AND (p_user_ids IS NULL OR m.user_id = ANY (p_user_ids))),
-    reach (id, provider_id, native_id, full_path) AS (
-        SELECT g.id, g.provider_id, g.native_id, g.full_path FROM gitlab."group" g WHERE g.id = p_group
+    reach (id, provider_id, native_id, full_path, connection_id, workspace_id) AS (
+        SELECT g.id, g.provider_id, g.native_id, g.full_path, g.connection_id, g.workspace_id FROM gitlab."group" g WHERE g.id = p_group
         UNION
-        SELECT g.id, g.provider_id, g.native_id, g.full_path FROM reach r JOIN gitlab."group" g ON g.provider_id = r.provider_id
+        SELECT g.id, g.provider_id, g.native_id, g.full_path, g.connection_id, g.workspace_id FROM reach r JOIN gitlab."group" g ON g.connection_id = r.connection_id AND g.workspace_id = r.workspace_id
             AND (g.parent_group_id = r.id OR starts_with(g.full_path, r.full_path || '/') OR (g.id, r.native_id) IN (SELECT i.group_id, i.from_group_native_id FROM invited i)))
     SELECT ARRAY(SELECT DISTINCT p.id FROM reach r JOIN gitlab.project p ON p.provider_id = r.provider_id
+        AND EXISTS (SELECT 1 FROM gitlab.connected_project cp WHERE cp.provider_id=p.provider_id AND cp.native_id=p.native_id
+            AND cp.connection_id=r.connection_id AND cp.workspace_id=r.workspace_id)
         AND (p.group_id = r.id OR starts_with(p.path_with_namespace, r.full_path || '/') OR (p.id, r.native_id) IN (SELECT s.project_id, s.from_group_native_id FROM shared s))
     ORDER BY p.id)
 $$;
@@ -1373,7 +1366,7 @@ BEGIN
     SELECT s.practice_id, s.review_id, sr.audience
       INTO NEW.practice_id, NEW.review_id, NEW.review_audience
     FROM public.feedback f
-    JOIN public.result s ON s.id = NEW.result_id AND s.workspace_id = NEW.workspace_id
+    JOIN public.review_check s ON s.id = NEW.check_id AND s.workspace_id = NEW.workspace_id
     JOIN public.review sr ON sr.id = s.review_id AND sr.workspace_id = s.workspace_id
     WHERE f.id = NEW.feedback_id AND f.workspace_id = NEW.workspace_id
         AND (sr.audience = 'OPERATIONAL'
@@ -1412,7 +1405,6 @@ CREATE FUNCTION public.calibration_owners() RETURNS TABLE(workspace_id bigint, a
     ORDER BY 1,2
 $$;
 
-
 ALTER FUNCTION public.calibration_owners() OWNER TO hephaestus_owner;
 
 CREATE FUNCTION public.calibration_reviews(captures uuid[]) RETURNS TABLE(workspace_id bigint, review_id uuid)
@@ -1424,7 +1416,6 @@ CREATE FUNCTION public.calibration_reviews(captures uuid[]) RETURNS TABLE(worksp
     JOIN public.review r ON (r.workspace_id,r.requested_by_id,r.saved_case_id)=(c.workspace_id,c.account_id,c.id)
     WHERE c.id=ANY(captures) AND r.saved_case_id IS NOT NULL
 $$;
-
 
 ALTER FUNCTION public.calibration_reviews(captures uuid[]) OWNER TO hephaestus_owner;
 
@@ -1466,7 +1457,6 @@ BEGIN
 END
 $_$;
 
-
 ALTER FUNCTION public.captured_version_facts(workspace bigint, works bigint[], versions uuid[], row_lock text) OWNER TO hephaestus_owner;
 
 CREATE FUNCTION public.card_command_export(command_keys jsonb) RETURNS SETOF jsonb
@@ -1485,7 +1475,6 @@ CREATE FUNCTION public.card_command_export(command_keys jsonb) RETURNS SETOF jso
         ORDER BY c.operation_id
     $$;
 
-
 ALTER FUNCTION public.card_command_export(command_keys jsonb) OWNER TO hephaestus_owner;
 
 CREATE FUNCTION public.card_command_keys(feedback_ids uuid[]) RETURNS TABLE(operation_id uuid, workspace_id bigint)
@@ -1496,26 +1485,25 @@ CREATE FUNCTION public.card_command_keys(feedback_ids uuid[]) RETURNS TABLE(oper
         WHERE c.feedback_id = ANY(feedback_ids) OR c.copy_feedback_id = ANY(feedback_ids)
     $$;
 
-
 ALTER FUNCTION public.card_command_keys(feedback_ids uuid[]) OWNER TO hephaestus_owner;
 
-CREATE FUNCTION public.check_result_whole() RETURNS trigger
+CREATE FUNCTION public.require_complete_check() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
-DECLARE r public.result%ROWTYPE; touched uuid;
+DECLARE r public.review_check%ROWTYPE; touched uuid;
 BEGIN
- IF TG_TABLE_NAME='result' THEN touched := NEW.id;
- ELSIF TG_OP='DELETE' THEN touched := OLD.result_id;
- ELSE touched := NEW.result_id; END IF;
+ IF TG_TABLE_NAME='review_check' THEN touched := NEW.id;
+ ELSIF TG_OP='DELETE' THEN touched := OLD.check_id;
+ ELSE touched := NEW.check_id; END IF;
  -- Two transactions that each delete one of the last two rows must not both commit. The second waits for this write and
  -- then reads what the first left, or fails to serialize if it reads an older snapshot.
- IF TG_OP='DELETE' THEN UPDATE public.result SET outcome=outcome WHERE id=touched RETURNING * INTO r;
- ELSE SELECT * INTO r FROM public.result WHERE id=touched FOR NO KEY UPDATE; END IF;
+ IF TG_OP='DELETE' THEN UPDATE public.review_check SET outcome=outcome WHERE id=touched RETURNING * INTO r;
+ ELSE SELECT * INTO r FROM public.review_check WHERE id=touched FOR NO KEY UPDATE; END IF;
  IF NOT FOUND OR r.evidence_version=0 THEN RETURN NULL; END IF;
- IF (r.outcome='NOT_MET') <> EXISTS(SELECT 1 FROM public.sighting s WHERE s.result_id=r.id AND s.seen) THEN
+ IF (r.outcome='NOT_MET') <> EXISTS(SELECT 1 FROM public.finding s WHERE s.check_id=r.id) THEN
   RAISE EXCEPTION 'result % has invalid problem count',r.id USING ERRCODE='23514'; END IF;
- IF EXISTS(SELECT 1 FROM public.sighting s WHERE s.result_id=r.id AND s.seen AND (s.basis IS NULL OR s.statement IS NULL
-   OR (NOT EXISTS(SELECT 1 FROM public.evidence e WHERE e.result_id=r.id AND e.problem_id=s.problem_id)
+ IF EXISTS(SELECT 1 FROM public.finding s WHERE s.check_id=r.id AND (s.basis IS NULL OR s.statement IS NULL
+   OR (NOT EXISTS(SELECT 1 FROM public.evidence e WHERE e.check_id=r.id AND e.problem_id=s.problem_id)
     AND NOT COALESCE(s.basis->>'type'='state'
         AND jsonb_typeof(s.basis->'search'->'lookedFor')='string' AND btrim(s.basis->'search'->>'lookedFor')<>''
         AND jsonb_typeof(s.basis->'search'->'boundary')='string' AND btrim(s.basis->'search'->>'boundary')<>''
@@ -1595,14 +1583,14 @@ BEGIN
             parts = ARRAY(SELECT CASE WHEN bool_or(part = '') THEN '' ELSE string_agg(DISTINCT part, ',') END
                 FROM unnest(i.covers, i.parts) WITH ORDINALITY pair(x, part, place)
                 GROUP BY replace(x, '|' || before || '|', '|' || now_named || '|') ORDER BY min(place)),
-            depends_on = ARRAY(SELECT CASE WHEN x IN ('briefing:' || before, 'advice:' || before)
+            depends_on = ARRAY(SELECT CASE WHEN x IN ('quiet:' || before, 'advice:' || before)
                     THEN split_part(x, ':', 1) || ':' || now_named
                     ELSE replace(x, '|' || before || '|', '|' || now_named || '|') END
                 FROM unnest(i.depends_on) WITH ORDINALITY one(x, place) GROUP BY 1 ORDER BY min(place))
         WHERE i.item_id = ANY(items);
     UPDATE public.item_news n SET
             news_id = replace(n.news_id, '|' || before || '|', '|' || now_named || '|'),
-            touches = ARRAY(SELECT CASE WHEN x IN ('briefing:' || before, 'advice:' || before)
+            touches = ARRAY(SELECT CASE WHEN x IN ('quiet:' || before, 'advice:' || before)
                     THEN split_part(x, ':', 1) || ':' || now_named
                     ELSE replace(x, '|' || before || '|', '|' || now_named || '|') END
                 FROM unnest(n.touches) WITH ORDINALITY one(x, place) GROUP BY 1 ORDER BY min(place))
@@ -1637,7 +1625,6 @@ BEGIN
                         = (own.item_id, own.problem_id, own.person, 'WORK')
                     AND work.state IN ('SAYING', 'SAID'));
 END $$;
-
 
 ALTER FUNCTION public.claim_person_plan_rows(p_unclaimed bigint, p_claimed bigint) OWNER TO hephaestus_owner;
 
@@ -1768,7 +1755,6 @@ CREATE FUNCTION public.connection_webhook_holders(p_target text, p_native_id tex
     WHERE h.target = p_target AND h.native_id = p_native_id
 $$;
 
-
 ALTER FUNCTION public.connection_webhook_holders(p_target text, p_native_id text) OWNER TO hephaestus_owner;
 
 CREATE FUNCTION public.connection_webhook_recorded() RETURNS boolean
@@ -1777,7 +1763,6 @@ CREATE FUNCTION public.connection_webhook_recorded() RETURNS boolean
     AS $$
     SELECT EXISTS (SELECT 1 FROM public.connection_webhook)
 $$;
-
 
 ALTER FUNCTION public.connection_webhook_recorded() OWNER TO hephaestus_owner;
 
@@ -1834,7 +1819,6 @@ BEGIN
     RETURN NULL;
 END $$;
 
-
 ALTER FUNCTION public.delete_board_feedback_of_source() OWNER TO hephaestus_owner;
 
 CREATE FUNCTION public.delete_feedback_copy_locations(p_workspace bigint, cutoff timestamp with time zone) RETURNS bigint
@@ -1846,7 +1830,6 @@ CREATE FUNCTION public.delete_feedback_copy_locations(p_workspace bigint, cutoff
             AND recorded_at <= cutoff AND recorded_at <= statement_timestamp() - interval '360 hours' RETURNING 1
     ) SELECT count(*) FROM ended
 $$;
-
 
 ALTER FUNCTION public.delete_feedback_copy_locations(p_workspace bigint, cutoff timestamp with time zone) OWNER TO hephaestus_owner;
 
@@ -1870,7 +1853,6 @@ BEGIN
     DELETE FROM public.workflow_version w WHERE w.workspace_id = p_workspace;
 END $$;
 
-
 ALTER FUNCTION public.delete_practice_workflows(p_workspace bigint) OWNER TO hephaestus_owner;
 
 CREATE FUNCTION public.due_review_occasions(due timestamp with time zone, expired timestamp with time zone, retired timestamp with time zone, enabled boolean, max_rows integer, skip_rows integer) RETURNS TABLE(workspace_id bigint, item_id bigint, event_id uuid)
@@ -1889,7 +1871,6 @@ CREATE FUNCTION public.due_review_occasions(due timestamp with time zone, expire
     ORDER BY k.decided,k.retry_at NULLS FIRST,k.id LIMIT max_rows OFFSET skip_rows
 $$;
 
-
 ALTER FUNCTION public.due_review_occasions(due timestamp with time zone, expired timestamp with time zone, retired timestamp with time zone, enabled boolean, max_rows integer, skip_rows integer) OWNER TO hephaestus_owner;
 
 CREATE FUNCTION public.end_mentoring_plan_names() RETURNS trigger
@@ -1901,7 +1882,6 @@ BEGIN
     WHERE p.account_id = NEW.account_id AND p.workspace_id = NEW.workspace_id AND p.role IN ('AUDIENCE', 'CONTACT');
     RETURN NULL;
 END $$;
-
 
 ALTER FUNCTION public.end_mentoring_plan_names() OWNER TO hephaestus_owner;
 
@@ -1944,7 +1924,6 @@ CREATE FUNCTION public.erase_calibration_captures(ws bigint, captures uuid[]) RE
     SELECT count(*) FROM gone
 $$;
 
-
 ALTER FUNCTION public.erase_calibration_captures(ws bigint, captures uuid[]) OWNER TO hephaestus_owner;
 
 CREATE FUNCTION public.erase_calibration_sources(ws bigint, kinds text, items bigint[]) RETURNS bigint
@@ -1960,7 +1939,6 @@ CREATE FUNCTION public.erase_calibration_sources(ws bigint, kinds text, items bi
     SELECT count(*) FROM gone
 $$;
 
-
 ALTER FUNCTION public.erase_calibration_sources(ws bigint, kinds text, items bigint[]) OWNER TO hephaestus_owner;
 
 CREATE FUNCTION public.erase_person_feedback_copy_locations(identities jsonb, ids bigint[]) RETURNS bigint
@@ -1973,7 +1951,6 @@ CREATE FUNCTION public.erase_person_feedback_copy_locations(identities jsonb, id
     ) SELECT count(*) FROM erased
 $$;
 
-
 ALTER FUNCTION public.erase_person_feedback_copy_locations(identities jsonb, ids bigint[]) OWNER TO hephaestus_owner;
 
 CREATE FUNCTION public.erase_person_mentoring_plans() RETURNS bigint
@@ -1984,7 +1961,6 @@ CREATE FUNCTION public.erase_person_mentoring_plans() RETURNS bigint
         DELETE FROM public.mentoring_plan_person p WHERE p.account_id = public.current_owner_account() RETURNING 1
     ) SELECT count(*) FROM erased
 $$;
-
 
 ALTER FUNCTION public.erase_person_mentoring_plans() OWNER TO hephaestus_owner;
 
@@ -2019,7 +1995,7 @@ BEGIN
         RETURN QUERY SELECT r FROM public.person_plan_rows(p_table) r;
         -- A send that only told the person goes. One that also told others keeps them.
         DELETE FROM public.send_intent t
-            WHERE t.by_session = 'mentor:' || t.workspace_id || '/' || reader
+            WHERE t.by_session = 'personal:' || t.workspace_id || '/' || reader
                 OR (cardinality(t.covers) > 0
                     AND NOT EXISTS (SELECT FROM unnest(t.covers) x WHERE NOT public.plan_text_names(x, people)));
         UPDATE public.send_intent t SET
@@ -2037,35 +2013,32 @@ BEGIN
         RETURN QUERY SELECT r FROM public.person_plan_rows(p_table) r;
         -- News that is only about the person. Other news can name somebody else too, and keeps that.
         DELETE FROM public.item_news t
-            WHERE t.by_session = 'mentor:' || t.workspace_id || '/' || reader
-                OR t.news_id = 'ended:mentor:' || t.workspace_id || '/' || reader
+            WHERE t.by_session = 'personal:' || t.workspace_id || '/' || reader
+                OR t.news_id = 'ended:personal:' || t.workspace_id || '/' || reader
                 OR starts_with(t.what, reader || ' wants quiet ')
                 OR split_part(t.news_id, '|', 2) = ANY(people);
         UPDATE public.item_news t SET touches = ARRAY(SELECT x FROM unnest(t.touches) WITH ORDINALITY one(x, place)
                     WHERE NOT public.plan_text_names(x, people) ORDER BY place)
             WHERE EXISTS (SELECT FROM unnest(t.touches) x WHERE public.plan_text_names(x, people));
-    WHEN 'feedback_plan_advice' THEN
-        RETURN QUERY DELETE FROM public.feedback_plan_advice t WHERE t.account_id = reader RETURNING to_jsonb(t);
     WHEN 'person_quiet' THEN
         RETURN QUERY DELETE FROM public.person_quiet t WHERE t.account_id = reader RETURNING to_jsonb(t);
     WHEN 'send_pass' THEN
         RETURN QUERY DELETE FROM public.send_pass t
-            WHERE t.sender = 'mentor:' || t.workspace_id || '/' || reader RETURNING to_jsonb(t);
+            WHERE t.sender = 'personal:' || t.workspace_id || '/' || reader RETURNING to_jsonb(t);
     WHEN 'session_item_read' THEN
         RETURN QUERY DELETE FROM public.session_item_read t
-            WHERE t.session = 'mentor:' || t.workspace_id || '/' || reader RETURNING to_jsonb(t);
+            WHERE t.session = 'personal:' || t.workspace_id || '/' || reader RETURNING to_jsonb(t);
     WHEN 'feedback_plan_ended_session' THEN
         RETURN QUERY DELETE FROM public.feedback_plan_ended_session t
-            WHERE t.session = 'mentor:' || t.workspace_id || '/' || reader RETURNING to_jsonb(t);
+            WHERE t.session = 'personal:' || t.workspace_id || '/' || reader RETURNING to_jsonb(t);
     WHEN 'session_person' THEN
         RETURN QUERY DELETE FROM public.session_person t
-            WHERE t.subject = ANY(people) OR t.session = 'mentor:' || t.workspace_id || '/' || reader
+            WHERE t.subject = ANY(people) OR t.session = 'personal:' || t.workspace_id || '/' || reader
             RETURNING to_jsonb(t);
     ELSE
         RAISE EXCEPTION 'erase_person_plan_rows: unknown table' USING ERRCODE = 'invalid_parameter_value';
     END CASE;
 END $$;
-
 
 ALTER FUNCTION public.erase_person_plan_rows(p_table text) OWNER TO hephaestus_owner;
 
@@ -2079,7 +2052,6 @@ CREATE FUNCTION public.erase_person_practice_publications() RETURNS bigint
     ) SELECT count(*) FROM erased
 $$;
 
-
 ALTER FUNCTION public.erase_person_practice_publications() OWNER TO hephaestus_owner;
 
 CREATE FUNCTION public.erase_person_review_feedback() RETURNS bigint
@@ -2090,7 +2062,6 @@ CREATE FUNCTION public.erase_person_review_feedback() RETURNS bigint
         DELETE FROM public.review_feedback WHERE account_id = public.current_owner_account() RETURNING 1
     ) SELECT count(*) FROM erased
 $$;
-
 
 ALTER FUNCTION public.erase_person_review_feedback() OWNER TO hephaestus_owner;
 
@@ -2103,7 +2074,6 @@ CREATE FUNCTION public.erase_person_workflow_decisions() RETURNS bigint
         WHERE admin_id = public.current_owner_account() RETURNING 1
     ) SELECT count(*) FROM erased
 $$;
-
 
 ALTER FUNCTION public.erase_person_workflow_decisions() OWNER TO hephaestus_owner;
 
@@ -2131,7 +2101,7 @@ CREATE FUNCTION public.feedback_content_digest(p_id uuid) RETURNS character vary
     LANGUAGE sql STABLE STRICT
     AS $$
  SELECT encode(sha256(convert_to(jsonb_build_object('workspaceId',f.workspace_id,'reviewId',f.review_id,'developerId',f.person_account_id,'destination',f.destination,'itemId',f.item_id,'itemVersion',r.item_version,'body',f.body,
- 'basis',COALESCE((SELECT jsonb_agg(jsonb_build_object('resultId',b.result_id,'problemId',b.problem_id) ORDER BY b.result_id::text,b.problem_id::text NULLS FIRST) FROM public.text_source b WHERE b.feedback_id=f.id),'[]'::jsonb),
+ 'basis',COALESCE((SELECT jsonb_agg(jsonb_build_object('checkId',b.check_id,'problemId',b.problem_id) ORDER BY b.check_id::text,b.problem_id::text NULLS FIRST) FROM public.text_source b WHERE b.feedback_id=f.id),'[]'::jsonb),
  'copies',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',v.id,'kind',CASE WHEN v.kind IN('LINE_NOTE','FILE_NOTE') THEN 'NOTE' ELSE v.kind END,'position',v.position,'body',CASE WHEN v.kind='CHAT_TURN' THEN NULL ELSE v.body END,'path',v.path,'startLine',v.start_line,'endLine',v.end_line,'side',v.side) ORDER BY v.position) FROM public.feedback_copy v WHERE v.feedback_id=f.id),'[]'::jsonb))::text,'UTF8')),'hex')::varchar(64)
  FROM public.feedback f JOIN public.review r ON r.id=f.review_id AND r.workspace_id=f.workspace_id WHERE f.id=p_id
 $$;
@@ -2444,7 +2414,7 @@ BEGIN
   RAISE EXCEPTION 'a quote is immutable' USING ERRCODE='55000'; END IF;
  IF (to_jsonb(NEW)-'quote'-'item_id'-'writer_keys'-'writer_account_ids')
        IS DISTINCT FROM (to_jsonb(OLD)-'quote'-'item_id'-'writer_keys'-'writer_account_ids')
-    AND NOT EXISTS (SELECT 1 FROM public.result r WHERE r.id=NEW.result_id AND r.evidence_version=0) THEN
+    AND NOT EXISTS (SELECT 1 FROM public.review_check r WHERE r.id=NEW.check_id AND r.evidence_version=0) THEN
   RAISE EXCEPTION 'only a quote of migrated history loses its place' USING ERRCODE='55000'; END IF;
  RETURN NEW;
 END $$;
@@ -2616,7 +2586,7 @@ BEGIN
  RETURN NEW;
 END $$;
 
-CREATE FUNCTION public.guard_result_facts() RETURNS trigger
+CREATE FUNCTION public.guard_check_facts() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
 BEGIN
@@ -2681,15 +2651,15 @@ BEGIN
  RETURN NEW;
 END $$;
 
-CREATE FUNCTION public.guard_sighting() RETURNS trigger
+CREATE FUNCTION public.guard_finding() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
 BEGIN
  IF (to_jsonb(NEW)-'statement'-'explanation'-'basis'-'next_step') IS DISTINCT FROM
     (to_jsonb(OLD)-'statement'-'explanation'-'basis'-'next_step')
     OR num_nonnulls(NEW.statement,NEW.explanation,NEW.basis,NEW.next_step)>0
-    OR NOT EXISTS (SELECT 1 FROM public.result r WHERE r.id=NEW.result_id AND r.evidence_version=0) THEN
-  RAISE EXCEPTION 'a sighting is immutable' USING ERRCODE='55000'; END IF;
+    OR NOT EXISTS (SELECT 1 FROM public.review_check r WHERE r.id=NEW.check_id AND r.evidence_version=0) THEN
+  RAISE EXCEPTION 'a finding is immutable' USING ERRCODE='55000'; END IF;
  RETURN NEW;
 END $$;
 
@@ -2852,7 +2822,6 @@ BEGIN
     RETURN added;
 END $_$;
 
-
 ALTER FUNCTION public.item_connect(workspace bigint, item bigint, connection bigint) OWNER TO hephaestus_owner;
 
 CREATE FUNCTION public.item_disconnect(workspace bigint, item bigint, connection bigint, at timestamp with time zone) RETURNS boolean
@@ -2868,7 +2837,6 @@ BEGIN
     IF NOT EXISTS (SELECT FROM public.item_connection c WHERE c.item_id = $2 AND c.ended_at IS NULL) THEN PERFORM public.item_end($1, $2, $4); END IF;
     RETURN true;
 END $_$;
-
 
 ALTER FUNCTION public.item_disconnect(workspace bigint, item bigint, connection bigint, at timestamp with time zone) OWNER TO hephaestus_owner;
 
@@ -2886,7 +2854,6 @@ BEGIN
     UPDATE public.item i SET removed_at = $3 WHERE i.id = $2 AND i.removed_at IS NULL;
     RETURN FOUND;
 END $_$;
-
 
 ALTER FUNCTION public.item_end(workspace bigint, item bigint, at timestamp with time zone) OWNER TO hephaestus_owner;
 
@@ -2912,7 +2879,6 @@ BEGIN
     PERFORM FROM public.item p WHERE p.id IN (SELECT i.parent_id FROM public.item i WHERE i.id = ANY (items)) AND p.id <> ALL (items) ORDER BY p.id FOR SHARE;
     PERFORM FROM public.item i WHERE i.id = ANY (items) ORDER BY i.id FOR NO KEY UPDATE;
 END $$;
-
 
 ALTER FUNCTION public.item_lock(items bigint[]) OWNER TO hephaestus_owner;
 
@@ -2953,7 +2919,6 @@ BEGIN
     INSERT INTO public.item_person (item_id, workspace_id, user_id, role, since) SELECT item_id, workspace_id, user_id, role, since FROM people ON CONFLICT DO NOTHING;
 END $$;
 
-
 ALTER FUNCTION public.item_refresh(items bigint[]) OWNER TO hephaestus_owner;
 
 CREATE FUNCTION public.item_refresh_stale() RETURNS trigger
@@ -2977,7 +2942,6 @@ BEGIN
     RETURN NULL;
 END $$;
 
-
 ALTER FUNCTION public.item_refresh_stale() OWNER TO hephaestus_owner;
 
 CREATE FUNCTION public.item_restore(workspace bigint, item bigint) RETURNS boolean
@@ -2997,7 +2961,6 @@ BEGIN
     PERFORM public.item_refresh(ARRAY(SELECT i.id FROM public.item i WHERE i.workspace_id = $1 AND i.removed_at IS NULL AND (i.id = $2 OR i.parent_id = $2)));
     RETURN true;
 END $_$;
-
 
 ALTER FUNCTION public.item_restore(workspace bigint, item bigint) OWNER TO hephaestus_owner;
 
@@ -3032,7 +2995,6 @@ BEGIN
     RETURN NULL;
 END $$;
 
-
 ALTER FUNCTION public.item_stale() OWNER TO hephaestus_owner;
 
 CREATE FUNCTION public.item_unlist(items bigint[]) RETURNS void
@@ -3049,7 +3011,6 @@ BEGIN
     UPDATE public.item i SET listed = false, title = NULL, reference = NULL, url = NULL, status = NULL, checks = NULL, opened_at = NULL, ended_at = NULL, last_event_at = NULL
     WHERE i.id = ANY (tree) AND i.listed;
 END $$;
-
 
 ALTER FUNCTION public.item_unlist(items bigint[]) OWNER TO hephaestus_owner;
 
@@ -3142,7 +3103,6 @@ CREATE FUNCTION public.keep_feedback_copy_locations(p_workspace bigint, copy_ids
     ) SELECT DISTINCT copy_id FROM kept
 $$;
 
-
 ALTER FUNCTION public.keep_feedback_copy_locations(p_workspace bigint, copy_ids uuid[], locators text[], recorded timestamp with time zone) OWNER TO hephaestus_owner;
 
 CREATE FUNCTION public.llm_adjust_charges() RETURNS trigger
@@ -3177,7 +3137,6 @@ BEGIN
  END LOOP;
  RETURN NULL;
 END $$;
-
 
 ALTER FUNCTION public.llm_adjust_charges() OWNER TO hephaestus_owner;
 
@@ -3332,7 +3291,6 @@ BEGIN
  RETURN NULL;
 END $$;
 
-
 ALTER FUNCTION public.llm_record_charges() OWNER TO hephaestus_owner;
 
 CREATE TABLE public.llm_budget (
@@ -3371,7 +3329,6 @@ BEGIN
     END IF;
 END $$;
 
-
 ALTER FUNCTION public.llm_workspace_budgets(p_workspace bigint, lock_purse text) OWNER TO hephaestus_owner;
 
 CREATE FUNCTION public.lock_board_feedback_of_source() RETURNS trigger
@@ -3399,7 +3356,6 @@ BEGIN
     END IF;
 END
 $$;
-
 
 ALTER FUNCTION public.maintain_auth_event_partitions() OWNER TO hephaestus_owner;
 
@@ -3487,7 +3443,6 @@ CREATE FUNCTION public.oldest_review_wake() RETURNS timestamp with time zone
                     WHERE q.state IN ('RECORDED','WAITING') AND q.item_version IS NOT NULL))
 $$;
 
-
 ALTER FUNCTION public.oldest_review_wake() OWNER TO hephaestus_owner;
 
 CREATE FUNCTION public.own_mentoring_plans(p_workspace bigint, p_held uuid) RETURNS TABLE(plan_id uuid, document jsonb, contact_id bigint)
@@ -3518,7 +3473,6 @@ BEGIN
 END
 $$;
 
-
 ALTER FUNCTION public.own_mentoring_plans(p_workspace bigint, p_held uuid) OWNER TO hephaestus_owner;
 
 CREATE FUNCTION public.person_calibration_captures(person_account bigint, people jsonb, repositories bigint[], roles jsonb) RETURNS TABLE(workspace_id bigint, id uuid)
@@ -3542,7 +3496,6 @@ CREATE FUNCTION public.person_calibration_captures(person_account bigint, people
     ORDER BY c.workspace_id,c.id
 $$;
 
-
 ALTER FUNCTION public.person_calibration_captures(person_account bigint, people jsonb, repositories bigint[], roles jsonb) OWNER TO hephaestus_owner;
 
 CREATE FUNCTION public.person_feedback_copy_locations(identities jsonb) RETURNS TABLE(id bigint, workspace_id bigint, copy_id uuid, locator text, recorded_at timestamp with time zone, own boolean)
@@ -3558,7 +3511,6 @@ CREATE FUNCTION public.person_feedback_copy_locations(identities jsonb) RETURNS 
       ON (copy.provider_type = person->>'providerType' AND copy.provider_origin = person->>'providerOrigin' AND copy.subject = person->>'subject' AND (copy.team_id IS NOT DISTINCT FROM person->>'teamId' OR (copy.provider_type = 'OUTLINE' AND person->>'teamId' IS NULL)))
 $$;
 
-
 ALTER FUNCTION public.person_feedback_copy_locations(identities jsonb) OWNER TO hephaestus_owner;
 
 CREATE FUNCTION public.person_identity_erased(provider bigint, user_key text, team text) RETURNS boolean
@@ -3567,7 +3519,7 @@ CREATE FUNCTION public.person_identity_erased(provider bigint, user_key text, te
     AS $$
     SELECT EXISTS (
         SELECT 1 FROM public.identity_restriction r
-        JOIN public.identity_provider p ON p.id = r.provider_id
+        JOIN public.integration_server p ON p.id = r.provider_id
         WHERE r.kind = 'ERASED' AND r.provider_id = provider AND r.provider_user_key = user_key
           AND (r.provider_team_id = COALESCE(team, '') OR (p.type = 'OUTLINE' AND r.provider_team_id = '')))
 $$;
@@ -3579,7 +3531,6 @@ CREATE FUNCTION public.person_mentoring_plans() RETURNS TABLE(plan_id uuid, role
     SELECT p.plan_id, p.role, p.workspace_id, p.created_at
     FROM public.mentoring_plan_person p WHERE p.account_id = public.current_owner_account()
 $$;
-
 
 ALTER FUNCTION public.person_mentoring_plans() OWNER TO hephaestus_owner;
 
@@ -3601,38 +3552,35 @@ BEGIN
         -- Who only said whether a text was sent is not a person whom the text is about.
         RETURN QUERY SELECT to_jsonb(t) || jsonb_build_object('only_settled', NOT about.person)
             FROM public.send_intent t CROSS JOIN LATERAL (
-                SELECT t.by_session = 'mentor:' || t.workspace_id || '/' || reader
+                SELECT t.by_session = 'personal:' || t.workspace_id || '/' || reader
                     OR EXISTS (SELECT FROM unnest(t.covers || t.depends_on) x WHERE public.plan_text_names(x, people))
             ) about(person)
             WHERE about.person OR t.settled_by = reader;
     WHEN 'item_news' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.item_news t
-            WHERE t.by_session = 'mentor:' || t.workspace_id || '/' || reader
-                OR t.news_id = 'ended:mentor:' || t.workspace_id || '/' || reader
+            WHERE t.by_session = 'personal:' || t.workspace_id || '/' || reader
+                OR t.news_id = 'ended:personal:' || t.workspace_id || '/' || reader
                 OR starts_with(t.what, reader || ' wants quiet ')
                 OR split_part(t.news_id, '|', 2) = ANY(people)
                 OR EXISTS (SELECT FROM unnest(t.touches) x WHERE public.plan_text_names(x, people));
-    WHEN 'feedback_plan_advice' THEN
-        RETURN QUERY SELECT to_jsonb(t) FROM public.feedback_plan_advice t WHERE t.account_id = reader;
     WHEN 'person_quiet' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.person_quiet t WHERE t.account_id = reader;
     WHEN 'send_pass' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.send_pass t
-            WHERE t.sender = 'mentor:' || t.workspace_id || '/' || reader;
+            WHERE t.sender = 'personal:' || t.workspace_id || '/' || reader;
     WHEN 'session_item_read' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.session_item_read t
-            WHERE t.session = 'mentor:' || t.workspace_id || '/' || reader;
+            WHERE t.session = 'personal:' || t.workspace_id || '/' || reader;
     WHEN 'feedback_plan_ended_session' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.feedback_plan_ended_session t
-            WHERE t.session = 'mentor:' || t.workspace_id || '/' || reader;
+            WHERE t.session = 'personal:' || t.workspace_id || '/' || reader;
     WHEN 'session_person' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.session_person t
-            WHERE t.subject = ANY(people) OR t.session = 'mentor:' || t.workspace_id || '/' || reader;
+            WHERE t.subject = ANY(people) OR t.session = 'personal:' || t.workspace_id || '/' || reader;
     ELSE
         RAISE EXCEPTION 'person_plan_rows: unknown table' USING ERRCODE = 'invalid_parameter_value';
     END CASE;
 END $$;
-
 
 ALTER FUNCTION public.person_plan_rows(p_table text) OWNER TO hephaestus_owner;
 
@@ -3660,7 +3608,6 @@ CREATE FUNCTION public.person_practice_publications() RETURNS SETOF public.pract
     WHERE p.published_by_account_id = public.current_owner_account()
 $$;
 
-
 ALTER FUNCTION public.person_practice_publications() OWNER TO hephaestus_owner;
 
 CREATE TABLE public.review_feedback (
@@ -3685,7 +3632,6 @@ CREATE FUNCTION public.person_review_feedback() RETURNS SETOF public.review_feed
     AS $$
     SELECT f.* FROM public.review_feedback f WHERE f.account_id = public.current_owner_account()
 $$;
-
 
 ALTER FUNCTION public.person_review_feedback() OWNER TO hephaestus_owner;
 
@@ -3905,7 +3851,6 @@ BEGIN
 END
 $$;
 
-
 ALTER FUNCTION public.person_row_sweep(rule text, subject_id bigint, other_id bigint, cutoff timestamp with time zone) OWNER TO hephaestus_owner;
 
 CREATE FUNCTION public.plan_text_names(x text, people text[]) RETURNS boolean
@@ -4102,7 +4047,6 @@ BEGIN
     RETURN QUERY SELECT w.* FROM public.workflow_version w WHERE w.workspace_id = p_workspace AND w.id = ANY (p_ids);
 END $$;
 
-
 ALTER FUNCTION public.practice_workflows(p_workspace bigint, p_ids bigint[]) OWNER TO hephaestus_owner;
 
 CREATE FUNCTION public.privacy_journal_backup_horizon_write_fence() RETURNS trigger
@@ -4219,7 +4163,7 @@ BEGIN
  -- Accounts holds both person locks. Take all parent locks in one order before touching their children.
  PERFORM r.id FROM public.review r
  WHERE (r.requested_by_id=unclaimed AND r.saved_case_id IS NOT NULL)
-    OR r.id IN (SELECT review_id FROM public.result WHERE about_account_id IN (claimed,unclaimed))
+    OR r.id IN (SELECT review_id FROM public.review_check WHERE about_account_id IN (claimed,unclaimed))
     OR r.id IN (SELECT review_id FROM public.review_target WHERE person_account_id IN (claimed,unclaimed))
  ORDER BY r.id FOR UPDATE;
  -- A decision already made belongs to its original target. Only a pending duplicate loses its place.
@@ -4238,7 +4182,6 @@ BEGIN
  ) SELECT count(*)::integer INTO moved FROM gone;
  RETURN moved;
 END $$;
-
 
 ALTER FUNCTION public.reassign_review_people(claimed bigint, unclaimed bigint) OWNER TO hephaestus_owner;
 
@@ -4278,7 +4221,6 @@ BEGIN
           AND x.account_id IS NOT DISTINCT FROM p_account;
 END $$;
 
-
 ALTER FUNCTION public.record_review_feedback(p_workspace bigint, p_review uuid, p_audience character varying, p_account bigint, p_state character varying, p_reason character varying, may_create boolean) OWNER TO hephaestus_owner;
 
 CREATE FUNCTION public.recorded_review_occasions(event_keys uuid[]) RETURNS TABLE(event_id uuid, pinned boolean, pending boolean)
@@ -4288,7 +4230,6 @@ CREATE FUNCTION public.recorded_review_occasions(event_keys uuid[]) RETURNS TABL
     SELECT q.id,q.item_version IS NOT NULL,q.state IN ('RECORDED','WAITING') FROM public.review_occasion q
     WHERE q.id=ANY(event_keys) AND q.event_id IS NOT NULL
 $$;
-
 
 ALTER FUNCTION public.recorded_review_occasions(event_keys uuid[]) OWNER TO hephaestus_owner;
 
@@ -4341,7 +4282,7 @@ CREATE FUNCTION public.reserve_workspace_slug() RETURNS trigger
     AS $$
 BEGIN
     IF TG_OP = 'INSERT' OR NEW.slug IS DISTINCT FROM OLD.slug THEN
-        INSERT INTO public.workspace_slug_reservation(slug) VALUES (NEW.slug);
+        INSERT INTO public.workspace_slug_reservation(organization_id, slug) VALUES (NEW.organization_id, NEW.slug);
     END IF;
     RETURN NEW;
 END;
@@ -4361,7 +4302,6 @@ CREATE FUNCTION public.review_people(ws bigint, review_key uuid) RETURNS TABLE(a
     SELECT p.account_id,p.role FROM public.review_person p
     WHERE p.workspace_id=ws AND p.review_id=review_key AND coalesce(public.current_owner_workspace(),ws)=ws
 $$;
-
 
 ALTER FUNCTION public.review_people(ws bigint, review_key uuid) OWNER TO hephaestus_owner;
 
@@ -4403,6 +4343,7 @@ END
 $$;
 
 CREATE TABLE public.connection (
+    allowed_actions jsonb DEFAULT '[]'::jsonb NOT NULL CHECK (jsonb_typeof(allowed_actions) = 'array'),
     id bigint NOT NULL,
     workspace_id bigint NOT NULL,
     kind character varying(48) NOT NULL,
@@ -4525,7 +4466,6 @@ CREATE FUNCTION public.settled_review_occasions(ws bigint, work_id bigint, event
         AND q.event_id=ANY(event_keys) AND q.state IN ('STARTED','WITHHELD','EXPIRED')
 $$;
 
-
 ALTER FUNCTION public.settled_review_occasions(ws bigint, work_id bigint, event_keys uuid[]) OWNER TO hephaestus_owner;
 
 CREATE FUNCTION public.slack_connection_advances_authorization() RETURNS trigger
@@ -4558,7 +4498,7 @@ CREATE TABLE public.session (
     CONSTRAINT ck_session_address CHECK (
 CASE
     WHEN (account_id IS NULL) THEN (address ~ '^work:[^[:cntrl:][:space:]]{1,200}$'::text)
-    ELSE (address = ((('mentor:'::text || (workspace_id)::text) || '/'::text) || (account_id)::text))
+    ELSE (address = ((('personal:'::text || (workspace_id)::text) || '/'::text) || (account_id)::text))
 END),
     CONSTRAINT ck_session_copies_gone CHECK (
 CASE
@@ -4597,7 +4537,7 @@ BEGIN
     -- writes would otherwise be read without it and then deleted.
     INSERT INTO public.session AS stays (address, workspace_id, account_id, state, created_at, copies_gone_from, copies_gone_to,
         copies_gone_items)
-    SELECT 'mentor:' || s.workspace_id::text || '/' || other_id::text, s.workspace_id, other_id, s.state, s.created_at,
+    SELECT 'personal:' || s.workspace_id::text || '/' || other_id::text, s.workspace_id, other_id, s.state, s.created_at,
         s.copies_gone_from, s.copies_gone_to, s.copies_gone_items
     FROM public.session s WHERE s.account_id = subject_id ORDER BY s.address FOR UPDATE OF s
     ON CONFLICT (address) DO UPDATE SET
@@ -4609,7 +4549,6 @@ BEGIN
             ELSE ARRAY(SELECT DISTINCT unnest(stays.copies_gone_items || excluded.copies_gone_items) ORDER BY 1) END;
     RETURN QUERY DELETE FROM public.session s WHERE s.account_id = subject_id RETURNING s.*;
 END $$;
-
 
 ALTER FUNCTION public.take_sessions(rule text, subject_id bigint, other_id bigint) OWNER TO hephaestus_owner;
 
@@ -4645,7 +4584,6 @@ CREATE FUNCTION public.unfinished_review_occasions(workspace_ids bigint[], lapse
     FROM public.review_occasion q
     WHERE q.workspace_id = ANY(workspace_ids) AND (q.state IN ('RECORDED','WAITING') OR q.retry_at IS NOT NULL)
 $$;
-
 
 ALTER FUNCTION public.unfinished_review_occasions(workspace_ids bigint[], lapse interval, enabled boolean) OWNER TO hephaestus_owner;
 
@@ -4699,7 +4637,6 @@ CREATE FUNCTION public.workspace_action_choice(p_workspace bigint, p_tool text, 
     ) ELSE false END
 $$;
 
-
 ALTER FUNCTION public.workspace_action_choice(p_workspace bigint, p_tool text, p_action text) OWNER TO hephaestus_owner;
 
 CREATE FUNCTION public.workspace_feedback_defaults(p_workspace bigint) RETURNS TABLE(stored_mode character varying, stored_work_copy boolean)
@@ -4717,7 +4654,6 @@ BEGIN
             USING ERRCODE = 'no_data_found';
     END IF;
 END $$;
-
 
 ALTER FUNCTION public.workspace_feedback_defaults(p_workspace bigint) OWNER TO hephaestus_owner;
 
@@ -4737,7 +4673,6 @@ BEGIN
     END IF;
 END $$;
 
-
 ALTER FUNCTION public.workspace_feedback_sending(p_workspace bigint) OWNER TO hephaestus_owner;
 
 CREATE FUNCTION public.workspace_review_scope(p_workspace bigint) RETURNS TABLE(repositories character varying, people character varying)
@@ -4755,7 +4690,6 @@ BEGIN
             USING ERRCODE = 'no_data_found';
     END IF;
 END $$;
-
 
 ALTER FUNCTION public.workspace_review_scope(p_workspace bigint) OWNER TO hephaestus_owner;
 
@@ -4790,7 +4724,6 @@ CREATE FUNCTION public.workspaces_with_expired_copy_locations(cutoff timestamp w
     SELECT DISTINCT workspace_id FROM public.feedback_copy_location WHERE recorded_at <= cutoff
 $$;
 
-
 ALTER FUNCTION public.workspaces_with_expired_copy_locations(cutoff timestamp with time zone) OWNER TO hephaestus_owner;
 
 CREATE FUNCTION public.workspaces_with_expired_review_feedback(cutoff timestamp with time zone) RETURNS SETOF bigint
@@ -4801,7 +4734,6 @@ CREATE FUNCTION public.workspaces_with_expired_review_feedback(cutoff timestamp 
     WHERE f.account_id IS NOT NULL AND f.changed_at <= cutoff
 $$;
 
-
 ALTER FUNCTION public.workspaces_with_expired_review_feedback(cutoff timestamp with time zone) OWNER TO hephaestus_owner;
 
 CREATE FUNCTION public.workspaces_with_quiet_over(p_now timestamp with time zone) RETURNS SETOF bigint
@@ -4810,7 +4742,6 @@ CREATE FUNCTION public.workspaces_with_quiet_over(p_now timestamp with time zone
     AS $$
     SELECT DISTINCT q.workspace_id FROM public.person_quiet q WHERE q.quiet_until <= p_now
 $$;
-
 
 ALTER FUNCTION public.workspaces_with_quiet_over(p_now timestamp with time zone) OWNER TO hephaestus_owner;
 
@@ -5231,11 +5162,13 @@ CREATE TABLE github.repository_access (
 CREATE TABLE github.repository_collaborator (
     repository_id bigint NOT NULL,
     user_id bigint NOT NULL,
-    permission character varying(32) NOT NULL,
-    CONSTRAINT ck_repository_collaborator_permission CHECK (((permission)::text = ANY (ARRAY[('ADMIN'::character varying)::text, ('MAINTAIN'::character varying)::text, ('READ'::character varying)::text, ('TRIAGE'::character varying)::text, ('UNKNOWN'::character varying)::text, ('WRITE'::character varying)::text])))
+    permission character varying(32) NOT NULL
 );
 
-CREATE TABLE public.identity_provider (
+CREATE TABLE public.integration_server (
+    CONSTRAINT uk_integration_server_organization UNIQUE (organization_id,id),
+    organization_id bigint DEFAULT nullif(current_setting('hephaestus.organization_id', true), '')::bigint NOT NULL,
+    workspace_id bigint,
     id bigint CONSTRAINT git_provider_id_not_null NOT NULL,
     type character varying(10) CONSTRAINT git_provider_type_not_null NOT NULL,
     server_url character varying(512) CONSTRAINT git_provider_server_url_not_null NOT NULL,
@@ -5253,7 +5186,7 @@ CREATE VIEW public.workspace_source_provider WITH (security_invoker='true') AS
     c.repository_access_changed_at,
     public.repository_sync_problem((c.kind)::text, c.problems) AS sync_problem
    FROM (public.connection c
-     JOIN public.identity_provider p ON ((((p.type)::text = (c.kind)::text) AND ((p.server_url)::text = (c.server_url)::text))))
+     JOIN public.integration_server p ON ((((p.type)::text = (c.kind)::text) AND ((p.server_url)::text = (c.server_url)::text))))
   WHERE (((c.kind)::text = ANY ((ARRAY['GITHUB'::character varying, 'GITLAB'::character varying])::text[])) AND ((c.state)::text = 'ACTIVE'::text));
 
 COMMENT ON VIEW public.workspace_source_provider IS 'The identity provider that a workspace reads its repositories from now, and the access that it reads them with: the connection, the number and time of the last change of that access, and the problem that stops its sync. Connections owns it. Statements of other modules read it instead of the table connection. Compare the number to decide if something is still from this access. The time only orders an event that carries no number.';
@@ -5378,8 +5311,7 @@ CREATE TABLE github.team_member (
 CREATE TABLE github.team_repository (
     permission character varying(32) CONSTRAINT team_repository_permission_permission_not_null NOT NULL,
     repository_id bigint CONSTRAINT team_repository_permission_repository_id_not_null NOT NULL,
-    team_id bigint CONSTRAINT team_repository_permission_team_id_not_null NOT NULL,
-    CONSTRAINT ck_team_repository_permission CHECK (((permission)::text = ANY (ARRAY[('ADMIN'::character varying)::text, ('MAINTAIN'::character varying)::text, ('READ'::character varying)::text, ('TRIAGE'::character varying)::text, ('WRITE'::character varying)::text])))
+    team_id bigint CONSTRAINT team_repository_permission_team_id_not_null NOT NULL
 );
 
 CREATE TABLE github.webhook_redelivery_position (
@@ -5482,6 +5414,9 @@ CREATE TABLE gitlab.discussion (
 );
 
 CREATE TABLE gitlab."group" (
+    workspace_id bigint NOT NULL,
+    connection_id bigint NOT NULL,
+    CONSTRAINT uq_group_connection UNIQUE (connection_id, workspace_id, id),
     id bigint DEFAULT nextval('public.tool_row_id_seq'::regclass) NOT NULL,
     provider_id bigint NOT NULL,
     native_id bigint NOT NULL,
@@ -5955,9 +5890,9 @@ CREATE TABLE gitlab.stopped_project (
 );
 
 CREATE TABLE gitlab.workspace_group (
+    connection_id bigint NOT NULL,
     group_id bigint NOT NULL,
-    workspace_id bigint NOT NULL,
-    connection_id bigint
+    workspace_id bigint NOT NULL
 );
 
 CREATE TABLE gitlab.workspace_group_settings (
@@ -5971,7 +5906,6 @@ CREATE TABLE lifecycle_private.export_expiry_queue (
     account_id bigint NOT NULL
 );
 
-
 ALTER TABLE lifecycle_private.export_expiry_queue OWNER TO hephaestus_owner;
 
 CREATE TABLE lifecycle_private.sweep_key (
@@ -5983,10 +5917,12 @@ CREATE TABLE lifecycle_private.sweep_key (
     CONSTRAINT sweep_key_singleton_check CHECK (singleton)
 );
 
-
 ALTER TABLE lifecycle_private.sweep_key OWNER TO hephaestus_owner;
 
 CREATE TABLE outline.collection (
+    permission varchar(16) CHECK (permission IN ('read','read_write')),
+    memberships_synced_at timestamptz,
+    CONSTRAINT uk_outline_collection_workspace UNIQUE (workspace_id, connection_id, id),
     id bigint CONSTRAINT outline_collection_id_not_null NOT NULL,
     workspace_id bigint CONSTRAINT outline_collection_workspace_id_not_null NOT NULL,
     connection_id bigint CONSTRAINT outline_collection_connection_id_not_null NOT NULL,
@@ -6006,20 +5942,12 @@ CREATE TABLE outline.collection (
     description character varying(2048),
     version bigint DEFAULT 0 CONSTRAINT outline_collection_version_not_null NOT NULL,
     readers_synced_at timestamp(6) with time zone,
-    visibility_class character varying(16) DEFAULT 'UNPROVEN'::character varying CONSTRAINT outline_collection_visibility_class_not_null NOT NULL,
-    proof_reason character varying(32) DEFAULT 'AWAITING_READERS'::character varying CONSTRAINT outline_collection_proof_reason_not_null NOT NULL,
-    proof_state character varying(16) DEFAULT 'PENDING'::character varying CONSTRAINT outline_collection_proof_state_not_null NOT NULL,
     proof_generation bigint DEFAULT 0 CONSTRAINT outline_collection_proof_generation_not_null NOT NULL,
     reader_lifecycle bigint,
     reader_credential bigint,
-    reader_subject character varying(64),
     archived_at timestamp(6) with time zone,
-    CONSTRAINT ck_outline_collection_proof_reason CHECK (((proof_reason)::text = ANY ((ARRAY['AWAITING_READERS'::character varying, 'PUBLIC_ON_PROVIDER'::character varying, 'READERS_LISTED'::character varying, 'RATE_LIMITED'::character varying, 'LISTING_INCOMPLETE'::character varying, 'RESOURCE_UNAVAILABLE'::character varying, 'READERS_NOT_LISTABLE'::character varying, 'CREDENTIAL_REVOKED'::character varying, 'PROVIDER_SUSPENDED'::character varying, 'OPEN_TO_TEAM'::character varying])::text[]))),
-    CONSTRAINT ck_outline_collection_proof_state CHECK (((proof_state)::text = ANY (ARRAY[('PROVEN'::character varying)::text, ('PENDING'::character varying)::text, ('FAILED'::character varying)::text]))),
-    CONSTRAINT ck_outline_collection_readers_proof CHECK (((((((((((((visibility_class)::text = 'UNPROVEN'::text) AND ((proof_state)::text = 'PENDING'::text) AND ((proof_reason)::text = 'AWAITING_READERS'::text)) OR (((visibility_class)::text = 'WORKSPACE'::text) AND ((proof_state)::text = 'PROVEN'::text) AND ((proof_reason)::text = 'PUBLIC_ON_PROVIDER'::text))) OR (((visibility_class)::text = 'RESTRICTED'::text) AND ((proof_state)::text = 'PROVEN'::text) AND ((proof_reason)::text = 'READERS_LISTED'::text))) OR (((visibility_class)::text = 'UNPROVEN'::text) AND ((proof_state)::text = 'PENDING'::text) AND ((proof_reason)::text = 'RATE_LIMITED'::text))) OR (((visibility_class)::text = 'RESTRICTED'::text) AND ((proof_state)::text = 'PENDING'::text) AND ((proof_reason)::text = 'RATE_LIMITED'::text))) OR (((visibility_class)::text = 'UNPROVEN'::text) AND ((proof_state)::text = 'PENDING'::text) AND ((proof_reason)::text = 'LISTING_INCOMPLETE'::text))) OR (((visibility_class)::text = 'RESTRICTED'::text) AND ((proof_state)::text = 'PENDING'::text) AND ((proof_reason)::text = 'LISTING_INCOMPLETE'::text))) OR (((visibility_class)::text = 'UNPROVEN'::text) AND ((proof_state)::text = 'FAILED'::text) AND ((proof_reason)::text = 'RESOURCE_UNAVAILABLE'::text))) OR (((visibility_class)::text = 'UNPROVEN'::text) AND ((proof_state)::text = 'FAILED'::text) AND ((proof_reason)::text = 'READERS_NOT_LISTABLE'::text))) OR (((visibility_class)::text = 'PROVIDER_TEAM'::text) AND ((proof_state)::text = 'PROVEN'::text) AND ((proof_reason)::text = 'OPEN_TO_TEAM'::text) AND ((state)::text = 'ENABLED'::text) AND (readers_synced_at IS NOT NULL)))),
     CONSTRAINT ck_outline_collection_state CHECK (((state)::text = ANY ((ARRAY['ENABLED'::character varying, 'PAUSED'::character varying, 'DELETED'::character varying])::text[]))),
-    CONSTRAINT ck_outline_collection_sync_status CHECK (((sync_status)::text = ANY (ARRAY[('PENDING'::character varying)::text, ('COMPLETE'::character varying)::text]))),
-    CONSTRAINT ck_outline_collection_visibility_class CHECK (((visibility_class)::text = ANY ((ARRAY['WORKSPACE'::character varying, 'RESTRICTED'::character varying, 'UNPROVEN'::character varying, 'PROVIDER_TEAM'::character varying])::text[])))
+    CONSTRAINT ck_outline_collection_sync_status CHECK (((sync_status)::text = ANY (ARRAY[('PENDING'::character varying)::text, ('COMPLETE'::character varying)::text])))
 );
 
 ALTER TABLE outline.collection ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
@@ -6032,6 +5960,7 @@ ALTER TABLE outline.collection ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENT
 );
 
 CREATE TABLE outline.document (
+    CONSTRAINT uk_outline_document_workspace UNIQUE (workspace_id, connection_id, id),
     id bigint CONSTRAINT outline_document_id_not_null NOT NULL,
     workspace_id bigint CONSTRAINT outline_document_workspace_id_not_null NOT NULL,
     connection_id bigint CONSTRAINT outline_document_connection_id_not_null NOT NULL,
@@ -6053,20 +5982,12 @@ CREATE TABLE outline.document (
     updated_by_subject character varying(64),
     updated_by_name character varying(255),
     outline_created_at timestamp with time zone,
-    collaborator_subjects jsonb,
-    body_evicted_at timestamp with time zone,
     archived_at timestamp with time zone,
     version bigint DEFAULT 0 CONSTRAINT outline_document_version_not_null NOT NULL,
     outline_revision bigint,
     published_at timestamp with time zone,
     reader_registration bigint,
-    reader_generation bigint,
-    outline_comments jsonb,
-    outline_revisions jsonb,
-    CONSTRAINT ck_outline_document_collaborator_subjects_shape CHECK (((collaborator_subjects IS NULL) OR (jsonb_typeof(collaborator_subjects) = 'array'::text))),
-    CONSTRAINT ck_outline_document_comments CHECK ((jsonb_typeof(outline_comments) = 'object'::text)),
-    CONSTRAINT ck_outline_document_revisions CHECK ((jsonb_typeof(outline_revisions) = 'object'::text)),
-    CONSTRAINT ck_outline_document_tombstone CHECK (((deleted_at IS NULL) OR ((body_markdown IS NULL) AND (content_hash IS NULL) AND (created_by_subject IS NULL) AND (updated_by_subject IS NULL) AND (collaborator_subjects IS NULL))))
+    reader_generation bigint
 );
 
 ALTER TABLE outline.document ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
@@ -6079,6 +6000,8 @@ ALTER TABLE outline.document ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTIT
 );
 
 CREATE TABLE public.account (
+    CONSTRAINT uk_account_organization UNIQUE (organization_id,id),
+    organization_id bigint DEFAULT nullif(current_setting('hephaestus.organization_id', true), '')::bigint NOT NULL,
     id bigint NOT NULL,
     display_name character varying(255) NOT NULL,
     primary_email public.citext,
@@ -6177,6 +6100,7 @@ CREATE TABLE public.activity_automation (
 );
 
 CREATE TABLE public.agent_action (
+    action_source jsonb,
     id uuid NOT NULL,
     attempts integer DEFAULT 0 NOT NULL,
     created_at timestamp(6) with time zone NOT NULL,
@@ -6190,7 +6114,7 @@ CREATE TABLE public.agent_action (
     max_attempts integer NOT NULL,
     next_attempt_at timestamp(6) with time zone NOT NULL,
     payload jsonb,
-    readback_ref character varying(998),
+    readback_ref text,
     state character varying(16) NOT NULL,
     stop_reason character varying(32),
     subject_account_id bigint,
@@ -6244,13 +6168,15 @@ END)),
 );
 
 CREATE TABLE public.artifact (
+    object_key bytea,
+    unreferenced_at timestamptz,
+    expires_at timestamptz,
     workspace_id bigint NOT NULL,
     id uuid NOT NULL,
     review_id uuid,
     request_key character varying(64) NOT NULL,
     state character varying(16) NOT NULL,
     created_at timestamp(6) with time zone NOT NULL,
-    expires_at timestamp(6) with time zone NOT NULL,
     object_version text,
     metadata jsonb,
     erased_at timestamp(6) with time zone,
@@ -6318,11 +6244,11 @@ CREATE TABLE public.board_feedback_source (
     feedback_id uuid NOT NULL,
     ordinal integer NOT NULL,
     workspace_id bigint NOT NULL,
-    result_id uuid,
+    check_id uuid,
     version_id uuid,
     cited boolean NOT NULL,
-    CONSTRAINT ck_board_feedback_source_cited CHECK (((NOT cited) OR (result_id IS NOT NULL))),
-    CONSTRAINT ck_board_feedback_source_one CHECK ((num_nonnulls(result_id, version_id) = 1))
+    CONSTRAINT ck_board_feedback_source_cited CHECK (((NOT cited) OR (check_id IS NOT NULL))),
+    CONSTRAINT ck_board_feedback_source_one CHECK ((num_nonnulls(check_id, version_id) = 1))
 );
 
 CREATE TABLE public.calibration_capture (
@@ -6337,11 +6263,7 @@ CREATE TABLE public.calibration_capture (
     dependencies jsonb NOT NULL,
     note character varying(4000),
     note_edited_at timestamp with time zone,
-    expected_outcome character varying(32),
-    expected_at timestamp with time zone,
     runtime_case jsonb,
-    CONSTRAINT ck_calibration_capture_expected CHECK (((expected_outcome IS NULL) = (expected_at IS NULL))),
-    CONSTRAINT ck_calibration_capture_expected_outcome CHECK (((expected_outcome)::text = ANY ((ARRAY['MET'::character varying, 'NOT_MET'::character varying, 'DOES_NOT_APPLY'::character varying, 'COULD_NOT_DETERMINE'::character varying])::text[]))),
     CONSTRAINT ck_calibration_capture_note CHECK (((note IS NULL) OR (note_edited_at IS NOT NULL))),
     CONSTRAINT ck_calibration_capture_runtime_case CHECK ((jsonb_typeof(runtime_case) = 'object'::text)),
     CONSTRAINT ck_calibration_capture_shape CHECK (((expires_at > captured_at) AND ((digest)::text ~ '^[0-9a-f]{64}$'::text) AND (((jsonb_typeof(dependencies) = 'object'::text) AND (jsonb_typeof((dependencies -> 'kind'::text)) = 'string'::text) AND (length((dependencies ->> 'kind'::text)) > 0) AND (jsonb_typeof((dependencies -> 'identities'::text)) = 'array'::text) AND (jsonb_typeof((dependencies -> 'repositories'::text)) = 'array'::text) AND (jsonb_typeof((dependencies -> 'roles'::text)) = 'array'::text) AND (jsonb_typeof((dependencies -> 'writers'::text)) = 'array'::text)) IS TRUE)))
@@ -6747,7 +6669,7 @@ CREATE TABLE public.event_publication (
 CREATE TABLE public.evidence (
     id uuid NOT NULL,
     workspace_id bigint NOT NULL,
-    result_id uuid NOT NULL,
+    check_id uuid NOT NULL,
     problem_id uuid,
     ordinal integer NOT NULL,
     use character varying(8) NOT NULL,
@@ -6936,17 +6858,6 @@ END),
     CONSTRAINT ck_feedback_plan_unsure CHECK (((NOT unsure) OR (held IS NOT NULL)))
 );
 
-CREATE TABLE public.feedback_plan_advice (
-    item_id bigint NOT NULL,
-    workspace_id bigint NOT NULL,
-    account_id bigint NOT NULL,
-    kind character varying(8) NOT NULL,
-    text text,
-    until text,
-    n bigint NOT NULL,
-    CONSTRAINT ck_feedback_plan_advice_kind CHECK (((kind)::text = ANY ((ARRAY['NOTHING'::character varying, 'CONSIDER'::character varying, 'WAIT'::character varying])::text[])))
-);
-
 CREATE TABLE public.feedback_plan_ended_session (
     item_id bigint NOT NULL,
     workspace_id bigint NOT NULL,
@@ -7071,7 +6982,7 @@ ALTER TABLE public.git_commit ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTI
     CACHE 1
 );
 
-ALTER TABLE public.identity_provider ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+ALTER TABLE public.integration_server ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
     SEQUENCE NAME public.git_provider_id_seq
     START WITH 1
     INCREMENT BY 1
@@ -7104,6 +7015,7 @@ CREATE TABLE public.host_pairing (
 );
 
 CREATE TABLE public.identity (
+    organization_id bigint DEFAULT nullif(current_setting('hephaestus.organization_id', true), '')::bigint NOT NULL,
     id bigint NOT NULL,
     account_id bigint NOT NULL,
     provider_id bigint NOT NULL,
@@ -7127,15 +7039,15 @@ ALTER TABLE public.identity ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY
     CACHE 1
 );
 
-CREATE VIEW public.identity_provider_view WITH (security_invoker='true') AS
+CREATE VIEW public.integration_server_view WITH (security_invoker='true') AS
  SELECT id,
     type,
     server_url
-   FROM public.identity_provider p;
+   FROM public.integration_server p;
 
-COMMENT ON VIEW public.identity_provider_view IS 'The type and the address of each identity provider. Accounts owns it. Statements of other modules read it instead of the table identity_provider.';
+COMMENT ON VIEW public.integration_server_view IS 'The type and the address of each identity provider. Accounts owns it. Statements of other modules read it instead of the table identity_provider.';
 
-COMMENT ON COLUMN public.identity_provider_view.server_url IS 'The address as it is stored, not normalized. Two spellings of one address are different here, so a reader that compares servers must normalize it first.';
+COMMENT ON COLUMN public.integration_server_view.server_url IS 'The address as it is stored, not normalized. Two spellings of one address are different here, so a reader that compares servers must normalize it first.';
 
 CREATE TABLE public.identity_restriction (
     id uuid NOT NULL,
@@ -7144,7 +7056,7 @@ CREATE TABLE public.identity_restriction (
     provider_team_id character varying(255) DEFAULT ''::character varying NOT NULL,
     kind character varying(16) NOT NULL,
     active_request_id uuid,
-    CONSTRAINT ck_identity_restriction_kind CHECK (((kind)::text = ANY ((ARRAY['ERASED'::character varying, 'HIDE_PUBLIC'::character varying, 'ERASED_ADDRESS'::character varying])::text[]))),
+    CONSTRAINT ck_identity_restriction_kind CHECK (((kind)::text = ANY ((ARRAY['ERASED'::character varying, 'ERASED_ADDRESS'::character varying])::text[]))),
     CONSTRAINT ck_identity_restriction_request CHECK ((((kind)::text = ANY ((ARRAY['ERASED'::character varying, 'ERASED_ADDRESS'::character varying])::text[])) OR (active_request_id IS NULL)))
 );
 
@@ -7571,14 +7483,14 @@ CREATE TABLE public.llm_model_workspace_grant (
 );
 
 CREATE TABLE public.login_provider (
+    organization_id bigint DEFAULT nullif(current_setting('hephaestus.organization_id', true), '')::bigint NOT NULL,
+    server_id bigint NOT NULL,
+    app_id uuid NOT NULL,
     id bigint NOT NULL,
     registration_id character varying(64) NOT NULL,
     type character varying(10) NOT NULL,
     display_name character varying(255) NOT NULL,
     base_url character varying(512) NOT NULL,
-    client_id character varying(512) NOT NULL,
-    client_secret text NOT NULL,
-    scopes character varying(512) NOT NULL,
     enabled boolean NOT NULL,
     seeded_from_env boolean NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
@@ -7620,6 +7532,7 @@ CREATE TABLE public.mcp_client_grant (
 );
 
 CREATE TABLE public.membership (
+    organization_id bigint DEFAULT nullif(current_setting('hephaestus.organization_id', true), '')::bigint NOT NULL,
     workspace_id bigint NOT NULL,
     account_id bigint NOT NULL,
     role character varying(16) DEFAULT 'MEMBER'::character varying NOT NULL,
@@ -7848,7 +7761,7 @@ CREATE VIEW public.person_view WITH (security_invoker='true') AS
     i.provider_user_key,
     i.account_id,
     ( SELECT p.outline_origin
-           FROM public.identity_provider p
+           FROM public.integration_server p
           WHERE ((p.id = i.provider_id) AND ((p.type)::text = 'OUTLINE'::text))) AS outline_origin,
     ( SELECT
                 CASE
@@ -7871,7 +7784,7 @@ UNION ALL
     r.provider_user_key,
     NULL::bigint AS account_id,
     ( SELECT p.outline_origin
-           FROM public.identity_provider p
+           FROM public.integration_server p
           WHERE ((p.id = r.provider_id) AND ((p.type)::text = 'OUTLINE'::text))) AS outline_origin,
     'HIDDEN'::text AS public_activity,
     false AS refuses_ai,
@@ -8300,7 +8213,7 @@ CREATE TABLE public.research_disclosure (
     problem_count integer NOT NULL,
     purpose character varying(40) NOT NULL,
     research_organization character varying(255) NOT NULL,
-    result_count integer NOT NULL,
+    check_count integer NOT NULL,
     schema_name character varying(64) NOT NULL,
     schema_version integer NOT NULL,
     use_until timestamp(6) with time zone NOT NULL,
@@ -8308,7 +8221,7 @@ CREATE TABLE public.research_disclosure (
     window_to timestamp(6) with time zone NOT NULL,
     workspace_id bigint NOT NULL,
     CONSTRAINT ck_research_disclosure_closure CHECK ((((closed_at IS NULL) = (closure IS NULL)) AND ((closure IS NULL) OR ((closure)::text = ANY (ARRAY[('DESTROYED'::character varying)::text, ('ANONYMIZED'::character varying)::text]))))),
-    CONSTRAINT ck_research_disclosure_counts CHECK (((participant_count >= 0) AND (result_count >= 0) AND (problem_count >= 0) AND (feedback_count >= 0) AND (feedback_excluded_count >= 0))),
+    CONSTRAINT ck_research_disclosure_counts CHECK (((participant_count >= 0) AND (check_count >= 0) AND (problem_count >= 0) AND (feedback_count >= 0) AND (feedback_excluded_count >= 0))),
     CONSTRAINT ck_research_disclosure_hash CHECK (((content_sha256)::text ~ '^[0-9a-f]{64}$'::text)),
     CONSTRAINT ck_research_disclosure_purpose CHECK (((purpose)::text = 'RESEARCH_PARTICIPATION'::text)),
     CONSTRAINT ck_research_disclosure_schema CHECK ((((schema_name)::text = 'hephaestus.research-dataset'::text) AND (schema_version > 0))),
@@ -8354,7 +8267,7 @@ CREATE TABLE public.restore_target_read (
     read_at timestamp with time zone NOT NULL
 );
 
-CREATE TABLE public.result (
+CREATE TABLE public.review_check (
     id uuid NOT NULL,
     workspace_id bigint NOT NULL,
     review_id uuid NOT NULL,
@@ -8387,7 +8300,7 @@ CREATE TABLE public.result (
     CONSTRAINT ck_result_end CHECK (((ended_at IS NULL) = (end_reason IS NULL))),
     CONSTRAINT ck_result_end_reason CHECK (((end_reason)::text = ANY ((ARRAY['REPLACED'::character varying, 'OUTRANKED'::character varying, 'WORK_CHANGED'::character varying, 'REPAIRED'::character varying, 'REMOVED'::character varying])::text[]))),
     CONSTRAINT ck_result_evidence_version CHECK ((evidence_version = ANY (ARRAY[0, 1]))),
-    CONSTRAINT ck_result_facts_type CHECK (((facts IS NULL) OR (jsonb_typeof(facts) = 'object'::text))),
+    CONSTRAINT ck_check_facts_type CHECK (((facts IS NULL) OR (jsonb_typeof(facts) = 'object'::text))),
     CONSTRAINT ck_result_inapplicability CHECK (((evidence_version = 0) OR (COALESCE((jsonb_typeof((warrants -> 'inapplicability'::text)) = 'object'::text), false) = ((outcome)::text = 'DOES_NOT_APPLY'::text)))),
     CONSTRAINT ck_result_open_questions CHECK (((evidence_version = 0) OR ((outcome)::text = 'NOT_MET'::text) OR (COALESCE(jsonb_path_exists(warrants, 'strict $."openQuestions"[0]'::jsonpath, '{}'::jsonb, true), false) = ((outcome)::text = 'COULD_NOT_DETERMINE'::text)))),
     CONSTRAINT ck_result_outcome CHECK (((outcome)::text = ANY (ARRAY[('MET'::character varying)::text, ('NOT_MET'::character varying)::text, ('DOES_NOT_APPLY'::character varying)::text, ('COULD_NOT_DETERMINE'::character varying)::text]))),
@@ -8397,10 +8310,10 @@ CREATE TABLE public.result (
     CONSTRAINT ck_result_workflow CHECK (((workflow_key IS NULL) = (workflow_version_id IS NULL)))
 );
 
-CREATE TABLE public.result_mark (
+CREATE TABLE public.check_mark (
     id uuid NOT NULL,
     workspace_id bigint NOT NULL,
-    result_id uuid NOT NULL,
+    check_id uuid NOT NULL,
     kind character varying(16) DEFAULT 'INCORRECT'::character varying NOT NULL,
     reason character varying(500) NOT NULL,
     created_by_id bigint,
@@ -8408,10 +8321,10 @@ CREATE TABLE public.result_mark (
     removed_by_id bigint,
     removed_at timestamp with time zone,
     removal_reason character varying(500),
-    CONSTRAINT ck_result_mark_dates CHECK (((removed_at IS NULL) OR (removed_at >= created_at))),
-    CONSTRAINT ck_result_mark_kind CHECK (((kind)::text = ANY (ARRAY[('INCORRECT'::character varying)::text, ('ACCEPTED'::character varying)::text]))),
-    CONSTRAINT ck_result_mark_reason CHECK ((btrim((reason)::text) <> ''::text)),
-    CONSTRAINT ck_result_mark_removed CHECK ((((removed_at IS NULL) = (removal_reason IS NULL)) AND ((removal_reason IS NULL) OR (btrim((removal_reason)::text) <> ''::text))))
+    CONSTRAINT ck_check_mark_dates CHECK (((removed_at IS NULL) OR (removed_at >= created_at))),
+    CONSTRAINT ck_check_mark_kind CHECK (((kind)::text = ANY (ARRAY[('INCORRECT'::character varying)::text, ('ACCEPTED'::character varying)::text]))),
+    CONSTRAINT ck_check_mark_reason CHECK ((btrim((reason)::text) <> ''::text)),
+    CONSTRAINT ck_check_mark_removed CHECK ((((removed_at IS NULL) = (removal_reason IS NULL)) AND ((removal_reason IS NULL) OR (btrim((removal_reason)::text) <> ''::text))))
 );
 
 CREATE TABLE public.review (
@@ -8702,7 +8615,7 @@ CREATE TABLE public.review_target (
     person_account_id bigint,
     role character varying(32),
     thread text,
-    result_id uuid,
+    check_id uuid,
     closure_digest character varying(255),
     closed_at timestamp(6) with time zone,
     reason character varying(255),
@@ -8767,24 +8680,20 @@ CREATE TABLE public.shedlock (
     locked_by character varying(255) NOT NULL
 );
 
-CREATE TABLE public.sighting (
-    result_id uuid NOT NULL,
-    problem_id uuid NOT NULL,
+CREATE TABLE public.finding (
+    id uuid NOT NULL,
+    problem_id uuid,
+    check_id uuid NOT NULL,
     workspace_id bigint NOT NULL,
-    seen boolean NOT NULL,
     "position" integer,
     severity character varying(16),
     statement text,
     explanation text,
     basis jsonb,
     next_step text,
-    CONSTRAINT ck_sighting_basis CHECK (((basis IS NULL) OR (jsonb_typeof(basis) = 'object'::text))),
-    CONSTRAINT ck_sighting_seen CHECK (
-CASE
-    WHEN seen THEN (("position" IS NOT NULL) AND ("position" >= 0) AND (severity IS NOT NULL))
-    ELSE (num_nonnulls("position", severity, statement, explanation, basis, next_step) = 0)
-END),
-    CONSTRAINT ck_sighting_severity CHECK (((severity)::text = ANY ((ARRAY['CRITICAL'::character varying, 'MAJOR'::character varying, 'MINOR'::character varying, 'TRIVIAL'::character varying])::text[])))
+    CONSTRAINT ck_finding_basis CHECK (((basis IS NULL) OR (jsonb_typeof(basis) = 'object'::text))),
+    CONSTRAINT ck_finding_position CHECK ("position" IS NOT NULL AND "position" >= 0 AND severity IS NOT NULL),
+    CONSTRAINT ck_finding_severity CHECK (((severity)::text = ANY ((ARRAY['CRITICAL'::character varying, 'MAJOR'::character varying, 'MINOR'::character varying, 'TRIVIAL'::character varying])::text[])))
 );
 
 CREATE TABLE public.silent_mode (
@@ -8857,7 +8766,7 @@ CREATE TABLE public.text_source (
     id uuid DEFAULT gen_random_uuid() CONSTRAINT feedback_basis_id_not_null NOT NULL,
     workspace_id bigint CONSTRAINT feedback_basis_workspace_id_not_null NOT NULL,
     feedback_id uuid,
-    result_id uuid,
+    check_id uuid,
     problem_id uuid,
     person_account_id bigint,
     ordinal integer,
@@ -8866,8 +8775,8 @@ CREATE TABLE public.text_source (
     entry_id uuid,
     turn_id uuid,
     read_id character varying(64),
-    source_kind character varying(32) DEFAULT 'RESULT'::character varying NOT NULL,
-    source_id character varying(64) GENERATED ALWAYS AS (COALESCE((result_id)::text, (entry_id)::text, (read_id)::text)) STORED NOT NULL,
+    source_kind character varying(32) DEFAULT 'CHECK'::character varying NOT NULL,
+    source_id character varying(64) GENERATED ALWAYS AS (COALESCE((check_id)::text, (entry_id)::text, (read_id)::text)) STORED NOT NULL,
     source_revision text,
     via character varying(16),
     file character varying(128),
@@ -8876,14 +8785,14 @@ CREATE TABLE public.text_source (
     review_audience character varying(16),
     CONSTRAINT ck_text_source_not_board CHECK (((review_audience)::text <> 'BOARD'::text)),
     CONSTRAINT ck_text_source_ordinal CHECK ((ordinal >= 0)),
-    CONSTRAINT ck_text_source_owner CHECK ((((composed_id IS NOT NULL) AND (feedback_id IS NULL) AND (basis_id IS NULL) AND (entry_id IS NULL) AND (turn_id IS NULL) AND (person_account_id IS NULL) AND (result_id IS NULL) AND (problem_id IS NULL) AND (ordinal IS NULL) AND (via IS NULL) AND (file IS NULL) AND (read_id IS NOT NULL) AND (((source_kind)::text = 'WORK_ITEM'::text) OR (((source_kind)::text = ANY ((ARRAY['RESULT'::character varying, 'FEEDBACK'::character varying])::text[])) AND (source_revision IS NULL)))) OR ((composed_id IS NULL) AND (feedback_id IS NOT NULL) AND ((source_kind)::text = 'RESULT'::text) AND (result_id IS NOT NULL) AND (person_account_id IS NOT NULL) AND (ordinal IS NOT NULL) AND (basis_id IS NULL) AND (entry_id IS NULL) AND (turn_id IS NULL) AND (read_id IS NULL) AND (source_revision IS NULL) AND (via IS NULL) AND (file IS NULL)) OR ((composed_id IS NULL) AND (basis_id IS NOT NULL) AND (feedback_id IS NULL) AND ((source_kind)::text <> 'WORK_ITEM'::text) AND (result_id IS NULL) AND (problem_id IS NULL) AND (person_account_id IS NULL) AND (ordinal IS NULL) AND ((((source_kind)::text = 'ENTRY'::text) AND (entry_id IS NOT NULL) AND (source_revision IS NOT NULL) AND (turn_id IS NULL) AND (read_id IS NULL) AND (via IS NULL) AND (file IS NULL)) OR (((source_kind)::text <> 'ENTRY'::text) AND (entry_id IS NULL) AND (turn_id IS NOT NULL) AND (read_id IS NOT NULL) AND (via IS NOT NULL) AND (file IS NOT NULL) AND (((source_kind)::text <> ALL ((ARRAY['GOAL'::character varying, 'RESULT'::character varying, 'FEEDBACK'::character varying])::text[])) OR (source_revision IS NULL))))))),
-    CONSTRAINT ck_text_source_result_facts CHECK ((num_nonnulls(practice_id, review_id, review_audience) =
+    CONSTRAINT ck_text_source_owner CHECK ((((composed_id IS NOT NULL) AND (feedback_id IS NULL) AND (basis_id IS NULL) AND (entry_id IS NULL) AND (turn_id IS NULL) AND (person_account_id IS NULL) AND (check_id IS NULL) AND (problem_id IS NULL) AND (ordinal IS NULL) AND (via IS NULL) AND (file IS NULL) AND (read_id IS NOT NULL) AND (((source_kind)::text = 'WORK_ITEM'::text) OR (((source_kind)::text = ANY ((ARRAY['CHECK'::character varying, 'FEEDBACK'::character varying])::text[])) AND (source_revision IS NULL)))) OR ((composed_id IS NULL) AND (feedback_id IS NOT NULL) AND ((source_kind)::text = 'CHECK'::text) AND (check_id IS NOT NULL) AND (person_account_id IS NOT NULL) AND (ordinal IS NOT NULL) AND (basis_id IS NULL) AND (entry_id IS NULL) AND (turn_id IS NULL) AND (read_id IS NULL) AND (source_revision IS NULL) AND (via IS NULL) AND (file IS NULL)) OR ((composed_id IS NULL) AND (basis_id IS NOT NULL) AND (feedback_id IS NULL) AND ((source_kind)::text <> 'WORK_ITEM'::text) AND (check_id IS NULL) AND (problem_id IS NULL) AND (person_account_id IS NULL) AND (ordinal IS NULL) AND ((((source_kind)::text = 'ENTRY'::text) AND (entry_id IS NOT NULL) AND (source_revision IS NOT NULL) AND (turn_id IS NULL) AND (read_id IS NULL) AND (via IS NULL) AND (file IS NULL)) OR (((source_kind)::text <> 'ENTRY'::text) AND (entry_id IS NULL) AND (turn_id IS NOT NULL) AND (read_id IS NOT NULL) AND (via IS NOT NULL) AND (file IS NOT NULL) AND (((source_kind)::text <> ALL ((ARRAY['GOAL'::character varying, 'CHECK'::character varying, 'FEEDBACK'::character varying])::text[])) OR (source_revision IS NULL))))))),
+    CONSTRAINT ck_text_source_check_facts CHECK ((num_nonnulls(practice_id, review_id, review_audience) =
 CASE
     WHEN (feedback_id IS NULL) THEN 0
     ELSE 3
 END)),
     CONSTRAINT ck_text_source_review_audience CHECK (((review_audience)::text = ANY ((ARRAY['OPERATIONAL'::character varying, 'BOARD'::character varying, 'PERSONAL'::character varying])::text[]))),
-    CONSTRAINT ck_text_source_source_kind CHECK (((source_kind)::text = ANY ((ARRAY['ENTRY'::character varying, 'OUTLINE_DOCUMENT'::character varying, 'DOCUMENT_ITEM'::character varying, 'REPOSITORY'::character varying, 'GOAL'::character varying, 'PERSON'::character varying, 'SCM_ITEM'::character varying, 'WORK_ITEM'::character varying, 'CHAT_THREAD'::character varying, 'RESULT'::character varying, 'FEEDBACK'::character varying])::text[]))),
+    CONSTRAINT ck_text_source_source_kind CHECK (((source_kind)::text = ANY ((ARRAY['ENTRY'::character varying, 'OUTLINE_DOCUMENT'::character varying, 'DOCUMENT_ITEM'::character varying, 'REPOSITORY'::character varying, 'GOAL'::character varying, 'PERSON'::character varying, 'SCM_ITEM'::character varying, 'WORK_ITEM'::character varying, 'CHAT_THREAD'::character varying, 'CHECK'::character varying, 'FEEDBACK'::character varying])::text[]))),
     CONSTRAINT ck_text_source_via CHECK (((via)::text = ANY ((ARRAY['ARCHIVE'::character varying, 'FETCH'::character varying, 'LOAD'::character varying, 'SITUATION'::character varying])::text[])))
 );
 
@@ -8987,6 +8896,8 @@ ALTER TABLE public.workflow_version ALTER COLUMN id ADD GENERATED BY DEFAULT AS 
 );
 
 CREATE TABLE public.workspace (
+    CONSTRAINT uk_workspace_organization UNIQUE (organization_id,id),
+    organization_id bigint DEFAULT nullif(current_setting('hephaestus.organization_id', true), '')::bigint NOT NULL,
     id bigint NOT NULL,
     account_login character varying(255),
     account_type character varying(10),
@@ -9165,6 +9076,7 @@ CREATE TABLE public.workspace_onboarding_settings (
 );
 
 CREATE TABLE public.workspace_slug_history (
+    organization_id bigint DEFAULT nullif(current_setting('hephaestus.organization_id', true), '')::bigint NOT NULL,
     id bigint NOT NULL,
     changed_at timestamp(6) with time zone NOT NULL,
     old_slug character varying(64) NOT NULL,
@@ -9181,6 +9093,7 @@ ALTER TABLE public.workspace_slug_history ALTER COLUMN id ADD GENERATED BY DEFAU
 );
 
 CREATE TABLE public.workspace_slug_reservation (
+    organization_id bigint DEFAULT nullif(current_setting('hephaestus.organization_id', true), '')::bigint NOT NULL,
     slug character varying(64) NOT NULL
 );
 
@@ -9627,7 +9540,7 @@ ALTER TABLE ONLY gitlab.approval
     ADD CONSTRAINT uq_approval UNIQUE (merge_request_id, user_id);
 
 ALTER TABLE ONLY gitlab."group"
-    ADD CONSTRAINT uq_group UNIQUE (provider_id, native_id);
+    ADD CONSTRAINT uq_group UNIQUE (connection_id, native_id);
 
 ALTER TABLE ONLY gitlab.issue
     ADD CONSTRAINT uq_issue UNIQUE (provider_id, native_id);
@@ -9785,9 +9698,6 @@ ALTER TABLE ONLY public.feedback_decision
 ALTER TABLE ONLY public.feedback
     ADD CONSTRAINT feedback_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY public.feedback_plan_advice
-    ADD CONSTRAINT feedback_plan_advice_pkey PRIMARY KEY (item_id, account_id);
-
 ALTER TABLE ONLY public.feedback_plan_ended_session
     ADD CONSTRAINT feedback_plan_ended_session_pkey PRIMARY KEY (item_id, session);
 
@@ -9944,7 +9854,7 @@ ALTER TABLE ONLY public.fx_rate
 ALTER TABLE ONLY public.git_commit
     ADD CONSTRAINT pk_git_commit PRIMARY KEY (id);
 
-ALTER TABLE ONLY public.identity_provider
+ALTER TABLE ONLY public.integration_server
     ADD CONSTRAINT pk_identity_provider PRIMARY KEY (id);
 
 ALTER TABLE ONLY public.instance_llm_settings
@@ -10070,10 +9980,10 @@ ALTER TABLE ONLY public.research_disclosure_subject
 ALTER TABLE ONLY public.restore_barrier
     ADD CONSTRAINT restore_barrier_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY public.result_mark
-    ADD CONSTRAINT result_mark_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.check_mark
+    ADD CONSTRAINT check_mark_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY public.result
+ALTER TABLE ONLY public.review_check
     ADD CONSTRAINT result_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY public.review_assignment
@@ -10139,8 +10049,8 @@ ALTER TABLE ONLY public.session_person
 ALTER TABLE ONLY public.session
     ADD CONSTRAINT session_pkey PRIMARY KEY (address);
 
-ALTER TABLE ONLY public.sighting
-    ADD CONSTRAINT sighting_pk PRIMARY KEY (result_id, problem_id);
+ALTER TABLE ONLY public.finding
+    ADD CONSTRAINT finding_pk PRIMARY KEY (id);
 
 ALTER TABLE ONLY public.silent_mode
     ADD CONSTRAINT "silent_modePK" PRIMARY KEY (id);
@@ -10164,7 +10074,7 @@ ALTER TABLE ONLY public.workspace
     ADD CONSTRAINT uc_workspacepersonal_account_id_col UNIQUE (personal_account_id);
 
 ALTER TABLE ONLY public.workspace
-    ADD CONSTRAINT uc_workspaceslug_col UNIQUE (slug);
+    ADD CONSTRAINT uq_workspace_slug UNIQUE (organization_id, slug);
 
 ALTER TABLE ONLY public.agent_action
     ADD CONSTRAINT uk_agent_action_delivery_key UNIQUE NULLS NOT DISTINCT (workspace_id, delivery_key);
@@ -10215,7 +10125,7 @@ ALTER TABLE ONLY public.connection
     ADD CONSTRAINT uk_connection_workspace_kind UNIQUE (id, workspace_id, kind);
 
 ALTER TABLE ONLY public.evidence
-    ADD CONSTRAINT uk_evidence_ordinal UNIQUE (result_id, workspace_id, ordinal);
+    ADD CONSTRAINT uk_evidence_ordinal UNIQUE (check_id, workspace_id, ordinal);
 
 ALTER TABLE ONLY public.evidence
     ADD CONSTRAINT uk_evidence_workspace UNIQUE (id, workspace_id);
@@ -10331,20 +10241,20 @@ ALTER TABLE ONLY public.research_disclosure_subject
 ALTER TABLE ONLY public.research_disclosure
     ADD CONSTRAINT uk_research_disclosure_workspace UNIQUE (id, workspace_id);
 
-ALTER TABLE ONLY public.result
-    ADD CONSTRAINT uk_result_about UNIQUE (id, about_account_id, workspace_id);
+ALTER TABLE ONLY public.review_check
+    ADD CONSTRAINT uk_check_about UNIQUE (id, about_account_id, workspace_id);
 
-ALTER TABLE ONLY public.result
-    ADD CONSTRAINT uk_result_assignment UNIQUE (id, practice_id, item_id, workspace_id);
+ALTER TABLE ONLY public.review_check
+    ADD CONSTRAINT uk_check_assignment UNIQUE (id, practice_id, item_id, workspace_id);
 
-ALTER TABLE ONLY public.result_mark
-    ADD CONSTRAINT uk_result_mark_workspace UNIQUE (id, workspace_id);
+ALTER TABLE ONLY public.check_mark
+    ADD CONSTRAINT uk_check_mark_workspace UNIQUE (id, workspace_id);
 
-ALTER TABLE ONLY public.result
-    ADD CONSTRAINT uk_result_target UNIQUE (workspace_id, target_id);
+ALTER TABLE ONLY public.review_check
+    ADD CONSTRAINT uk_check_target UNIQUE (workspace_id, target_id);
 
-ALTER TABLE ONLY public.result
-    ADD CONSTRAINT uk_result_workspace UNIQUE (id, workspace_id);
+ALTER TABLE ONLY public.review_check
+    ADD CONSTRAINT uk_check_workspace UNIQUE (id, workspace_id);
 
 ALTER TABLE ONLY public.review_assignment
     ADD CONSTRAINT uk_review_assignment_review UNIQUE (workspace_id, review_id, run_id);
@@ -10385,8 +10295,8 @@ ALTER TABLE ONLY public.review
 ALTER TABLE ONLY public.send_intent
     ADD CONSTRAINT uk_send_intent_key UNIQUE (workspace_id, intent_key);
 
-ALTER TABLE ONLY public.sighting
-    ADD CONSTRAINT uk_sighting_problem UNIQUE (result_id, workspace_id, problem_id);
+ALTER TABLE ONLY public.finding
+    ADD CONSTRAINT uk_finding_problem UNIQUE (check_id, workspace_id, problem_id);
 
 ALTER TABLE ONLY public.text_source
     ADD CONSTRAINT uk_text_source_entry UNIQUE (basis_id, entry_id);
@@ -10442,17 +10352,17 @@ ALTER TABLE ONLY public.git_repository
 ALTER TABLE ONLY public.git_repository
     ADD CONSTRAINT uq_git_repository_identity UNIQUE (id, provider_id, native_id);
 
-ALTER TABLE ONLY public.identity_provider
-    ADD CONSTRAINT uq_identity_provider_type_server_url UNIQUE (type, server_url);
+ALTER TABLE ONLY public.integration_server
+    ADD CONSTRAINT uq_integration_server UNIQUE NULLS NOT DISTINCT (organization_id, workspace_id, type, server_url);
 
 ALTER TABLE ONLY public.issued_jwt
     ADD CONSTRAINT uq_issued_jwt_refresh_token_hash UNIQUE (refresh_token_hash);
 
 ALTER TABLE ONLY public.login_provider
-    ADD CONSTRAINT uq_login_provider_registration_id UNIQUE (registration_id);
+    ADD CONSTRAINT uq_login_provider_registration UNIQUE (organization_id, registration_id);
 
 ALTER TABLE ONLY public.login_provider
-    ADD CONSTRAINT uq_login_provider_type_base_url UNIQUE (type, base_url);
+    ADD CONSTRAINT uq_login_provider_server UNIQUE (organization_id, server_id);
 
 ALTER TABLE ONLY public.own_note
     ADD CONSTRAINT uq_own_note_account UNIQUE (account_id);
@@ -10530,7 +10440,7 @@ ALTER TABLE ONLY public.workspace_slug_history
     ADD CONSTRAINT "workspace_slug_historyPK" PRIMARY KEY (id);
 
 ALTER TABLE ONLY public.workspace_slug_reservation
-    ADD CONSTRAINT "workspace_slug_reservationPK" PRIMARY KEY (slug);
+    ADD CONSTRAINT "workspace_slug_reservationPK" PRIMARY KEY (organization_id, slug);
 
 ALTER TABLE ONLY public.workspace_sync_state
     ADD CONSTRAINT workspace_sync_state_pkey PRIMARY KEY (id);
@@ -10852,7 +10762,7 @@ CREATE INDEX idx_board_feedback_board ON public.board_feedback USING btree (boar
 
 CREATE INDEX idx_board_feedback_source_feedback ON public.board_feedback_source USING btree (feedback_id, workspace_id);
 
-CREATE INDEX idx_board_feedback_source_result ON public.board_feedback_source USING btree (result_id, workspace_id);
+CREATE INDEX idx_board_feedback_source_result ON public.board_feedback_source USING btree (check_id, workspace_id);
 
 CREATE INDEX idx_board_feedback_source_version ON public.board_feedback_source USING btree (version_id, workspace_id);
 
@@ -10912,7 +10822,7 @@ CREATE INDEX idx_connection_webhook_native ON public.connection_webhook USING bt
 
 CREATE INDEX idx_evidence_item ON public.evidence USING btree (workspace_id, item_id, revision);
 
-CREATE INDEX idx_evidence_problem ON public.evidence USING btree (workspace_id, problem_id, result_id);
+CREATE INDEX idx_evidence_problem ON public.evidence USING btree (workspace_id, problem_id, check_id);
 
 CREATE INDEX idx_evidence_writer_accounts ON public.evidence USING gin (writer_account_ids);
 
@@ -10937,10 +10847,6 @@ CREATE INDEX idx_feedback_decision_latest ON public.feedback_decision USING btre
 CREATE INDEX idx_feedback_item ON public.feedback USING btree (workspace_id, item_id, destination, created_at DESC) WHERE (item_id IS NOT NULL);
 
 CREATE INDEX idx_feedback_plan_account ON public.feedback_plan USING btree (account_id);
-
-CREATE INDEX idx_feedback_plan_advice_account ON public.feedback_plan_advice USING btree (account_id);
-
-CREATE INDEX idx_feedback_plan_advice_workspace ON public.feedback_plan_advice USING btree (item_id, workspace_id);
 
 CREATE INDEX idx_feedback_plan_ended_session_workspace ON public.feedback_plan_ended_session USING btree (item_id, workspace_id);
 
@@ -11124,17 +11030,17 @@ CREATE INDEX idx_research_disclosure_subject_account ON public.research_disclosu
 
 CREATE INDEX idx_research_disclosure_subject_disclosure ON public.research_disclosure_subject USING btree (workspace_id, disclosure_id);
 
-CREATE INDEX idx_result_about ON public.result USING btree (workspace_id, about_account_id, recorded_at DESC, id DESC);
+CREATE INDEX idx_check_about ON public.review_check USING btree (workspace_id, about_account_id, recorded_at DESC, id DESC);
 
-CREATE INDEX idx_result_admin ON public.result USING btree (workspace_id, practice_id, outcome, recorded_at DESC, id);
+CREATE INDEX idx_result_admin ON public.review_check USING btree (workspace_id, practice_id, outcome, recorded_at DESC, id);
 
-CREATE INDEX idx_result_mark_history ON public.result_mark USING btree (workspace_id, result_id, created_at DESC);
+CREATE INDEX idx_check_mark_history ON public.check_mark USING btree (workspace_id, check_id, created_at DESC);
 
-CREATE INDEX idx_result_now ON public.result USING btree (workspace_id, item_id, practice_id, about_account_id, about_role, workflow_key, recorded_at DESC, id);
+CREATE INDEX idx_check_now ON public.review_check USING btree (workspace_id, item_id, practice_id, about_account_id, about_role, workflow_key, recorded_at DESC, id);
 
-CREATE INDEX idx_result_review ON public.result USING btree (workspace_id, review_id, practice_id, item_id);
+CREATE INDEX idx_result_review ON public.review_check USING btree (workspace_id, review_id, practice_id, item_id);
 
-CREATE INDEX idx_result_workflow ON public.result USING btree (workspace_id, workflow_key, workflow_version_id) WHERE (workflow_version_id IS NOT NULL);
+CREATE INDEX idx_result_workflow ON public.review_check USING btree (workspace_id, workflow_key, workflow_version_id) WHERE (workflow_version_id IS NOT NULL);
 
 CREATE INDEX idx_review_assignment_earlier ON public.review_assignment USING btree (workspace_id, earlier_run_id);
 
@@ -11228,7 +11134,7 @@ CREATE INDEX idx_session_item_read_workspace ON public.session_item_read USING b
 
 CREATE INDEX idx_session_person_subject ON public.session_person USING btree (workspace_id, subject);
 
-CREATE INDEX idx_sighting_problem ON public.sighting USING btree (workspace_id, problem_id);
+CREATE INDEX idx_finding_problem ON public.finding USING btree (workspace_id, problem_id);
 
 CREATE INDEX idx_text_source_composed ON public.text_source USING btree (composed_id, workspace_id);
 
@@ -11238,7 +11144,7 @@ CREATE INDEX idx_text_source_order ON public.text_source USING btree (feedback_i
 
 CREATE INDEX idx_text_source_problem ON public.text_source USING btree (problem_id) WHERE (problem_id IS NOT NULL);
 
-CREATE INDEX idx_text_source_result ON public.text_source USING btree (result_id, workspace_id);
+CREATE INDEX idx_text_source_result ON public.text_source USING btree (check_id, workspace_id);
 
 CREATE INDEX idx_text_source_source ON public.text_source USING btree (workspace_id, source_kind, source_id);
 
@@ -11354,7 +11260,7 @@ CREATE UNIQUE INDEX uk_feedback_copy_location_answer ON public.feedback_copy_loc
 
 CREATE UNIQUE INDEX uk_identity_account_provider ON public.identity USING btree (account_id, provider_id, provider_team_id) WHERE (disabled_at IS NULL);
 
-CREATE UNIQUE INDEX uk_identity_provider_key ON public.identity USING btree (provider_id, provider_user_key, provider_team_id) WHERE (disabled_at IS NULL);
+CREATE UNIQUE INDEX uk_identity_provider_key ON public.identity USING btree (organization_id, provider_id, provider_user_key, provider_team_id) WHERE (disabled_at IS NULL);
 
 CREATE UNIQUE INDEX uk_item_event_version ON public.item_event USING btree (workspace_id, item_id, name, item_version) WHERE ((name)::text <> 'scm.pull_request.checks_completed'::text);
 
@@ -11362,11 +11268,11 @@ CREATE UNIQUE INDEX uk_item_source ON public.item USING btree (workspace_id, kin
 
 CREATE UNIQUE INDEX uk_mentoring_plan_person_one ON public.mentoring_plan_person USING btree (plan_id, role) WHERE ((role)::text = ANY ((ARRAY['CONTACT'::character varying, 'PUBLISHER'::character varying])::text[]));
 
-CREATE UNIQUE INDEX uk_result_mark_active ON public.result_mark USING btree (result_id, kind) WHERE (removed_at IS NULL);
+CREATE UNIQUE INDEX uk_check_mark_active ON public.check_mark USING btree (check_id, kind) WHERE (removed_at IS NULL);
 
 CREATE UNIQUE INDEX uk_review_batch_schedule_open ON public.review_batch USING btree (schedule_id) WHERE ((schedule_id IS NOT NULL) AND ((status)::text = ANY (ARRAY[('AWAITING_CONFIRMATION'::character varying)::text, ('RUNNING'::character varying)::text, ('PAUSED'::character varying)::text])));
 
-CREATE UNIQUE INDEX uk_review_target_result ON public.review_target USING btree (workspace_id, result_id) WHERE (result_id IS NOT NULL);
+CREATE UNIQUE INDEX uk_review_target_result ON public.review_target USING btree (workspace_id, check_id) WHERE (check_id IS NOT NULL);
 
 CREATE UNIQUE INDEX uk_review_target_subject ON public.review_target USING btree (workspace_id, review_id, practice_version_id, item_id, person_account_id, role, thread) NULLS NOT DISTINCT WHERE (closed_at IS NULL);
 
@@ -11374,13 +11280,13 @@ CREATE UNIQUE INDEX uk_sync_connection ON public.workspace_sync_state USING btre
 
 CREATE UNIQUE INDEX uk_text_source_goal ON public.text_source USING btree (basis_id) WHERE ((source_kind)::text = 'GOAL'::text);
 
-CREATE UNIQUE INDEX uk_text_source_ref ON public.text_source USING btree (feedback_id, result_id, problem_id) NULLS NOT DISTINCT WHERE (feedback_id IS NOT NULL);
+CREATE UNIQUE INDEX uk_text_source_ref ON public.text_source USING btree (feedback_id, check_id, problem_id) NULLS NOT DISTINCT WHERE (feedback_id IS NOT NULL);
 
 CREATE UNIQUE INDEX uk_user_provider_login ON public."user" USING btree (provider_id, lower((login)::text));
 
 CREATE UNIQUE INDEX uq_account_export_in_flight ON public.account_export USING btree (account_id) WHERE ((status)::text = ANY (ARRAY[('PENDING'::character varying)::text, ('PROCESSING'::character varying)::text]));
 
-CREATE UNIQUE INDEX uq_account_verified_email_active ON public.account USING btree (primary_email) WHERE ((primary_email_verified_at IS NOT NULL) AND (deleted_at IS NULL));
+CREATE UNIQUE INDEX uq_account_verified_email_active ON public.account USING btree (organization_id, primary_email) WHERE ((primary_email_verified_at IS NOT NULL) AND (deleted_at IS NULL));
 
 CREATE UNIQUE INDEX uq_connection_one_active_holder_per_token ON public.connection USING btree (origin, token_digest) WHERE (((state)::text = 'ACTIVE'::text) AND ((problems -> 'CREDENTIAL_SHARED'::text) IS NULL));
 
@@ -11798,7 +11704,7 @@ CREATE TRIGGER connection_counts_repository_access BEFORE UPDATE ON public.conne
 
 CREATE TRIGGER evidence_facts AFTER UPDATE ON public.evidence FOR EACH ROW EXECUTE FUNCTION public.guard_evidence();
 
-CREATE CONSTRAINT TRIGGER evidence_whole AFTER DELETE ON public.evidence DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.check_result_whole();
+CREATE CONSTRAINT TRIGGER evidence_whole AFTER DELETE ON public.evidence DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.require_complete_check();
 
 CREATE TRIGGER feedback_copy_fence_monotonic AFTER UPDATE ON public.feedback_copy FOR EACH ROW EXECUTE FUNCTION public.guard_feedback_copy_fence();
 
@@ -11876,11 +11782,11 @@ CREATE TRIGGER provider_resource_operation_maintenance_barrier AFTER UPDATE OF a
 
 CREATE TRIGGER provider_resource_operation_maintenance_barrier_insert BEFORE INSERT ON public.provider_resource_operation FOR EACH ROW WHEN (((new.state)::text = ANY (ARRAY[('REGISTERING'::character varying)::text, ('CHECKING'::character varying)::text, ('DISPATCHING'::character varying)::text]))) EXECUTE FUNCTION public.refuse_lease_during_migration();
 
-CREATE TRIGGER result_facts AFTER UPDATE ON public.result FOR EACH ROW EXECUTE FUNCTION public.guard_result_facts();
+CREATE TRIGGER check_facts AFTER UPDATE ON public.review_check FOR EACH ROW EXECUTE FUNCTION public.guard_check_facts();
 
-CREATE TRIGGER result_insert BEFORE INSERT ON public.result FOR EACH ROW EXECUTE FUNCTION public.guard_result_insert();
+CREATE TRIGGER result_insert BEFORE INSERT ON public.review_check FOR EACH ROW EXECUTE FUNCTION public.guard_result_insert();
 
-CREATE CONSTRAINT TRIGGER result_whole AFTER INSERT ON public.result DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.check_result_whole();
+CREATE CONSTRAINT TRIGGER check_whole AFTER INSERT ON public.review_check DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.require_complete_check();
 
 CREATE TRIGGER review_audience_fixed AFTER UPDATE OF workspace_id, audience, version_kind, sealed_at ON public.review FOR EACH ROW EXECUTE FUNCTION public.refuse_review_audience_change();
 
@@ -11896,9 +11802,9 @@ CREATE TRIGGER review_item_write_update AFTER UPDATE ON public.review_item FOR E
 
 CREATE TRIGGER review_transition AFTER UPDATE OF status, kind ON public.review FOR EACH ROW EXECUTE FUNCTION public.guard_review();
 
-CREATE TRIGGER sighting_facts AFTER UPDATE ON public.sighting FOR EACH ROW EXECUTE FUNCTION public.guard_sighting();
+CREATE TRIGGER finding_facts AFTER UPDATE ON public.finding FOR EACH ROW EXECUTE FUNCTION public.guard_finding();
 
-CREATE CONSTRAINT TRIGGER sighting_whole AFTER INSERT OR DELETE ON public.sighting DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.check_result_whole();
+CREATE CONSTRAINT TRIGGER finding_whole AFTER INSERT OR DELETE ON public.finding DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.require_complete_check();
 
 CREATE TRIGGER slack_connection_advances_authorization AFTER UPDATE ON public.connection FOR EACH ROW WHEN ((((new.kind)::text = 'SLACK'::text) AND (((((new.state)::text IS DISTINCT FROM (old.state)::text) OR (new.lifecycle_generation IS DISTINCT FROM old.lifecycle_generation)) OR (new.credentials_generation IS DISTINCT FROM old.credentials_generation)) OR ((new.provider_team_id)::text IS DISTINCT FROM (old.provider_team_id)::text)))) EXECUTE FUNCTION public.slack_connection_advances_authorization();
 
@@ -11906,7 +11812,7 @@ CREATE TRIGGER sync_job_maintenance_barrier AFTER UPDATE OF status ON public.syn
 
 CREATE TRIGGER sync_job_maintenance_barrier_insert BEFORE INSERT ON public.sync_job FOR EACH ROW WHEN (((new.status)::text = ANY (ARRAY[('PENDING'::character varying)::text, ('RUNNING'::character varying)::text]))) EXECUTE FUNCTION public.refuse_lease_during_migration();
 
-CREATE TRIGGER text_source_one_audience BEFORE INSERT OR UPDATE OF feedback_id, result_id, workspace_id ON public.text_source FOR EACH ROW WHEN ((new.feedback_id IS NOT NULL)) EXECUTE FUNCTION public.admit_feedback_basis_audience();
+CREATE TRIGGER text_source_one_audience BEFORE INSERT OR UPDATE OF feedback_id, check_id, workspace_id ON public.text_source FOR EACH ROW WHEN ((new.feedback_id IS NOT NULL)) EXECUTE FUNCTION public.admit_feedback_basis_audience();
 
 CREATE TRIGGER trg_account_export_inserted_fenced AFTER INSERT ON public.account_export FOR EACH ROW WHEN (((new.status)::text = 'READY'::text)) EXECUTE FUNCTION public.account_export_published_fenced();
 
@@ -12186,13 +12092,13 @@ ALTER TABLE ONLY github.workspace_team
     ADD CONSTRAINT fk_workspace_team_team FOREIGN KEY (team_id) REFERENCES github.team(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY github.comment
-    ADD CONSTRAINT sfk_comment_provider FOREIGN KEY (provider_id) REFERENCES public.identity_provider(id);
+    ADD CONSTRAINT sfk_comment_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY github.connected_repository
     ADD CONSTRAINT sfk_connected_repository_connection FOREIGN KEY (connection_id, workspace_id) REFERENCES public.connection(id, workspace_id);
 
 ALTER TABLE ONLY github.connected_repository
-    ADD CONSTRAINT sfk_connected_repository_provider FOREIGN KEY (provider_id) REFERENCES public.identity_provider(id);
+    ADD CONSTRAINT sfk_connected_repository_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY github.connected_repository
     ADD CONSTRAINT sfk_connected_repository_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id);
@@ -12204,13 +12110,13 @@ ALTER TABLE ONLY github.installation
     ADD CONSTRAINT sfk_installation_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY github.issue
-    ADD CONSTRAINT sfk_issue_provider FOREIGN KEY (provider_id) REFERENCES public.identity_provider(id);
+    ADD CONSTRAINT sfk_issue_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY github.label
-    ADD CONSTRAINT sfk_label_provider FOREIGN KEY (provider_id) REFERENCES public.identity_provider(id);
+    ADD CONSTRAINT sfk_label_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY github.milestone
-    ADD CONSTRAINT sfk_milestone_provider FOREIGN KEY (provider_id) REFERENCES public.identity_provider(id);
+    ADD CONSTRAINT sfk_milestone_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY github.organization_member
     ADD CONSTRAINT sfk_organization_member_organization FOREIGN KEY (organization_id) REFERENCES github.organization(id) ON DELETE CASCADE;
@@ -12219,40 +12125,40 @@ ALTER TABLE ONLY github.organization_member
     ADD CONSTRAINT sfk_organization_member_user FOREIGN KEY (user_id) REFERENCES public."user"(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY github.organization
-    ADD CONSTRAINT sfk_organization_provider FOREIGN KEY (provider_id) REFERENCES public.identity_provider(id);
+    ADD CONSTRAINT sfk_organization_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY github.pull_request
-    ADD CONSTRAINT sfk_pull_request_provider FOREIGN KEY (provider_id) REFERENCES public.identity_provider(id);
+    ADD CONSTRAINT sfk_pull_request_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY github.repository_access
-    ADD CONSTRAINT sfk_repository_access_provider FOREIGN KEY (provider_id) REFERENCES public.identity_provider(id) ON DELETE CASCADE;
+    ADD CONSTRAINT sfk_repository_access_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY github.repository
     ADD CONSTRAINT sfk_repository_git_repository FOREIGN KEY (id, provider_id, native_id) REFERENCES public.git_repository(id, provider_id, native_id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY github.repository
-    ADD CONSTRAINT sfk_repository_provider FOREIGN KEY (provider_id) REFERENCES public.identity_provider(id);
+    ADD CONSTRAINT sfk_repository_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY github.review_comment
-    ADD CONSTRAINT sfk_review_comment_provider FOREIGN KEY (provider_id) REFERENCES public.identity_provider(id);
+    ADD CONSTRAINT sfk_review_comment_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY github.review
-    ADD CONSTRAINT sfk_review_provider FOREIGN KEY (provider_id) REFERENCES public.identity_provider(id);
+    ADD CONSTRAINT sfk_review_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY github.review_thread
-    ADD CONSTRAINT sfk_review_thread_provider FOREIGN KEY (provider_id) REFERENCES public.identity_provider(id);
+    ADD CONSTRAINT sfk_review_thread_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY github.stopped_repository
     ADD CONSTRAINT sfk_stopped_repository_connection FOREIGN KEY (connection_id, workspace_id) REFERENCES public.connection(id, workspace_id);
 
 ALTER TABLE ONLY github.stopped_repository
-    ADD CONSTRAINT sfk_stopped_repository_provider FOREIGN KEY (provider_id) REFERENCES public.identity_provider(id) ON DELETE CASCADE;
+    ADD CONSTRAINT sfk_stopped_repository_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY github.stopped_repository
     ADD CONSTRAINT sfk_stopped_repository_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY github.team
-    ADD CONSTRAINT sfk_team_provider FOREIGN KEY (provider_id) REFERENCES public.identity_provider(id);
+    ADD CONSTRAINT sfk_team_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY github.workspace_organization
     ADD CONSTRAINT sfk_workspace_organization_connection FOREIGN KEY (connection_id, workspace_id) REFERENCES public.connection(id, workspace_id);
@@ -12288,7 +12194,7 @@ ALTER TABLE ONLY gitlab.group_member
     ADD CONSTRAINT fk_group_member_user FOREIGN KEY (user_id) REFERENCES public."user"(id);
 
 ALTER TABLE ONLY gitlab."group"
-    ADD CONSTRAINT fk_group_parent_group FOREIGN KEY (parent_group_id) REFERENCES gitlab."group"(id);
+    ADD CONSTRAINT fk_group_parent_group FOREIGN KEY (connection_id, workspace_id, parent_group_id) REFERENCES gitlab."group"(connection_id, workspace_id, id);
 
 ALTER TABLE ONLY gitlab.issue_assignee
     ADD CONSTRAINT fk_issue_assignee_issue FOREIGN KEY (issue_id) REFERENCES gitlab.issue(id) ON DELETE CASCADE;
@@ -12411,7 +12317,7 @@ ALTER TABLE ONLY gitlab.connected_project
     ADD CONSTRAINT sfk_connected_project_connection FOREIGN KEY (connection_id, workspace_id) REFERENCES public.connection(id, workspace_id);
 
 ALTER TABLE ONLY gitlab.connected_project
-    ADD CONSTRAINT sfk_connected_project_provider FOREIGN KEY (provider_id) REFERENCES public.identity_provider(id);
+    ADD CONSTRAINT sfk_connected_project_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY gitlab.connected_project
     ADD CONSTRAINT sfk_connected_project_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id);
@@ -12420,46 +12326,46 @@ ALTER TABLE ONLY gitlab.deleted_item
     ADD CONSTRAINT sfk_deleted_item_project FOREIGN KEY (project_id) REFERENCES gitlab.project(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY gitlab.discussion
-    ADD CONSTRAINT sfk_discussion_provider FOREIGN KEY (provider_id) REFERENCES public.identity_provider(id);
+    ADD CONSTRAINT sfk_discussion_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY gitlab."group"
-    ADD CONSTRAINT sfk_group_provider FOREIGN KEY (provider_id) REFERENCES public.identity_provider(id);
+    ADD CONSTRAINT sfk_group_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY gitlab.issue
-    ADD CONSTRAINT sfk_issue_provider FOREIGN KEY (provider_id) REFERENCES public.identity_provider(id);
+    ADD CONSTRAINT sfk_issue_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY gitlab.item_retry
     ADD CONSTRAINT sfk_item_retry_connected_project FOREIGN KEY (workspace_id, connected_project_id) REFERENCES gitlab.connected_project(workspace_id, id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY gitlab.label
-    ADD CONSTRAINT sfk_label_provider FOREIGN KEY (provider_id) REFERENCES public.identity_provider(id);
+    ADD CONSTRAINT sfk_label_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY gitlab.merge_request
-    ADD CONSTRAINT sfk_merge_request_provider FOREIGN KEY (provider_id) REFERENCES public.identity_provider(id);
+    ADD CONSTRAINT sfk_merge_request_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY gitlab.milestone
-    ADD CONSTRAINT sfk_milestone_provider FOREIGN KEY (provider_id) REFERENCES public.identity_provider(id);
+    ADD CONSTRAINT sfk_milestone_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY gitlab.note
-    ADD CONSTRAINT sfk_note_provider FOREIGN KEY (provider_id) REFERENCES public.identity_provider(id);
+    ADD CONSTRAINT sfk_note_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY gitlab.project_access
     ADD CONSTRAINT sfk_project_access_connected_project FOREIGN KEY (workspace_id, connected_project_id) REFERENCES gitlab.connected_project(workspace_id, id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY gitlab.project_access
-    ADD CONSTRAINT sfk_project_access_provider FOREIGN KEY (provider_id) REFERENCES public.identity_provider(id) ON DELETE CASCADE;
+    ADD CONSTRAINT sfk_project_access_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY gitlab.project
     ADD CONSTRAINT sfk_project_git_repository FOREIGN KEY (id, provider_id, native_id) REFERENCES public.git_repository(id, provider_id, native_id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY gitlab.project
-    ADD CONSTRAINT sfk_project_provider FOREIGN KEY (provider_id) REFERENCES public.identity_provider(id);
+    ADD CONSTRAINT sfk_project_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY gitlab.stopped_project
     ADD CONSTRAINT sfk_stopped_project_connection FOREIGN KEY (connection_id, workspace_id) REFERENCES public.connection(id, workspace_id);
 
 ALTER TABLE ONLY gitlab.stopped_project
-    ADD CONSTRAINT sfk_stopped_project_provider FOREIGN KEY (provider_id) REFERENCES public.identity_provider(id) ON DELETE CASCADE;
+    ADD CONSTRAINT sfk_stopped_project_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY gitlab.stopped_project
     ADD CONSTRAINT sfk_stopped_project_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE CASCADE;
@@ -12468,7 +12374,7 @@ ALTER TABLE ONLY gitlab.workspace_group
     ADD CONSTRAINT sfk_workspace_group_connection FOREIGN KEY (connection_id, workspace_id) REFERENCES public.connection(id, workspace_id);
 
 ALTER TABLE ONLY gitlab.workspace_group
-    ADD CONSTRAINT sfk_workspace_group_group FOREIGN KEY (group_id) REFERENCES gitlab."group"(id);
+    ADD CONSTRAINT sfk_workspace_group_group FOREIGN KEY (connection_id, workspace_id, group_id) REFERENCES gitlab."group"(connection_id, workspace_id, id);
 
 ALTER TABLE ONLY gitlab.workspace_group_settings
     ADD CONSTRAINT sfk_workspace_group_settings_group FOREIGN KEY (group_id) REFERENCES gitlab."group"(id) ON DELETE CASCADE;
@@ -12555,7 +12461,7 @@ ALTER TABLE ONLY public.workspace_model_assignment
     ADD CONSTRAINT fk_workspace_model_assignment_workspace_model FOREIGN KEY (workspace_model_id) REFERENCES public.workspace_llm_model(id) ON DELETE RESTRICT;
 
 ALTER TABLE ONLY public.workspace_slug_history
-    ADD CONSTRAINT fk_workspace_slug_history_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE CASCADE;
+    ADD CONSTRAINT fk_workspace_slug_history_workspace FOREIGN KEY (organization_id, workspace_id) REFERENCES public.workspace(organization_id, id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.provider_resource_operation_owner
     ADD CONSTRAINT provider_resource_operation_owner_operation_id_fkey FOREIGN KEY (operation_id) REFERENCES public.provider_resource_operation(id) ON DELETE CASCADE;
@@ -12588,7 +12494,7 @@ ALTER TABLE public.auth_event
     ADD CONSTRAINT sfk_auth_event_acting_account_id FOREIGN KEY (acting_account_id) REFERENCES public.account(id) ON DELETE SET NULL;
 
 ALTER TABLE public.auth_event
-    ADD CONSTRAINT sfk_auth_event_git_provider_id FOREIGN KEY (provider_id) REFERENCES public.identity_provider(id);
+    ADD CONSTRAINT sfk_auth_event_git_provider_id FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE public.auth_event
     ADD CONSTRAINT sfk_auth_event_identity FOREIGN KEY (identity_id) REFERENCES public.identity(id) ON DELETE SET NULL;
@@ -12612,7 +12518,7 @@ ALTER TABLE ONLY public.board_feedback_source
     ADD CONSTRAINT sfk_board_feedback_source_feedback FOREIGN KEY (feedback_id, workspace_id) REFERENCES public.board_feedback(id, workspace_id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.board_feedback_source
-    ADD CONSTRAINT sfk_board_feedback_source_result FOREIGN KEY (result_id, workspace_id) REFERENCES public.result(id, workspace_id) ON DELETE CASCADE;
+    ADD CONSTRAINT sfk_board_feedback_source_result FOREIGN KEY (check_id, workspace_id) REFERENCES public.review_check(id, workspace_id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.board_feedback_source
     ADD CONSTRAINT sfk_board_feedback_source_version FOREIGN KEY (version_id, workspace_id) REFERENCES public.captured_version(id, workspace_id) ON DELETE CASCADE;
@@ -12717,10 +12623,10 @@ ALTER TABLE ONLY public.evidence
     ADD CONSTRAINT sfk_evidence_item FOREIGN KEY (item_id, workspace_id) REFERENCES public.item(id, workspace_id) ON DELETE SET NULL (item_id);
 
 ALTER TABLE ONLY public.evidence
-    ADD CONSTRAINT sfk_evidence_result FOREIGN KEY (result_id, workspace_id) REFERENCES public.result(id, workspace_id) ON DELETE CASCADE;
+    ADD CONSTRAINT sfk_evidence_result FOREIGN KEY (check_id, workspace_id) REFERENCES public.review_check(id, workspace_id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.evidence
-    ADD CONSTRAINT sfk_evidence_sighting FOREIGN KEY (problem_id, result_id, workspace_id) REFERENCES public.sighting(problem_id, result_id, workspace_id) ON DELETE CASCADE;
+    ADD CONSTRAINT sfk_evidence_finding FOREIGN KEY (problem_id, check_id, workspace_id) REFERENCES public.finding(problem_id, check_id, workspace_id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.feedback_copied_identity
     ADD CONSTRAINT sfk_feedback_copied_identity_feedback FOREIGN KEY (feedback_id, workspace_id) REFERENCES public.feedback(id, workspace_id) ON DELETE CASCADE;
@@ -12754,12 +12660,6 @@ ALTER TABLE ONLY public.feedback
 
 ALTER TABLE ONLY public.feedback_plan
     ADD CONSTRAINT sfk_feedback_plan_account FOREIGN KEY (account_id) REFERENCES public.account(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.feedback_plan_advice
-    ADD CONSTRAINT sfk_feedback_plan_advice_account FOREIGN KEY (account_id) REFERENCES public.account(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.feedback_plan_advice
-    ADD CONSTRAINT sfk_feedback_plan_advice_head FOREIGN KEY (item_id, workspace_id) REFERENCES public.item_news_head(item_id, workspace_id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.feedback_plan_ended_session
     ADD CONSTRAINT sfk_feedback_plan_ended_session_head FOREIGN KEY (item_id, workspace_id) REFERENCES public.item_news_head(item_id, workspace_id) ON DELETE CASCADE;
@@ -12801,19 +12701,19 @@ ALTER TABLE ONLY public.git_commit
     ADD CONSTRAINT sfk_git_commit_git_repository FOREIGN KEY (repository_id) REFERENCES public.git_repository(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.git_repository
-    ADD CONSTRAINT sfk_git_repository_provider FOREIGN KEY (provider_id) REFERENCES public.identity_provider(id);
+    ADD CONSTRAINT sfk_git_repository_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY public.host_pairing
     ADD CONSTRAINT sfk_host_pairing_account FOREIGN KEY (approved_account_id) REFERENCES public.account(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.identity
-    ADD CONSTRAINT sfk_identity_account FOREIGN KEY (account_id) REFERENCES public.account(id) ON DELETE CASCADE;
+    ADD CONSTRAINT sfk_identity_account FOREIGN KEY (organization_id, account_id) REFERENCES public.account(organization_id, id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.identity
-    ADD CONSTRAINT sfk_identity_provider FOREIGN KEY (provider_id) REFERENCES public.identity_provider(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT sfk_identity_provider FOREIGN KEY (organization_id, provider_id) REFERENCES public.integration_server(organization_id, id) ON DELETE RESTRICT;
 
 ALTER TABLE ONLY public.identity_restriction
-    ADD CONSTRAINT sfk_identity_restriction_provider FOREIGN KEY (provider_id) REFERENCES public.identity_provider(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT sfk_identity_restriction_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id) ON DELETE RESTRICT;
 
 ALTER TABLE ONLY public.identity_restriction
     ADD CONSTRAINT sfk_identity_restriction_request FOREIGN KEY (active_request_id) REFERENCES public.person_data_request(id) ON DELETE SET NULL;
@@ -12900,10 +12800,10 @@ ALTER TABLE ONLY public.mcp_client_grant
     ADD CONSTRAINT sfk_mcp_client_grant_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.membership
-    ADD CONSTRAINT sfk_membership_account FOREIGN KEY (account_id) REFERENCES public.account(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT sfk_membership_account FOREIGN KEY (organization_id, account_id) REFERENCES public.account(organization_id, id) ON DELETE RESTRICT;
 
 ALTER TABLE ONLY public.membership
-    ADD CONSTRAINT sfk_membership_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE RESTRICT;
+    ADD CONSTRAINT sfk_membership_workspace FOREIGN KEY (organization_id, workspace_id) REFERENCES public.workspace(organization_id, id) ON DELETE RESTRICT;
 
 ALTER TABLE ONLY public.mentor_contact_settings
     ADD CONSTRAINT sfk_mentor_contact_settings_account FOREIGN KEY (account_id) REFERENCES public.account(id) ON DELETE CASCADE;
@@ -13043,37 +12943,37 @@ ALTER TABLE ONLY public.provider_resource_operation_owner
 ALTER TABLE ONLY public.research_disclosure
     ADD CONSTRAINT sfk_research_disclosure_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE RESTRICT;
 
-ALTER TABLE ONLY public.result
+ALTER TABLE ONLY public.review_check
     ADD CONSTRAINT sfk_result_developer FOREIGN KEY (workspace_id, about_account_id) REFERENCES public.membership(workspace_id, account_id) ON DELETE RESTRICT DEFERRABLE;
 
-ALTER TABLE ONLY public.result
+ALTER TABLE ONLY public.review_check
     ADD CONSTRAINT sfk_result_item FOREIGN KEY (item_id, workspace_id) REFERENCES public.item(id, workspace_id) ON DELETE RESTRICT;
 
-ALTER TABLE ONLY public.result_mark
-    ADD CONSTRAINT sfk_result_mark_creator FOREIGN KEY (created_by_id) REFERENCES public.account(id) ON DELETE SET NULL;
+ALTER TABLE ONLY public.check_mark
+    ADD CONSTRAINT sfk_check_mark_creator FOREIGN KEY (created_by_id) REFERENCES public.account(id) ON DELETE SET NULL;
 
-ALTER TABLE ONLY public.result_mark
-    ADD CONSTRAINT sfk_result_mark_remover FOREIGN KEY (removed_by_id) REFERENCES public.account(id) ON DELETE SET NULL;
+ALTER TABLE ONLY public.check_mark
+    ADD CONSTRAINT sfk_check_mark_remover FOREIGN KEY (removed_by_id) REFERENCES public.account(id) ON DELETE SET NULL;
 
-ALTER TABLE ONLY public.result_mark
-    ADD CONSTRAINT sfk_result_mark_result FOREIGN KEY (result_id, workspace_id) REFERENCES public.result(id, workspace_id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.check_mark
+    ADD CONSTRAINT sfk_check_mark_result FOREIGN KEY (check_id, workspace_id) REFERENCES public.review_check(id, workspace_id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY public.result_mark
-    ADD CONSTRAINT sfk_result_mark_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE RESTRICT;
+ALTER TABLE ONLY public.check_mark
+    ADD CONSTRAINT sfk_check_mark_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE RESTRICT;
 
-ALTER TABLE ONLY public.result
+ALTER TABLE ONLY public.review_check
     ADD CONSTRAINT sfk_result_practice FOREIGN KEY (practice_id, workspace_id) REFERENCES public.practice(id, workspace_id) ON DELETE RESTRICT;
 
-ALTER TABLE ONLY public.result
+ALTER TABLE ONLY public.review_check
     ADD CONSTRAINT sfk_result_review FOREIGN KEY (review_id, workspace_id) REFERENCES public.review(id, workspace_id) ON DELETE RESTRICT;
 
-ALTER TABLE ONLY public.result
+ALTER TABLE ONLY public.review_check
     ADD CONSTRAINT sfk_result_version FOREIGN KEY (practice_version_id, practice_id, workspace_id) REFERENCES public.practice_version(id, practice_id, workspace_id) ON DELETE RESTRICT;
 
-ALTER TABLE ONLY public.result
+ALTER TABLE ONLY public.review_check
     ADD CONSTRAINT sfk_result_workflow FOREIGN KEY (workspace_id, workflow_key, workflow_version_id) REFERENCES public.workflow_version(workspace_id, workflow_key, id) ON DELETE RESTRICT;
 
-ALTER TABLE ONLY public.result
+ALTER TABLE ONLY public.review_check
     ADD CONSTRAINT sfk_result_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE RESTRICT;
 
 ALTER TABLE ONLY public.review_assignment
@@ -13185,7 +13085,7 @@ ALTER TABLE ONLY public.review_target
     ADD CONSTRAINT sfk_review_target_practice FOREIGN KEY (practice_version_id, workspace_id) REFERENCES public.practice_version(id, workspace_id) ON DELETE RESTRICT;
 
 ALTER TABLE ONLY public.review_target
-    ADD CONSTRAINT sfk_review_target_result FOREIGN KEY (result_id, workspace_id) REFERENCES public.result(id, workspace_id) ON DELETE SET NULL (result_id);
+    ADD CONSTRAINT sfk_review_target_result FOREIGN KEY (check_id, workspace_id) REFERENCES public.review_check(id, workspace_id) ON DELETE SET NULL (check_id);
 
 ALTER TABLE ONLY public.review
     ADD CONSTRAINT sfk_review_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE RESTRICT;
@@ -13214,11 +13114,11 @@ ALTER TABLE ONLY public.session_person
 ALTER TABLE ONLY public.session
     ADD CONSTRAINT sfk_session_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE RESTRICT;
 
-ALTER TABLE ONLY public.sighting
-    ADD CONSTRAINT sfk_sighting_problem FOREIGN KEY (problem_id, workspace_id) REFERENCES public.problem(id, workspace_id);
+ALTER TABLE ONLY public.finding
+    ADD CONSTRAINT sfk_finding_problem FOREIGN KEY (problem_id, workspace_id) REFERENCES public.problem(id, workspace_id);
 
-ALTER TABLE ONLY public.sighting
-    ADD CONSTRAINT sfk_sighting_result FOREIGN KEY (result_id, workspace_id) REFERENCES public.result(id, workspace_id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.finding
+    ADD CONSTRAINT sfk_finding_result FOREIGN KEY (check_id, workspace_id) REFERENCES public.review_check(id, workspace_id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.silent_mode
     ADD CONSTRAINT sfk_silent_mode_changed_by_account FOREIGN KEY (changed_by_account_id) REFERENCES public.account(id) ON DELETE SET NULL;
@@ -13245,13 +13145,13 @@ ALTER TABLE ONLY public.text_source
     ADD CONSTRAINT sfk_text_source_feedback_person FOREIGN KEY (feedback_id, person_account_id, workspace_id) REFERENCES public.feedback(id, person_account_id, workspace_id) ON DELETE CASCADE DEFERRABLE;
 
 ALTER TABLE ONLY public.text_source
-    ADD CONSTRAINT sfk_text_source_problem FOREIGN KEY (problem_id, result_id, workspace_id) REFERENCES public.sighting(problem_id, result_id, workspace_id) ON DELETE CASCADE;
+    ADD CONSTRAINT sfk_text_source_problem FOREIGN KEY (problem_id, check_id, workspace_id) REFERENCES public.finding(problem_id, check_id, workspace_id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.text_source
-    ADD CONSTRAINT sfk_text_source_result FOREIGN KEY (result_id, workspace_id) REFERENCES public.result(id, workspace_id) ON DELETE CASCADE;
+    ADD CONSTRAINT sfk_text_source_result FOREIGN KEY (check_id, workspace_id) REFERENCES public.review_check(id, workspace_id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.text_source
-    ADD CONSTRAINT sfk_text_source_result_person FOREIGN KEY (result_id, person_account_id, workspace_id) REFERENCES public.result(id, about_account_id, workspace_id) ON DELETE CASCADE DEFERRABLE;
+    ADD CONSTRAINT sfk_text_source_result_person FOREIGN KEY (check_id, person_account_id, workspace_id) REFERENCES public.review_check(id, about_account_id, workspace_id) ON DELETE CASCADE DEFERRABLE;
 
 ALTER TABLE ONLY public.text_source
     ADD CONSTRAINT sfk_text_source_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE RESTRICT;
@@ -13263,7 +13163,7 @@ ALTER TABLE ONLY public.tool_action
     ADD CONSTRAINT sfk_tool_action_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE RESTRICT;
 
 ALTER TABLE ONLY public."user"
-    ADD CONSTRAINT sfk_user_provider FOREIGN KEY (provider_id) REFERENCES public.identity_provider(id);
+    ADD CONSTRAINT sfk_user_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
 
 ALTER TABLE ONLY public.work_copy_generation
     ADD CONSTRAINT sfk_work_copy_generation_account FOREIGN KEY (account_id) REFERENCES public.account(id);
@@ -13471,10 +13371,6 @@ CREATE POLICY feedback_copy_location_owner ON public.feedback_copy_location TO h
 
 ALTER TABLE public.feedback_plan ENABLE ROW LEVEL SECURITY;
 
-ALTER TABLE public.feedback_plan_advice ENABLE ROW LEVEL SECURITY;
-
-CREATE POLICY feedback_plan_advice_owner ON public.feedback_plan_advice TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
-
 ALTER TABLE public.feedback_plan_ended_session ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY feedback_plan_ended_session_owner ON public.feedback_plan_ended_session TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
@@ -13621,9 +13517,9 @@ ALTER TABLE public.session_person ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY session_person_owner ON public.session_person TO hephaestus_app USING ((workspace_id = public.current_owner_workspace())) WITH CHECK ((workspace_id = public.current_owner_workspace()));
 
-ALTER TABLE public.sighting ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.finding ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY sighting_owner ON public.sighting TO hephaestus_app USING ((workspace_id = COALESCE(public.current_owner_workspace(), workspace_id))) WITH CHECK ((workspace_id = COALESCE(public.current_owner_workspace(), workspace_id)));
+CREATE POLICY finding_owner ON public.finding TO hephaestus_app USING ((workspace_id = COALESCE(public.current_owner_workspace(), workspace_id))) WITH CHECK ((workspace_id = COALESCE(public.current_owner_workspace(), workspace_id)));
 
 ALTER TABLE public.thread_message ENABLE ROW LEVEL SECURITY;
 
@@ -14124,10 +14020,6 @@ GRANT UPDATE(note) ON TABLE public.calibration_capture TO hephaestus_app;
 
 GRANT UPDATE(note_edited_at) ON TABLE public.calibration_capture TO hephaestus_app;
 
-GRANT UPDATE(expected_outcome) ON TABLE public.calibration_capture TO hephaestus_app;
-
-GRANT UPDATE(expected_at) ON TABLE public.calibration_capture TO hephaestus_app;
-
 GRANT UPDATE(runtime_case) ON TABLE public.calibration_capture TO hephaestus_app;
 
 REVOKE ALL ON TABLE public.calibration_file FROM hephaestus_app;
@@ -14245,3 +14137,407 @@ REVOKE ALL ON FUNCTION public.item_watch() FROM hephaestus_app;
 REVOKE ALL ON FUNCTION public.llm_adjust_charges() FROM hephaestus_app;
 REVOKE ALL ON FUNCTION public.llm_record_charges() FROM hephaestus_app;
 REVOKE ALL ON FUNCTION public.plan_text_names(x text, people text[]) FROM hephaestus_app;
+
+CREATE TABLE public.organization (
+    id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    name varchar(255) NOT NULL,
+    host varchar(253) UNIQUE NOT NULL,
+    first_organization boolean NOT NULL DEFAULT false,
+    state varchar(16) NOT NULL DEFAULT 'ACTIVE' CHECK (state IN ('ACTIVE','SUSPENDED','ERASING')),
+    erase_after timestamptz,
+    version bigint NOT NULL DEFAULT 0,
+    CONSTRAINT ck_organization CHECK (host = lower(host) AND (NOT first_organization OR state = 'ACTIVE')
+        AND ((state = 'ERASING') = (erase_after IS NOT NULL)))
+);
+
+CREATE UNIQUE INDEX uq_first_organization ON public.organization(first_organization) WHERE first_organization;
+
+CREATE FUNCTION public.current_organization() RETURNS bigint LANGUAGE sql STABLE PARALLEL SAFE AS $$
+    SELECT nullif(current_setting('hephaestus.organization_id',true),'')::bigint
+$$;
+
+ALTER TABLE public.integration_server ADD CONSTRAINT fk_server_workspace
+    FOREIGN KEY (organization_id,workspace_id) REFERENCES public.workspace(organization_id,id);
+
+CREATE TABLE public.integration_app (
+    id uuid PRIMARY KEY,
+    organization_id bigint,
+    workspace_id bigint,
+    server_id bigint,
+    type varchar(10),
+    server_url varchar(512),
+    client_id varchar(512) NOT NULL,
+    client_secret text NOT NULL,
+    scopes varchar(512) NOT NULL,
+    version bigint NOT NULL,
+    CONSTRAINT fk_app_workspace FOREIGN KEY (organization_id,workspace_id) REFERENCES public.workspace(organization_id,id),
+    CONSTRAINT fk_app_server FOREIGN KEY (organization_id,server_id) REFERENCES public.integration_server(organization_id,id),
+    CONSTRAINT ck_app_owner CHECK (
+        (organization_id IS NULL AND workspace_id IS NULL AND server_id IS NULL AND type IS NOT NULL AND server_url IS NOT NULL)
+        OR (organization_id IS NOT NULL AND server_id IS NOT NULL AND type IS NULL AND server_url IS NULL))
+);
+
+ALTER TABLE public.login_provider
+    ADD CONSTRAINT fk_login_server FOREIGN KEY (organization_id,server_id) REFERENCES public.integration_server(organization_id,id),
+    ADD CONSTRAINT fk_login_app FOREIGN KEY (app_id) REFERENCES public.integration_app(id);
+
+CREATE FUNCTION public.check_app_server() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.server_id IS NOT NULL AND NOT EXISTS (
+        SELECT FROM public.integration_server s WHERE s.id=NEW.server_id AND s.organization_id=NEW.organization_id
+            AND (s.workspace_id IS NULL OR s.workspace_id=NEW.workspace_id)
+    ) THEN RAISE EXCEPTION 'The app and server must have the same owner.' USING ERRCODE='23503'; END IF;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER app_server BEFORE INSERT OR UPDATE OF organization_id,workspace_id,server_id ON public.integration_app
+    FOR EACH ROW EXECUTE FUNCTION public.check_app_server();
+
+CREATE FUNCTION public.check_login_app() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT FROM public.integration_server s JOIN public.integration_app a ON a.id=NEW.app_id
+        WHERE s.id=NEW.server_id AND s.organization_id=NEW.organization_id AND s.workspace_id IS NULL
+            AND s.type=NEW.type AND s.server_url=NEW.base_url AND a.workspace_id IS NULL
+            AND ((a.server_id=s.id AND a.organization_id=s.organization_id) OR (a.type=s.type AND a.server_url=s.server_url))
+    ) THEN RAISE EXCEPTION 'Sign-in requires an app for this organization and server.' USING ERRCODE='23503'; END IF;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER login_app BEFORE INSERT OR UPDATE ON public.login_provider
+    FOR EACH ROW EXECUTE FUNCTION public.check_login_app();
+
+CREATE TABLE public.emergency_access (
+    id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    workspace_id bigint NOT NULL REFERENCES public.workspace(id) ON DELETE CASCADE,
+    instance_admin_id bigint NOT NULL REFERENCES public.account(id),
+    reason varchar(500) NOT NULL,
+    started_at timestamptz NOT NULL,
+    expires_at timestamptz NOT NULL,
+    ended_at timestamptz,
+    CONSTRAINT ck_emergency_access CHECK (length(trim(reason)) > 0 AND expires_at = started_at + interval '1 hour'
+        AND (ended_at IS NULL OR ended_at >= started_at))
+);
+
+CREATE TABLE public.problem_absence (
+    workspace_id bigint NOT NULL,
+    check_id uuid NOT NULL,
+    problem_id uuid NOT NULL,
+    PRIMARY KEY (check_id,problem_id),
+    FOREIGN KEY (check_id,workspace_id) REFERENCES public.review_check(id,workspace_id) ON DELETE CASCADE,
+    FOREIGN KEY (problem_id,workspace_id) REFERENCES public.problem(id,workspace_id)
+);
+
+CREATE INDEX idx_absence_problem ON public.problem_absence(workspace_id,problem_id);
+
+CREATE TABLE public.artifact_reference (
+    workspace_id bigint NOT NULL,
+    artifact_id uuid NOT NULL,
+    owner_kind text NOT NULL,
+    owner_id uuid NOT NULL,
+    PRIMARY KEY (workspace_id,artifact_id,owner_kind,owner_id),
+    FOREIGN KEY (workspace_id,artifact_id) REFERENCES public.artifact(workspace_id,id) ON DELETE CASCADE
+);
+
+ALTER TABLE gitlab."group" ADD CONSTRAINT fk_group_connection
+    FOREIGN KEY (connection_id,workspace_id) REFERENCES public.connection(id,workspace_id);
+
+ALTER TABLE public.integration_app ENABLE ROW LEVEL SECURITY;
+CREATE POLICY integration_app_owner ON public.integration_app TO hephaestus_app
+    USING (organization_id = public.current_organization() OR organization_id IS NULL)
+    WITH CHECK (organization_id = public.current_organization() OR (organization_id IS NULL AND public.current_organization() IS NULL));
+
+ALTER TABLE public.account ADD CONSTRAINT fk_account_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id);
+ALTER TABLE public.account ENABLE ROW LEVEL SECURITY;
+CREATE POLICY account_organization ON public.account TO hephaestus_app
+    USING (organization_id = public.current_organization()) WITH CHECK (organization_id = public.current_organization());
+
+ALTER TABLE public.membership ADD CONSTRAINT fk_membership_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id);
+ALTER TABLE public.membership ENABLE ROW LEVEL SECURITY;
+CREATE POLICY membership_organization ON public.membership TO hephaestus_app
+    USING (organization_id = public.current_organization()) WITH CHECK (organization_id = public.current_organization());
+
+ALTER TABLE public.identity ADD CONSTRAINT fk_identity_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id);
+ALTER TABLE public.identity ENABLE ROW LEVEL SECURITY;
+CREATE POLICY identity_organization ON public.identity TO hephaestus_app
+    USING (organization_id = public.current_organization()) WITH CHECK (organization_id = public.current_organization());
+
+ALTER TABLE public.workspace ADD CONSTRAINT fk_workspace_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id);
+ALTER TABLE public.workspace ENABLE ROW LEVEL SECURITY;
+CREATE POLICY workspace_organization ON public.workspace TO hephaestus_app
+    USING (organization_id = public.current_organization()) WITH CHECK (organization_id = public.current_organization());
+
+ALTER TABLE public.integration_server ADD CONSTRAINT fk_integration_server_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id);
+ALTER TABLE public.integration_server ENABLE ROW LEVEL SECURITY;
+CREATE POLICY integration_server_organization ON public.integration_server TO hephaestus_app
+    USING (organization_id = public.current_organization()) WITH CHECK (organization_id = public.current_organization());
+
+ALTER TABLE public.login_provider ADD CONSTRAINT fk_login_provider_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id);
+ALTER TABLE public.login_provider ENABLE ROW LEVEL SECURITY;
+CREATE POLICY login_provider_organization ON public.login_provider TO hephaestus_app
+    USING (organization_id = public.current_organization()) WITH CHECK (organization_id = public.current_organization());
+
+ALTER TABLE public.workspace_slug_history ADD CONSTRAINT fk_workspace_slug_history_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id);
+ALTER TABLE public.workspace_slug_history ENABLE ROW LEVEL SECURITY;
+CREATE POLICY workspace_slug_history_organization ON public.workspace_slug_history TO hephaestus_app
+    USING (organization_id = public.current_organization()) WITH CHECK (organization_id = public.current_organization());
+
+ALTER TABLE public.workspace_slug_reservation ADD CONSTRAINT fk_workspace_slug_reservation_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id);
+ALTER TABLE public.workspace_slug_reservation ENABLE ROW LEVEL SECURITY;
+CREATE POLICY workspace_slug_reservation_organization ON public.workspace_slug_reservation TO hephaestus_app
+    USING (organization_id = public.current_organization()) WITH CHECK (organization_id = public.current_organization());
+
+ALTER TABLE public.problem_absence ENABLE ROW LEVEL SECURITY;
+CREATE POLICY problem_absence_owner ON public.problem_absence TO hephaestus_app
+    USING (workspace_id = public.current_owner_workspace()) WITH CHECK (workspace_id = public.current_owner_workspace());
+
+ALTER TABLE public.emergency_access ENABLE ROW LEVEL SECURITY;
+CREATE POLICY emergency_access_owner ON public.emergency_access TO hephaestus_app
+    USING (workspace_id = public.current_owner_workspace()) WITH CHECK (workspace_id = public.current_owner_workspace());
+
+ALTER TABLE public.artifact_reference ENABLE ROW LEVEL SECURITY;
+CREATE POLICY artifact_reference_owner ON public.artifact_reference TO hephaestus_app
+    USING (workspace_id = public.current_owner_workspace()) WITH CHECK (workspace_id = public.current_owner_workspace());
+
+ALTER TABLE gitlab."group" ENABLE ROW LEVEL SECURITY;
+CREATE POLICY group_owner ON gitlab."group" TO hephaestus_app
+    USING (workspace_id = public.current_owner_workspace()) WITH CHECK (workspace_id = public.current_owner_workspace());
+
+-- Ordinary account and workspace requests bind no verified person. A restore can bind identities without an account.
+CREATE FUNCTION public.tool_person_subjects(tool text)
+RETURNS TABLE(workspace_id bigint, connection_id bigint, subject text, identity_id bigint, provider_id bigint, team_id text)
+LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    WITH bound AS (
+        SELECT nullif(current_setting('hephaestus.owner_person',true),'')::jsonb AS person
+    )
+    SELECT DISTINCT c.workspace_id, c.id, s.subject, i.id, p.id, c.provider_team_id::text
+    FROM bound b
+    CROSS JOIN LATERAL jsonb_to_recordset(b.person->'identities') s(provider bigint, subject text, team text)
+    JOIN public.integration_server p ON p.id=s.provider AND p.type=tool
+    JOIN public.connection c ON c.kind=p.type
+    JOIN public.workspace w ON w.id=c.workspace_id AND w.organization_id=p.organization_id
+        AND (p.workspace_id IS NULL OR p.workspace_id=w.id)
+        AND c.origin=coalesce(p.outline_origin,p.server_url)
+        AND (s.team IS NULL OR c.provider_team_id=s.team)
+    LEFT JOIN public.identity i ON i.provider_id=p.id AND i.provider_user_key=s.subject
+        AND (i.provider_team_id='' OR i.provider_team_id=c.provider_team_id)
+    WHERE public.current_owner_workspace() IS NULL AND public.current_owner_board() IS NULL
+      AND (b.person->>'account')::bigint IS NOT DISTINCT FROM public.current_owner_account()
+      AND (public.current_owner_account() IS NULL OR i.id IS NULL OR i.account_id=public.current_owner_account())
+$$;
+REVOKE ALL ON FUNCTION public.tool_person_subjects(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.tool_person_subjects(text) TO hephaestus_app;
+
+-- An UPDATE must pass the SELECT policy on its new row too. The statement snapshot still has the old author.
+-- Return only keys, only for a role installed by the migration owner, and never query through a caller's search path.
+CREATE FUNCTION public.tool_person_rows(target regclass, role_column name, tool text)
+RETURNS TABLE(workspace_id bigint, connection_id bigint, id bigint)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+    source text;
+BEGIN
+    IF nullif(current_setting('hephaestus.owner_person',true),'') IS NULL OR public.current_owner_workspace() IS NOT NULL THEN
+        RETURN;
+    END IF;
+    SELECT format('%I.%I',n.nspname,c.relname) INTO STRICT source
+    FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+    JOIN pg_policy p ON p.polrelid=c.oid AND p.polname='read_'||role_column
+    WHERE c.oid=target AND c.relowner=current_user::regrole AND c.relkind='r'
+      AND c.relrowsecurity AND role_column ~ '_subject$';
+    RETURN QUERY EXECUTE format('SELECT r.workspace_id,r.connection_id,r.id FROM %s r
+        WHERE (r.workspace_id,r.connection_id,r.%I) IN
+        (SELECT s.workspace_id,s.connection_id,s.subject FROM public.tool_person_subjects($1) s)',source,role_column)
+        USING tool;
+END $$;
+REVOKE ALL ON FUNCTION public.tool_person_rows(regclass,name,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.tool_person_rows(regclass,name,text) TO hephaestus_app;
+
+-- Called once by the owner after creating the tool's strict workspace policies. The role columns determine the joins.
+CREATE FUNCTION public.install_tool_person_policies(ns regnamespace, tool text) RETURNS void
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+    t record;
+    access text;
+    write_check text;
+BEGIN
+    FOR t IN
+        SELECT c.oid::regclass AS target, a.attname AS col, a.attnotnull AS required
+        FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid
+        WHERE c.relnamespace=ns AND c.relkind IN ('r','p') AND NOT c.relispartition
+          AND a.attnum>0 AND NOT a.attisdropped AND (a.attname='identity_id' OR a.attname ~ '_subject$')
+        ORDER BY c.oid,a.attnum
+    LOOP
+        IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid=t.target) THEN
+            RAISE EXCEPTION 'Missing workspace policy for %', t.target;
+        END IF;
+        access := format('(workspace_id,connection_id,%I) IN
+            (SELECT s.workspace_id,s.connection_id,s.%I FROM public.tool_person_subjects(%L) s)',
+            t.col, CASE WHEN t.col='identity_id' THEN 'identity_id' ELSE 'subject' END, tool);
+        IF t.col='identity_id' THEN
+            access := access || ' OR (identity_id=nullif(current_setting(''hephaestus.unlink_identity'',true),'''')::bigint
+                AND public.current_owner_workspace() IS NULL
+                AND EXISTS (SELECT FROM public.identity i WHERE i.id=identity_id AND i.disabled_at IS NOT NULL))';
+        END IF;
+        EXECUTE format('CREATE POLICY %I ON %s FOR SELECT TO hephaestus_app USING (%s)',
+            'read_'||t.col,t.target,CASE WHEN t.required THEN access ELSE
+                format('(workspace_id,connection_id,id) IN
+                    (SELECT s.workspace_id,s.connection_id,s.id FROM public.tool_person_rows(%L,%L,%L) s)',
+                    t.target::text,t.col,tool) END);
+        IF t.required THEN
+            EXECUTE format('CREATE POLICY %I ON %s FOR DELETE TO hephaestus_app USING (%s)',
+                'erase_'||t.col,t.target,access);
+        ELSE
+            write_check := format('%I IS NULL AND (workspace_id,connection_id) IN
+                (SELECT s.workspace_id,s.connection_id FROM public.tool_person_subjects(%L) s)',t.col,tool);
+            EXECUTE format('CREATE POLICY %I ON %s FOR UPDATE TO hephaestus_app USING (%s) WITH CHECK (%s)',
+                'erase_'||t.col,t.target,access,write_check);
+        END IF;
+    END LOOP;
+END $$;
+REVOKE ALL ON FUNCTION public.install_tool_person_policies(regnamespace,text) FROM PUBLIC, hephaestus_app;
+
+ALTER TABLE outline.collection
+    ADD CONSTRAINT ck_outline_collection_access CHECK (
+        (state = 'ENABLED' AND readers_synced_at IS NOT NULL) OR
+        (permission IS NULL AND readers_synced_at IS NULL AND memberships_synced_at IS NULL
+            AND reader_lifecycle IS NULL AND reader_credential IS NULL));
+CREATE TABLE outline."group" (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    workspace_id bigint NOT NULL,
+    connection_id bigint NOT NULL,
+    group_id varchar(64) NOT NULL,
+    name varchar(255) NOT NULL CHECK (btrim(name) <> ''),
+    synced_at timestamptz NOT NULL,
+    UNIQUE (workspace_id, connection_id, group_id),
+    CONSTRAINT sfk_outline_group_connection FOREIGN KEY (connection_id, workspace_id)
+        REFERENCES public.connection(id, workspace_id) ON DELETE CASCADE
+);
+
+CREATE TABLE outline.group_membership (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    workspace_id bigint NOT NULL,
+    connection_id bigint NOT NULL,
+    group_id varchar(64) NOT NULL,
+    identity_id bigint NOT NULL REFERENCES public.identity(id) ON DELETE CASCADE,
+    UNIQUE (workspace_id, connection_id, group_id, identity_id),
+    CONSTRAINT sfk_outline_group_membership FOREIGN KEY (workspace_id, connection_id, group_id)
+        REFERENCES outline."group"(workspace_id, connection_id, group_id) ON DELETE CASCADE
+);
+
+CREATE TABLE outline.collection_membership (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    workspace_id bigint NOT NULL,
+    connection_id bigint NOT NULL,
+    collection_id bigint NOT NULL,
+    identity_id bigint NOT NULL REFERENCES public.identity(id) ON DELETE CASCADE,
+    permission varchar(16) NOT NULL CHECK (permission IN ('read','read_write','admin')),
+    UNIQUE (workspace_id, connection_id, collection_id, identity_id),
+    CONSTRAINT sfk_outline_collection_membership FOREIGN KEY (workspace_id, connection_id, collection_id)
+        REFERENCES outline.collection(workspace_id, connection_id, id) ON DELETE CASCADE
+);
+
+CREATE TABLE outline.collection_group_membership (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    workspace_id bigint NOT NULL,
+    connection_id bigint NOT NULL,
+    collection_id bigint NOT NULL,
+    group_id varchar(64) NOT NULL,
+    permission varchar(16) NOT NULL CHECK (permission IN ('read','read_write','admin')),
+    UNIQUE (workspace_id, connection_id, collection_id, group_id),
+    CONSTRAINT sfk_outline_collection_group_collection FOREIGN KEY (workspace_id, connection_id, collection_id)
+        REFERENCES outline.collection(workspace_id, connection_id, id) ON DELETE CASCADE,
+    CONSTRAINT sfk_outline_collection_group FOREIGN KEY (workspace_id, connection_id, group_id)
+        REFERENCES outline."group"(workspace_id, connection_id, group_id) ON DELETE CASCADE
+);
+
+CREATE TABLE outline.document_user (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    workspace_id bigint NOT NULL,
+    connection_id bigint NOT NULL,
+    document_id bigint NOT NULL,
+    identity_id bigint NOT NULL REFERENCES public.identity(id) ON DELETE CASCADE,
+    revision bigint NOT NULL,
+    checked_at timestamptz NOT NULL,
+    guest boolean NOT NULL,
+    UNIQUE (workspace_id, connection_id, document_id, identity_id),
+    CONSTRAINT sfk_outline_document_user FOREIGN KEY (workspace_id, connection_id, document_id)
+        REFERENCES outline.document(workspace_id, connection_id, id) ON DELETE CASCADE
+);
+CREATE INDEX ix_outline_document_user_identity ON outline.document_user(identity_id);
+CREATE INDEX ix_outline_collection_membership_identity ON outline.collection_membership(identity_id);
+CREATE INDEX ix_outline_group_membership_identity ON outline.group_membership(identity_id);
+CREATE INDEX ix_outline_collection_group ON outline.collection_group_membership(workspace_id, connection_id, group_id);
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON outline."group", outline.group_membership,
+    outline.collection_membership, outline.collection_group_membership, outline.document_user TO hephaestus_app;
+GRANT USAGE, SELECT ON SEQUENCE outline.group_id_seq, outline.collection_group_membership_id_seq,
+    outline.group_membership_id_seq, outline.collection_membership_id_seq,
+    outline.document_user_id_seq TO hephaestus_app;
+
+CREATE TABLE outline.comment (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    workspace_id bigint NOT NULL,
+    connection_id bigint NOT NULL,
+    document_id bigint NOT NULL,
+    comment_id varchar(64) NOT NULL,
+    parent_comment_id varchar(64),
+    author_subject varchar(64),
+    created_at timestamptz NOT NULL,
+    updated_at timestamptz NOT NULL,
+    body text,
+    anchor_text text,
+    resolved_at timestamptz,
+    resolver_subject varchar(64),
+    reader_registration bigint NOT NULL,
+    reader_generation bigint NOT NULL,
+    document_revision bigint NOT NULL,
+    UNIQUE (workspace_id, connection_id, document_id, comment_id),
+    CONSTRAINT sfk_outline_comment_document FOREIGN KEY (workspace_id, connection_id, document_id)
+        REFERENCES outline.document(workspace_id, connection_id, id) ON DELETE CASCADE,
+    CONSTRAINT ck_outline_comment_body CHECK (author_subject IS NOT NULL OR (body IS NULL AND anchor_text IS NULL))
+);
+
+CREATE TABLE outline.revision (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    workspace_id bigint NOT NULL,
+    connection_id bigint NOT NULL,
+    document_id bigint NOT NULL,
+    revision_id varchar(64) NOT NULL,
+    author_subject varchar(64),
+    created_at timestamptz NOT NULL,
+    reader_registration bigint NOT NULL,
+    reader_generation bigint NOT NULL,
+    document_revision bigint NOT NULL,
+    UNIQUE (workspace_id, connection_id, document_id, revision_id),
+    CONSTRAINT sfk_outline_revision_document FOREIGN KEY (workspace_id, connection_id, document_id)
+        REFERENCES outline.document(workspace_id, connection_id, id) ON DELETE CASCADE
+);
+
+CREATE TABLE outline.document_collaborator (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    workspace_id bigint NOT NULL,
+    connection_id bigint NOT NULL,
+    document_id bigint NOT NULL,
+    collaborator_subject varchar(64) NOT NULL,
+    UNIQUE (workspace_id, connection_id, document_id, collaborator_subject),
+    CONSTRAINT sfk_outline_document_collaborator_document FOREIGN KEY (workspace_id, connection_id, document_id)
+        REFERENCES outline.document(workspace_id, connection_id, id) ON DELETE CASCADE
+);
+
+ALTER TABLE outline.document ADD CONSTRAINT ck_outline_document_tombstone CHECK (deleted_at IS NULL OR
+    (body_markdown IS NULL AND content_hash IS NULL AND created_by_subject IS NULL AND updated_by_subject IS NULL));
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON outline.comment, outline.revision, outline.document_collaborator TO hephaestus_app;
+GRANT USAGE, SELECT ON SEQUENCE outline.comment_id_seq, outline.revision_id_seq, outline.document_collaborator_id_seq TO hephaestus_app;
+
+DO $$ DECLARE t text; BEGIN
+    FOREACH t IN ARRAY ARRAY['collection','document','comment','revision','document_collaborator',
+            'group','group_membership','collection_membership',
+            'collection_group_membership','document_user'] LOOP
+        EXECUTE format('ALTER TABLE outline.%I ENABLE ROW LEVEL SECURITY', t);
+        EXECUTE format('CREATE POLICY %1$s_owner ON outline.%1$I TO hephaestus_app
+            USING (workspace_id = public.current_owner_workspace())
+            WITH CHECK (workspace_id = public.current_owner_workspace())', t);
+    END LOOP;
+END $$;
+SELECT public.install_tool_person_policies('outline','OUTLINE');
