@@ -33,22 +33,10 @@ erDiagram
         BIGINT item_id FK "NOT NULL"
         VARCHAR(1024) item_version "NOT NULL"
         TIMESTAMPTZ captured_at "NOT NULL"
-        VARCHAR(64) digest "NOT NULL"
         JSONB dependencies "NOT NULL"
         VARCHAR(4000) note
         TIMESTAMPTZ note_edited_at
         JSONB runtime_case
-    }
-
-    CalibrationFile {
-        UUID id PK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        BIGINT account_id FK,UK "NOT NULL"
-        UUID capture_id FK,UK "NOT NULL"
-        VARCHAR(1024) path UK "NOT NULL"
-        VARCHAR(64) sha256 "NOT NULL"
-        VARCHAR(9) permissions "NOT NULL"
-        BYTEA content "NOT NULL"
     }
 
     CalibrationSession {
@@ -286,8 +274,8 @@ erDiagram
         BIGINT id PK
         BIGINT item_id FK "NOT NULL"
         BIGINT practice_id FK "NOT NULL"
-        VARCHAR(1024) provider_origin "NOT NULL"
-        VARCHAR(16) provider_type "NOT NULL"
+        BIGINT server_id FK "NOT NULL"
+        VARCHAR(16) provider_type FK "NOT NULL"
         UUID review_id FK "NOT NULL"
         VARCHAR(255) subject "NOT NULL"
         VARCHAR(255) team_id
@@ -322,7 +310,6 @@ erDiagram
         BIGINT practice_version_id FK
         VARCHAR(16) status "NOT NULL"
         VARCHAR(48) reason
-        JSONB capture_decision
         JSONB method
         VARCHAR(16) sealed_feedback_mode
         VARCHAR(16) about
@@ -386,6 +373,7 @@ erDiagram
 
     Account["Account · Accounts"]
     Artifact["Artifact · Work"]
+    IntegrationServer["IntegrationServer · Accounts"]
     Item["Item · Work"]
     ItemConnection["ItemConnection · Work"]
     ItemEvent["ItemEvent · Work"]
@@ -408,7 +396,6 @@ erDiagram
     Account ||--o{ CalibrationCapture : has
     Item ||--o{ CalibrationCapture : has
     Workspace ||--o{ CalibrationCapture : has
-    CalibrationCapture ||--o{ CalibrationFile : has
     Account ||--o{ CalibrationSession : has
     CalibrationCapture ||--o{ CalibrationSession : references
     Workspace ||--o{ CalibrationSession : has
@@ -453,6 +440,7 @@ erDiagram
     Item ||--o{ ReviewItem : reviewed
     ReviewPractice ||--o{ ReviewItem : reviewed
     Workspace ||--o{ ReviewItem : reviewed
+    IntegrationServer ||--o{ ReviewItemCopiedIdentity : reviewed
     ReviewItem ||--o{ ReviewItemCopiedIdentity : reviewed
     Item ||--o{ ReviewOccasion : reviewed
     Practice ||--o{ ReviewPractice : reviewed
@@ -483,6 +471,7 @@ erDiagram
 
     class Account referenceEntity
     class Artifact referenceEntity
+    class IntegrationServer referenceEntity
     class Item referenceEntity
     class ItemConnection referenceEntity
     class ItemEvent referenceEntity

@@ -39,7 +39,6 @@ erDiagram
     }
 
     ArtifactReference {
-        UUID finding_id FK
         BIGINT workspace_id PK,FK
         UUID artifact_id PK,FK
         VARCHAR(16) owner_kind PK
@@ -182,6 +181,8 @@ erDiagram
         VARCHAR(48) source_tool FK "NOT NULL"
         BIGINT server_id FK "NOT NULL"
         BIGINT parent_item_id FK
+        ARRAY link_keys
+        TSVECTOR words
     }
 
     ItemEvent {
@@ -203,13 +204,21 @@ erDiagram
     }
 
     ItemRelation {
-        BIGINT workspace_id PK,FK
-        BIGINT connection_id PK,FK
-        BIGINT from_item_id PK,FK
-        VARCHAR(64) kind PK
-        BIGINT to_item_id PK,FK
-        TEXT occurrence_id
+        BIGINT id PK
+        BIGINT workspace_id FK "NOT NULL"
+        BIGINT connection_id FK "NOT NULL"
+        BIGINT from_item_id FK "NOT NULL"
+        VARCHAR(64) kind "NOT NULL"
+        BIGINT to_item_id FK
+        VARCHAR(64) to_link
+        TEXT from_part "NOT NULL"
+        TEXT from_member
+        TEXT from_place "NOT NULL"
         TEXT version "NOT NULL"
+        TEXT to_part "NOT NULL"
+        TEXT to_member
+        TEXT to_place
+        TEXT to_version
     }
 
     ProviderCredentialPause {
@@ -253,7 +262,7 @@ erDiagram
         VARCHAR(255) name
         VARCHAR(255) type
         BIGINT native_id UK "NOT NULL"
-        BIGINT provider_id FK,UK "NOT NULL"
+        BIGINT server_id FK,UK "NOT NULL"
     }
 
     WorkspaceSyncState {
@@ -310,7 +319,7 @@ erDiagram
         BIGINT issue_id FK
         TEXT body
         BIGINT native_id UK "NOT NULL"
-        BIGINT provider_id FK,UK "NOT NULL"
+        BIGINT server_id FK,UK "NOT NULL"
         BOOLEAN authored_text_erased "NOT NULL"
         BIGINT pull_request_id FK
     }
@@ -355,7 +364,7 @@ erDiagram
         BIGINT proof_connection_id
         BIGINT proof_access_generation
         BIGINT connection_id FK,UK "NOT NULL"
-        BIGINT provider_id FK "NOT NULL"
+        BIGINT server_id FK "NOT NULL"
         BOOLEAN chosen_to_act "NOT NULL"
     }
 
@@ -383,12 +392,11 @@ erDiagram
         TIMESTAMPTZ last_sync_at
         VARCHAR(32) state_reason
         TEXT body
-        BIGINT parent_issue_id FK
         INTEGER sub_issues_total
         INTEGER sub_issues_completed
         BIGINT issue_type_id FK
         BIGINT native_id
-        BIGINT provider_id FK "NOT NULL"
+        BIGINT server_id FK "NOT NULL"
         TIMESTAMPTZ deleted_at
         TIMESTAMPTZ discussions_observed_at
         BOOLEAN discussion_read_whole
@@ -399,11 +407,6 @@ erDiagram
     GithubIssueAssignee {
         BIGINT issue_id PK,FK
         BIGINT user_id PK,FK
-    }
-
-    GithubIssueBlocking {
-        BIGINT blocked_issue_id PK,FK
-        BIGINT blocking_issue_id PK,FK
     }
 
     GithubIssueLabel {
@@ -432,7 +435,7 @@ erDiagram
         TIMESTAMPTZ created_at
         TIMESTAMPTZ updated_at
         BIGINT native_id
-        BIGINT provider_id FK "NOT NULL"
+        BIGINT server_id FK "NOT NULL"
     }
 
     GithubMilestone {
@@ -450,7 +453,7 @@ erDiagram
         TEXT description
         TIMESTAMPTZ last_sync_at
         BIGINT native_id
-        BIGINT provider_id FK "NOT NULL"
+        BIGINT server_id FK "NOT NULL"
         BOOLEAN authored_text_erased "NOT NULL"
     }
 
@@ -464,7 +467,7 @@ erDiagram
         VARCHAR(255) login UK "NOT NULL"
         VARCHAR(255) name
         TIMESTAMPTZ last_sync_at
-        BIGINT provider_id FK,UK "NOT NULL"
+        BIGINT server_id FK,UK "NOT NULL"
     }
 
     GithubOrganizationMember {
@@ -476,7 +479,7 @@ erDiagram
     GithubPullRequest {
         TEXT node_id
         BIGINT id PK
-        BIGINT provider_id FK "NOT NULL"
+        BIGINT server_id FK "NOT NULL"
         BIGINT repository_id FK,UK "NOT NULL"
         INTEGER number UK "NOT NULL"
         BIGINT native_id
@@ -528,11 +531,6 @@ erDiagram
         BIGINT user_id PK,FK
     }
 
-    GithubPullRequestClosingIssue {
-        BIGINT pull_request_id PK,FK
-        BIGINT issue_id PK,FK
-    }
-
     GithubPullRequestLabel {
         BIGINT pull_request_id PK,FK
         BIGINT label_id PK,FK
@@ -554,7 +552,7 @@ erDiagram
         BIGINT organization_id FK
         TIMESTAMPTZ last_sync_at
         BIGINT native_id FK,UK "NOT NULL"
-        BIGINT provider_id FK,UK "NOT NULL"
+        BIGINT server_id FK,UK "NOT NULL"
         TIMESTAMPTZ metadata_observed_at
         TIMESTAMPTZ readers_listed_at
         BIGINT readers_generation "NOT NULL"
@@ -562,7 +560,7 @@ erDiagram
 
     GithubRepositoryAccess {
         BIGINT id PK
-        BIGINT provider_id FK,UK "NOT NULL"
+        BIGINT server_id FK,UK "NOT NULL"
         BIGINT reader_native_id UK "NOT NULL"
         BIGINT connected_repository_id FK,UK "NOT NULL"
         BIGINT workspace_id FK,UK "NOT NULL"
@@ -601,7 +599,7 @@ erDiagram
         TIMESTAMPTZ created_at
         TIMESTAMPTZ updated_at
         BIGINT native_id UK "NOT NULL"
-        BIGINT provider_id FK,UK "NOT NULL"
+        BIGINT server_id FK,UK "NOT NULL"
         BOOLEAN authored_text_erased "NOT NULL"
     }
 
@@ -626,7 +624,7 @@ erDiagram
         TEXT diff_hunk
         BOOLEAN outdated
         BIGINT native_id UK "NOT NULL"
-        BIGINT provider_id FK,UK "NOT NULL"
+        BIGINT server_id FK,UK "NOT NULL"
         VARCHAR(16) side
         VARCHAR(16) start_side
         BOOLEAN authored_text_erased "NOT NULL"
@@ -648,7 +646,7 @@ erDiagram
         BOOLEAN outdated
         BIGINT resolved_by_id FK
         BIGINT native_id UK "NOT NULL"
-        BIGINT provider_id FK,UK "NOT NULL"
+        BIGINT server_id FK,UK "NOT NULL"
         VARCHAR(64) commit_sha
         TIMESTAMPTZ resolved_at
         TIMESTAMPTZ resolution_changed_at
@@ -665,7 +663,7 @@ erDiagram
         VARCHAR(32) privacy
         TIMESTAMPTZ updated_at
         BIGINT native_id UK "NOT NULL"
-        BIGINT provider_id FK,UK "NOT NULL"
+        BIGINT server_id FK,UK "NOT NULL"
         VARCHAR(512) slug UK
         BIGINT organization_id FK,UK
         TIMESTAMPTZ organization_missing_since
@@ -737,7 +735,7 @@ erDiagram
         BIGINT proof_connection_id
         BIGINT proof_access_generation
         BIGINT connection_id FK,UK "NOT NULL"
-        BIGINT provider_id FK "NOT NULL"
+        BIGINT server_id FK "NOT NULL"
         BOOLEAN chosen_to_act "NOT NULL"
     }
 
@@ -749,7 +747,7 @@ erDiagram
 
     GitlabDiscussion {
         BIGINT id PK
-        BIGINT provider_id FK "NOT NULL"
+        BIGINT server_id FK "NOT NULL"
         VARCHAR(128) native_id
         BIGINT merge_request_id FK
         BIGINT issue_id FK
@@ -765,7 +763,7 @@ erDiagram
         BIGINT workspace_id FK,UK "NOT NULL"
         BIGINT connection_id FK,UK "NOT NULL"
         BIGINT id PK,UK
-        BIGINT provider_id FK "NOT NULL"
+        BIGINT server_id FK "NOT NULL"
         BIGINT native_id UK "NOT NULL"
         BIGINT parent_group_id FK
         VARCHAR(512) full_path "NOT NULL"
@@ -790,7 +788,7 @@ erDiagram
 
     GitlabIssue {
         BIGINT id PK
-        BIGINT provider_id FK,UK "NOT NULL"
+        BIGINT server_id FK,UK "NOT NULL"
         BIGINT native_id UK "NOT NULL"
         BIGINT project_id FK "NOT NULL"
         INTEGER iid "NOT NULL"
@@ -804,7 +802,6 @@ erDiagram
         BOOLEAN confidential "NOT NULL"
         BIGINT author_id FK
         BIGINT closed_by_id FK
-        BIGINT parent_issue_id FK
         BIGINT milestone_id FK
         INTEGER user_notes_count
         INTEGER child_items_total
@@ -826,11 +823,6 @@ erDiagram
         BIGINT user_id PK,FK
     }
 
-    GitlabIssueBlocking {
-        BIGINT blocked_issue_id PK,FK
-        BIGINT blocking_issue_id PK,FK
-    }
-
     GitlabIssueLabel {
         BIGINT issue_id PK,FK
         BIGINT label_id PK,FK
@@ -846,7 +838,7 @@ erDiagram
 
     GitlabLabel {
         BIGINT id PK
-        BIGINT provider_id FK,UK "NOT NULL"
+        BIGINT server_id FK,UK "NOT NULL"
         BIGINT native_id UK
         BIGINT project_id FK
         BIGINT group_id FK
@@ -860,7 +852,7 @@ erDiagram
 
     GitlabMergeRequest {
         BIGINT id PK
-        BIGINT provider_id FK,UK "NOT NULL"
+        BIGINT server_id FK,UK "NOT NULL"
         BIGINT native_id UK "NOT NULL"
         BIGINT project_id FK "NOT NULL"
         INTEGER iid "NOT NULL"
@@ -915,11 +907,6 @@ erDiagram
         BIGINT user_id PK,FK
     }
 
-    GitlabMergeRequestClosingIssue {
-        BIGINT merge_request_id PK,FK
-        BIGINT issue_id PK,FK
-    }
-
     GitlabMergeRequestCommit {
         BIGINT merge_request_id PK,FK
         BIGINT commit_id PK,FK
@@ -932,7 +919,7 @@ erDiagram
 
     GitlabMilestone {
         BIGINT id PK
-        BIGINT provider_id FK,UK "NOT NULL"
+        BIGINT server_id FK,UK "NOT NULL"
         BIGINT native_id UK
         BIGINT project_id FK
         BIGINT group_id FK
@@ -951,7 +938,7 @@ erDiagram
 
     GitlabNote {
         BIGINT id PK
-        BIGINT provider_id FK,UK "NOT NULL"
+        BIGINT server_id FK,UK "NOT NULL"
         BIGINT native_id UK "NOT NULL"
         BIGINT merge_request_id FK
         BIGINT issue_id FK
@@ -972,7 +959,7 @@ erDiagram
 
     GitlabProject {
         BIGINT id PK,FK
-        BIGINT provider_id FK,UK "NOT NULL"
+        BIGINT server_id FK,UK "NOT NULL"
         BIGINT native_id FK,UK "NOT NULL"
         BIGINT group_id FK
         VARCHAR(512) path_with_namespace UK "NOT NULL"
@@ -997,7 +984,7 @@ erDiagram
     GitlabProjectAccess {
         BIGINT connected_project_id PK,FK
         BIGINT workspace_id FK "NOT NULL"
-        BIGINT provider_id FK "NOT NULL"
+        BIGINT server_id FK "NOT NULL"
         BIGINT reader_native_id PK
     }
 
@@ -1021,7 +1008,7 @@ erDiagram
 
     GitlabStoppedProject {
         BIGINT workspace_id FK,UK "NOT NULL"
-        BIGINT provider_id FK,UK "NOT NULL"
+        BIGINT server_id FK,UK "NOT NULL"
         BIGINT native_id UK "NOT NULL"
         UUID receipt
         BIGINT id PK
@@ -1042,7 +1029,6 @@ erDiagram
     }
 
     OutlineCollection {
-        VARCHAR(64) reader_subject
         VARCHAR(16) permission
         TIMESTAMPTZ memberships_synced_at
         BIGINT id PK,UK
@@ -1112,7 +1098,6 @@ erDiagram
     Account["Account · Accounts"]
     Connection["Connection · Connections"]
     FigmaMemberGrant["FigmaMemberGrant · Connections"]
-    Finding["Finding · Reviews"]
     GitRepository["GitRepository · Tables without an entity"]
     Identity["Identity · Accounts"]
     IntegrationServer["IntegrationServer · Accounts"]
@@ -1132,7 +1117,6 @@ erDiagram
     Artifact ||--o{ ArtifactDependency : references
     Artifact ||--o{ ArtifactReference : references
     ItemConnection ||--o{ ArtifactReference : references
-    Finding ||--o{ ArtifactReference : references
     CapturedWork ||--o{ CapturedVersion : has
     Workspace ||--o{ CapturedWork : has
     GitCommit ||--o{ CommitContributor : has
@@ -1153,12 +1137,12 @@ erDiagram
     Item ||--o{ ItemEvent : has
     Account ||--o{ ItemEvent : references
     Workspace ||--o{ ItemEvent : has
-    ItemConnection ||--o{ ItemRelation : workspace_id
-    ItemConnection ||--o{ ItemRelation : workspace_id
+    ItemConnection ||--o{ ItemRelation : references
+    Item ||--o{ ItemRelation : references
     Connection ||--o{ SyncJob : connection_id
     Connection ||--o{ SyncJob : connection_id
     Workspace ||--o{ SyncJob : has
-    IntegrationServer ||--o{ User : references
+    IntegrationServer ||--o{ User : has
     Connection ||--o{ WorkspaceSyncState : has
     Workspace ||--o{ WorkspaceSyncState : has
     FigmaSelection ||--o{ FigmaFile : references
@@ -1171,33 +1155,32 @@ erDiagram
     GithubPullRequest ||--o{ GithubComment : commented_on
     IntegrationServer ||--o{ GithubComment : commented_on
     Connection ||--o{ GithubConnectedRepository : has
-    IntegrationServer ||--o{ GithubConnectedRepository : references
+    IntegrationServer ||--o{ GithubConnectedRepository : has
     Workspace ||--o{ GithubConnectedRepository : has
     GithubRepository ||--o{ GithubDeletedItem : has
     User ||--o{ GithubIssue : authored_by
     User ||--o{ GithubIssue : references
     GithubIssueType ||--o{ GithubIssue : has
     GithubMilestone ||--o{ GithubIssue : has
-    GithubIssue ||--o{ GithubIssue : references
     GithubRepository ||--o{ GithubIssue : has
-    IntegrationServer ||--o{ GithubIssue : references
+    IntegrationServer ||--o{ GithubIssue : has
     GithubOrganization ||--o{ GithubIssueType : has
     GithubRepository ||--o{ GithubLabel : labeled
     IntegrationServer ||--o{ GithubLabel : labeled
     User ||--o{ GithubMilestone : created_by
     GithubRepository ||--o{ GithubMilestone : has
-    IntegrationServer ||--o{ GithubMilestone : references
-    IntegrationServer ||--o{ GithubOrganization : references
+    IntegrationServer ||--o{ GithubMilestone : has
+    IntegrationServer ||--o{ GithubOrganization : has
     User ||--o{ GithubPullRequest : authored_by
     User ||--o{ GithubPullRequest : references
     User ||--o{ GithubPullRequest : merged_by
     GithubMilestone ||--o{ GithubPullRequest : has
     GithubRepository ||--o{ GithubPullRequest : has
-    IntegrationServer ||--o{ GithubPullRequest : references
+    IntegrationServer ||--o{ GithubPullRequest : has
     GithubOrganization ||--o{ GithubRepository : has
-    IntegrationServer ||--o{ GithubRepository : references
+    IntegrationServer ||--o{ GithubRepository : has
     GithubConnectedRepository ||--o{ GithubRepositoryAccess : has
-    IntegrationServer ||--o{ GithubRepositoryAccess : references
+    IntegrationServer ||--o{ GithubRepositoryAccess : has
     User ||--o{ GithubReview : reviewed
     GithubPullRequest ||--o{ GithubReview : reviewed
     IntegrationServer ||--o{ GithubReview : reviewed
@@ -1211,28 +1194,27 @@ erDiagram
     User ||--o{ GithubReviewThread : reviewed
     IntegrationServer ||--o{ GithubReviewThread : reviewed
     GithubOrganization ||--o{ GithubTeam : has
-    IntegrationServer ||--o{ GithubTeam : references
+    IntegrationServer ||--o{ GithubTeam : has
     GitlabMergeRequest ||--o{ GitlabApproval : has
     User ||--o{ GitlabApproval : has
     Connection ||--o{ GitlabConnectedProject : has
-    IntegrationServer ||--o{ GitlabConnectedProject : references
+    IntegrationServer ||--o{ GitlabConnectedProject : has
     Workspace ||--o{ GitlabConnectedProject : has
     GitlabProject ||--o{ GitlabDeletedItem : has
     GitlabIssue ||--o{ GitlabDiscussion : has
     GitlabMergeRequest ||--o{ GitlabDiscussion : has
     User ||--o{ GitlabDiscussion : references
-    IntegrationServer ||--o{ GitlabDiscussion : references
+    IntegrationServer ||--o{ GitlabDiscussion : has
     Connection ||--o{ GitlabGroup : has
     GitlabGroup ||--o{ GitlabGroup : references
-    IntegrationServer ||--o{ GitlabGroup : references
+    IntegrationServer ||--o{ GitlabGroup : has
     GitlabGroup ||--o{ GitlabGroupMember : belongs_to
     User ||--o{ GitlabGroupMember : belongs_to
     User ||--o{ GitlabIssue : authored_by
     User ||--o{ GitlabIssue : references
     GitlabMilestone ||--o{ GitlabIssue : has
-    GitlabIssue ||--o{ GitlabIssue : references
     GitlabProject ||--o{ GitlabIssue : has
-    IntegrationServer ||--o{ GitlabIssue : references
+    IntegrationServer ||--o{ GitlabIssue : has
     GitlabConnectedProject ||--o{ GitlabItemRetry : references
     GitlabGroup ||--o{ GitlabLabel : labeled
     GitlabProject ||--o{ GitlabLabel : labeled
@@ -1242,25 +1224,25 @@ erDiagram
     User ||--o{ GitlabMergeRequest : has
     GitlabMilestone ||--o{ GitlabMergeRequest : has
     GitlabProject ||--o{ GitlabMergeRequest : has
-    IntegrationServer ||--o{ GitlabMergeRequest : references
+    IntegrationServer ||--o{ GitlabMergeRequest : has
     User ||--o{ GitlabMilestone : created_by
     GitlabGroup ||--o{ GitlabMilestone : has
     GitlabProject ||--o{ GitlabMilestone : has
-    IntegrationServer ||--o{ GitlabMilestone : references
+    IntegrationServer ||--o{ GitlabMilestone : has
     User ||--o{ GitlabNote : authored_by
     GitlabDiscussion ||--o{ GitlabNote : has
     GitlabIssue ||--o{ GitlabNote : has
     GitlabMergeRequest ||--o{ GitlabNote : has
-    IntegrationServer ||--o{ GitlabNote : references
+    IntegrationServer ||--o{ GitlabNote : has
     GitlabGroup ||--o{ GitlabProject : has
-    IntegrationServer ||--o{ GitlabProject : references
+    IntegrationServer ||--o{ GitlabProject : has
     GitlabProject ||--o{ GitlabProjectMember : belongs_to
     User ||--o{ GitlabProjectMember : belongs_to
     GitlabMergeRequest ||--o{ GitlabReviewer : reviewed
     User ||--o{ GitlabReviewer : requested_by_id
     User ||--o{ GitlabReviewer : user_id
     Connection ||--o{ GitlabStoppedProject : has
-    IntegrationServer ||--o{ GitlabStoppedProject : references
+    IntegrationServer ||--o{ GitlabStoppedProject : has
     Workspace ||--o{ GitlabStoppedProject : has
     Connection ||--o{ OutlineCollection : connection_id
     Connection ||--o{ OutlineCollection : connection_id
@@ -1280,16 +1262,12 @@ erDiagram
     Workspace }o--o{ ProviderCredentialPause : has
     GithubIssue }o--o{ GithubIssueAssignee : assigned_to
     User }o--o{ GithubIssueAssignee : assigned_to
-    GithubIssue }o--o{ GithubIssueBlocking : blocked_issue_id
-    GithubIssue }o--o{ GithubIssueBlocking : blocking_issue_id
     GithubIssue }o--o{ GithubIssueLabel : labeled
     GithubLabel }o--o{ GithubIssueLabel : labeled
     GithubOrganization }o--o{ GithubOrganizationMember : belongs_to
     User }o--o{ GithubOrganizationMember : belongs_to
     GithubPullRequest }o--o{ GithubPullRequestAssignee : assigned_to
     User }o--o{ GithubPullRequestAssignee : assigned_to
-    GithubIssue }o--o{ GithubPullRequestClosingIssue : has
-    GithubPullRequest }o--o{ GithubPullRequestClosingIssue : has
     GithubLabel }o--o{ GithubPullRequestLabel : labeled
     GithubPullRequest }o--o{ GithubPullRequestLabel : labeled
     GithubRepository }o--o{ GithubRepositoryCollaborator : has
@@ -1309,20 +1287,16 @@ erDiagram
     Workspace }o--o{ GithubWorkspaceOrganization : has
     GitlabIssue }o--o{ GitlabIssueAssignee : assigned_to
     User }o--o{ GitlabIssueAssignee : assigned_to
-    GitlabIssue }o--o{ GitlabIssueBlocking : blocked_issue_id
-    GitlabIssue }o--o{ GitlabIssueBlocking : blocking_issue_id
     GitlabIssue }o--o{ GitlabIssueLabel : labeled
     GitlabLabel }o--o{ GitlabIssueLabel : labeled
     GitlabMergeRequest }o--o{ GitlabMergeRequestAssignee : assigned_to
     User }o--o{ GitlabMergeRequestAssignee : assigned_to
-    GitlabIssue }o--o{ GitlabMergeRequestClosingIssue : has
-    GitlabMergeRequest }o--o{ GitlabMergeRequestClosingIssue : has
     GitCommit }o--o{ GitlabMergeRequestCommit : has
     GitlabMergeRequest }o--o{ GitlabMergeRequestCommit : has
     GitlabLabel }o--o{ GitlabMergeRequestLabel : labeled
     GitlabMergeRequest }o--o{ GitlabMergeRequestLabel : labeled
     GitlabConnectedProject }o--o{ GitlabProjectAccess : references
-    IntegrationServer }o--o{ GitlabProjectAccess : references
+    IntegrationServer }o--o{ GitlabProjectAccess : has
     Connection }o--o{ GitlabWorkspaceGroup : has
     GitlabGroup }o--o{ GitlabWorkspaceGroup : references
     Workspace }o--o{ GitlabWorkspaceGroup : has
@@ -1338,7 +1312,6 @@ erDiagram
     class Account referenceEntity
     class Connection referenceEntity
     class FigmaMemberGrant referenceEntity
-    class Finding referenceEntity
     class GitRepository referenceEntity
     class Identity referenceEntity
     class IntegrationServer referenceEntity

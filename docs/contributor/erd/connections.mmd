@@ -12,7 +12,6 @@ erDiagram
     Connection {
         BIGINT repository_selection_generation "NOT NULL"
         UUID app_id FK
-        BOOLEAN slack_team_members_complete "NOT NULL"
         BIGINT server_id FK,UK
         JSONB allowed_actions "NOT NULL"
         BIGINT id PK,UK
@@ -135,6 +134,7 @@ erDiagram
         VARCHAR(550) handler_key
         TIMESTAMPTZ lock_wait_started_at
         TIMESTAMPTZ credential_wait_started_at
+        BIGINT server_id FK
         VARCHAR(2048) source_server_url
         JSONB sender
         ARRAY about "NOT NULL"
@@ -234,6 +234,7 @@ erDiagram
     Account ||--o{ OauthStateNonce : has
     Connection ||--o{ OauthStateNonce : has
     Organization ||--o{ ProviderEvent : has
+    IntegrationServer ||--o{ ProviderEvent : references
     Workspace ||--o{ ProviderEvent : references
     ProviderEvent ||--o{ ProviderEventStep : has
     ProviderResourceOperation ||--o{ ProviderResourceOperationOwner : has

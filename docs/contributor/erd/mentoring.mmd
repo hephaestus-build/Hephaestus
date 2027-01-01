@@ -28,16 +28,6 @@ erDiagram
         BOOLEAN cited "NOT NULL"
     }
 
-    ContactSetting {
-        BIGINT account_id PK,FK
-        VARCHAR(16) initiative
-        VARCHAR(16) preferred_route
-        BOOLEAN paused
-        BIGINT revision "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ updated_at "NOT NULL"
-    }
-
     Feedback {
         UUID id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
@@ -92,8 +82,8 @@ erDiagram
         TEXT locator "NOT NULL"
         TIMESTAMPTZ recorded_at
         BIGINT person_account_id FK
-        VARCHAR(16) provider_type
-        VARCHAR(1024) provider_origin
+        VARCHAR(16) provider_type FK
+        BIGINT server_id FK
         VARCHAR(255) subject
         VARCHAR(255) team_id
     }
@@ -111,6 +101,7 @@ erDiagram
     }
 
     FeedbackPlan {
+        TIMESTAMPTZ page_read_at
         TIMESTAMPTZ delivered_at
         BIGINT item_id PK,FK
         BIGINT workspace_id FK "NOT NULL"
@@ -176,17 +167,8 @@ erDiagram
         BIGINT pause_count "NOT NULL"
     }
 
-    FeedbackThreadResolution {
-        UUID id PK
-        TIMESTAMPTZ changed_at "NOT NULL"
-        UUID copy_id FK "NOT NULL"
-        BIGINT item_id UK "NOT NULL"
-        VARCHAR(32) stop_reason
-        TEXT thread_ref UK "NOT NULL"
-        BIGINT workspace_id FK,UK "NOT NULL"
-    }
-
     ItemNew {
+        VARCHAR(64) refused_reply_call
         JSONB delivery
         UUID delivery_id UK
         TIMESTAMPTZ decided_at
@@ -316,6 +298,7 @@ erDiagram
         BIGINT account_id FK
         TEXT state "NOT NULL"
         TIMESTAMPTZ created_at "NOT NULL"
+        UUID model_wait
         TIMESTAMPTZ copies_gone_from
         TIMESTAMPTZ copies_gone_to
         ARRAY copies_gone_items
@@ -365,6 +348,8 @@ erDiagram
     }
 
     SlackChannel {
+        BIGINT server_id FK "NOT NULL"
+        BOOLEAN team_members_complete "NOT NULL"
         BOOLEAN members_complete "NOT NULL"
         BOOLEAN is_public "NOT NULL"
         BIGINT id PK
@@ -435,19 +420,6 @@ erDiagram
         VARCHAR(128) slack_team_id PK
     }
 
-    SlackPersonalContextGrant {
-        BIGINT id PK
-        BIGINT workspace_id FK "NOT NULL"
-        BIGINT account_id FK,UK "NOT NULL"
-        BIGINT connection_id FK,UK "NOT NULL"
-        VARCHAR(64) team_id "NOT NULL"
-        VARCHAR(64) slack_user_id "NOT NULL"
-        BIGINT generation "NOT NULL"
-        INTEGER terms_version "NOT NULL"
-        TIMESTAMPTZ granted_at "NOT NULL"
-        TIMESTAMPTZ revoked_at
-    }
-
     SlackThread {
         BIGINT id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
@@ -471,6 +443,7 @@ erDiagram
     CapturedWork["CapturedWork · Work"]
     Connection["Connection · Connections"]
     Finding["Finding · Reviews"]
+    IntegrationServer["IntegrationServer · Accounts"]
     Item["Item · Work"]
     ItemConnection["ItemConnection · Work"]
     Membership["Membership · Workspaces"]
@@ -481,7 +454,6 @@ erDiagram
     %% Relationships
     %% One-to-One relationships
     Review ||--|| BoardFeedback : has
-    Account ||--|| ContactSetting : has
     Workspace ||--|| FeedbackSetting : has
     Item ||--|| ItemNewsHead : has
     MentoringPlanVersion ||--|| MentoringPlan : has
@@ -499,6 +471,7 @@ erDiagram
     Workspace ||--o{ Feedback : has
     Feedback ||--o{ FeedbackCopy : has
     Workspace ||--o{ FeedbackCopy : has
+    IntegrationServer ||--o{ FeedbackCopyLocation : has
     Account ||--o{ FeedbackCopyLocation : has
     Workspace ||--o{ FeedbackCopyLocation : has
     Account ||--o{ FeedbackDecision : has
@@ -513,7 +486,6 @@ erDiagram
     Account ||--o{ FeedbackPreference : has
     Finding ||--o{ FeedbackResponse : references
     Workspace ||--o{ FeedbackResponse : has
-    FeedbackCopy ||--o{ FeedbackThreadResolution : has
     ItemNewsHead ||--o{ ItemNew : has
     Account ||--o{ LearningGoal : has
     Workspace ||--o{ MentoringPlan : has
@@ -538,7 +510,7 @@ erDiagram
     ReviewCheck ||--o{ TextSource : check_id
     ReviewCheck ||--o{ TextSource : check_id
     Workspace ||--o{ TextSource : has
-    Connection ||--o{ SlackChannel : has
+    Connection ||--o{ SlackChannel : references
     Workspace ||--o{ SlackChannel : has
     Account ||--o{ SlackChannelConsentEvent : has
     Workspace ||--o{ SlackChannelConsentEvent : has
@@ -546,8 +518,6 @@ erDiagram
     SlackChannel ||--o{ SlackMessage : references
     Workspace ||--o{ SlackMessage : has
     Workspace ||--o{ SlackParticipantConsent : has
-    Account ||--o{ SlackPersonalContextGrant : has
-    Connection ||--o{ SlackPersonalContextGrant : has
     SlackChannel ||--o{ SlackThread : references
     Workspace ||--o{ SlackThread : has
     ItemConnection ||--o{ SlackThread : references
@@ -571,6 +541,7 @@ erDiagram
     class CapturedWork referenceEntity
     class Connection referenceEntity
     class Finding referenceEntity
+    class IntegrationServer referenceEntity
     class Item referenceEntity
     class ItemConnection referenceEntity
     class Membership referenceEntity

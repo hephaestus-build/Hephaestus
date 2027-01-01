@@ -63,13 +63,14 @@ erDiagram
         VARCHAR(48) event_type "NOT NULL"
         VARCHAR(16) result "NOT NULL"
         VARCHAR(64) failure_reason
-        BIGINT provider_id FK
+        BIGINT server_id FK
         BIGINT workspace_id FK
         BIGINT identity_id FK
         INET ip_inet
         VARCHAR(512) user_agent
         TEXT details
         BOOLEAN elevated_via_instance_admin "NOT NULL"
+        BIGINT emergency_access_id
     }
 
     ClientSession {
@@ -117,6 +118,7 @@ erDiagram
         TEXT old_value
         TEXT new_value
         BOOLEAN elevated_via_instance_admin "NOT NULL"
+        BIGINT emergency_access_id
         UUID mcp_client_grant_id FK
     }
 
@@ -142,7 +144,7 @@ erDiagram
         BIGINT organization_id FK "NOT NULL"
         BIGINT id PK
         BIGINT account_id FK "NOT NULL"
-        BIGINT provider_id FK "NOT NULL"
+        BIGINT server_id FK "NOT NULL"
         VARCHAR(255) provider_user_key "NOT NULL"
         VARCHAR(255) provider_team_id "NOT NULL"
         VARCHAR(16) linked_via "NOT NULL"
@@ -154,7 +156,7 @@ erDiagram
 
     IdentityRestriction {
         UUID id PK
-        BIGINT provider_id FK,UK "NOT NULL"
+        BIGINT server_id FK,UK "NOT NULL"
         VARCHAR(255) provider_user_key UK "NOT NULL"
         VARCHAR(255) provider_team_id UK "NOT NULL"
         VARCHAR(16) kind UK "NOT NULL"
@@ -182,12 +184,13 @@ erDiagram
 
     IntegrationServer {
         BIGINT organization_id FK,UK "NOT NULL"
-        BIGINT workspace_id FK,UK
+        BIGINT workspace_id FK
         BIGINT id PK,UK
         VARCHAR(10) type UK "NOT NULL"
         VARCHAR(512) server_url UK "NOT NULL"
         TIMESTAMPTZ created_at "NOT NULL"
         VARCHAR(512) outline_origin
+        UUID installation_app_id FK
     }
 
     IssuedJwt {
@@ -366,7 +369,7 @@ erDiagram
     Organization ||--o{ AuthEvent : has
     Account ||--o{ AuthEvent : account_id
     Account ||--o{ AuthEvent : acting_account_id
-    IntegrationServer ||--o{ AuthEvent : references
+    IntegrationServer ||--o{ AuthEvent : has
     Identity ||--o{ AuthEvent : has
     Workspace ||--o{ AuthEvent : has
     Account ||--o{ ClientSession : has
@@ -381,12 +384,13 @@ erDiagram
     Organization ||--o{ Identity : has
     Account ||--o{ Identity : references
     IntegrationServer ||--o{ Identity : references
-    IntegrationServer ||--o{ IdentityRestriction : references
+    IntegrationServer ||--o{ IdentityRestriction : has
     PersonDataRequest ||--o{ IdentityRestriction : references
     IntegrationServer ||--o{ IntegrationApp : references
     Workspace ||--o{ IntegrationApp : references
     Organization ||--o{ IntegrationServer : has
     Workspace ||--o{ IntegrationServer : references
+    IntegrationApp ||--o{ IntegrationServer : references
     Account ||--o{ IssuedJwt : has
     ClientSession ||--o{ IssuedJwt : has
     IntegrationApp ||--o{ LoginProvider : has

@@ -25,18 +25,6 @@ erDiagram
         BIGINT expires_at
     }
 
-    CardCommand {
-        UUID operation_id PK
-        BIGINT workspace_id FK "NOT NULL"
-        UUID feedback_id FK "NOT NULL"
-        UUID copy_feedback_id FK "NOT NULL"
-        VARCHAR(16) command "NOT NULL"
-        VARCHAR(8) state "NOT NULL"
-        VARCHAR(16) reason
-        TIMESTAMPTZ confirmed_at "NOT NULL"
-        TIMESTAMPTZ settled_at
-    }
-
     EventPublication {
         BIGINT organization_id
         UUID id PK
@@ -58,8 +46,13 @@ erDiagram
 
     GitRepository {
         BIGINT id PK,UK
-        BIGINT provider_id FK,UK "NOT NULL"
+        BIGINT server_id FK,UK "NOT NULL"
         BIGINT native_id UK "NOT NULL"
+    }
+
+    OrganizationErasure {
+        BIGINT organization_id PK
+        TIMESTAMPTZ erased_at "NOT NULL"
     }
 
     PersonalMessageDelivery {
@@ -120,16 +113,6 @@ erDiagram
     GithubPullRequestCommit {
         BIGINT commit_id PK,FK
         BIGINT pull_request_id PK,FK
-    }
-
-    GithubStoppedRepository {
-        BIGINT workspace_id FK "NOT NULL"
-        BIGINT provider_id FK "NOT NULL"
-        BIGINT native_id "NOT NULL"
-        UUID receipt
-        BIGINT id PK
-        BIGINT connection_id FK
-        BOOLEAN included "NOT NULL"
     }
 
     GithubWorkspaceTeam {
@@ -224,6 +207,14 @@ erDiagram
         VARCHAR(32) slack_user_id PK
     }
 
+    SlackDirectMessageGrant {
+        BIGINT workspace_id PK,FK
+        BIGINT account_id PK,FK
+        BIGINT connection_id FK "NOT NULL"
+        VARCHAR(64) slack_user_id "NOT NULL"
+        TIMESTAMPTZ granted_at "NOT NULL"
+    }
+
     SlackTeamMember {
         BIGINT workspace_id PK,FK
         BIGINT connection_id PK,FK
@@ -234,12 +225,12 @@ erDiagram
 
     Account["Account · Accounts"]
     Connection["Connection · Connections"]
-    Feedback["Feedback · Mentoring"]
     GitCommit["GitCommit · Work"]
     GithubPullRequest["GithubPullRequest · Work"]
     GithubTeam["GithubTeam · Work"]
     Identity["Identity · Accounts"]
     IntegrationServer["IntegrationServer · Accounts"]
+    Membership["Membership · Workspaces"]
     Organization["Organization · Accounts"]
     OutlineCollection["OutlineCollection · Work"]
     OutlineDocument["OutlineDocument · Work"]
@@ -250,13 +241,11 @@ erDiagram
     %% Relationships
     %% One-to-One relationships
     Account ||--|| AccountPublicActivityHiddenByDefault : has
+    Membership ||--|| SlackDirectMessageGrant : references
 
     %% One-to-Many relationships
     Workspace ||--o{ ArtifactTrace : has
-    Feedback ||--o{ CardCommand : copy_feedback_id
-    Feedback ||--o{ CardCommand : feedback_id
-    Workspace ||--o{ CardCommand : has
-    IntegrationServer ||--o{ GitRepository : references
+    IntegrationServer ||--o{ GitRepository : has
     Connection ||--o{ PersonalMessageDelivery : has
     Account ||--o{ PersonalMessageDelivery : references
     PersonalMessagePlace ||--o{ PersonalMessageDelivery : references
@@ -264,9 +253,6 @@ erDiagram
     Connection ||--o{ PersonalMessagePlace : has
     Account ||--o{ PersonalMessagePlace : references
     Workspace ||--o{ PersonalMessagePlace : references
-    Connection ||--o{ GithubStoppedRepository : has
-    IntegrationServer ||--o{ GithubStoppedRepository : references
-    Workspace ||--o{ GithubStoppedRepository : has
     OutlineGroup ||--o{ OutlineCollectionGroupMembership : belongs_to
     OutlineCollection ||--o{ OutlineCollectionGroupMembership : belongs_to
     Identity ||--o{ OutlineCollectionMembership : belongs_to
@@ -279,6 +265,7 @@ erDiagram
     OutlineGroup ||--o{ OutlineGroupMembership : belongs_to
     OutlineDocument ||--o{ OutlineRevision : references
     SlackChannel ||--o{ SlackChannelMember : belongs_to
+    Connection ||--o{ SlackDirectMessageGrant : has
     Connection ||--o{ SlackTeamMember : belongs_to
 
     %% Many-to-Many relationships
@@ -299,12 +286,12 @@ erDiagram
 
     class Account referenceEntity
     class Connection referenceEntity
-    class Feedback referenceEntity
     class GitCommit referenceEntity
     class GithubPullRequest referenceEntity
     class GithubTeam referenceEntity
     class Identity referenceEntity
     class IntegrationServer referenceEntity
+    class Membership referenceEntity
     class Organization referenceEntity
     class OutlineCollection referenceEntity
     class OutlineDocument referenceEntity

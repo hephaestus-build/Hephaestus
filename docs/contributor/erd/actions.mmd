@@ -45,10 +45,9 @@ erDiagram
         VARCHAR(16) seen "NOT NULL"
         INTEGER wanted_revision "NOT NULL"
         TIMESTAMPTZ announced_at
-        VARCHAR(16) slack_retry_block
         VARCHAR(16) operation
         BIGINT connection_id FK
-        BIGINT item_id FK
+        BIGINT item_id
         BIGINT target_account_id FK
         BIGINT organization_id FK
     }
@@ -121,17 +120,6 @@ erDiagram
         UUID revision "NOT NULL"
     }
 
-    ThreadMessage {
-        BIGINT workspace_id PK,FK
-        UUID id PK
-        INTEGER generation "NOT NULL"
-        BOOLEAN wanted
-        BOOLEAN seen
-        TEXT actor
-        VARCHAR(16) provider
-        BOOLEAN resolve_written "NOT NULL"
-    }
-
     ToolAction {
         BIGINT workspace_id PK,FK
         VARCHAR(200) action_key PK
@@ -158,7 +146,6 @@ erDiagram
 
     Account["Account · Accounts"]
     Connection["Connection · Connections"]
-    ItemConnection["ItemConnection · Work"]
     Organization["Organization · Accounts"]
     Workspace["Workspace · Workspaces"]
 
@@ -173,13 +160,11 @@ erDiagram
     Account ||--o{ AgentAction : organization_id
     Account ||--o{ AgentAction : organization_id
     Workspace ||--o{ AgentAction : references
-    ItemConnection ||--o{ AgentAction : references
     Account ||--o{ AgentAction : has
     Workspace ||--o{ AgentAction : has
     Workspace ||--o{ CommentPlacement : commented_on
     Connection ||--o{ Notice : has
     Account ||--o{ NotificationSubscription : has
-    Workspace ||--o{ ThreadMessage : has
     Workspace ||--o{ ToolAction : has
     Workspace ||--o{ WorkspaceActionSetting : has
 
@@ -191,6 +176,5 @@ erDiagram
 
     class Account referenceEntity
     class Connection referenceEntity
-    class ItemConnection referenceEntity
     class Organization referenceEntity
     class Workspace referenceEntity
