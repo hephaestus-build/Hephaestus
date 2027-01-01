@@ -73,33 +73,66 @@ public class SlackAccess {
                    AND cm.slack_channel_id=c.slack_channel_id)))))
         """;
 
+    private static final String TURNS = """
+            FROM slack.message m
+            WHERE m.workspace_id=t.workspace_id AND m.connection_id=t.connection_id
+              AND m.slack_team_id=t.slack_team_id AND m.slack_channel_id=t.slack_channel_id
+              AND coalesce(m.slack_thread_ts,m.slack_ts)=t.slack_thread_ts AND m.deleted_at IS NULL
+            """;
+
+    // Match the projector. A withheld or erased turn breaks the thread. At least one turn must be readable.
+    private static final String READABLE = " AND NOT EXISTS (SELECT 1 " + TURNS
+            + " AND NOT (true " + SlackMessageRepository.VISIBLE_ON_CHANNEL + "))"
+            + " AND EXISTS (SELECT 1 " + TURNS + " AND NOT " + SlackMessageRepository.AUTHOR_CHOSE_NO_AI
+            + " AND (:filter='' OR strpos(lower(m.text),lower(:filter))>0)) ";
+
     public List<Selection> list(ItemAccess<Scope> access, long item, int offset, int limit) {
+        return find(access, item, "", offset, limit);
+    }
+
+    public List<Selection> find(ItemAccess<Scope> access, long item, String filter, int offset, int limit) {
+        return permitted(access, item, filter, false)
+                .map(statement -> rows(statement.param("offset", offset).param("limit", limit)))
+                .orElseGet(List::of);
+    }
+
+    public long count(ItemAccess<Scope> access) {
+        return permitted(access, 0, "", true)
+                .map(statement -> statement.query(Long.class).single())
+                .orElse(0L);
+    }
+
+    private Optional<JdbcClient.StatementSpec> permitted(
+            ItemAccess<Scope> access, long item, String filter, boolean count) {
         var scope = access.parameters();
         var reader = scope.reader();
         boolean system = reader.accountId() == 0
                 && Set.of("SHARED", "WORK", "REVIEW").contains(scope.request().purpose());
         if ((!system && reader.subjects().isEmpty())
-                || access.permitted().filter(Set::isEmpty).isPresent()) return List.of();
+                || access.permitted().filter(Set::isEmpty).isPresent()) return Optional.empty();
+        var sql = THREADS + """
+                AND k.lifecycle_generation=:life AND k.credentials_generation=:credential
+                AND (:item=0 OR t.item_id=:item)
+                """ + READABLE
+                + (access.permitted().isPresent() ? " AND CAST(t.item_id AS text) IN (:permitted)" : "");
         var statement = base(
                         scope.workspaceId(),
                         scope.connectionId(),
                         system,
                         reader.subjects(),
-                        """
-                AND k.lifecycle_generation=:life AND k.credentials_generation=:credential
-                AND (:item=0 OR t.item_id=:item)
-                """ + (access.permitted().isPresent() ? " AND CAST(t.item_id AS text) IN (:permitted)" : "")
-                                + " ORDER BY t.last_ts DESC,t.item_id DESC LIMIT :limit OFFSET :offset")
+                        count
+                                ? "SELECT count(*) FROM (" + sql + ") permitted"
+                                : sql + " ORDER BY t.last_ts DESC,t.item_id DESC LIMIT :limit OFFSET :offset")
                 .param("life", reader.version().lifecycle())
                 .param("credential", reader.version().credential())
                 .param("item", item)
-                .param("limit", limit)
-                .param("offset", offset);
+                .param("filter", filter);
         access.permitted().ifPresent(ids -> statement.param("permitted", ids));
-        return rows(statement);
+        return Optional.of(statement);
     }
 
     public Optional<Long> linkedItem(long workspace, long connection, String channel, String stamp) {
+        owners.ofWorkspaceJob(workspace);
         return jdbc.sql("""
          SELECT t.item_id FROM slack.thread t JOIN slack.message m ON m.workspace_id=t.workspace_id
           AND m.connection_id=t.connection_id AND m.slack_team_id=t.slack_team_id AND m.slack_channel_id=t.slack_channel_id
@@ -117,6 +150,7 @@ public class SlackAccess {
 
     public boolean stored(
             Principal principal, Selection row, String stamp, String author, String text, @Nullable Instant edit) {
+        owners.ofWorkspaceJob(principal.workspace());
         return jdbc.sql("""
           SELECT EXISTS(SELECT 1 FROM slack.message m JOIN slack.channel c
            ON c.workspace_id=m.workspace_id AND c.slack_channel_id=m.slack_channel_id
@@ -141,7 +175,7 @@ public class SlackAccess {
     public Optional<Selection> addressed(Principal principal, long item, String channel, String root) {
         if (!"slack".equals(principal.integration()) || (item == 0 && (channel.isBlank() || root.isBlank())))
             return Optional.empty();
-        var rows = rows(base(principal.workspace(), principal.connection(), true, Set.of(), """
+        var rows = rows(base(principal.workspace(), principal.connection(), true, Set.of(), THREADS + """
             AND k.server_id=:server AND t.slack_team_id=:team
             AND (:item=0 OR t.item_id=:item) AND (:channel='' OR t.slack_channel_id=:channel)
             AND (:root='' OR t.slack_thread_ts=:root)
@@ -155,9 +189,9 @@ public class SlackAccess {
     }
 
     private JdbcClient.StatementSpec base(
-            long workspace, long connection, boolean system, Set<String> subjects, String filter) {
+            long workspace, long connection, boolean system, Set<String> subjects, String sql) {
         owners.ofWorkspaceJob(workspace);
-        return jdbc.sql(THREADS + filter)
+        return jdbc.sql(sql)
                 .param("workspaceId", workspace)
                 .param("connectionId", connection)
                 .param("system", system)

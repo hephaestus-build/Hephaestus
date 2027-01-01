@@ -30,9 +30,9 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
      * not tombstoned, its author not opted out, and not erased. The one home of these clauses for every reader. The
      * caller asks {@code ActiveConnections.MessageTeams} for the active team first. Without one, nothing may be read.
      */
-    String MESSAGE_VISIBILITY_GUARD = """
+    String VISIBLE_ON_CHANNEL = """
           AND m.workspace_id=:workspaceId AND c.workspace_id=:workspaceId AND m.connection_id=c.connection_id AND m.slack_team_id=c.slack_team_id
-          AND m.slack_team_id=:activeTeamId AND c.consent_state='ACTIVE'
+          AND c.consent_state='ACTIVE'
           AND m.deleted_at IS NULL AND m.text IS NOT NULL
           AND NOT EXISTS (
             SELECT 1 FROM slack.participant_consent p WHERE p.workspace_id=:workspaceId
@@ -45,6 +45,8 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
               AND person.provider_user_key=m.author_slack_user_id AND person.provider_team_id=m.slack_team_id
               AND person.refuses_records)
         """;
+
+    String MESSAGE_VISIBILITY_GUARD = " AND m.slack_team_id=:activeTeamId " + VISIBLE_ON_CHANNEL;
 
     /** Whether the author of a stored message chose No AI. It counts also after they removed the link to Slack. */
     String AUTHOR_CHOSE_NO_AI = """

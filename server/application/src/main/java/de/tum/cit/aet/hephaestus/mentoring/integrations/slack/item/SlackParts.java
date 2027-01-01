@@ -255,7 +255,7 @@ public class SlackParts implements ItemParts<Scope> {
     }
 
     long count(ItemAccess<Scope> access) {
-        return selections.list(access, 0, 0, Integer.MAX_VALUE).size();
+        return selections.count(access);
     }
 
     @Override
@@ -265,14 +265,7 @@ public class SlackParts implements ItemParts<Scope> {
         Optional<String> complete = Optional.empty();
         if (query instanceof Find find) {
             if (!KIND.equals(find.kind())) return gap(Gap.UNSUPPORTED);
-            for (var row : selections.list(access, 0, 0, 500)) {
-                var item = Long.toString(row.item());
-                var view = checked(access, item).orElse(null);
-                if (view != null
-                        && view.discussion().messages().stream().anyMatch(m -> matches(m.text(), find.filter())))
-                    items.add(root(item).at(view.version()));
-                if (items.size() > page.offset() + page.limit()) break;
-            }
+            return candidates(access, find.filter(), page, Optional.empty());
         } else {
             var address = query instanceof Search search ? search.root() : ((Follow) query).root();
             if (!(open(access, address) instanceof Content content)) return gap(Gap.REFUSED);
@@ -289,11 +282,7 @@ public class SlackParts implements ItemParts<Scope> {
                     complete = Optional.of(content.value().version());
             } else if (query instanceof Follow follow && "links".equals(follow.relation())) {
                 if (follow.incoming()) {
-                    for (var candidate : list(access, 0, 500)) {
-                        if (targets(access, candidate).stream()
-                                .anyMatch(a -> a.item().equals(address.item())))
-                            items.add(root(candidate.item()).at(candidate.version()));
-                    }
+                    return candidates(access, "/archives/", page, Optional.of(address.item()));
                 } else items.addAll(targets(access, content.value()));
             } else return gap(Gap.UNSUPPORTED);
         }
@@ -305,6 +294,29 @@ public class SlackParts implements ItemParts<Scope> {
                 complete.isPresent() ? Optional.empty() : Optional.of(Gap.INCOMPLETE),
                 next,
                 complete);
+    }
+
+    /** Page over SQL matches. A live recheck can remove a candidate without moving the next page. */
+    private Candidates candidates(ItemAccess<Scope> access, String filter, Page page, Optional<String> linked) {
+        var rows = selections.find(access, 0, filter, page.offset(), page.limit() + 1);
+        var items = new ArrayList<Address>();
+        for (var row : rows.stream().limit(page.limit()).toList()) {
+            var item = Long.toString(row.item());
+            var view = checked(access, item).orElse(null);
+            if (view == null) continue;
+            if (linked.isPresent()) {
+                boolean pointsHere = view.discussion().messages().stream()
+                        .flatMap(m -> links(m.text()).stream())
+                        .flatMap(uri -> parse(access, uri).stream())
+                        .anyMatch(target -> target.address().item().equals(linked.orElseThrow()));
+                if (!pointsHere) continue;
+            } else if (view.discussion().messages().stream().noneMatch(m -> matches(m.text(), filter))) continue;
+            items.add(root(item).at(view.version()));
+        }
+        var next = rows.size() > page.limit() && page.offset() <= Integer.MAX_VALUE - 2 * page.limit()
+                ? Optional.of(new Page(page.offset() + page.limit(), page.limit()))
+                : Optional.<Page>empty();
+        return new Candidates(items, Optional.of(Gap.INCOMPLETE), next, Optional.empty());
     }
 
     private static boolean matches(String value, String text) {
