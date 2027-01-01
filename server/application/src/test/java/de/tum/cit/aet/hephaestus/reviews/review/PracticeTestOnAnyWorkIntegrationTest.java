@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
@@ -49,6 +50,7 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
+import de.tum.cit.aet.hephaestus.work.evidence.WorkTools;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
@@ -76,6 +78,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.test.web.servlet.client.MockMvcWebTestClient;
@@ -150,8 +153,13 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
     @Autowired
     private SourceOperations sources;
 
+    /** A saved case also keeps the whole work. The tests of the work tools prove that copy. */
+    @MockitoSpyBean
+    private WorkTools tools;
+
     @BeforeEach
     void openEveryWork() {
+        doNothing().when(tools).saveCase(any(), any(), anyLong(), any());
         doReturn(true).when(opens()).opens(anyLong(), any(), anyLong());
         when(sources.permits(any(), any(), any(), any())).thenReturn(true);
         when(sources.captureCase(any(), any(), any()))
@@ -494,11 +502,16 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
                 .requestedById(tried.admin())
                 .createdAt(Instant.now())
                 .build();
-        assertThat(trials.available(trial)).isTrue();
+        assertThat(available(trials, trial)).isTrue();
 
         endAccess(kind, tried);
 
-        assertThat(trials.available(trial)).isFalse();
+        assertThat(available(trials, trial)).isFalse();
+    }
+
+    /** A call of a trial comes in the workspace of the trial. */
+    private static boolean available(SavedTrialInputs trials, Review trial) {
+        return OrganizationJobs.workspace(trial.getWorkspaceId()).call(() -> trials.available(trial));
     }
 
     /** An edit keeps the message, as for a comment on a pull request. */
