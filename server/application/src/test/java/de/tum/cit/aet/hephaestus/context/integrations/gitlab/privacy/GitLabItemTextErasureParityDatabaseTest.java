@@ -47,19 +47,19 @@ class GitLabItemTextErasureParityDatabaseTest extends ItemTextErasureParity {
                 row(
                         WRITTEN,
                         words,
-                        Map.of(
-                                "iid",
-                                1,
-                                "author_id",
-                                AUTHOR,
-                                "head_pipeline_sha",
-                                "a".repeat(40),
-                                "head_pipeline_status",
-                                "failed",
-                                "head_pipeline_path",
-                                PIPELINE,
-                                "head_pipeline_complete",
-                                true)));
+                        Map.ofEntries(
+                                Map.entry("iid", 1),
+                                Map.entry("author_id", AUTHOR),
+                                Map.entry("head_pipeline_sha", "a".repeat(40)),
+                                Map.entry("head_pipeline_status", "failed"),
+                                Map.entry("head_pipeline_path", PIPELINE),
+                                Map.entry("head_pipeline_complete", true),
+                                Map.entry("tests_total", 1),
+                                Map.entry("tests_passed", 0),
+                                Map.entry("tests_failed", 1),
+                                Map.entry("tests_skipped", 0),
+                                Map.entry("tests_errors", 0),
+                                Map.entry("tests_partial", false))));
         rows.insert(
                 "gitlab.pipeline_test_suite",
                 Map.of(

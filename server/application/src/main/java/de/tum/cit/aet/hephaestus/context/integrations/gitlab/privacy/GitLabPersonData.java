@@ -159,7 +159,7 @@ class GitLabPersonData implements IntegrationTables, ToolPersonRows {
                         "author_id",
                         "id,server_id,native_id,project_id,iid,title,description,web_url,state,draft,approved,detailed_merge_status,changes_requested,source_branch,target_branch,head_sha,base_sha,start_sha,merge_commit_sha,author_id,milestone_id,additions,deletions,changed_files,commits,user_notes_count,head_pipeline_sha,head_pipeline_status,head_pipeline_path,head_pipeline_complete,tests_total,tests_passed,tests_failed,tests_skipped,tests_errors,tests_partial,created_at,updated_at,merged_at,closed_at,last_sync_at,deleted_at",
                         "id",
-                        "author_id=NULL,title='Erased work',description=NULL,web_url=NULL,source_branch=NULL,authored_text_erased=TRUE",
+                        "author_id=NULL,title='Erased work',description=NULL,web_url=NULL,source_branch=NULL,head_pipeline_path=NULL,head_pipeline_complete=NULL,tests_total=NULL,tests_passed=NULL,tests_failed=NULL,tests_skipped=NULL,tests_errors=NULL,tests_partial=NULL,authored_text_erased=TRUE",
                         true));
     }
 
