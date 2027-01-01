@@ -101,7 +101,8 @@ public interface SlackActivityRepository extends Repository<SlackMessage, Long> 
            JOIN account_view a ON a.account_id=person.account_id
            JOIN member_view member ON member.workspace_id=m.workspace_id AND member.account_id=a.account_id
          WHERE provider.type='SLACK' AND provider.server_url='https://slack.com' AND person.link_stands
-            AND provider.id=(SELECT server_id FROM connection WHERE workspace_id=:workspaceId AND id=:connectionId AND kind='SLACK')
+            AND provider.id=(SELECT provider_id FROM active_connection WHERE workspace_id=:workspaceId
+                AND connection_id=:connectionId AND kind='SLACK' AND provider_team_id=m.slack_team_id)
            AND person.provider_team_id=m.slack_team_id AND person.provider_user_key=m.author_slack_user_id
            AND person.account_id=m.author_account_id AND member.is_current AND NOT member.hidden
            AND a.status='ACTIVE')
@@ -114,7 +115,8 @@ public interface SlackActivityRepository extends Repository<SlackMessage, Long> 
         AND ((NOT :#{#window.own()} AND NOT :#{#window.grouped()}) OR EXISTS (
           SELECT 1 FROM person_view person JOIN integration_server_view provider ON person.provider_id=provider.id
           WHERE provider.type='SLACK' AND provider.server_url='https://slack.com' AND person.link_stands
-            AND provider.id=(SELECT server_id FROM connection WHERE workspace_id=:workspaceId AND id=:connectionId AND kind='SLACK')
+            AND provider.id=(SELECT provider_id FROM active_connection WHERE workspace_id=:workspaceId
+                AND connection_id=:connectionId AND kind='SLACK' AND provider_team_id=m.slack_team_id)
             AND person.provider_team_id=m.slack_team_id AND person.provider_user_key=m.author_slack_user_id
             AND person.account_id=m.author_account_id))
         """;

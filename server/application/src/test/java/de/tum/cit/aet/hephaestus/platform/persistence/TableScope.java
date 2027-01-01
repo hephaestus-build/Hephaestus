@@ -166,7 +166,6 @@ enum TableScope {
                         "review_settings",
                         "github.connected_repository",
                         "github.repository_access",
-                        "github.stopped_repository",
                         "github.workspace_organization",
                         "github.workspace_team",
                         "item",

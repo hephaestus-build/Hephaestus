@@ -148,9 +148,15 @@ public class GitLabMergeRequestEventHandler extends GitLabEventHandling<GitLabMe
                     .map(version -> new Stored(context, version, read))
                     .orElse(null);
         });
-        GitLabEventAction action = event.actionType();
         if (stored == null) return;
+        // The webhook supplies the head alone. Commit the matching diff base before routing starts capture.
+        refresh(stored, event, attempt);
         deliveries.merge(delivery, event, stored.version(), attempt);
+    }
+
+    private void refresh(Stored stored, GitLabMergeRequestEventDTO event, EventSteps attempt) {
+        GitLabEventAction action = event.actionType();
+        var attributes = event.objectAttributes();
         if (!READS_READINESS.contains(action)
                 || attributes == null
                 || attributes.iid() == null

@@ -83,11 +83,11 @@ public class ItemEventService {
     }
 
     /** Empty until the first opening. A withheld opening without a fence can still acquire a version. */
-    Optional<Boolean> opening(ItemRef item, ItemEventName name) {
+    public Optional<Boolean> opening(ItemRef item, ItemEventName name) {
         return Optional.ofNullable(repository.hasOpeningRecord(item.workspaceId(), item.itemId(), name.value()));
     }
 
-    void unavailable(ItemCaptureCode code) {
+    public void unavailable(ItemCaptureCode code) {
         ReviewRefusalRecorder.record(meters, "submission", code.name());
     }
 

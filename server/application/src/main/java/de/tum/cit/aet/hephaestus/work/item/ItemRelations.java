@@ -95,13 +95,16 @@ public class ItemRelations {
             }
         }
         rows.lockLinks(workspace);
-        if (imported) rows.identify(workspace, connection, Long.parseLong(source.item()), keys);
+        var resolve = new LinkedHashSet<String>();
+        if (imported && rows.identify(workspace, connection, Long.parseLong(source.item()), keys))
+            resolve.addAll(keys);
         rows.replace(workspace, connection, source, "mentions", List.of());
-        for (var link : pending) rows.pending(workspace, connection, source, link);
-        pending.stream()
-                .map(p -> p.target().key())
-                .distinct()
-                .forEach(key -> rows.lookup(workspace, key).ifPresent(target -> rows.arrived(workspace, target, key)));
+        for (var link : pending) {
+            rows.pending(workspace, connection, source, link);
+            resolve.add(link.target().key());
+        }
+        for (var key : resolve)
+            rows.lookup(workspace, key).ifPresent(target -> rows.arrived(workspace, target, key));
     }
 
     public enum Inventory {

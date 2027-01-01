@@ -3,9 +3,6 @@ package de.tum.cit.aet.hephaestus.mentoring.feedback;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.actions.spi.IntegrationActions;
 import de.tum.cit.aet.hephaestus.actions.spi.IntegrationActions.Source;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
-import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
-import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.mentoring.together.Intent;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends;
 import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
@@ -24,7 +21,6 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class SessionActions implements IntegrationActions.Authority {
-    private final ConnectionClients clients;
     private final ItemSends sends;
     private final PointsOnWork points;
     private final OwnerScope owners;
@@ -35,11 +31,6 @@ class SessionActions implements IntegrationActions.Authority {
     @Override
     public String name() {
         return "session";
-    }
-
-    @Override
-    public ConnectionClient client(Principal owner) {
-        return clients.open(owner);
     }
 
     @Override

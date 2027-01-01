@@ -30,7 +30,7 @@ CREATE FUNCTION github.any_workspace_awaits_team_sync(workspaces bigint[], since
     AS $$
     SELECT EXISTS (
         SELECT FROM unnest(workspaces) AS asked(id)
-        LEFT JOIN public.workspace_source_provider src ON src.workspace_id=asked.id AND src.provider_id=provider
+        LEFT JOIN public.active_connection src ON src.workspace_id=asked.id AND src.provider_id=provider AND src.kind='GITHUB'
         LEFT JOIN github.workspace_organization link ON link.workspace_id=asked.id AND link.connection_id=src.connection_id
         LEFT JOIN github.organization org ON org.id=link.organization_id AND org.provider_id=provider
         LEFT JOIN public.workspace_sync_state s ON s.workspace_id=asked.id AND s.connection_id=src.connection_id
@@ -4094,7 +4094,6 @@ $$;
 CREATE TABLE public.connection (
     repository_selection_generation bigint NOT NULL DEFAULT 0,
     app_id uuid,
-    slack_team_members_complete boolean NOT NULL DEFAULT false,
     CONSTRAINT ck_slack_app CHECK (kind <> 'SLACK' OR state <> 'ACTIVE' OR app_id IS NOT NULL),
     CONSTRAINT uk_connection_team UNIQUE (workspace_id, id, provider_team_id),
     server_id bigint,
@@ -4798,18 +4797,24 @@ CREATE TABLE public.integration_server (
     CONSTRAINT ck_outline_identity_origin CHECK ((((type)::text <> 'OUTLINE'::text) OR (outline_origin IS NOT NULL)))
 );
 
-CREATE VIEW public.workspace_source_provider WITH (security_invoker='true') AS
+CREATE VIEW public.active_connection WITH (security_invoker='true') AS
  SELECT c.workspace_id,
     p.id AS provider_id,
     c.id AS connection_id,
+    c.kind,
+    c.app_id,
+    c.provider_team_id,
+    c.lifecycle_generation,
+    c.credentials_generation,
     c.repository_access_generation,
     c.repository_access_changed_at,
     public.repository_sync_problem((c.kind)::text, c.problems) AS sync_problem
    FROM (public.connection c
      JOIN public.integration_server p ON (p.id = c.server_id AND p.type = c.kind))
-  WHERE (((c.kind)::text = ANY ((ARRAY['GITHUB'::character varying, 'GITLAB'::character varying])::text[])) AND ((c.state)::text = 'ACTIVE'::text));
+  WHERE ((c.state)::text = 'ACTIVE'::text);
 
-COMMENT ON VIEW public.workspace_source_provider IS 'The identity provider that a workspace reads its repositories from now, and the access that it reads them with: the connection, the number and time of the last change of that access, and the problem that stops its sync. Connections owns it. Statements of other modules read it instead of the table connection. Compare the number to decide if something is still from this access. The time only orders an event that carries no number.';
+COMMENT ON VIEW public.active_connection IS 'Active connections visible to the caller. Compare generations to check access. The access time orders events that carry no generation. Only a repository sync refusal code is public to callers.';
+GRANT SELECT ON TABLE public.active_connection TO hephaestus_app;
 
 CREATE VIEW github.repository_proof WITH (security_invoker='true') AS
  SELECT m.id AS monitor_id,
@@ -4834,7 +4839,7 @@ CREATE VIEW github.repository_proof WITH (security_invoker='true') AS
             ELSE GREATEST(m.proof_changed_at, source.repository_access_changed_at)
         END AS proof_changed_at
    FROM ((((github.connected_repository m
-     LEFT JOIN public.workspace_source_provider source ON (((source.workspace_id = m.workspace_id) AND (source.connection_id = m.connection_id) AND (source.provider_id = m.provider_id))))
+     LEFT JOIN public.active_connection source ON (((source.workspace_id = m.workspace_id) AND (source.connection_id = m.connection_id) AND (source.provider_id = m.provider_id))))
      CROSS JOIN LATERAL ( SELECT COALESCE(((source.connection_id = m.proof_connection_id) AND (source.repository_access_generation = m.proof_access_generation) AND (source.sync_problem IS NULL)), false) AS is_current) k)
      CROSS JOIN LATERAL ( SELECT (k.is_current OR ((source.sync_problem IS NULL) AND (m.unavailable_since IS NULL) AND ((m.visibility_class)::text = 'UNPROVEN'::text) AND ((m.proof_reason)::text <> ALL ((ARRAY['CREDENTIAL_REVOKED'::character varying, 'PROVIDER_SUSPENDED'::character varying])::text[])))) AS as_stored) s)
      CROSS JOIN LATERAL ( SELECT
@@ -4888,18 +4893,6 @@ CREATE TABLE github.review_thread (
     CONSTRAINT ck_review_thread_side CHECK (((side)::text = ANY (ARRAY[('LEFT'::character varying)::text, ('RIGHT'::character varying)::text, ('UNKNOWN'::character varying)::text]))),
     CONSTRAINT ck_review_thread_start_side CHECK (((start_side)::text = ANY (ARRAY[('LEFT'::character varying)::text, ('RIGHT'::character varying)::text, ('UNKNOWN'::character varying)::text]))),
     CONSTRAINT ck_review_thread_state CHECK (((state)::text = ANY (ARRAY[('RESOLVED'::character varying)::text, ('UNRESOLVED'::character varying)::text])))
-);
-
-CREATE TABLE github.stopped_repository (
-    workspace_id bigint NOT NULL,
-    provider_id bigint NOT NULL,
-    native_id bigint NOT NULL,
-    receipt uuid,
-    id bigint DEFAULT nextval('public.tool_row_id_seq'::regclass) NOT NULL,
-    connection_id bigint,
-    included boolean DEFAULT false NOT NULL,
-    CONSTRAINT ck_stopped_repository_inclusion CHECK (((NOT included) OR ((connection_id IS NOT NULL) AND (receipt IS NULL)))),
-    CONSTRAINT ck_stopped_repository_native_id CHECK ((native_id > 0))
 );
 
 CREATE TABLE github.team (
@@ -5323,7 +5316,7 @@ CREATE VIEW gitlab.project_proof WITH (security_invoker='true') AS
             ELSE GREATEST(m.proof_changed_at, source.repository_access_changed_at)
         END AS proof_changed_at
    FROM ((((gitlab.connected_project m
-     LEFT JOIN public.workspace_source_provider source ON (((source.workspace_id = m.workspace_id) AND (source.connection_id = m.connection_id) AND (source.provider_id = m.provider_id))))
+     LEFT JOIN public.active_connection source ON (((source.workspace_id = m.workspace_id) AND (source.connection_id = m.connection_id) AND (source.provider_id = m.provider_id))))
      CROSS JOIN LATERAL ( SELECT COALESCE(((source.connection_id = m.proof_connection_id) AND (source.repository_access_generation = m.proof_access_generation) AND (source.sync_problem IS NULL)), false) AS is_current) k)
      CROSS JOIN LATERAL ( SELECT (k.is_current OR ((source.sync_problem IS NULL) AND (m.unavailable_since IS NULL) AND ((m.visibility_class)::text = 'UNPROVEN'::text) AND ((m.proof_reason)::text <> ALL (ARRAY[('CREDENTIAL_REVOKED'::character varying)::text, ('PROVIDER_SUSPENDED'::character varying)::text])))) AS as_stored) s)
      CROSS JOIN LATERAL ( SELECT
@@ -8389,6 +8382,7 @@ ALTER TABLE public.workspace_sync_state ALTER COLUMN id ADD GENERATED BY DEFAULT
 );
 
 CREATE TABLE slack.channel (
+    team_members_complete boolean NOT NULL DEFAULT false,
     members_complete boolean NOT NULL DEFAULT false,
     is_public boolean NOT NULL DEFAULT false,
     id bigint CONSTRAINT slack_monitored_channel_id_not_null NOT NULL,
@@ -8645,9 +8639,6 @@ ALTER TABLE ONLY github.review
 
 ALTER TABLE ONLY github.review_thread
     ADD CONSTRAINT review_thread_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY github.stopped_repository
-    ADD CONSTRAINT stopped_repository_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY github.team_member
     ADD CONSTRAINT team_member_pkey PRIMARY KEY (team_id, user_id);
@@ -9813,8 +9804,6 @@ CREATE INDEX idx_review_thread_pull_request ON github.review_thread USING btree 
 
 CREATE INDEX idx_review_thread_resolved_by ON github.review_thread USING btree (resolved_by_id);
 
-CREATE INDEX idx_stopped_repository_provider ON github.stopped_repository USING btree (provider_id);
-
 CREATE INDEX idx_team_member_user_id ON github.team_member USING btree (user_id);
 
 CREATE INDEX idx_team_repository_team ON github.team_repository USING btree (team_id);
@@ -9824,8 +9813,6 @@ CREATE INDEX idx_workspace_team_workspace ON github.workspace_team USING btree (
 CREATE UNIQUE INDEX uk_connected_repository_chosen ON github.connected_repository USING btree (workspace_id, provider_id, native_id) WHERE chosen_to_act;
 
 CREATE UNIQUE INDEX uk_connected_repository_path ON github.connected_repository USING btree (workspace_id, connection_id, lower((name_with_owner)::text));
-
-CREATE UNIQUE INDEX uk_stopped_repository_connection ON github.stopped_repository USING btree (workspace_id, connection_id, provider_id, native_id) NULLS NOT DISTINCT;
 
 CREATE UNIQUE INDEX uk_workspace_organization_connection ON github.workspace_organization USING btree (workspace_id, connection_id) NULLS NOT DISTINCT;
 
@@ -11178,15 +11165,6 @@ ALTER TABLE ONLY github.review
 ALTER TABLE ONLY github.review_thread
     ADD CONSTRAINT sfk_review_thread_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
 
-ALTER TABLE ONLY github.stopped_repository
-    ADD CONSTRAINT sfk_stopped_repository_connection FOREIGN KEY (connection_id, workspace_id) REFERENCES public.connection(id, workspace_id);
-
-ALTER TABLE ONLY github.stopped_repository
-    ADD CONSTRAINT sfk_stopped_repository_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY github.stopped_repository
-    ADD CONSTRAINT sfk_stopped_repository_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE CASCADE;
-
 ALTER TABLE ONLY github.team
     ADD CONSTRAINT sfk_team_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
 
@@ -12239,10 +12217,6 @@ ALTER TABLE github.repository_access ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY resource_reader_owner ON github.repository_access TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
-ALTER TABLE github.stopped_repository ENABLE ROW LEVEL SECURITY;
-
-CREATE POLICY stopped_repository_owner ON github.stopped_repository TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
-
 ALTER TABLE github.workspace_organization ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE gitlab.connected_project ENABLE ROW LEVEL SECURITY;
@@ -12526,9 +12500,9 @@ BEGIN
         WHERE workspace_id=OLD.workspace_id AND connection_id=OLD.connection_id AND slack_team_id=OLD.slack_team_id
             AND slack_channel_id=OLD.slack_channel_id AND members_complete;
     ELSE
-        UPDATE public.connection SET slack_team_members_complete=false
-        WHERE workspace_id=OLD.workspace_id AND id=OLD.connection_id AND provider_team_id=OLD.slack_team_id
-            AND slack_team_members_complete;
+        UPDATE slack.channel SET team_members_complete=false
+        WHERE workspace_id=OLD.workspace_id AND connection_id=OLD.connection_id AND slack_team_id=OLD.slack_team_id
+            AND team_members_complete;
     END IF;
     RETURN NULL;
 END $$;
@@ -12880,8 +12854,6 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.repository_proof TO hephaestus
 GRANT ALL ON SEQUENCE github.resource_reader_id_seq TO hephaestus_app;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.review_thread TO hephaestus_app;
-
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.stopped_repository TO hephaestus_app;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.team TO hephaestus_app;
 

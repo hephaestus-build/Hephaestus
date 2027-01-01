@@ -21,7 +21,7 @@ import org.junit.jupiter.api.Test;
 class GitLabDiffsTest extends BaseUnitTest {
     private static final String HEAD = "a".repeat(40);
     private static final Subject SUBJECT = new Subject(55, 7, true);
-    private final Requests.ReadClient client = mock(Requests.ReadClient.class);
+    private final Requests.ActionClient client = mock(Requests.ActionClient.class);
 
     private static Revision revision(String sha, int count) {
         return new Revision(

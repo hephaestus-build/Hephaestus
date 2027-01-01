@@ -41,6 +41,7 @@ public class ItemController {
     private final ItemTraceQueryService trace;
     private final PracticeProfileReviewService reviews;
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping
     @RequireAtLeastWorkspaceAdmin
     @Operation(operationId = "listReviewItems", summary = "List items in the workspace")

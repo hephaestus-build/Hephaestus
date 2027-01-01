@@ -12,6 +12,8 @@ public enum MentoringLogEvent {
     SHARED_TURN_DECIDED("mentoring.work_turn.decided", "A turn of a shared session ended"),
     SHARED_TURN_FAILED("mentoring.work_turn.failed", "A turn of a shared session failed"),
     SHARED_TURN_LIMITED("mentoring.work_turn.limited", "A turn of a shared session used all its steps"),
+    RECHECK_STOPPED(
+            "mentoring.recheck.stopped", "Stopped the recheck because the item or question is no longer available"),
     BOARD_FEEDBACK_OVERDUE(
             "mentoring.board_feedback.overdue", "Board feedback ended without a decision of the shared session");
 

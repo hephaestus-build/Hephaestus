@@ -76,7 +76,7 @@ public interface ToolWorkPeople {
      * deletes their row and leaves only the mark.
      */
     String UNLINKED_COMMIT = """
-            (c.author_id IS NULL OR c.authored_text_erased OR EXISTS (
+            NOT (c.author_id IS NOT NULL AND NOT c.authored_text_erased AND NOT EXISTS (
                 SELECT 1 FROM commit_contributor p
                 WHERE p.commit_id = c.id AND p.user_id IS NULL AND p.role <> 'COMMITTER'))
             """;

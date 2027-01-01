@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring;
 
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -53,19 +54,17 @@ class GitLabPendingItemVersion {
         Long connection = item.ref().connectionId();
         if (connection == null
                 || !IdentityProviderType.GITLAB.name().equals(item.ref().sourceTool())) return;
-        Long sourceId = mergeRequests
-                .selected(workspaceId, connection, request.itemId())
+        var selected = mergeRequests
+                .selected(workspaceId, connection, request.itemId(), item.ref().kind())
                 .orElse(null);
-        if (sourceId == null
+        if (selected == null
                 || events.unresolved(workspaceId, request.itemId()).stream()
                         .noneMatch(event -> event.id().equals(request.eventId()))) return;
 
-        WorkReadTarget.withConnection(workspaceId, connection, () -> complete(workspaceId, connection, sourceId));
+        WorkReadTarget.withConnection(workspaceId, connection, () -> complete(workspaceId, connection, selected));
     }
 
-    private boolean complete(long workspaceId, long connectionId, long sourceId) {
-        var mergeRequest = mergeRequests.findWithProjectById(sourceId).orElse(null);
-        if (mergeRequest == null || mergeRequest.getDeletedAt() != null) return false;
+    private boolean complete(long workspaceId, long connectionId, MergeRequest mergeRequest) {
         var project = mergeRequest.getProject();
         int iid = mergeRequest.getIid();
         var read = admission.capture(workspaceId, project).orElse(null);

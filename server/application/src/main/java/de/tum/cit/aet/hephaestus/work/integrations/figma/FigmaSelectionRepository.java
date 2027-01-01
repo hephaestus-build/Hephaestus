@@ -152,11 +152,11 @@ class FigmaSelectionRepository {
     Optional<Before> selected(Receiver receiver, FigmaNotice notice) {
         return jdbc.sql("""
                 SELECT c.lifecycle_generation,c.credentials_generation,f.item_id,f.revision,s.workspace_visible
-                FROM figma.selection s JOIN connection c ON c.workspace_id=s.workspace_id AND c.id=s.connection_id
+                FROM figma.selection s JOIN active_connection c ON c.workspace_id=s.workspace_id AND c.connection_id=s.connection_id
                 LEFT JOIN figma.file f ON f.workspace_id=s.workspace_id AND f.connection_id=s.connection_id
                     AND f.selection_id=s.id AND f.item_id IN
-                       (SELECT id FROM item WHERE workspace_id=s.workspace_id AND server_id=c.server_id AND kind='figma.file' AND native_id=?)
-                WHERE s.workspace_id=? AND s.connection_id=? AND s.id=? AND s.scope=? AND c.kind='FIGMA' AND c.state='ACTIVE'
+                       (SELECT id FROM item WHERE workspace_id=s.workspace_id AND server_id=c.provider_id AND kind='figma.file' AND native_id=?)
+                WHERE s.workspace_id=? AND s.connection_id=? AND s.id=? AND s.scope=? AND c.kind='FIGMA'
                 """)
                 .params(
                         notice.file(),

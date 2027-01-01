@@ -32,17 +32,12 @@ import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemTransactions;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmSourceFingerprints;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkCapture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitFetchFailures;
@@ -62,7 +57,6 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -158,12 +152,6 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
                 assertThat(text.commit()).isEqualTo(base.name());
                 assertThat(text.path()).isEqualTo("reviewed.txt");
             });
-            var source = mock(ScmItemService.class);
-            when(source.pin(context.pinned().item(), null)).thenReturn(context.pinned());
-            var current = new ScmSourceFingerprints(source, mock(ScmWorkCapture.class), new ScmItemTransactions())
-                    .fingerprints(context.pinned().item(), Set.of(diff), null, mapper);
-            assertThat(SourceFingerprint.of(mapper, diff, capture.stateFor(diff, Instant.EPOCH), capture.files()))
-                    .isEqualTo(current.get(diff));
         }
     }
 

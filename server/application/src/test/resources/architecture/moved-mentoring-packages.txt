@@ -11,7 +11,6 @@ mentoring.feedback | The module got its new name; the line is as old as the name
 mentoring.handler | The module got its new name; the line is as old as the name before it.
 mentoring.provenance | The module got its new name; the line is as old as the name before it.
 mentoring.review.DeliveredWorkFeedbackController | The module got its new name; the line is as old as the name before it.
-mentoring.review.DeliveredWorkFeedbackRepository | The module got its new name; the line is as old as the name before it.
 mentoring.review.DeliveredWorkFeedbackService | The module got its new name; the line is as old as the name before it.
 mentoring.scm | The module got its new name; the line is as old as the name before it.
 mentoring.spi.FeedbackCompositionTrace | The module got its new name; the line is as old as the name before it.
