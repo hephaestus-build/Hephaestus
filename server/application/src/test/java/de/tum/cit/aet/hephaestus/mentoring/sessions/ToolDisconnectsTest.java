@@ -318,7 +318,7 @@ class ToolDisconnectsTest {
             told.add(call.<JsonNode>getArgument(5).required("body"));
             return TAKEN;
         });
-        disconnects.forget(new ChecksErased(UUID.randomUUID(), 11, Set.of(4L), since));
+        disconnects.forget(new ForgetLooks(UUID.randomUUID(), 11, since, null, null));
         assertThat(told)
                 .singleElement()
                 .satisfies(body -> assertThat(body.has("items")).isFalse());
