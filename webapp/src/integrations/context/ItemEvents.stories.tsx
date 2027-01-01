@@ -2,7 +2,7 @@ import type { StoryContext } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { expectNoPageOverflow } from "@/stories/reflow";
-import { daysBefore } from "@/stories/story-clock";
+import { daysBefore, hoursBefore } from "@/stories/story-clock";
 import { figma, github, gitlab, outline, slack, wordsFor } from "./fixtures";
 import { ItemEvents } from "./ItemEvents";
 
@@ -24,7 +24,8 @@ export const GitHub = meta.story({
 		const events = eventsOf(canvas);
 		await expect(events).toHaveLength(8);
 		await expect(events[0]).toMatch(/^Reviewed.*Dune Lark.*State: Approved/u);
-		await expect(events[1]).toMatch(/^Status changed.*From: In progress.*To: In review/u);
+		await expect(events[1]).toMatch(/^Status changed.*Status: In progress.*In review/u);
+		await expect(events[3]).toMatch(/^Review requested.*Moss Pier.*Reviewer: .*Dune Lark/u);
 		await expect(events[2]).toMatch(/^Force-pushed/u);
 		await expect(events[7]).toMatch(/^Opened.*Moss Pier/u);
 	},
@@ -35,8 +36,8 @@ export const GitLab = meta.story({
 	args: { here: gitlab.here, events: gitlab.events },
 	play: async ({ canvas }) => {
 		const events = eventsOf(canvas);
-		await expect(events[0]).toMatch(/^Weight changed.*From: 2.*To: 3/u);
-		await expect(events[3]).toMatch(/^Label added.*workflow::in dev/u);
+		await expect(events[0]).toMatch(/^Weight changed.*Weight: 2.*3$/u);
+		await expect(events[3]).toMatch(/^Label added.*Label: workflow::in dev$/u);
 	},
 });
 
@@ -52,13 +53,13 @@ export const Slack = meta.story({
 	},
 });
 
-/** A document. A move names both collections. */
+/** A document. A move names both collections, and each is a link to the collection. */
 export const Outline = meta.story({
 	args: { here: outline.here, events: outline.events },
 	play: async ({ canvas }) => {
 		const events = eventsOf(canvas);
 		await expect(events[0]).toMatch(/^Edited.*Ben Harrow/u);
-		await expect(events[4]).toMatch(/^Moved.*From: Drafts.*To: Field notes/u);
+		await expect(events[4]).toMatch(/^Moved.*Collection: .*Drafts.*changed to.*Field notes/u);
 		await expect(events[5]).toMatch(/^Published/u);
 	},
 });
@@ -69,7 +70,9 @@ export const Figma = meta.story({
 	play: async ({ canvas }) => {
 		const events = eventsOf(canvas);
 		await expect(events[0]).toMatch(/^Version saved.*Name: Saved stops v3/u);
-		await expect(events[1]).toMatch(/^Dev status changed.*Status: Ready for dev/u);
+		await expect(events[1]).toMatch(
+			/^Dev status changed.*Layer: Stop card.*Status: Ready for dev/u,
+		);
 		await expect(events[3]).toMatch(/^Commented.*Omar Vance.*comment.*Layer: Stop card/u);
 	},
 });
@@ -94,12 +97,87 @@ export const AcrossWork = meta.story({
 	},
 });
 
-/** The list starts later than the work. It says from when it is complete. */
-export const CompleteSince = meta.story({
-	args: { events: github.events.slice(0, 3), completeSince: daysBefore(0.2) },
+/** One event changed two fields. Each change names its field, the old value and the new one. */
+export const TwoChanges = meta.story({
+	args: { events: github.events.slice(1, 2) },
+	play: async ({ canvas }) => {
+		const [event] = eventsOf(canvas);
+		await expect(event).toMatch(
+			/Status: In progress.*changed to.*In review.*Iteration: Sprint 11.*changed to.*Sprint 12$/u,
+		);
+	},
+});
+
+/** A removed value has no new side. The row says what the value was. */
+export const ValueRemoved = meta.story({
+	args: {
+		events: github.events.slice(4, 5).map((event) => ({
+			...event,
+			type: "github.unlabeled",
+			changes: [{ field: "label", old: { text: "bug" } }],
+		})),
+	},
+	play: async ({ canvas }) => {
+		await expect(eventsOf(canvas)[0]).toMatch(/^Label removed.*Label: was bug$/u);
+	},
+});
+
+/** A description is too long to keep in an event. The row says that it changed and shows no text. */
+export const ValueLeftOut = meta.story({
+	args: {
+		events: github.events.slice(7, 8).map((event) => ({
+			...event,
+			type: "edited",
+			changes: [
+				{ field: "title", old: { text: "Save the stop" }, new: { text: "Save the last stop" } },
+				{ field: "description", old: { omitted: "too_long" }, new: { omitted: "too_long" } },
+			],
+		})),
+	},
+	play: async ({ canvas }) => {
+		await expect(eventsOf(canvas)[0]).toMatch(
+			/^Edited.*Title: Save the stop.*Save the last stop.*Description: changed, too long to show$/u,
+		);
+	},
+});
+
+/** Hephaestus found the change at a read and the tool gave no time. The row names both reads. */
+export const BetweenTwoReads = meta.story({
+	args: {
+		events: github.events.slice(4, 5).map((event) => ({
+			...event,
+			time: { after: hoursBefore(30), before: hoursBefore(6) },
+		})),
+	},
+	play: async ({ canvas }) => {
+		const row = within(canvas.getByRole("list", { name: "History" })).getByRole("listitem");
+		await expect(row).toHaveTextContent(/between .+ and .+/u);
+		await expect(row.querySelectorAll("time")).toHaveLength(2);
+		await expect(row).not.toHaveTextContent(/ago/u);
+	},
+});
+
+/** The list never says that it is complete. It says since when Hephaestus follows the work. */
+export const SeenSince = meta.story({
+	args: { events: github.events.slice(0, 3), coverage: { followedSince: daysBefore(40) } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/^Seen since \d+ \w+ \d{4}\.$/u)).toBeVisible();
+		await expect(canvas.queryByText(/complete/iu)).toBeNull();
+	},
+});
+
+/** Hephaestus was not connected for a time. The list names the gap, and a gap that is still open. */
+export const SeenSinceWithGaps = meta.story({
+	args: {
+		events: github.events.slice(0, 3),
+		coverage: {
+			followedSince: daysBefore(40),
+			gaps: [{ from: daysBefore(20), until: daysBefore(18) }, { from: daysBefore(2) }],
+		},
+	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText(/^Complete since .*Earlier events are not in this list\.$/u),
+			canvas.getByText(/^Seen since .+\. Not seen from .+ to .+\. Not seen since .+\.$/u),
 		).toBeVisible();
 	},
 });

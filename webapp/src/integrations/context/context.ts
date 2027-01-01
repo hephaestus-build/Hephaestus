@@ -26,15 +26,33 @@ export interface ContextRelation {
 	origin: Origin;
 }
 
+/** One side of a change: words, an actor or an item. A value can be left out, for example when it is too long. */
+export type ChangeSide = { text: string } | { reference: ProviderReference } | { omitted: string };
+
+/** What an event changed in one field. An added value has no old side, and a removed one no new side. */
+export interface EventChange {
+	field: string;
+	old?: ChangeSide;
+	new?: ChangeSide;
+}
+
 /** Something that happened. It never changes afterwards. */
 export interface ContextEvent {
 	id: string;
 	type: string;
-	time: Date;
+	/** The moment at the tool, or the two reads between which Hephaestus found it. */
+	time: Date | { after: Date; before: Date };
 	about: ContextEnd;
 	/** Absent when the tool does not say who did it. */
 	actor?: ProviderReference;
-	fields: Readonly<Record<string, string>>;
+	changes: readonly EventChange[];
+}
+
+/** How far the copy of Hephaestus reaches. It never says that a history is complete. */
+export interface Coverage {
+	followedSince: Date;
+	/** The times in which Hephaestus was not connected. An open gap has no end. */
+	gaps?: readonly { from: Date; until?: Date }[];
 }
 
 /** Why a read returned less than was asked for. Nothing may be concluded from what is missing. */

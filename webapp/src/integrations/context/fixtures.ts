@@ -8,7 +8,7 @@ import type { Visible } from "@/domain/items/item-reference";
 import { issue, notes, thread } from "@/stories/integrations/examples";
 import { exampleReference as ref } from "@/stories/integrations/test-data";
 import { daysBefore, hoursBefore, minutesBefore } from "@/stories/story-clock";
-import type { ContextEvent, ContextRelation, ContextWords } from "./context";
+import type { ContextEvent, ContextRelation, ContextWords, EventChange } from "./context";
 
 // Story data only. The people and the work are invented.
 // A native type follows the name in the API of its tool. Its key is not final:
@@ -55,6 +55,13 @@ function near(
 		host: origin.origin.host,
 		...details,
 	});
+}
+
+function set(field: string, text: string): EventChange {
+	return { field, new: { text } };
+}
+function turned(field: string, old: string, text: string): EventChange {
+	return { field, old: { text: old }, new: { text } };
 }
 
 function history(here: Visible, rows: Omit<ContextEvent, "id" | "about">[]): ContextEvent[] {
@@ -173,35 +180,43 @@ export const github: Example = {
 			type: "review_submitted",
 			time: minutesBefore(20),
 			actor: dune,
-			fields: { state: "Approved" },
+			changes: [set("state", "Approved")],
 		},
 		{
 			type: "github.project_v2_item_status_changed",
 			time: hoursBefore(2),
 			actor: moss,
-			fields: { project: "Atlas roadmap", from: "In progress", to: "In review" },
+			changes: [
+				turned("status", "In progress", "In review"),
+				turned("iteration", "Sprint 11", "Sprint 12"),
+			],
 		},
 		{
 			type: "github.head_ref_force_pushed",
 			time: hoursBefore(3),
 			actor: moss,
-			fields: { before: "4f2a9c1", after: "b81d07e" },
+			changes: [turned("head", "4f2a9c1", "b81d07e")],
 		},
 		{
 			type: "review_requested",
 			time: hoursBefore(5),
 			actor: moss,
-			fields: { reviewer: "dune-lark" },
+			changes: [{ field: "reviewer", new: { reference: dune } }],
 		},
-		{ type: "github.labeled", time: hoursBefore(5), actor: tidekeeper, fields: { label: "bug" } },
-		{ type: "ready", time: hoursBefore(6), actor: moss, fields: {} },
+		{
+			type: "github.labeled",
+			time: hoursBefore(5),
+			actor: tidekeeper,
+			changes: [set("label", "bug")],
+		},
+		{ type: "ready", time: hoursBefore(6), actor: moss, changes: [] },
 		{
 			type: "github.cross_referenced",
 			time: hoursBefore(20),
 			actor: jetty,
-			fields: { source: "#52" },
+			changes: [{ field: "source", new: { reference: offline } }],
 		},
-		{ type: "opened", time: daysBefore(1), actor: moss, fields: {} },
+		{ type: "opened", time: daysBefore(1), actor: moss, changes: [] },
 	]),
 };
 
@@ -298,28 +313,28 @@ export const gitlab: Example = {
 			type: "gitlab.weight_changed",
 			time: minutesBefore(40),
 			actor: sol,
-			fields: { from: "2", to: "3" },
+			changes: [turned("weight", "2", "3")],
 		},
 		{
 			type: "gitlab.iteration_changed",
 			time: hoursBefore(3),
 			actor: ines,
-			fields: { iteration: "3 – 16 March" },
+			changes: [{ field: "iteration", new: { reference: iteration } }],
 		},
 		{
 			type: "gitlab.milestone_changed",
 			time: hoursBefore(3),
 			actor: ines,
-			fields: { milestone: "17.2" },
+			changes: [{ field: "milestone", new: { reference: milestone } }],
 		},
 		{
 			type: "gitlab.label_added",
 			time: hoursBefore(4),
 			actor: sol,
-			fields: { label: "workflow::in dev" },
+			changes: [set("label", "workflow::in dev")],
 		},
-		{ type: "comment_added", time: hoursBefore(26), actor: kit, fields: {} },
-		{ type: "opened", time: daysBefore(2), actor: ines, fields: {} },
+		{ type: "comment_added", time: hoursBefore(26), actor: kit, changes: [] },
+		{ type: "opened", time: daysBefore(2), actor: ines, changes: [] },
 	]),
 };
 
@@ -381,12 +396,17 @@ export const slack: Example = {
 		},
 	],
 	events: history(thread, [
-		{ type: "settled", time: minutesBefore(10), fields: {} },
-		{ type: "reaction_added", time: minutesBefore(50), actor: nori, fields: { reaction: "eyes" } },
-		{ type: "slack.thread_broadcast", time: hoursBefore(1), actor: teo, fields: {} },
-		{ type: "comment_edited", time: hoursBefore(2), actor: iza, fields: {} },
-		{ type: "comment_added", time: hoursBefore(2), actor: teo, fields: {} },
-		{ type: "opened", time: hoursBefore(3), actor: iza, fields: {} },
+		{ type: "settled", time: minutesBefore(10), changes: [] },
+		{
+			type: "reaction_added",
+			time: minutesBefore(50),
+			actor: nori,
+			changes: [set("reaction", "eyes")],
+		},
+		{ type: "slack.thread_broadcast", time: hoursBefore(1), actor: teo, changes: [] },
+		{ type: "comment_edited", time: hoursBefore(2), actor: iza, changes: [] },
+		{ type: "comment_added", time: hoursBefore(2), actor: teo, changes: [] },
+		{ type: "opened", time: hoursBefore(3), actor: iza, changes: [] },
 	]),
 };
 
@@ -395,6 +415,12 @@ const fieldNotes = near(notes, {
 	id: "collection-field",
 	title: "Field notes",
 	url: "https://notes.example.org/collection/field-notes",
+});
+const drafts = near(notes, {
+	kind: "docs.collection",
+	id: "collection-drafts",
+	title: "Drafts",
+	url: "https://notes.example.org/collection/drafts",
 });
 function page(id: string, title: string) {
 	return near(notes, {
@@ -444,22 +470,24 @@ export const outline: Example = {
 		{ from: { reference: cleo }, type: "participates_in", to: { reference: notes }, ...provided },
 	],
 	events: history(notes, [
-		{ type: "new_version", time: minutesBefore(25), actor: ben, fields: {} },
-		{ type: "thread_resolved", time: hoursBefore(2), actor: ada, fields: {} },
-		{ type: "comment_added", time: hoursBefore(4), actor: cleo, fields: {} },
+		{ type: "new_version", time: minutesBefore(25), actor: ben, changes: [] },
+		{ type: "thread_resolved", time: hoursBefore(2), actor: ada, changes: [] },
+		{ type: "comment_added", time: hoursBefore(4), actor: cleo, changes: [] },
 		{
 			type: "outline.documents.add_user",
 			time: hoursBefore(30),
 			actor: ada,
-			fields: { person: "Cleo Marsh", permission: "Can edit" },
+			changes: [{ field: "person", new: { reference: cleo } }, set("permission", "Can edit")],
 		},
 		{
 			type: "outline.documents.move",
 			time: daysBefore(2),
 			actor: ada,
-			fields: { from: "Drafts", to: "Field notes" },
+			changes: [
+				{ field: "collection", old: { reference: drafts }, new: { reference: fieldNotes } },
+			],
 		},
-		{ type: "opened", time: daysBefore(3), actor: ada, fields: {} },
+		{ type: "opened", time: daysBefore(3), actor: ada, changes: [] },
 	]),
 };
 
@@ -529,19 +557,19 @@ export const figma: Example = {
 				type: "new_version",
 				time: minutesBefore(35),
 				actor: rhea,
-				fields: { name: "Saved stops v3" },
+				changes: [set("name", "Saved stops v3")],
 			},
 			{
 				type: "figma.dev_mode_status_update",
 				time: hoursBefore(1),
 				actor: rhea,
-				fields: { layer: "Stop card", status: "Ready for dev" },
+				changes: [set("layer", "Stop card"), set("status", "Ready for dev")],
 			},
 			{
 				type: "figma.branch_merged",
 				time: hoursBefore(2),
 				actor: rhea,
-				fields: { branch: "Saved stops" },
+				changes: [{ field: "branch", new: { reference: branch } }],
 			},
 		]),
 		{
@@ -550,7 +578,7 @@ export const figma: Example = {
 			time: hoursBefore(5),
 			about: { reference: trail, part: { type: "comment", key: "118" } },
 			actor: omar,
-			fields: { layer: "Stop card" },
+			changes: [set("layer", "Stop card")],
 		},
 	],
 };
