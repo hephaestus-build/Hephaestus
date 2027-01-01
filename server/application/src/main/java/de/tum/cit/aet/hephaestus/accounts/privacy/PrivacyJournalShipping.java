@@ -17,6 +17,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 @Service
@@ -30,6 +31,7 @@ class PrivacyJournalShipping {
     private final ObjectMapper mapper;
     private final Optional<PrivacyJournalObjectStore> bucket;
     private final MeterRegistry meters;
+    private final TransactionTemplate transactions;
 
     @PostConstruct
     void registerLag() {
@@ -64,7 +66,8 @@ class PrivacyJournalShipping {
     }
 
     private List<UUID> pendingErasureEntries(UUID requestId) {
-        return jdbc.query(
+        // The request is organization-scoped. Finish its read before recovery contacts the bucket.
+        return Objects.requireNonNull(transactions.execute(status -> jdbc.query(
                 """
                 SELECT j.entry_id FROM privacy_journal j
                 WHERE j.shipped_at IS NULL AND (j.requires_shipping OR ?) AND (
@@ -77,17 +80,16 @@ class PrivacyJournalShipping {
                 enabled(),
                 requestId,
                 requestId,
-                requestId);
+                requestId)));
     }
 
     boolean accountErasurePending(long accountId) {
-        return Boolean.TRUE.equals(
-                jdbc.queryForObject("""
+        return Objects.requireNonNull(transactions.execute(status -> jdbc.queryForObject("""
                 SELECT EXISTS(SELECT 1 FROM privacy_journal
                     WHERE shipped_at IS NULL AND (requires_shipping OR ?) AND (
                     (kind IN ('ACCOUNT_ERASED', 'PERSON_ERASED') AND refs->>'accountId' = ?) OR erasure_request_id IN (
                         SELECT id FROM person_data_request WHERE scope_json::jsonb->>'accountId' = ?)))
-                """, Boolean.class, enabled(), Long.toString(accountId), Long.toString(accountId)));
+                """, Boolean.class, enabled(), Long.toString(accountId), Long.toString(accountId))));
     }
 
     /** Invoked after the cause commits. No database transaction remains open while S3 answers. */
