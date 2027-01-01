@@ -32,8 +32,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WithUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.api.WorkRelations.Root;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
-import de.tum.cit.aet.hephaestus.work.docs.item.DocumentProjection;
-import de.tum.cit.aet.hephaestus.work.docs.item.DocumentProjection.ProjectedDocument;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineActivityRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection;
@@ -262,9 +260,6 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private OutlineActivityRepository activity;
-
-    @Autowired
-    private DocumentProjection projection;
 
     @Autowired
     private SqlReadMeasurement reads;
@@ -875,13 +870,6 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                             wiki.getId().toString(), docs.getId().toString());
             assertThat(reader.forMember(space, mine)).hasSize(2);
             assertThat(reader.forMember(space, theirs)).hasSize(1);
-
-            assertThat(projection.searchDocuments(space, mine, "export", 10))
-                    .extracting(ProjectedDocument::mirrorId)
-                    .containsExactlyInAnyOrder(documents.mirrorId(inWiki), documents.mirrorId(forLead));
-            assertThat(projection.searchDocuments(space, theirs, "export", 10))
-                    .extracting(ProjectedDocument::mirrorId)
-                    .containsExactly(documents.mirrorId(inDocs));
         });
 
         // The addresses of the documents answer the same way.

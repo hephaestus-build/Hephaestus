@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentContentSource;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
-import de.tum.cit.aet.hephaestus.work.docs.item.DocumentProjection.ProjectedDocument;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
@@ -28,6 +27,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineDocumentAccess;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineDocumentPermission;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineDocumentProjector;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineDocumentProjector.ProjectedDocument;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentSnapshot;
@@ -366,27 +366,7 @@ class DocumentItemSourceTest extends BaseUnitTest {
         Instant updated = Instant.parse("2026-10-01T10:00:00Z");
         when(projection.documentById(7L, 19L))
                 .thenReturn(Optional.of(new ProjectedDocument(
-                        "collection",
-                        "document",
-                        "Document",
-                        "Full body",
-                        false,
-                        created,
-                        updated,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        List.of(),
-                        false,
-                        null,
-                        null,
-                        "native-document",
-                        null,
-                        null,
-                        19L)));
+                        19L, "native-document", "Full body", created, updated, null, null, null, null, null)));
         var pinned = source.pin(item, null);
         var capture = source.capture(pinned, request());
         var record = source.record(pinned, capture.files());
@@ -398,28 +378,7 @@ class DocumentItemSourceTest extends BaseUnitTest {
     }
 
     private static ProjectedDocument projected(@Nullable String body) {
-        return new ProjectedDocument(
-                "collection",
-                "document",
-                "Document",
-                body,
-                false,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                List.of(),
-                false,
-                null,
-                null,
-                "native-document",
-                null,
-                null,
-                19L);
+        return new ProjectedDocument(19L, "native-document", body, null, null, null, null, null, null, null);
     }
 
     private static CaptureRequest request() {

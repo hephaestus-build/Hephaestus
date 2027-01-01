@@ -232,9 +232,6 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
                 .thenReturn(Optional.of(connection("https://unapproved.example.com")));
         when(providers.findProviderId("OUTLINE", "https://unapproved.example.com"))
                 .thenReturn(Optional.of(PROVIDER_ID));
-        when(connections.active(WORKSPACE_ID))
-                .thenReturn(List.of(connection(SERVER_URL), connection("https://unapproved.example.com")));
-        assertThat(permission.workspaceReadable(WORKSPACE_ID)).isTrue();
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isFalse();
         verifyNoInteractions(identities, accounts);
     }
