@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryExclusion;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryExclusion.ExcludedRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
-import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationFilter;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -18,35 +17,25 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
- * Which repositories the instance syncs: the allow-lists of {@code hephaestus.sync.filters}, which are empty in
- * production, and the repositories that no workspace may hold. {@link OrganizationFilter} answers for the organization.
+ * Which repositories the instance syncs: the repository list of {@code hephaestus.sync.filters}, which is empty in
+ * production, and the repositories that no workspace may hold.
  */
 @Component
 public class WorkspaceScopeFilter {
 
     private static final Logger log = LoggerFactory.getLogger(WorkspaceScopeFilter.class);
 
-    private final OrganizationFilter organizations;
     private final Set<String> allowedRepositories;
     // Absent in a runtime role that holds no exclusion, and such a role adds no monitor.
     private final List<WorkspaceRepositoryExclusion> exclusions;
 
-    public WorkspaceScopeFilter(
-            SyncSchedulerProperties properties,
-            OrganizationFilter organizations,
-            List<WorkspaceRepositoryExclusion> exclusions) {
-        this.organizations = organizations;
+    public WorkspaceScopeFilter(SyncSchedulerProperties properties, List<WorkspaceRepositoryExclusion> exclusions) {
         this.exclusions = List.copyOf(exclusions);
         this.allowedRepositories = properties.filters().allowedRepositories().stream()
                 .map(WorkspaceScopeFilter::normalize)
                 .filter(name -> !name.isEmpty())
                 .collect(Collectors.toUnmodifiableSet());
         log.info("Initialized repository filter: allowedRepositories={}", allowedRepositories);
-    }
-
-    /** Whether the recurring sync runs in a workspace whose source account is {@code account}. */
-    public boolean isWorkspaceAllowed(@Nullable String account) {
-        return organizations.allows(account);
     }
 
     /** GitHub installation discovery always reads github.com. */
@@ -104,31 +93,9 @@ public class WorkspaceScopeFilter {
         return exclusions.stream().flatMap(exclusion -> exclusion.current().stream());
     }
 
-    /**
-     * Whether a workspace of {@code account} may monitor this repository. The organization filter applies to that
-     * account for a repository inside it, which may be a nested group, and to the repository's first segment otherwise.
-     */
-    public boolean mayMonitor(@Nullable String account, ActiveConnection source, String nameWithOwner, long nativeId) {
-        return listsAllow(account, nameWithOwner)
+    public boolean mayMonitor(ActiveConnection source, String nameWithOwner, long nativeId) {
+        return isListed(nameWithOwner)
                 && !isExcluded(exclusionsFor(source.kind(), source.serverUrl()), nameWithOwner, nativeId);
-    }
-
-    /**
-     * Whether the allow-lists let the recurring sync reach a repository that a workspace of {@code account} monitors.
-     * It runs only in a workspace whose own account the lists allow, wherever the repository lies.
-     */
-    public boolean isSynchronized(String account, String nameWithOwner) {
-        return organizations.allows(account) && listsAllow(account, nameWithOwner);
-    }
-
-    private boolean listsAllow(@Nullable String account, String nameWithOwner) {
-        return isInside(account, nameWithOwner)
-                ? isGroupRepositoryAllowed(account, nameWithOwner)
-                : isRepositoryAllowed(nameWithOwner);
-    }
-
-    private boolean isInside(@Nullable String account, String nameWithOwner) {
-        return account != null && nameWithOwner.toLowerCase(Locale.ENGLISH).startsWith(normalize(account) + "/");
     }
 
     /** The allow-lists, and then whether no workspace may hold this GitHub repository. */
@@ -139,21 +106,7 @@ public class WorkspaceScopeFilter {
     }
 
     public boolean isRepositoryAllowed(@Nullable String nameWithOwner) {
-        if (nameWithOwner == null) {
-            return false;
-        }
-
-        // The first segment is the organization, also of a repository in a nested group.
-        return organizations.allows(nameWithOwner.split("/", -1)[0]) && isListed(nameWithOwner);
-    }
-
-    /**
-     * Whether a workspace of {@code group} may handle {@code nameWithOwner}, a repository its caller has already placed
-     * inside that group. The organization filter applies to that group, so an allowed nested group is not judged by
-     * its root segment; the repository filter still has to name the repository exactly.
-     */
-    public boolean isGroupRepositoryAllowed(@Nullable String group, String nameWithOwner) {
-        return organizations.allows(group) && isListed(nameWithOwner);
+        return nameWithOwner != null && isListed(nameWithOwner);
     }
 
     /** What reported a repository that the workspace does not monitor yet. */
@@ -166,21 +119,21 @@ public class WorkspaceScopeFilter {
 
     /**
      * Whether a workspace starts to monitor {@code nameWithOwner}, a repository its caller has already placed inside the
-     * group of {@code account}. A workspace that selected its repositories monitors only those it already monitors.
+     * group. A workspace that selected its repositories monitors only those it already monitors.
      *
      * @param selected whether the workspace follows only the repositories it selected
      */
-    public boolean startsMonitoring(String account, boolean selected, String nameWithOwner, Discovery discovery) {
-        return !selected && (discovery == Discovery.SETUP || isGroupRepositoryAllowed(account, nameWithOwner));
+    public boolean startsMonitoring(boolean selected, String nameWithOwner, Discovery discovery) {
+        return !selected && (discovery == Discovery.SETUP || isListed(nameWithOwner));
     }
 
     private boolean isListed(String nameWithOwner) {
         return allowedRepositories.isEmpty() || allowedRepositories.contains(normalize(nameWithOwner));
     }
 
-    /** Whether one of the two lists is set. */
+    /** Whether the repository list is set. */
     public boolean isActive() {
-        return organizations.isSet() || !allowedRepositories.isEmpty();
+        return !allowedRepositories.isEmpty();
     }
 
     private static String normalize(String value) {

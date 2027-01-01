@@ -219,7 +219,7 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
                 traceContext,
                 transactions,
                 List.of(handoff(conversationIngestEnabled)),
-                List.of());
+                context.getBean(OrganizationJobs.class));
     }
 
     private SlackMessageAdmission handoff(boolean conversationIngestEnabled) {

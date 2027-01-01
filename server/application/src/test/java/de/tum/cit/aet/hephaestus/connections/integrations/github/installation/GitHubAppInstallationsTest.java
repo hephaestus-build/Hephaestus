@@ -30,9 +30,6 @@ class GitHubAppInstallationsTest extends BaseUnitTest {
     @Mock
     private GitHubAppTokenService app;
 
-    @Mock
-    private GitHubInstallations records;
-
     @Test
     void shouldReadEveryPageOfTheInstallationsAsTheApp() {
         var installations = answering(
@@ -87,7 +84,7 @@ class GitHubAppInstallationsTest extends BaseUnitTest {
             requests.add(request);
             return Mono.just(answers[requests.size() - 1]);
         };
-        return new GitHubAppInstallations(app, GitHubAppCallsFixture.over(github), records);
+        return new GitHubAppInstallations(app, GitHubAppCallsFixture.over(github));
     }
 
     private static ClientResponse answer(HttpStatus status, String body) {

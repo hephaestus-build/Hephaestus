@@ -163,8 +163,7 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
 
     private void assertWorkspaceSecurity(String table) {
         if (table.equals("github.workspace_organization") || table.equals("gitlab.workspace_group")) {
-            // A connection must resolve the exclusive holder of its organization or group before it can bind the
-            // workspace. So the row says only who holds it.
+            // A purge checks if another workspace still uses a root. Only IDs are visible across workspaces.
             assertThat(jdbc.queryForList("""
                     SELECT attname FROM pg_attribute WHERE attrelid = to_regclass(?)
                         AND attnum > 0 AND NOT attisdropped

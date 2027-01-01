@@ -517,8 +517,8 @@ hephaestus:
     # ═══════════════════════════════════════════════════════════════════════════
     # RUNTIME ROLES (single JAR, deploy-config-selected mode)
     # ═══════════════════════════════════════════════════════════════════════════
-    # One property key (ADR 0005): server gates ServerSchedulingConfig (@EnableScheduling), the webhook receiver,
-    # the event consumer and WorkspaceStartupListener.
+    # One property key (ADR 0005): server gates ServerSchedulingConfig (@EnableScheduling), the webhook receiver
+    # and the event consumer.
     # Only the migration run turns it off (application-migrate.yml). The server does not start without it.
     runtime:
         server:
@@ -539,8 +539,7 @@ hephaestus:
             rate-limit-threshold: 500
             # A cycle holds its replica lock for 30s (HistoricalBackfillScheduler), so a value below 30 runs every 30s.
             interval-seconds: 60
-        # filters.allowed-organizations / allowed-repositories are intentionally unset here so
-        # each profile can override; set them in application-local.yml to scope dev syncs.
+        # Set filters.allowed-repositories in application-local.yml to limit development syncs.
     cors:
         allowed-origins:
             - ${hephaestus.host-url}

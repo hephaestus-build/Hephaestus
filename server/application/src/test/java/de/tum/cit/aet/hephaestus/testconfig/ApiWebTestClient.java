@@ -32,7 +32,6 @@ public class ApiWebTestClient {
             "/admin/settings/public-address/**",
             "/admin/provider-resource-cleanup/**",
             "/workspaces/{workspaceSlug}/failed-events/**",
-            "/admin/failed-events/**",
             "/admin/person-data/erased-namespaces",
             "/workspaces/{workspaceSlug}/setup",
             // Connecting a tool, and what it covers

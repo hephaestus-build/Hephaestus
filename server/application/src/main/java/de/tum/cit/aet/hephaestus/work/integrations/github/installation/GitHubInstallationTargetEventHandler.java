@@ -60,10 +60,13 @@ public class GitHubInstallationTargetEventHandler extends WorkEventHandling<GitH
         boolean renamed = delivery.connection() instanceof GitHubInstallationTarget verified
                 ? verified.renamed()
                 : "renamed".equalsIgnoreCase(event.action());
-        if (renamed) writeOnce(attempt, () -> handleEvent(event, delivery.receivedAt()));
+        if (renamed) writeOnce(attempt, () -> handleEvent(delivery, event, delivery.receivedAt()));
     }
 
-    private void handleEvent(GitHubInstallationTargetEventDTO event, Instant arrivedAt) {
+    private void handleEvent(Event delivery, GitHubInstallationTargetEventDTO event, Instant arrivedAt) {
+        Long workspaceId = delivery.workspaceId();
+        Long connectionId = delivery.connectionId();
+        if (workspaceId == null || connectionId == null) return;
         var installation = event.installation();
         var account = event.account();
 
@@ -87,7 +90,8 @@ public class GitHubInstallationTargetEventHandler extends WorkEventHandling<GitH
 
         if (account.id() == null
                 || !installationLifecycle.handleAccountRename(
-                        installationId, account.id(), previousLogin, newLogin, arrivedAt)) return;
+                        workspaceId, connectionId, installationId, account.id(), previousLogin, newLogin, arrivedAt))
+            return;
         upsertOrganization(event, installationId, newLogin);
 
         log.info("Processed installation_target rename: installationId={}", installationId);

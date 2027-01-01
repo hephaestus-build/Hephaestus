@@ -23,16 +23,16 @@ class GitHubInstallationProofTest extends BaseUnitTest {
     private final GitHubInstallationProof proof = new GitHubInstallationProof(new ObjectMapper());
 
     @Test
-    void carriesTheParsedRenameOnlyForTheSystemDelivery() {
+    void carriesTheParsedRenameOnlyForAConnection() {
         var event = delivery("https://github.com", CONTENT);
-        var verified = Objects.requireNonNull(proof.prove(null, event));
+        var verified = Objects.requireNonNull(proof.prove(5L, event));
         assertThat(verified.action()).isEqualTo(GitHubInstallationAction.InstallationTarget.RENAMED);
         assertThat(verified.renamed()).isTrue();
         assertThat(verified.content()).isEqualTo(CONTENT);
         assertThat(verified.payload().path("account").path("id").asLong()).isEqualTo(9);
         assertThat(verified.toString()).doesNotContain("example", "ReNaMeD");
-        assertThat(proof.prove(5L, event)).isNull();
-        assertThat(proof.prove(null, delivery("https://elsewhere.example", CONTENT)))
+        assertThat(proof.prove(null, event)).isNull();
+        assertThat(proof.prove(5L, delivery("https://elsewhere.example", CONTENT)))
                 .isNull();
         assertThat(proof.owns("github.org.repo.issues")).isFalse();
     }
@@ -41,14 +41,14 @@ class GitHubInstallationProofTest extends BaseUnitTest {
     void rejectsMalformedContentOrADifferentControlActionOnReplay() {
         for (String invalid : List.of("{", CONTENT.replace("ReNaMeD", "deleted"), CONTENT.replace("12", "0"))) {
             var event = delivery("https://github.com", invalid);
-            assertThatThrownBy(() -> proof.prove(null, event)).isInstanceOf(PayloadParsingException.class);
+            assertThatThrownBy(() -> proof.prove(5L, event)).isInstanceOf(PayloadParsingException.class);
         }
     }
 
     private static ProviderEvent delivery(String server, String content) {
         return new ProviderEvent(
                 SUBJECT,
-                new ProviderEvent.Details(null, server, null, List.of(), Map.of(), null),
+                new ProviderEvent.Details(4L, server, null, List.of(), Map.of(), 11L),
                 content.getBytes(StandardCharsets.UTF_8),
                 Instant.EPOCH);
     }

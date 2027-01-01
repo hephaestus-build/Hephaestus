@@ -128,10 +128,6 @@ public class AuthEvent {
         // An instance admin reached a workspace they are not a member of. One marker per access
         // window, not per request — see WorkspaceElevationRecorder.
         WORKSPACE_ELEVATION,
-        INSTANCE_EVENT_REPLAYED,
-        // An instance admin's decision on a GitHub App installation: GLOBAL, like the installation's record.
-        GITHUB_INSTALLATION_ADOPTED,
-        GITHUB_INSTALLATION_DECLINED,
         // A workspace membership change that grants, demotes or removes an owner. Only its refusal for want of a
         // recent sign-in lands here; the change itself is on the workspace's config audit trail.
         WORKSPACE_OWNER_CHANGE,

@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.Gi
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles.LateFailingWorkspacePurgeContributor;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.util.Objects;
 import java.util.Set;
@@ -100,17 +101,16 @@ class WorkspaceTransitionsIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     @Test
-    void shouldEndAuthorizationOnceWhenGitHubReportsAnUninstallAndAReinstall() {
+    void shouldEndAuthorizationOnceWhenGitHubReportsAnUninstallTwice() {
         ensureGitHubProvider();
-        var workspace = installationReported(801L, 802L, "installed", GitHubAccountType.ORGANIZATION, null);
+        var workspace = workspaceWithInstallation(801L, 802L, "installed", GitHubAccountType.ORGANIZATION, null);
         long id = slack(workspace.getId(), ConnectionState.ACTIVE);
         long before = generation(id);
 
-        installations.end(801L);
+        long source = WorkspaceTestFixtures.sourceId(workspace.getId());
+        installations.end(workspace.getId(), source, 801L);
         assertThat(generation(id)).isEqualTo(before + 1);
-        var reopened = installationReported(803L, 802L, "installed", GitHubAccountType.ORGANIZATION, null);
-        assertThat(reopened.getId()).isEqualTo(workspace.getId());
-        assertThat(reopened.getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
+        installations.end(workspace.getId(), source, 801L);
         assertThat(generation(id)).isEqualTo(before + 1);
     }
 

@@ -23,8 +23,8 @@ class GitLabRouteHold {
                 .isPresent();
     }
 
-    boolean allows(String groupPath, String repositoryPath) {
-        return workspaceScopeFilter.isGroupRepositoryAllowed(groupPath, repositoryPath);
+    boolean allows(String repositoryPath) {
+        return workspaceScopeFilter.isRepositoryAllowed(repositoryPath);
     }
 
     Workspace workspace(long workspaceId) {

@@ -127,19 +127,19 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
     @Test
     void shouldReportARefusedAppOnceAndEndItWithTheNextToken() {
         long installation = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
-        Connection connection = connection(IntegrationKind.GITHUB, new GitHubAppConfig(installation, null));
-        recorder.observeInstallation(installation, true);
+        Connection connection = connection(IntegrationKind.GITHUB, new GitHubAppConfig(installation, 42L, null));
+        recorder.observeInstallation(42L, installation, true);
         assertThat(ConnectionFixtures.problemsOf(current(connection)))
                 .as("a connection that is not active reports nothing")
                 .isEmpty();
         move(connection, ConnectionState.ACTIVE);
 
-        recorder.observeInstallation(installation, false);
-        recorder.observeInstallation(installation, true);
-        recorder.observeInstallation(installation, true);
+        recorder.observeInstallation(42L, installation, false);
+        recorder.observeInstallation(42L, installation, true);
+        recorder.observeInstallation(42L, installation, true);
         assertThat(ConnectionFixtures.problemsOf(current(connection)))
                 .containsExactly(ConnectionProblemType.PROVIDER_REFUSED);
-        recorder.observeInstallation(installation, false);
+        recorder.observeInstallation(42L, installation, false);
 
         assertThat(ConnectionFixtures.problemsOf(current(connection))).isEmpty();
         assertThat(events.of(

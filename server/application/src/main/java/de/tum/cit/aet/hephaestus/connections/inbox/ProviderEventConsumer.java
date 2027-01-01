@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationWork;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import jakarta.annotation.PreDestroy;
 import java.io.Serial;
@@ -209,7 +208,6 @@ public class ProviderEventConsumer {
     }
 
     private static Runnable bound(Runnable task) {
-        if (InstallationWork.active()) return () -> InstallationWork.bind().run(task);
         return OrganizationContext.current()
                 .<Runnable>map(owner -> () -> owner.bind().run(task))
                 .orElse(task);

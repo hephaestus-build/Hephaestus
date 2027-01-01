@@ -16,6 +16,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.PermissionDeniedDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
@@ -133,59 +135,58 @@ class OrganizationPolicyDatabaseTest {
     }
 
     @Test
-    void theInstallationWorkerSeesOnlyUnassignedDeliveriesAndCanRouteAnAdoptedInstallation() {
+    void eachWorkspaceCanUseAnInstallationOncePerApp() {
         var database = TestDatabaseCleanup.createMigratedDatabase("installation_events");
         var owner = PostgreSQLTestContainer.ownerJdbc(database);
         owner.execute("""
-                INSERT INTO organization (id, host, name) VALUES (9, 'example.test', 'Example');
-                INSERT INTO workspace (id, organization_id, display_name, slug, status, created_at)
-                    VALUES (90, 9, 'Example', 'example', 'ACTIVE', now());
-                INSERT INTO github.installation (installation_id, account_type, received_at, status, workspace_id)
-                    VALUES (91, 'USER', now(), 'ADOPTED', 90), (92, 'USER', now(), 'PENDING', NULL);
-                INSERT INTO connection (id, workspace_id, kind, credentials_associated_data, state, config,
-                                        origin, server_url, github_installation_id)
-                    VALUES (10, 90, 'GITHUB', 'fixture', 'ACTIVE', '{"mode":"GITHUB_APP"}',
-                            'https://github.com', 'https://github.com', 92);
-                INSERT INTO provider_event (id, organization_id, provider, subject, scope_key, delivery_key,
-                                            payload, state, attempt, failures, lease_epoch)
-                    VALUES (1, NULL, 'github', 'github.?.?.installation', 'installation:github.?.?', 'first', '', 'QUEUED', 0, 0, 0),
-                           (2, 9, 'github', 'github.?.?.installation', 'installation:github.?.?', 'first', '', 'QUEUED', 0, 0, 0);
+                INSERT INTO organization (id, host, name) VALUES
+                    (9, 'example.test', 'Example'), (10, 'another.test', 'Example');
+                INSERT INTO workspace (id, organization_id, display_name, slug, status, created_at) VALUES
+                    (90, 9, 'Example', 'example', 'ACTIVE', now()),
+                    (91, 9, 'Second', 'second', 'ACTIVE', now()),
+                    (92, 10, 'Example', 'example', 'ACTIVE', now());
+                INSERT INTO integration_server (id, organization_id, type, server_url) VALUES
+                    (101, 9, 'GITHUB', 'https://github.com'), (102, 10, 'GITHUB', 'https://github.com');
+                INSERT INTO github.organization (id, server_id, native_id, login) VALUES
+                    (111, 101, 123, 'example'), (112, 102, 123, 'example');
                 """);
+        var insert = """
+                INSERT INTO connection (id, workspace_id, kind, credentials_associated_data, state, config,
+                                        origin, server_url, server_id, github_app_id, github_installation_id,
+                                        root_native_id, root_type, root_path)
+                    VALUES (?, ?, 'GITHUB', 'fixture', 'ACTIVE', '{"mode":"GITHUB_APP"}',
+                            'https://github.com', 'https://github.com', ?, ?, 92, 123, 'ORG', 'example')
+                """;
+        owner.update(insert, 1, 90, 101, 8);
+        owner.update(insert, 2, 91, 101, 8);
+        owner.update(insert, 3, 92, 102, 8);
+        owner.update(insert, 4, 90, 101, 7);
+        assertThatThrownBy(() -> owner.update(insert, 5, 90, 101, 8)).isInstanceOf(DuplicateKeyException.class);
         var app = PostgreSQLTestContainer.asApplication(database);
         try (var source = new SingleConnectionDataSource(app.jdbcUrl(), app.username(), app.password(), true)) {
             var jdbc = new JdbcTemplate(source);
-            var bind = "SELECT public.bind_github_installation(92, 123, 'USER', 90)";
-            assertThat(jdbc.queryForObject(bind, Boolean.class)).isFalse();
             var workspace = "SELECT public.runtime_workspace_organization(90)";
             assertThat(jdbc.queryForObject(workspace, Long.class)).isNull();
             jdbc.execute("SET hephaestus.runtime_callback = 'on'");
             assertThat(jdbc.queryForObject(workspace, Long.class)).isEqualTo(9L);
             jdbc.execute("RESET hephaestus.runtime_callback");
-            var route = "SELECT public.github_installation_organization(91)";
-            assertThat(jdbc.queryForObject(route, Long.class)).isNull();
-            assertThat(jdbc.queryForList("SELECT id FROM provider_event", Long.class))
-                    .isEmpty();
-            jdbc.execute("SET hephaestus.installation_worker = 'on'");
-            assertThat(jdbc.queryForObject(route, Long.class)).isEqualTo(9L);
-            assertThat(jdbc.queryForList("SELECT id FROM provider_event", Long.class))
-                    .containsExactly(1L);
-            jdbc.update(
-                    "INSERT INTO provider_event_step (event_id, step_name, processed_at) VALUES (1, 'record', now())");
             jdbc.execute("SET hephaestus.organization_id = '9'");
-            assertThat(jdbc.queryForObject(route, Long.class)).isNull();
-            assertThat(jdbc.queryForList("SELECT id FROM provider_event", Long.class))
-                    .containsExactly(2L);
-            var requests = "SELECT installation_id FROM github.installation ORDER BY installation_id";
-            assertThat(jdbc.queryForList(requests, Long.class)).containsExactly(91L);
-            assertThat(jdbc.queryForObject(bind, Boolean.class)).isTrue();
-            assertThat(jdbc.queryForObject(bind, Boolean.class)).isTrue();
-            assertThat(jdbc.queryForObject(
-                            "SELECT public.bind_github_installation(92, 124, 'USER', 90)", Boolean.class))
-                    .isFalse();
-            assertThat(jdbc.queryForList(requests, Long.class)).containsExactly(91L, 92L);
-            assertThat(jdbc.queryForList("SELECT event_id FROM provider_event_step", Long.class))
-                    .isEmpty();
+            var active =
+                    "SELECT id FROM connection WHERE github_app_id=8 AND github_installation_id=92 AND state='ACTIVE' ORDER BY id";
+            assertThat(jdbc.queryForList(active, Long.class)).containsExactly(1L, 2L);
+            jdbc.execute("SET hephaestus.owner_workspace = '90'");
+            var link =
+                    "INSERT INTO github.workspace_organization(workspace_id, connection_id, organization_id) VALUES(90, 1, ?)";
+            assertThatThrownBy(() -> jdbc.update(link, 112)).isInstanceOf(PermissionDeniedDataAccessException.class);
+            assertThat(jdbc.update(link, 111)).isOne();
+            jdbc.execute("RESET hephaestus.owner_workspace");
+            assertThat(jdbc.update("UPDATE connection SET state='DISCONNECTED' WHERE id IN (1,3)"))
+                    .isOne();
+            assertThat(jdbc.queryForList(active, Long.class)).containsExactly(2L);
+            jdbc.execute("SET hephaestus.organization_id = '10'");
+            assertThat(jdbc.queryForList(active, Long.class)).containsExactly(3L);
         }
+        owner.update(insert, 5, 90, 101, 8);
     }
 
     @Test

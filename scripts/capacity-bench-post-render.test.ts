@@ -205,7 +205,6 @@ await test("every e2e property has a production value or an explicit auth except
 			"hephaestus.security.credential-encryption-key",
 			`\${HEPHAESTUS_SECURITY_CREDENTIAL_ENCRYPTION_KEY}`,
 		],
-		["hephaestus.sync.filters.allowed-organizations", []],
 		["hephaestus.sync.filters.allowed-repositories", []],
 	]);
 	for (const [key, value] of e2e) {

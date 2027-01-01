@@ -17,16 +17,13 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.OAuthBrowserBinding;
-import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppUserAuthorizationClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppUserAuthorizationClient.UserInstallation;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.credential.GitHubAppTokenService.AppInstallation;
-import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.GitHubAccountType;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.GitHubInstallationBinding;
-import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.InstallationData;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -88,9 +85,6 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Autowired
     private GitHubAppUserAuthorizationClient userAuthorization;
-
-    @Autowired
-    private RecordedConnections recordedConnections;
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
@@ -213,16 +207,18 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
                         .queryParam("installation_id", installationId)
                         .queryParam("setup_action", "install"));
 
-        var reported = binding.report(new InstallationData(
-                installationId, organization, login, GitHubAccountType.ORGANIZATION, null, List.of(), null));
-
-        assertThat(reported.workspaceId()).isEqualTo(workspace.getId());
+        var id = connectionRepository
+                .findActive(workspace.getId(), IntegrationKind.GITHUB)
+                .orElseThrow()
+                .getId();
+        binding.reportSuspension(workspace.getId(), id, installationId, true);
+        assertThat(connectionRepository.findById(id).orElseThrow().getState()).isEqualTo(ConnectionState.ACTIVE);
         assertThat(workspaceRepository.findAllByAccountLoginIgnoreCase(login)).isEmpty();
         assertThat(recordedWorkspace()).containsExactly(workspace.getId());
     }
 
     @Test
-    void shouldConnectWithoutTheOrganizationWhenAnotherWorkspaceBindsIt() {
+    void shouldLeaveTheRosterOfAnotherWorkspaceUnchangedWhenConnecting() {
         Workspace other = workspaceOwnedBy(accountHolder("binds-organization"), "Other");
         bindOrganization(other);
         User admin = accountHolder("second-workspace");
@@ -291,10 +287,9 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .isEmpty();
     }
 
-    /** The refusal comes after the workspace took the organization, so it shows that nothing of the completion stays. */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldRefuseAnInstallationThatAnotherWorkspaceHolds(boolean holderBindsTheOrganization) {
+    void shouldAllowAnotherWorkspaceToProveOwnershipOfTheSameInstallation(boolean holderBindsTheOrganization) {
         Workspace holder = workspaceOwnedBy(accountHolder("holder"), "Holder");
         if (holderBindsTheOrganization) bindOrganization(holder);
         Connection held = connectInstallation(holder, ConnectionState.ACTIVE);
@@ -302,25 +297,10 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
         Workspace target = workspaceOwnedBy(stranger, "Target");
         givenOwnedByTheAuthorizingPerson();
 
-        ProblemDetail problem = jsonCallback(target, stranger, 409);
-
-        assertThat(problem.getDetail())
-                .isEqualTo("This GitHub App installation is already connected to another workspace in"
-                        + " Hephaestus. Disconnect GitHub there first, or ask an instance admin.");
-        assertThat(problem.getProperties()).containsEntry("callbackError", "connected_elsewhere");
-        assertThat(connectionRepository.findActive(target.getId(), IntegrationKind.GITHUB))
-                .isEmpty();
+        assertThat(installed(state(target, stranger), installationId)).hasParameter("status", "success");
         assertThat(connectionRepository.findById(held.getId()).orElseThrow().getState())
                 .isEqualTo(ConnectionState.ACTIVE);
-        var refused = workspaceRepository.findById(target.getId()).orElseThrow();
-        assertThat(WorkspaceTestFixtures.organizationOf(refused)).isNull();
-        assertThat(refused.getAccountLogin()).isEqualTo(target.getAccountLogin());
-        assertThat(recordedWorkspace()).isEmpty();
-        assertThat(recordedConnections
-                        .findInstallationWorkspaceId(installationId)
-                        .flatMap(workspaceRepository::findById))
-                .map(Workspace::getId)
-                .contains(holder.getId());
+        assertThat(recordedWorkspace()).containsExactlyInAnyOrder(holder.getId(), target.getId());
     }
 
     @Test
@@ -361,7 +341,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     @Test
-    void shouldRefuseAnUnconfirmedAccountWithoutDeletingOrFencingItsUnadoptedResource() {
+    void shouldRefuseAnUnconfirmedAccountWithoutRequestingAnUninstall() {
         User admin = accountHolder("different-installation");
         Workspace workspace = workspaceOwnedBy(admin, "Existing installation");
         Connection first = connectInstallation(workspace, ConnectionState.ACTIVE);
@@ -560,20 +540,11 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
         Workspace disconnected = workspaceOwnedBy(accountHolder("former"), "Former");
         connectInstallation(disconnected, ConnectionState.DISCONNECTED);
 
-        assertThat(recordedConnections
-                        .findInstallationWorkspaceId(installationId)
-                        .flatMap(workspaceRepository::findById))
-                .map(Workspace::getId)
-                .contains(disconnected.getId());
-
+        assertThat(recordedWorkspace()).isEmpty();
         Workspace holder = workspaceOwnedBy(accountHolder("current"), "Current");
         connectInstallation(holder, ConnectionState.ACTIVE);
 
-        assertThat(recordedConnections
-                        .findInstallationWorkspaceId(installationId)
-                        .flatMap(workspaceRepository::findById))
-                .map(Workspace::getId)
-                .contains(holder.getId());
+        assertThat(recordedWorkspace()).containsExactly(holder.getId());
     }
 
     private void givenOwnedByTheAuthorizingPerson() {
@@ -615,11 +586,11 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
     /** What a bound installation leaves after its disconnect. */
     private void recordAccountOf(Workspace workspace) {
         jdbc.update(
-                "INSERT INTO github.installation(installation_id, account_id, account_type, status, received_at, workspace_id)"
-                        + " VALUES (?, ?, 'ORGANIZATION', 'ADOPTED', now(), ?)",
-                installationId,
+                "UPDATE connection SET root_native_id=?,root_type='ORG',root_path=? WHERE workspace_id=? AND github_installation_id=?",
                 organization,
-                workspace.getId());
+                login,
+                workspace.getId(),
+                installationId);
     }
 
     private void bindOrganization(Workspace workspace) {
@@ -645,7 +616,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
     private List<Long> recordedWorkspace() {
         return jdbc
                 .queryForList(
-                        "SELECT workspace_id FROM github.installation WHERE installation_id = ?",
+                        "SELECT workspace_id FROM connection WHERE github_installation_id = ? AND state='ACTIVE'",
                         Long.class,
                         installationId)
                 .stream()

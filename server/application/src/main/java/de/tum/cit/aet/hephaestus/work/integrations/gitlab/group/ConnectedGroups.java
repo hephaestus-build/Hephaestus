@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -19,11 +18,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 class ConnectedGroups implements WorkspaceRoots.ToolOrganizations, WorkspaceBoundPurge {
     private final WorkspaceGroupRepository links;
-
-    @Override
-    public Optional<Long> workspaceOf(long organizationId) {
-        return links.findByGroupId(organizationId).map(WorkspaceGroup::getWorkspaceId);
-    }
 
     @Override
     public Map<Long, Long> linked(Map<Long, Long> connectionsByWorkspace) {

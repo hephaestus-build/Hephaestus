@@ -26,7 +26,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.InstalledAccounts;
 import de.tum.cit.aet.hephaestus.connections.contract.EventAdmission;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandlerResolver;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
-import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.GitHubInstallationReconciler;
 import de.tum.cit.aet.hephaestus.connections.integrations.quillroom.QuillroomConnection;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.SlackBotTokenRevocationService;
@@ -181,7 +180,6 @@ class RuntimeRoleContextIntegrationTest {
             assertThat(application).hasSingleBean(PracticeReviewCoverageService.class);
             assertThat(application).hasSingleBean(GitHubInstallationLifecycle.class);
             assertThat(application).hasSingleBean(InstalledAccounts.class);
-            assertThat(application).hasSingleBean(GitHubInstallationReconciler.class);
             assertThat(application).hasSingleBean(AccountWorkspaces.class);
             assertThat(application).hasSingleBean(SlackRetentionPurger.class);
             assertThat(application).hasSingleBean(SlackDataEraser.class);

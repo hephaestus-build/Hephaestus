@@ -184,7 +184,10 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         if (purge) workspaceLifecycleService.purgeWorkspace(tenantA.getWorkspaceSlug());
         else
             repositoryMonitors.removeRepositoryMonitorsForInstallation(
-                    5001L, List.of(new RepositoryRemoval(9001L, SHARED_REPO)));
+                    departingWorkspace,
+                    WorkspaceTestFixtures.sourceId(departingWorkspace),
+                    5001L,
+                    List.of(new RepositoryRemoval(9001L, SHARED_REPO)));
 
         if (!purge) {
             assertThat(jdbcTemplate.queryForList(
@@ -447,7 +450,13 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         slackThreadRepository.save(slackThread);
         long slackThreadsBefore = countRows("slack.thread");
 
-        installations.end(5001L);
+        installations.end(
+                tenantA.getId(),
+                connectionRepository
+                        .findByProviderAccount(tenantA.getId(), IntegrationKind.GITHUB, "5001")
+                        .orElseThrow()
+                        .getId(),
+                5001L);
 
         Workspace closed = workspaceRepository.findById(tenantA.getId()).orElseThrow();
         assertThat(closed.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
@@ -463,7 +472,13 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     @DisplayName("the purge after a GitHub uninstall erases a monitored repository that no item names")
     void shouldEraseWhatAnUninstalledConnectionMonitoredWhenTheWorkspaceIsPurged() {
-        installations.end(5001L);
+        installations.end(
+                tenantA.getId(),
+                connectionRepository
+                        .findByProviderAccount(tenantA.getId(), IntegrationKind.GITHUB, "5001")
+                        .orElseThrow()
+                        .getId(),
+                5001L);
         assertThat(connectionRepository.findByWorkspaceId(tenantA.getId()))
                 .singleElement()
                 .satisfies(ended -> {
@@ -487,12 +502,24 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     @DisplayName("a redelivered installation.deleted keeps the first closing")
     void shouldKeepTheFirstClosingWhenTheUninstallIsRedelivered() {
-        installations.end(5001L);
+        installations.end(
+                tenantA.getId(),
+                connectionRepository
+                        .findByProviderAccount(tenantA.getId(), IntegrationKind.GITHUB, "5001")
+                        .orElseThrow()
+                        .getId(),
+                5001L);
         var firstClosing =
                 workspaceRepository.findById(tenantA.getId()).orElseThrow().getClosingAt();
         long repositoriesAfterFirst = repositoryRepository.count();
 
-        installations.end(5001L);
+        installations.end(
+                tenantA.getId(),
+                connectionRepository
+                        .findByProviderAccount(tenantA.getId(), IntegrationKind.GITHUB, "5001")
+                        .orElseThrow()
+                        .getId(),
+                5001L);
 
         Workspace closed = workspaceRepository.findById(tenantA.getId()).orElseThrow();
         assertThat(repositoryRepository.count()).isEqualTo(repositoriesAfterFirst);

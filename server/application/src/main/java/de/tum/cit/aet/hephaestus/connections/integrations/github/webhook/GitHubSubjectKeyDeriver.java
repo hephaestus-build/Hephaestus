@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.VerifiedEvent.Installa
 import de.tum.cit.aet.hephaestus.connections.integrations.VerifiedEvent.Work;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubInstallationAction;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubProperties;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -40,6 +41,12 @@ import tools.jackson.databind.JsonNode;
  */
 @Component
 public class GitHubSubjectKeyDeriver {
+
+    private final long appId;
+
+    public GitHubSubjectKeyDeriver(GitHubProperties properties) {
+        this.appId = properties.app().id();
+    }
 
     private static final String HEADER_EVENT = "X-GitHub-Event";
     private static final String HEADER_DELIVERY = "X-GitHub-Delivery";
@@ -84,7 +91,7 @@ public class GitHubSubjectKeyDeriver {
         if (installationAction(payload, eventSegment) != null) {
             return new VerifiedEvent(
                     SUBJECT_PREFIX + PLACEHOLDER + "." + PLACEHOLDER + "." + eventSegment,
-                    new Installation(SERVER, Objects.requireNonNull(installation), null),
+                    new Installation(SERVER, appId, Objects.requireNonNull(installation), null),
                     false,
                     List.of());
         }
@@ -114,7 +121,7 @@ public class GitHubSubjectKeyDeriver {
                 SUBJECT_PREFIX + sanitize(owner) + "." + sanitize(name) + "." + eventSegment,
                 installation == null || owner.isEmpty()
                         ? null
-                        : new Installation(SERVER, installation, new Work(owner, name.isEmpty() ? null : name)),
+                        : new Installation(SERVER, appId, installation, new Work(owner, name.isEmpty() ? null : name)),
                 removes,
                 items(payload, type, removes));
     }

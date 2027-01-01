@@ -152,7 +152,7 @@ No server migrates at start: the [migrate run mode](/admin/runtime-roles#databas
 
 Servers claim provider events from the PostgreSQL inbox with fenced leases.
 Events of one resource in one workspace run serially, including a replay.
-All GitHub installation control events share one system scope.
+Each connection to a GitHub installation gets its own copy of a control event.
 [Ingest durability](./ingest-durability#claim-lease-and-order) owns the claim, renewal, retry and replay rules.
 
 Work that must run one at a time on every server takes a `ClusterLock` ([Transactions](./transactions.mdx#6-concurrent-writers)).

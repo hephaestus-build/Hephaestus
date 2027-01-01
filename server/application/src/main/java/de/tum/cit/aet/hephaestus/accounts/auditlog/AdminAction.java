@@ -11,12 +11,6 @@ import org.jspecify.annotations.Nullable;
 public sealed interface AdminAction {
     record NamespaceRemedied(long actor, long workspaceId, int erasedConnections) implements AdminAction {}
 
-    record InstallationAdopted(long actor, long installationId, long workspaceId) implements AdminAction {}
-
-    record InstallationDeclined(long actor, long installationId) implements AdminAction {}
-
-    record EventReplayed(long actor, long failedEventId) implements AdminAction {}
-
     record ConnectionCreated(long connectionId, String slug) implements AdminAction {}
 
     record ConnectionUpdated(long connectionId, String slug) implements AdminAction {}

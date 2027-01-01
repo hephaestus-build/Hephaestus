@@ -2,13 +2,12 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup.Recipients;
 import de.tum.cit.aet.hephaestus.connections.contract.EventAdmission;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals.Arrival;
 import de.tum.cit.aet.hephaestus.connections.integrations.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationWork;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PreDestroy;
 import java.time.Duration;
@@ -18,7 +17,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -33,8 +31,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Stores a verified delivery in the provider event inbox: one event for each workspace whose connection receives it, and
- * one without a workspace when the delivery is about an installation. {@link ConnectionLookup} answers in the
+ * Stores a verified delivery for each connection that receives it. An app can serve several organizations.
+ * {@link ConnectionLookup} answers in the
  * transaction that stores the events, so a workspace receives each delivery that arrives after its connection commits,
  * and none is lost between the two.
  */
@@ -54,13 +52,7 @@ public class ProviderEventReceiver {
     private final InboxArrivals inboxArrivals;
     private final ProviderEventHandlerResolver resolver;
     private final ConnectionLookup connections;
-    private final List<InstallationOwner> installations;
-
-    public interface InstallationOwner {
-        IntegrationKind kind();
-
-        Optional<OrganizationContext> find(String installationId);
-    }
+    private final OrganizationJobs organizations;
 
     private final MeterRegistry meters;
 
@@ -80,8 +72,8 @@ public class ProviderEventReceiver {
             EventTraceContext traceContext,
             TransactionTemplate transactions,
             List<EventAdmission> admissions,
-            List<InstallationOwner> installations) {
-        this.installations = List.copyOf(installations);
+            OrganizationJobs organizations) {
+        this.organizations = organizations;
         this.store = store;
         this.inboxArrivals = inboxArrivals;
         this.resolver = resolver;
@@ -132,23 +124,23 @@ public class ProviderEventReceiver {
         traceContext.inject(stored);
         var organization = OrganizationContext.current();
         Future<Integer> pending = stores.submit(() -> {
-            var owner = organization;
-            if (event.sender() instanceof VerifiedEvent.Installation installation) {
-                owner = InstallationWork.bind()
-                        .call(() -> installations.stream()
-                                .filter(lookup -> lookup.kind().equals(kind))
-                                .findFirst()
-                                .orElseThrow()
-                                .find(installation.id()));
-                if (owner.isEmpty()) {
-                    if (installation.work() != null) {
-                        rejected(kind.path(), "unknown-installation");
-                        return 0;
+            if (event.sender() instanceof VerifiedEvent.Installation) {
+                // A failed organization must not prevent the others from receiving an uninstall.
+                // The provider retries the delivery. Committed rows deduplicate it per connection.
+                int count = 0;
+                RuntimeException failure = null;
+                for (var owner : organizations.active()) {
+                    try {
+                        count += owner.bind().call(() -> store(kind, event, deliveryKey, stored, body));
+                    } catch (RuntimeException error) {
+                        if (failure == null) failure = error;
+                        else if (!failure.equals(error)) failure.addSuppressed(error);
                     }
-                    return InstallationWork.bind().call(() -> store(kind, event, deliveryKey, stored, body));
                 }
+                if (failure != null) throw failure;
+                return count;
             }
-            return owner.orElseThrow().bind().call(() -> store(kind, event, deliveryKey, stored, body));
+            return organization.orElseThrow().bind().call(() -> store(kind, event, deliveryKey, stored, body));
         });
         try {
             return new Reception.Stored(pending.get(DEADLINE.toMillis(), TimeUnit.MILLISECONDS));
@@ -178,33 +170,29 @@ public class ProviderEventReceiver {
         String provider = kind.path();
         Integer count = transactions.execute(status -> {
             store.boundStatements(STATEMENT_TIMEOUT);
-            return switch (connections.recipients(kind, event)) {
-                case Recipients.Installation(String serverUrl) ->
-                    store.store(
-                            List.of(arrival(null, null, kind, event, deliveryKey, serverUrl, null, 0, stored, body)));
-                case Recipients.Connections(var active, var refusals) -> {
-                    refusals.forEach(reason -> rejected(provider, reason));
-                    List<Arrival> arrivals = new ArrayList<>();
-                    var admission = admission(kind, event.subject());
-                    int received = 0;
-                    for (var connection : active) {
-                        var arrival = arrival(
-                                connection.workspaceId(),
-                                connection.id(),
-                                kind,
-                                event,
-                                deliveryKey,
-                                connection.serverUrl(),
-                                connection.serverId(),
-                                connection.lifecycleGeneration(),
-                                stored,
-                                body);
-                        if (admission == null) arrivals.add(arrival);
-                        else if (inboxArrivals.receive(arrival, admission)) received++;
-                    }
-                    yield received + store.store(arrivals);
-                }
-            };
+            var recipients = connections.recipients(kind, event);
+            var active = recipients.active();
+            var refusals = recipients.refusals();
+            refusals.forEach(reason -> rejected(provider, reason));
+            List<Arrival> arrivals = new ArrayList<>();
+            var admission = admission(kind, event.subject());
+            int received = 0;
+            for (var connection : active) {
+                var arrival = arrival(
+                        connection.workspaceId(),
+                        connection.id(),
+                        kind,
+                        event,
+                        deliveryKey,
+                        connection.serverUrl(),
+                        connection.serverId(),
+                        connection.lifecycleGeneration(),
+                        stored,
+                        body);
+                if (admission == null) arrivals.add(arrival);
+                else if (inboxArrivals.receive(arrival, admission)) received++;
+            }
+            return received + store.store(arrivals);
         });
         return count == null ? 0 : count;
     }

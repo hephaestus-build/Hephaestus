@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubEventType;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubProperties;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.webhook.GitHubSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.webhook.GitHubSubjectParser;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabEventType;
@@ -89,7 +90,8 @@ class WebhookFixtureHandlerResolutionTest extends BaseUnitTest {
     private static final String GITHUB_HANDLER_PACKAGE = "de.tum.cit.aet.hephaestus.**.github";
     private static final Path GITHUB_FIXTURE_DIR = Paths.get("src/test/resources/github");
 
-    private static final GitHubSubjectKeyDeriver GITHUB_DERIVER = new GitHubSubjectKeyDeriver();
+    private static final GitHubSubjectKeyDeriver GITHUB_DERIVER = new GitHubSubjectKeyDeriver(
+            new GitHubProperties(new GitHubProperties.App(42L, null, null, null, null, null)));
     private static final GitHubSubjectParser GITHUB_PARSER = new GitHubSubjectParser();
 
     private static final String GITLAB_HANDLER_PACKAGE = "de.tum.cit.aet.hephaestus.**.gitlab";

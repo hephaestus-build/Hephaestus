@@ -97,6 +97,14 @@ public record GitHubAppConfig(
     }
 
     @Override
+    public boolean usesInstallation(long app, String installation) {
+        return app > 0
+                && Objects.equals(appId, app)
+                && installationId != null
+                && installationId.toString().equals(installation);
+    }
+
+    @Override
     public Optional<SourceAccess> sourceAccess() {
         return Optional.of(
                 new SourceAccess(AuthMode.INSTALLATION_APP, Objects.requireNonNull(serverUrl), installationId));

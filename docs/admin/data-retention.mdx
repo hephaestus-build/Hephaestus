@@ -38,9 +38,8 @@ The retention period for handled events starts then.
 The erasure of a Slack connection deletes these events.
 
 Workspace deletion deletes only the events assigned to that workspace.
-The retention periods also apply to GitHub App installation events with no workspace.
 [Webhook ingestion operations](./webhook-ingestion-operations#how-long-the-inbox-keeps-an-event) explains the windows.
-Person erasure deletes matching events with or without a workspace.
+Person erasure deletes matching events in the organization.
 See the [personal-data map](./dsms/personal-data-map.mdx) for what makes an event match a person.
 
 Replay completion records the requesting account ID and time without deleting the metadata.

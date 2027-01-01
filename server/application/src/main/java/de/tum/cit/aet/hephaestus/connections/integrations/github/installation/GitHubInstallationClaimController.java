@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -35,27 +36,26 @@ public class GitHubInstallationClaimController {
     @Operation(
             operationId = "claimGitHubInstallation",
             summary = "Confirm the installation that the signed-in person set up on GitHub")
-    @ApiResponse(responseCode = "200", description = "What happens with the installation now")
+    @ApiResponse(responseCode = "200", description = "The workspace that now uses this installation")
     @ApiResponse(
             responseCode = "400",
-            description = "The code from GitHub is absent or not valid",
+            description = "The code from GitHub or the workspace name is missing or invalid",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "403",
-            description =
-                    "GitHub does not confirm that this person can access the installation, or for a named workspace that they own its account, or the caller is not an admin of that workspace",
+            description = "The caller must administer the workspace and own the GitHub account that installed the app",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "409",
-            description =
-                    "The installation cannot become a workspace, or another workspace than the named one has it. The answer says why.",
+            description = "The installation or the workspace changed. Try again.",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "503",
             description = "The GitHub App is not set up here, or GitHub did not answer",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public GitHubInstallationClaimDTO claim(
-            @PathVariable long installationId, @Valid @RequestBody GitHubInstallationClaimRequestDTO request) {
+            @PathVariable @Positive long installationId,
+            @Valid @RequestBody GitHubInstallationClaimRequestDTO request) {
         long accountId = SecurityUtils.getCurrentAccountId()
                 .orElseThrow(() -> new AccessDeniedException("An account is required"));
         return claims.claim(installationId, request.code(), request.workspaceSlug(), accountId);

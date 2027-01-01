@@ -102,7 +102,7 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
                 "0 0 3 * * *",
                 15,
                 new BackfillProperties(backfillEnabled, 50, 100, 60),
-                new FilterProperties(Set.of(), Set.of()));
+                new FilterProperties(Set.of()));
     }
 
     private ActiveConnection githubAppConnection() {
@@ -211,11 +211,7 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
         void nextScheduledSyncAt_invalidCron_isNull() {
             active(githubAppConnection());
             SyncSchedulerProperties broken = new SyncSchedulerProperties(
-                    7,
-                    "not a cron",
-                    15,
-                    new BackfillProperties(false, 50, 100, 60),
-                    new FilterProperties(Set.of(), Set.of()));
+                    7, "not a cron", 15, new BackfillProperties(false, 50, 100, 60), new FilterProperties(Set.of()));
 
             assertThat(provider(broken).describe(ref, CONNECTION_ID).nextScheduledSyncAt())
                     .isNull();

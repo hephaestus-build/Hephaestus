@@ -357,8 +357,7 @@ public class WorkspaceLifecycleService {
     }
 
     /**
-     * Erases a closed workspace whose erasure date has passed, as {@link #purgeWorkspace(WorkspaceContext, long)} does. A new
-     * installation that reopened the workspace meanwhile keeps it.
+     * Erases a closed workspace whose erasure date has passed, as {@link #purgeWorkspace(WorkspaceContext, long)} does.
      *
      * @return whether it erased the workspace
      */
@@ -381,7 +380,7 @@ public class WorkspaceLifecycleService {
         BooleanSupplier stillDue = () -> Boolean.TRUE.equals(transactions.execute(
                 status -> workspaceRepository.findById(workspaceId).filter(due).isPresent()));
         if (!stillDue.getAsBoolean()) return false;
-        // A reinstall or the owner's cancellation can come while the providers answer: each removal asks again.
+        // An owner can cancel while the providers answer, so each removal checks again.
         if (startRemoval(workspaceId, due, onStart)) removeAtProviders(workspaceId, stillDue);
         return purgeTransaction.execute(workspaceId, status -> {
             var workspace = workspaceRepository
@@ -400,8 +399,7 @@ public class WorkspaceLifecycleService {
      * workspace.
      *
      * <p>An owner's deletion holds the workspace suspended until the purge ({@link Workspace#requestDeletion}). The erasure
-     * of a closed workspace adds no pause, because its closing already holds it and a new installation must be able to
-     * reopen it.
+     * of a closed workspace adds no pause because its closing already holds it.
      *
      * @param admits asked first, with the locked workspace, because a guard can start work of its own when it refuses
      * @return whether the removal goes on

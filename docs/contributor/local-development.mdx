@@ -296,9 +296,8 @@ hold the two parts of one message, and `messages.properties` holds the subjects.
              -----END RSA PRIVATE KEY-----
    ```
 
-3. Sign in, link your GitHub account, and install the app on your organization.
-   With the default `ADMIN_ONLY` policy, an instance admin adopts the installation to create the workspace.
-   For local self-service, set `HEPHAESTUS_WORKSPACE_CREATIONPOLICY=SELF_SERVICE` before you start the server.
+3. Sign in, link your GitHub account, and create the workspace.
+   As a workspace admin and an owner of the GitHub organization, [connect the app](/admin/github-integration#install-the-app).
    The workspace follows the repositories that the installation can read.
 
 For GitLab, link your account on the configured GitLab server.
@@ -306,27 +305,20 @@ As an instance admin, or with the `SELF_SERVICE` policy, open **Create workspace
 
 ### Limiting sync scope (development filters)
 
-When using GitHub App mode, your app might have access to hundreds of repositories. Use filters to focus on specific orgs/repos during development:
+To limit a development sync to specific repositories, list their full paths in `application-local.yml`.
 
 ```yaml
 hephaestus:
   sync:
     filters:
-      allowed-organizations:
-        - hephaestus-build
-        - ls1intum
-        - HephaestusTest
       allowed-repositories:
         - hephaestus-build/Hephaestus
         - ls1intum/Artemis
         - HephaestusTest/demo-repository
 ```
 
-Empty lists = no filtering (production behavior). Non-empty = only sync matching items.
-
-:::tip
-Filters do not delete data – they just skip sync operations. Workspace and organization metadata is still created for all installations.
-:::
+An empty list lets the sync read all repositories of the connection.
+The filter skips repositories. It does not delete data.
 
 ### AI model (local)
 

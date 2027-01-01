@@ -13,11 +13,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
-/**
- * What GitHub says about an installation, read with the App's own credentials. The id that a person or a record
- * brings is only a claim; an adoption, a claim and a person's connection decide on this read. It runs before any
- * database transaction opens.
- */
+/** Read the installation with the app credentials before the connection transaction opens. */
 @Component
 @ConditionalOnServerRole
 public class GitHubInstallationReader {

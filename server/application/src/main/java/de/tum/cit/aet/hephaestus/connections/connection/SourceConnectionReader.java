@@ -149,11 +149,6 @@ class SourceConnectionReader implements ActiveConnections, RecordedConnections, 
         return active.isEmpty() ? all.stream().findFirst() : ConnectionRepository.unique(active);
     }
 
-    @Override
-    public Optional<Long> findInstallationWorkspaceId(long installationId) {
-        return connections.findInstallationWorkspaceId(installationId);
-    }
-
     private List<SourceConnectionRow> sources(List<SourceConnectionRow> rows) {
         return rows.stream()
                 .filter(row -> tools.sourceKinds().contains(row.kind()))

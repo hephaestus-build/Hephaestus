@@ -275,30 +275,17 @@ public class Workspace extends OrganizationOwned {
         refuseWhileDeletionRuns();
         if (closingAt != null) {
             throw new WorkspaceResumeBlockedException(
-                    "The GitHub App was uninstalled. Install it again on the same GitHub organization or personal"
-                            + " account to reopen this workspace.");
+                    "The GitHub App was uninstalled. This workspace is closed. An owner can keep or erase its data.");
         }
         suspendedByAdminAt = null;
         return moveTo(WorkspaceStatus.ACTIVE, "resume");
     }
 
-    /** The uninstall of the installation in use pauses the workspace until it is installed again. Returns whether status changed. */
+    /** An uninstall closed the last active source. Returns whether the status changed. */
     public boolean close() {
         boolean changed = moveTo(WorkspaceStatus.SUSPENDED, "close");
         if (closingAt == null) closingAt = Instant.now();
         return changed;
-    }
-
-    /**
-     * A new installation on the same account ends the closing. An admin pause stays. Returns whether the workspace
-     * was closed.
-     */
-    public boolean reopen() {
-        if (closingAt == null) return false;
-        closingAt = null;
-        eraseAfter = null;
-        if (suspendedByAdminAt == null) moveTo(WorkspaceStatus.ACTIVE, "resume");
-        return true;
     }
 
     /**

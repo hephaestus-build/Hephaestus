@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.platform.persistence;
 
-import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationWork;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import jakarta.persistence.EntityManager;
@@ -79,27 +78,20 @@ public class EndedSessionTransactionManager extends JpaTransactionManager {
         public Object beginTransaction(EntityManager manager, TransactionDefinition definition) throws SQLException {
             var transaction = super.beginTransaction(manager, definition);
             var organization = OrganizationContext.current();
-            if (organization.isPresent() || InstallationWork.active()) {
+            if (organization.isPresent()) {
                 manager.unwrap(Session.class).doWork(connection -> {
                     try (var statement = connection.prepareStatement("""
                             SELECT pg_catalog.set_config('row_security', 'on', true),
                                    pg_catalog.set_config('hephaestus.organization_id', ?, true),
-                                   pg_catalog.set_config('hephaestus.installation_worker', ?, true),
                                    pg_catalog.set_config('hephaestus.owner_workspace', ?, true)
                             """)) {
                         statement.setString(
-                                1,
-                                organization
-                                        .map(value -> Long.toString(value.id()))
-                                        .orElse(""));
-                        statement.setString(2, organization.isPresent() ? "off" : "on");
+                                1, Long.toString(organization.orElseThrow().id()));
                         statement.setString(
-                                3,
-                                organization.isEmpty()
-                                        ? ""
-                                        : OrganizationJobs.currentWorkspace()
-                                                .map(Object::toString)
-                                                .orElse(""));
+                                2,
+                                OrganizationJobs.currentWorkspace()
+                                        .map(Object::toString)
+                                        .orElse(""));
                         statement.execute();
                     }
                 });

@@ -179,7 +179,7 @@ Two pauses hold a workspace `SUSPENDED`, and each pause has its own time column:
 | Pause | Set by | Cleared by |
 | --- | --- | --- |
 | Admin (`suspended_by_admin_at`) | `suspend` | `resume` |
-| Closing (`closing_at`) | `close`, after an uninstall of the GitHub installation in use | `reopen`, after a new installation on the same organization or personal account |
+| Closing (`closing_at`) | `close`, after an uninstall of the GitHub installation in use | A new installation does not clear this pause |
 
 A workspace becomes `ACTIVE` again only when both times are empty.
 
@@ -206,13 +206,13 @@ It skips a connection of another or an unknown App, because GitHub answers “no
 
 A closed workspace can also carry an erasure date (`erase_after`).
 Only an owner sets it (`scheduleErasure`), 30 days ahead, and cancels it (`cancelErasure`).
-`reopen` and `markPurged` clear it, and a CHECK constraint permits it only while `closing_at` is set.
+`markPurged` clears it. A CHECK constraint permits it only while `closing_at` is set.
 The workspace list carries the date to every member who can see the workspace.
 `GitHubClosedWorkspaceErasure` erases a closed workspace at that date through `WorkspaceLifecycleService.eraseClosedWorkspace`.
 A purge does not wait for a queued or running review. It deletes the review and stores one command for each run, which tells the runtime to erase that run (`RuntimeControls`).
 The server sends the command after the commit, and sends it again if the runtime does not confirm it.
 It checks again that the workspace is due before each removal at a provider, and again under the workspace lock before the purge.
-Thus, a reinstall or a cancellation while GitHub answers stops the erasure before the next removal.
+If the owner cancels the erasure while GitHub answers, the next removal stops.
 `resume` refuses while the provider or the closing still holds the workspace.
 Only `WorkspaceLifecycleService.purgeWorkspace` calls `markPurged`, after every purge contributor erased the workspace's data.
 

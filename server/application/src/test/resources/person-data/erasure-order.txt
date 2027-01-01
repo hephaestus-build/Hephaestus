@@ -70,8 +70,6 @@ WORK commit_file_change
 WORK git_repository_history
 WORK commit_identity_change
 CONNECTIONS installation_account
-CONNECTIONS github_installation
-CONNECTIONS github_installation_adopted
 WORK commit_contributor
 WORK github.comment
 WORK github.review
@@ -116,7 +114,6 @@ MENTORING session_person
 DELIVERY agent_action
 INSTANCE product_feedback_filing
 CONNECTIONS connection_audit
-CONNECTIONS github_installation_decider
 AI instance_llm_settings
 WORK item_event
 WORK item_event_evidence

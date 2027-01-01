@@ -238,6 +238,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         return connectionLifecycle.record(
                 connection.getWorkspaceId(),
                 IntegrationKind.OUTLINE,
+                connection.getId(),
                 TEAM,
                 "PROVIDER_UNINSTALLED",
                 "removal-of-one-account",

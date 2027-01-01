@@ -94,6 +94,11 @@ public interface ConnectionConfig {
         return Set.of();
     }
 
+    /** True only when the verified sender and this connection use the same app and installation. */
+    default boolean usesInstallation(long appId, String installationId) {
+        return false;
+    }
+
     /** How the requests for the work of the workspace sign in, for a tool that holds its source code. */
     default Optional<SourceAccess> sourceAccess() {
         return Optional.empty();

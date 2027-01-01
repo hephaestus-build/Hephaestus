@@ -90,16 +90,6 @@ public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProvi
                 .flatMap(roster -> links.organizationOf(workspaceId, roster));
     }
 
-    @Override
-    public boolean organizationBound(long organizationId) {
-        return links.workspaceOf(organizationId).isPresent();
-    }
-
-    @Override
-    public boolean bindsOrganization(long workspaceId, long organizationId) {
-        return links.workspaceOf(organizationId).filter(id -> id == workspaceId).isPresent();
-    }
-
     private static ReviewWorkspace snapshot(Workspace workspace) {
         var features = workspace.getFeatures();
         return new ReviewWorkspace(

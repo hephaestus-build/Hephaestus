@@ -69,7 +69,10 @@ public record VerifiedEvent(
      * @param work the work that the event is about, or {@code null} when it is about the installation itself
      */
     public record Installation(
-            String serverUrl, String id, @Nullable Work work) implements Sender {}
+            String serverUrl,
+            long appId,
+            String id,
+            @Nullable Work work) implements Sender {}
 
     /**
      * @param owner the login of the account that owns the work

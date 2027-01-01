@@ -197,8 +197,6 @@ class GitLabEventPreparationTest {
                 .thenReturn(Optional.of(Objects.requireNonNull(provider.getId())));
         ReflectionTestUtils.setField(workspace, "id", WORKSPACE_ID);
         workspace.setAccountLogin(GROUP);
-        when(scopeFilter.isWorkspaceAllowed(GROUP)).thenReturn(true);
-        when(scopeFilter.isWorkspaceAllowed(RENAMED_GROUP)).thenReturn(true);
         when(workspaces.find(WORKSPACE_ID)).thenReturn(Optional.of(workspace));
         when(projectAdmission.followed(eq(WORKSPACE_ID), eq(CONNECTION_ID), anyLong()))
                 .thenReturn(true);
@@ -887,8 +885,7 @@ class GitLabEventPreparationTest {
         @Test
         void shouldKeepHandlingAMonitoredRepositoryTheFilterStillAllows() {
             connects(GROUP + "/selected");
-            when(scopeFilter.isGroupRepositoryAllowed(GROUP, GROUP + "/selected"))
-                    .thenReturn(true);
+            when(scopeFilter.isRepositoryAllowed(GROUP + "/selected")).thenReturn(true);
 
             Project selected = repository(PROJECT_A, GROUP + "/selected");
             when(projects.findByServerIdAndPathWithNamespace(PROVIDER_ID, GROUP + "/selected"))

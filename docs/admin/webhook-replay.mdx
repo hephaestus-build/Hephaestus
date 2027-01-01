@@ -29,7 +29,6 @@ A sync reads the current work in GitLab. It does not bring back every change tha
 ## Before you start
 
 - For a workspace's events, you need the workspace admin role.
-- For a GitHub App installation event that has no workspace, you need the instance admin role and a recent sign-in.
 - Find the cause in the server log. The page shows the number of the event, which the log calls `integration.event.id`.
   Read `error.root_type` and the sanitized stack frames of its `integration.event.captured` record.
   When a handler cannot read the event, the frames show the inbox. Read `error.root_type` for the parser failure class.
@@ -38,13 +37,7 @@ A sync reads the current work in GitLab. It does not bring back every change tha
 ## Find the event
 
 1. Fix the parser, or restore the connection that the handler needs.
-2. Open the page that lists the event:
-
-   | Event | Page |
-   | --- | --- |
-   | An event of a workspace | **Administration → Integrations** in that workspace, then **Review failed events** in the warning |
-   | A GitHub App installation event that has no workspace | **Instance administration → Failed events** |
-
+2. In the workspace, open **Administration → Integrations** and select **Review failed events** in the warning.
 3. Find the event by its provider, its number and its error type.
 
 The warning shows only while the workspace has a failed event.
@@ -59,7 +52,6 @@ The event goes back to the inbox as a first attempt, at the head of its resource
 A replay does not rewind the later events of that resource.
 If the provider limits requests, the row says when Hephaestus tries again.
 Until then, the event and the later events of that resource wait, for at most 24 hours.
-The authentication audit trail records each installation replay.
 
 ## Check that it worked
 
@@ -91,4 +83,3 @@ If a list response has a `nextCursor`, add `?cursor=<nextCursor>` to the path to
 | Message | API answer | Cause |
 | --- | --- | --- |
 | `Couldn’t replay event …` | `404` | The record is not a failed event of that workspace. Someone replayed it already, its retention time ended, an erasure ended or deleted it, or it belongs to another workspace. The answer is the same if you lost access to the workspace. A suspended workspace answers `404` too: [resume it](/user/workspace#resume-a-suspended-workspace) first. A [closed workspace](/user/workspace#a-closed-workspace) has no resume: it must be reopened first. |
-| **The replay could not be recorded.** | `503` on an installation replay | The server could not write the audit record. It queued nothing. Try again. |

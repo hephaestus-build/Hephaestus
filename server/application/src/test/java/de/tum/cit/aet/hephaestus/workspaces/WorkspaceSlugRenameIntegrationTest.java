@@ -179,7 +179,7 @@ class WorkspaceSlugRenameIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Test
     @WithAdminUser
-    void installationCreationCollidingWithHistoryFailsFast() {
+    void installationKeepsTheChosenSlugWhenItsLoginMatchesAFormerSlug() {
         User owner = persistUser("install-owner");
         User installationAccount = persistUser("install-alpha");
         Workspace workspace = createWorkspace("install-alpha", "Alpha", "alpha", AccountType.ORG, owner);
@@ -187,13 +187,13 @@ class WorkspaceSlugRenameIntegrationTest extends AbstractWorkspaceIntegrationTes
 
         workspaceService.renameSlug(workspace.getId(), "install-alpha-renamed");
 
-        Workspace created = installationReported(
-                999L, installationAccount.getNativeId(), "install-alpha", GitHubAccountType.USER, null);
+        Workspace target = createWorkspace("course", "Course", "install-alpha", AccountType.USER, owner);
+        Workspace created = connectInstallation(
+                target, 999L, installationAccount.getNativeId(), "install-alpha", GitHubAccountType.USER, null);
 
-        assertThat(created).as("workspace should be created with fallback slug").isNotNull();
-        assertThat(created.getWorkspaceSlug()).isNotEqualTo("install-alpha");
-        assertThat(created.getWorkspaceSlug()).startsWith("install-alpha".substring(0, 3));
-        // provider mode lives on the Connection registry now, not on Workspace.
+        assertThat(created.getWorkspaceSlug()).isEqualTo("course");
+        assertThat(workspaceSlugHistoryRepository.findFirstByOldSlugOrderByChangedAtDesc("install-alpha"))
+                .isPresent();
         assertThat(sources.findActive(created.getId()).flatMap(InstallationFacts::installationOf))
                 .as("GitHub App Connection should be active after the installation")
                 .isPresent();
@@ -215,7 +215,8 @@ class WorkspaceSlugRenameIntegrationTest extends AbstractWorkspaceIntegrationTes
                                 Objects.requireNonNull(ensureGitHubProvider().getId()))
                         .getId());
 
-        Workspace linked = installationReported(1111L, 1112L, "collision", GitHubAccountType.ORGANIZATION, null);
+        Workspace linked =
+                connectInstallation(existing, 1111L, 1112L, "collision", GitHubAccountType.ORGANIZATION, null);
 
         assertThat(linked).isNotNull();
         assertThat(linked.getId()).isEqualTo(existing.getId());

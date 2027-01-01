@@ -39,7 +39,8 @@ class GitHubInstallationProof implements ProviderEventProof {
 
     @Override
     public GitHubInstallationAction.@Nullable Delivery prove(@Nullable Long workspaceId, ProviderEvent event) {
-        if (workspaceId != null
+        if (workspaceId == null
+                || event.details().connectionId() == null
                 || !owns(event.subject())
                 || event.details().sender() != null
                 || !PersonSourceNamespace.GITHUB_DEFAULT_URL.equals(

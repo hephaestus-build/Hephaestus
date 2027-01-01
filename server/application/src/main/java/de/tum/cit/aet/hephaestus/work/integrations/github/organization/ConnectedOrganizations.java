@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -13,17 +12,12 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** The workspace that holds each GitHub organization. */
+/** The GitHub organization linked to each workspace connection. */
 @Component
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 class ConnectedOrganizations implements WorkspaceRoots.ToolOrganizations, WorkspaceBoundPurge {
     private final WorkspaceOrganizationRepository links;
-
-    @Override
-    public Optional<Long> workspaceOf(long organizationId) {
-        return links.workspaceOf(organizationId);
-    }
 
     @Override
     public Map<Long, Long> linked(Map<Long, Long> connectionsByWorkspace) {

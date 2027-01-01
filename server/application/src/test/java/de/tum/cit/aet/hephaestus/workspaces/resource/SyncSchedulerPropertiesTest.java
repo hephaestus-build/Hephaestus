@@ -69,7 +69,6 @@ class SyncSchedulerPropertiesTest {
                 SyncSchedulerProperties.FilterProperties filters =
                         context.getBean(SyncSchedulerProperties.class).filters();
 
-                assertThat(filters.allowedOrganizations()).isEmpty();
                 assertThat(filters.allowedRepositories()).isEmpty();
             });
         }
@@ -84,9 +83,7 @@ class SyncSchedulerPropertiesTest {
                         context.getBean(SyncSchedulerProperties.class).filters();
 
                 // Verify properties are Set type with expected defaults (empty)
-                assertThat(filters.allowedOrganizations()).isInstanceOf(Set.class);
                 assertThat(filters.allowedRepositories()).isInstanceOf(Set.class);
-                assertThat(filters.allowedOrganizations()).isEmpty();
                 assertThat(filters.allowedRepositories()).isEmpty();
             });
         }
@@ -180,33 +177,16 @@ class SyncSchedulerPropertiesTest {
     class FilterUtilityMethods {
 
         @Test
-        void emptyOrgFilter_allowsAll() {
-            var filters = new SyncSchedulerProperties.FilterProperties(Set.of(), Set.of());
-
-            assertThat(filters.isOrganizationAllowed("any-org")).isTrue();
-            assertThat(filters.isOrganizationAllowed("another-org")).isTrue();
-        }
-
-        @Test
-        void orgFilter_onlyAllowsListed() {
-            var filters = new SyncSchedulerProperties.FilterProperties(Set.of("ls1intum", "HephaestusTest"), Set.of());
-
-            assertThat(filters.isOrganizationAllowed("ls1intum")).isTrue();
-            assertThat(filters.isOrganizationAllowed("HephaestusTest")).isTrue();
-            assertThat(filters.isOrganizationAllowed("other-org")).isFalse();
-        }
-
-        @Test
         void emptyRepoFilter_allowsAll() {
-            var filters = new SyncSchedulerProperties.FilterProperties(Set.of(), Set.of());
+            var filters = new SyncSchedulerProperties.FilterProperties(Set.of());
 
             assertThat(filters.isRepositoryAllowed("any/repo")).isTrue();
         }
 
         @Test
         void repoFilter_onlyAllowsListed() {
-            var filters = new SyncSchedulerProperties.FilterProperties(
-                    Set.of(), Set.of("ls1intum/Hephaestus", "ls1intum/Artemis"));
+            var filters =
+                    new SyncSchedulerProperties.FilterProperties(Set.of("ls1intum/Hephaestus", "ls1intum/Artemis"));
 
             assertThat(filters.isRepositoryAllowed("ls1intum/Hephaestus")).isTrue();
             assertThat(filters.isRepositoryAllowed("ls1intum/Artemis")).isTrue();

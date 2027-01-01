@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.InstallationFacts;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
-import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryObservationStore;
@@ -38,7 +37,6 @@ public class GitHubInstallationLifecycle {
 
     private final WorkspaceRoots workspaces;
 
-    private final RecordedConnections recorded;
     private final WorkspaceLocks workspaceLocks;
     private final ConnectedRepositoryRepository connected;
     private final RepositoryRepository repositoryRepository;
@@ -50,7 +48,6 @@ public class GitHubInstallationLifecycle {
 
     public GitHubInstallationLifecycle(
             WorkspaceRoots workspaces,
-            RecordedConnections recorded,
             WorkspaceLocks workspaceLocks,
             ConnectedRepositoryRepository connected,
             RepositoryRepository repositoryRepository,
@@ -59,7 +56,6 @@ public class GitHubInstallationLifecycle {
             ActiveConnections connections,
             InstallationConnections installations) {
         this.workspaces = workspaces;
-        this.recorded = recorded;
         this.workspaceLocks = workspaceLocks;
         this.connected = connected;
         this.repositoryRepository = repositoryRepository;
@@ -72,14 +68,18 @@ public class GitHubInstallationLifecycle {
     /** A suspended workspace can still receive a rename. A closed or purged one has no active installation. */
     @Transactional
     public boolean handleAccountRename(
-            long installationId, long accountId, @Nullable String previousLogin, String newLogin, Instant observedAt) {
+            long workspaceId,
+            long connectionId,
+            long installationId,
+            long accountId,
+            @Nullable String previousLogin,
+            String newLogin,
+            Instant observedAt) {
         if (accountId <= 0 || isBlank(newLogin)) return false;
-        SyncedWorkspace workspace = recorded.findInstallationWorkspaceId(installationId)
-                .flatMap(workspaceLocks::lock)
-                .orElse(null);
+        SyncedWorkspace workspace = workspaceLocks.lock(workspaceId).orElse(null);
         if (workspace == null) return false;
         ActiveConnection source = DataAccessUtils.optionalResult(connections.activeSources(workspace.id()).stream()
-                        .filter(c -> IntegrationKind.GITHUB.equals(c.kind()))
+                        .filter(c -> c.connectionId() == connectionId && IntegrationKind.GITHUB.equals(c.kind()))
                         .filter(c -> c.isAt(PersonSourceNamespace.GITHUB_DEFAULT_URL))
                         .filter(c -> InstallationFacts.installationOf(c)
                                 .filter(id -> id == installationId)

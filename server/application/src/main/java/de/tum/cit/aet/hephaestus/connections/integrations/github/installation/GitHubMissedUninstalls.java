@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubCo
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -94,15 +95,24 @@ class GitHubMissedUninstalls {
     /** @return completed, or everything that kept the run from completing */
     private Set<Result> compare() {
         // Read before GitHub's list, so an installation that is connected meanwhile is not compared with an older list.
-        List<GitHubAppConfig> all = connectedInstallations();
+        List<StoredConnection> rows = connectedInstallations();
+        var all = rows.stream()
+                .map(StoredConnection::config)
+                .filter(GitHubAppConfig.class::isInstance)
+                .map(GitHubAppConfig.class::cast)
+                .filter(config -> config.installationId() != null)
+                .toList();
         Set<Long> connected = all.stream()
                 .filter(connection -> Objects.equals(connection.appId(), app.appId()))
                 .map(connection -> Objects.requireNonNull(connection.installationId()))
                 .collect(Collectors.toSet());
-        if (connected.size() < all.size()) {
+        if (connected.isEmpty()) return Set.of(Result.COMPLETED);
+        if (all.stream().anyMatch(config -> !Objects.equals(config.appId(), app.appId()))) {
             log.warn(
                     "GitHub uninstall check skipped connections of another or an unknown app: connections={}",
-                    all.size() - connected.size());
+                    all.stream()
+                            .filter(config -> !Objects.equals(config.appId(), app.appId()))
+                            .count());
         }
         Set<Long> present = Set.copyOf(installations.ids());
         List<Long> missing = connected.stream()
@@ -124,27 +134,32 @@ class GitHubMissedUninstalls {
                 break;
             }
             // One that cannot close does not count, or it would hold back the others each day.
-            if (close(installationId)) closed++;
-            else incomplete.add(Result.FAILED);
+            boolean ended = false;
+            for (var row : rows) {
+                if (row.config() instanceof GitHubAppConfig config
+                        && Objects.equals(config.appId(), app.appId())
+                        && Objects.equals(config.installationId(), installationId)) {
+                    if (close(row, installationId)) ended = true;
+                    else incomplete.add(Result.FAILED);
+                }
+            }
+            if (ended) closed++;
         }
         return incomplete.isEmpty() ? Set.of(Result.COMPLETED) : incomplete;
     }
 
-    private List<GitHubAppConfig> connectedInstallations() {
+    private List<StoredConnection> connectedInstallations() {
         return connections.findActiveWorkspaceIds(IntegrationKind.GITHUB).stream()
                 .distinct()
                 .flatMap(workspaceId -> connections.active(workspaceId, IntegrationKind.GITHUB).stream())
-                .map(StoredConnection::config)
-                .filter(GitHubAppConfig.class::isInstance)
-                .map(GitHubAppConfig.class::cast)
-                .filter(connection -> connection.installationId() != null)
                 .toList();
     }
 
-    private boolean close(long installationId) {
+    private boolean close(StoredConnection row, long installationId) {
         try {
             log.warn("Closing the workspace of a missed GitHub uninstall: installationId={}", installationId);
-            binding.end(installationId);
+            OrganizationJobs.workspace(row.workspaceId())
+                    .run(() -> binding.end(row.workspaceId(), row.id(), installationId));
             return true;
         } catch (RuntimeException e) {
             log.warn(

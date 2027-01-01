@@ -63,9 +63,7 @@ public class WorkspaceService {
                 rawSlug, displayName, accountLogin, accountType, () -> ownerAccount(ownerUserId));
     }
 
-    /**
-     * An installation without a person can start a workspace without an owner.
-     */
+    /** The caller has already resolved the owner's account in this organization. */
     @Transactional(propagation = Propagation.MANDATORY)
     public Workspace createForAccount(
             String slug,

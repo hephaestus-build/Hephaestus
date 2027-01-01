@@ -23,13 +23,10 @@ public class GitHubAppInstallations implements AppInstallations {
 
     private final GitHubAppTokenService installations;
     private final GitHubAppCalls app;
-    private final GitHubInstallations records;
 
-    public GitHubAppInstallations(
-            GitHubAppTokenService installations, GitHubAppCalls app, GitHubInstallations records) {
+    public GitHubAppInstallations(GitHubAppTokenService installations, GitHubAppCalls app) {
         this.installations = installations;
         this.app = app;
-        this.records = records;
     }
 
     @Override
@@ -75,13 +72,6 @@ public class GitHubAppInstallations implements AppInstallations {
     @Override
     public boolean existsOnAccount(long accountId) {
         return installations.installedOnAccount(accountId);
-    }
-
-    @Override
-    public boolean existsOnReopeningPerson(long workspaceId) {
-        return records.findReopeningPerson(workspaceId)
-                .filter(this::existsOnAccount)
-                .isPresent();
     }
 
     private <T> T get(Class<T> type, String uri, Object... variables) {

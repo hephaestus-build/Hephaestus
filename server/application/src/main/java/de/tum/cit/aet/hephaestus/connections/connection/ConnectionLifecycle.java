@@ -288,12 +288,14 @@ public class ConnectionLifecycle implements ProviderUninstalls {
     public boolean record(
             long workspaceId,
             IntegrationKind kind,
+            long connectionId,
             String providerAccountId,
             String eventType,
             String correlationId,
             String detail) {
         return connectionRepository
-                .findByProviderAccount(workspaceId, kind, providerAccountId)
+                .findByIdAndWorkspaceId(connectionId, workspaceId)
+                .filter(c -> kind.equals(c.getKind()) && providerAccountId.equals(c.getProviderAccountId()))
                 .filter(connection -> end(
                         connection,
                         new Cause(eventType, "PROVIDER", kind.name(), correlationId, detail),

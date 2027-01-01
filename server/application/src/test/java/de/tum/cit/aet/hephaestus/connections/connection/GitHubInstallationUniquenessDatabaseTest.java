@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 @Tag("database")
 class GitHubInstallationUniquenessDatabaseTest {
 
-    private static final String INDEX = "uq_connection_one_github_installation";
+    private static final String INDEX = "uq_connection_workspace_github_installation";
     private static final TestDatabase DATABASE =
             PostgreSQLTestContainer.createDatabase("github_installation_uniqueness");
 
@@ -41,15 +41,15 @@ class GitHubInstallationUniquenessDatabaseTest {
     }
 
     @Test
-    void shouldRefuseASecondWorkspaceForAnInstallationThatIsHeld() {
-        assertThatThrownBy(() -> inRolledBackTransaction(gitHubApp(994201, "500", "ACTIVE")))
+    void shouldRefuseTheSameInstallationTwiceInOneWorkspace() {
+        assertThatThrownBy(() -> inRolledBackTransaction(gitHubApp(994001, "500", "ACTIVE")))
                 .hasMessageContaining(INDEX);
     }
 
     @Test
     void shouldAllowAnInstallationToBeHeldAgainOnceItsHolderDisconnected() {
         assertThatCode(() -> inRolledBackTransaction(
-                        gitHubApp(994201, "800", "ACTIVE") + gitHubApp(994202, "600", "DISCONNECTED")))
+                        gitHubApp(994004, "800", "ACTIVE") + gitHubApp(994202, "600", "DISCONNECTED")))
                 .doesNotThrowAnyException();
     }
 

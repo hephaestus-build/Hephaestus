@@ -152,7 +152,7 @@ public class GitLabRouteWrites {
         return read != null
                 && read.repositoryId() == project.getId()
                 && projectAdmission.hold(read)
-                && routeHold.allows(route.groupPath(), path);
+                && routeHold.allows(path);
     }
 
     /**

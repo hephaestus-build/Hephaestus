@@ -23,8 +23,7 @@ public interface ClosedWorkspaceErasure {
     /**
      * A closed workspace whose erasure date has passed.
      *
-     * @param organizationId the organization that a new installation reopens the workspace for, or null if the
-     *     workspace has none, as one of a personal account
+     * @param organizationId the GitHub organization whose installations the erasure checks, or null for a personal account
      */
     record DueErasure(long workspaceId, @Nullable Long organizationId) {}
 }

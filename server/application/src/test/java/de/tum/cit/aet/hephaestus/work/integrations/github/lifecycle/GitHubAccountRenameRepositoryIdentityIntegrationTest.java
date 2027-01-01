@@ -79,7 +79,14 @@ class GitHubAccountRenameRepositoryIdentityIntegrationTest extends BaseIntegrati
         long source = monitor.getConnectionId();
         var root = Objects.requireNonNull(
                 connections.findById(source).orElseThrow().getRoot());
-        assertThat(listener.handleAccountRename(installationId, root.nativeId(), oldLogin, newLogin, Instant.EPOCH))
+        assertThat(listener.handleAccountRename(
+                        monitor.getWorkspaceId(),
+                        source,
+                        installationId,
+                        root.nativeId(),
+                        oldLogin,
+                        newLogin,
+                        Instant.EPOCH))
                 .isTrue();
         var renamed = Objects.requireNonNull(
                 connections.findById(source).orElseThrow().getRoot());

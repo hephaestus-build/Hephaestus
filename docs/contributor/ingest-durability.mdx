@@ -67,9 +67,11 @@ The upgrade leaves the sender empty if the stored proof is missing or invalid. S
 Connections throws `UnprovenDeliveryException` for it. The inbox holds the failed event with its payload on the first attempt.
 A replay runs the same check and adds no proof.
 A sync reads the current state of a project, so it does not recover the effect of each event.
-The receiver stores one row for each admitted workspace.
-GitHub installation, installation-repositories and installation-target control events get one row with a NULL workspace, because their handlers can create or repair a connection.
-GitHub signs the body, not its event-type header. The adapter validates the control payload before it can enter the system scope.
+The receiver stores one row for each connection that receives the event.
+For a GitHub installation, it checks the App and installation in each organization.
+A failure in one organization leaves the other organizations free to receive the delivery.
+If GitHub sends the event again, the inbox skips the rows that it already stored.
+GitHub signs the body. The adapter checks the control payload against the event type in the header.
 A signed work payload relabeled as a control event is refused with `invalid-event-route`.
 A work event without an organization or repository does not fall back into that system scope. Its payload is dropped.
 A subscription change is visible to every delivery that the receiver stores after the change commits.
@@ -84,13 +86,11 @@ The inbox opens no `LISTEN` connection, so the chart's connection budget stays a
 
 ## Claim, lease and order
 
-Every installation control event shares one system `scope_key`, including a subject that names an organization.
-Other rows use their workspace and their subject without the event token.
+The scope key includes the workspace and the subject without the event token.
 The events of a resource that only remove have a scope of their own. An older event that waits for the resume of the workspace cannot hold them.
 The claim knows them by this scope. It asks no adapter.
 One scope is one resource of one workspace, such as a repository or a Slack channel.
 Order is serial per scope, in row id order, not provider event time.
-All installation events share one scope.
 
 Each server reserves a local slot before the next claimer can select an event.
 With two or more slots, the last slot stays free for another active provider if the server can handle that provider.
@@ -103,23 +103,20 @@ Each round skips workspaces that already hold a quarter of the configured slots 
 The claim counts leases across all servers. Concurrent servers can each see the same count and exceed that share.
 If no eligible event remains in a new round, the server repeats the claim without the workspace limit.
 Each attempt uses the queue order of the `idx_provider_event_queued` index.
-Installation events have no workspace and use their own scope.
+Each connection receives installation events in its own workspace.
 A server from before this change can exceed the limit during a rolling update. The row lock and lease epoch still apply.
 
-Within that order, `ProviderEventRepository.claim` leases the oldest due QUEUED row:
+Within that order, `ProviderEventRepository.claim` leases the oldest due QUEUED row that meets these conditions.
 
-- of an ACTIVE workspace, or of the installation, or an event of a SUSPENDED workspace that only removes;
-- with a handler key that this server has enabled, or an older row with no key;
-- that does not [wait for a credential](#an-event-that-waits-for-a-credential);
-- whose scope has no LEASED row;
-- whose scope has no older QUEUED row, except one that waits for a credential.
+- The workspace is ACTIVE, or it is SUSPENDED and the event only removes data.
+- This server enables the handler key, or an older row has no key.
+- The row does not [wait for a credential](#an-event-that-waits-for-a-credential).
+- Its scope has no LEASED row.
+- Its scope has no older QUEUED row, except one that waits for a credential.
 
 The claim reads the state of the workspace from `workspace_standing`, a view that Workspaces owns.
 It takes no lock on the workspace, so it can lease an event of a workspace that is suspended at the same time.
 [The named step of the handler](#the-database-inbox) holds the workspace and checks it again.
-
-An event of the GitHub installation has no workspace, so it never waits for a resume.
-Its handlers also apply a new account name and a changed list of repositories to a suspended workspace.
 
 For a row without a key, the claim transaction runs the same parser as the receiver.
 It stores the key under the lease epoch. If the server lacks the handler, the transaction returns the row to the queue with its original due time, attempt count and retry window.
@@ -278,13 +275,11 @@ Replay sets a DEAD row of the workspace back to QUEUED with attempt 0, and recor
 The row keeps its id, so it is at the head of its scope again, and its committed steps stay.
 Replay is an explicit late event. It does not rewind later events.
 [The stored work only moves forward](./sync-lifecycle.mdx#a-redelivered-or-older-payload-changes-nothing) defines provider versions and equal timestamps.
-An installation replay commits its audit record in the replay transaction.
 Operators follow [Replay a failed webhook event](../admin/webhook-replay).
 
 The event carries the workspace of the row.
 GitHub repository and team handlers use that workspace.
 A related issue uses it only when the workspace also monitors the related repository.
-An installation event has no workspace.
 
 ## The database inbox
 
@@ -362,7 +357,7 @@ A failure leaves the rows in place and increments `integration_inbox_retention_f
 
 | Handler | Atomic database steps and retry decision |
 | --- | --- |
-| GitHub organization, repository, member, issue, issue comment, sub-issue, issue dependency, review, review comment, milestone, label, installation, installation repositories, installation target, membership, team repository and team handlers | `EventSteps.claimEvent` claims one handler step with the writes and event publications in its transaction. User and label upserts commit separately and use natural keys. Installation handlers use the instance inbox. |
+| GitHub organization, repository, member, issue, issue comment, sub-issue, issue dependency, review, review comment, milestone, label, installation, installation repositories, installation target, membership, team repository and team handlers | `EventSteps.claimEvent` claims one handler step with the writes and event publications in its transaction. User and label upserts commit separately and use natural keys. The inbox stores a delivery for each connection to the installation. |
 | GitLab member, project event, note, milestone, subgroup and issue handlers | The same handler boundary. Connections checks the route. Work reads the GitLab facts outside a transaction, also for a note that the Mentor handles. Its project discovery and monitor changes have separate atomic steps. |
 | GitHub pull request, status and check suite handlers | Claim the event write in their existing short transaction. Reconstruct processing context on retry, then finish check reads and per-pull-request refresh steps. |
 | GitHub review thread and GitLab pipeline handlers | Claim the event write in their own transaction. |
@@ -430,6 +425,6 @@ It also makes a reaped row DEAD after its attempts, replays a DEAD row with its 
 `EventAttemptIntegrationTest` retries after commit, rolls back a partial step, reorders remaining items and runs concurrent dispatch threads against PostgreSQL.
 `GitLabWorkspaceEventRoutingIntegrationTest` receives over HTTP and waits until running claimers handle the rows of each subscribing workspace.
 `OutlineDocumentSyncIntegrationTest` stops between mirror commit and event recording, then proves that retry completes the event without another mirror write.
-`FailedEventIntegrationTest` covers the failed event API, paging, permissions, workspace isolation, replay, the installation audit and person-data erasure.
+`FailedEventIntegrationTest` covers the failed event API, paging, permissions, workspace isolation, replay and person-data erasure.
 `SlackParticipantConsentFirewallIntegrationTest` resumes an edit after its base insert committed and checks that inbox steps contain no message or direct-message channel identifiers.
 `ProviderEventErrorHandlerTest` covers classification through wrapped causes and the unknown-failure budget.

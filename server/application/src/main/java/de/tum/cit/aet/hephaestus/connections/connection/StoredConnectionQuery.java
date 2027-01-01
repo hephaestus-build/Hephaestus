@@ -120,14 +120,6 @@ public class StoredConnectionQuery {
     }
 
     /**
-     * The workspace whose active connection uses this App installation, else the latest that used it. A removed
-     * connection stays as history, so a late report of the provider still finds its workspace.
-     */
-    public Optional<Long> findInstallationWorkspaceId(long installationId) {
-        return connections.findInstallationWorkspaceId(installationId);
-    }
-
-    /**
      * The workspace that stores the data of this account: the one with the only active connection, else the only one
      * that keeps the data of a removed connection. One read answers, so a reconnect cannot hide both.
      */

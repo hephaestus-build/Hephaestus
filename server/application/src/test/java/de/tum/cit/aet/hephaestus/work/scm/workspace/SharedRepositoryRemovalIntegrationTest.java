@@ -462,8 +462,11 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
     private void remove(Tenant tenant, Mirror... mirrors) {
         List<RepositoryRemoval> removals =
                 Stream.of(mirrors).map(Mirror::removal).toList();
-        transactions.executeWithoutResult(
-                status -> monitorService.removeRepositoryMonitorsForInstallation(tenant.installationId(), removals));
+        transactions.executeWithoutResult(status -> monitorService.removeRepositoryMonitorsForInstallation(
+                tenant.workspaceId(),
+                WorkspaceTestFixtures.sourceId(tenant.workspaceId()),
+                tenant.installationId(),
+                removals));
     }
 
     private void disconnect(Tenant tenant) {

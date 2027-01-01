@@ -204,7 +204,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 "0 0 3 * * *",
                 15, // cooldownMinutes
                 new BackfillProperties(false, 50, 100, 60),
-                new FilterProperties(Set.of(), Set.of()));
+                new FilterProperties(Set.of()));
 
         service = new GitHubDataSyncService(
                 properties,

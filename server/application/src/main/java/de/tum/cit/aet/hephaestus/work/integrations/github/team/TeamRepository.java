@@ -139,6 +139,14 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
     @Modifying
     @Query(value = """
         DELETE FROM github.workspace_team s USING github.team t
+        WHERE s.workspace_id = :workspaceId AND t.id = s.team_id AND t.organization_id = :organizationId
+        """, nativeQuery = true)
+    void deleteOrganizationSettings(long workspaceId, long organizationId);
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying
+    @Query(value = """
+        DELETE FROM github.workspace_team s USING github.team t
         WHERE s.workspace_id = :workspaceId AND t.id = s.team_id AND t.organization_id IS NULL
           AND t.id = ANY(CAST(:teamIds AS bigint[]))
         """, nativeQuery = true)

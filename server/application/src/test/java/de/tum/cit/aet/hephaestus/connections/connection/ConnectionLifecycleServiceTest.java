@@ -608,13 +608,9 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         return switch (ending) {
             case REPLACEMENT -> connectionLifecycle.replace(connection, cause, 2L);
             case REFUSED_CREDENTIAL -> connectionLifecycle.recordRefusedCredential(7L, refused, REPORT, ERASE_AFTER);
-            case PROVIDER_RESOURCE_CLEANUP -> {
-                lenient()
-                        .when(connectionRepository.findByProviderAccount(7L, connection.getKind(), "100"))
-                        .thenReturn(Optional.of(connection));
-                yield connectionLifecycle.record(
-                        7L, connection.getKind(), "100", "PROVIDER_UNINSTALLED", "removal", "gone");
-            }
+            case PROVIDER_RESOURCE_CLEANUP ->
+                connectionLifecycle.record(
+                        7L, connection.getKind(), connection.getId(), "100", "PROVIDER_UNINSTALLED", "removal", "gone");
             case DISCONNECT -> connectionLifecycle.disconnect(connection, cause, mock(ConnectionStrategy.class));
             case ERASURE -> connectionLifecycle.disconnectForErasure(connection, cause, () -> {});
         };
@@ -649,6 +645,12 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         var strategy = mock(ConnectionStrategy.class);
         var erase = mock(Runnable.class);
         var request = cause("late");
+        if (ending == Ending.PROVIDER_RESOURCE_CLEANUP) {
+            // The provider report reads by ID before the lifecycle lock and again under it.
+            when(connectionRepository.findByIdAndWorkspaceId(stale.getId(), workspace.getId()))
+                    .thenReturn(Optional.of(stale))
+                    .thenReturn(Optional.of(current));
+        }
 
         assertThatThrownBy(() -> {
                     switch (ending) {

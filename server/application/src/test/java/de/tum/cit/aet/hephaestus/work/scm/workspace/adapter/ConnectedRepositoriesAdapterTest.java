@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitor;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter;
-import de.tum.cit.aet.hephaestus.work.workspace.adapter.ConfiguredOrganizationFilter;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.FilterProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
@@ -52,19 +51,10 @@ class ConnectedRepositoriesAdapterTest extends BaseUnitTest {
     @ParameterizedTest
     @CsvSource(
             nullValues = "any",
-            value = {
-                "any,   any,       true",
-                "acme,  any,       true",
-                "any,   acme/app,  true",
-                "acme,  acme/app,  true",
-                "other, any,       false",
-                "any,   acme/docs, false",
-                "acme,  acme/docs, false",
-                "other, acme/app,  false",
-            })
+            value = {"any, true", "acme/app, true", "acme/docs, false"})
     void shouldNameTheFollowingWorkspacesOnlyWhenTheFilterAllowsTheRepository(
-            @Nullable String organization, @Nullable String repository, boolean allowed) {
-        var repositories = repositories(only(organization), only(repository));
+            @Nullable String repository, boolean allowed) {
+        var repositories = repositories(only(repository));
 
         assertThat(repositories.workspacesFollowing("Acme/App")).isEqualTo(allowed ? List.of(7L, 9L) : List.of());
     }
@@ -74,7 +64,7 @@ class ConnectedRepositoriesAdapterTest extends BaseUnitTest {
         when(monitors.ofSource(7L, 70L))
                 .thenReturn(List.of(monitor(9L, null), monitor(5L, Instant.EPOCH), monitor(1L, null)));
 
-        assertThat(repositories(Set.of(), Set.of()).reachableIds(7L, 70L)).containsExactly(9L, 1L);
+        assertThat(repositories(Set.of()).reachableIds(7L, 70L)).containsExactly(9L, 1L);
     }
 
     /** The list of a workspace with all repositories fills with the first sync. */
@@ -88,7 +78,7 @@ class ConnectedRepositoriesAdapterTest extends BaseUnitTest {
             stored.add(List.of(call.getArguments()));
             return monitor(5L, null);
         });
-        var repositories = repositories(Set.of(), Set.of());
+        var repositories = repositories(Set.of());
 
         repositories.followFirst(7L, 70L, RepositorySelection.ALL, List.of());
         repositories.followFirst(
@@ -105,15 +95,11 @@ class ConnectedRepositoriesAdapterTest extends BaseUnitTest {
                         List.of(9L, 90L, "acme/docs", 6L));
     }
 
-    private ConnectedRepositoriesAdapter repositories(Set<String> organizations, Set<String> names) {
-        var filter = new FilterProperties(organizations, names);
+    private ConnectedRepositoriesAdapter repositories(Set<String> names) {
+        var filter = new FilterProperties(names);
         var properties = new SyncSchedulerProperties(7, "0 0 3 * * *", 15, null, filter);
         return new ConnectedRepositoriesAdapter(
-                monitors,
-                new WorkspaceScopeFilter(properties, new ConfiguredOrganizationFilter(properties), List.of()),
-                mock(),
-                workspaces,
-                states);
+                monitors, new WorkspaceScopeFilter(properties, List.of()), mock(), workspaces, states);
     }
 
     private static RepositoryMonitor monitor(long nativeId, @Nullable Instant unavailableSince) {

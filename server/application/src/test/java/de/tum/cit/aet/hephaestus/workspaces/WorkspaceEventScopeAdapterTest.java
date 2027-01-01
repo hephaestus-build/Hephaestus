@@ -6,7 +6,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
-import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationFilter;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope.Admitted;
 import java.util.List;
 import java.util.Optional;
@@ -14,7 +13,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 
-/** A provider event reaches only an active workspace inside the scope filter, a removal notice also a paused one. */
+/** A provider event reaches only an active workspace, a removal notice also a paused one. */
 class WorkspaceEventScopeAdapterTest extends BaseUnitTest {
 
     private static final long WS = 7L;
@@ -22,22 +21,18 @@ class WorkspaceEventScopeAdapterTest extends BaseUnitTest {
     @Mock
     private WorkspaceRepository workspaces;
 
-    @Mock
-    private OrganizationFilter organizations;
-
     private final Workspace workspace = TestEntities.workspace(WS);
     private WorkspaceEventScopeAdapter scope;
 
     @BeforeEach
     void setUp() {
-        scope = new WorkspaceEventScopeAdapter(workspaces, organizations);
+        scope = new WorkspaceEventScopeAdapter(workspaces);
         lenient().when(workspaces.findById(WS)).thenReturn(Optional.of(workspace));
         workspace.setAccountLogin("acme");
-        lenient().when(organizations.allows("acme")).thenReturn(true);
     }
 
     @Test
-    void shouldAdmitAnActiveWorkspaceInsideTheScopeFilter() {
+    void shouldAdmitAnActiveWorkspace() {
         assertThat(scope.admitted(WS)).contains(new Admitted(WS, "acme"));
     }
 
@@ -52,14 +47,6 @@ class WorkspaceEventScopeAdapterTest extends BaseUnitTest {
     @Test
     void shouldNotAdmitAPurgedWorkspace() {
         workspace.markPurged();
-
-        assertThat(scope.admitted(WS)).isEmpty();
-        assertThat(scope.admittedWhilePaused(WS)).isEmpty();
-    }
-
-    @Test
-    void shouldNotAdmitAWorkspaceOutsideTheScopeFilter() {
-        when(organizations.allows("acme")).thenReturn(false);
 
         assertThat(scope.admitted(WS)).isEmpty();
         assertThat(scope.admittedWhilePaused(WS)).isEmpty();

@@ -27,6 +27,7 @@ class ConnectedElsewhere {
      */
     Optional<String> refusal(RedirectConnectionStrategy strategy, long workspaceId, String providerAccountId) {
         IntegrationKind kind = strategy.kind();
+        if (strategy.sharesInstanceAcrossWorkspaces()) return Optional.empty();
         return connections
                 .findAllByKindAndProviderAccountIdAndStateIn(kind, providerAccountId, Set.of(ConnectionState.ACTIVE))
                 .stream()

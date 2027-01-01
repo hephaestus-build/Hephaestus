@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.actions.egress.EgressGuards;
@@ -73,7 +72,7 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
         github = new MockWebServer();
         github.start();
         var standIn = GitHubCallsFixture.answeredBy(github.url("/").toString());
-        installations = new GitHubAppInstallations(app, GitHubAppCallsFixture.over(standIn), mock());
+        installations = new GitHubAppInstallations(app, GitHubAppCallsFixture.over(standIn));
         calls = GitHubCallsFixture.over(standIn, "no workspace asks here", app);
         adapter = new GitHubProductFeedbackIssues(calls, installations, EgressGuards.open());
     }

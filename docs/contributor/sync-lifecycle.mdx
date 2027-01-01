@@ -486,10 +486,11 @@ After Work removes the monitors, `UnusedRepositories` checks for remaining monit
 If neither remains, it asks the tool to delete the repository.
 
 The eraser releases the link of the connection to its GitHub organization or GitLab group.
-At most one workspace holds an organization or a group.
+Several workspaces can use the same GitHub organization. At most one workspace holds a GitLab group.
 Each tool then erases its own rows through `ToolRootErasure`.
 
-For GitHub, `GitHubRootErasure` removes the teams and the memberships of the organization. The organization row stays.
+For GitHub, `GitHubRootErasure` removes the teams and the memberships when the last workspace releases the organization.
+The organization row stays.
 For GitLab, `GitLabRootErasure` removes the group and the groups below it, with their members.
 A subgroup that another link holds stays, with the groups below it.
 A group below a held group also stays, because the list of the held group decides about it.
@@ -592,65 +593,25 @@ The schedule counts from that request.
 After 365 days, the audit loses the actor and detail of each row.
 Both operations keep the global identity rows (`user`, `organization`, `identity_provider`) that workspaces share.
 
-### A disconnected GitHub installation waits for a person
+### How a workspace connects a GitHub installation
 
-GitHub can still list an installation after an admin disconnected its connection.
-The state of the connection decides what the next server start or installation event does.
-An event binds only an installation that has no ended connection in the workspace. A disconnected connection waits for a person to connect again.
-`GitHubInstallations#awaitsPerson` applies this rule.
-The audit rows record what happened and do not decide it.
+A workspace admin authorizes the GitHub App.
+Hephaestus checks that the linked GitHub user can read the installation and owns the target account.
+For a GitHub organization, the user must have active membership with the owner role.
+Hephaestus checks the workspace role again when it saves the connection.
 
-While GitHub suspends the installation, it sends no event about a new account name or about other repositories.
-The next server start reads the account name from GitHub, if GitHub lists the installation as active and the allowed-organizations filter admits it.
-The next sync of the connection reads the repositories of the installation. Hephaestus does not store whether the installation reaches all or selected repositories.
-
-A disconnected installation no longer changes the workspace.
-A pause that an admin requested stays.
-The deletion of a workspace adds that pause before it ends the connections, so the workspace stays suspended until its deletion is complete.
-A report that GitHub removed a repository from a disconnected installation changes nothing.
-
-A new installation gets a new ID on GitHub, so the old connection does not name it.
-`github.installation` records the workspace of each installation, with the ID and kind of its GitHub account.
-When GitHub reports a new installation of an account, Hephaestus reads the account's latest record.
-If an admin ended that connection, the new installation waits as a pending request and creates no workspace.
-
-A workspace that GitHub's uninstall closed does not hold a new installation back.
-A new installation of a personal account joins the workspace of the account's latest record, and a closed one reopens.
-It first waits while someone connects GitHub, because the person can be connecting the account to another workspace.
-It does not join when the person left that workspace, or when the workspace also has the record of another account.
-It also does not join while an owner's deletion of that workspace runs, because the deletion would uninstall it.
-
-An installation that an instance admin declined creates no workspace either.
-The match never uses the login, because a login can change its owner.
-A connection that ended before the first server start with this record has none, if GitHub no longer lists its installation.
-
-GitHub reports the new installation as a webhook and as the return of the person to the callback, in any order.
-Both take the same lock on the installation ID, and so do a claim, an adoption, an uninstall and the server start.
-The callback connects the workspace, links the organization and closes the waiting record.
-Only the report that activates the connection starts the first sync.
-An uninstall deletes a record that waits.
-
-### An unknown installation waits while someone connects GitHub
-
-GitHub does not say which connect attempt an installation belongs to.
-If the webhook created a workspace at once, the person who returns to the callback would find the installation in use.
-So `GitHubInstallations#isSomeoneConnecting` holds back each installation without a workspace while an attempt is open.
-`OpenConnectAttempts` reads the attempts of the whole instance from `oauth_state_nonce`.
-An attempt is open from the issue of its state until `hephaestus.connections.oauth-state.ttl` and two more minutes ended.
-A consumed state counts too, because the callback reads GitHub before it stores the connection.
-
-If the callback does not arrive, `GitHubPendingInstallationJob` decides.
-It runs every five minutes and does nothing while an attempt is open.
-Under `ADMIN_ONLY` it decides only on a new installation of a personal account that joins an earlier workspace.
-It reads each `PENDING` installation that needs no person from GitHub and gives it to `GitHubInstallationBinding`, which decides again.
-A declined installation stays declined, and an installation of a disconnected workspace waits for its admin.
-An installation that is gone or suspended on GitHub changes nothing.
+The connection records the App ID, installation ID and GitHub account ID.
+Each workspace can use the installation once.
+The receiver delivers GitHub events to each matching connection in its own organization.
+Without a connection, an installation event stores no person data.
+Disconnecting one workspace leaves the App installed on GitHub.
+An uninstall ends each connection and closes each workspace that has no active source left.
 
 GitHub can suspend or remove an installation after the callback read it and before the connection commits.
 Its event then finds no connected workspace.
 So Connections asks the tool to read the provider again after each activation (`ActivationCheck`).
 Only GitHub has such a check: `GitHubInstallationRecheck` reads the installation and reports it to Connections.
-The connection of a suspended installation then records the suspension, and the workspace of a removed one closes.
+The connection of a suspended installation then records the suspension, and a removed installation loses its connection.
 
 ### A redelivered or older payload changes nothing
 

@@ -23,9 +23,11 @@ interface InstallationConnectionRepository extends Repository<Connection, Long> 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
         SELECT c FROM Connection c
-        WHERE c.workspaceId=:workspaceId AND c.config.installationId=:installationId
+        WHERE c.workspaceId=:workspaceId AND c.id=:connectionId AND c.config.installationId=:installationId
           AND c.state=de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.ACTIVE
         """)
     Optional<Connection> findActiveInstallationForUpdate(
-            @Param("workspaceId") Long workspaceId, @Param("installationId") long installationId);
+            @Param("workspaceId") Long workspaceId,
+            @Param("connectionId") long connectionId,
+            @Param("installationId") long installationId);
 }

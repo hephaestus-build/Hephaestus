@@ -33,11 +33,13 @@ public interface RedirectConnectionStrategy extends ConnectionStrategy {
         return Optional.empty();
     }
 
-    /**
-     * What the provider calls the thing that a connection holds there, such as {@code Slack workspace}. One Hephaestus
-     * workspace at a time holds it with an active connection. A new tool needs a unique index for that.
-     */
+    /** The name of the connected instance at the provider, such as a Slack workspace. */
     String instanceNoun();
+
+    /** Unless the provider permits sharing, a unique index reserves the instance for one workspace. */
+    default boolean sharesInstanceAcrossWorkspaces() {
+        return false;
+    }
 
     /**
      * The account at the provider that an unproven callback names, or empty when it names none. It only stops a callback for

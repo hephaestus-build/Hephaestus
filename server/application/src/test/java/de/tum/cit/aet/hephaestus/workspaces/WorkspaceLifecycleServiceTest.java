@@ -31,7 +31,6 @@ import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceLifecycleViolatio
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
 import java.sql.SQLException;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -311,22 +310,22 @@ class WorkspaceLifecycleServiceTest extends BaseUnitTest {
         private static final long serialVersionUID = 1L;
     }
 
-    /** An admin's pause would keep the workspace suspended after a new installation reopens it. */
     @Test
-    void shouldAddNoPauseToAClosedWorkspaceWhenItsErasureStarts() {
+    void shouldStopIfAnOwnerCancelsErasureDuringProviderCleanup() {
         workspace.close();
         workspace.scheduleErasure(Instant.now().minus(Workspace.ERASURE_GRACE).minusSeconds(1));
-        var suspendedAfterReopening = new ArrayList<Boolean>();
         var guard = mock(WorkspacePurgeGuard.class);
         var service = service(List.of(guard), List.of((workspaceId, stillRemoving) -> {
-            workspace.reopen();
-            suspendedAfterReopening.add(workspace.getStatus() == WorkspaceStatus.SUSPENDED);
+            assertThat(workspace.getSuspendedByAdminAt()).isNull();
+            assertThat(workspace.cancelErasure()).isTrue();
+            assertThat(stillRemoving.getAsBoolean()).isFalse();
         }));
 
         assertThat(service.eraseClosedWorkspace(7L, Instant.now())).isFalse();
 
         verify(guard).reasonToWait(7L);
-        assertThat(suspendedAfterReopening).containsExactly(false);
+        assertThat(workspace.getClosingAt()).isNotNull();
+        assertThat(workspace.getEraseAfter()).isNull();
     }
 
     @Test

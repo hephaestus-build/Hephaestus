@@ -132,18 +132,10 @@ class GitHubHistoricalBackfillServiceTest extends BaseUnitTest {
                 10);
 
         enabledSchedulerProperties = new SyncSchedulerProperties(
-                7,
-                "0 0 3 * * *",
-                15,
-                new BackfillProperties(true, 50, 100, 60),
-                new FilterProperties(Set.of(), Set.of()));
+                7, "0 0 3 * * *", 15, new BackfillProperties(true, 50, 100, 60), new FilterProperties(Set.of()));
 
         disabledSchedulerProperties = new SyncSchedulerProperties(
-                7,
-                "0 0 3 * * *",
-                15,
-                new BackfillProperties(false, 50, 100, 60),
-                new FilterProperties(Set.of(), Set.of()));
+                7, "0 0 3 * * *", 15, new BackfillProperties(false, 50, 100, 60), new FilterProperties(Set.of()));
 
         // TransactionTemplate: execute callbacks immediately
         lenient().when(transactionTemplate.execute(any())).thenAnswer(invocation -> {

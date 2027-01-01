@@ -218,13 +218,14 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
 
     @Override
     @Transactional
-    public void observeInstallation(long installationId, boolean refused) {
-        connections.findActiveByInstallation(installationId).ifPresent(connection -> {
+    public void observeInstallation(long appId, long installationId, boolean refused) {
+        connections.findActiveByInstallation(appId, installationId).forEach(connection -> {
             // Each new token asks, so a connection without news waits for no lock.
             if (connection.hasReported(ConnectionProblemType.PROVIDER_REFUSED) == refused) return;
             connections.acquireLifecycleLock(connection.getId(), connection.getWorkspaceId());
             Objects.requireNonNull(entityManager).refresh(connection);
-            if (connection.getState() != ConnectionState.ACTIVE) return;
+            if (connection.getState() != ConnectionState.ACTIVE
+                    || !connection.getConfig().usesInstallation(appId, Long.toString(installationId))) return;
             recordChange(
                     connection.getId(), connection.getWorkspaceId(), ConnectionProblemType.PROVIDER_REFUSED, !refused);
         });

@@ -114,7 +114,7 @@ public class RepositoryReadersMeter {
                     var account = paths.get(proof.connectionId());
                     return active.contains(proof.workspaceId())
                             && account != null
-                            && scopeFilter.isSynchronized(account, proof.nameWithOwner());
+                            && scopeFilter.isRepositoryAllowed(proof.nameWithOwner());
                 })
                 .map(MonitoredReadersProof::waitingSince)
                 .filter(Objects::nonNull)

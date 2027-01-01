@@ -325,12 +325,11 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         assertThat(ended.getState()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(ended.getEraseAfter()).as("the erasure stays due").isBeforeOrEqualTo(Instant.now());
         assertThat(ownedOperationCount())
-                .as("the removal at the provider does not wait")
-                .isOne();
+                .as("the workspace does not own the installation")
+                .isZero();
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
                 .hasSize(1);
-        // With the provider removal settled, the pending erasure still blocks this installation.
-        releaseRemoval(ended);
+        // Local erasure still blocks a new connection to this installation.
         assertThatThrownBy(() -> ConnectionFixtures.connect(connectionLifecycle, ended))
                 .isInstanceOf(ConnectionDataKeptException.class);
 
@@ -376,15 +375,11 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     }
 
     @Test
-    void shouldRefuseTheSameInstallationWhileRemovalIsUnresolved() {
+    void shouldRefuseTheSameTokenWhileRemovalIsUnresolved() {
+        String token = "glpat-" + UUID.randomUUID();
+        connection = activeGitLabConnection(workspace, token);
         disconnect();
-        GitHubAppConfig old = (GitHubAppConfig) connection.getConfig();
-        assertThatThrownBy(() -> connect.withInstallation(
-                        workspace.getId(),
-                        new GitHubAppConfig(Objects.requireNonNull(old.installationId()), 1L, null),
-                        workspace.getAccountLogin(),
-                        UUID.randomUUID().toString()))
-                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> addGroup(token)).isInstanceOf(ResponseStatusException.class);
         assertThat(connectionRepository
                         .findById(connection.getId())
                         .orElseThrow()
@@ -394,7 +389,8 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     }
 
     @Test
-    void shouldNotRetargetTheOldRemovalWhenAFreshInstallationIsAdopted() {
+    void shouldNotRetargetTheOldRemovalWhenAFreshTokenIsConnected() {
+        connection = activeGitLabConnection(workspace, "glpat-" + UUID.randomUUID());
         disconnect();
         var old = operationRows
                 .findById(operationReferences
@@ -404,17 +400,9 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                         .getId())
                 .orElseThrow()
                 .resource();
-        long freshInstallation = System.nanoTime();
-        connect.withInstallation(
-                workspace.getId(),
-                new GitHubAppConfig(freshInstallation, 1L, null),
-                workspace.getAccountLogin(),
-                UUID.randomUUID().toString());
-        Connection fresh = connectionRepository
-                .findByProviderAccount(workspace.getId(), IntegrationKind.GITHUB, Long.toString(freshInstallation))
-                .orElseThrow();
-        assertThat(fresh.getState()).isEqualTo(ConnectionState.ACTIVE);
-        assertThat(((GitHubAppConfig) fresh.getConfig()).installationId()).isEqualTo(freshInstallation);
+        long fresh = addGroup("glpat-" + UUID.randomUUID());
+        assertThat(connectionRepository.findById(fresh).orElseThrow().getState())
+                .isEqualTo(ConnectionState.ACTIVE);
         assertThat(operationRows
                         .findByIdentityHash(old.identity())
                         .orElseThrow()
@@ -425,6 +413,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     @UnboundEntryPoint
     @Test
     void shouldEraseAnExpiredCredentialWithoutReleasingItsUnresolvedIdentity() {
+        connection = activeGitLabConnection(workspace, "glpat-" + UUID.randomUUID());
         disconnect();
         fixtureRows.update(
                 "UPDATE connection SET provider_resource_cleanup_requested_at = ? WHERE workspace_id = ? AND id = ?",
@@ -440,6 +429,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     @UnboundEntryPoint
     @Test
     void shouldEraseTheOtherExpiredCredentialsWhenOneConnectionCannotBeErased() {
+        connection = activeGitLabConnection(workspace, "glpat-" + UUID.randomUUID());
         disconnect(connection);
         User otherOwner = persistUser("disconnect-erase-poisoned-" + System.nanoTime());
         Workspace other = createWorkspace(
@@ -448,7 +438,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                 "poisoned-org-" + System.nanoTime(),
                 AccountType.ORG,
                 otherOwner);
-        Connection poisoned = activeGitHubConnection(other);
+        Connection poisoned = activeGitLabConnection(other, "glpat-" + UUID.randomUUID());
         disconnect(poisoned);
         // The poisoned connection expired first, so the sweep reaches it before the healthy one.
         expireTeardownRequest(poisoned, Duration.ofHours(26));
@@ -472,6 +462,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     @UnboundEntryPoint
     @Test
     void shouldEraseTheOtherExpiredCredentialsWhenOneConnectionCannotBeRead() {
+        connection = activeGitLabConnection(workspace, "glpat-" + UUID.randomUUID());
         disconnect();
         expireTeardownRequest(connection, Duration.ofHours(25));
         // It expired first, so the sweep reaches it before the other one.
@@ -490,18 +481,8 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     void shouldConnectWhileAConnectionOfAnotherToolCannotBeRead() {
         disconnect();
         storeUnreadableConnection(Duration.ofHours(1));
-        long installation = System.nanoTime();
-
-        connect.withInstallation(
-                workspace.getId(),
-                new GitHubAppConfig(installation, 1L, null),
-                workspace.getAccountLogin(),
-                UUID.randomUUID().toString());
-
-        assertThat(connectionRepository
-                        .findByProviderAccount(workspace.getId(), IntegrationKind.GITHUB, Long.toString(installation))
-                        .orElseThrow()
-                        .getState())
+        long group = addGroup("glpat-" + UUID.randomUUID());
+        assertThat(connectionRepository.findById(group).orElseThrow().getState())
                 .isEqualTo(ConnectionState.ACTIVE);
     }
 
@@ -646,7 +627,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     }
 
     @Test
-    void shouldEraseLocallyAndRetainTheFenceWhenTheProviderCannotConfirmRemoval() {
+    void shouldEraseLocallyWithoutAnOperationAgainstTheSharedApp() {
         new TransactionTemplate(transactionManager)
                 .executeWithoutResult(status -> purge.deleteWorkspaceData(workspace.getId()));
         Connection erased = connectionRepository.findById(connection.getId()).orElseThrow();
@@ -654,12 +635,13 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         assertThat(erased.getCredentialsEncrypted()).isNull();
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
                 .isEmpty();
-        assertThat(ownedOperationCount()).isOne();
+        assertThat(ownedOperationCount()).isZero();
     }
 
     @UnboundEntryPoint
     @Test
     void shouldNotRecreateAReleasedFenceOnAnOldWakeOrCredentialExpiry() {
+        connection = activeGitLabConnection(workspace, "glpat-" + UUID.randomUUID());
         disconnect();
         var current = connectionRepository.findById(connection.getId()).orElseThrow();
         releaseRemoval(current);
@@ -849,7 +831,26 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                 target,
                 Cause.byAccount(
                         "DISCONNECT", "ADMIN", actor.getId(), UUID.randomUUID().toString(), null),
-                strategy(IntegrationKind.GITHUB));
+                strategy(target.getKind()));
+    }
+
+    private Connection activeGitLabConnection(Workspace owner, String token) {
+        var config = new GitLabConfig("https://gitlab-disconnect-answer.example.test", System.nanoTime(), null);
+        var source = new Connection(owner.getId(), IntegrationKind.GITLAB, config);
+        source.setCredentials(new BearerToken(token, null), credentialConverter);
+        ConnectionFixtures.reachState(source, ConnectionState.ACTIVE);
+        return connectionRepository.save(source);
+    }
+
+    private long addGroup(String token) {
+        var config = new GitLabConfig("https://gitlab-disconnect-answer.example.test", System.nanoTime(), null);
+        return Objects.requireNonNull(new TransactionTemplate(transactionManager)
+                .execute(status -> connect.addSource(
+                        workspace.getId(),
+                        config,
+                        "another-group",
+                        token,
+                        UUID.randomUUID().toString())));
     }
 
     private Connection activeGitHubConnection(Workspace owner) {

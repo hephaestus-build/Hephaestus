@@ -58,10 +58,12 @@ public class GitHubAppTokenService implements GitHubApp, InstallationTokens {
     private final GitHubAppCalls app;
     private final ConnectionProblemRecorder problems;
 
+    private record InstallationKey(long appId, long installationId) {}
+
     // Cache the last answer for each installation to avoid re-minting on every call. A mint calls GitHub, so it runs
     // outside the cache's lock (CacheLoads).
-    private final AsyncCache<Long, Answer> installTokens;
-    private final Cache<Long, Answer> installTokenCache;
+    private final AsyncCache<InstallationKey, Answer> installTokens;
+    private final Cache<InstallationKey, Answer> installTokenCache;
 
     @Autowired
     public GitHubAppTokenService(GitHubAppCalls app, ConnectionProblemRecorder problems) {
@@ -72,7 +74,7 @@ public class GitHubAppTokenService implements GitHubApp, InstallationTokens {
         this.app = app;
         this.problems = problems;
         this.installTokens = Caffeine.newBuilder()
-                .expireAfter(Expiry.<Long, Answer>writing(
+                .expireAfter(Expiry.<InstallationKey, Answer>writing(
                         (_, answer) -> answer instanceof Refusal ? REFUSAL_HOLDS : TOKEN_HOLDS))
                 .maximumSize(10000)
                 .ticker(ticker)
@@ -155,7 +157,7 @@ public class GitHubAppTokenService implements GitHubApp, InstallationTokens {
     /** The caller must see GitHub's answer, not that this server could not write it down. */
     private void observe(long installationId, boolean refused) {
         try {
-            problems.observeInstallation(installationId, refused);
+            problems.observeInstallation(appId(), installationId, refused);
         } catch (RuntimeException e) {
             log.warn("Could not record what GitHub answered: installationId={}", installationId, e);
         }
@@ -174,27 +176,29 @@ public class GitHubAppTokenService implements GitHubApp, InstallationTokens {
 
     /** GitHub suspended the installation or ended that, so its last answer no longer holds. The next call asks again. */
     public void forget(long installationId) {
-        installTokenCache.invalidate(installationId);
+        installTokenCache.invalidate(new InstallationKey(appId(), installationId));
     }
 
     @Override
     public void dropToken(long installationId, String token) {
-        if (installTokenCache.getIfPresent(installationId) instanceof CachedToken stored
-                && stored.token().equals(token)) installTokenCache.asMap().remove(installationId, stored);
+        var key = new InstallationKey(appId(), installationId);
+        if (installTokenCache.getIfPresent(key) instanceof CachedToken stored
+                && stored.token().equals(token)) installTokenCache.asMap().remove(key, stored);
     }
 
     private CachedToken resolveToken(long installationId, Instant end) {
-        if (installTokenCache.getIfPresent(installationId) instanceof CachedToken cached
+        var key = new InstallationKey(appId(), installationId);
+        if (installTokenCache.getIfPresent(key) instanceof CachedToken cached
                 && cached.expiresAt.isAfter(Instant.now().plusSeconds(60))) {
             return cached;
         }
 
         Answer fresh;
         try {
-            fresh = CacheLoads.get(installTokens, installationId, id -> fetchTokenWithExpiry(id, end), end);
+            fresh = CacheLoads.get(installTokens, key, id -> fetchTokenWithExpiry(id.installationId(), end), end);
         } catch (InstallationNotFoundException e) {
             // The installation is gone: no token of it stays cached.
-            installTokenCache.invalidate(installationId);
+            installTokenCache.invalidate(new InstallationKey(appId(), installationId));
             throw e;
         }
 
@@ -205,7 +209,7 @@ public class GitHubAppTokenService implements GitHubApp, InstallationTokens {
         if (fresh instanceof CachedToken ending
                 && ending.expiresAt.isBefore(Instant.now().plusSeconds(30))) {
             fresh = fetchTokenWithExpiry(installationId, end);
-            installTokenCache.put(installationId, fresh);
+            installTokenCache.put(key, fresh);
         }
 
         return switch (fresh) {
@@ -344,8 +348,6 @@ public class GitHubAppTokenService implements GitHubApp, InstallationTokens {
     @JsonIgnoreProperties(ignoreUnknown = true)
     private record AccountIdentity(
             long id, String login, @Nullable String type) {}
-
-    // DTOs
 
     /** What GitHub answered to the last request for a token of an installation. */
     private sealed interface Answer {}

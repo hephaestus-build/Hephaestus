@@ -150,7 +150,7 @@ public class GitLabRepositoryMonitors {
                 syncTargetProvider.reconcileSyncTargetIdentity(connectedId, nativeId, path);
                 continue;
             }
-            if (!workspaceScopeFilter.startsMonitoring(group, selected, path, discovery)) continue;
+            if (!workspaceScopeFilter.startsMonitoring(selected, path, discovery)) continue;
             if (own.values().stream().anyMatch(path::equalsIgnoreCase)) {
                 log.warn(
                         "Skipped project: reason=pathHeldByAnotherProject, workspaceId={}, projectId={}",

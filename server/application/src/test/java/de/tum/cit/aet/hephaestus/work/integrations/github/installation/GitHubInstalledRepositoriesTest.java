@@ -52,8 +52,8 @@ class GitHubInstalledRepositoriesTest extends BaseUnitTest {
         when(sources.activeSources(42L))
                 .thenReturn(List.of(gitHubApp(11L, INSTALLATION + 1)))
                 .thenReturn(List.of(gitHubApp(11L, INSTALLATION + 1), gitHubApp(12L, INSTALLATION)));
-        var installed = new GitHubInstalledRepositories(
-                sources, roots, mock(), organizations, mock(), mock(), monitors, scopeFilter);
+        var installed =
+                new GitHubInstalledRepositories(sources, roots, organizations, mock(), mock(), monitors, scopeFilter);
         var account = new InstalledAccount(3L, 99L, "acme", InstalledAccount.Type.ORGANIZATION, null, null);
 
         installed.follow(INSTALLATION, account, 42L, false, List.of());
@@ -71,14 +71,14 @@ class GitHubInstalledRepositoriesTest extends BaseUnitTest {
         when(scopeFilter.refusesNew("acme/renamed", 8L)).thenReturn(true);
         List<InstallationRepository> monitored = new ArrayList<>();
         doAnswer(invocation -> {
-                    monitored.add(invocation.getArgument(1));
+                    monitored.add(invocation.getArgument(3));
                     return null;
                 })
                 .when(monitors)
-                .ensureRepositoryAndMonitorFromSnapshot(anyLong(), any(), any());
+                .ensureRepositoryAndMonitorFromSnapshot(anyLong(), anyLong(), anyLong(), any(), any());
 
-        new GitHubInstalledRepositories(mock(), mock(), mock(), mock(), mock(), mock(), monitors, scopeFilter)
-                .add(INSTALLATION, List.of(refused, added));
+        new GitHubInstalledRepositories(mock(), mock(), mock(), mock(), mock(), monitors, scopeFilter)
+                .add(42L, 12L, INSTALLATION, List.of(refused, added));
 
         assertThat(monitored).containsExactly(new InstallationRepository(9L, "acme/course", "course", true));
     }
@@ -104,7 +104,7 @@ class GitHubInstalledRepositoriesTest extends BaseUnitTest {
             return organizationRow;
         });
 
-        new GitHubInstalledRepositories(mock(), mock(), mock(), organizations, users, mock(), monitors, scopeFilter)
+        new GitHubInstalledRepositories(mock(), mock(), organizations, users, mock(), monitors, scopeFilter)
                 .follow(INSTALLATION, new InstalledAccount(3L, 99L, "acme", type, null, null), null, true, List.of());
 
         assertThat(profileTypes).containsExactly(type.name());

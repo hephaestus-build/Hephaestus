@@ -45,7 +45,6 @@ class LifecycleSetterArchTest extends HephaestusArchitectureTest {
             Map.entry("AccountExport.status", "core: export worker writes it directly"),
             Map.entry("CommitIdentityResolution.state", "integration: resolver writes it directly"),
             Map.entry("Feedback.state", "practices: feedback store writes it directly"),
-            Map.entry("GitHubInstallation.status", "integration: installation flow"),
             Map.entry("McpClientGrant.status", "core: MCP client grants"),
             Map.entry("OutlineCollection.state", "integration: collection selection"),
             Map.entry("ProductFeedbackFiling.state", "productfeedback: filing service"),

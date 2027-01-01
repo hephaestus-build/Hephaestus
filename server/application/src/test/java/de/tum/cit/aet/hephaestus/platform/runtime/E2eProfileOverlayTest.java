@@ -18,7 +18,7 @@ class E2eProfileOverlayTest extends BaseUnitTest {
     void usesUnfilteredSyncForE2e() throws IOException {
         PropertySource<?> overlay = overlay();
 
-        assertThat(overlay.getProperty("hephaestus.sync.filters.allowed-organizations"))
+        assertThat(overlay.getProperty("hephaestus.sync.filters.allowed-repositories"))
                 .isEqualTo("");
     }
 

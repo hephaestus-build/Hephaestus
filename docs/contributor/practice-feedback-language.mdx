@@ -415,7 +415,7 @@ Removing a usefulness answer does not remove the developer's disagreement.
 | **Connector end** | Where a connector of a board ends. It is at an element of the board, **free** (attached to nothing), or **outside**. Outside is at something that the sent board does not hold. An end that the sent board does not name as free is outside. | dangling end, loose end |
 | **Unplaced note** | A note that lies over a table of a board but in no one cell. No one knows its row and column, so no cell of that table counts as empty while the table has one. | loose note |
 | **Workspace** | One team's tenant, with its connected repositories, members, practices and feedback. |  |
-| **Closed workspace** | A workspace that lost its last active code source when someone uninstalled the GitHub App. It keeps its data. A new installation on the same GitHub organization or personal account reopens it. Only its deletion, or its erasure at the date that an owner sets, removes all the data. A removal of the Slack app also has its Slack data erased, 7 days later. | deleted workspace, archived workspace |
+| **Closed workspace** | A workspace that lost its last active code source when someone uninstalled the GitHub App. It keeps its data. Installing the App again does not reopen it. Only its deletion, or its erasure at the date that an owner sets, removes all the data. A removal of the Slack app also has its Slack data erased, 7 days later. | deleted workspace, archived workspace |
 | **Instance** | One running deployment that hosts workspaces. |  |
 | **Integration** | The support of Hephaestus for one provider: GitHub, GitLab, Slack, Outline or Figma. |  |
 | **Connection notice** | An entry in Workspace settings that tells workspace admins and owners about one problem with a connection and when it ended. | |
@@ -457,8 +457,7 @@ Removing a usefulness answer does not remove the developer's disagreement.
 | **Workspace admin** | A person with the admin role in one workspace. |  |
 | **Workspace owner** | A person with the owner role in one workspace. |  |
 | **Instance operator** | The person or team that runs the deployment. |  |
-| **Workspace creation policy** | Who creates workspaces: instance admins only (`ADMIN_ONLY`, the default), or every signed-in user (`SELF_SERVICE`). A GitHub App installation follows it too. | creation mode |
-| **Adopt** | What an instance admin does to a GitHub App installation that waits under `ADMIN_ONLY`: Hephaestus creates its workspace, with the admin as the owner. The other decision is **Decline**, which an admin can follow with Adopt later. | approve (in controls), accept, claim |
+| **Workspace creation policy** | Who creates workspaces: instance admins only (`ADMIN_ONLY`, the default), or every signed-in user (`SELF_SERVICE`). | creation mode |
 
 The workspace page never names developers, but small counts can disclose a person's standing.
 So it shows a count only from 5 developers, and a split shows all its parts or only its total.

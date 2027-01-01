@@ -249,10 +249,11 @@ public class WorkspaceRepositoryMonitorService {
      * repository later, or the first sync of the next connection removes what its installation does not cover.
      */
     @Transactional
-    public void removeRepositoryMonitorsForInstallation(long installationId, List<RepositoryRemoval> repositories) {
+    public void removeRepositoryMonitorsForInstallation(
+            long targetWorkspace, long connectionId, long installationId, List<RepositoryRemoval> repositories) {
         // It can be suspended: the inbox does not keep an event of the installation for the resume. A purged one has no
         // active installation, which the fence below needs.
-        var workspaceOpt = recorded.findInstallationWorkspaceId(installationId).flatMap(workspaceLocks::lock);
+        var workspaceOpt = workspaceLocks.lock(targetWorkspace);
         if (workspaceOpt.isEmpty()) {
             return;
         }
@@ -277,7 +278,7 @@ public class WorkspaceRepositoryMonitorService {
             return;
         }
         // The workspace may only have used this installation before, and another one may own its monitors now.
-        var installation = installations.fenceActiveInstallation(workspaceId, installationId);
+        var installation = installations.fenceActiveInstallation(workspaceId, connectionId, installationId);
         if (installation.isEmpty()) {
             log.info(
                     "Skipped repository removal: reason=installationNotConnected, installationId={}, workspaceId={}",
@@ -341,10 +342,11 @@ public class WorkspaceRepositoryMonitorService {
     }
 
     @Transactional
-    public Optional<SyncedWorkspace> removeAllRepositoriesFromMonitor(long installationId, boolean deleteRepositories) {
-        var workspaceOpt = recorded.findInstallationWorkspaceId(installationId).flatMap(workspaceLocks::lockActive);
+    public Optional<SyncedWorkspace> removeAllRepositoriesFromMonitor(
+            long targetWorkspace, long connectionId, long installationId, boolean deleteRepositories) {
+        var workspaceOpt = workspaceLocks.lockActive(targetWorkspace);
         workspaceOpt.ifPresent(workspace -> installations
-                .fenceActiveInstallation(workspace.id(), installationId)
+                .fenceActiveInstallation(workspace.id(), connectionId, installationId)
                 .ifPresent(grant -> {
                     var removals = monitors.ofWorkspace(workspace.id()).stream()
                             .filter(monitor -> monitor.connectionId() == grant.connectionId())
@@ -362,12 +364,16 @@ public class WorkspaceRepositoryMonitorService {
     /** Monitors a repository that GitHub added to the installation in use, also while the workspace is suspended. */
     @Transactional
     public void ensureRepositoryAndMonitorFromSnapshot(
-            long installationId, InstallationRepositoryListing.InstallationRepository snapshot, Instant observedAt) {
+            long targetWorkspace,
+            long connectionId,
+            long installationId,
+            InstallationRepositoryListing.InstallationRepository snapshot,
+            Instant observedAt) {
         if (StringUtils.isBlank(snapshot.nameWithOwner())) {
             return;
         }
 
-        var workspaceOpt = recorded.findInstallationWorkspaceId(installationId).flatMap(workspaceLocks::lock);
+        var workspaceOpt = workspaceLocks.lock(targetWorkspace);
         if (workspaceOpt.isEmpty()) {
             return;
         }
@@ -376,7 +382,7 @@ public class WorkspaceRepositoryMonitorService {
         Long workspaceId = workspace.id();
 
         var credential = installations
-                .fenceActiveInstallation(workspaceId, installationId)
+                .fenceActiveInstallation(workspaceId, connectionId, installationId)
                 .map(token -> new Credential(
                         token.connectionId(), token.credentialGeneration(), token.lifecycleGeneration(), null))
                 .orElse(null);
@@ -411,11 +417,15 @@ public class WorkspaceRepositoryMonitorService {
      */
     @Transactional(propagation = Propagation.NEVER)
     public boolean ensureAllInstallationRepositoriesCovered(
-            long installationId, @Nullable Collection<String> protectedRepositories, boolean deferSync) {
+            long workspaceId,
+            long connectionId,
+            long installationId,
+            @Nullable Collection<String> protectedRepositories,
+            boolean deferSync) {
         // Empty for a paused workspace, and while GitHub suspends the installation.
-        var captured = readTransactionTemplate.execute(status -> captureInstallation(installationId));
+        var captured = readTransactionTemplate.execute(
+                status -> captureInstallation(workspaceId, connectionId, installationId));
         if (captured == null || captured.isEmpty()) return false;
-        long workspaceId = captured.orElseThrow().workspaceId();
         var authority = captured.orElseThrow().connection();
         Long serverId = identityProviders
                 .findId(IdentityProviderType.GITHUB, GITHUB_SERVER_URL)
@@ -461,19 +471,13 @@ public class WorkspaceRepositoryMonitorService {
     /** The connection that an enumeration of the installation's repositories was started for. */
     private record CapturedInstallation(long workspaceId, ActiveConnection connection, long selectionGeneration) {}
 
-    private Optional<CapturedInstallation> captureInstallation(long installationId) {
-        return recorded.findInstallationWorkspaceId(installationId).flatMap(workspaceId -> {
-            var matching = sources.activeSources(workspaceId).stream()
-                    .filter(source -> InstallationFacts.installationOf(source).equals(Optional.of(installationId)))
-                    .toList();
-            if (matching.size() != 1) return Optional.empty();
-            var selected = matching.getFirst();
-            return sources.findForRequests(workspaceId, selected.connectionId())
-                    .filter(source -> source.equals(selected))
-                    .flatMap(source -> installations
-                            .selectionGeneration(workspaceId, source.connectionId())
-                            .map(generation -> new CapturedInstallation(workspaceId, source, generation)));
-        });
+    private Optional<CapturedInstallation> captureInstallation(
+            long workspaceId, long connectionId, long installationId) {
+        return sources.findForRequests(workspaceId, connectionId)
+                .filter(source -> InstallationFacts.installationOf(source).equals(Optional.of(installationId)))
+                .flatMap(source -> installations
+                        .selectionGeneration(workspaceId, connectionId)
+                        .map(generation -> new CapturedInstallation(workspaceId, source, generation)));
     }
 
     private void discardedEnumeration(
@@ -579,8 +583,7 @@ public class WorkspaceRepositoryMonitorService {
         }
         var source = sources.findActive(monitor.workspaceId(), monitor.connectionId())
                 .orElse(null);
-        if (source != null
-                && workspaceScopeFilter.mayMonitor(source.accountPath(), source, monitor.path(), monitor.nativeId())) {
+        if (source != null && workspaceScopeFilter.mayMonitor(source, monitor.path(), monitor.nativeId())) {
             eventPublisher.publishEvent(new SyncRuns.SourceAdded(workspace.id(), source.connectionId(), source.kind()));
         } else {
             log.debug(

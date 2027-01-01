@@ -379,6 +379,7 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
                                             "github.Quiet" + i + ".app.issues",
                                             new VerifiedEvent.Installation(
                                                     "https://github.com",
+                                                    1L,
                                                     installation,
                                                     new VerifiedEvent.Work("Quiet" + i, "app")),
                                             false,

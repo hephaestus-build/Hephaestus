@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
-import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationWork;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
@@ -149,14 +148,6 @@ class OrganizationBindingDatabaseTest {
                     assertThat(jdbc.queryForObject("SHOW row_security", String.class))
                             .isEqualTo("off");
                 });
-                InstallationWork.bind()
-                        .run(() -> transactions.executeWithoutResult(status -> {
-                            assertThat(jdbc.queryForObject("SELECT current_organization()", Long.class))
-                                    .isNull();
-                            assertThat(jdbc.queryForObject("SHOW hephaestus.installation_worker", String.class))
-                                    .isEqualTo("on");
-                            jdbc.execute("SELECT 1 FROM provider_event");
-                        }));
                 refused(jdbc, "SELECT 1 FROM provider_event");
             } finally {
                 factory.destroy();

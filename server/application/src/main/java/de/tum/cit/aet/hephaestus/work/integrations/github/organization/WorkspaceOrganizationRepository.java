@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.integrations.github.organization;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.List;
-import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -10,15 +9,9 @@ import org.springframework.data.repository.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** The installation can resolve an organization before binding a workspace. Only its workspace can change it. */
+/** Each workspace can change only its own links. */
 @Transactional(readOnly = true)
-interface WorkspaceOrganizationRepository extends Repository<WorkspaceOrganization, Long> {
-    @WorkspaceAgnostic("An installation needs the exclusive owner before it can lock its workspace")
-    @Query(
-            value = "SELECT workspace_id FROM github.workspace_organization WHERE organization_id = :organizationId",
-            nativeQuery = true)
-    Optional<Long> workspaceOf(long organizationId);
-
+interface WorkspaceOrganizationRepository extends Repository<WorkspaceOrganization, WorkspaceOrganization.Key> {
     @Query(
             value = "SELECT organization_id FROM github.workspace_organization WHERE workspace_id = :workspaceId",
             nativeQuery = true)

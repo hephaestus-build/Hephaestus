@@ -53,11 +53,13 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectRefusedException;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.GitHubAccountType;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.GitHubInstallationBinding;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.InstallationData;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.VerifiedInstallation;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
@@ -1404,52 +1406,34 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 .containsEntry("awaiting", 0L);
     }
 
-    /**
-     * GitHub reports an installation on the person's account while their request is stopped. The pass removed the login
-     * from their row before it stopped, so a Resume cannot find the workspace by it. The purge takes the login, whether
-     * or not someone resumes the request.
-     */
     @Test
-    void shouldEraseTheLoginOfAnInstallationReportedWhileTheRequestWasStopped() {
-        erasableInstallation(4948L, "installed-meanwhile", "installed-first");
+    void shouldRefuseAPersonalInstallationDuringErasure() {
+        long connection = erasableInstallation(4948L, "installed-meanwhile", "installed-first");
         UUID requestId = previewErasure();
         personData.requestErasure(requestId, erasingAdministrator, false, false);
         runStoppingAtTheAccountStep(requestId, erasedAccount);
-
-        long connection = reportedInstallation(4948L, "installed-meanwhile");
-        workspaceLifecycle.purgeWorkspace(String.valueOf(namespace(connection).get("slug")));
-
-        assertThat(namespace(connection))
-                .containsEntry(
-                        "account_login", "erased-" + namespace(connection).get("id"))
-                .containsEntry("erased", true);
-
+        assertCannotConnect(connection, 4948L, "installed-meanwhile");
         eraseAndComplete(requestId);
     }
 
-    /** GitHub reports an installation on the erased person's account after the request ended and dropped its scope. */
     @Test
-    void shouldEraseTheLoginOfAnInstallationReportedAfterTheErasureCompleted() {
-        erasableInstallation(4949L, "installed-later", "installed-before");
+    void shouldRefuseAPersonalInstallationAfterErasure() {
+        long connection = erasableInstallation(4949L, "installed-later", "installed-before");
         eraseAndComplete(previewErasure());
+        assertCannotConnect(connection, 4949L, "installed-later");
+    }
 
-        long connection = reportedInstallation(4949L, "installed-later");
-
-        assertThat(namespace(connection))
-                .as("the live workspace keeps its login and waits for its purge")
-                .containsEntry("account_login", "installed-later")
-                .containsEntry("pending", true)
-                .containsEntry("awaiting", 1L);
-
-        workspaceLifecycle.purgeWorkspace(String.valueOf(namespace(connection).get("slug")));
-
-        var erased = namespace(connection);
-        assertThat(erased)
-                .containsEntry("slug", "erased-" + erased.get("id"))
-                .containsEntry("account_login", "erased-" + erased.get("id"))
-                .containsEntry("display_name", "Erased workspace")
-                .containsEntry("connection_name", "Erased connection")
-                .containsEntry("erased", true);
+    private void assertCannotConnect(long connection, long nativeId, String login) {
+        var verified = new VerifiedInstallation(new InstallationData(
+                900_000L + nativeId, nativeId, login, GitHubAccountType.USER, null, List.of(), null));
+        long workspaceId =
+                ((Number) Objects.requireNonNull(namespace(connection).get("id"))).longValue();
+        assertThatThrownBy(() ->
+                        transactions.execute(status -> installationBinding.connect(verified, workspaceId, () -> {
+                            throw new AssertionError("an erased account reached connection storage");
+                        })))
+                .isInstanceOf(ConnectRefusedException.class)
+                .hasMessage("This GitHub account cannot connect.");
     }
 
     /** A login is free after a rename, so another person can have the login that an erased person had. */
@@ -1458,7 +1442,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         erasableInstallation(4950L, "taken-over", "taken-over-before");
         eraseAndComplete(previewErasure());
 
-        long connection = reportedInstallation(4951L, "taken-over");
+        long connection = installation("other-installation", "taken-over", AccountType.USER);
+        jdbc.update(
+                "UPDATE connection SET root_native_id = 4951, root_type = 'USER',root_path = 'taken-over' WHERE id = ?",
+                connection);
         workspaceLifecycle.purgeWorkspace(String.valueOf(namespace(connection).get("slug")));
 
         assertThat(namespace(connection))
@@ -1820,14 +1807,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         var connection = new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(1L, null));
         connection.setDisplayName(login);
         return Objects.requireNonNull(connections.saveAndFlush(connection).getId());
-    }
-
-    /** GitHub reports an installation on a personal account; returns the connection of the workspace that it gets. */
-    private long reportedInstallation(long nativeId, String login) {
-        var reported = installationBinding.report(new InstallationData(
-                900_000L + nativeId, nativeId, login, GitHubAccountType.USER, null, List.of(), null));
-        return Objects.requireNonNull(fixtureRows.queryForObject(
-                "SELECT id FROM connection WHERE workspace_id=?", Long.class, reported.workspaceId()));
     }
 
     /** A later version of the practice that the person published as a correction of the given one. */
@@ -2622,18 +2601,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 firstWorkspace, readerConnection, Objects.requireNonNull(github.getId()), 4242L, 998500L);
         allStores.seedGitLabReader(firstWorkspace, readerConnection, Objects.requireNonNull(scm.getId()), 42L, 997500L);
         installation("all-stores-personal", "target-github", AccountType.USER);
-        // GitHub App installations: the target's own that no admin adopted, the target's adopted one, a decision
-        // that the target made as an admin, and another person's own.
-        String installationRow = """
-            INSERT INTO github.installation
-              (installation_id, account_id, account_login, account_type, status, received_at, decided_by_account_id)
-            VALUES (?, ?, ?, ?, ?, now(), ?)
-            """;
-        fixtureRows.update(installationRow, 991001L, 4242L, "target-github", "USER", "PENDING", null);
-        fixtureRows.update(installationRow, 991002L, 4242L, "target-github", "USER", "ADOPTED", null);
-        fixtureRows.update(
-                installationRow, 991003L, 7777L, "decided-org", "ORGANIZATION", "DECLINED", targetAccount.getId());
-        fixtureRows.update(installationRow, 991004L, 8484L, "other-github", "USER", "PENDING", null);
         var figma = providers
                 .findByTypeAndServerUrl(IdentityProviderType.FIGMA, "https://www.figma.com")
                 .orElseGet(() -> providers.saveAndFlush(
@@ -3152,23 +3119,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                         .orElseThrow()
                         .getStatus())
                 .isEqualTo(Account.Status.DELETED);
-        assertThat(fixtureRows.queryForList(
-                        "SELECT installation_id FROM github.installation WHERE installation_id BETWEEN 991001"
-                                + " AND 991004 ORDER BY installation_id",
-                        Long.class))
-                .as("the target's unadopted installation goes; the adopted one and another person's stay")
-                .containsExactly(991002L, 991003L, 991004L);
-        assertThat(fixtureRows.queryForObject(
-                        "SELECT decided_by_account_id IS NULL AND status = 'DECLINED' FROM github.installation"
-                                + " WHERE installation_id = 991003",
-                        Boolean.class))
-                .isTrue();
-        assertThat(fixtureRows.queryForObject(
-                        "SELECT account_login IS NULL AND account_id IS NULL AND status = 'ADOPTED'"
-                                + " FROM github.installation WHERE installation_id = 991002",
-                        Boolean.class))
-                .as("the target's adopted installation keeps only what stops a replay")
-                .isTrue();
         assertThat(fixtureRows.queryForObject("""
             SELECT display_name='deleted-account' AND primary_email IS NULL AND primary_email_verified_at IS NULL
               AND time_zone IS NULL AND ai_choice IS NULL AND ai_choice_at IS NULL AND ai_choice_wording IS NULL

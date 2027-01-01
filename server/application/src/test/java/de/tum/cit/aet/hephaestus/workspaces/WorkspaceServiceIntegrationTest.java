@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.InstallationFacts;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.ConnectionStatus;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectRefusedException;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.GitHubAccountType;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
@@ -102,7 +103,7 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
                             .getId());
         }
 
-        Workspace incoming = installationReported(998881L, 998882L, "reused-personal-account", kind, null);
+        Workspace incoming = workspaceWithInstallation(998881L, 998882L, "reused-personal-account", kind, null);
 
         assertThat(incoming.getId()).isNotEqualTo(existing.getId());
         assertThat(incoming.getWorkspaceSlug()).isNotEqualTo(existing.getWorkspaceSlug());
@@ -112,34 +113,24 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         incoming.getId(), accountId(formerAccount)))
                 .isEmpty();
 
-        Workspace renamed = installationReported(998881L, 998882L, "renamed-installed-account", kind, null);
+        Workspace renamed = connectInstallation(incoming, 998881L, 998882L, "renamed-installed-account", kind, null);
         assertThat(renamed.getId()).isEqualTo(incoming.getId());
     }
 
     @Test
-    void shouldGrantInstallationOwnershipToTheProviderSubjectWhenAStoredLoginWasReassigned() {
-        User formerLoginOwner = persistUser("reassigned-installation");
-        long installedAccountId = 998877L;
-
-        Workspace workspace = installationReported(
-                998878L, installedAccountId, "reassigned-installation", GitHubAccountType.USER, null);
-
-        var installedActor = userRepository
-                .findByNativeIdAndServerId(
-                        installedAccountId,
-                        Objects.requireNonNull(ensureGitHubProvider().getId()))
-                .orElseThrow();
-        assertThat(installedActor.getId()).isNotEqualTo(formerLoginOwner.getId());
+    void shouldKeepTheWorkspaceOwnerWhenAnInstallationLoginWasReassigned() {
+        var former = persistUser("reassigned-installation");
+        var owner = persistUser("workspace-owner");
+        var workspace = createWorkspace("first", "First", "reassigned-installation", AccountType.USER, owner);
+        connectInstallation(workspace, 998878L, 998877L, "reassigned-installation", GitHubAccountType.USER, null);
+        assertThat(ownerOf(workspace)).isEqualTo(accountId(owner));
         assertThat(workspaceMembershipRepository.findByWorkspace_IdAndId_AccountId(
-                        workspace.getId(), accountId(installedActor)))
-                .hasValueSatisfying(member -> assertThat(member.getRole()).isEqualTo(Membership.WorkspaceRole.OWNER));
-        assertThat(workspaceMembershipRepository.findByWorkspace_IdAndId_AccountId(
-                        workspace.getId(), accountId(formerLoginOwner)))
+                        workspace.getId(), accountId(former)))
                 .isEmpty();
     }
 
     @Test
-    void shouldGiveAnErasedPersonsInstallationNoHumanOwnerAndKeepTheirTombstone() {
+    void shouldRefuseAnErasedPersonsInstallationAndKeepTheirTombstone() {
         long serverId = Objects.requireNonNull(ensureGitHubProvider().getId());
         User erasedOwner = persistUser("erased-installer-" + UUID.randomUUID());
         jdbc.update(
@@ -150,16 +141,14 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         String installedLogin = "installed-" + UUID.randomUUID();
         User loginHolder = persistUser(installedLogin);
 
-        Workspace workspace = installationReported(
-                998893L,
-                erasedOwner.getNativeId(),
-                installedLogin,
-                GitHubAccountType.USER,
-                "https://avatars.example.com/erased");
+        assertThatThrownBy(() -> workspaceWithInstallation(
+                        998893L,
+                        erasedOwner.getNativeId(),
+                        installedLogin,
+                        GitHubAccountType.USER,
+                        "https://avatars.example.com/erased"))
+                .isInstanceOf(ConnectRefusedException.class);
 
-        assertThat(workspaceMembershipRepository.findByWorkspace_Id(workspace.getId()))
-                .as("no human owner")
-                .noneMatch(member -> member.getRole() == Membership.WorkspaceRole.OWNER);
         assertThat(jdbc.queryForObject("""
                         SELECT login='erased:'||id::text AND name IS NULL AND email IS NULL AND avatar_url='' AND html_url=''
                         FROM "user" WHERE id=?
@@ -217,7 +206,7 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void patWorkspaceWithoutTokenIsPromoted() {
+    void shouldConnectAnExistingWorkspaceWithoutChangingItsPractices() {
         User owner = persistUser("ls1intum-owner");
         Workspace workspace = createWorkspace("ls1intum", "ls1intum", "ls1intum", AccountType.ORG, owner);
         workspaceRepository.saveAndFlush(workspace);
@@ -230,15 +219,8 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
                                 Objects.requireNonNull(ensureGitHubProvider().getId()))
                         .getId());
 
-        // No PAT Connection on the workspace — this mirrors the legacy
-        // "PAT_ORG without token" shape the migration replaces. The lifecycle listener
-        // should promote it cleanly to a GitHub App Connection.
-
         Workspace promoted =
-                installationReported(95711017L, 95711018L, "ls1intum", GitHubAccountType.ORGANIZATION, null);
-
-        // provider mode + installation id live on the Connection
-        // registry now, not on Workspace.
+                connectInstallation(workspace, 95711017L, 95711018L, "ls1intum", GitHubAccountType.ORGANIZATION, null);
         assertThat(promoted.getId()).isEqualTo(workspace.getId());
         assertThat(sources.findActive(promoted.getId(), IntegrationKind.GITHUB)
                         .flatMap(InstallationFacts::installationOf))
@@ -252,32 +234,30 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldCreateAnInstallationsWorkspaceWithThePracticesOnceAndOnTheNextTryAfterAFailedCopy() {
-        ensureGitHubProvider();
-        long installation = 998894L;
-        long organization = 998895L;
+    void shouldCopyPracticesOnceOnCreationAndKeepChangesWhenConnecting() {
+        var owner = persistUser("practice-owner");
         String login = "installed-practices";
-        Supplier<Workspace> event =
-                () -> installationReported(installation, organization, login, GitHubAccountType.ORGANIZATION, null);
+        Supplier<Workspace> create =
+                () -> workspaceService.createWorkspace(login, login, login, AccountType.ORG, owner.getId());
 
         databaseTestUtils.withFailingCatalogCopy(
-                () -> assertThatThrownBy(event::get).isInstanceOf(InvalidInputException.class));
+                () -> assertThatThrownBy(create::get).isInstanceOf(InvalidInputException.class));
         assertThat(workspaceRepository.findAllByAccountLoginIgnoreCase(login))
                 .as("nothing is left of the first try")
                 .isEmpty();
 
-        Workspace created = event.get();
+        Workspace created = create.get();
         assertThat(created.getWorkspaceSlug()).isEqualTo(login);
         assertThat(practices(created)).isNotEmpty();
         var installed = PracticeSettingsFixtures.catalogInstallations(created.getId());
         assertThat(installed).singleElement().isNotNull();
 
-        // An admin removes a practice of the catalog. A later event of the installation does not bring it back.
+        // An admin removes a practice of the catalog. Connecting an installation does not bring it back.
         List<String> before = practices(created);
         var ctx = WorkspaceContext.fromWorkspace(created, null, null);
         var read = presenter.present(ctx.id(), practiceService.getPractice(ctx, before.getFirst()));
         practiceRemoval.deletePractice(ctx, before.getFirst(), EntityTagPrecondition.parse(read.etag()));
-        assertThat(event.get().getId()).isEqualTo(created.getId());
+        connectInstallation(created, 998894L, 998895L, login, GitHubAccountType.ORGANIZATION, null);
         assertThat(practices(created)).isEqualTo(before.subList(1, before.size()));
         assertThat(PracticeSettingsFixtures.catalogInstallations(created.getId()))
                 .isEqualTo(installed);

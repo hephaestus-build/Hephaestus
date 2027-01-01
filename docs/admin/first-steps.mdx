@@ -78,10 +78,9 @@ A **GitHub App** reads the repositories, receives their webhooks, and posts feed
 
 2. Create the GitHub App, as [GitHub App mode](./github-integration#github-app-mode) describes.
    Its webhook URL is `https://<your hostname>/webhooks/github`, and its webhook secret is the value from step 1.
-3. Install the App on your organization, and set its chart values and Secret keys, as [Install and configure](./github-integration#install-and-configure) describes.
-4. Open **Instance administration → GitHub installations**.
-5. Select **Adopt** for the installation.
-   Hephaestus creates the workspace with you as its owner and starts the first sync.
+3. Set the chart values and Secret keys as [Install and configure](./github-integration#install-and-configure) describes.
+4. [Create a workspace](/user/workspace#create-a-workspace).
+5. As a workspace admin and an owner of the GitHub organization, [connect the App](./github-integration#install-the-app).
 
 ## 5. Check the instance
 

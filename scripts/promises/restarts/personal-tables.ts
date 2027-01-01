@@ -60,7 +60,6 @@ export const WITHOUT_A_ROW: Reasons = {
 	],
 	"It needs GitHub, Slack or Outline.": [
 		"github.comment",
-		"github.installation",
 		"github.issue",
 		"github.issue_assignee",
 		"github.milestone",

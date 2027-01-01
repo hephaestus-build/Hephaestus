@@ -85,8 +85,7 @@ the Responses API. Use `E2E_LLM_PROTOCOL=openai-completions` for an endpoint tha
 Completions alone, or `E2E_LLM_AUTH_MODE=API_KEY` when required by the provider.
 The script reuses existing resources only when their immutable SCM and model-routing fields match.
 
-For GitHub, create the workspace through the GitHub App before running the script.
-With the default creation policy, an instance admin adopts the installation.
+For GitHub, create the workspace and [connect the GitHub App](/admin/github-integration#install-the-app) before you run the script.
 Pass that workspace's slug in `--workspace-slug`.
 Allow the test repository in the installation and wait for sync before setup.
 

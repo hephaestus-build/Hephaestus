@@ -2,14 +2,11 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
@@ -27,13 +24,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -53,9 +48,6 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private TransactionTemplate transactions;
-
-    @Autowired
-    private AuthEventRepository authEvents;
 
     @Autowired
     private WebTestClient client;
@@ -115,40 +107,6 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .doesNotExist()
                 .jsonPath("$.content[0].subject")
                 .doesNotExist();
-        client.post()
-                .uri("/admin/failed-events/{id}/replays", id)
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isNotFound()
-                .expectBody(Void.class);
-    }
-
-    @Test
-    @WithAdminUser
-    void shouldListOnlyTheEventsWithoutAWorkspaceToTheInstanceAdmin() {
-        long id = dead(null, "installation");
-        dead(workspace.getId(), "private-canary");
-
-        CursorPageDTO<FailedEventDTO> page = client.get()
-                .uri("/admin/failed-events?cursor={before}", id - 1)
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody(new ParameterizedTypeReference<CursorPageDTO<FailedEventDTO>>() {})
-                .returnResult()
-                .getResponseBody();
-
-        assertThat(page).isNotNull();
-        assertThat(page.nextCursor()).isNull();
-        assertThat(page.content()).singleElement().satisfies(row -> {
-            assertThat(row.id()).isEqualTo(id);
-            assertThat(row.provider()).isEqualTo(IntegrationKind.GITHUB);
-            assertThat(row.errorClass()).isEqualTo("com.example.Failure");
-            assertThat(row.failedAt()).isAfterOrEqualTo(row.receivedAt());
-            assertThat(row.replayedAt()).isNull();
-        });
     }
 
     @Test
@@ -198,48 +156,9 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    @WithAdminUser
-    void shouldKeepInstallationRowsSeparateAndAuditTheirReplay() {
-        long id = dead(null, "installation");
-
-        assertThat(service.listWorkspace(workspace.getId(), null, 100).content())
-                .extracting(FailedEventDTO::id)
-                .doesNotContain(id);
-        client.post()
-                .uri("/workspaces/{slug}/failed-events/{id}/replays", slug, id)
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isNotFound()
-                .expectBody(Void.class);
-        client.post()
-                .uri("/admin/failed-events/{id}/replays", id)
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody(Void.class);
-
-        Long actor = fixtureRows.queryForObject("SELECT replayed_by FROM provider_event WHERE id = ?", Long.class, id);
-        assertThat(authEvents.findAll().stream()
-                        .filter(event -> event.getEventType() == AuthEvent.EventType.INSTANCE_EVENT_REPLAYED
-                                && ("{\"failedEventId\":" + id + "}").equals(event.getDetails()))
-                        .toList())
-                .singleElement()
-                .satisfies(event -> assertThat(event.getAccountId()).isEqualTo(actor));
-    }
-
-    @Test
     @WithUser
     void shouldRejectMembersWhoAreNotWorkspaceAdministrators() {
         ensureMembership(workspace, persistUser("testuser"), WorkspaceRole.MEMBER);
-        client.get()
-                .uri("/admin/failed-events")
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isForbidden()
-                .expectBody(Void.class);
         client.get()
                 .uri("/workspaces/{slug}/failed-events", slug)
                 .headers(TestAuthUtils.withCurrentUser())
@@ -358,10 +277,10 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldEraseTheInstallationEventsThatNameThePerson() {
+    void shouldEraseEventsThatNameThePersonAsSender() {
         long provider = Objects.requireNonNull(ensureGitHubProvider().getId());
-        long named = dead(null, "named", "{\"sender\":{\"login\":\"erased\",\"id\":4712}}");
-        long otherUser = dead(null, "other", "{\"sender\":{\"login\":\"kept\",\"id\":47120}}");
+        long named = dead(workspace.getId(), "named", "{\"sender\":{\"login\":\"erased\",\"id\":4712}}");
+        long otherUser = dead(workspace.getId(), "other", "{\"sender\":{\"login\":\"kept\",\"id\":47120}}");
         var scope = new PersonScope(null, List.of(new PersonIdentity(provider, "4712", null)), List.of());
         var events = store("provider_event");
 
@@ -375,9 +294,9 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @UnboundEntryPoint
     @Test
-    void shouldDeleteAnInstallationFailedEventAfterItsRetention() {
-        long expired = dead(null, "expired");
-        long kept = dead(null, "kept");
+    void shouldDeleteAFailedEventAfterItsRetention() {
+        long expired = dead(workspace.getId(), "expired");
+        long kept = dead(workspace.getId(), "kept");
         fixtureRows.update(
                 "UPDATE provider_event SET ended_at = now() - CAST(? AS interval) WHERE id = ?",
                 properties.failedEventRetention().plus(Duration.ofDays(1)).toSeconds() + " seconds",
@@ -398,21 +317,21 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .orElseThrow();
     }
 
-    /** A dead event of {@code workspaceId}, or an installation one, whose payload carries {@code marker}. */
-    private long dead(@Nullable Long workspaceId, String marker) {
+    /** A dead event of {@code workspaceId}, whose payload carries {@code marker}. */
+    private long dead(Long workspaceId, String marker) {
         return dead(workspaceId, marker, "{\"marker\":\"" + marker + "\"}");
     }
 
-    private long dead(@Nullable Long workspaceId, String marker, String payload) {
+    private long dead(Long workspaceId, String marker, String payload) {
         return dead(workspaceId, marker, payload, "github");
     }
 
-    private long dead(@Nullable Long workspaceId, String marker, String payload, String provider) {
+    private long dead(Long workspaceId, String marker, String payload, String provider) {
         String delivery = UUID.randomUUID().toString() + "-" + marker;
         store.store(List.of(new InboxArrivals.Arrival(
                 workspaceId,
                 IntegrationKind.fromName(provider.toUpperCase(Locale.ROOT)),
-                workspaceId == null ? provider + ".?.?.installation" : provider + ".acme.repo.issues",
+                provider + ".acme.repo.issues",
                 delivery,
                 false,
                 ProviderEvents.from("https://" + provider + ".com"),

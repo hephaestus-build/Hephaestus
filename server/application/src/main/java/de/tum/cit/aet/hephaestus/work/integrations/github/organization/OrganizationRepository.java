@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.organization;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -21,6 +23,18 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Transactional(readOnly = true)
 public interface OrganizationRepository extends JpaRepository<Organization, Long> {
+    /** Serialize releases with other releases and with the foreign key check of a new link. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Query(value = "SELECT * FROM github.organization WHERE id IN (:ids) ORDER BY id FOR UPDATE", nativeQuery = true)
+    List<Organization> findAllByIdForUpdate(Collection<Long> ids);
+
+    @WorkspaceAgnostic("A released organization retains its teams while any workspace still uses it")
+    @Query(
+            value =
+                    "SELECT EXISTS (SELECT 1 FROM github.workspace_organization WHERE organization_id = :organizationId)",
+            nativeQuery = true)
+    boolean stillLinked(long organizationId);
+
     @Query("SELECT o.id FROM Organization o WHERE o.nativeId = :nativeId AND o.serverId = :serverId")
     Optional<Long> findIdByNativeIdAndServerId(@Param("nativeId") Long nativeId, @Param("serverId") Long serverId);
 

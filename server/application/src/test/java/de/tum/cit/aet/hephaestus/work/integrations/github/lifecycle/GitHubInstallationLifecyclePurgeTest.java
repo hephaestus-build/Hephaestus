@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
-import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
@@ -40,9 +39,6 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
     private WorkspaceRepository workspaceRepository;
 
     @Mock
-    private RecordedConnections recorded;
-
-    @Mock
     private ActiveConnections connections;
 
     @Mock
@@ -64,7 +60,6 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
         var roots = new WorkspaceRootsAdapter(workspaceRepository, mock(), mock());
         listener = new GitHubInstallationLifecycle(
                 workspaceRoots,
-                recorded,
                 roots,
                 mock(),
                 repositoryRepository,
@@ -91,7 +86,7 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
         workspace.setAccountLogin("acme");
         connected(workspace, ConnectionState.DISCONNECTED);
 
-        listener.handleAccountRename(INSTALLATION_ID, 31L, "acme", "renamed", Instant.EPOCH);
+        listener.handleAccountRename(11L, 1L, INSTALLATION_ID, 31L, "acme", "renamed", Instant.EPOCH);
 
         assertThat(workspace.getAccountLogin()).isEqualTo("acme");
         verify(workspaceRepository, never()).save(workspace);
@@ -113,7 +108,8 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
         when(identityProviders.findId(IdentityProviderType.GITHUB, PersonSourceNamespace.GITHUB_DEFAULT_URL))
                 .thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> listener.handleAccountRename(INSTALLATION_ID, 31L, "acme", "renamed", Instant.EPOCH))
+        assertThatThrownBy(() ->
+                        listener.handleAccountRename(11L, 1L, INSTALLATION_ID, 31L, "acme", "renamed", Instant.EPOCH))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("IdentityProvider for GitHub not found");
 
@@ -129,7 +125,6 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
     /** The connection of the workspace names the installation. A purge ends it. */
     private void connected(Workspace workspace, ConnectionState state) {
         locked(workspace);
-        when(recorded.findInstallationWorkspaceId(INSTALLATION_ID)).thenReturn(Optional.of(workspace.getId()));
         when(connections.activeSources(workspace.getId()))
                 .thenReturn(
                         state == ConnectionState.ACTIVE

@@ -12,10 +12,8 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceNamespaceErasure;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.time.Clock;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -64,46 +62,8 @@ public class ConnectionProvisioner implements ConnectionProvisioning {
     }
 
     @Override
-    @Transactional
-    public void withInstallation(
-            long workspaceId, ConnectionConfig config, @Nullable String displayName, String correlationId) {
-        IntegrationKind kind = config.kind();
-        String installationId = Objects.requireNonNull(config.providerAccountId());
-        String actor = kind.name().toLowerCase(Locale.ROOT) + "-install-" + installationId;
-        // The activation registers its namespace before the account is confirmed.
-        sourceNamespaces.holdBeforeConnection();
-        adoption.requireAdoptable(new ConnectionTarget(kind, workspaceId, null), config, null);
-
-        Connection connection = connectionRepository
-                .findByProviderAccount(workspaceId, kind, installationId)
-                .orElseGet(() -> {
-                    Connection fresh = new Connection(workspaceId, kind, config);
-                    connectionLifecycle.bindApp(fresh);
-                    fresh.setDisplayName(displayName);
-                    return connectionRepository.save(fresh);
-                });
-        // The account can have a new name since the first bind.
-        if (displayName != null && !displayName.isBlank() && !displayName.equals(connection.getDisplayName())) {
-            connection.setDisplayName(displayName);
-            connection = connectionRepository.save(connection);
-        }
-
-        if (connection.getState() == ConnectionState.ACTIVE) return;
-        // A connection that ended is refused, and the refusal rolls back what the caller wrote for the bind.
-        connectionLifecycle.connectNew(
-                connection,
-                new Cause(
-                        "INSTALL_BIND",
-                        kind.name() + "_WEBHOOK",
-                        actor,
-                        correlationId,
-                        "Linked workspace to app installation " + installationId));
-    }
-
-    @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void recordInstallationRoot(
-            long workspaceId, ConnectionConfig config, InstalledAccount account, boolean created) {
+    public void recordInstallationRoot(long workspaceId, ConnectionConfig config, InstalledAccount account) {
         if (account.id() == null || account.login() == null || account.login().isBlank()) return;
         Connection connection = connectionRepository
                 .findByProviderAccount(workspaceId, config.kind(), Objects.requireNonNull(config.providerAccountId()))
@@ -125,7 +85,6 @@ public class ConnectionProvisioner implements ConnectionProvisioning {
             throw ConnectionDataKeptException.erasing();
         }
         connection.confirmRoot(new Connection.Root(account.id(), type, account.login(), account.managementUrl()));
-        if (created && type == AccountType.ORG) roots.designateRoster(workspaceId, connectionId);
         roots.renameAccount(workspaceId, connectionId, account.login());
         // A report for one installation must leave other accounts and token connections alone.
         var replaced = connectionRepository

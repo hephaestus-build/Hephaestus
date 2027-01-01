@@ -160,19 +160,16 @@ class ActiveConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     @Test
-    void shouldFindTheWorkspaceOfAnInstallationAlsoAfterTheDisconnect() {
+    void shouldKeepInstallationHistorySeparateAcrossWorkspaces() {
         Workspace first = workspace("installation-first");
         Workspace second = workspace("installation-second");
         long installation = first.getId() + 1_000_000_000L;
-        installation(first, installation, ConnectionState.DISCONNECTED);
-        assertThat(recorded.findInstallationWorkspaceId(installation)).contains(first.getId());
-
+        var ended = installation(first, installation, ConnectionState.DISCONNECTED);
         var active = installation(second, installation, ConnectionState.ACTIVE);
-        assertThat(recorded.findInstallationWorkspaceId(installation)).contains(second.getId());
-
-        jdbc.update("UPDATE connection SET state = 'DISCONNECTED' WHERE id = ?", active.getId());
-        assertThat(recorded.findInstallationWorkspaceId(installation)).contains(second.getId());
-        assertThat(recorded.findInstallationWorkspaceId(installation + 1)).isEmpty();
+        assertThat(recorded.find(first.getId(), ended.getId())).isPresent();
+        assertThat(recorded.find(second.getId(), ended.getId())).isEmpty();
+        assertThat(recorded.find(first.getId(), active.getId())).isEmpty();
+        assertThat(recorded.find(second.getId(), active.getId())).isPresent();
     }
 
     @Test

@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception.Stored;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubProperties;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.webhook.GitHubSubjectKeyDeriver;
@@ -220,7 +221,9 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
 
         assertThat(receiver.receive(
                         IntegrationKind.GITHUB,
-                        new GitHubSubjectKeyDeriver().read(payload, Map.of("X-GitHub-Event", "push")),
+                        new GitHubSubjectKeyDeriver(new GitHubProperties(
+                                        new GitHubProperties.App(42L, null, null, null, null, null)))
+                                .read(payload, Map.of("X-GitHub-Event", "push")),
                         "push-workspace-access",
                         mapper.writeValueAsBytes(payload)))
                 .isEqualTo(new Stored(2));

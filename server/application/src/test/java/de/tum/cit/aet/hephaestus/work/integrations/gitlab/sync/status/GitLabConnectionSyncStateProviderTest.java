@@ -80,7 +80,7 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
                 "0 0 3 * * *",
                 15,
                 new SyncSchedulerProperties.BackfillProperties(false, 50, 100, 60),
-                new SyncSchedulerProperties.FilterProperties(Set.of(), Set.of()));
+                new SyncSchedulerProperties.FilterProperties(Set.of()));
         provider = provider(syncProps, NOON);
         ref = new WorkspaceConnectionRef(IntegrationKind.GITLAB, WORKSPACE_ID, "gitlab.com:1", CONNECTION_ID);
     }
@@ -166,7 +166,7 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
                             "not a cron",
                             15,
                             new SyncSchedulerProperties.BackfillProperties(false, 50, 100, 60),
-                            new SyncSchedulerProperties.FilterProperties(Set.of(), Set.of())),
+                            new SyncSchedulerProperties.FilterProperties(Set.of())),
                     NOON);
 
             assertThat(brokenCron.describe(ref, CONNECTION_ID).nextScheduledSyncAt())

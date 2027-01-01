@@ -14,6 +14,7 @@ public interface ProviderUninstalls {
     boolean record(
             long workspaceId,
             IntegrationKind kind,
+            long connectionId,
             String providerAccountId,
             String eventType,
             String correlationId,

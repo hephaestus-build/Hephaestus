@@ -29,5 +29,5 @@ public interface ConnectionProblemRecorder {
      * Whether the provider refuses an App installation a token for a reason other than a suspension. It changes nothing
      * when no active connection uses the installation.
      */
-    void observeInstallation(long installationId, boolean refused);
+    void observeInstallation(long appId, long installationId, boolean refused);
 }

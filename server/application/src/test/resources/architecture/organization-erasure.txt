@@ -45,7 +45,6 @@ finding
 git_commit
 github.comment
 github.deleted_item
-github.installation
 github.issue
 github.issue_assignee
 github.issue_label

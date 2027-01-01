@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.Backl
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectableTool;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationWork;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import io.micrometer.core.instrument.Tags;
 import java.util.ArrayList;
@@ -30,7 +29,7 @@ public class ProviderEventBacklogSampler {
             List<ConnectableTool> tools,
             OrganizationJobs organizations) {
         var read = gauges.read(InboxMetricNames.BACKLOG, () -> {
-            var rows = new ArrayList<>(InstallationWork.bind().call(events::backlog));
+            var rows = new ArrayList<ProviderEventRepository.BacklogRow>();
             for (var organization : organizations.active())
                 rows.addAll(organization.bind().call(events::backlog));
             return rows;

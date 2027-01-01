@@ -28,12 +28,6 @@ public interface RecordedConnections {
     /** The sole active source, or the last activated source if all are disconnected. Empty for multiple active sources. */
     Optional<RecordedConnection> findLastActive(long workspaceId);
 
-    /**
-     * The workspace that holds the GitHub App installation, or else the latest that held it. A provider uninstall that
-     * follows a disconnect still finds its workspace.
-     */
-    Optional<Long> findInstallationWorkspaceId(long installationId);
-
     /** The ended connections of every tool, for the work that the end starts or stops. */
     @NamedInterface(name = "connection", propagate = false)
     interface EndedConnections {

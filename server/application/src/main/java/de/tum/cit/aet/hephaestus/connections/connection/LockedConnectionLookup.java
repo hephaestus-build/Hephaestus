@@ -62,8 +62,6 @@ class LockedConnectionLookup implements ConnectionLookup {
             return refused("no-subscription");
         return switch (event.sender()) {
             case null -> refused("work-event-without-source");
-            case Installation installation
-            when installation.work() == null -> new Recipients.Installation(installation.serverUrl());
             case Sender sender -> compared(kind, sender, event.whilePaused());
         };
     }
@@ -88,7 +86,7 @@ class LockedConnectionLookup implements ConnectionLookup {
                                 && active(source, kind)
                                 && isInstallation(source.getConfig(), installation))) {
             refusals.add("connection-not-active");
-            return new Recipients.Connections(List.of(), refusals);
+            return new Recipients(List.of(), refusals);
         }
         var active = new ArrayList<Recipient>();
         for (var candidate : candidates) {
@@ -108,11 +106,11 @@ class LockedConnectionLookup implements ConnectionLookup {
                         connection.getLifecycleGeneration()));
             }
         }
-        return new Recipients.Connections(active, refusals);
+        return new Recipients(active, refusals);
     }
 
     private static Recipients refused(String reason) {
-        return new Recipients.Connections(List.of(), List.of(reason));
+        return new Recipients(List.of(), List.of(reason));
     }
 
     private List<Candidate> candidates(IntegrationKind kind, Sender sender, boolean whilePaused) {
@@ -124,7 +122,10 @@ class LockedConnectionLookup implements ConnectionLookup {
                         .map(holder -> new Candidate(holder.workspaceId(), holder.connectionId()))
                         .toList();
             case Team team -> withProviderAccount(kind, team.id());
-            case Installation installation -> reading(kind, Objects.requireNonNull(installation.work()), whilePaused);
+            case Installation installation ->
+                installation.work() == null
+                        ? withProviderAccount(kind, installation.id())
+                        : reading(kind, installation.work(), whilePaused);
         };
     }
 
@@ -221,7 +222,8 @@ class LockedConnectionLookup implements ConnectionLookup {
                         && Objects.equals(team.appId(), connection.getAppId());
             case Installation installation ->
                 isOn(connection, installation.serverUrl())
-                        && (isInstallation(config, installation) || readsWithAToken(config));
+                        && (isInstallation(config, installation)
+                                || (installation.work() != null && readsWithAToken(config)));
         };
     }
 
@@ -234,10 +236,7 @@ class LockedConnectionLookup implements ConnectionLookup {
     }
 
     private static boolean isInstallation(ConnectionConfig config, Installation installation) {
-        return config.sourceAccess()
-                .map(ConnectionConfig.SourceAccess::installationId)
-                .filter(own -> own.toString().equals(installation.id()))
-                .isPresent();
+        return config.usesInstallation(installation.appId(), installation.id());
     }
 
     /** A connection with a token has no installation, so every installation that reads the same work sends it events. */

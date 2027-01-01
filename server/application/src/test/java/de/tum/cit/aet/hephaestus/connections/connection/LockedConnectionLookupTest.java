@@ -100,12 +100,12 @@ class LockedConnectionLookupTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @MethodSource("de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind#linked")
+    @MethodSource("IntegrationKind#linked")
     void shouldGiveTheLockedActiveConnectionWithItsServer(IntegrationKind kind) {
         var connection = connected(kind, config(kind), ConnectionState.ACTIVE);
 
         assertThat(recipients(kind, sender(kind)))
-                .isEqualTo(new Recipients.Connections(
+                .isEqualTo(new Recipients(
                         List.of(new Recipient(
                                 WORKSPACE, CONNECTION, serverUrl(kind), 31L, connection.getLifecycleGeneration())),
                         List.of()));
@@ -131,7 +131,7 @@ class LockedConnectionLookupTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @MethodSource("de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind#linked")
+    @MethodSource("IntegrationKind#linked")
     void shouldLeaveOutAConnectionThatChangedItsProviderBeforeTheLock(IntegrationKind kind) {
         var connection = connected(kind, config(kind), ConnectionState.ACTIVE);
         var other = IntegrationKind.SLACK.equals(kind) ? IntegrationKind.OUTLINE : IntegrationKind.SLACK;
@@ -286,7 +286,7 @@ class LockedConnectionLookupTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @MethodSource("de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind#linked")
+    @MethodSource("IntegrationKind#linked")
     void shouldReachNoWorkspaceThatTheScopeDoesNotAdmit(IntegrationKind kind) {
         connected(kind, config(kind), ConnectionState.ACTIVE);
         when(workspaces.admitted(WORKSPACE)).thenReturn(Optional.empty());
@@ -306,7 +306,7 @@ class LockedConnectionLookupTest extends BaseUnitTest {
                 new VerifiedEvent("subject", sender(kind), false, true, List.of()))) {
             assertThat(lookup.recipients(kind, event))
                     .isInstanceOfSatisfying(
-                            Recipients.Connections.class,
+                            Recipients.class,
                             found -> assertThat(found.active())
                                     .extracting(Recipient::id)
                                     .containsExactly(CONNECTION));
@@ -335,14 +335,15 @@ class LockedConnectionLookupTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldNameNoWorkspaceForAnEventAboutAnInstallation() {
-        assertThat(recipients(IntegrationKind.GITHUB, installation(null)))
-                .isEqualTo(new Recipients.Installation("https://github.com"));
-        verifyNoInteractions(connections);
+    void shouldReachOnlyTheConnectionThatUsesThisAppAndInstallation() {
+        var kind = IntegrationKind.GITHUB;
+        connected(kind, config(kind), ConnectionState.ACTIVE);
+        assertReached(kind, installation(null));
+        assertRefused(kind, new Installation("https://github.com", 43L, "17", null), "connection-not-active");
     }
 
     @ParameterizedTest
-    @MethodSource("de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind#linked")
+    @MethodSource("IntegrationKind#linked")
     void shouldReachNobodyWhileTheToolIsTurnedOff(IntegrationKind kind) {
         connected(kind, config(kind), ConnectionState.ACTIVE);
         lookup = lookup(other -> !kind.equals(other));
@@ -367,16 +368,14 @@ class LockedConnectionLookupTest extends BaseUnitTest {
         assertThat(recipients(kind, sender))
                 .as("%s", sender)
                 .isInstanceOfSatisfying(
-                        Recipients.Connections.class,
+                        Recipients.class,
                         found -> assertThat(found.active())
                                 .extracting(Recipient::workspaceId, Recipient::id)
                                 .containsExactly(tuple(WORKSPACE, CONNECTION)));
     }
 
     private void assertRefused(IntegrationKind kind, @Nullable Sender sender, String reason) {
-        assertThat(recipients(kind, sender))
-                .as("%s", sender)
-                .isEqualTo(new Recipients.Connections(List.of(), List.of(reason)));
+        assertThat(recipients(kind, sender)).as("%s", sender).isEqualTo(new Recipients(List.of(), List.of(reason)));
     }
 
     /** The connection of the workspace. For GitHub, installation 17 sends the events, which can be another connection. */
@@ -433,7 +432,7 @@ class LockedConnectionLookupTest extends BaseUnitTest {
     private static ConnectionConfig config(IntegrationKind kind) {
         return switch (kind.name()) {
             case "FIGMA" -> TestTool.figma("17");
-            case "GITHUB" -> new GitHubAppConfig(17L, null);
+            case "GITHUB" -> new GitHubAppConfig(17L, 42L, null);
             case "GITLAB" -> new GitLabConfig("https://gitlab.example.test", 31L, null);
             case "SLACK" -> new SlackConfig("17", null, null, null, null, null, REGISTRATION);
             case "OUTLINE" -> new OutlineConfig("https://outline.example.test", null);
@@ -465,6 +464,6 @@ class LockedConnectionLookupTest extends BaseUnitTest {
     }
 
     private static Installation installation(@Nullable Work work) {
-        return new Installation("https://github.com", "17", work);
+        return new Installation("https://github.com", 42L, "17", work);
     }
 }

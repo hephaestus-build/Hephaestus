@@ -22,9 +22,10 @@ class StoredInstallationConnections implements InstallationConnections {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public Optional<ConnectionFencingToken> fenceActiveInstallation(long workspaceId, long installationId) {
+    public Optional<ConnectionFencingToken> fenceActiveInstallation(
+            long workspaceId, long connectionId, long installationId) {
         return installations
-                .findActiveInstallationForUpdate(workspaceId, installationId)
+                .findActiveInstallationForUpdate(workspaceId, connectionId, installationId)
                 .map(connection -> {
                     connection.selectionChanged();
                     return connection.fencingToken();

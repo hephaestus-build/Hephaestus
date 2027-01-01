@@ -10,8 +10,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import java.util.Map;
 import java.util.Objects;
 import org.junit.jupiter.api.AfterEach;
@@ -24,14 +22,8 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.test.web.reactive.server.WebTestClient.ResponseSpec;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
-/**
- * The instance default for the shared-model budget of a new workspace: its API, and the copy that both creation
- * entry points make. The PAT registry and GitHub and GitLab provisioning create through {@code WorkspaceService};
- * the GitHub installation adoption creates through {@link AccountWorkspaces}.
- */
+/** The service copies the instance default for the shared model budget when it creates a workspace. */
 @Tag("integration")
 class NewWorkspaceBudgetIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
@@ -45,15 +37,6 @@ class NewWorkspaceBudgetIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Autowired
     @FixtureSql.Rows
     private JdbcTemplate jdbc;
-
-    @Autowired
-    private AccountWorkspaces accountWorkspaces;
-
-    @Autowired
-    private WorkspaceRepository workspaceRepository;
-
-    @Autowired
-    private PlatformTransactionManager transactionManager;
 
     @BeforeEach
     void setUpAdminIdentity() {
@@ -77,8 +60,7 @@ class NewWorkspaceBudgetIntegrationTest extends AbstractWorkspaceIntegrationTest
         owner.execute(
                 "ALTER TABLE llm_budget ADD CONSTRAINT test_refuse_default CHECK (monthly_usd <> 912.34) NOT VALID");
         try {
-            assertThatThrownBy(() -> createdByTheInstallation("nwb-refused"))
-                    .hasStackTraceContaining("test_refuse_default");
+            assertThatThrownBy(() -> createdByTheService("nwb-refused")).hasStackTraceContaining("test_refuse_default");
             assertThat(owner.queryForList("SELECT id FROM workspace WHERE slug = 'nwb-refused'"))
                     .isEmpty();
         } finally {
@@ -93,7 +75,6 @@ class NewWorkspaceBudgetIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(set.monthlyBudgetUsd()).isEqualByComparingTo("40.00");
 
         assertThat(purses(createdByTheService("nwb-amount"))).isEqualTo("40.00/-:-/-");
-        assertThat(purses(createdByTheInstallation("nwb-amount-gh"))).isEqualTo("40.00/-:-/-");
     }
 
     @Test
@@ -103,7 +84,6 @@ class NewWorkspaceBudgetIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(set.monthlyBudgetUsd()).isNull();
 
         assertThat(purses(createdByTheService("nwb-no-limit"))).isEqualTo("-/ADMIN:-/-");
-        assertThat(purses(createdByTheInstallation("nwb-no-limit-gh"))).isEqualTo("-/ADMIN:-/-");
     }
 
     @Test
@@ -113,7 +93,6 @@ class NewWorkspaceBudgetIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(set.monthlyBudgetUsd()).isEqualByComparingTo("0");
 
         assertThat(purses(createdByTheService("nwb-zero"))).isEqualTo("0.00/-:-/-");
-        assertThat(purses(createdByTheInstallation("nwb-zero-gh"))).isEqualTo("0.00/-:-/-");
     }
 
     /** The database does not check the pair, so a row can hold both; the amount wins, as it does on a workspace. */
@@ -134,7 +113,6 @@ class NewWorkspaceBudgetIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(read.choice()).isEqualTo(LlmBudgetChoice.LIMIT);
         assertThat(read.monthlyBudgetUsd()).isEqualByComparingTo("25.00");
         assertThat(purses(createdByTheService("nwb-both"))).isEqualTo("25.00/-:-/-");
-        assertThat(purses(createdByTheInstallation("nwb-both-gh"))).isEqualTo("25.00/-:-/-");
     }
 
     @Test
@@ -154,7 +132,6 @@ class NewWorkspaceBudgetIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(Objects.requireNonNull(cleared).choice()).isEqualTo(LlmBudgetChoice.NOT_CHOSEN);
 
         assertThat(purses(createdByTheService("nwb-not-set"))).isEqualTo("-/-:-/-");
-        assertThat(purses(createdByTheInstallation("nwb-not-set-gh"))).isEqualTo("-/-:-/-");
         assertThat(get().choice()).isEqualTo(LlmBudgetChoice.NOT_CHOSEN);
     }
 
@@ -275,12 +252,6 @@ class NewWorkspaceBudgetIntegrationTest extends AbstractWorkspaceIntegrationTest
         User owner = persistUser(slug + "-owner");
         return workspaceService.createWorkspace(
                 slug, "New workspace budget " + slug, slug + "-org", AccountType.ORG, owner.getId());
-    }
-
-    private Workspace createdByTheInstallation(String slug) {
-        long created = Objects.requireNonNull(new TransactionTemplate(transactionManager)
-                .execute(status -> accountWorkspaces.create(slug + "-org", AccountType.ORG, slug, null, null)));
-        return workspaceRepository.findById(created).orElseThrow();
     }
 
     /** {@code amount/origin:amount/origin} of the shared purse, then the own-provider purse, as stored. */

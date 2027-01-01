@@ -12,7 +12,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-/** Different accounts can supply work together. An installation still belongs to one workspace. */
+/** Different accounts can supply work together. A workspace connects to each installation once. */
 @Tag("database")
 class SourceControlConnectionUniquenessDatabaseTest {
     private static final TestDatabase DATABASE = PostgreSQLTestContainer.createDatabase("source_control_accounts");

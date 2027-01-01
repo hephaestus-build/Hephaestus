@@ -55,10 +55,13 @@ public class GitHubInstallationRepositoriesEventHandler
 
     @Override
     protected void handlePayload(Event delivery, GitHubInstallationRepositoriesEventDTO event, EventSteps attempt) {
-        writeOnce(attempt, () -> handleEvent(event, delivery.receivedAt()));
+        writeOnce(attempt, () -> handleEvent(delivery, event, delivery.receivedAt()));
     }
 
-    private void handleEvent(GitHubInstallationRepositoriesEventDTO event, Instant arrivedAt) {
+    private void handleEvent(Event delivery, GitHubInstallationRepositoriesEventDTO event, Instant arrivedAt) {
+        Long workspaceId = delivery.workspaceId();
+        Long connectionId = delivery.connectionId();
+        if (workspaceId == null || connectionId == null) return;
         var installation = event.installation();
 
         if (installation == null) {
@@ -85,7 +88,7 @@ public class GitHubInstallationRepositoriesEventHandler
             List<RepositoryRemoval> removedNames = removed.stream()
                     .map(ref -> new RepositoryRemoval(ref.id(), ref.fullName()))
                     .toList();
-            monitors.removeRepositoryMonitorsForInstallation(installationId, removedNames);
+            monitors.removeRepositoryMonitorsForInstallation(workspaceId, connectionId, installationId, removedNames);
             log.info(
                     "Removed repositories from installation: installationId={}, repoCount={}",
                     installationId,
@@ -97,7 +100,7 @@ public class GitHubInstallationRepositoriesEventHandler
                     .map(ref -> new FirstRepository(
                             Objects.requireNonNull(ref.id()), ref.fullName(), ref.name(), ref.isPrivate(), arrivedAt))
                     .toList();
-            installed.add(installationId, addedSnapshots);
+            installed.add(workspaceId, connectionId, installationId, addedSnapshots);
             log.info(
                     "Added repositories to installation: installationId={}, repoCount={}",
                     installationId,

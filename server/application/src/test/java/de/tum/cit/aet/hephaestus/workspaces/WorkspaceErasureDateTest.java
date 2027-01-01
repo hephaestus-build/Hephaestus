@@ -30,17 +30,6 @@ class WorkspaceErasureDateTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldClearTheErasureDateWhenTheWorkspaceReopens() {
-        Workspace workspace = closed();
-        workspace.scheduleErasure(CONFIRMED);
-
-        workspace.reopen();
-
-        assertThat(workspace.getEraseAfter()).isNull();
-        assertThat(workspace.dueForErasure(CONFIRMED.plus(Duration.ofDays(31)))).isFalse();
-    }
-
-    @Test
     void shouldClearTheErasureDateWhenTheOwnerCancelsIt() {
         Workspace workspace = closed();
         workspace.scheduleErasure(CONFIRMED);

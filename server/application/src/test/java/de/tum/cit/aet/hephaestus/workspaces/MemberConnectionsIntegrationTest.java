@@ -243,6 +243,7 @@ class MemberConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(uninstalls.record(
                         id,
                         IntegrationKind.GITHUB,
+                        roster,
                         Long.toString(id),
                         "PROVIDER_UNINSTALLED",
                         UUID.randomUUID().toString(),

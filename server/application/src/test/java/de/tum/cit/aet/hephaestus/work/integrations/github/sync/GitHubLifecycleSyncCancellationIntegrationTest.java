@@ -406,7 +406,8 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     void shouldRepeatInterruptedInstallationDiscoveryOnAnotherServer() {
         var stopping = new SyncJobService(jobRepository, rows, connections, requests, transactions);
         Run run = connect(true, stopping, 15);
-        when(monitors.ensureAllInstallationRepositoriesCovered(123L, null, true))
+        when(monitors.ensureAllInstallationRepositoriesCovered(
+                        workspace.getId(), run.connection().getId(), 123L, null, true))
                 .thenAnswer(invocation -> {
                     stopping.stop();
                     Thread.currentThread().interrupt();
@@ -421,7 +422,9 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
 
         server(jobs, run.runner()).tick();
 
-        verify(monitors, times(2)).ensureAllInstallationRepositoriesCovered(123L, null, true);
+        verify(monitors, times(2))
+                .ensureAllInstallationRepositoriesCovered(
+                        workspace.getId(), run.connection().getId(), 123L, null, true);
         assertBothCompleted();
         assertSuccessful(run);
     }
@@ -941,7 +944,8 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     @Test
     void shouldCancelWhenTheConnectionEndedDuringDiscovery() {
         Run run = connect(true);
-        when(monitors.ensureAllInstallationRepositoriesCovered(123L, null, true))
+        when(monitors.ensureAllInstallationRepositoriesCovered(
+                        workspace.getId(), run.connection().getId(), 123L, null, true))
                 .thenAnswer(call -> {
                     ConnectionFixtures.end(application.getBean(ConnectionLifecycle.class), run.connection());
                     throw installationFailure(true);
@@ -958,7 +962,8 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     void shouldWaitWhenTheWorkspacePausedDuringDiscoveryAndContinueAfterResume() {
         Run run = connect(true);
         var lifecycle = application.getBean(WorkspaceLifecycleService.class);
-        when(monitors.ensureAllInstallationRepositoriesCovered(123L, null, true))
+        when(monitors.ensureAllInstallationRepositoriesCovered(
+                        workspace.getId(), run.connection().getId(), 123L, null, true))
                 .thenAnswer(call -> {
                     lifecycle.suspendWorkspace(workspace.getWorkspaceSlug());
                     throw installationFailure(false);
@@ -1031,7 +1036,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 "0 0 3 * * *",
                 cooldownMinutes,
                 new SyncSchedulerProperties.BackfillProperties(false, 50, 100, 60),
-                new SyncSchedulerProperties.FilterProperties(Set.of(), Set.of()));
+                new SyncSchedulerProperties.FilterProperties(Set.of()));
         var labels = mock(GitHubLabelSyncService.class);
         when(labels.syncLabelsForRepository(any(), any())).thenReturn(SyncResult.completed(0));
         var milestones = mock(GitHubMilestoneSyncService.class);
@@ -1069,7 +1074,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 mock(GitHubTokenAccounts.class),
                 graphQlClients,
                 sourceWrites);
-        when(monitors.ensureAllInstallationRepositoriesCovered(123L, null, true))
+        when(monitors.ensureAllInstallationRepositoriesCovered(workspace.getId(), connection.getId(), 123L, null, true))
                 .thenReturn(true);
         var scope = new GitHubScopeSync(
                 syncTargets,

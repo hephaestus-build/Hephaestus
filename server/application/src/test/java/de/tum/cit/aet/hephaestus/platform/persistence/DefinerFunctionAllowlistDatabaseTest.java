@@ -38,13 +38,10 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.mark_restored_actions(held timestamp with time zone, kinds text[])",
             "public.lift_restore_barrier()",
             "public.silence_organizations(stop_reason text, stopped_at timestamp with time zone, actor bigint, renew boolean)",
-            // Only a matching active connection in this organization can adopt a pending installation.
-            "public.bind_github_installation(installation bigint, native_account bigint, account_type text, p_workspace bigint)",
             "public.app_connection_count(p_app uuid)",
             "public.audit_first_admin(p_created boolean)",
             "public.emergency_route(p_workspace bigint, p_actor bigint)",
             "public.finish_organization_erasure()",
-            "public.github_installation_organization(p_installation bigint)",
             "public.runtime_workspace_organization(p_workspace bigint)",
             "public.runtime_report_organization(p_feedback uuid)",
             "public.matching_items(ws bigint, source bigint, terms text)",
@@ -179,10 +176,6 @@ class DefinerFunctionAllowlistDatabaseTest {
                         guard.contains(
                                 "public.current_organization() is null",
                                 "current_setting('hephaestus.runtime_callback'");
-                    case "public.github_installation_organization" ->
-                        guard.contains(
-                                "public.current_organization() is null",
-                                "current_setting('hephaestus.installation_worker'");
                     case "public.connection_webhook_holders" ->
                         guard.contains(
                                 "public.current_organization() is null or w.organization_id = public.current_organization()");

@@ -68,27 +68,6 @@ class AdminActionTest extends BaseUnitTest {
                         7L,
                         "{'erasedConnections':3}"),
                 new Entry(
-                        new AdminAction.InstallationAdopted(42, 3, 7),
-                        "GITHUB_INSTALLATION_ADOPTED",
-                        Write.STAGED,
-                        42L,
-                        7L,
-                        "{'installationId':3}"),
-                new Entry(
-                        new AdminAction.InstallationDeclined(42, 3),
-                        "GITHUB_INSTALLATION_DECLINED",
-                        Write.STAGED,
-                        42L,
-                        null,
-                        "{'installationId':3}"),
-                new Entry(
-                        new AdminAction.EventReplayed(42, 3),
-                        "INSTANCE_EVENT_REPLAYED",
-                        Write.STAGED,
-                        42L,
-                        null,
-                        "{'failedEventId':3}"),
-                new Entry(
                         new AdminAction.ConnectionCreated(3, "a"),
                         "LLM_CONNECTION_CREATED",
                         Write.INDEPENDENT,

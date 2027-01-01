@@ -761,29 +761,15 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long>, A
             @Param("state") ConnectionState state,
             Limit limit);
 
-    /**
-     * The workspace whose active connection has this App installation, else the latest that had it. Only one kind has a
-     * value in the column ({@code ck_connection_provider_ids}), so the query names none.
-     */
-    @Query("""
-            SELECT c.workspaceId FROM Connection c
-            WHERE c.config.installationId = :installationId
-            ORDER BY CASE
-                       WHEN c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.ACTIVE THEN 0
-                       ELSE 1
-                     END,
-                     c.id DESC
-            LIMIT 1
-            """)
-    Optional<Long> findInstallationWorkspaceId(long installationId);
-
-    @WorkspaceAgnostic("GitHub answers for an App installation, and the installation finds its one connection")
+    @WorkspaceAgnostic(
+            "A refusal to mint a token affects each workspace of this organization that uses this app and installation")
     @Query("""
             SELECT c FROM Connection c
-            WHERE c.config.installationId = :installationId
+            WHERE c.config.appId = :appId AND c.config.installationId = :installationId
               AND c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.ACTIVE
+            ORDER BY c.id
             """)
-    Optional<Connection> findActiveByInstallation(long installationId);
+    List<Connection> findActiveByInstallation(long appId, long installationId);
 
     interface ActiveGrantRow {
         long getId();

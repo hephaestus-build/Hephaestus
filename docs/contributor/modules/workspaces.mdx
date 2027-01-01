@@ -51,7 +51,7 @@ None of these packages is on main yet.
 | Interface | A case that needs it | On main |
 | --- | --- | --- |
 | Workspaces API | An owner pauses the workspace. An admin makes Ada an admin, and Ben leaves. | **Yes.** The page that shows what a removal waits for: **not built yet** ([#7577](https://github.com/hephaestus-build/Hephaestus/issues/7577)) |
-| Workspace of Account | An organization installs the GitHub App and has no workspace yet. Later it changes its name, and in the end it removes the app. | **Changes** ([#7514](https://github.com/hephaestus-build/Hephaestus/issues/7514)) |
+| Workspace of Account | GitHub reports an uninstall. Connections asks Workspaces to close a workspace that lost its last code source. | **Changes** ([#7514](https://github.com/hephaestus-build/Hephaestus/issues/7514)) |
 | Closed Workspaces | The app was removed and the workspace closed. Actions asks which owners have not decided about the data yet. | **Yes** |
 | Workspace Events | A workspace is created, and Practices installs the catalog. Ada becomes an admin and gets an email. | **Yes** for these two cases. The role event is in Accounts. AI does not listen yet |
 | Connected Provider | The list of workspaces shows the provider of each one. | **Changes** ([#7514](https://github.com/hephaestus-build/Hephaestus/issues/7514)) |
@@ -68,12 +68,12 @@ The view leaves out annotations such as `@WorkspaceScopedController`. They belon
 
 These steps describe the target.
 
-**An organization installs the GitHub App.**
+**Two workspaces use the same GitHub App installation.**
 
-1. GitHub tells Connections that the app was installed. Connections asks *Workspace of Account* if this organization has a workspace. It has none.
-2. Workspace creates it and asks *First Owner* for the person who installed the app. The connection is stored in the same transaction.
-3. *Workspace Events* says "created". Practices installs the catalog before the commit. If that fails, no workspace exists.
-4. Work reads the people of the organization and hands them over (*Provider Members*).
+1. A workspace admin who owns the GitHub organization authorizes the App for each workspace separately.
+2. The GitHub adapter checks the authorization. Connections checks the workspace role before it saves each connection.
+3. When GitHub reports an uninstall, the receiver stores one event per connection in its own organization.
+4. Each handler ends its connection. If the workspace lost its last code source, the handler asks *Workspace of Account* to close it.
 
 **Somebody leaves while a review of their work runs.**
 

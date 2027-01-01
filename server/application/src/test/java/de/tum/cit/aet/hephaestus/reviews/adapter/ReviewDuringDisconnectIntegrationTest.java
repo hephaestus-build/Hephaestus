@@ -149,7 +149,7 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractCheckAdmissionIntegr
         assertGoesOn(other);
     }
 
-    /** This end sets no date for an erasure, and it closes the workspace. A new installation can open it again. */
+    /** This end sets no date for an erasure, and it closes the workspace. */
     @Test
     void shouldStoreNoResultOnceTheAppIsUninstalledAtGitHub() {
         connect(IntegrationKind.GITHUB);
@@ -159,6 +159,7 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractCheckAdmissionIntegr
         lifecycle.record(
                 workspace,
                 IntegrationKind.GITHUB,
+                connection().getId(),
                 Objects.requireNonNull(connection().getProviderAccountId()),
                 "PROVIDER_UNINSTALLED",
                 UUID.randomUUID().toString(),

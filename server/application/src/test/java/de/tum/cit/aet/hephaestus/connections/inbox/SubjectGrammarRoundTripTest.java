@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.integrations.VerifiedEvent.Installation;
 import de.tum.cit.aet.hephaestus.connections.integrations.VerifiedEvent.Subscription;
 import de.tum.cit.aet.hephaestus.connections.integrations.VerifiedEvent.Work;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubProperties;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.webhook.GitHubSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.webhook.GitHubSubjectParser;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabSubjectKeyDeriver;
@@ -38,7 +39,8 @@ class SubjectGrammarRoundTripTest extends BaseUnitTest {
     private static final Path GITHUB_DIR = Paths.get("src/test/resources/github");
     private static final Path OUTLINE_DIR = Paths.get("src/test/resources/outline");
 
-    private static final GitHubSubjectKeyDeriver GITHUB = new GitHubSubjectKeyDeriver();
+    private static final GitHubSubjectKeyDeriver GITHUB = new GitHubSubjectKeyDeriver(
+            new GitHubProperties(new GitHubProperties.App(42L, null, null, null, null, null)));
     private static final GitLabSubjectKeyDeriver GITLAB = new GitLabSubjectKeyDeriver();
     private static final OutlineSubjectKeyDeriver OUTLINE = new OutlineSubjectKeyDeriver(MAPPER);
     private static final GitHubSubjectParser GITHUB_PARSER = new GitHubSubjectParser();

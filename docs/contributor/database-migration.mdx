@@ -98,8 +98,7 @@ Add a mirror table only for a new provider object that more than one workspace c
 Tables that mix instance and workspace rows have a nullable workspace column and remain under SQL tenancy enforcement.
 The test records each one in `MIXED_SCOPE_TABLES`, with its reason, and requires that the table remains scoped:
 
-- `provider_event`: a GitHub App installation event can arrive before its workspace exists.
-  The installation queries use `@WorkspaceAgnostic`, with an explicit `workspace_id IS NOT DISTINCT FROM` predicate.
+- `provider_event` has a nullable workspace column. The receiver writes one row for each connection that accepts an event.
 - `config_audit_event`: the column is NULL only for a curated practice change, which belongs to the instance.
 - `product_feedback`: the column is NULL only for product feedback sent outside a workspace.
 - `llm_usage_event`: the column is NULL for an instance product feedback draft, an instance model probe or a personal conversation.

@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.InstalledRepositories;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.util.List;
 import java.util.Optional;
@@ -34,7 +33,6 @@ public class GitHubInstalledRepositories implements InstalledRepositories {
 
     private final ActiveConnections sources;
     private final WorkspaceRoots workspaces;
-    private final WorkspaceProviderAccounts providerAccounts;
     private final OrganizationService organizations;
     private final UserRepository users;
     private final ErasedScmPeople erased;
@@ -75,18 +73,23 @@ public class GitHubInstalledRepositories implements InstalledRepositories {
         } else {
             log.warn("Skipped the account of the installation: reason=noIdOrLogin, installationId={}", installationId);
         }
-        if (!repositories.isEmpty()) monitor(installationId, repositories);
+        if (workspaceId != null && !repositories.isEmpty()) {
+            DataAccessUtils.optionalResult(sources.activeSources(workspaceId).stream()
+                            .filter(source ->
+                                    InstallationFacts.installationOf(source).equals(Optional.of(installationId))))
+                    .ifPresent(source -> monitor(workspaceId, source.connectionId(), installationId, repositories));
+        }
     }
 
     /**
      * Follows those of the repositories that the instance's filter allows, in the workspace that uses the installation.
      */
     @Transactional
-    public void add(long installationId, List<FirstRepository> repositories) {
-        monitor(installationId, repositories);
+    public void add(long workspaceId, long connectionId, long installationId, List<FirstRepository> repositories) {
+        monitor(workspaceId, connectionId, installationId, repositories);
     }
 
-    private void monitor(long installationId, List<FirstRepository> repositories) {
+    private void monitor(long workspaceId, long connectionId, long installationId, List<FirstRepository> repositories) {
         var allowed = repositories.stream()
                 .filter(repository -> scopeFilter.isRepositoryAllowed(repository.nameWithOwner())
                         && !scopeFilter.refusesNew(repository.nameWithOwner(), repository.id()))
@@ -104,6 +107,8 @@ public class GitHubInstalledRepositories implements InstalledRepositories {
         }
         for (var repository : allowed) {
             monitors.ensureRepositoryAndMonitorFromSnapshot(
+                    workspaceId,
+                    connectionId,
                     installationId,
                     new InstallationRepository(
                             repository.id(), repository.nameWithOwner(), repository.name(), repository.isPrivate()),
@@ -143,16 +148,7 @@ public class GitHubInstalledRepositories implements InstalledRepositories {
                 installationId);
     }
 
-    /** One workspace binds an organization. A person can connect another workspace, which then has none. */
     private void link(long workspaceId, long connectionId, long organizationId) {
-        if (providerAccounts.organizationBound(organizationId)
-                && !providerAccounts.bindsOrganization(workspaceId, organizationId)) {
-            log.warn(
-                    "Organization already linked to another workspace: orgId={}, workspaceId={}",
-                    organizationId,
-                    workspaceId);
-            return;
-        }
         if (!workspaces.linkOrganization(workspaceId, connectionId, organizationId)) {
             log.info(
                     "Skipped organization link: reason=workspaceTakesNoLink, orgId={}, workspaceId={}",

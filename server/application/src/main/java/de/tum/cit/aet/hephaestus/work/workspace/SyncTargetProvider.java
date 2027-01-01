@@ -531,13 +531,9 @@ public class SyncTargetProvider implements RecentRepositoryReads {
                 .filter(SyncedWorkspace::active)
                 .flatMap(ws -> sources.activeSources(ws.id()).stream()
                         .filter(source -> source.kind().equals(kind))
-                        .filter(this::eligible)
+                        .filter(this::syncable)
                         .map(source -> new SourceScope(ws, source)))
                 .toList();
-    }
-
-    private boolean eligible(ActiveConnection source) {
-        return workspaceScopeFilter.isWorkspaceAllowed(source.accountPath()) && syncable(source);
     }
 
     private Optional<SourceScope> syncScope(long workspaceId, IntegrationKind kind, @Nullable Long connectionId) {
@@ -547,7 +543,7 @@ public class SyncTargetProvider implements RecentRepositoryReads {
                 .flatMap(ws -> (connectionId == null
                                 ? source(workspaceId, kind)
                                 : exactSource(workspaceId, connectionId, kind))
-                        .filter(this::eligible)
+                        .filter(this::syncable)
                         .map(source -> new SourceScope(ws, source)));
     }
 
@@ -558,8 +554,8 @@ public class SyncTargetProvider implements RecentRepositoryReads {
         SyncRunFence.requireSource(workspaceId, source.fencingToken());
         return tools.stream()
                 .flatMap(tool -> tool.ofConnection(workspaceId, source.connectionId()).stream())
-                .filter(target -> workspaceScopeFilter.mayMonitor(
-                        source.accountPath(), source, target.repositoryNameWithOwner(), target.nativeId()))
+                .filter(target ->
+                        workspaceScopeFilter.mayMonitor(source, target.repositoryNameWithOwner(), target.nativeId()))
                 .toList();
     }
 

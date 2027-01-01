@@ -19,12 +19,7 @@ public interface WorkspaceProviderAccounts {
 
     record SourceAccount(long id, @Nullable String accountLogin) {}
 
-    /** Whether any workspace binds the organization. */
-    boolean organizationBound(long organizationId);
-
     Optional<Long> organizationId(long workspaceId);
-
-    boolean bindsOrganization(long workspaceId, long organizationId);
 
     record ProviderAccount(String accountLogin) {}
 }

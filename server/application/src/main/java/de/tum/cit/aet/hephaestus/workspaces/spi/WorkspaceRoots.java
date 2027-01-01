@@ -11,10 +11,8 @@ import org.jspecify.annotations.Nullable;
  * workspace row. Only the workspace module changes the row.
  */
 public interface WorkspaceRoots {
-    /** The exclusive links between organizations and workspaces, also while a workspace is closed. */
+    /** The links between organizations and workspaces, also while a workspace is closed. */
     interface OrganizationLinks {
-        Optional<Long> workspaceOf(long organizationId);
-
         /** The organization of each workspace through the given connection, by workspace. */
         Map<Long, Long> linked(Map<Long, Long> connectionsByWorkspace);
 

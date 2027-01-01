@@ -10,9 +10,10 @@ The inbox is a PostgreSQL table that holds verified deliveries for a handler.
 
 ## What the receiver stores
 
-The receiver verifies a delivery and stores one event for each workspace whose subscription matches it.
+The receiver verifies a delivery and stores one event for each connection that accepts it.
 It answers `202` only after PostgreSQL commits the events, and it answers within 2 seconds.
-A GitHub App installation event also gets one event with no workspace, because it can create the workspace.
+A GitHub App installation event goes to each connection that uses the App and installation.
+If no connection matches, Hephaestus discards the event.
 
 A delivery that arrives again with the same identifier adds no event:
 

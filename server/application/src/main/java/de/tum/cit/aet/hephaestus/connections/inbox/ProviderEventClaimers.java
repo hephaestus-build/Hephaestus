@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationJob;
-import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationWork;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Duration;
@@ -161,25 +160,23 @@ public class ProviderEventClaimers implements SmartLifecycle {
         }
     }
 
-    @InstallationJob("The inbox visits unassigned installations and each organization separately.")
+    @InstallationJob("The inbox visits each organization separately.")
     @Scheduled(fixedDelayString = "PT30S", initialDelayString = "PT30S")
     @WorkspaceAgnostic("Each organization reclaims its own leases")
     public void reap() {
-        InstallationWork.bind().run(consumer::reap);
         for (var organization : organizations.active()) organization.bind().run(consumer::reap);
     }
 
-    @InstallationJob("The inbox visits unassigned installations and each organization separately.")
+    @InstallationJob("The inbox visits each organization separately.")
     @Scheduled(fixedDelayString = "PT1H", initialDelayString = "PT5M")
     @SchedulerLock(name = "provider-event-retention", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
-    @WorkspaceAgnostic("Retention visits each organization and the installation queue separately")
+    @WorkspaceAgnostic("Retention visits each organization separately")
     public void deleteEnded() {
-        InstallationWork.bind().run(consumer::deleteEnded);
         for (var organization : organizations.all()) organization.bind().run(consumer::deleteEnded);
     }
 
     private boolean claimRound() {
-        boolean handled = InstallationWork.bind().call(consumer::claimAndHandle);
+        boolean handled = false;
         for (var organization : organizations.active()) {
             if (!running.get()) break;
             handled |= organization.bind().call(consumer::claimAndHandle);

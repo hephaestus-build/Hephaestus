@@ -140,8 +140,6 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
             write(HttpMethod.POST, "/admin/settings/public-address/hold", null),
             read("/admin/provider-resource-cleanup"),
             write(HttpMethod.POST, "/admin/provider-resource-cleanup/{cleanupId}/release", RELEASE),
-            read("/admin/failed-events"),
-            write(HttpMethod.POST, "/admin/failed-events/{id}/replays", null),
             read("/admin/github-installations"),
             write(HttpMethod.POST, "/admin/github-installations/{installationId}/adopt", null),
             write(HttpMethod.POST, "/admin/github-installations/{installationId}/decline", null),

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.integrations.github.installation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -20,6 +21,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubConnectionMetricNames;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
@@ -28,6 +30,7 @@ import java.util.List;
 import java.util.stream.LongStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 
 class GitHubMissedUninstallsTest extends BaseUnitTest {
     private static final long APP = 77L;
@@ -54,8 +57,8 @@ class GitHubMissedUninstallsTest extends BaseUnitTest {
 
         uninstalls.closeMissed();
 
-        verify(binding).end(2L);
-        verify(binding, never()).end(1L);
+        verify(binding).end(anyLong(), anyLong(), ArgumentMatchers.eq(2L));
+        verify(binding, never()).end(anyLong(), anyLong(), ArgumentMatchers.eq(1L));
         assertThat(count("completed")).isEqualTo(1);
     }
 
@@ -67,7 +70,7 @@ class GitHubMissedUninstallsTest extends BaseUnitTest {
 
         uninstalls.closeMissed();
 
-        verify(binding, never()).end(anyLong());
+        verify(binding, never()).end(anyLong(), anyLong(), anyLong());
         assertThat(count("completed")).isEqualTo(1);
     }
 
@@ -80,7 +83,7 @@ class GitHubMissedUninstallsTest extends BaseUnitTest {
 
         uninstalls.closeMissed();
 
-        verify(binding, never()).end(anyLong());
+        verify(binding, never()).end(anyLong(), anyLong(), anyLong());
         verify(github, never()).exists(anyLong());
     }
 
@@ -95,8 +98,28 @@ class GitHubMissedUninstallsTest extends BaseUnitTest {
         when(github.exists(2)).thenThrow(new UncheckedIOException(new IOException("502")));
         uninstalls.closeMissed();
 
-        verify(binding, never()).end(anyLong());
+        verify(binding, never()).end(anyLong(), anyLong(), anyLong());
         assertThat(count("failed")).isEqualTo(2);
+    }
+
+    @Test
+    void shouldBindEachWorkspaceThatUsesTheMissingInstallation() {
+        connected(APP, 91, 91);
+        listed();
+        gone(91);
+        doAnswer(call -> {
+                    long workspace = call.getArgument(0);
+                    assertThat(OrganizationJobs.currentWorkspace()).contains(workspace);
+                    return null;
+                })
+                .when(binding)
+                .end(anyLong(), anyLong(), anyLong());
+
+        uninstalls.closeMissed();
+
+        verify(binding).end(1L, 1L, 91L);
+        verify(binding).end(2L, 2L, 91L);
+        assertThat(OrganizationJobs.currentWorkspace()).isEmpty();
     }
 
     @Test
@@ -108,7 +131,7 @@ class GitHubMissedUninstallsTest extends BaseUnitTest {
 
         uninstalls.closeMissed();
 
-        verify(binding, times(2)).end(anyLong());
+        verify(binding, times(2)).end(anyLong(), anyLong(), anyLong());
         assertThat(count("limited")).isEqualTo(1);
         assertThat(count("completed")).isZero();
     }
@@ -118,12 +141,12 @@ class GitHubMissedUninstallsTest extends BaseUnitTest {
         connected(APP, 1, 2, 3);
         listed();
         gone(1, 2, 3);
-        doThrow(new IllegalStateException("locked")).when(binding).end(1L);
+        doThrow(new IllegalStateException("locked")).when(binding).end(anyLong(), anyLong(), ArgumentMatchers.eq(1L));
 
         uninstalls.closeMissed();
 
-        verify(binding).end(2L);
-        verify(binding, never()).end(3L);
+        verify(binding).end(anyLong(), anyLong(), ArgumentMatchers.eq(2L));
+        verify(binding, never()).end(anyLong(), anyLong(), ArgumentMatchers.eq(3L));
         assertThat(count("failed")).isEqualTo(1);
         assertThat(count("limited")).isEqualTo(1);
     }
@@ -147,11 +170,12 @@ class GitHubMissedUninstallsTest extends BaseUnitTest {
     /** One workspace for each of the settings. */
     private void connected(List<? extends ConnectionConfig> settings) {
         when(connections.findActiveWorkspaceIds(IntegrationKind.GITHUB))
-                .thenReturn(LongStream.range(0, settings.size()).boxed().toList());
+                .thenReturn(LongStream.rangeClosed(1, settings.size()).boxed().toList());
         for (int i = 0; i < settings.size(); i++) {
-            var token = new ConnectionFencingToken(i, IntegrationKind.GITHUB, 1, 1);
-            when(connections.active(i, IntegrationKind.GITHUB))
-                    .thenReturn(List.of(new StoredConnection(i, token, true, settings.get(i), false, null, null)));
+            long id = i + 1L;
+            var token = new ConnectionFencingToken(id, IntegrationKind.GITHUB, 1, 1);
+            when(connections.active(id, IntegrationKind.GITHUB))
+                    .thenReturn(List.of(new StoredConnection(id, token, true, settings.get(i), false, null, null)));
         }
     }
 

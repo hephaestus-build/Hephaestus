@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
@@ -17,9 +18,11 @@ import de.tum.cit.aet.hephaestus.connections.integrations.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.connections.integrations.VerifiedEvent.Installation;
 import de.tum.cit.aet.hephaestus.connections.integrations.VerifiedEvent.Work;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -28,7 +31,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
-import java.sql.Connection;
 import java.sql.Statement;
 import java.time.Duration;
 import java.util.Arrays;
@@ -62,6 +64,9 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConnectionStrategies strategies;
+
+    @Autowired
+    private OrganizationJobs organizations;
 
     @Autowired
     private ProviderEventConsumer consumer;
@@ -108,10 +113,10 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                     SELECT 'other-' || n, 'Other ' || n, 'other-' || n, 'ORG', 'ACTIVE'
                     FROM generate_series(2, 1000) n RETURNING id
                 ), connected AS (
-                    INSERT INTO connection (workspace_id, kind, credentials_associated_data, state, server_url, origin,
-                                            github_installation_id, config)
-                    SELECT id, 'GITHUB', CAST(30000 + id AS text), 'ACTIVE', 'https://github.com', 'https://github.com',
-                           30000 + id, '{"mode":"GITHUB_APP"}'
+                    INSERT INTO connection (workspace_id, server_id, kind, credentials_associated_data, state, server_url, origin,
+                                            github_installation_id, github_app_id, config)
+                    SELECT id, (SELECT server_id FROM connection WHERE github_installation_id=20001), 'GITHUB', CAST(30000 + id AS text), 'ACTIVE', 'https://github.com', 'https://github.com',
+                           30000 + id, 42, '{"mode":"GITHUB_APP"}'
                     FROM added RETURNING workspace_id,id
                 )
                 INSERT INTO github.connected_repository (workspace_id, connection_id, server_id, native_id, name_with_owner, generated_paths)
@@ -187,14 +192,20 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
         var github = IntegrationKind.GITHUB;
         var event = issue("20021");
         assertThat(receiver.receive(github, event, "shared", BODY)).isEqualTo(new Stored(2));
-        var connection = connections.findActive(id, github).orElseThrow();
+        var connection = fixtureSql
+                .first()
+                .bind()
+                .call(() -> connections.findActive(id, github).orElseThrow());
 
-        ConnectionFixtures.disconnect(
-                lifecycle,
-                erasures,
-                connection,
-                new ConnectionLifecycle.Cause("DISCONNECT", "SYSTEM", "test", "fanout", null),
-                strategies.require(github));
+        fixtureSql
+                .first()
+                .bind()
+                .run(() -> ConnectionFixtures.disconnect(
+                        lifecycle,
+                        erasures,
+                        connection,
+                        new ConnectionLifecycle.Cause("DISCONNECT", "SYSTEM", "test", "fanout", null),
+                        strategies.require(github)));
 
         assertThat(jdbc.queryForMap(
                         "SELECT state, octet_length(payload) AS bytes FROM provider_event WHERE workspace_id = ? AND delivery_key = 'shared'",
@@ -206,21 +217,23 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                         byte[].class,
                         source.getId()))
                 .isEqualTo(BODY);
-        assertThat(consumer.claimAndHandle()).isTrue();
+        assertThat(StoredEventHandling.claimOne(consumer, organizations)).isTrue();
         assertThat(jdbc.queryForObject(
                         "SELECT state FROM provider_event WHERE workspace_id = ? AND delivery_key = 'shared'",
                         String.class,
                         source.getId()))
                 .isEqualTo("DONE");
 
-        ConnectionFixtures.connect(
-                lifecycle,
-                connections.findByIdAndWorkspaceId(connection.getId(), id).orElseThrow());
-        monitors.saveAndFlush(connectedRepository(target, LOGIN + "/app", 20022L));
+        fixtureSql.first().bind().run(() -> {
+            ConnectionFixtures.connect(
+                    lifecycle,
+                    connections.findByIdAndWorkspaceId(connection.getId(), id).orElseThrow());
+            monitors.saveAndFlush(connectedRepository(target, LOGIN + "/app", 20022L));
+        });
         assertThat(receiver.receive(github, event, "shared", BODY)).isEqualTo(new Stored(0));
         assertThat(receiver.receive(github, event, "fresh", BODY)).isEqualTo(new Stored(2));
-        assertThat(consumer.claimAndHandle()).isTrue();
-        assertThat(consumer.claimAndHandle()).isTrue();
+        assertThat(StoredEventHandling.claimOne(consumer, organizations)).isTrue();
+        assertThat(StoredEventHandling.claimOne(consumer, organizations)).isTrue();
         assertThat(jdbc.queryForList("""
                 SELECT delivery_key FROM provider_event
                 WHERE workspace_id = ? AND state = 'DONE' AND attempt > 0
@@ -230,10 +243,11 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
     @UnboundEntryPoint
     @Test
     void shouldFailWithinTheDeadlineWhenTheInboxIsBlocked() throws Exception {
+        workspace("blocked", 20001L);
         CountDownLatch locked = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         Thread holder = Thread.ofPlatform().start(() -> {
-            try (Connection connection = dataSource.getConnection()) {
+            try (var connection = dataSource.getConnection()) {
                 connection.setAutoCommit(false);
                 try (Statement statement = connection.createStatement()) {
                     statement.execute("LOCK TABLE provider_event IN ACCESS EXCLUSIVE MODE");
@@ -253,7 +267,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                             IntegrationKind.GITHUB,
                             new VerifiedEvent(
                                     "github.?.?.installation",
-                                    new Installation("https://github.com", "20001", null),
+                                    new Installation("https://github.com", 42L, "20001", null),
                                     false,
                                     List.of()),
                             "github-blocked",
@@ -273,18 +287,24 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRejectAnEventWhoseConnectionIsDisconnectedWhileAdmissionWaitsOnItsLifecycleLock() throws Exception {
         Workspace workspace = workspace("admission-race", 20003L);
-        var connection = connections
-                .findActive(workspace.getId(), IntegrationKind.GITHUB)
-                .orElseThrow();
+        var connection = fixtureSql
+                .first()
+                .bind()
+                .call(() -> connections
+                        .findActive(workspace.getId(), IntegrationKind.GITHUB)
+                        .orElseThrow());
         long connectionId = Objects.requireNonNull(connection.getId());
-        HeldTransaction disconnecting = HeldTransaction.holdIn(transactions, jdbc, () -> {
-            connections.acquireLifecycleLock(connectionId, workspace.getId());
-            var current = connections
-                    .findByIdAndWorkspaceId(connectionId, workspace.getId())
-                    .orElseThrow();
-            ConnectionFixtures.reachState(current, ConnectionState.DISCONNECTED);
-            connections.saveAndFlush(current);
-        });
+        HeldTransaction disconnecting = fixtureSql
+                .first()
+                .bind()
+                .call(() -> HeldTransaction.holdIn(transactions, jdbc, () -> {
+                    connections.acquireLifecycleLock(connectionId, workspace.getId());
+                    var current = connections
+                            .findByIdAndWorkspaceId(connectionId, workspace.getId())
+                            .orElseThrow();
+                    ConnectionFixtures.reachState(current, ConnectionState.DISCONNECTED);
+                    connections.saveAndFlush(current);
+                }));
         var receiving = CompletableFuture.supplyAsync(
                 () -> receiver.receive(IntegrationKind.GITHUB, issue("20003"), "disconnect-race", BODY));
         disconnecting.commitAfter(receiving);
@@ -316,14 +336,17 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
     void shouldNotFanOutADisconnectedInstallationsEventToAnActivePatWorkspace() {
         Workspace source = workspace("inactive-source", 20004L);
         Workspace recipient = patWorkspace("pat-recipient", 20005L, "https://github.com");
-        transactions.executeWithoutResult(status -> {
-            var connection = connections
-                    .findActive(source.getId(), IntegrationKind.GITHUB)
-                    .orElseThrow();
-            connections.acquireLifecycleLock(Objects.requireNonNull(connection.getId()), source.getId());
-            ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
-            connections.saveAndFlush(connection);
-        });
+        fixtureSql
+                .first()
+                .bind()
+                .run(() -> transactions.executeWithoutResult(status -> {
+                    var connection = connections
+                            .findActive(source.getId(), IntegrationKind.GITHUB)
+                            .orElseThrow();
+                    connections.acquireLifecycleLock(Objects.requireNonNull(connection.getId()), source.getId());
+                    ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
+                    connections.saveAndFlush(connection);
+                }));
 
         assertThat(receiver.receive(IntegrationKind.GITHUB, issue("20004"), "inactive-app-fanout", BODY))
                 .isEqualTo(new Stored(0));
@@ -373,14 +396,20 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
     void shouldSkipAConnectionDeletedWhileAdmissionWaitsWithoutLosingOtherWorkspaces() throws Exception {
         Workspace source = workspace("delete-recipient-source", 20009L);
         Workspace recipient = patWorkspace("deleted-recipient", 20010L, "https://github.com");
-        var connection = connections
-                .findActive(recipient.getId(), IntegrationKind.GITHUB)
-                .orElseThrow();
+        var connection = fixtureSql
+                .first()
+                .bind()
+                .call(() -> connections
+                        .findActive(recipient.getId(), IntegrationKind.GITHUB)
+                        .orElseThrow());
         long id = Objects.requireNonNull(connection.getId());
-        HeldTransaction deleting = HeldTransaction.holdIn(transactions, jdbc, () -> {
-            connections.acquireLifecycleLock(id, recipient.getId());
-            deleteConnection(recipient.getId(), id);
-        });
+        HeldTransaction deleting = fixtureSql
+                .first()
+                .bind()
+                .call(() -> HeldTransaction.holdIn(transactions, jdbc, () -> {
+                    connections.acquireLifecycleLock(id, recipient.getId());
+                    deleteConnection(recipient.getId(), id);
+                }));
         var receiving = CompletableFuture.supplyAsync(
                 () -> receiver.receive(IntegrationKind.GITHUB, issue("20009"), "deleted-recipient", BODY));
         deleting.commitAfter(receiving);
@@ -402,13 +431,20 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
     void shouldRejectFanoutWhenTheSourceInstallationIsDeletedWhileAdmissionWaits() throws Exception {
         Workspace source = workspace("deleted-app-source", 20011L);
         Workspace recipient = patWorkspace("deleted-app-pat", 20012L, "https://github.com");
-        var connection =
-                connections.findActive(source.getId(), IntegrationKind.GITHUB).orElseThrow();
+        var connection = fixtureSql
+                .first()
+                .bind()
+                .call(() -> connections
+                        .findActive(source.getId(), IntegrationKind.GITHUB)
+                        .orElseThrow());
         long id = Objects.requireNonNull(connection.getId());
-        HeldTransaction deleting = HeldTransaction.holdIn(transactions, jdbc, () -> {
-            connections.acquireLifecycleLock(id, source.getId());
-            deleteConnection(source.getId(), id);
-        });
+        HeldTransaction deleting = fixtureSql
+                .first()
+                .bind()
+                .call(() -> HeldTransaction.holdIn(transactions, jdbc, () -> {
+                    connections.acquireLifecycleLock(id, source.getId());
+                    deleteConnection(source.getId(), id);
+                }));
         var receiving = CompletableFuture.supplyAsync(
                 () -> receiver.receive(IntegrationKind.GITHUB, issue("20011"), "deleted-app-source", BODY));
         deleting.commitAfter(receiving);
@@ -429,11 +465,14 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
         Workspace resumed = patWorkspace("resumed-recipient", 20014L, "https://github.com");
         jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", resumed.getId());
         // The receiver reads the followers first and the connections next, so this lock holds it between the two.
-        HeldTransaction changing = HeldTransaction.holdIn(transactions, jdbc, () -> {
-            jdbc.execute("LOCK TABLE connection IN ACCESS EXCLUSIVE MODE");
-            jdbc.update("DELETE FROM github.connected_repository WHERE workspace_id = ?", resumed.getId());
-            jdbc.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", resumed.getId());
-        });
+        HeldTransaction changing = fixtureSql
+                .first()
+                .bind()
+                .call(() -> HeldTransaction.holdIn(transactions, jdbc, () -> {
+                    jdbc.execute("LOCK TABLE connection IN ACCESS EXCLUSIVE MODE");
+                    jdbc.update("DELETE FROM github.connected_repository WHERE workspace_id = ?", resumed.getId());
+                    jdbc.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", resumed.getId());
+                }));
         var receiving = CompletableFuture.supplyAsync(
                 () -> receiver.receive(IntegrationKind.GITHUB, issue("20013"), "resumed-recipient", BODY));
         changing.commitAfter(
@@ -447,24 +486,119 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(source.getId());
     }
 
+    @UnboundEntryPoint
+    @Test
+    void shouldKeepReceivingWorkInTheOtherOrganizationAfterOneDisconnects() {
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        long one = connected(owner, "first.example.test", 42);
+        long two = connected(owner, "second.example.test", 42);
+        owner.update("""
+                INSERT INTO github.connected_repository (workspace_id, connection_id, server_id, native_id, name_with_owner, generated_paths)
+                SELECT workspace_id, id, server_id, 42, 'FanOutOrg/app', '[]'::jsonb
+                FROM connection WHERE workspace_id IN (?,?)
+                """, one, two);
+        var github = IntegrationKind.GITHUB;
+        var event = issue("42");
+        assertThat(receiver.receive(github, event, "both", BODY)).isEqualTo(new Stored(2));
+        long organization = Objects.requireNonNull(
+                owner.queryForObject("SELECT organization_id FROM workspace WHERE id=?", Long.class, one));
+        organizations.require(organization).bind().run(() -> {
+            var connection = connections.findActive(one, github).orElseThrow();
+            ConnectionFixtures.disconnect(
+                    lifecycle,
+                    erasures,
+                    connection,
+                    new ConnectionLifecycle.Cause("DISCONNECT", "SYSTEM", "test", "one-only", null),
+                    strategies.require(github));
+        });
+        assertThat(receiver.receive(github, event, "remaining", BODY)).isEqualTo(new Stored(1));
+        assertThat(owner.queryForList(
+                        "SELECT workspace_id FROM provider_event WHERE delivery_key='remaining'", Long.class))
+                .containsExactly(two);
+    }
+
+    @UnboundEntryPoint
+    @Test
+    void shouldHandleAnUninstallInEachOrganizationAndIgnoreItsRedelivery() {
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        var event = new VerifiedEvent(
+                "github.?.?.installation", new Installation("https://github.com", 1L, "42", null), false, List.of());
+        byte[] deleted = """
+                {"action":"deleted","installation":{"id":42,"app_id":1,"target_type":"Organization",
+                "account":{"id":27,"login":"FanOutOrg","type":"Organization"}},"sender":{"id":23,"login":"private"}}
+                """.getBytes(StandardCharsets.UTF_8);
+        var github = IntegrationKind.GITHUB;
+        assertThat(receiver.receive(github, event, "before-connect", deleted)).isEqualTo(new Stored(0));
+        assertThat(owner.queryForList("SELECT id FROM provider_event WHERE delivery_key='before-connect'"))
+                .isEmpty();
+
+        long one = connected(owner, "one.example.test", 1);
+        long two = connected(owner, "two.example.test", 1);
+        long unrelated = connected(owner, "third.example.test", 2);
+        assertThat(receiver.receive(github, event, "uninstall", deleted)).isEqualTo(new Stored(2));
+        assertThat(receiver.receive(github, event, "uninstall", deleted)).isEqualTo(new Stored(0));
+        assertThat(owner.queryForList(
+                        "SELECT workspace_id FROM provider_event WHERE delivery_key='uninstall'", Long.class))
+                .containsExactlyInAnyOrder(one, two);
+
+        assertThat(StoredEventHandling.claimOne(consumer, organizations)).isTrue();
+        assertThat(StoredEventHandling.claimOne(consumer, organizations)).isTrue();
+        assertThat(owner.queryForList(
+                        "SELECT workspace_id FROM connection WHERE github_installation_id=42 AND state='DISCONNECTED'",
+                        Long.class))
+                .containsExactlyInAnyOrder(one, two);
+        assertThat(owner.queryForList("SELECT id FROM workspace WHERE closing_at IS NOT NULL", Long.class))
+                .containsExactlyInAnyOrder(one, two);
+        assertThat(owner.queryForObject("SELECT state FROM connection WHERE workspace_id=?", String.class, unrelated))
+                .isEqualTo("ACTIVE");
+        assertThat(receiver.receive(github, event, "after-uninstall", deleted)).isEqualTo(new Stored(0));
+    }
+
+    private static long connected(JdbcTemplate owner, String host, long app) {
+        long organization = Objects.requireNonNull(owner.queryForObject(
+                "INSERT INTO organization(host,name) VALUES (?,'Course') RETURNING id", Long.class, host));
+        long workspace = Objects.requireNonNull(owner.queryForObject("""
+            INSERT INTO workspace(organization_id, display_name,slug,account_login,account_type,status,created_at)
+            VALUES (?, 'Course','course','FanOutOrg','ORG','ACTIVE',now()) RETURNING id
+            """, Long.class, organization));
+        owner.update("""
+            WITH server AS (
+                INSERT INTO integration_server(organization_id,type,server_url,created_at)
+                VALUES (?,'GITHUB','https://github.com',now()) RETURNING id
+            )
+            INSERT INTO connection(workspace_id,server_id,kind,credentials_associated_data,state,config,origin,
+                                   server_url,github_app_id,github_installation_id,root_native_id,root_type,root_path)
+            SELECT ?,id,'GITHUB',gen_random_uuid()::text,'ACTIVE','{"mode":"GITHUB_APP"}',
+                   'https://github.com','https://github.com',?,42,27,'ORG','FanOutOrg' FROM server
+            """, organization, workspace, app);
+        return workspace;
+    }
+
     /** An event of the repository that the workspaces monitor, from one installation of our app. */
     private static VerifiedEvent issue(String installation) {
         return new VerifiedEvent(
                 SUBJECT,
-                new Installation("https://github.com", installation, new Work(LOGIN, "app")),
+                new Installation("https://github.com", 42L, installation, new Work(LOGIN, "app")),
                 false,
                 List.of());
     }
 
     private Workspace patWorkspace(String slug, long nativeId, String serverUrl) {
-        Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(slug));
-        var config = new GitHubPatConfig(serverUrl);
-        var connection = new de.tum.cit.aet.hephaestus.connections.connection.Connection(
-                workspace.getId(), IntegrationKind.GITHUB, config);
-        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
-        connections.saveAndFlush(connection);
-        monitors.saveAndFlush(connectedRepository(workspace, LOGIN + "/app", nativeId));
-        return workspace;
+        return fixtureSql.first().bind().call(() -> {
+            Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(slug));
+            var config = new GitHubPatConfig(serverUrl);
+            var connection = new Connection(workspace.getId(), IntegrationKind.GITHUB, config);
+            ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+            long connectionId =
+                    Objects.requireNonNull(connections.saveAndFlush(connection).getId());
+            jdbc.update(
+                    "UPDATE connection SET server_id=? WHERE workspace_id=? AND id=?",
+                    WorkspaceTestFixtures.providerOf(workspace.getId(), connectionId),
+                    workspace.getId(),
+                    connectionId);
+            monitors.saveAndFlush(connectedRepository(workspace, LOGIN + "/app", nativeId));
+            return workspace;
+        });
     }
 
     private void deleteConnection(long workspaceId, long connectionId) {
@@ -476,13 +610,22 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
     }
 
     private Workspace workspace(String slug, long installation) {
-        Workspace workspace = WorkspaceTestFixtures.persistInstallationWorkspace(
-                workspaces,
-                connections,
-                WorkspaceTestFixtures.installationWorkspace(installation, LOGIN).withSlug(slug),
-                installation);
-        monitors.save(connectedRepository(
-                workspace, WorkspaceTestFixtures.sourceId(workspace.getId()), LOGIN + "/app", installation));
-        return workspace;
+        return fixtureSql.first().bind().call(() -> {
+            Workspace workspace = WorkspaceTestFixtures.persistInstallationWorkspace(
+                    workspaces,
+                    connections,
+                    WorkspaceTestFixtures.installationWorkspace(installation, LOGIN)
+                            .withSlug(slug),
+                    installation);
+            long id = WorkspaceTestFixtures.sourceId(workspace.getId());
+            jdbc.update(
+                    "UPDATE connection SET github_app_id=42,server_id=? WHERE workspace_id=? AND id=?",
+                    WorkspaceTestFixtures.providerOf(workspace.getId(), id),
+                    workspace.getId(),
+                    id);
+            monitors.save(connectedRepository(
+                    workspace, WorkspaceTestFixtures.sourceId(workspace.getId()), LOGIN + "/app", installation));
+            return workspace;
+        });
     }
 }

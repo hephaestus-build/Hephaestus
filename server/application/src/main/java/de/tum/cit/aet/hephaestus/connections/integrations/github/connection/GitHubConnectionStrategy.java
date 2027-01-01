@@ -202,6 +202,11 @@ public class GitHubConnectionStrategy implements RedirectConnectionStrategy {
     }
 
     @Override
+    public boolean sharesInstanceAcrossWorkspaces() {
+        return true;
+    }
+
+    @Override
     public String instanceNoun() {
         return "GitHub App installation";
     }
@@ -273,7 +278,7 @@ public class GitHubConnectionStrategy implements RedirectConnectionStrategy {
         }
     }
 
-    /** {@link GitHubResourceAdapter} removes an installation. Nothing removes a token that a person issued. */
+    /** A workspace can remove its own access. Only the GitHub account can uninstall the app. */
     @Override
     public Set<ProviderStep> stepsAfterDisconnect(boolean appInstallation) {
         return appInstallation ? Set.of() : Set.of(ProviderStep.REVOKE_ACCESS_TOKEN);

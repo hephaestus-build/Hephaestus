@@ -11,16 +11,19 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectAttempt;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCompletion;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.TokenConnections;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.GitHubAccountType;
-import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.GitHubInstallationBinding;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.InstallationData;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.VerifiedInstallation;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabServers;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
@@ -60,7 +63,10 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
     protected GitHubInstallationLifecycle installationLifecycle;
 
     @Autowired
-    private GitHubInstallationBinding installations;
+    private ConnectionCompletion installationConnections;
+
+    @Autowired
+    private GitHubAppTokenService installationApp;
 
     @Autowired
     private WorkspaceRepository installedWorkspaces;
@@ -109,8 +115,27 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
         databaseTestUtils.cleanDatabase();
     }
 
-    /** The workspace of an installation that GitHub reports on all repositories of the account. */
-    protected Workspace installationReported(
+    /** Only an explicit connection by a workspace administrator can start a sync. */
+    protected Workspace workspaceWithInstallation(
+            long installationId,
+            long accountId,
+            String login,
+            GitHubAccountType accountType,
+            @Nullable String avatarUrl) {
+        ensureGitHubProvider();
+        var owner = persistUser("installer-" + installationId);
+        TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, fixtureIdentities, owner);
+        var workspace = createWorkspace(
+                "course-" + installationId,
+                login,
+                login,
+                accountType == GitHubAccountType.USER ? AccountType.USER : AccountType.ORG,
+                owner);
+        return connectInstallation(workspace, installationId, accountId, login, accountType, avatarUrl);
+    }
+
+    protected Workspace connectInstallation(
+            Workspace workspace,
             long installationId,
             long accountId,
             String login,
@@ -118,10 +143,10 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
             @Nullable String avatarUrl) {
         var installation =
                 new InstallationData(installationId, accountId, login, accountType, avatarUrl, List.of(), null);
-        var reported = installations.report(installation);
-        return installedWorkspaces
-                .findById(Objects.requireNonNull(reported.workspaceId()))
-                .orElseThrow();
+        installationConnections.completeFirstConnection(
+                new ConnectAttempt(workspace.getId(), IntegrationKind.GITHUB, Instant.now(), ownerOf(workspace)),
+                new VerifiedInstallation(installation).completed(installationApp.appId()));
+        return installedWorkspaces.findById(workspace.getId()).orElseThrow();
     }
 
     protected void connectActivitySource(Workspace workspace, IdentityProvider provider) {

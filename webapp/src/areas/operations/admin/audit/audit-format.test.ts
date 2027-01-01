@@ -13,9 +13,6 @@ describe("audit events", () => {
 		["RESEARCH_DATASET_RELEASED", "Research dataset released"],
 		["RESEARCH_REMOVAL_RECORDED", "Research removal recorded"],
 		["RESEARCH_RESERVED_DAYS_CHANGED", "Reserved research days changed"],
-		["INSTANCE_EVENT_REPLAYED", "Instance event replayed"],
-		["GITHUB_INSTALLATION_ADOPTED", "GitHub installation adopted"],
-		["GITHUB_INSTALLATION_DECLINED", "GitHub installation declined"],
 		["ACCOUNT_STATUS_CHANGED", "Account blocked or unblocked"],
 	] as const)("names %s in words", (eventType, label) => {
 		expect(EVENT_TYPE_LABELS[eventType]).toBe(label);

@@ -40,8 +40,6 @@ import org.springframework.validation.annotation.Validated;
  *       rate-limit-threshold: 100
  *       interval-seconds: 60
  *     filters:
- *       allowed-organizations:
- *         - "my-org"
  *       allowed-repositories:
  *         - "my-org/specific-repo"
  * }</pre>
@@ -50,7 +48,7 @@ import org.springframework.validation.annotation.Validated;
  * @param cron cron expression for scheduled sync execution
  * @param cooldownMinutes minimum minutes between consecutive sync operations
  * @param backfill configuration for historical data backfill operations
- * @param filters configuration for filtering which organizations and repositories to sync
+ * @param filters configuration for filtering which repositories to sync
  * @see BackfillProperties
  * @see FilterProperties
  */
@@ -82,25 +80,16 @@ public record SyncSchedulerProperties(
             @Min(10) @Max(86400) @DefaultValue("60") int intervalSeconds) {}
 
     /**
-     * Configuration for filtering which organizations and repositories are synced.
+     * Configuration for filtering which repositories are synced.
      *
-     * @param allowedOrganizations Set of organization names to include (empty = all)
      * @param allowedRepositories Set of repository names (org/repo) to include (empty = all)
      */
-    public record FilterProperties(Set<String> allowedOrganizations, Set<String> allowedRepositories) {
+    public record FilterProperties(Set<String> allowedRepositories) {
         /** Compact constructor ensuring null safety. */
         public FilterProperties {
-            if (allowedOrganizations == null) {
-                allowedOrganizations = Set.of();
-            }
             if (allowedRepositories == null) {
                 allowedRepositories = Set.of();
             }
-        }
-
-        /** Checks if an organization passes the filter. */
-        public boolean isOrganizationAllowed(String organization) {
-            return allowedOrganizations.isEmpty() || allowedOrganizations.contains(organization);
         }
 
         /** Checks if a repository passes the filter. */
@@ -120,6 +109,6 @@ public record SyncSchedulerProperties(
         this.cron = cron;
         this.cooldownMinutes = cooldownMinutes;
         this.backfill = backfill != null ? backfill : new BackfillProperties(false, 50, 100, 60);
-        this.filters = filters != null ? filters : new FilterProperties(Set.of(), Set.of());
+        this.filters = filters != null ? filters : new FilterProperties(Set.of());
     }
 }

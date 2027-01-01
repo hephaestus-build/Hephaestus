@@ -13,13 +13,10 @@ import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.ai.catalog.WorkspaceLlmConnection;
 import de.tum.cit.aet.hephaestus.ai.catalog.WorkspaceLlmConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
-import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationWork;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -42,7 +39,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.StatusAssertions;
 import org.springframework.test.web.reactive.server.WebTestClient;
-import org.springframework.transaction.support.TransactionTemplate;
 
 // Bearer clients must pass the same recent-sign-in gate as the SPA.
 class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
@@ -61,9 +57,6 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
 
     @Autowired
     private AuthProperties authProperties;
-
-    @Autowired
-    private RecordedConnections recordedConnections;
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
@@ -645,43 +638,6 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
 
     private @Nullable Object eraseAfter(Workspace workspace) {
         return jdbc.queryForObject("SELECT erase_after FROM workspace WHERE id = ?", Object.class, workspace.getId());
-    }
-
-    /** Adopting an installation creates a workspace with the admin as owner, so a stale session cannot. */
-    @Test
-    @UnboundEntryPoint
-    void aStaleAdminCannotAdoptAGitHubInstallation(@Autowired TransactionTemplate transactions) {
-        String token = fixtureSql.first().bind().call(() -> tokenFor(persistAdmin("Stale Adopter Ada"), staleSignIn()));
-        long installationId = 7_700_001L;
-        InstallationWork.bind()
-                .run(() -> transactions.executeWithoutResult(status -> jdbc.update(
-                        "INSERT INTO github.installation (installation_id, account_id, account_login, account_type,"
-                                + " status, received_at) VALUES (?, 7700002, 'stale-adoption', 'ORGANIZATION', 'PENDING', now())",
-                        installationId)));
-
-        webTestClient
-                .post()
-                .uri("/admin/github-installations/{id}/adopt", installationId)
-                .headers(h -> h.setBearerAuth(token))
-                .exchange()
-                .expectStatus()
-                .isForbidden()
-                .expectBody()
-                .jsonPath("$.type")
-                .isEqualTo(ProblemType.STEP_UP_REQUIRED.uri().toString());
-
-        var installationState = InstallationWork.bind()
-                .call(() -> Objects.requireNonNull(
-                        transactions.execute(status -> Objects.requireNonNull(jdbc.queryForObject(
-                                "SELECT status FROM github.installation WHERE installation_id = ?",
-                                String.class,
-                                installationId)))));
-        assertThat(installationState).isEqualTo("PENDING");
-        assertThat(fixtureSql
-                        .first()
-                        .bind()
-                        .call(() -> recordedConnections.findInstallationWorkspaceId(installationId)))
-                .isEmpty();
     }
 
     /** Who runs the server is a promise to everyone who uses it, so a stale session cannot change it. */

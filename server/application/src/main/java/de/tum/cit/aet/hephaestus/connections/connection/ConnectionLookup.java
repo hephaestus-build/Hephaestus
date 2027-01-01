@@ -13,16 +13,8 @@ public interface ConnectionLookup {
      */
     Recipients recipients(IntegrationKind kind, VerifiedEvent event);
 
-    sealed interface Recipients {
-        /** The event is about an installation of the tool. No workspace receives it, and it is stored once. */
-        record Installation(String serverUrl) implements Recipients {}
-
-        /**
-         * @param refusals why a connection, or the event as a whole, was left out. Each is a fixed word for the log and
-         *     the metric.
-         */
-        record Connections(List<Recipient> active, List<String> refusals) implements Recipients {}
-    }
+    /** Each refusal is a fixed word for the log and metric. */
+    record Recipients(List<Recipient> active, List<String> refusals) {}
 
     /**
      * An active connection, locked until the transaction of the caller ends.

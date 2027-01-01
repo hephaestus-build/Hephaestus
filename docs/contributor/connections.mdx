@@ -53,7 +53,7 @@ Each part has its own package in the server:
 | Provider Adapter | Knows one provider: how it connects, calls, signs its webhooks and deletes. The adapters share the contracts in `connections.integrations` and the memory of limits in `connections.integrations.calls`. | `connections.integrations.<name>` |
 | Provider Resource Cleanup | Removes the webhooks and the access that Hephaestus no longer needs at a provider. It keeps its own list, because the connection or the workspace can already be gone. | `connections.cleanup` |
 | Webhook Receiver | Refuses a request that does not come from the provider, before anything is stored | `connections.webhook` |
-| Event Inbox | Stores an event at most once for each workspace that gets it, and an event about a GitHub installation once without a workspace. If a handler fails, it can hand the event on again. It does not store an event that nothing reads. | `connections.inbox` |
+| Event Inbox | Stores a delivery once for each connection that receives it. If a handler fails, it can hand the event on again. It does not store an event that nothing reads. | `connections.inbox` |
 
 The package `connections.rules` holds decisions that need no database and no provider. `ConnectionLife` decides how a connection starts and ends, and `Upkeep` decides when to look at a token or a webhook again. Connection reads and writes the rows.
 
@@ -109,7 +109,7 @@ See [how the server retries](./ingest-durability.mdx).
 
 - **Event Handling.** The inbox hands a pull request to Work. The adapter names the resources of a delivery. Work and Mentor use `StoredEvents` to end events about a resource. Only Connections reads the webhook headers. The Outline adapter checks that the active subscription still uses the stored route before it gives the event to Work. [Stored events](./ingest-durability.mdx) lists the fields. The event that our GitHub App was installed, suspended or removed goes to the adapter.
   An `EventHandler` receives an `Event` and `EventSteps`. The event carries the tool, name, workspace, receipt time and content.
-  An installation delivery has no workspace. A tool that stores proof also gives the handler a reference to the connection.
+  A tool that stores proof also gives the handler a reference to the connection.
   For GitLab, Work calls `EventConnections.holds` in the write transaction. The lock lasts until the transaction ends.
   For Outline, the adapter gives Work the grant for that reference or the details of a dated deletion.
   `EventSteps` keeps each step with its writes. The inbox skips a step that already committed.

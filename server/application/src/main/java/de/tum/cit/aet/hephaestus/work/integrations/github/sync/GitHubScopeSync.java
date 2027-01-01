@@ -365,7 +365,7 @@ public class GitHubScopeSync {
     private SyncSession followInstallation(SyncSession scope, SyncExecutionHandle handle) {
         Long installationId = scope.installationId();
         if (installationId == null) return scope;
-        if (!comparedWithInstallation(scope.scopeId(), installationId)) {
+        if (!comparedWithInstallation(scope.scopeId(), scope.connectionId(), installationId)) {
             handle.reportWarnings(SyncProgress.of(SyncPhase.REPOSITORIES, "Repository discovery did not finish."));
         }
         return syncTargetProvider
@@ -374,9 +374,10 @@ public class GitHubScopeSync {
                 .orElseThrow(() -> new ConnectionEndedException(scope.scopeId()));
     }
 
-    private boolean comparedWithInstallation(Long scopeId, long installationId) {
+    private boolean comparedWithInstallation(Long scopeId, long connectionId, long installationId) {
         try {
-            return repositoryMonitors.ensureAllInstallationRepositoriesCovered(installationId, null, true);
+            return repositoryMonitors.ensureAllInstallationRepositoriesCovered(
+                    scopeId, connectionId, installationId, null, true);
         } catch (Exception e) {
             rethrowIfStopped(e);
             log.warn("Failed to compare repositories with the installation: scopeId={}", scopeId, e);

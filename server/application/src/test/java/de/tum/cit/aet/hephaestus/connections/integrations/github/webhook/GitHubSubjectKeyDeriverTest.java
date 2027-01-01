@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 import de.tum.cit.aet.hephaestus.connections.integrations.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.connections.integrations.VerifiedEvent.Installation;
 import de.tum.cit.aet.hephaestus.connections.integrations.VerifiedEvent.Work;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubProperties;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
@@ -21,7 +22,8 @@ import tools.jackson.databind.node.ObjectNode;
 
 class GitHubSubjectKeyDeriverTest extends BaseUnitTest {
 
-    private final GitHubSubjectKeyDeriver deriver = new GitHubSubjectKeyDeriver();
+    private final GitHubSubjectKeyDeriver deriver = new GitHubSubjectKeyDeriver(
+            new GitHubProperties(new GitHubProperties.App(42L, null, null, null, null, null)));
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Test
@@ -128,7 +130,7 @@ class GitHubSubjectKeyDeriverTest extends BaseUnitTest {
     @Test
     void shouldNameOnlyTheInstallationOfTheSignedPayload() throws Exception {
         var sent = work("{\"id\":17}");
-        assertThat(sent.sender()).isEqualTo(new Installation("https://github.com", "17", new Work("acme", "a.b")));
+        assertThat(sent.sender()).isEqualTo(new Installation("https://github.com", 42L, "17", new Work("acme", "a.b")));
         assertThat(sent.onlyRemoves()).isFalse();
 
         for (String installation : new String[] {
@@ -214,7 +216,7 @@ class GitHubSubjectKeyDeriverTest extends BaseUnitTest {
 
     @Test
     void shouldNameTheAccountForAnEventWithoutARepositoryOrAboutItsLifecycle() throws Exception {
-        var account = new Installation("https://github.com", "17", new Work("acme", null));
+        var account = new Installation("https://github.com", 42L, "17", new Work("acme", null));
         var member = objectMapper.readTree("{\"organization\":{\"login\":\"acme\"},\"installation\":{\"id\":17}}");
         var renamed = objectMapper.readTree(
                 "{\"repository\":{\"name\":\"new\",\"owner\":{\"login\":\"acme\"}},\"installation\":{\"id\":17}}");
@@ -261,7 +263,7 @@ class GitHubSubjectKeyDeriverTest extends BaseUnitTest {
 
         assertThat(event.subject()).endsWith(".Installation");
         assertThat(event.sender())
-                .isNotEqualTo(new Installation("https://github.com", "17", null))
+                .isNotEqualTo(new Installation("https://github.com", 42L, "17", null))
                 .satisfiesAnyOf(
                         sender -> assertThat(sender).isNull(),
                         sender -> assertThat(sender)

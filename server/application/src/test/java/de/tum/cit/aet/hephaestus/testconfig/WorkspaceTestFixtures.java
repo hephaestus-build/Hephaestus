@@ -95,7 +95,7 @@ public final class WorkspaceTestFixtures {
     /** Gives {@code workspace} an active connection to the GitHub App installation {@code installationId}. */
     public static void connectGitHubApp(
             ConnectionRepository connectionRepository, Workspace workspace, long installationId) {
-        GitHubAppConfig cfg = new GitHubAppConfig(installationId, /* serverUrl */ null);
+        GitHubAppConfig cfg = new GitHubAppConfig(installationId, 1L, /* serverUrl */ null);
         Connection connection = new Connection(workspace.getId(), IntegrationKind.GITHUB, cfg);
         connection.setDisplayName(workspace.getAccountLogin());
         var login = workspace.getAccountLogin();
@@ -407,7 +407,7 @@ public final class WorkspaceTestFixtures {
         });
     }
 
-    private static void designate(Workspace workspace, long connectionId) {
+    public static void designate(Workspace workspace, long connectionId) {
         workspace.setMembershipConnectionId(connectionId);
         workspace.letMembersJoinFrom(connectionId, true);
         PostgreSQLTestContainer.ownerJdbc()
@@ -427,7 +427,7 @@ public final class WorkspaceTestFixtures {
                 """, Long.class, workspaceId));
     }
 
-    /** Links an organization of GitHub. Seeds the exclusive link after its workspace and source have committed. */
+    /** Links an organization of GitHub. Seeds the link after its workspace and source have committed. */
     public static void linkOrganization(Workspace workspace, long organizationId) {
         var jdbc = PostgreSQLTestContainer.ownerJdbc();
         var sources = jdbc.queryForList("""

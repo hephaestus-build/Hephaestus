@@ -56,7 +56,7 @@ class ClosedWorkspaceEmailsTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldTellTheOwnerWhyItClosedThatTheDataStaysAndHowToReopenIt() {
+    void shouldTellTheOwnerWhyItClosedAndHowToKeepOrEraseTheData() {
         var message = sent();
 
         assertThat(message.to()).isEqualTo("owner@example.org");
@@ -65,9 +65,11 @@ class ClosedWorkspaceEmailsTest extends BaseUnitTest {
                 .contains("The workspace “Delivery team” closed on 10 November 2026 at 15:05 CET,"
                         + " because the Hephaestus app was uninstalled in GitHub.")
                 .contains("keeps the workspace’s data until an owner decides.")
-                .contains("install the app again on the same GitHub organization or personal account.")
+                .contains("Installing the app again does not reopen this workspace.")
                 .contains("Open the workspace settings: " + SETTINGS + "\n");
-        assertThat(message.html()).contains(SETTINGS).contains("install the app again");
+        assertThat(message.html())
+                .contains(SETTINGS)
+                .contains("Installing the app again does not reopen this workspace.");
         assertThat(message.unsubscribeUrl()).isNull();
     }
 

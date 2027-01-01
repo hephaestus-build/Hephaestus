@@ -41,7 +41,6 @@ enum TableScope {
                         "git_repository",
                         "github.comment",
                         "github.deleted_item",
-                        "github.installation",
                         "github.issue",
                         "github.issue_assignee",
                         "github.issue_label",

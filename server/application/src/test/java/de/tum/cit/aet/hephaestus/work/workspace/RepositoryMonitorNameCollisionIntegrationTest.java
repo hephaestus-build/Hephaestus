@@ -52,7 +52,8 @@ class RepositoryMonitorNameCollisionIntegrationTest extends AbstractWorkspaceInt
         original.setRepositorySyncedAt(checkpoint);
         monitors.saveAndFlush(original);
 
-        installationLifecycle.handleAccountRename(installation, 31L, "old", "new", Instant.EPOCH);
+        installationLifecycle.handleAccountRename(
+                workspace.getId(), connection.getId(), installation, 31L, "old", "new", Instant.EPOCH);
 
         assertThat(monitors.findById(retained.getId()).orElseThrow().getNameWithOwner())
                 .isEqualTo("old/other");

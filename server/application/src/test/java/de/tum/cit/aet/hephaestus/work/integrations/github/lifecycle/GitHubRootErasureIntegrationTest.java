@@ -116,6 +116,28 @@ class GitHubRootErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldKeepTheRosterUntilItsLastWorkspaceReleasesIt() {
+        hold(staying, organization);
+        Team team = team(organization, 7101L, "backend");
+        long person = users.saveAndFlush(TestUserFactory.createUser(8101L, "member", provider))
+                .getId();
+        members.upsertMembership(organization.getId(), person, OrganizationMemberRole.MEMBER);
+        hide(departing, team);
+        hide(staying, team);
+
+        purge(departing);
+
+        assertThat(workspacesThatSet(team)).containsExactly(staying.getId());
+        assertThat(teams.findById(team.getId())).isPresent();
+        assertThat(members.findUserIdsByOrganizationId(organization.getId())).containsExactly(person);
+
+        purge(staying);
+
+        assertThat(teams.findById(team.getId())).isEmpty();
+        assertThat(members.findUserIdsByOrganizationId(organization.getId())).isEmpty();
+    }
+
+    @Test
     void shouldDeleteTheTeamsAndTheMembersOfTheReleasedOrganizationOnly() {
         Team own = team(organization, 7101L, "backend");
         Organization another = organization(4243L, "another");
@@ -128,7 +150,7 @@ class GitHubRootErasureIntegrationTest extends BaseIntegrationTest {
         hide(departing, own);
         hide(staying, kept);
 
-        OrganizationJobs.workspace(departing.getId()).run(() -> eraser.eraseWorkspaceScmMirror(departing.getId()));
+        purge(departing);
 
         assertThat(teams.findById(own.getId())).isEmpty();
         assertThat(teams.findById(kept.getId())).isPresent();
@@ -149,7 +171,7 @@ class GitHubRootErasureIntegrationTest extends BaseIntegrationTest {
         hide(departing, foreign);
         hide(staying, foreign);
 
-        OrganizationJobs.workspace(departing.getId()).run(() -> eraser.eraseWorkspaceScmMirror(departing.getId()));
+        purge(departing);
 
         assertThat(workspacesThatSet(foreign)).containsExactly(staying.getId());
     }
@@ -177,7 +199,7 @@ class GitHubRootErasureIntegrationTest extends BaseIntegrationTest {
         hide(departing, unrelated);
         hide(staying, unrelated);
 
-        OrganizationJobs.workspace(departing.getId()).run(() -> eraser.eraseWorkspaceScmMirror(departing.getId()));
+        purge(departing);
 
         // The team sync of the other workspace can still claim the team for which it has settings.
         assertThat(jdbc.queryForList("SELECT id FROM github.team", Long.class))
@@ -217,13 +239,17 @@ class GitHubRootErasureIntegrationTest extends BaseIntegrationTest {
         Team reviewers = team(organization, 7103L, "reviewers");
         long asking = askForAReview(reviewers, shared);
 
-        OrganizationJobs.workspace(departing.getId()).run(() -> eraser.eraseWorkspaceScmMirror(departing.getId()));
+        purge(departing);
 
         assertThat(teams.findById(reviewers.getId())).isEmpty();
         assertThat(pullRequests.findById(asking)).isPresent();
         assertThat(jdbc.queryForList(
                         "SELECT team_id FROM github.requested_team WHERE pull_request_id = ?", Long.class, asking))
                 .isEmpty();
+    }
+
+    private void purge(Workspace workspace) {
+        OrganizationJobs.workspace(workspace.getId()).run(() -> eraser.eraseWorkspaceScmMirror(workspace.getId()));
     }
 
     private Workspace workspace(long installation, String slug) {

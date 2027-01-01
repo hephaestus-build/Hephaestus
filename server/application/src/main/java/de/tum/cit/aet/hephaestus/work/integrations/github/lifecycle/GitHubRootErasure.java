@@ -21,8 +21,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Deletes the teams and the members of an organization that no workspace has any more. The row of the organization
- * stays. At most one workspace has an organization, so a released one has nobody.
+ * Deletes the teams and the members of an organization that no workspace has any more. The organization row stays.
  */
 @Component
 @RequiredArgsConstructor
@@ -42,8 +41,16 @@ class GitHubRootErasure implements ToolRootErasure {
             Collection<Long> repositoryIds) {
         // Only the repositories and the pull requests name the workspace of a team without an organization.
         var unclaimed = new LinkedHashMap<Organization, List<Long>>();
-        for (Organization organization : organizations.findAllById(releasedRoots)) {
-            unclaimed.put(organization, unclaimedTeams(organization, List.of(organization.getId()), repositoryIds));
+        if (!releasedRoots.isEmpty()) {
+            for (Organization organization : organizations.findAllByIdForUpdate(releasedRoots)) {
+                if (organizations.stillLinked(organization.getId())) {
+                    if (connectionId != null && !links.linkedTo(workspaceId).contains(organization.getId())) {
+                        teams.deleteOrganizationSettings(workspaceId, organization.getId());
+                    }
+                    continue;
+                }
+                unclaimed.put(organization, unclaimedTeams(organization, List.of(organization.getId()), repositoryIds));
+            }
         }
         return remaining -> finish(workspaceId, connectionId, unclaimed, remaining);
     }

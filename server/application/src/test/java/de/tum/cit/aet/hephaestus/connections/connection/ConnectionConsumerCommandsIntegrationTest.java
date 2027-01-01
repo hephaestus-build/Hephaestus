@@ -64,7 +64,7 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseConsumerCommandsWithoutTheCallersTransaction() {
         var connection = activeConnection();
         long workspaceId = connection.getWorkspaceId();
-        assertThatThrownBy(() -> installations.fenceActiveInstallation(workspaceId, 123L))
+        assertThatThrownBy(() -> installations.fenceActiveInstallation(workspaceId, connection.getId(), 123L))
                 .isInstanceOf(IllegalTransactionStateException.class);
         assertThatThrownBy(() ->
                         installations.renameInstallation(workspaceId, connection.fencingToken(), 123L, null, "new"))

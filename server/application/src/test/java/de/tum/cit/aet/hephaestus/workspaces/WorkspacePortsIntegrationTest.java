@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -199,9 +200,7 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
         var own = connectedWorkspace().getId();
         long connection = WorkspaceTestFixtures.sourceId(own);
         long organizationId = storeOrganization(own + 940_000L);
-        var transaction = new TransactionTemplate(transactions);
-
-        transaction.executeWithoutResult(status -> {
+        inWorkspace(own, () -> {
             assertThat(roots.linkOrganization(own, connection + 1, organizationId))
                     .isFalse();
             roots.renameAccount(own, connection + 1, "other-account");
@@ -213,10 +212,9 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
                         account -> assertThat(account.accountLogin()).isNotEqualTo("other-account"));
         assertThat(providerAccounts.organizationId(own, connection + 1)).isEmpty();
         assertThat(providerAccounts.organizationId(own, connection)).contains(organizationId);
-        assertThat(providerAccounts.bindsOrganization(own, organizationId)).isTrue();
-        transaction.executeWithoutResult(status -> roots.unlinkOrganization(own));
+        inWorkspace(own, () -> roots.unlinkOrganization(own));
 
-        assertThat(providerAccounts.organizationBound(organizationId)).isFalse();
+        assertThat(providerAccounts.organizationId(own, connection)).isEmpty();
     }
 
     @Test
@@ -226,19 +224,21 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
         long stored = storeOrganization(own + 940_000L);
         long other = storeOrganization(own + 950_000L);
 
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+        var organization = fixtureSql.first();
+        inWorkspace(own, () -> {
             assertThat(WorkspaceTestFixtures.organizationOf(
                             workspaces.findById(own).orElseThrow()))
                     .isNull();
-            CompletableFuture.runAsync(() -> new TransactionTemplate(transactions)
-                            .executeWithoutResult(link -> roots.linkOrganization(own, connection, stored)))
+            CompletableFuture.runAsync(() -> organization
+                            .bind()
+                            .run(() -> inWorkspace(own, () -> roots.linkOrganization(own, connection, stored))))
                     .join();
 
             assertThat(roots.linkOrganization(own, connection, other)).isFalse();
             assertThat(roots.linkOrganization(own, connection, stored)).isTrue();
         });
 
-        assertThat(providerAccounts.bindsOrganization(own, stored)).isTrue();
+        assertThat(providerAccounts.organizationId(own, connection)).contains(stored);
     }
 
     @Test
@@ -247,15 +247,20 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
         long organizationId = storeOrganization(workspace.getId() + 940_000L);
         lifecycle.suspendWorkspace(workspace.getWorkspaceSlug());
 
-        new TransactionTemplate(transactions)
-                .executeWithoutResult(status -> assertThat(roots.linkOrganization(
+        inWorkspace(
+                workspace.getId(),
+                () -> assertThat(roots.linkOrganization(
                                 workspace.getId(),
                                 Objects.requireNonNull(workspace.getMembershipConnectionId()),
                                 organizationId))
                         .isTrue());
 
-        assertThat(providerAccounts.bindsOrganization(workspace.getId(), organizationId))
-                .isTrue();
+        assertThat(providerAccounts.organizationId(workspace.getId())).contains(organizationId);
+    }
+
+    private void inWorkspace(long workspaceId, Runnable change) {
+        OrganizationJobs.workspace(workspaceId)
+                .run(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> change.run()));
     }
 
     private long storeOrganization(long nativeId) {

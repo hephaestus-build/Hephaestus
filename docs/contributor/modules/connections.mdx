@@ -51,7 +51,7 @@ An interface that is not in this table is the same on main.
 
 | Interface | The case that needs it | On main |
 | --- | --- | --- |
-| Workspace of Account | An organization installs the GitHub App and has no workspace yet. Connection asks Workspaces to find or create it. | **Changes** ([#7514](https://github.com/hephaestus-build/Hephaestus/issues/7514)). Work offers it, and the GitHub adapter asks |
+| Workspace of Account | GitHub reports an uninstall. Connections asks Workspaces to close a workspace that lost its last code source. | **Changes** ([#7514](https://github.com/hephaestus-build/Hephaestus/issues/7514)). Work offers it, and the GitHub adapter asks |
 | Connected Provider | Workspaces asks if the people of a workspace come from this provider. | **Changes** ([#7514](https://github.com/hephaestus-build/Hephaestus/issues/7514)) |
 | Followed Repositories | An admin replaces a GitLab token. Connection asks which projects the new token must reach. | **Yes** |
 | Connections API | An admin connects GitLab, replaces a token, or disconnects. | **Yes.** A part of it goes through Workspaces today ([#7514](https://github.com/hephaestus-build/Hephaestus/issues/7514)) |
@@ -67,13 +67,12 @@ An interface that is not in this table is the same on main.
 
 These steps describe the target.
 
-**An organization installs the GitHub App and has no workspace.**
+**Two workspaces use the same GitHub App installation.**
 
-1. The webhook of GitHub comes to the Webhook Receiver. The GitHub adapter checks it (*Webhook Verification*), and the receiver hands it to the inbox (*Event Intake*).
-2. The inbox gives the event to the adapter (*Event Handling*). The adapter asks GitHub about the installation (*Provider API*).
-3. If the server demands an approval, the adapter waits for an instance admin. Then it reports the new access (*Access Changes*).
-4. Connection asks Workspaces to find or create the workspace (*Workspace of Account*), and starts the connection in the same transaction.
-5. Work hears that a connection began (*Connection Events*) and starts to read.
+1. A workspace admin who owns the GitHub organization authorizes the App for each workspace separately.
+2. The GitHub adapter checks the authorization. Connections checks the workspace role before it saves each connection.
+3. When GitHub reports an uninstall, the receiver stores one event per connection in its own organization.
+4. Each handler ends its connection. If the workspace lost its last code source, the handler asks *Workspace of Account* to close it.
 
 **An admin disconnects GitLab, and the server stops in the middle.**
 

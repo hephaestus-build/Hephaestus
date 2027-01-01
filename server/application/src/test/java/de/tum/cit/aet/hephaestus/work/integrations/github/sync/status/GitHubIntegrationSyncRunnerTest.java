@@ -67,11 +67,7 @@ class GitHubIntegrationSyncRunnerTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         SyncSchedulerProperties properties = new SyncSchedulerProperties(
-                7,
-                "0 0 3 * * *",
-                15,
-                new BackfillProperties(true, 50, 100, 60),
-                new FilterProperties(Set.of(), Set.of()));
+                7, "0 0 3 * * *", 15, new BackfillProperties(true, 50, 100, 60), new FilterProperties(Set.of()));
         runner = new GitHubIntegrationSyncRunner(
                 dataSync, scopeSync, syncTargetProvider, recentReads, backfillService, properties);
         ref = new WorkspaceConnectionRef(IntegrationKind.GITHUB, WORKSPACE_ID, "100", 1L);
@@ -131,11 +127,7 @@ class GitHubIntegrationSyncRunnerTest extends BaseUnitTest {
         @Test
         void supportsBackfill_isStillOfferedWhenTheScheduledCycleIsDisabled() {
             SyncSchedulerProperties cycleDisabled = new SyncSchedulerProperties(
-                    7,
-                    "0 0 3 * * *",
-                    15,
-                    new BackfillProperties(false, 50, 100, 60),
-                    new FilterProperties(Set.of(), Set.of()));
+                    7, "0 0 3 * * *", 15, new BackfillProperties(false, 50, 100, 60), new FilterProperties(Set.of()));
             GitHubIntegrationSyncRunner runnerWithCycleDisabled = new GitHubIntegrationSyncRunner(
                     dataSync, scopeSync, syncTargetProvider, recentReads, backfillService, cycleDisabled);
 

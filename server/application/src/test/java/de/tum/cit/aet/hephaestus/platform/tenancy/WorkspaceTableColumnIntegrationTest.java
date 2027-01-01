@@ -68,10 +68,6 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
                     "auth_event",
                     "an account's audit trail; workspace_id only names the workspace of an event that has one"),
             Map.entry(
-                    "github.installation",
-                    "an instance-level installation request; workspace_id only names the workspace an adoption"
-                            + " created"),
-            Map.entry(
                     "llm_call_permit",
                     "instance-owned admission to shared provider capacity; workspace_id only orders fair grants, and"
                             + " is NULL only for a product feedback call"),

@@ -368,6 +368,8 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
 
         if (type == IdentityProviderType.GITHUB) {
             monitorService.removeRepositoryMonitorsForInstallation(
+                    fixture.workspace().getId(),
+                    WorkspaceTestFixtures.sourceId(fixture.workspace().getId()),
                     installationId(fixture.workspace()),
                     List.of(new RepositoryRemoval(
                             fixture.repository().nativeId(),
@@ -397,6 +399,8 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         if (type == IdentityProviderType.GITHUB) {
             changesBefore = monitoringChanges(fixture);
             monitorService.removeRepositoryMonitorsForInstallation(
+                    fixture.workspace().getId(),
+                    WorkspaceTestFixtures.sourceId(fixture.workspace().getId()),
                     installationId(fixture.workspace()),
                     List.of(new RepositoryRemoval(
                             fixture.repository().nativeId(),
@@ -939,7 +943,11 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         assertActive(fixture.workspace(), itemId, true);
         bindToInstallation(fixture, receivedAt);
         assertThat(repositoryItemIds(fixture)).containsExactly(itemId);
-        monitorService.removeAllRepositoriesFromMonitor(installationId(fixture.workspace()), false);
+        monitorService.removeAllRepositoriesFromMonitor(
+                fixture.workspace().getId(),
+                WorkspaceTestFixtures.sourceId(fixture.workspace().getId()),
+                installationId(fixture.workspace()),
+                false);
         assertActive(fixture.workspace(), itemId, false);
         bindToInstallation(fixture, databaseTime());
         assertThat(repositoryItemIds(fixture)).containsExactly(itemId);
@@ -949,6 +957,8 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
     private void bindToInstallation(Fixture fixture, Instant receivedAt) {
         var repository = fixture.repository();
         monitorService.ensureRepositoryAndMonitorFromSnapshot(
+                fixture.workspace().getId(),
+                WorkspaceTestFixtures.sourceId(fixture.workspace().getId()),
                 installationId(fixture.workspace()),
                 new InstallationRepository(
                         repository.nativeId(),

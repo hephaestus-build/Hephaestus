@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -14,13 +13,6 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class JoinedOrganizations implements WorkspaceRoots.Organizations {
     private final List<WorkspaceRoots.ToolOrganizations> tools;
-
-    @Override
-    public Optional<Long> workspaceOf(long organizationId) {
-        return tools.stream()
-                .flatMap(tool -> tool.workspaceOf(organizationId).stream())
-                .findFirst();
-    }
 
     @Override
     public Map<Long, Long> linked(Map<Long, Long> connectionsByWorkspace) {

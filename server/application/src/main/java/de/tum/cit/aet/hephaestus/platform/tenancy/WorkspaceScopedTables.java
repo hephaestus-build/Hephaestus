@@ -42,7 +42,6 @@ public class WorkspaceScopedTables {
             "workspace_slug_history",
             "workspace_slug_reservation",
             // GitHub App installations before an instance admin decides whether they get a workspace
-            "github.installation",
             "user",
             // Synced upstream identity (workspace linked separately via FK)
             "github.organization",

@@ -28,26 +28,6 @@ public class AdminActionRecorder {
                                 fields().put("erasedConnections", erased))
                         .workspace(workspace)
                         .recordInCurrentTransaction();
-            case AdminAction.InstallationAdopted(var actor, var installation, var workspace) ->
-                event(
-                                AuthEvent.EventType.GITHUB_INSTALLATION_ADOPTED,
-                                actor,
-                                fields().put("installationId", installation))
-                        .account(actor)
-                        .workspace(workspace)
-                        .recordInCurrentTransaction();
-            case AdminAction.InstallationDeclined(var actor, var installation) ->
-                event(
-                                AuthEvent.EventType.GITHUB_INSTALLATION_DECLINED,
-                                actor,
-                                fields().put("installationId", installation))
-                        .account(actor)
-                        .recordInCurrentTransaction();
-            case AdminAction.EventReplayed(var actor, var failed) ->
-                event(AuthEvent.EventType.INSTANCE_EVENT_REPLAYED, actor, fields().put("failedEventId", failed))
-                        .account(actor)
-                        .recordInCurrentTransaction();
-
             case AdminAction.ConnectionCreated(var id, var slug) ->
                 current(AuthEvent.EventType.LLM_CONNECTION_CREATED, connection(id, slug))
                         .record();

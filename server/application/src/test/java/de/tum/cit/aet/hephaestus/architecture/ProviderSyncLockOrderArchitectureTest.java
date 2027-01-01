@@ -75,8 +75,7 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
 
     private static final Set<String> ACTIVATIONS = Set.of("withInstallation", "withToken");
 
-    private static final Set<String> LOCKS_ITS_WORKSPACE =
-            Set.of("lockForOrganization", "renameAccount", "close", "reopen");
+    private static final Set<String> LOCKS_ITS_WORKSPACE = Set.of("close");
 
     private static final Set<String> COPY_FENCE_WAITS =
             Set.of("holdForCapture", "holdForErasure", "holdForErasureInRequest");

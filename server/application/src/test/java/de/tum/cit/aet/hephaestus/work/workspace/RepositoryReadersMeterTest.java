@@ -7,7 +7,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.work.spi.ToolRepositoryAccess;
-import de.tum.cit.aet.hephaestus.work.workspace.adapter.ConfiguredOrganizationFilter;
 import de.tum.cit.aet.hephaestus.work.workspace.metrics.MonitoredRepositoryMetrics;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.resource.VisibilityClass;
@@ -83,19 +82,14 @@ class RepositoryReadersMeterTest {
 
     private void measure(Set<String> allowedRepositories, MonitoredReadersProof... proofs) {
         SyncSchedulerProperties properties = mock(SyncSchedulerProperties.class);
-        when(properties.filters())
-                .thenReturn(new SyncSchedulerProperties.FilterProperties(Set.of(), allowedRepositories));
+        when(properties.filters()).thenReturn(new SyncSchedulerProperties.FilterProperties(allowedRepositories));
         when(tool.proofs()).thenReturn(List.of(proofs));
         var accounts = mock(WorkspaceProviderAccounts.class);
         when(accounts.activeSourceAccounts()).thenReturn(List.of(new SourceAccount(1L, "acme")));
         var sources = mock(ConnectionStatus.class);
         when(sources.activeSourcePaths()).thenReturn(Map.of(11L, "acme", 12L, "acme"));
         new RepositoryReadersMeter(
-                        List.of(tool),
-                        accounts,
-                        sources,
-                        new WorkspaceScopeFilter(properties, new ConfiguredOrganizationFilter(properties), List.of()),
-                        registry)
+                        List.of(tool), accounts, sources, new WorkspaceScopeFilter(properties, List.of()), registry)
                 .measure();
     }
 

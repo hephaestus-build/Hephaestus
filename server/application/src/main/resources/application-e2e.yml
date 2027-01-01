@@ -10,7 +10,6 @@ hephaestus:
     creation-policy: SELF_SERVICE
   sync:
     filters:
-      allowed-organizations: []
       allowed-repositories: []
   integration:
     gitlab:

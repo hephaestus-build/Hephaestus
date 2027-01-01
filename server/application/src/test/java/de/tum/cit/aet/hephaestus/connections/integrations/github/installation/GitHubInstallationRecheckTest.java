@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -12,8 +11,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
@@ -53,8 +50,7 @@ class GitHubInstallationRecheckTest extends BaseUnitTest {
     void setUp() {
         when(appTokens.isAppConfigured()).thenReturn(true);
         lenient().when(appTokens.appId()).thenReturn(APP_ID);
-        var connector = new InstallationConnector(
-                mock(ConnectionProvisioning.class), connections, mock(ConnectionSettings.class));
+        var connector = new InstallationConnector(connections);
         recheck = new GitHubInstallationRecheck(appTokens, connector, binding);
     }
 
@@ -118,7 +114,7 @@ class GitHubInstallationRecheckTest extends BaseUnitTest {
 
         check();
 
-        verify(binding).end(INSTALLATION);
+        verify(binding).end(WORKSPACE, CONNECTION, INSTALLATION);
     }
 
     @Test
@@ -128,8 +124,8 @@ class GitHubInstallationRecheckTest extends BaseUnitTest {
 
         check();
 
-        verify(binding).reportSuspension(INSTALLATION, true);
-        verify(binding, never()).reportSuspension(INSTALLATION, false);
+        verify(binding).reportSuspension(WORKSPACE, CONNECTION, INSTALLATION, true);
+        verify(binding, never()).reportSuspension(WORKSPACE, CONNECTION, INSTALLATION, false);
     }
 
     /** The event that ended the suspension can run between the read and the report. */
@@ -141,8 +137,8 @@ class GitHubInstallationRecheckTest extends BaseUnitTest {
         check();
 
         var order = inOrder(binding);
-        order.verify(binding).reportSuspension(INSTALLATION, true);
-        order.verify(binding).reportSuspension(INSTALLATION, false);
+        order.verify(binding).reportSuspension(WORKSPACE, CONNECTION, INSTALLATION, true);
+        order.verify(binding).reportSuspension(WORKSPACE, CONNECTION, INSTALLATION, false);
     }
 
     private void activeIs(long id, ConnectionConfig config) {

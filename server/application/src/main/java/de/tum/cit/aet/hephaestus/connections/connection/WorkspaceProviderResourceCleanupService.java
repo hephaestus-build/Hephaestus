@@ -53,8 +53,6 @@ class WorkspaceProviderResourceCleanupService implements WorkspaceProviderResour
         // Without its strategy nothing here can erase the integration's data: the purge disconnects it, and its removal
         // waits for authorization.
         for (Connection connection : connections.findByWorkspaceIdAndKindIn(workspaceId, strategies.kinds())) {
-            // A connection that a reopening added comes only from a read after the reopening committed, and this check
-            // then stops before it.
             if (!stillRemoving.getAsBoolean()) return;
             if (connection.getState() != ConnectionState.DISCONNECTED) {
                 // The admin disconnect: it keeps the credential for the removal below. It also stops a sync that

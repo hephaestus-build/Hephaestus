@@ -260,12 +260,12 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
                     .isExactlyInstanceOf(InstallationRefusedException.class)
                     .hasCauseInstanceOf(WebClientResponseException.Forbidden.class);
         }
-        verify(problems).observeInstallation(11, true);
+        verify(problems).observeInstallation(7L, 11, true);
 
         refused.set(false);
         nanos.addAndGet(Duration.ofMinutes(1).toNanos());
         assertThat(tokens.installationToken(11)).isEqualTo("ghs_test");
-        verify(problems).observeInstallation(11, false);
+        verify(problems).observeInstallation(7L, 11, false);
         verifyNoMoreInteractions(problems);
     }
 
@@ -288,7 +288,7 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
 
     @Test
     void shouldGiveTheTokenWhenTheAnswerCannotBeRecorded() {
-        doThrow(new IllegalStateException("fixture")).when(problems).observeInstallation(11, false);
+        doThrow(new IllegalStateException("fixture")).when(problems).observeInstallation(7L, 11, false);
 
         assertThat(service().installationToken(11)).isEqualTo("ghs_test");
     }
@@ -320,7 +320,7 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
         }
 
         assertThat(mints).hasValue(1);
-        verify(problems).observeInstallation(11, false);
+        verify(problems).observeInstallation(7L, 11, false);
         verifyNoMoreInteractions(problems);
     }
 

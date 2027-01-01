@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.integrations.WebhookRoutingProperties;
 import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSignatureVerifier.VerificationResult;
 import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSignatureVerifier.WebhookRequest;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubProperties;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
@@ -219,7 +220,8 @@ class GitHubWebhookSignatureVerifierTest extends BaseUnitTest {
                         new GitHubWebhookProperties(secret, previous, UNTIL.toString()),
                         new WebhookRoutingProperties(null, null),
                         clock),
-                new GitHubSubjectKeyDeriver());
+                new GitHubSubjectKeyDeriver(
+                        new GitHubProperties(new GitHubProperties.App(42L, null, null, null, null, null))));
     }
 
     private static String hmacHex(String secret, byte[] body) {

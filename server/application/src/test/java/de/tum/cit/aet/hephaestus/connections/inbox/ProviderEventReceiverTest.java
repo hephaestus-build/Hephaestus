@@ -23,8 +23,8 @@ import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals.Arrival;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception.Stored;
 import de.tum.cit.aet.hephaestus.connections.integrations.VerifiedEvent;
-import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationWork;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
@@ -50,8 +50,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
     private static final Recipient SECOND = new Recipient(8, 12, "https://other.example.test", 32L, 5);
 
     private static final OrganizationContext HOST = new OrganizationContext(1, "host.example", true);
-    private final ProviderEventReceiver.InstallationOwner installations =
-            mock(ProviderEventReceiver.InstallationOwner.class);
+    private final OrganizationJobs organizations = mock(OrganizationJobs.class);
     private final ProviderEventStore store = mock(ProviderEventStore.class);
     private final InboxArrivals inboxArrivals = mock(InboxArrivals.class);
     private final ProviderEventHandlerResolver resolver = mock(ProviderEventHandlerResolver.class);
@@ -106,44 +105,46 @@ class ProviderEventReceiverTest extends BaseUnitTest {
     }
 
     @Test
-    void routesInstallationsByTheirVerifiedIdInsteadOfTheReceivingHost() {
-        var owner = new OrganizationContext(2, "team.example", false);
-        when(installations.kind()).thenReturn(KIND);
-        when(installations.find("42")).thenAnswer(invocation -> {
-            assertThat(InstallationWork.active()).isTrue();
-            assertThat(OrganizationContext.current()).isEmpty();
-            return Optional.of(owner);
-        });
+    void storesTheInstallationForEachOrganizationThatUsesIt() {
+        var other = new OrganizationContext(2, "team.example", false);
+        when(organizations.active()).thenReturn(List.of(HOST, other));
         when(connections.recipients(eq(KIND), any())).thenAnswer(invocation -> {
-            assertThat(OrganizationContext.current()).contains(owner);
-            return new Recipients.Installation("https://gitlab.example.test");
+            var owner = OrganizationContext.current().orElseThrow();
+            return new Recipients(List.of(owner.equals(HOST) ? FIRST : SECOND), List.of());
         });
         when(store.store(anyList())).thenReturn(1);
-        assertThat(installation(null)).isEqualTo(new Stored(1));
-        assertThat(arrivals()).singleElement().satisfies(arrival -> {
-            assertThat(arrival.workspaceId()).isNull();
-            assertThat(arrival.details().sourceServerUrl()).isEqualTo("https://gitlab.example.test");
-        });
+        assertThat(installation(null)).isEqualTo(new Stored(2));
+        ArgumentCaptor<List<Arrival>> stored = ArgumentCaptor.captor();
+        verify(store, times(2)).store(stored.capture());
+        assertThat(stored.getAllValues())
+                .flatExtracting(rows -> rows)
+                .extracting(Arrival::workspaceId)
+                .containsExactly(7L, 8L);
     }
 
     @Test
-    void unknownInstallationWaitsOutsideTheHostAndCannotDeliverWork() {
-        when(installations.kind()).thenReturn(KIND);
-        when(installations.find("42")).thenReturn(Optional.empty());
-        assertThat(installation(new VerifiedEvent.Work("team", "repo"))).isEqualTo(new Stored(0));
-        verifyNoInteractions(connections, store);
-        when(connections.recipients(eq(KIND), any()))
-                .thenReturn(new Recipients.Installation("https://gitlab.example.test"));
-        when(store.store(anyList())).thenAnswer(invocation -> {
-            assertThat(InstallationWork.active()).isTrue();
-            assertThat(OrganizationContext.current()).isEmpty();
-            return 1;
+    void failureInOneOrganizationDoesNotPreventTheNextAndRequestsRedelivery() {
+        var other = new OrganizationContext(2, "team.example", false);
+        when(organizations.active()).thenReturn(List.of(HOST, other));
+        when(connections.recipients(eq(KIND), any())).thenAnswer(invocation -> {
+            if (OrganizationContext.current().orElseThrow().equals(HOST))
+                throw new DataAccessResourceFailureException("fixture");
+            return new Recipients(List.of(SECOND), List.of());
         });
-        assertThat(installation(null)).isEqualTo(new Stored(1));
+        assertThatThrownBy(() -> installation(null)).isInstanceOf(DataAccessResourceFailureException.class);
+        assertThat(arrivals()).extracting(Arrival::workspaceId).containsExactly(8L);
+    }
+
+    @Test
+    void unknownInstallationStoresNoPersonalData() {
+        when(organizations.active()).thenReturn(List.of(HOST));
+        found(List.of(), List.of("no-subscription"));
+        assertThat(installation(null)).isEqualTo(new Stored(0));
+        assertThat(arrivals()).isEmpty();
     }
 
     private Reception installation(VerifiedEvent.@Nullable Work work) {
-        var sender = new VerifiedEvent.Installation("https://gitlab.example.test", "42", work);
+        var sender = new VerifiedEvent.Installation("https://gitlab.example.test", 42L, "42", work);
         return HOST.bind()
                 .call(() -> receiver()
                         .receive(KIND, new VerifiedEvent(SUBJECT, sender, false, List.of()), "delivery", BODY));
@@ -229,7 +230,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
     }
 
     private void found(List<Recipient> active, List<String> refusals) {
-        when(connections.recipients(eq(KIND), any())).thenReturn(new Recipients.Connections(active, refusals));
+        when(connections.recipients(eq(KIND), any())).thenReturn(new Recipients(active, refusals));
     }
 
     private static Reception receive(ProviderEventReceiver receiver, List<String> resources) {
@@ -251,7 +252,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
                 mock(EventTraceContext.class),
                 new TransactionTemplate(manager),
                 List.of(admissions),
-                List.of(installations));
+                organizations);
         receivers.add(receiver);
         return receiver;
     }

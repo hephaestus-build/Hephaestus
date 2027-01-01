@@ -4636,20 +4636,6 @@ CREATE TABLE github.deleted_item (
     CONSTRAINT ck_deleted_item_kind CHECK (((kind)::text = ANY ((ARRAY['ISSUE'::character varying, 'COMMENT'::character varying, 'REVIEW_COMMENT'::character varying])::text[])))
 );
 
-CREATE TABLE github.installation (
-    installation_id bigint CONSTRAINT github_installation_installation_id_not_null NOT NULL,
-    account_id bigint,
-    account_type character varying(16) CONSTRAINT github_installation_account_type_not_null NOT NULL,
-    account_login character varying(255),
-    decided_at timestamp(6) with time zone,
-    decided_by_account_id bigint,
-    received_at timestamp(6) with time zone CONSTRAINT github_installation_received_at_not_null NOT NULL,
-    status character varying(16) CONSTRAINT github_installation_status_not_null NOT NULL,
-    workspace_id bigint,
-    CONSTRAINT ck_installation_account_type CHECK (((account_type)::text = ANY (ARRAY[('USER'::character varying)::text, ('ORGANIZATION'::character varying)::text]))),
-    CONSTRAINT ck_installation_status CHECK (((status)::text = ANY (ARRAY[('PENDING'::character varying)::text, ('DECLINED'::character varying)::text, ('ADOPTED'::character varying)::text])))
-);
-
 CREATE TABLE github.issue (
     node_id text,
     id bigint DEFAULT nextval('public.tool_row_id_seq'::regclass) NOT NULL,
@@ -5018,7 +5004,7 @@ CREATE TABLE github.webhook_redelivery_position (
 CREATE TABLE github.workspace_organization (
     organization_id bigint NOT NULL,
     workspace_id bigint NOT NULL,
-    connection_id bigint
+    connection_id bigint NOT NULL
 );
 
 CREATE TABLE github.workspace_team (
@@ -5757,7 +5743,7 @@ CREATE TABLE public.auth_event (
     details text,
     elevated_via_instance_admin boolean DEFAULT false NOT NULL,
     emergency_access_id bigint,
-    CONSTRAINT ck_auth_event_event_type CHECK (((event_type)::text = ANY ((ARRAY['ORGANIZATION_CHANGED'::character varying, 'EMERGENCY_ACCESS_CHANGED'::character varying, 'INTEGRATION_APP_CHANGED'::character varying, 'FIRST_ADMIN_ASSIGNED'::character varying, 'WORKSPACE_REVIEW_PERMISSION'::character varying, 'ORGANIZATION_CREATED'::character varying, 'ORGANIZATION_ROLE_CHANGED'::character varying, 'LOGIN'::character varying, 'PASSKEY_CHANGED'::character varying, 'PASSKEY_VERIFIED'::character varying, 'LOGIN_FAILED'::character varying, 'LOGOUT'::character varying, 'TOKEN_REFRESH'::character varying, 'JWT_REVOKED'::character varying, 'IDENTITY_LINKED'::character varying, 'IDENTITY_UNLINKED'::character varying, 'IMPERSONATION_BEGIN'::character varying, 'IMPERSONATION_END'::character varying, 'ACCOUNT_DELETED'::character varying, 'EXPORT_REQUESTED'::character varying, 'PERSON_DATA_PREVIEWED'::character varying, 'PERSON_DATA_EXPORTED'::character varying, 'PERSON_DATA_ERASURE_REQUESTED'::character varying, 'APP_ROLE_CHANGED'::character varying, 'ACCOUNT_STATUS_CHANGED'::character varying, 'RESEARCH_CONSENT_REVOKED'::character varying, 'WORKSPACE_ELEVATION'::character varying, 'GITHUB_INSTALLATION_ADOPTED'::character varying, 'GITHUB_INSTALLATION_DECLINED'::character varying, 'WORKSPACE_OWNER_CHANGE'::character varying, 'WORKSPACE_DELETION'::character varying, 'PROVIDER_RESOURCE_RELEASE'::character varying, 'WORKSPACE_LLM_CONNECTION_CHANGE'::character varying, 'LLM_CONNECTION_CREATED'::character varying, 'LLM_CONNECTION_UPDATED'::character varying, 'LLM_CONNECTION_DELETED'::character varying, 'LLM_MODEL_CREATED'::character varying, 'LLM_MODEL_UPDATED'::character varying, 'LLM_MODEL_DELETED'::character varying, 'LLM_MODEL_PRICE_CHANGED'::character varying, 'LLM_MODEL_SHARING_CHANGED'::character varying, 'LLM_SETTINGS_CHANGED'::character varying, 'LOGIN_PROVIDER_CREATED'::character varying, 'LOGIN_PROVIDER_UPDATED'::character varying, 'LOGIN_PROVIDER_DELETED'::character varying, 'SILENT_MODE_CHANGED'::character varying, 'PUBLIC_USAGE_CHANGED'::character varying, 'PRODUCT_FEEDBACK_DESTINATIONS_CHANGED'::character varying, 'PRODUCT_FEEDBACK_CLEANUP_CONFIRMED'::character varying, 'PRODUCT_FEEDBACK_FILED_BY_ADMIN'::character varying, 'RESEARCH_DATASET_RELEASED'::character varying, 'RESEARCH_REMOVAL_RECORDED'::character varying, 'MCP_CLIENT_APPROVED'::character varying, 'MCP_CLIENT_REFUSED'::character varying, 'MCP_CLIENT_REVOKED'::character varying, 'OPERATOR_STATEMENT_CHANGED'::character varying, 'PERSON_DATA_NAMESPACE_REMEDIED'::character varying, 'RESTORE_CHECKS_STOPPED'::character varying, 'RESTORE_HOLD_RAISED'::character varying, 'PUBLIC_ADDRESS_CONFIRMED'::character varying, 'PROVIDER_CHANGES_HELD'::character varying, 'INSTANCE_EVENT_REPLAYED'::character varying, 'RESEARCH_RESERVED_DAYS_CHANGED'::character varying, 'WORKSPACE_TOKEN_REPLACEMENT'::character varying, 'WORKSPACE_TOKEN_CONNECTION'::character varying, 'WORKSPACE_CREATION_WITH_TOKEN'::character varying, 'EMERGENCY_STOP_CHANGED'::character varying])::text[]))),
+    CONSTRAINT ck_auth_event_event_type CHECK (((event_type)::text = ANY ((ARRAY['ORGANIZATION_CHANGED'::character varying, 'EMERGENCY_ACCESS_CHANGED'::character varying, 'INTEGRATION_APP_CHANGED'::character varying, 'FIRST_ADMIN_ASSIGNED'::character varying, 'WORKSPACE_REVIEW_PERMISSION'::character varying, 'ORGANIZATION_CREATED'::character varying, 'ORGANIZATION_ROLE_CHANGED'::character varying, 'LOGIN'::character varying, 'PASSKEY_CHANGED'::character varying, 'PASSKEY_VERIFIED'::character varying, 'LOGIN_FAILED'::character varying, 'LOGOUT'::character varying, 'TOKEN_REFRESH'::character varying, 'JWT_REVOKED'::character varying, 'IDENTITY_LINKED'::character varying, 'IDENTITY_UNLINKED'::character varying, 'IMPERSONATION_BEGIN'::character varying, 'IMPERSONATION_END'::character varying, 'ACCOUNT_DELETED'::character varying, 'EXPORT_REQUESTED'::character varying, 'PERSON_DATA_PREVIEWED'::character varying, 'PERSON_DATA_EXPORTED'::character varying, 'PERSON_DATA_ERASURE_REQUESTED'::character varying, 'APP_ROLE_CHANGED'::character varying, 'ACCOUNT_STATUS_CHANGED'::character varying, 'RESEARCH_CONSENT_REVOKED'::character varying, 'WORKSPACE_ELEVATION'::character varying, 'WORKSPACE_OWNER_CHANGE'::character varying, 'WORKSPACE_DELETION'::character varying, 'PROVIDER_RESOURCE_RELEASE'::character varying, 'WORKSPACE_LLM_CONNECTION_CHANGE'::character varying, 'LLM_CONNECTION_CREATED'::character varying, 'LLM_CONNECTION_UPDATED'::character varying, 'LLM_CONNECTION_DELETED'::character varying, 'LLM_MODEL_CREATED'::character varying, 'LLM_MODEL_UPDATED'::character varying, 'LLM_MODEL_DELETED'::character varying, 'LLM_MODEL_PRICE_CHANGED'::character varying, 'LLM_MODEL_SHARING_CHANGED'::character varying, 'LLM_SETTINGS_CHANGED'::character varying, 'LOGIN_PROVIDER_CREATED'::character varying, 'LOGIN_PROVIDER_UPDATED'::character varying, 'LOGIN_PROVIDER_DELETED'::character varying, 'SILENT_MODE_CHANGED'::character varying, 'PUBLIC_USAGE_CHANGED'::character varying, 'PRODUCT_FEEDBACK_DESTINATIONS_CHANGED'::character varying, 'PRODUCT_FEEDBACK_CLEANUP_CONFIRMED'::character varying, 'PRODUCT_FEEDBACK_FILED_BY_ADMIN'::character varying, 'RESEARCH_DATASET_RELEASED'::character varying, 'RESEARCH_REMOVAL_RECORDED'::character varying, 'MCP_CLIENT_APPROVED'::character varying, 'MCP_CLIENT_REFUSED'::character varying, 'MCP_CLIENT_REVOKED'::character varying, 'OPERATOR_STATEMENT_CHANGED'::character varying, 'PERSON_DATA_NAMESPACE_REMEDIED'::character varying, 'RESTORE_CHECKS_STOPPED'::character varying, 'RESTORE_HOLD_RAISED'::character varying, 'PUBLIC_ADDRESS_CONFIRMED'::character varying, 'PROVIDER_CHANGES_HELD'::character varying, 'RESEARCH_RESERVED_DAYS_CHANGED'::character varying, 'WORKSPACE_TOKEN_REPLACEMENT'::character varying, 'WORKSPACE_TOKEN_CONNECTION'::character varying, 'WORKSPACE_CREATION_WITH_TOKEN'::character varying, 'EMERGENCY_STOP_CHANGED'::character varying])::text[]))),
     CONSTRAINT ck_auth_event_result CHECK (((result)::text = ANY (ARRAY[('SUCCESS'::character varying)::text, ('FAILURE'::character varying)::text])))
 )
 PARTITION BY RANGE (occurred_at);
@@ -7440,7 +7426,7 @@ CREATE TABLE public.provider_credential_pause (
 );
 
 CREATE TABLE public.provider_event (
-    organization_id bigint DEFAULT nullif(current_setting('hephaestus.organization_id', true), '')::bigint,
+    organization_id bigint NOT NULL DEFAULT nullif(current_setting('hephaestus.organization_id', true), '')::bigint,
     id bigint NOT NULL,
     workspace_id bigint,
     provider character varying(16) NOT NULL,
@@ -7469,8 +7455,6 @@ CREATE TABLE public.provider_event (
     about text[] DEFAULT '{}'::text[] NOT NULL,
     trace_context jsonb,
     connection_id bigint,
-    CONSTRAINT ck_provider_event_organization CHECK (organization_id IS NOT NULL
-        OR (workspace_id IS NULL AND connection_id IS NULL AND starts_with(scope_key, 'installation:'))),
     CONSTRAINT ck_provider_event_counts CHECK (((attempt >= 0) AND (failures >= 0) AND (lease_epoch >= 0))),
     CONSTRAINT ck_provider_event_dead CHECK ((((state)::text = 'DEAD'::text) = (error_class IS NOT NULL))),
     CONSTRAINT ck_provider_event_ended CHECK ((((state)::text = ANY (ARRAY[('DONE'::character varying)::text, ('DEAD'::character varying)::text])) = (ended_at IS NOT NULL))),
@@ -8637,9 +8621,6 @@ ALTER TABLE ONLY github.connected_repository
 ALTER TABLE ONLY github.deleted_item
     ADD CONSTRAINT deleted_item_pkey PRIMARY KEY (repository_id, kind, native_id);
 
-ALTER TABLE ONLY github.installation
-    ADD CONSTRAINT installation_pkey PRIMARY KEY (installation_id);
-
 ALTER TABLE ONLY github.issue_assignee
     ADD CONSTRAINT issue_assignee_pkey PRIMARY KEY (issue_id, user_id);
 
@@ -8770,7 +8751,7 @@ ALTER TABLE ONLY github.webhook_redelivery_position
     ADD CONSTRAINT webhook_redelivery_position_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY github.workspace_organization
-    ADD CONSTRAINT workspace_organization_pkey PRIMARY KEY (organization_id);
+    ADD CONSTRAINT workspace_organization_pkey PRIMARY KEY (workspace_id, connection_id);
 
 ALTER TABLE ONLY github.workspace_team
     ADD CONSTRAINT workspace_team_pkey PRIMARY KEY (team_id, workspace_id);
@@ -9769,10 +9750,6 @@ CREATE INDEX idx_comment_pull_request ON github.comment USING btree (pull_reques
 
 CREATE INDEX idx_connected_repository_provider_native ON github.connected_repository USING btree (server_id, native_id, id);
 
-CREATE INDEX idx_installation_decided_by ON github.installation USING btree (decided_by_account_id);
-
-CREATE INDEX idx_installation_workspace ON github.installation USING btree (workspace_id);
-
 CREATE INDEX idx_issue_assignee_user_id ON github.issue_assignee USING btree (user_id);
 
 CREATE INDEX idx_issue_author_id ON github.issue USING btree (author_id);
@@ -9865,7 +9842,7 @@ CREATE UNIQUE INDEX uk_connected_repository_chosen ON github.connected_repositor
 
 CREATE UNIQUE INDEX uk_connected_repository_path ON github.connected_repository USING btree (workspace_id, connection_id, lower((name_with_owner)::text));
 
-CREATE UNIQUE INDEX uk_workspace_organization_connection ON github.workspace_organization USING btree (workspace_id, connection_id) NULLS NOT DISTINCT;
+CREATE INDEX ix_workspace_organization_organization ON github.workspace_organization USING btree (organization_id);
 
 CREATE INDEX idx_approval_user ON gitlab.approval USING btree (user_id);
 
@@ -10497,11 +10474,11 @@ CREATE UNIQUE INDEX uq_connection_one_active_slack_per_team ON public.connection
 
 CREATE UNIQUE INDEX uq_connection_one_active_slack_per_workspace ON public.connection USING btree (workspace_id) WHERE (((state)::text = 'ACTIVE'::text) AND ((kind)::text = 'SLACK'::text));
 
-CREATE UNIQUE INDEX uq_connection_one_github_installation ON public.connection USING btree (github_installation_id) WHERE ((state)::text <> 'DISCONNECTED'::text);
-
 CREATE UNIQUE INDEX uq_connection_one_github_token_per_workspace ON public.connection USING btree (workspace_id) WHERE (((kind)::text = 'GITHUB'::text) AND ((config ->> 'mode'::text) = 'GITHUB_PAT'::text));
 
-CREATE UNIQUE INDEX uq_connection_workspace_github_installation ON public.connection USING btree (workspace_id, github_installation_id) WHERE (github_installation_id IS NOT NULL);
+CREATE UNIQUE INDEX uq_connection_workspace_github_installation
+    ON public.connection (github_app_id, github_installation_id, workspace_id) NULLS NOT DISTINCT
+    WHERE github_installation_id IS NOT NULL AND state <> 'DISCONNECTED';
 
 CREATE UNIQUE INDEX uq_issued_jwt_live_successor ON public.issued_jwt USING btree (account_id, predecessor_jti) WHERE ((predecessor_jti IS NOT NULL) AND (revoked_at IS NULL));
 
@@ -11159,12 +11136,6 @@ ALTER TABLE ONLY github.connected_repository
 
 ALTER TABLE ONLY github.connected_repository
     ADD CONSTRAINT sfk_connected_repository_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id);
-
-ALTER TABLE ONLY github.installation
-    ADD CONSTRAINT sfk_installation_decided_by_account FOREIGN KEY (decided_by_account_id) REFERENCES public.account(id) ON DELETE SET NULL;
-
-ALTER TABLE ONLY github.installation
-    ADD CONSTRAINT sfk_installation_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY github.issue
     ADD CONSTRAINT sfk_issue_provider FOREIGN KEY (server_id) REFERENCES public.integration_server(id);
@@ -12853,7 +12824,6 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.connected_repository TO hephae
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.deleted_item TO hephaestus_app;
 
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.installation TO hephaestus_app;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.issue TO hephaestus_app;
 
@@ -13374,8 +13344,6 @@ ALTER TABLE public.identity ADD CONSTRAINT fk_identity_organization FOREIGN KEY 
 
 ALTER TABLE public.provider_event ADD CONSTRAINT fk_provider_event_server
     FOREIGN KEY (organization_id,server_id) REFERENCES public.integration_server(organization_id,id);
-ALTER TABLE public.provider_event ADD CONSTRAINT ck_provider_event_server
-    CHECK (organization_id IS NOT NULL OR server_id IS NULL);
 CREATE INDEX idx_provider_event_server ON public.provider_event(organization_id,server_id) WHERE server_id IS NOT NULL;
 
 ALTER TABLE public.provider_event ADD CONSTRAINT fk_provider_event_organization
@@ -14215,18 +14183,16 @@ BEGIN
         -- The publication handler binds the stored organization before it reads.
         IF t.relation IN ('public.integration_app'::regclass, 'public.llm_model'::regclass,
                           'public.event_publication'::regclass) THEN CONTINUE; END IF;
-        -- In GitHub, organization_id and installation.account_id are native identifiers.
+        -- In GitHub, organization_id is a native identifier.
         rule := CASE
             WHEN t.relation='public.llm_budget'::regclass THEN
                 'organization_id IS NULL OR organization_id = public.current_organization()'
-            WHEN t.relation='public.provider_event'::regclass THEN
-                'organization_id = public.current_organization() OR (organization_id IS NULL
-                    AND public.current_organization() IS NULL
-                    AND current_setting(''hephaestus.installation_worker'', true) = ''on'')'
             WHEN t.schema_name='public' AND 'organization_id'=ANY(t.columns)
                 THEN CASE WHEN 'organization_id'=ANY(t.required)
                     THEN 'organization_id = public.current_organization()'
                     ELSE 'organization_id IS NOT DISTINCT FROM public.current_organization()' END
+            WHEN t.relation='github.workspace_organization'::regclass
+                THEN 'workspace_id IN (SELECT id FROM public.workspace) AND organization_id IN (SELECT id FROM github.organization)'
             WHEN 'workspace_id'=ANY(t.required)
                 THEN 'workspace_id IN (SELECT id FROM public.workspace)'
             WHEN 'account_id'=ANY(t.required) AND t.schema_name <> 'github'
@@ -14391,18 +14357,6 @@ $$;
 REVOKE ALL ON FUNCTION public.lift_restore_barrier() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.lift_restore_barrier() TO hephaestus_app;
 
--- Route a known installation without exposing the workspace directory to the delivery worker.
-CREATE FUNCTION public.github_installation_organization(p_installation bigint) RETURNS bigint
-    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-    SELECT w.organization_id
-    FROM github.installation i JOIN public.workspace w ON w.id = i.workspace_id
-    WHERE i.installation_id = p_installation AND i.status = 'ADOPTED'
-        AND public.current_organization() IS NULL AND current_setting('hephaestus.installation_worker', true) = 'on'
-$$;
-
-REVOKE ALL ON FUNCTION public.github_installation_organization(bigint) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.github_installation_organization(bigint) TO hephaestus_app;
-
 -- The authenticated runtime addresses a workspace or a draft before it can open an organization transaction.
 CREATE FUNCTION public.runtime_workspace_organization(p_workspace bigint) RETURNS bigint
     LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
@@ -14538,30 +14492,6 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.finish_organization_erasure() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.finish_organization_erasure() TO hephaestus_app;
-
--- A verified setup can claim its pending installation without listing other requests.
-CREATE FUNCTION public.bind_github_installation(installation bigint, native_account bigint, account_type text, p_workspace bigint)
-    RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-BEGIN
-    PERFORM FROM public.connection c JOIN public.workspace w ON w.id=c.workspace_id
-    WHERE w.organization_id=public.current_organization() AND c.workspace_id=p_workspace
-        AND c.kind='GITHUB' AND c.state='ACTIVE' AND c.github_installation_id=installation
-        AND native_account > 0
-    FOR UPDATE OF c;
-    IF NOT FOUND THEN RETURN false; END IF;
-    INSERT INTO github.installation AS i
-        (installation_id, account_id, account_type, workspace_id, status, received_at, decided_at)
-    VALUES (installation, native_account, account_type, p_workspace, 'ADOPTED', now(), now())
-    ON CONFLICT (installation_id) DO UPDATE
-    SET workspace_id=EXCLUDED.workspace_id, status='ADOPTED', account_id=EXCLUDED.account_id,
-        decided_at=CASE WHEN i.status='ADOPTED' THEN i.decided_at ELSE now() END
-    WHERE i.account_type=EXCLUDED.account_type AND (i.account_id IS NULL OR i.account_id=EXCLUDED.account_id)
-        AND ((i.status='PENDING' AND i.workspace_id IS NULL) OR (i.status='ADOPTED' AND i.workspace_id=EXCLUDED.workspace_id));
-    RETURN FOUND;
-END $$;
-
-REVOKE ALL ON FUNCTION public.bind_github_installation(bigint,bigint,text,bigint) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.bind_github_installation(bigint,bigint,text,bigint) TO hephaestus_app;
 
 ALTER TABLE public.feedback_plan
     ADD COLUMN finding_id uuid,

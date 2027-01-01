@@ -103,7 +103,8 @@ class GitHubScopeSyncTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         lenient()
-                .when(repositoryMonitors.ensureAllInstallationRepositoriesCovered(100L, null, true))
+                .when(repositoryMonitors.ensureAllInstallationRepositoriesCovered(
+                        WORKSPACE_ID, CONNECTION_ID, 100L, null, true))
                 .thenReturn(true);
         scopeSync = new GitHubScopeSync(
                 syncTargetProvider,
@@ -148,7 +149,8 @@ class GitHubScopeSyncTest extends BaseUnitTest {
         scopeSync.syncNewConnection(WORKSPACE_ID, handle);
 
         var order = inOrder(repositoryMonitors, dataSyncService);
-        order.verify(repositoryMonitors).ensureAllInstallationRepositoriesCovered(100L, null, true);
+        order.verify(repositoryMonitors)
+                .ensureAllInstallationRepositoriesCovered(WORKSPACE_ID, CONNECTION_ID, 100L, null, true);
         order.verify(dataSyncService).syncAllRepositories(WORKSPACE_ID, handle);
     }
 
@@ -156,7 +158,7 @@ class GitHubScopeSyncTest extends BaseUnitTest {
     void shouldReadTheCurrentSelectionWhenAnInstallationEventOvertakesDiscovery() {
         when(syncTargetProvider.getSyncSession(WORKSPACE_ID, IntegrationKind.GITHUB))
                 .thenReturn(Optional.of(session()));
-        when(repositoryMonitors.ensureAllInstallationRepositoriesCovered(100L, null, true))
+        when(repositoryMonitors.ensureAllInstallationRepositoriesCovered(WORKSPACE_ID, CONNECTION_ID, 100L, null, true))
                 .thenReturn(false);
         var handle = mock(SyncExecutionHandle.class);
 
@@ -299,7 +301,8 @@ class GitHubScopeSyncTest extends BaseUnitTest {
             when(syncTargetProvider.getSyncSession(WORKSPACE_ID, IntegrationKind.GITHUB))
                     .thenReturn(Optional.of(session()))
                     .thenReturn(Optional.of(replacement));
-            when(repositoryMonitors.ensureAllInstallationRepositoriesCovered(100L, null, true))
+            when(repositoryMonitors.ensureAllInstallationRepositoriesCovered(
+                            WORKSPACE_ID, CONNECTION_ID, 100L, null, true))
                     .thenReturn(true);
 
             scopeSync.syncWorkspaceNow(WORKSPACE_ID, handle, SyncJobType.INITIAL);
@@ -313,7 +316,8 @@ class GitHubScopeSyncTest extends BaseUnitTest {
             SyncTarget lost = target(1L, "acme/lost");
             SyncTarget added = target(2L, "acme/added");
             stubSession("", List.of(lost));
-            when(repositoryMonitors.ensureAllInstallationRepositoriesCovered(100L, null, true))
+            when(repositoryMonitors.ensureAllInstallationRepositoriesCovered(
+                            WORKSPACE_ID, CONNECTION_ID, 100L, null, true))
                     .thenAnswer(ignored -> {
                         stubSession("", List.of(added));
                         return true;
@@ -330,7 +334,8 @@ class GitHubScopeSyncTest extends BaseUnitTest {
         void shouldSyncTheKnownRepositoriesWithAWarningWhenTheComparisonDidNotFinish() {
             SyncTarget known = target(1L, "acme/known");
             stubSession("", List.of(known));
-            when(repositoryMonitors.ensureAllInstallationRepositoriesCovered(100L, null, true))
+            when(repositoryMonitors.ensureAllInstallationRepositoriesCovered(
+                            WORKSPACE_ID, CONNECTION_ID, 100L, null, true))
                     .thenReturn(false);
             when(dataSyncService.syncSyncTarget(known)).thenReturn(true);
 
@@ -344,7 +349,8 @@ class GitHubScopeSyncTest extends BaseUnitTest {
         void shouldSyncTheKnownRepositoriesWithAWarningWhenTheComparisonFails() {
             SyncTarget known = target(1L, "acme/known");
             stubSession("", List.of(known));
-            when(repositoryMonitors.ensureAllInstallationRepositoriesCovered(100L, null, true))
+            when(repositoryMonitors.ensureAllInstallationRepositoriesCovered(
+                            WORKSPACE_ID, CONNECTION_ID, 100L, null, true))
                     .thenThrow(new CannotAcquireLockException("workspace"));
             when(dataSyncService.syncSyncTarget(known)).thenReturn(true);
 

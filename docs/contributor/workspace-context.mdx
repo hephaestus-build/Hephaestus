@@ -63,7 +63,7 @@ For the restricted application role, PostgreSQL refuses a query that needs a row
 If PostgreSQL reports that a query would be affected by a row security policy, check the transaction boundary.
 
 Bind the organization before you start the transaction.
-Only work on unassigned installations uses `InstallationWork`.
+For a GitHub App delivery, `ProviderEventReceiver` binds each active organization separately.
 
 The transaction manager enables row policies for the transaction and sets its scope in the same statement.
 Commit and rollback restore the pool settings.
