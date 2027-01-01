@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.metamodel.spi.ValueAccess;
 import org.hibernate.type.SqlTypes;
@@ -48,6 +49,10 @@ class ConnectionConfigType implements CompositeUserType<ConnectionConfig> {
         @Nullable
         Long installationId;
 
+        @Column(name = "app_id")
+        @Nullable
+        UUID oauthAppId;
+
         /** Spelled as in {@code identity_provider.server_url}, because queries join the two. */
         @Column(name = "server_url", length = 512)
         @Nullable
@@ -65,7 +70,7 @@ class ConnectionConfigType implements CompositeUserType<ConnectionConfig> {
 
     /** Hibernate numbers the attributes of {@link Columns} in alphabetical order. */
     private static final List<String> ATTRIBUTES =
-            List.of("appId", "gitlabGroupId", "installationId", "serverUrl", "settings", "teamId");
+            List.of("appId", "gitlabGroupId", "installationId", "oauthAppId", "serverUrl", "settings", "teamId");
 
     private static final int SETTINGS = ATTRIBUTES.indexOf("settings");
 
@@ -89,6 +94,7 @@ class ConnectionConfigType implements CompositeUserType<ConnectionConfig> {
 
     @Override
     public @Nullable Object getPropertyValue(ConnectionConfig config, int attribute) {
+        if (ATTRIBUTES.get(attribute).equals("oauthAppId")) return config.oauthAppId();
         Map<String, Object> keys = mapper.convertValue(config, KEYS);
         if (attribute != SETTINGS) return keys.get(ATTRIBUTES.get(attribute));
         ATTRIBUTES.forEach(keys::remove);
@@ -108,6 +114,8 @@ class ConnectionConfigType implements CompositeUserType<ConnectionConfig> {
         // A config without an address can mean github.com. A row without one is broken, so its token must not go there.
         if (!Objects.equals(config.configuredUrl(), keys.get("serverUrl")))
             throw new IllegalStateException("A stored connection does not name its server");
+        if (!Objects.equals(config.oauthAppId(), keys.get("oauthAppId")))
+            throw new IllegalStateException("A stored connection does not name its app");
         return config;
     }
 

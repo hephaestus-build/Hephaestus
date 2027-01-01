@@ -21,6 +21,7 @@ record SharedParts(ArtifactIndex index, EvidenceObjects objects, Clock clock) {
             long workspace,
             String identity,
             String text,
+            boolean allowInline,
             List<String> dependencies,
             List<Long> accounts,
             BooleanSupplier permitted) {
@@ -35,7 +36,7 @@ record SharedParts(ArtifactIndex index, EvidenceObjects objects, Clock clock) {
         var id = UUID.randomUUID();
         var pin = EvidenceService.JSON.createObjectNode().put("identity", identity);
         var metadata = new ArtifactIndex.Metadata(digest, PART, pin, bytes.length, accounts, dependencies, null);
-        if (existing.isEmpty() && bytes.length <= INLINE_BYTES)
+        if (allowInline && existing.isEmpty() && bytes.length <= INLINE_BYTES)
             pin.put(
                     "ciphertext",
                     Base64.getEncoder().encodeToString(metadata.key().encrypt(workspace, id, bytes)));

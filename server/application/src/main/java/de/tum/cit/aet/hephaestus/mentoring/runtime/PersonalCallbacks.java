@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.ai.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
@@ -56,11 +57,13 @@ class PersonalCallbacks implements SessionCallbacks {
 
     @Override
     @Transactional
+    @OrganizationJob(OrganizationJob.Scope.CURRENT)
     public JsonNode pay(Binding b, String op, Function<ModelRoute, JsonNode> charge) {
         return charge.apply(route(b, hold(b)));
     }
 
     @Override
+    @OrganizationJob(OrganizationJob.Scope.CURRENT)
     public JsonNode invoke(Binding b, String op, JsonNode body) {
         var caller = new SessionCalls.Caller(
                 b.workspace(),

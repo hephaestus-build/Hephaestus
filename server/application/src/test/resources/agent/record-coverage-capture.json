@@ -9,7 +9,7 @@
   },
   "manifest" : {
     "contractVersion" : "3.5.0",
-    "catalogDigest" : "c25126debb88f4e79c43652fd7f6cfb4bb573e5ef489fdfe08cd9bb34b77f84d",
+    "catalogDigest" : "a6c6f3887d0945340b75ce35e009c0a1a7fbafcc1999332d93e01f68d9eb1206",
     "itemKind" : "github.pull_request",
     "capturedAt" : "2026-10-14T00:00:00Z",
     "sources" : [ {
@@ -31,22 +31,17 @@
         "commit" : "FORBIDDEN"
       },
       "files" : [ {
-        "path" : "context/citable-records/scm.pull-request.core/d10863c27fc66455b2eea6c316bc255b110c9c62d9f3f0c1dc044ed9e30b6dd0.txt",
-        "mediaType" : "text/plain",
-        "sha256" : "0e100ea6b067c91a0c019afbbbeaf4c34b3c7c9a64fd35738951fae60e614fec",
-        "bytes" : 9
-      }, {
         "path" : "context/citable-records/scm.pull-request.core/e9cc725d601ac1abdf6c9b69a63acd6a935f73f8d6687bdddcbc272decad9520.txt",
         "mediaType" : "text/plain",
         "sha256" : "0e100ea6b067c91a0c019afbbbeaf4c34b3c7c9a64fd35738951fae60e614fec",
         "bytes" : 9
       }, {
-        "path" : "context/citable-records/scm.pull-request.core/5a4369ef3b1122cf4463e099396b32d18b92f220d58b7cf68aae5af9e500721c.txt",
+        "path" : "context/citable-records/scm.pull-request.core/d10863c27fc66455b2eea6c316bc255b110c9c62d9f3f0c1dc044ed9e30b6dd0.txt",
         "mediaType" : "text/plain",
-        "sha256" : "4e8e15379de9fe002455b64e6151cdfad38d0b9512a05fc32205a0ce86bea308",
-        "bytes" : 22
+        "sha256" : "0e100ea6b067c91a0c019afbbbeaf4c34b3c7c9a64fd35738951fae60e614fec",
+        "bytes" : 9
       }, {
-        "path" : "evidence/metadata.json",
+        "path" : "evidence/metadata-alias.json",
         "mediaType" : "application/json",
         "sha256" : "87a456f6dfa1bf67f30de264b6c087d1bc282ced810612a5cb7a981e6002234a",
         "bytes" : 66
@@ -56,24 +51,21 @@
         "sha256" : "4e8e15379de9fe002455b64e6151cdfad38d0b9512a05fc32205a0ce86bea308",
         "bytes" : 22
       }, {
-        "path" : "evidence/metadata-alias.json",
+        "path" : "evidence/metadata.json",
         "mediaType" : "application/json",
         "sha256" : "87a456f6dfa1bf67f30de264b6c087d1bc282ced810612a5cb7a981e6002234a",
         "bytes" : 66
+      }, {
+        "path" : "context/citable-records/scm.pull-request.core/5a4369ef3b1122cf4463e099396b32d18b92f220d58b7cf68aae5af9e500721c.txt",
+        "mediaType" : "text/plain",
+        "sha256" : "4e8e15379de9fe002455b64e6151cdfad38d0b9512a05fc32205a0ce86bea308",
+        "bytes" : 22
       } ]
     } ],
     "refusals" : [ ],
     "files" : [ {
       "kind" : "scm.pull-request.core",
       "file" : {
-        "path" : "context/citable-records/scm.pull-request.core/d10863c27fc66455b2eea6c316bc255b110c9c62d9f3f0c1dc044ed9e30b6dd0.txt",
-        "mediaType" : "text/plain",
-        "sha256" : "0e100ea6b067c91a0c019afbbbeaf4c34b3c7c9a64fd35738951fae60e614fec",
-        "bytes" : 9
-      }
-    }, {
-      "kind" : "scm.pull-request.core",
-      "file" : {
         "path" : "context/citable-records/scm.pull-request.core/e9cc725d601ac1abdf6c9b69a63acd6a935f73f8d6687bdddcbc272decad9520.txt",
         "mediaType" : "text/plain",
         "sha256" : "0e100ea6b067c91a0c019afbbbeaf4c34b3c7c9a64fd35738951fae60e614fec",
@@ -82,15 +74,15 @@
     }, {
       "kind" : "scm.pull-request.core",
       "file" : {
-        "path" : "context/citable-records/scm.pull-request.core/5a4369ef3b1122cf4463e099396b32d18b92f220d58b7cf68aae5af9e500721c.txt",
+        "path" : "context/citable-records/scm.pull-request.core/d10863c27fc66455b2eea6c316bc255b110c9c62d9f3f0c1dc044ed9e30b6dd0.txt",
         "mediaType" : "text/plain",
-        "sha256" : "4e8e15379de9fe002455b64e6151cdfad38d0b9512a05fc32205a0ce86bea308",
-        "bytes" : 22
+        "sha256" : "0e100ea6b067c91a0c019afbbbeaf4c34b3c7c9a64fd35738951fae60e614fec",
+        "bytes" : 9
       }
     }, {
       "kind" : "scm.pull-request.core",
       "file" : {
-        "path" : "evidence/metadata.json",
+        "path" : "evidence/metadata-alias.json",
         "mediaType" : "application/json",
         "sha256" : "87a456f6dfa1bf67f30de264b6c087d1bc282ced810612a5cb7a981e6002234a",
         "bytes" : 66
@@ -106,10 +98,18 @@
     }, {
       "kind" : "scm.pull-request.core",
       "file" : {
-        "path" : "evidence/metadata-alias.json",
+        "path" : "evidence/metadata.json",
         "mediaType" : "application/json",
         "sha256" : "87a456f6dfa1bf67f30de264b6c087d1bc282ced810612a5cb7a981e6002234a",
         "bytes" : 66
+      }
+    }, {
+      "kind" : "scm.pull-request.core",
+      "file" : {
+        "path" : "context/citable-records/scm.pull-request.core/5a4369ef3b1122cf4463e099396b32d18b92f220d58b7cf68aae5af9e500721c.txt",
+        "mediaType" : "text/plain",
+        "sha256" : "4e8e15379de9fe002455b64e6151cdfad38d0b9512a05fc32205a0ce86bea308",
+        "bytes" : 22
       }
     } ],
     "citableTexts" : [ {

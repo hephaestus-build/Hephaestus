@@ -83,7 +83,7 @@ class WorkspaceAppsDatabaseTest {
     private Registration app(
             JdbcClient jdbc, @Nullable Long organization, @Nullable Long workspace, @Nullable Long server) {
         var id = UUID.randomUUID();
-        var registration = new Registration(id, "client-" + id, "secret-" + id, "file_metadata:read");
+        var registration = new Registration(id, "client-" + id, "secret-" + id, "file_metadata:read", null);
         jdbc.sql("""
                 INSERT INTO integration_app(id,organization_id,workspace_id,server_id,type,server_url,client_id,client_secret,scopes,version)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)

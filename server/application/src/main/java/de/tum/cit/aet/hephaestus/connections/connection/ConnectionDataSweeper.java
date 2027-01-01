@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CleanupRuns;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Clock;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -36,6 +37,7 @@ public class ConnectionDataSweeper {
         this.clock = clock;
     }
 
+    @OrganizationJob(OrganizationJob.Scope.INCLUDING_SUSPENDED)
     @Scheduled(cron = "0 5/10 * * * *")
     @SchedulerLock(name = "connection-data-erasure", lockAtMostFor = "PT30M", lockAtLeastFor = "PT30S")
     public void sweep() {

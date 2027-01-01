@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.practices.practice;
 
-import de.tum.cit.aet.hephaestus.practices.version.WorkflowDrafts;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
@@ -22,6 +21,7 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.version.WorkflowDrafts;
 import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeFileProblemDTO;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
@@ -120,8 +120,10 @@ public class PracticeDraftService {
                     .map(draft -> draft.document().kind().value())
                     .collect(Collectors.toSet());
             compiled = new PracticeChanges.Compiled(
-                    account, base, runtime.orElseThrow().compile(
-                            ctx.id(), account, folder.key(), source, workflows.declarations(kinds, source)));
+                    account,
+                    base,
+                    runtime.orElseThrow()
+                            .compile(ctx.id(), account, folder.key(), source, workflows.declarations(kinds, source)));
         } else if (base != null) throw new InvalidInputException("Send workflowBase with the files of a workflow.");
         var saved = changes.save(ctx, read.drafts(), compiled);
         return IntStream.range(0, saved.size())

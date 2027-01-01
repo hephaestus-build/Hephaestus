@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.workspace;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.spi.ToolRepositoryAccess;
 import de.tum.cit.aet.hephaestus.work.workspace.metrics.MonitoredRepositoryMetrics;
@@ -74,6 +75,7 @@ public class RepositoryReadersMeter {
                 .register(meterRegistry);
     }
 
+    @OrganizationJob
     @Scheduled(fixedDelayString = "PT1M", initialDelayString = "PT1M")
     public void measure() {
         List<MonitoredReadersProof> proofs;

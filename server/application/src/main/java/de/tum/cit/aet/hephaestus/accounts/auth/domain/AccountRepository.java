@@ -24,6 +24,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Cross-module handle on {@link Account}. The auth module owns account mutations. */
 @Repository
@@ -121,6 +122,7 @@ public interface AccountRepository extends JpaRepository<Account, Long>, AuditAc
            AND a.id > :afterId
          ORDER BY a.id
         """)
+    @Transactional(readOnly = true)
     List<Long> findDeleting(@Param("afterId") long afterId, Pageable pageable);
 
     /**

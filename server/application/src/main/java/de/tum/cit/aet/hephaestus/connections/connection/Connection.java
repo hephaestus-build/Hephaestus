@@ -89,6 +89,10 @@ public class Connection {
     @Column(name = "server_id")
     private @Nullable Long serverId;
 
+    public @Nullable UUID getAppId() {
+        return config.oauthAppId();
+    }
+
     public @Nullable Long getServerId() {
         return serverId;
     }

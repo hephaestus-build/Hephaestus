@@ -36,17 +36,12 @@
 				"kind",
 				"displayName",
 				"description",
-				"selectionScope",
 				"itemKinds",
 				"defaultRequirement",
 				"authority",
 				"identity",
 				"supportsComplete",
 				"supportsEmpty",
-				"privacyClass",
-				"supportedAbsenceStates",
-				"retentionPolicy",
-				"erasurePolicy",
 				"permittedUses",
 				"citation"
 			],
@@ -64,11 +59,6 @@
 					"type": "string",
 					"minLength": 1,
 					"description": "Plain-language summary of the source content."
-				},
-				"selectionScope": {
-					"type": "string",
-					"minLength": 1,
-					"description": "Exact object, fields, limits, ordering, and exclusions captured by this source."
 				},
 				"itemKinds": {
 					"type": "array",
@@ -101,22 +91,6 @@
 					"type": "boolean",
 					"description": "Whether a successful complete capture may legitimately contain no logical items."
 				},
-				"privacyClass": {
-					"enum": [
-						"INTERNAL",
-						"PERSONAL",
-						"SENSITIVE_PERSONAL"
-					],
-					"description": "Minimum privacy risk class of the source content."
-				},
-				"retentionPolicy": {
-					"const": "AGENT_EVIDENCE_RETENTION",
-					"description": "Closed retention policy governing captured evidence."
-				},
-				"erasurePolicy": {
-					"const": "WORKSPACE_AND_PERSON_ERASURE",
-					"description": "Closed erasure policy governing source and derived content."
-				},
 				"permittedUses": {
 					"type": "array",
 					"minItems": 1,
@@ -130,20 +104,6 @@
 						]
 					},
 					"description": "Product purposes for which the runtime permits use of this source."
-				},
-				"supportedAbsenceStates": {
-					"type": "array",
-					"minItems": 1,
-					"uniqueItems": true,
-					"items": {
-						"enum": [
-							"NOT_COLLECTED",
-							"UNAVAILABLE",
-							"REDACTED",
-							"COLLECTION_ERROR"
-						]
-					},
-					"description": "Non-available outcomes the runtime can represent for this source."
 				},
 				"defaultRequirement": {
 					"type": "boolean",
@@ -175,7 +135,7 @@
 					}
 				}
 			},
-			"description": "Authority, capture, quality, privacy, retention, erasure, and absence semantics for one evidence source."
+			"description": "The uses and citation rules that a source permits."
 		},
 		"identity": {
 			"type": "object",

@@ -1,8 +1,8 @@
 {
 	"NOT_FOUND": {
 		"contractVersion": "3.5.0",
-		"catalogDigest": "c25126debb88f4e79c43652fd7f6cfb4bb573e5ef489fdfe08cd9bb34b77f84d",
-		"itemKind": "scm.pull_request",
+		"catalogDigest": "a6c6f3887d0945340b75ce35e009c0a1a7fbafcc1999332d93e01f68d9eb1206",
+		"itemKind": "github.pull_request",
 		"manifestCapturedAt": "2026-01-01T00:00:00Z",
 		"decidedAt": "2026-01-01T00:00:00Z",
 		"decisions": [
@@ -39,8 +39,8 @@
 	},
 	"FOUND": {
 		"contractVersion": "3.5.0",
-		"catalogDigest": "c25126debb88f4e79c43652fd7f6cfb4bb573e5ef489fdfe08cd9bb34b77f84d",
-		"itemKind": "scm.pull_request",
+		"catalogDigest": "a6c6f3887d0945340b75ce35e009c0a1a7fbafcc1999332d93e01f68d9eb1206",
+		"itemKind": "github.pull_request",
 		"manifestCapturedAt": "2026-01-01T00:00:00Z",
 		"decidedAt": "2026-01-01T00:00:00Z",
 		"decisions": [
@@ -77,8 +77,8 @@
 	},
 	"UNDECIDABLE": {
 		"contractVersion": "3.5.0",
-		"catalogDigest": "c25126debb88f4e79c43652fd7f6cfb4bb573e5ef489fdfe08cd9bb34b77f84d",
-		"itemKind": "scm.pull_request",
+		"catalogDigest": "a6c6f3887d0945340b75ce35e009c0a1a7fbafcc1999332d93e01f68d9eb1206",
+		"itemKind": "github.pull_request",
 		"manifestCapturedAt": "2026-01-01T00:00:00Z",
 		"decidedAt": "2026-01-01T00:00:00Z",
 		"decisions": [

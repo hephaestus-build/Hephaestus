@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.practices.version;
 
-import de.tum.cit.aet.hephaestus.work.evidence.WorkflowVocabulary;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogLock;
+import de.tum.cit.aet.hephaestus.work.evidence.WorkflowVocabulary;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import jakarta.persistence.EntityManager;
@@ -15,9 +15,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
@@ -153,7 +153,8 @@ public class WorkflowDrafts {
             links.put(link.getSlug(), Long.toString(link.getVersionId()));
             kinds.add(link.getKind());
         }
-        var roles = compiled == null ? List.<String>of()
+        var roles = compiled == null
+                ? List.<String>of()
                 : compiled.path("graph").path("roles").propertyNames();
         return new State(
                 active,

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.accounts.auth.spi;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 
 /** Credentials for server-side exchanges after the caller has authorized the workspace operation. */
 public interface WorkspaceApps {
@@ -12,7 +13,12 @@ public interface WorkspaceApps {
     /** A callback or refresh must use the registration recorded at authorization, even if a closer one now exists. */
     Optional<Registration> find(long workspaceId, IntegrationKind kind, UUID appId);
 
-    record Registration(UUID appId, String clientId, String clientSecret, String scopes) {
+    record Registration(
+            UUID appId,
+            String clientId,
+            String clientSecret,
+            String scopes,
+            @Nullable String nativeAppId) {
         @Override
         public String toString() {
             return "Registration[appId=" + appId + "]";

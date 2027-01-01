@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.integrations.github.installation;
 
 import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.GitHubInstallationRepository.Pending;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
@@ -41,6 +42,7 @@ public class GitHubPendingInstallationJob {
         this.transactions = new TransactionTemplate(transactionManager);
     }
 
+    @OrganizationJob
     @Scheduled(fixedDelayString = "PT5M", initialDelayString = "PT5M")
     @WorkspaceAgnostic("A pending installation belongs to no workspace yet")
     @SchedulerLock(name = "github-pending-installations", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")

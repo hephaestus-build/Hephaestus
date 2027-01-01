@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecretOwner;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import java.security.KeyFactory;
@@ -150,6 +151,7 @@ public class JwtSigningKeyService implements JWKSource<SecurityContext>, SystemS
      * Retires each key that a newer key replaced before every token it signed expired: {@code access-ttl}, plus the
      * cache period in which another replica still signed with it.
      */
+    @InstallationJob("All issuers use the signing keys of the installation.")
     @Scheduled(fixedDelayString = "PT10M", initialDelayString = "PT1M")
     @SchedulerLock(name = "jwt-signing-key-retirement", lockAtMostFor = "PT5M", lockAtLeastFor = "PT10S")
     @Transactional

@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.ai.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -497,6 +498,7 @@ public class RuntimePayments {
         pools.leaveQueue(null, workspace, run);
     }
 
+    @OrganizationJob
     @Scheduled(fixedDelay = 30000)
     @Transactional
     @WorkspaceAgnostic("Release expired reservations with no dispatch, locking each grant in its own workspace")

@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.ProductFe
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.RepositoryCheck;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.UpdateProductFeedbackDestinationsDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryExclusion;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryExcludedFromWorkspacesEvent;
@@ -198,6 +199,7 @@ class DestinationService {
      * repository is no longer touched and can be monitored again. It fills in an ID that is missing, and reports a
      * name that now leads to another repository, but it never changes a stored ID.
      */
+    @OrganizationJob
     @Scheduled(fixedDelayString = "PT15M", initialDelayString = "PT1M")
     @SchedulerLock(name = "product-feedback-private-repository", lockAtMostFor = "PT10M", lockAtLeastFor = "PT1M")
     @WorkspaceAgnostic("The repository leaves every workspace that monitors it")
@@ -232,6 +234,7 @@ class DestinationService {
      * Reads the public repository's open issues for duplicate suggestions. A repository that turned private keeps its
      * name in the settings, but its titles must not reach a model that drafts public text.
      */
+    @OrganizationJob
     @Scheduled(fixedDelayString = "PT15M", initialDelayString = "PT1M")
     @SchedulerLock(name = "product-feedback-snapshot", lockAtMostFor = "PT10M", lockAtLeastFor = "PT1M")
     @WorkspaceAgnostic("The instance's one destination row; no workspace")

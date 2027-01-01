@@ -42,7 +42,11 @@ public final class CanonicalDigest {
     }
 
     public static String sha256Hex(String value) {
-        return HexFormat.of().formatHex(sha256().digest(value.getBytes(StandardCharsets.UTF_8)));
+        return sha256Hex(value.getBytes(StandardCharsets.UTF_8));
+    }
+
+    public static String sha256Hex(byte[] value) {
+        return HexFormat.of().formatHex(sha256().digest(value));
     }
 
     private static MessageDigest sha256() {

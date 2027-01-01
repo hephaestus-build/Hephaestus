@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.platform.async;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import lombok.extern.slf4j.Slf4j;
@@ -10,7 +11,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.Ordered;
 import org.springframework.core.task.AsyncTaskExecutor;
-import org.springframework.core.task.support.ContextPropagatingTaskDecorator;
 import org.springframework.core.task.support.TaskExecutorAdapter;
 import org.springframework.scheduling.annotation.AsyncConfigurer;
 import org.springframework.scheduling.annotation.EnableAsync;
@@ -43,7 +43,7 @@ public class SpringAsyncConfig implements AsyncConfigurer {
         executor.setMaxPoolSize(16);
         executor.setQueueCapacity(500);
         executor.setThreadNamePrefix("async-");
-        executor.setTaskDecorator(new ContextPropagatingTaskDecorator());
+        executor.setTaskDecorator(OrganizationJobs.taskDecorator());
         // Let in-flight async DB work finish before the EntityManagerFactory closes on shutdown.
         executor.setWaitForTasksToCompleteOnShutdown(true);
         executor.setAwaitTerminationSeconds(30);
@@ -60,7 +60,7 @@ public class SpringAsyncConfig implements AsyncConfigurer {
         executor.setMaxPoolSize(threads);
         executor.setQueueCapacity(0);
         executor.setThreadNamePrefix("sync-run-");
-        executor.setTaskDecorator(new ContextPropagatingTaskDecorator());
+        executor.setTaskDecorator(OrganizationJobs.taskDecorator());
         // SyncJobService (a lifecycle phase above) records cooperative cancellation first; runners
         // observe it and unwind on their own. shutdownNow is the backstop that bounds context close
         // rather than leaking this non-daemon pool — it must never be the primary mechanism, since an
@@ -79,7 +79,7 @@ public class SpringAsyncConfig implements AsyncConfigurer {
     @Bean(name = "providerQuestionExecutor")
     public AsyncTaskExecutor providerQuestionExecutor() {
         TaskExecutorAdapter executor = new TaskExecutorAdapter(Executors.newVirtualThreadPerTaskExecutor());
-        executor.setTaskDecorator(new ContextPropagatingTaskDecorator());
+        executor.setTaskDecorator(OrganizationJobs.taskDecorator());
         return executor;
     }
 
@@ -89,7 +89,7 @@ public class SpringAsyncConfig implements AsyncConfigurer {
     @ConditionalOnMissingBean(name = "monitoringExecutor")
     public AsyncTaskExecutor monitoringExecutor() {
         TaskExecutorAdapter executor = new TaskExecutorAdapter(Executors.newVirtualThreadPerTaskExecutor());
-        executor.setTaskDecorator(new ContextPropagatingTaskDecorator());
+        executor.setTaskDecorator(OrganizationJobs.taskDecorator());
         return executor;
     }
 }

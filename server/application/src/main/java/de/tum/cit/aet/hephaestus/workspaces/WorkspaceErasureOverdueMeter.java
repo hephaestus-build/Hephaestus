@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.metrics.WorkspaceMetrics;
 import io.micrometer.core.instrument.Gauge;
@@ -45,6 +46,7 @@ public class WorkspaceErasureOverdueMeter {
                 .register(meterRegistry);
     }
 
+    @OrganizationJob(OrganizationJob.Scope.INCLUDING_SUSPENDED)
     @Scheduled(fixedDelayString = "PT5M", initialDelayString = "PT1M")
     public void measure() {
         Instant now = Instant.now();

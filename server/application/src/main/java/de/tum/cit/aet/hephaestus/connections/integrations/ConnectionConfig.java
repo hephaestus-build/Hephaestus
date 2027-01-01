@@ -14,6 +14,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
 
@@ -26,6 +27,11 @@ import org.jspecify.annotations.Nullable;
 public interface ConnectionConfig {
     /** The one kind of connection that can store these settings. */
     IntegrationKind kind();
+
+    /** The registration pinned at authorization, if the tool uses OAuth. */
+    default @Nullable UUID oauthAppId() {
+        return null;
+    }
 
     /** Project only a root that the caller has independently authorized for this connection. */
     default ProviderReference.Place rootPlace(

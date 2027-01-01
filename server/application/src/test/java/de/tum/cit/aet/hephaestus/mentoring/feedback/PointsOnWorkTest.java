@@ -137,6 +137,18 @@ class PointsOnWorkTest extends BaseUnitTest {
 
     private Said said(String role) {
         return new Said(
-                check.getId(), finding, review, Instant.EPOCH, 5, AUTHOR, role, true, "MAJOR", "words", null, null, List.of());
+                check.getId(),
+                finding,
+                review,
+                Instant.EPOCH,
+                5,
+                AUTHOR,
+                role,
+                true,
+                "MAJOR",
+                "words",
+                null,
+                null,
+                List.of());
     }
 }
