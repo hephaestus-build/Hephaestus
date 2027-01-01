@@ -85,8 +85,14 @@ class StoredTransitionQualificationTest {
                     """
                     INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
                         VALUES(997106,'w997106','W997106','w997106','ORG','ACTIVE');
-                    INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,origin,provider_team_id,config)
-                        VALUES(997106,997106,'SLACK','T997106','ACTIVE','https://slack.com','T997106','{"mode":"SLACK"}')""",
+                    INSERT INTO integration_server(id,type,server_url)
+                        VALUES(997106,'SLACK','https://slack.com');
+                    INSERT INTO integration_app(id,organization_id,server_id,native_app_id,client_id,client_secret,signing_secret,scopes,version)
+                        SELECT '00000000-0000-0000-0000-000000997106',organization_id,id,'A997106','app','fixture','fixture','chat:write',0
+                        FROM integration_server WHERE id=997106;
+                    INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,origin,provider_team_id,config,server_id,app_id)
+                        VALUES(997106,997106,'SLACK','T997106','ACTIVE','https://slack.com','T997106','{"mode":"SLACK"}',
+                            997106,'00000000-0000-0000-0000-000000997106')""",
                     "UPDATE connection SET lifecycle_generation = lifecycle_generation + 1 WHERE id = 997106",
                     "SELECT authorization_generation = 2 FROM connection WHERE id = 997106"),
             new StoredTransition(
