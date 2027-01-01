@@ -74,6 +74,6 @@ class PublicUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationT
     }
 
     private static void admin(HttpHeaders headers) {
-        headers.setBearerAuth("mock-jwt-token-for-admin-user");
+        headers.setBearerAuth("mock-jwt-token-for-organization-admin-user");
     }
 }

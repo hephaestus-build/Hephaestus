@@ -518,7 +518,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
     private WebTestClient.ResponseSpec erasureReply(UUID id, long administratorId, boolean externalCopiesRemoved) {
         return client.post()
                 .uri("/admin/person-data/{id}/erase", id)
-                .headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + administratorId))
+                .headers(headers -> headers.setBearerAuth("mock-jwt-organization-admin-" + administratorId))
                 .bodyValue(Map.of("externalCopiesRemoved", externalCopiesRemoved))
                 .exchange();
     }

@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
-import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
+import de.tum.cit.aet.hephaestus.testconfig.WithOrganizationAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithUser;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import java.sql.Connection;
@@ -113,7 +113,7 @@ class LoginProviderAdminControllerIntegrationTest extends AbstractWorkspaceInteg
     }
 
     @Test
-    @WithAdminUser
+    @WithOrganizationAdminUser
     void adminCanCreateAndListWithoutLeakingTheSecret() {
         Map<String, Object> body = Map.of(
                 "registrationId",
@@ -165,7 +165,7 @@ class LoginProviderAdminControllerIntegrationTest extends AbstractWorkspaceInteg
     }
 
     @Test
-    @WithAdminUser
+    @WithOrganizationAdminUser
     void aRefusedUpdateLeavesNoSuccessOnTheTrail() {
         createGitLabProvider("gitlab-mover", "https://gitlab.mover.test")
                 .expectStatus()
@@ -201,7 +201,7 @@ class LoginProviderAdminControllerIntegrationTest extends AbstractWorkspaceInteg
 
     /** Two admins at once: each request alone leaves the other provider, both together would lock everyone out. */
     @Test
-    @WithAdminUser
+    @WithOrganizationAdminUser
     void keepsOneProviderWhenTheLastTwoAreRemovedAtOnce() throws Exception {
         createProvider("gitlab-one", "GITLAB", "https://gitlab.one.test");
         createProvider("gitlab-two", "GITLAB", "https://gitlab.two.test");
@@ -265,7 +265,7 @@ class LoginProviderAdminControllerIntegrationTest extends AbstractWorkspaceInteg
     }
 
     @Test
-    @WithAdminUser
+    @WithOrganizationAdminUser
     void countsTheActiveAccountsThatSignInOnlyThroughTheProvider() {
         createProvider("gitlab-only", "GITLAB", "https://gitlab.only.test");
         createProvider("gitlab-other", "GITLAB", "https://gitlab.other.test");
@@ -322,7 +322,7 @@ class LoginProviderAdminControllerIntegrationTest extends AbstractWorkspaceInteg
     }
 
     @Test
-    @WithAdminUser
+    @WithOrganizationAdminUser
     void aGitLabWhoseHostIsNoLongerAllowedIsNoOtherWayToSignIn() {
         createProvider("gitlab-only", "GITLAB", "https://gitlab.only.test");
         createProvider("gitlab-moved", "GITLAB", "https://gitlab.moved.test");
@@ -338,7 +338,7 @@ class LoginProviderAdminControllerIntegrationTest extends AbstractWorkspaceInteg
     }
 
     @Test
-    @WithAdminUser
+    @WithOrganizationAdminUser
     void aGitLabWhoseHostIsNoLongerAllowedDoesNotLetTheLastProviderGo() {
         createProvider("gitlab-last", "GITLAB", "https://gitlab.last.test");
         createProvider("gitlab-moved", "GITLAB", "https://gitlab.moved.test");
@@ -370,7 +370,7 @@ class LoginProviderAdminControllerIntegrationTest extends AbstractWorkspaceInteg
     }
 
     @Test
-    @WithAdminUser
+    @WithOrganizationAdminUser
     void aProviderThatNobodyUsedHasNoDependentAccounts() {
         createProvider("gitlab-new", "GITLAB", "https://gitlab.new.test");
 

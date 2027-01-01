@@ -29,7 +29,7 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
         persistUser("admin");
     }
 
-    private static final String ADMIN_TOKEN = "mock-jwt-token-for-admin-user";
+    private static final String ADMIN_TOKEN = "mock-jwt-token-for-organization-admin-user";
     private static final String MENTOR_TOKEN = "mock-jwt-token-for-mentor-user";
 
     @Autowired
@@ -208,14 +208,16 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     @Test
-    void nonAdminIsForbidden() {
-        webTestClient
-                .get()
-                .uri("/admin/workspaces")
-                .headers(h -> h.setBearerAuth(MENTOR_TOKEN))
-                .exchange()
-                .expectStatus()
-                .isForbidden()
-                .expectBody(Void.class);
+    void shouldRefuseAMemberAndAnInstanceAdmin() {
+        for (String token : new String[] {MENTOR_TOKEN, "mock-jwt-token-for-admin-user"}) {
+            webTestClient
+                    .get()
+                    .uri("/admin/workspaces")
+                    .headers(h -> h.setBearerAuth(token))
+                    .exchange()
+                    .expectStatus()
+                    .isForbidden()
+                    .expectBody(Void.class);
+        }
     }
 }

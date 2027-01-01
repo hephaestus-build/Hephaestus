@@ -95,13 +95,13 @@ class McpTokenRestRefusalIntegrationTest extends RealAuthIntegrationTest {
                 .contains(authProperties.audience());
 
         // The browser session reaches both endpoints, so each refusal below is about the token.
-        get("/admin/settings/silent-mode", HttpHeaders.COOKIE, cookieName + "=" + browser)
+        get("/admin/settings/emergency-stop", HttpHeaders.COOKIE, cookieName + "=" + browser)
                 .isOk()
                 .expectBody(Void.class);
         get("/workspaces/" + SLUG + "/mcp-grants", HttpHeaders.COOKIE, cookieName + "=" + browser)
                 .isOk()
                 .expectBody(Void.class);
-        for (String path : new String[] {"/admin/settings/silent-mode", "/workspaces/" + SLUG + "/mcp-grants"}) {
+        for (String path : new String[] {"/admin/settings/emergency-stop", "/workspaces/" + SLUG + "/mcp-grants"}) {
             get(path, HttpHeaders.AUTHORIZATION, "Bearer " + tokens.accessToken())
                     .isUnauthorized()
                     .expectBody(Void.class);

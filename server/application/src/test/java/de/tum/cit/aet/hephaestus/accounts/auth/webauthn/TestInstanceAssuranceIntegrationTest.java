@@ -51,9 +51,9 @@ class TestInstanceAssuranceIntegrationTest extends RealAuthIntegrationTest {
     private String cookie;
 
     private Account account(boolean admin) {
-        var account = new Account("Test-instance administrator");
+        var account = new Account("Test organization administrator");
         if (admin) {
-            account.setAppRole(Account.AppRole.APP_ADMIN);
+            account.setOrganizationAdmin(true);
         }
         account.setPasskeyProtectionEnabled(true);
         account.setPasskeyRecoveryRequired(true);

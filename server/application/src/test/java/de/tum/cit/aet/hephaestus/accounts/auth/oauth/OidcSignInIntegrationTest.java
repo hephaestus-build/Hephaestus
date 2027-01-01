@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthDatasource;
@@ -921,9 +922,7 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private Account administrator() {
-        var account = new Account("Login provider administrator");
-        account.setAppRole(Account.AppRole.APP_ADMIN);
-        return accounts.saveAndFlush(account);
+        return accounts.saveAndFlush(AccountFixtures.organizationAdmin("Login provider administrator"));
     }
 
     private WebTestClient.ResponseSpec patchProvider(Account admin, String registration, Map<String, String> patch) {

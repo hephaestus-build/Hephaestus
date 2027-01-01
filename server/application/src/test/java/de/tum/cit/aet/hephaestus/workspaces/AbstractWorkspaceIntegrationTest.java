@@ -185,6 +185,10 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
         return fixtureSql.read(jdbc -> accountRepository.save(AccountFixtures.instanceAdmin(displayName)));
     }
 
+    protected Account persistOrganizationAdmin(String displayName) {
+        return fixtureSql.read(jdbc -> accountRepository.save(AccountFixtures.organizationAdmin(displayName)));
+    }
+
     protected User persistUser(String login) {
         return fixtureSql.read(jdbc -> insertUser(login));
     }

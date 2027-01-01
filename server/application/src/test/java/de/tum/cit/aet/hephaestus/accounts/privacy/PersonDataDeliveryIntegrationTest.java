@@ -38,7 +38,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * ADR 0164 decision 2 (#5390): an instance admin answers an access request by delivering the preview's records to the
+ * ADR 0164 decision 2 (#5390): an organization admin answers an access request by delivering the preview's records to the
  * person's own data exports. Only the person downloads them. A download shows only the rows that the preview froze and
  * that the person's current scope still selects, as they are at the download.
  */
@@ -81,7 +81,8 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
         workspace = createWorkspace(
                 "delivery-" + suffix, "Delivery", "delivery-" + suffix, AccountType.ORG, persistUser("dlv-" + suffix));
         person = Objects.requireNonNull(persistAccount("Delivered person").getId());
-        admin = Objects.requireNonNull(persistInstanceAdmin("Delivering admin").getId());
+        admin = Objects.requireNonNull(
+                persistOrganizationAdmin("Delivering admin").getId());
         workspaceMembershipService.createMembership(workspace, person, Membership.WorkspaceRole.MEMBER);
     }
 
@@ -588,16 +589,20 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     @Test
-    void shouldRefuseTheDeliveryWhenTheCallerIsNotAnInstanceAdmin() {
+    void shouldRefuseTheDeliveryWhenTheCallerIsNotAnOrganizationAdmin() {
         UUID request = previewPerson();
 
-        client.post()
-                .uri("/admin/person-data/{id}/delivery", request)
-                .headers(h -> h.setBearerAuth(member(person)))
-                .exchange()
-                .expectStatus()
-                .isForbidden()
-                .expectBody(Void.class);
+        String instanceAdmin =
+                "mock-jwt-admin-" + persistInstanceAdmin("Instance admin").getId();
+        for (String caller : new String[] {member(person), instanceAdmin}) {
+            client.post()
+                    .uri("/admin/person-data/{id}/delivery", request)
+                    .headers(h -> h.setBearerAuth(caller))
+                    .exchange()
+                    .expectStatus()
+                    .isForbidden()
+                    .expectBody(Void.class);
+        }
         assertThat(deliveries(person)).isEmpty();
     }
 
@@ -711,7 +716,7 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     private static String admin(long account) {
-        return "mock-jwt-admin-" + account;
+        return "mock-jwt-organization-admin-" + account;
     }
 
     private static String member(long account) {

@@ -58,11 +58,12 @@ class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegration
 
     @BeforeEach
     void anInstanceAdmin() {
-        adminId = Objects.requireNonNull(persistInstanceAdmin("Operator admin").getId());
+        adminId = Objects.requireNonNull(
+                persistOrganizationAdmin("Operator admin").getId());
     }
 
     @Test
-    void shouldRefuseEveryoneButAnInstanceAdmin() {
+    void shouldRefuseEveryoneButAnOrganizationAdmin() {
         long memberId = Objects.requireNonNull(persistAccount("Plain member").getId());
         long ownerId = Objects.requireNonNull(persistAccount("Workspace owner").getId());
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("operator-owner"));
@@ -75,8 +76,11 @@ class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegration
                 .expectStatus()
                 .isUnauthorized()
                 .expectBody(Void.class);
-        for (long accountId : new long[] {memberId, ownerId}) {
-            put("mock-jwt-member-" + accountId, "\"none\"", statement("Example University", null, null))
+        String instanceAdmin =
+                "mock-jwt-admin-" + persistInstanceAdmin("Instance admin").getId();
+        for (String caller :
+                new String[] {"mock-jwt-member-" + memberId, "mock-jwt-member-" + ownerId, instanceAdmin}) {
+            put(caller, "\"none\"", statement("Example University", null, null))
                     .expectStatus()
                     .isForbidden()
                     .expectBody(Void.class);
@@ -200,7 +204,7 @@ class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegration
         String read = get().etag();
         int eventsBefore = events().size();
         long otherId =
-                Objects.requireNonNull(persistInstanceAdmin("Other admin").getId());
+                Objects.requireNonNull(persistOrganizationAdmin("Other admin").getId());
         var first = HeldTransaction.holdIn(transactions, jdbc, () -> {
             actAs(adminId);
             service.update(
@@ -209,7 +213,7 @@ class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegration
         });
 
         var second = CompletableFuture.supplyAsync(
-                () -> put("mock-jwt-admin-" + otherId, read, statement("Second University", null, null))
+                () -> put("mock-jwt-organization-admin-" + otherId, read, statement("Second University", null, null))
                         .expectBody(Void.class)
                         .returnResult()
                         .getStatus()
@@ -266,7 +270,7 @@ class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     private String admin() {
-        return "mock-jwt-admin-" + adminId;
+        return "mock-jwt-organization-admin-" + adminId;
     }
 
     private OperatorStatementSettingsDTO get() {

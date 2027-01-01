@@ -637,12 +637,22 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
         assertThat(receipts.ended).extracting(Receipt::outcome).containsExactly(ActionOutcome.CONFIRMED);
     }
 
-    /** An admin stops the instance, releases the stop, and then turns off silent mode, which the stop turned on. */
+    /**
+     * An instance admin stops the instance and releases the stop. An organization admin then turns off silent mode, which
+     * the stop turned on.
+     */
     private void stopReleaseAndAllowSends() {
         String token = "mock-jwt-admin-" + persistInstanceAdmin("Stop admin").getId();
         change(HttpMethod.PUT, "/admin/settings/emergency-stop", token, null, null);
         change(HttpMethod.DELETE, "/admin/settings/emergency-stop", token, "emergency_stop", null);
-        change(HttpMethod.PATCH, "/admin/settings/silent-mode", token, "silent_mode", "{\"engaged\":false}");
+        String organizationAdmin = "mock-jwt-organization-admin-"
+                + persistOrganizationAdmin("Silent mode admin").getId();
+        change(
+                HttpMethod.PATCH,
+                "/admin/settings/silent-mode",
+                organizationAdmin,
+                "silent_mode",
+                "{\"engaged\":false}");
     }
 
     /** @param tagOf the table whose revision the change names */

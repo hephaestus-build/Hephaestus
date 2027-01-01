@@ -226,9 +226,9 @@ class PublicAddressIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldKeepTheAddressRevisionWhenAnotherAdminChangesSilentMode() {
         PublicAddressRows.store(jdbc, OLD);
         PublicAddressDTO read = get();
-        var otherAdmin =
-                Objects.requireNonNull(persistInstanceAdmin("Silent mode admin").getId());
-        var token = "mock-jwt-admin-" + otherAdmin;
+        var otherAdmin = Objects.requireNonNull(
+                persistOrganizationAdmin("Silent mode admin").getId());
+        var token = "mock-jwt-organization-admin-" + otherAdmin;
         var silentRevision = webTestClient
                 .patch()
                 .uri("/admin/settings/silent-mode")

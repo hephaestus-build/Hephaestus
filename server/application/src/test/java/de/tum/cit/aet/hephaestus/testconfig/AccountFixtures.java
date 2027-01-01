@@ -20,6 +20,13 @@ public final class AccountFixtures {
         return account;
     }
 
+    /** An active account that administers its organization and has no role in the instance. */
+    public static Account organizationAdmin(String displayName) {
+        var account = new Account(displayName);
+        account.setOrganizationAdmin(true);
+        return account;
+    }
+
     /** Moves a new active or unclaimed account on to {@code status}. */
     public static void moveTo(Account account, Account.Status status) {
         if (account.getStatus() == status) {

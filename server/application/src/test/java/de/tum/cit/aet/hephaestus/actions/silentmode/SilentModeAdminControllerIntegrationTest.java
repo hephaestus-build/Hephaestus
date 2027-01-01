@@ -63,19 +63,23 @@ class SilentModeAdminControllerIntegrationTest extends AbstractWorkspaceIntegrat
 
     @BeforeEach
     void turnOffSilentMode() {
-        adminId =
-                Objects.requireNonNull(persistInstanceAdmin("Silent mode admin").getId());
-        admin = "mock-jwt-admin-" + adminId;
+        adminId = Objects.requireNonNull(
+                persistOrganizationAdmin("Silent mode admin").getId());
+        admin = "mock-jwt-organization-admin-" + adminId;
         SilentModeRows.turnOff(fixtureSql);
     }
 
     @Test
-    void shouldRefuseEveryoneButAnInstanceAdmin() {
+    void shouldRefuseEveryoneButAnOrganizationAdmin() {
         String member = "mock-jwt-member-" + persistAccount("Plain member").getId();
+        String instanceAdmin =
+                "mock-jwt-admin-" + persistInstanceAdmin("Instance admin").getId();
 
         read(null).expectStatus().isUnauthorized().expectBody(Void.class);
-        read(member).expectStatus().isForbidden().expectBody(Void.class);
-        change(member, true, null, null).expectStatus().isForbidden().expectBody(Void.class);
+        for (String caller : new String[] {member, instanceAdmin}) {
+            read(caller).expectStatus().isForbidden().expectBody(Void.class);
+            change(caller, true, null, null).expectStatus().isForbidden().expectBody(Void.class);
+        }
 
         assertThat(silentModeQuery.isSilentModeEngaged()).isFalse();
     }
@@ -126,7 +130,7 @@ class SilentModeAdminControllerIntegrationTest extends AbstractWorkspaceIntegrat
 
     @Test
     void shouldAskForARecentSignInOnlyToTurnSilentModeOff() {
-        String stale = "mock-jwt-stale-admin-" + adminId;
+        String stale = "mock-jwt-stale-organization-admin-" + adminId;
 
         SilentModeDTO on = body(change(stale, true, null, null));
         change(stale, false, null, on.etag())

@@ -106,6 +106,15 @@ public class TestSecurityConfig {
                 return numericSubject(
                         token, token.substring("mock-jwt-stale-admin-".length()), Instant.EPOCH, "app_admin");
             }
+            if (token.startsWith("mock-jwt-stale-organization-admin-")) {
+                return numericSubject(
+                        token,
+                        token.substring("mock-jwt-stale-organization-admin-".length()),
+                        Instant.EPOCH,
+                        "organization_admin");
+            }
+            // "mock-jwt-organization-admin-<accountId>": an administrator of the organization, who has no instance
+            // role.
             if (token.startsWith("mock-jwt-organization-admin-")) {
                 return numericSubject(
                         token, token.substring("mock-jwt-organization-admin-".length()), "organization_admin");
@@ -127,6 +136,10 @@ public class TestSecurityConfig {
                 username = "admin";
                 userId = "admin-user-id";
                 roles = new String[] {"app_admin"};
+            } else if ("mock-jwt-token-for-organization-admin-user".equals(token)) {
+                username = "admin";
+                userId = "admin-user-id";
+                roles = new String[] {"organization_admin"};
             } else {
                 // Any other token, "mock-jwt-token-for-test-user" included, is the default test user.
                 username = "testuser";
