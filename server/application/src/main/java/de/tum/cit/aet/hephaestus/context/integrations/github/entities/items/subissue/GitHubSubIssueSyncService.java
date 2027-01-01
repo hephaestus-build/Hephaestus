@@ -205,7 +205,7 @@ public class GitHubSubIssueSyncService {
     /** GitHub dates no link and no count. The parent's own update can be something else, such as a comment. */
     private void publishProgress(Issue parent, EventContext context) {
         events.publishEvent(new ScmDomainEvent.IssueUpdated(
-                GitHubPayloads.issueData(parent), Set.of(ScmItemEvents.ISSUE_PROGRESS_FIELD), null, context));
+                GitHubPayloads.issueData(parent), Set.of(ScmItemEvents.ISSUE_PROGRESS_FIELD), null, context, null));
     }
 
     private EventContext syncContext(Issue parent, Long scopeId) {

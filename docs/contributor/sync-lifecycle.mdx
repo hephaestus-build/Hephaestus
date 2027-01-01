@@ -701,6 +701,9 @@ Other lifecycle events have a source key.
   A force-push back to an earlier head is a new move.
 - A ready, draft or reopen is the change and the moment that the provider dates.
 - A close or a merge is the stored `closedAt` or `mergedAt`, which the webhook and the sync store alike.
+- A request for a review, or its removal, is the reviewer and the time.
+  It is an event when Hephaestus first stores a time for the request.
+  Thus, if a webhook and a sync report the same request, only the first report records an event.
 - A GitLab comment that starts a discussion on a diff line is one review.
   An edit of the comment, a redelivery and each later sync report the same review.
   Its activity entry keeps its time key, which is the stored `submittedAt`.
@@ -742,6 +745,23 @@ A draft and a reopen are published, but no item event records them.
   In a sync, a push and a ready have no date of their own.
   Thus, they take the last update of the pull request.
   An event older than the limit for late webhooks is recorded and starts no review.
+
+**An event says what it changed.**
+`ScmEventChanges` makes the rows of `item_event_change` for issues, pull requests and merge requests:
+
+- A push has the old and the new head commit.
+- A request for a review has the person who was asked as the new `reviewer`. Its removal has that person as the old one.
+  For a team, a `team` row without content says only that a team was asked.
+- An edit has a row without content for the title, the description or the closed issues.
+- An update of an issue has the old and the new state, type and milestone.
+  It also has each label and assignee that was added or removed.
+
+If Hephaestus does not know the old side, its row has no content.
+An event whose name says the whole change, such as a merge, has no rows.
+
+No practice starts on a request for a review.
+Only a webhook records a request on GitLab, because a sync gives no time for it.
+A submitted review ends a request on GitHub too. GitHub then sends no removal, so no event records this end.
 
 GitLab offers a merge for review after the read that follows the webhook.
 

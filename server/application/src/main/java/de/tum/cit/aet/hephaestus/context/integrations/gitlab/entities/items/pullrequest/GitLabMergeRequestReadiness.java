@@ -534,19 +534,24 @@ public class GitLabMergeRequestReadiness {
     /**
      * Records who asked each of {@code people} for a review, and when. A person who is no reviewer now gets no row,
      * and a later request stays.
+     *
+     * @return the people whose request had no time, or an earlier one
      */
-    void recordRequests(MergeRequest mergeRequest, List<User> people, Instant at, @Nullable User by) {
+    List<User> recordRequests(MergeRequest mergeRequest, List<User> people, Instant at, @Nullable User by) {
         Map<Long, Reviewer> stored = new HashMap<>();
         for (Reviewer reviewer : reviewers.findByMergeRequest_Id(mergeRequest.getId()))
             stored.put(reviewer.getUser().getId(), reviewer);
+        List<User> asked = new ArrayList<>();
         for (User person : people) {
             Reviewer reviewer = stored.get(person.getId());
             if (reviewer == null
                     || (reviewer.getRequestedAt() != null
                             && reviewer.getRequestedAt().isAfter(at))) continue;
+            if (!at.equals(reviewer.getRequestedAt())) asked.add(person);
             reviewer.setRequestedAt(at);
             reviewer.setRequestedBy(by);
         }
+        return asked;
     }
 
     private static Reviewer.@Nullable State state(String sent) {

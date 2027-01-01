@@ -26,7 +26,7 @@ public final class ScmEventPayload {
             @Nullable String issueType,
             @Nullable String milestone,
             @NonNull List<String> labels,
-            @NonNull List<String> assignees,
+            @NonNull List<Long> assigneeIds,
             @Nullable Instant createdAt,
             @Nullable Instant updatedAt,
             @Nullable Instant closedAt) {}

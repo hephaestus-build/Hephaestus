@@ -88,6 +88,21 @@ public record GitLabMergeRequestEventDTO(
                 .toList();
     }
 
+    /** The people whom this webhook's user asks no longer. */
+    public List<GitLabWebhookUser> removedReviewers() {
+        var change = changes == null ? null : changes.reviewers();
+        if (change == null
+                || change.previous() == null
+                || objectAttributes == null
+                || objectAttributes.isSystemInitiated()) return List.of();
+        Set<Long> now = new HashSet<>();
+        if (change.current() != null) change.current().forEach(reviewer -> now.add(reviewer.id()));
+        return change.previous().stream()
+                .filter(reviewer -> !now.contains(reviewer.id()))
+                .map(GitLabMergeRequestReviewerDTO::user)
+                .toList();
+    }
+
     /**
      * The assignees now. GitLab leaves the key out of every merge request webhook when there are none, so an absent
      * list is an empty one.

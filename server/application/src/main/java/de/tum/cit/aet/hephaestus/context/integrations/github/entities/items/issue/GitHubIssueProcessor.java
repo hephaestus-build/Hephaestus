@@ -229,6 +229,10 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
             issueType = findOrCreateIssueType(dto.issueType(), repository.getOrganization());
         }
 
+        // Read before the write, which can replace the stored row in place.
+        var before = publishEvents && emitDerivedEvents
+                ? existingOpt.map(GitHubPayloads::issueData).orElse(null)
+                : null;
         Instant now = Instant.now();
         var write = issueWriter.write(new IssueWriter.Snapshot(
                 dbId,
@@ -288,7 +292,8 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
                         changedFields.add("relationships");
                     }
                     eventPublisher.publishEvent(new ScmDomainEvent.IssueUpdated(
-                            GitHubPayloads.issueData(issue), changedFields, context.event()));
+                                    GitHubPayloads.issueData(issue), changedFields, context.event())
+                            .since(before));
                     log.debug("Updated issue: issueId={}, changedFields={}", dbId, changedFields);
                 }
             }

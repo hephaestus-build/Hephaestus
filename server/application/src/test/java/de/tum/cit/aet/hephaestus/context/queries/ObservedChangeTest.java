@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventChange;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
@@ -98,16 +99,18 @@ class ObservedChangeTest {
                 .thenThrow(new ItemCaptureException(ItemCaptureCode.VERSION_UNAVAILABLE, "No base"));
         when(reader.pendingFence(ref)).thenReturn(Optional.of("fence")).thenReturn(Optional.empty());
         when(reader.retain(ref, null, FoundBy.SYNC)).thenReturn("{}");
+        var changes = List.of(ItemEventChange.value("head", ItemEventChange.Side.NEW, "b"));
         for (String key : List.of("first", "second"))
             index.recordObservation(
                     new PullRequestItemDescriptor(),
-                    new ProviderOccasion(ref, name, null, Instant.EPOCH, FoundBy.SYNC, 4L, key, null));
+                    new ProviderOccasion(ref, name, null, Instant.EPOCH, FoundBy.SYNC, 4L, key, null, changes));
         verify(events)
                 .record(new ItemEventInput(
-                        1, 3, name, null, "fence", Instant.EPOCH, FoundBy.SYNC, 4L, null, "{}", "first", null));
+                                1, 3, name, null, "fence", Instant.EPOCH, FoundBy.SYNC, 4L, null, "{}", "first", null)
+                        .changing(null, changes));
         verify(events, times(2)).opening(ref, name);
         verify(events).unavailable(ItemCaptureCode.VERSION_UNAVAILABLE);
-        verify(events).recordWithheld(ref, name, Instant.EPOCH, FoundBy.SYNC, 4L, "second");
+        verify(events).recordWithheld(ref, name, Instant.EPOCH, FoundBy.SYNC, 4L, "second", changes);
         verifyNoMoreInteractions(events);
     }
 

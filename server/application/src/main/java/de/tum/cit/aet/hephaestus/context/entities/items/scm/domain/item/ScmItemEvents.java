@@ -35,6 +35,10 @@ public final class ScmItemEvents {
             new ItemEventName("github.pull_request_review.submitted");
     public static final ItemEventName PULL_REQUEST_MERGED = new ItemEventName("github.pull_request.merged");
     public static final ItemEventName PULL_REQUEST_CLOSED = new ItemEventName("github.pull_request.closed");
+    public static final ItemEventName PULL_REQUEST_REVIEW_REQUESTED =
+            new ItemEventName("github.pull_request.review_requested");
+    public static final ItemEventName PULL_REQUEST_REQUEST_REMOVED =
+            new ItemEventName("github.pull_request.request_removed");
     public static final ItemEventName ISSUE_OPENED = new ItemEventName("github.issue.opened");
     public static final ItemEventName ISSUE_UPDATED = new ItemEventName("github.issue.updated");
     public static final ItemEventName ISSUE_CLOSED = new ItemEventName("github.issue.closed");
@@ -49,6 +53,10 @@ public final class ScmItemEvents {
             new ItemEventName("gitlab.merge_request.linked_issue_updated");
     public static final ItemEventName MERGE_REQUEST_MERGED = new ItemEventName("gitlab.merge_request.merged");
     public static final ItemEventName MERGE_REQUEST_CLOSED = new ItemEventName("gitlab.merge_request.closed");
+    public static final ItemEventName MERGE_REQUEST_REVIEW_REQUESTED =
+            new ItemEventName("gitlab.merge_request.review_requested");
+    public static final ItemEventName MERGE_REQUEST_REQUEST_REMOVED =
+            new ItemEventName("gitlab.merge_request.request_removed");
     public static final ItemEventName WORK_ITEM_OPENED = new ItemEventName("gitlab.work_item.opened");
     public static final ItemEventName WORK_ITEM_UPDATED = new ItemEventName("gitlab.work_item.updated");
     public static final ItemEventName WORK_ITEM_CLOSED = new ItemEventName("gitlab.work_item.closed");
@@ -78,6 +86,13 @@ public final class ScmItemEvents {
             MERGE_REQUEST_OPENED,
             MERGE_REQUEST_READY,
             WORK_ITEM_OPENED);
+    /** Who waits for whom changed, and the work did not. No practice starts on them. */
+    public static final Set<ItemEventName> REVIEW_REQUESTS = Set.of(
+            PULL_REQUEST_REVIEW_REQUESTED,
+            PULL_REQUEST_REQUEST_REMOVED,
+            MERGE_REQUEST_REVIEW_REQUESTED,
+            MERGE_REQUEST_REQUEST_REMOVED);
+
     // An outcome or a reviewer's own review is its own moment: a later push never joins it.
     private static final Set<ItemEventName> AT_ONCE = Set.of(
             PULL_REQUEST_MERGED,
@@ -89,9 +104,6 @@ public final class ScmItemEvents {
             MERGE_REQUEST_CLOSED,
             WORK_ITEM_CLOSED,
             WORK_ITEM_DELETED);
-
-    // One event for each set of ended runs: a run again at the same commit ends again.
-    private static final Set<ItemEventName> AGAIN_AT_ONE_VERSION = Set.of(PULL_REQUEST_CHECKS_COMPLETED);
 
     private static final Map<ItemEventName, Signal> SIGNALS = Map.ofEntries(
             Map.entry(PULL_REQUEST_OPENED, Signal.OPENED), Map.entry(MERGE_REQUEST_OPENED, Signal.OPENED),
@@ -115,12 +127,19 @@ public final class ScmItemEvents {
                 bindable,
                 occasion(name),
                 SIGNALS.getOrDefault(name, Signal.OTHER),
-                !AGAIN_AT_ONE_VERSION.contains(name));
+                !repeats(name));
+    }
+
+    /** Runs of one commit can end again, and one commit can have a request for each reviewer. */
+    private static boolean repeats(ItemEventName name) {
+        return name.equals(PULL_REQUEST_CHECKS_COMPLETED) || REVIEW_REQUESTS.contains(name);
     }
 
     private static OccasionKind occasion(ItemEventName name) {
         if (MILESTONES.contains(name)) return OccasionKind.MILESTONE;
-        return AT_ONCE.contains(name) ? OccasionKind.IMMEDIATE : OccasionKind.CONTINUING;
+        return AT_ONCE.contains(name) || REVIEW_REQUESTS.contains(name)
+                ? OccasionKind.IMMEDIATE
+                : OccasionKind.CONTINUING;
     }
 
     private ScmItemEvents() {}

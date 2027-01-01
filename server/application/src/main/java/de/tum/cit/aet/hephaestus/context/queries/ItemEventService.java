@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorR
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventChange;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
@@ -191,7 +192,8 @@ public class ItemEventService {
             @Nullable Instant occurredAt,
             FoundBy foundBy,
             @Nullable Long actorUserId,
-            @Nullable String sourceKey) {
+            @Nullable String sourceKey,
+            List<ItemEventChange> changed) {
         long workspaceId = item.workspaceId();
         boolean oncePerVersion = oncePerVersion(workspaceId, item.itemId(), name, sourceKey);
         UUID id = UUID.randomUUID();
@@ -206,7 +208,9 @@ public class ItemEventService {
                         foundBy,
                         actorUserId,
                         oncePerVersion))
-                == 1) publisher.publishEvent(new ItemEventRecorded(workspaceId, id, item.itemId()));
+                != 1) return;
+        changes.insert(workspaceId, id, changed);
+        publisher.publishEvent(new ItemEventRecorded(workspaceId, id, item.itemId()));
     }
 
     private boolean oncePerVersion(long workspaceId, long itemId, ItemEventName name, @Nullable String sourceKey) {

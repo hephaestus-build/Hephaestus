@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pull
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreviewcomment.PullRequestReviewComment;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequestreviewthread.PullRequestReviewThread;
-import java.util.Objects;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -38,10 +37,7 @@ public final class GitHubPayloads {
                 issue.getIssueType() != null ? issue.getIssueType().getName() : null,
                 issue.getMilestone() != null ? issue.getMilestone().getTitle() : null,
                 issue.getLabels().stream().map(Label::getName).toList(),
-                issue.getAssignees().stream()
-                        .map(User::getLogin)
-                        .filter(Objects::nonNull)
-                        .toList(),
+                issue.getAssignees().stream().map(User::getId).toList(),
                 issue.getCreatedAt(),
                 issue.getUpdatedAt(),
                 issue.getClosedAt());

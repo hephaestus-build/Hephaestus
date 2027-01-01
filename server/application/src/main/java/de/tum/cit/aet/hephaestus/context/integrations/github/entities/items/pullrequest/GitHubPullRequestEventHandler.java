@@ -130,11 +130,12 @@ public class GitHubPullRequestEventHandler extends WorkEventHandling<GitHubPullR
                     GitHubEventAction.PullRequest.DEMILESTONED,
                     GitHubEventAction.PullRequest.AUTO_MERGE_ENABLED,
                     GitHubEventAction.PullRequest.AUTO_MERGE_DISABLED,
-                    GitHubEventAction.PullRequest.REVIEW_REQUEST_REMOVED,
                     GitHubEventAction.PullRequest.ENQUEUED,
                     GitHubEventAction.PullRequest.DEQUEUED -> prProcessor.process(prDto, context);
             case GitHubEventAction.PullRequest.REVIEW_REQUESTED ->
                 recordAct(prProcessor.process(prDto, context), requested(event, prDto), context);
+            case GitHubEventAction.PullRequest.REVIEW_REQUEST_REMOVED ->
+                recordAct(prProcessor.process(prDto, context), requestRemoved(event, prDto), context);
             case GitHubEventAction.PullRequest.REOPENED -> prProcessor.processReopened(prDto, context);
             case GitHubEventAction.PullRequest.CLOSED ->
                 recordAct(prProcessor.processClosed(prDto, context), closed(event, prDto), context);
@@ -180,6 +181,15 @@ public class GitHubPullRequestEventHandler extends WorkEventHandling<GitHubPullR
         return prDto.updatedAt() == null
                 ? null
                 : new GitHubTimeline.Requested(
+                        event.requestedReviewer(), team == null ? null : team.id(), event.sender(), prDto.updatedAt());
+    }
+
+    private static GitHubTimeline.@Nullable Act requestRemoved(
+            GitHubPullRequestEventDTO event, GitHubPullRequestDTO prDto) {
+        var team = event.requestedTeam();
+        return prDto.updatedAt() == null
+                ? null
+                : new GitHubTimeline.RequestRemoved(
                         event.requestedReviewer(), team == null ? null : team.id(), event.sender(), prDto.updatedAt());
     }
 }

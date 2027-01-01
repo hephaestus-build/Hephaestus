@@ -33,6 +33,13 @@ public record GitHubTimeline(List<Act> acts) {
             @Nullable GitHubUserDTO by,
             Instant at) implements Act {}
 
+    /** As {@link Requested}, for a request that {@code by} took back. Only a webhook says it. */
+    public record RequestRemoved(
+            @Nullable GitHubUserDTO person,
+            @Nullable Long teamId,
+            @Nullable GitHubUserDTO by,
+            Instant at) implements Act {}
+
     public static GitHubTimeline of(@Nullable Act act) {
         return new GitHubTimeline(act == null ? List.of() : List.of(act));
     }

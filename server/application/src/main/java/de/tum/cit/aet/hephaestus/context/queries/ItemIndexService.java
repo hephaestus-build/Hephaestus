@@ -152,39 +152,46 @@ public class ItemIndexService {
                         event.occurredAt(),
                         event.foundBy(),
                         event.actorUserId(),
-                        event.sourceKey());
+                        event.sourceKey(),
+                        event.changes());
                 return;
             }
             events.record(new ItemEventInput(
-                    item.workspaceId(),
-                    item.itemId(),
-                    event.name(),
-                    null,
-                    fence.orElseThrow(),
-                    event.occurredAt(),
-                    event.foundBy(),
-                    event.actorUserId(),
-                    null,
-                    reader instanceof RetainedOccasions retained ? retained.retain(item, null, event.foundBy()) : null,
-                    event.sourceKey(),
-                    event.providerTime()));
+                            item.workspaceId(),
+                            item.itemId(),
+                            event.name(),
+                            null,
+                            fence.orElseThrow(),
+                            event.occurredAt(),
+                            event.foundBy(),
+                            event.actorUserId(),
+                            null,
+                            reader instanceof RetainedOccasions retained
+                                    ? retained.retain(item, null, event.foundBy())
+                                    : null,
+                            event.sourceKey(),
+                            event.providerTime())
+                    .changing(null, event.changes()));
             return;
         }
         if (event.nativeRevision() != null
                 && !descriptor.providerVersion(version).equals(event.nativeRevision())) return;
         events.record(new ItemEventInput(
-                item.workspaceId(),
-                item.itemId(),
-                event.name(),
-                version.value(),
-                null,
-                event.occurredAt(),
-                event.foundBy(),
-                event.actorUserId(),
-                null,
-                reader instanceof RetainedOccasions retained ? retained.retain(item, version, event.foundBy()) : null,
-                event.sourceKey(),
-                event.providerTime()));
+                        item.workspaceId(),
+                        item.itemId(),
+                        event.name(),
+                        version.value(),
+                        null,
+                        event.occurredAt(),
+                        event.foundBy(),
+                        event.actorUserId(),
+                        null,
+                        reader instanceof RetainedOccasions retained
+                                ? retained.retain(item, version, event.foundBy())
+                                : null,
+                        event.sourceKey(),
+                        event.providerTime())
+                .changing(null, event.changes()));
     }
 
     private static Optional<String> fence(WorkPins reader, ItemRef item) {

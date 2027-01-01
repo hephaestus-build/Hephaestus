@@ -533,6 +533,27 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
         }
 
         @Test
+        void shouldRecordWhoWaitsForWhomOnceForEachRequestAndItsRemoval() throws Exception {
+            team(FIXTURE_TEAM_ID, "hephaetus");
+            for (String payload : List.of(
+                    "pull_request.review_requested",
+                    "pull_request.review_requested",
+                    "pull_request.review_requested.reviewer.derived",
+                    "pull_request.review_request_removed")) handleIn(workspaceId, handler, loadPayload(payload));
+
+            assertThat(jdbc.queryForList("""
+                            SELECT concat_ws('|', e.name, by.login, c.side, c.field, who.login)
+                            FROM item_event e JOIN item_event_change c ON c.event_id = e.id
+                            LEFT JOIN "user" by ON by.id = e.actor_user_id LEFT JOIN "user" who ON who.id = c.user_id
+                            WHERE e.workspace_id = ? AND e.name LIKE '%request%' ORDER BY e.recorded_at
+                            """, String.class, workspaceId))
+                    .containsExactly(
+                            "github.pull_request.review_requested|FelixTJDietrich|NEW|team",
+                            "github.pull_request.review_requested|FelixTJDietrich|NEW|reviewer|octocat",
+                            "github.pull_request.request_removed|FelixTJDietrich|OLD|team");
+        }
+
+        @Test
         void shouldStoreThePersonButNotTheBotWhenBothAreAskedToReview() throws Exception {
             handleIn(workspaceId, handler, loadPayload("pull_request.review_requested.reviewer.derived"));
 

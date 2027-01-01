@@ -357,7 +357,8 @@ public class GitLabSubIssueSyncService {
                 GitLabPayloads.issue(parent),
                 Set.of(ScmItemEvents.ISSUE_PROGRESS_FIELD),
                 context.occurredAt(),
-                context));
+                context,
+                null));
     }
 
     /**

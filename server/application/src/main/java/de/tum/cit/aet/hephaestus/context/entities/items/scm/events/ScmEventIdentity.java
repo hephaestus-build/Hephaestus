@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.events;
 
 import java.time.Instant;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -9,6 +10,9 @@ import org.jspecify.annotations.Nullable;
  * redelivered or older payload changes nothing).
  */
 public final class ScmEventIdentity {
+
+    private static final String PUSH = ":push:";
+    private static final Pattern COMMIT = Pattern.compile("[0-9a-f]{40}|[0-9a-f]{64}");
 
     private ScmEventIdentity() {}
 
@@ -22,7 +26,32 @@ public final class ScmEventIdentity {
      * redelivery of the same push is the same one.
      */
     public static String push(long itemId, @Nullable String before, String after) {
-        return itemId + ":push:" + (before == null ? "" : before) + ".." + after;
+        return itemId + PUSH + (before == null ? "" : before) + ".." + after;
+    }
+
+    /**
+     * The heads of a {@link #push} key, or null for another key. A webhook can leave out the head before the push, and
+     * the key then holds no commit in its place.
+     */
+    public static @Nullable Push pushed(@Nullable String key) {
+        int at = key == null ? -1 : key.indexOf(PUSH);
+        if (at < 0) return null;
+        String heads = key.substring(at + PUSH.length());
+        int dots = heads.indexOf("..");
+        String before = heads.substring(0, dots);
+        return new Push(COMMIT.matcher(before).matches() ? before : null, heads.substring(dots + 2));
+    }
+
+    /** @param before the head before the push, or null if nobody knows it */
+    public record Push(@Nullable String before, String after) {}
+
+    /**
+     * A review that is asked of one person or one team, or the removal of such a request.
+     *
+     * @param reviewer our id of the person, or the provider's id of the team
+     */
+    public static String request(long itemId, String name, boolean team, long reviewer, Instant at) {
+        return itemId + ":" + name + ":" + (team ? "team:" : "person:") + reviewer + ":" + at;
     }
 
     /**
