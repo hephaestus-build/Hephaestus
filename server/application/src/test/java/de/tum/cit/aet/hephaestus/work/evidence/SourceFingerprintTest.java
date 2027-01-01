@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.work.evidence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.reviews.check.CheckFreshness;
 import de.tum.cit.aet.hephaestus.reviews.context.CapturedSourceFingerprints;
 import de.tum.cit.aet.hephaestus.reviews.context.JobFolderIndexBuilder;
-import de.tum.cit.aet.hephaestus.reviews.check.CheckFreshness;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;

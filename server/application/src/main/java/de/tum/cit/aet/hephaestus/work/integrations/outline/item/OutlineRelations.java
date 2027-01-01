@@ -64,14 +64,7 @@ class OutlineRelations implements WorkRelations {
         for (var link : links) {
             batch.put(
                     link.targetItem(),
-                    new ItemRef(
-                            workspace,
-                            link.targetItem(),
-                            DocumentEvents.DOCUMENT,
-                            link.targetDocument(),
-                            null,
-                            link.connection(),
-                            IntegrationKind.OUTLINE.name()));
+                    new ItemRef(workspace, link.targetItem(), DocumentEvents.DOCUMENT, link.connection()));
         }
         requested.forEach((id, root) -> batch.put(id, root.item()));
         var admitted = references.preview(workspace, accountId, List.copyOf(batch.values()));

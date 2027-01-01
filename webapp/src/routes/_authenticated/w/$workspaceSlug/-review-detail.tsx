@@ -18,7 +18,7 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { LevelLoading } from "@/integrations/levels/LevelStates";
 
 import { LiveReviewContent } from "./-LiveReviewContent";
-import { OwnObservationDetail } from "./-OwnObservationDetail";
+import { OwnCheckDetail } from "./-OwnCheckDetail";
 import type { ReviewPlace } from "./-review-search";
 
 /** Only an admin opens the workspace view of a review. */
@@ -79,12 +79,12 @@ function OwnReview({ workspaceSlug, reviewId }: ReviewTarget) {
 	const [filters, setFilters] = useState<ReviewPracticeFilters>({});
 	const selected =
 		open.status === "ready" && open.detail.review.id === reviewId
-			? open.detail.results.find((result) => hash === `result-${result.id}`)
+			? open.detail.checks.find((check) => hash === `check-${check.id}`)
 			: undefined;
 	return (
 		<>
 			<ProfileReviewLevel
-				openedObservationId={selected?.id}
+				openedCheckId={selected?.id}
 				state={open}
 				filters={filters}
 				onFiltersChange={setFilters}
@@ -101,24 +101,24 @@ function OwnReview({ workspaceSlug, reviewId }: ReviewTarget) {
 						),
 					);
 				}}
-				observationLink={(result) => (
+				checkLink={(check) => (
 					<InlineLink
 						tone="action"
 						className={ROW_LINK_CLASS}
-						aria-label={`Open observation for ${result.practiceName}`}
+						aria-label={`Open check for ${check.practiceName}`}
 						render={
 							<Link
 								{...detailLink(
 									linkOptions({
 										to: "/w/$workspaceSlug/reviews/$reviewId",
 										params: { workspaceSlug, reviewId },
-										hash: `result-${result.id}`,
+										hash: `check-${check.id}`,
 									}),
 								)}
 							/>
 						}
 					>
-						Open observation
+						Open check
 						<RowLinkArrow />
 					</InlineLink>
 				)}
@@ -131,9 +131,9 @@ function OwnReview({ workspaceSlug, reviewId }: ReviewTarget) {
 					ref={scrollToResult}
 				>
 					<h2 className="text-base font-semibold wrap-anywhere">{selected.practiceName}</h2>
-					<OwnObservationDetail
+					<OwnCheckDetail
 						workspaceSlug={workspaceSlug}
-						resultId={selected.id}
+						checkId={selected.id}
 						practiceSlug={selected.practiceSlug}
 						listed={selected}
 					/>

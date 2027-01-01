@@ -29,7 +29,7 @@ class SchemaVocabularyTest {
     @Test
     void shouldDetectAnOldColumnName() {
         var database = NativePracticeFixture.database("prod");
-        PracticeMigrationFixture.execute(database, "CREATE TABLE vocabulary_fixture(developer_alias text)");
+        PracticeDatabase.execute(database, "CREATE TABLE vocabulary_fixture(developer_alias text)");
         assertThat(oldColumnNames(database)).containsExactly("vocabulary_fixture.developer_alias");
     }
 
@@ -64,7 +64,7 @@ class SchemaVocabularyTest {
     }
 
     private static List<@Nullable String> oldColumnNames(TestDatabase database) {
-        return PracticeMigrationFixture.column(database, """
+        return PracticeDatabase.column(database, """
             SELECT table_name || '.' || column_name
             FROM information_schema.columns
             WHERE table_schema::regnamespace::oid IN""" + OwnSchemas.OIDS + """

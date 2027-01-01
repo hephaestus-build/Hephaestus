@@ -35,7 +35,7 @@ function anchors(result: CompositionCase["results"][number]) {
 	);
 }
 
-function observations(item: CompositionCase) {
+function checksForReader(item: CompositionCase) {
 	return item.results.map((result) => {
 		let index = 0;
 		return {
@@ -71,7 +71,7 @@ export function workReader(item: CompositionCase): Reader {
 		id: "work",
 		person: "1",
 		place: "WORK",
-		results: observations(item).map((result, index) => ({
+		checks: checksForReader(item).map((result, index) => ({
 			...result,
 			lineNotes:
 				item.results[index]?.problems.some((problem) =>
@@ -165,13 +165,13 @@ const priorWork = new Map([
 ]);
 
 export function pageReader(item: CompositionCase, support: number): Reader {
-	const results = observations(item);
+	const results = checksForReader(item);
 	const prior = support < 2 ? undefined : priorWork.get(item.id);
 	return {
 		id: "page",
 		person: "1",
 		place: "PAGE",
-		results,
+		checks: results,
 		said: [],
 		earlier:
 			prior === undefined
@@ -193,7 +193,7 @@ export function checkPage(reader: Reader, answer: Json): string | undefined {
 	}
 	const parsed = page.safeParse(answer);
 	const results = new Map(
-		reader.results.flatMap((value) => {
+		reader.checks.flatMap((value) => {
 			const result = z
 				.object({ id: z.string(), practice: z.object({ key: z.string() }) })
 				.safeParse(value).data;

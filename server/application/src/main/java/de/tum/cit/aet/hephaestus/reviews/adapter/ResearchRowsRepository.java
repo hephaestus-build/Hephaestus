@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import java.time.Instant;
 import java.util.List;
@@ -26,7 +26,7 @@ interface ResearchRowsRepository extends Repository<ReviewCheck, UUID> {
             value = """
         SELECT r.id, r.review_id AS reviewId, r.practice_id AS practiceId, r.practice_version_id AS practiceVersionId, r.item_id AS itemId, r.about_account_id AS aboutAccountId,
                r.outcome,\s""" + CheckRepository.SEVERITY + """
-                AS severity, r.evidence_version AS evidenceVersion, r.revision IS NOT NULL AS revisionRecorded, r.facts IS NOT NULL AS coverageRecorded,
+                AS severity, r.revision IS NOT NULL AS revisionRecorded, r.facts IS NOT NULL AS coverageRecorded,
                r.recorded_at AS recordedAt,
                """ + CheckRepository.REPLACED_AT + """
                 AS replacedAt,
@@ -81,8 +81,6 @@ interface ResearchRowsRepository extends Repository<ReviewCheck, UUID> {
 
         @Nullable
         String getSeverity();
-
-        short getEvidenceVersion();
 
         boolean getRevisionRecorded();
 

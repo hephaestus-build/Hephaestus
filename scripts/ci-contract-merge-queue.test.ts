@@ -808,23 +808,13 @@ void describe("ci-contract: merge-queue", () => {
 			assert.ok(!needsClosure(workflow, name).has("server-test-classes"), name);
 		}
 		// A job that starts an image takes the build's digest, so it runs beside the scan and the signature.
-		for (const name of [
-			"Kubernetes",
-			"Chart-upgrade",
-			"Database-upgrade",
-			"Server-image",
-			"Runtime-qualification",
-		]) {
+		for (const name of ["Kubernetes", "Server-image", "Runtime-qualification"]) {
 			assert.ok(!needsClosure(workflow, name).has("Docker"), name);
 		}
 		// Each of them gets the digests, down to the step that resolves the images. Without them the step waits for
 		// a tag that follows the scan.
 		const digests = `\${{ needs.Image-build.outputs.amd64-digests }}`;
-		for (const [name, file] of [
-			["Kubernetes", "ci-kubernetes.yml"],
-			["Chart-upgrade", "chart-upgrade.yml"],
-			["Database-upgrade", "release-upgrade.yml"],
-		] as const) {
+		for (const [name, file] of [["Kubernetes", "ci-kubernetes.yml"]] as const) {
 			assert.equal(workflow.getIn(["jobs", name, "with", "built-images"]), digests, name);
 			const resolvers = resolversOf(
 				parseDocument(await readFile(`.github/workflows/${file}`, "utf8")),
@@ -1391,7 +1381,6 @@ void describe("ci-contract: merge-queue", () => {
 			onVersionBranch: boolean,
 			needs = JSON.stringify(jobsOf({ ...green, ...results })),
 			summary?: string,
-			seededUpgrade = false,
 			queueServerImage = false,
 			renameOnly = false,
 			releaseChecks: Record<string, string> = {},
@@ -1407,11 +1396,9 @@ void describe("ci-contract: merge-queue", () => {
 								.map((output) => [output, "false"]),
 						),
 						"release-candidate": String(onVersionBranch),
-						"seeded-upgrade": String(seededUpgrade),
 						"queue-server-image": String(queueServerImage),
 						"rename-only": String(renameOnly),
 						"release-preflight": String(onVersionBranch),
-						"chart-upgrade": "false",
 						"runtime-qualification": "false",
 						"advisory-snapshot": "false",
 						images: "true",
@@ -1434,20 +1421,9 @@ void describe("ci-contract: merge-queue", () => {
 		const passes = { failed: false, outputs: { status: "success" } };
 		const fails = { failed: true, outputs: { status: "failure" } };
 
-		// A merge group that changes a migration needs its seeded upgrade to have run and passed.
-		assert.deepEqual(
-			await verdict({ "Database-upgrade": "skipped" }, false, undefined, undefined, true),
-			fails,
-		);
-		assert.deepEqual(
-			await verdict({ "Database-upgrade": "success" }, false, undefined, undefined, true),
-			passes,
-		);
-		assert.deepEqual(await verdict({ "Database-upgrade": "skipped" }, false), passes);
-
 		// A merge group that changes the server image needs its startup check to have run and passed.
 		const imageCheck = async (result: string, queued: boolean) =>
-			verdict({ "Server-image": result }, false, undefined, undefined, false, queued);
+			verdict({ "Server-image": result }, false, undefined, undefined, queued);
 		assert.deepEqual(await imageCheck("skipped", true), fails);
 		assert.deepEqual(await imageCheck("success", true), passes);
 		assert.deepEqual(await imageCheck("skipped", false), passes);
@@ -1460,7 +1436,6 @@ void describe("ci-contract: merge-queue", () => {
 				false,
 				undefined,
 				undefined,
-				false,
 				false,
 				false,
 				{ "advisory-snapshot": "true", ...outputs },
@@ -1479,7 +1454,7 @@ void describe("ci-contract: merge-queue", () => {
 
 		// A rename-only head skips the other legs, so the gate requires the three it still runs.
 		const renamed = async (results: Record<string, string>) =>
-			verdict(results, false, undefined, undefined, false, false, true);
+			verdict(results, false, undefined, undefined, false, true);
 		assert.deepEqual(await renamed({}), passes);
 		for (const leg of ["Security", "server-package", "Build"]) {
 			assert.deepEqual(await renamed({ [leg]: "skipped" }), fails, leg);
@@ -1591,7 +1566,7 @@ void describe("ci-contract: merge-queue", () => {
 		const complete = String(workflow.getIn([...detection, "outputs", "all-images"]));
 		assert.match(
 			complete,
-			/^\$\{\{ steps\.alias_base\.outputs\.commit == '' \|\| steps\.release_candidate\.outputs\.release-candidate == 'true' \|\| \(github\.event_name == 'merge_group' && \(steps\.filter\.outputs\.kubernetes == 'true' \|\| steps\.filter\.outputs\.chart-upgrade == 'true' \|\| steps\.filter\.outputs\.runtime-qualification == 'true' \|\| steps\.filter\.outputs\.release-evidence == 'true'\)\) \|\| \(github\.event_name != 'push' && steps\.filter\.outputs\.advisory-snapshot == 'true'\) \}\}$/u,
+			/^\$\{\{ steps\.alias_base\.outputs\.commit == '' \|\| steps\.release_candidate\.outputs\.release-candidate == 'true' \|\| \(github\.event_name == 'merge_group' && \(steps\.filter\.outputs\.kubernetes == 'true' \|\| steps\.filter\.outputs\.runtime-qualification == 'true' \|\| steps\.filter\.outputs\.release-evidence == 'true'\)\) \|\| \(github\.event_name != 'push' && steps\.filter\.outputs\.advisory-snapshot == 'true'\) \}\}$/u,
 		);
 		// A run builds every image when it resolved no commit to alias from, so which events can
 		// resolve one is read from the resolver's own condition rather than restated here.
@@ -1694,19 +1669,14 @@ void describe("ci-contract: merge-queue", () => {
 			String(workflow.getIn(["jobs", "Kubernetes", "if"])),
 			/needs\.detect-changes\.outputs\.kubernetes == 'true'/u,
 		);
-		// So does every other job that installs the run's images by its commit: the chart upgrade, the
+		// So does every other job that installs the run's images by its commit: the
 		// runtime qualification and the release evidence.
 		const queued = /\(github\.event_name == 'merge_group' && \((?<filters>[^()]*)\)\)/u.exec(
 			complete,
 		);
 		const listed = queued?.groups?.filters;
 		assert.ok(listed !== undefined, `this test cannot evaluate \`${complete}\``);
-		for (const filter of [
-			"kubernetes",
-			"chart-upgrade",
-			"runtime-qualification",
-			"release-evidence",
-		]) {
+		for (const filter of ["kubernetes", "runtime-qualification", "release-evidence"]) {
 			assert.ok(
 				listed.includes(`steps.filter.outputs.${filter} == 'true'`),
 				`a merge group that selects ${filter} builds every image`,
@@ -2976,7 +2946,6 @@ void test("a superseded PR cancels its native gate while live failures still get
 		"Server-image": { result: "skipped" },
 		// The release checks on the change are newer too. Their path filters select no change of that
 		// run, so both would have been skipped.
-		"Chart-upgrade": { result: "skipped" },
 		"Runtime-qualification": { result: "skipped" },
 		// The recorded `Docker` job built the images as well.
 		"Image-build": {

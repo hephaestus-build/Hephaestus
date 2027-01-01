@@ -24,8 +24,7 @@ class ReviewProducerPinService implements ReviewProducerPin {
                 .filter(review -> boardPinned(workspaceId, reviewId))
                 .map(review -> new BoardReview(
                         review.getRequestedById(),
-                        items.find(workspaceId, review.getItemId())
-                                .map(ItemRef::sourceId)
+                        items.submissionId(workspaceId, review.getItemId())
                                 .orElse(null)));
     }
 

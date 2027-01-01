@@ -1,5 +1,5 @@
 import type { ItemRef, OwnItemTrace } from "~/api/types.gen";
-import type { ReadyContext, ResultPage, ResultRow, WorkFeedback } from "~/shared/review-context";
+import type { ReadyContext, CheckPage, CheckRow, WorkFeedback } from "~/shared/review-context";
 import { minutesBefore } from "~/stories/story-clock";
 import { codeReference } from "~/testing/references";
 
@@ -40,7 +40,7 @@ export const OWN_TRACE: OwnItemTrace = {
 			occurredAt: minutesBefore(50),
 		},
 	],
-	results: [],
+	checks: [],
 };
 
 export const READY: ReadyContext = {
@@ -95,7 +95,7 @@ export const READY_ON_GITHUB: ReadyContext = {
 	pageUrl: "https://github.com/HephaestusTest/lifecycle-validation/pull/1",
 };
 
-export const NOT_MET_ROW: ResultRow = {
+export const NOT_MET_ROW: CheckRow = {
 	id: "1a2b3c4d-0000-4000-8000-000000000001",
 	practiceName: "Explain the change",
 	practiceSlug: "explain-the-change",
@@ -120,7 +120,7 @@ export const NOT_MET_ROW: ResultRow = {
 	],
 };
 
-export const MET_ROW: ResultRow = {
+export const MET_ROW: CheckRow = {
 	id: "1a2b3c4d-0000-4000-8000-000000000002",
 	practiceName: "Small, focused changes",
 	practiceSlug: "small-focused-changes",
@@ -132,7 +132,7 @@ export const MET_ROW: ResultRow = {
 	problems: [],
 };
 
-export const COULD_NOT_DETERMINE_ROW: ResultRow = {
+export const COULD_NOT_DETERMINE_ROW: CheckRow = {
 	id: "1a2b3c4d-0000-4000-8000-000000000003",
 	practiceName: "Tests cover the change",
 	practiceSlug: "tests-cover-the-change",
@@ -145,7 +145,7 @@ export const COULD_NOT_DETERMINE_ROW: ResultRow = {
 	problems: [],
 };
 
-export const DOES_NOT_APPLY_ROW: ResultRow = {
+export const DOES_NOT_APPLY_ROW: CheckRow = {
 	...MET_ROW,
 	id: "1a2b3c4d-0000-4000-8000-000000000005",
 	practiceName: "Explain breaking changes",
@@ -154,7 +154,7 @@ export const DOES_NOT_APPLY_ROW: ResultRow = {
 	summary: "The change does not alter a public interface.",
 };
 
-export const HISTORICAL_ROW: ResultRow = {
+export const HISTORICAL_ROW: CheckRow = {
 	...NOT_MET_ROW,
 	id: "1a2b3c4d-0000-4000-8000-000000000004",
 	practiceName: "Commit messages explain why",
@@ -166,7 +166,7 @@ export const HISTORICAL_ROW: ResultRow = {
 };
 
 /** Its record is there, but this server could not read the current work to check it. */
-export const UNREADABLE_ROW: ResultRow = {
+export const UNREADABLE_ROW: CheckRow = {
 	...MET_ROW,
 	id: "1a2b3c4d-0000-4000-8000-000000000006",
 	practiceName: "Link the issue the change closes",
@@ -176,14 +176,14 @@ export const UNREADABLE_ROW: ResultRow = {
 	unverifiableReason: "WORK_UNREADABLE",
 };
 
-export const OWN_PAGE: ResultPage = {
+export const OWN_PAGE: CheckPage = {
 	rows: [NOT_MET_ROW, HISTORICAL_ROW, MET_ROW, COULD_NOT_DETERMINE_ROW, DOES_NOT_APPLY_ROW],
 	total: 5,
 	fetchedAt: minutesBefore(1),
 };
 
 /** A long first page of a longer list: 25 shown of 40 recorded. */
-export const LONG_PAGE: ResultPage = {
+export const LONG_PAGE: CheckPage = {
 	rows: Array.from({ length: 25 }, (_, index) => ({
 		...(index < 3 ? NOT_MET_ROW : MET_ROW),
 		id: `1a2b3c4d-0000-4000-8000-${String(100 + index).padStart(12, "0")}`,

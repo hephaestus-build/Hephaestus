@@ -150,6 +150,8 @@ public class GitHubManifest implements ScmManifest, SourceOperationManifest {
                         List.of(
                                 new PlaceKind.Role("READ", "Read"),
                                 new PlaceKind.Role("TRIAGE", "Triage"),
+                                new PlaceKind.Role("TRIAGE_PLUS", "Triage plus"),
+                                new PlaceKind.Role("MODERATE", "Moderate"),
                                 new PlaceKind.Role("WRITE", "Write"),
                                 new PlaceKind.Role("MAINTAIN", "Maintain"),
                                 new PlaceKind.Role("ADMIN", "Admin"))));

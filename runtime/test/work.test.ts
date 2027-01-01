@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readInput } from "#src/work/kind.ts";
+import { readInput } from "#src/shared/kind.ts";
 
 const input = (given: object) => {
 	const read = readInput(JSON.stringify(given));

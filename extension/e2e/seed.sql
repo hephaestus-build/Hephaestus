@@ -236,14 +236,14 @@ ON CONFLICT DO NOTHING;
 --   1  posted summary copy (note N001) and a separate line-note copy, README.md:12 (note N002);
 --   2  a second feedback whose summary copy is the same provider comment (note N001);
 --   3  a partially failed package: only its README.md:18 line note (note N003) was posted. It rests on
---      no result, so no practice is named for it; the failed copy keeps its private path and body;
+--      no check, so no practice is named for it; the failed copy keeps its private path and body;
 --   4  another account's feedback, with convincing provider refs;
 --   5  practice-page feedback and 6 conversation feedback, both with convincing refs;
 --   7  failed feedback with no posted copy;
 --   8  replaced feedback (feedback 1 replaces it), with a convincing ref.
--- So the reader has exactly three provider comments. The three results are about the reader: result 1 is
--- not met with one cited problem, results 2 and 3 are met. Feedback 1 rests on result 1 and feedback 2 on
--- result 2. Comment URLs are fixture anchors, never addresses of real external comments.
+-- So the reader has exactly three provider comments. The three checks are about the reader: check 1 is
+-- not met with one cited problem, checks 2 and 3 are met. Feedback 1 rests on check 1 and feedback 2 on
+-- check 2. Comment URLs are fixture anchors, never addresses of real external comments.
 DO $$
 DECLARE
   target record;
@@ -252,7 +252,7 @@ DECLARE
   other bigint;
   this_review uuid;
   this_feedback uuid;
-  this_result uuid;
+  this_check uuid;
   version text;
   page_url text;
   note_base bigint;
@@ -274,46 +274,46 @@ BEGIN
     VALUES (this_review, 20, target.item_id, 'scm.pull_request', version, pg_temp.object_id('e2e0', target.number), 'REQUEST', reader,
       'COMPLETE', fixture_time, fixture_time, fixture_time, fixture_time + interval '1 minute', 'ITEM_REVISION', 'PERSONAL')
     ON CONFLICT (id) DO NOTHING;
-    FOR f IN SELECT * FROM (VALUES (1, 'NOT_MET'), (2, 'MET'), (3, 'MET')) AS results(ordinal, outcome) LOOP
-      this_result := format('8f1e2026-%s-4d00-8000-%s', lpad(target.number::text, 4, '0'),
+    FOR f IN SELECT * FROM (VALUES (1, 'NOT_MET'), (2, 'MET'), (3, 'MET')) AS checks(ordinal, outcome) LOOP
+      this_check := format('8f1e2026-%s-4d00-8000-%s', lpad(target.number::text, 4, '0'),
         lpad(f.ordinal::text, 12, '0'))::uuid;
       INSERT INTO review_practice (review_id, practice_id, workspace_id, practice_version_id, status)
       VALUES (this_review, 923100 + f.ordinal, 20, 923100 + f.ordinal, 'DONE')
       ON CONFLICT DO NOTHING;
-      -- The assignment exists before its result, then records it; custody is retained on it.
+      -- The assignment exists before its check, then records it; custody is retained on it.
       INSERT INTO review_item (workspace_id, review_id, practice_id, item_id, item_kind, item_version, state,
         attempted_at, detail)
       VALUES (20, this_review, 923100 + f.ordinal, target.item_id, 'scm.pull_request', version, 'LISTED', fixture_time,
         '{"custody":{"complete":true,"copiedIdentities":[],"repositoryIds":[],"sourceJobIds":[]}}'::jsonb)
       ON CONFLICT DO NOTHING;
-      INSERT INTO result (id, workspace_id, review_id, practice_id, practice_version_id, item_id, item_kind, revision,
+      INSERT INTO review_check (id, workspace_id, review_id, practice_id, practice_version_id, item_id, item_kind, revision,
         about_account_id, about_role, outcome, summary, explanation, source_kinds, recorded_at)
-      VALUES (this_result, 20, this_review, 923100 + f.ordinal, 923100 + f.ordinal, target.item_id, 'scm.pull_request', version, reader, 'AUTHOR',
-        f.outcome, 'Synthetic browser-test result; no model reviewed this work.',
+      VALUES (this_check, 20, this_review, 923100 + f.ordinal, 923100 + f.ordinal, target.item_id, 'scm.pull_request', version, reader, 'AUTHOR',
+        f.outcome, 'Synthetic browser-test check; no model reviewed this work.',
         'Synthetic explanation for deterministic browser validation only.',
-        -- Without the sources that it read, a result hides its words and its practice.
+        -- Without the sources that it read, a check hides its words and its practice.
         CASE WHEN f.ordinal IN (1, 2) THEN ARRAY['scm.pull-request.diff'] ELSE '{}'::text[] END, fixture_time)
       ON CONFLICT (id) DO NOTHING;
-      -- A not met result has at least one problem; the check runs when the transaction commits.
+      -- A not met check has at least one problem; the check runs when the transaction commits.
       IF f.outcome = 'NOT_MET' THEN
         this_problem := format('8f1e2026-%s-4e00-8000-000000000001', lpad(target.number::text, 4, '0'))::uuid;
         INSERT INTO problem (id, workspace_id, item_id, practice_id, about_account_id, about_role, key)
         VALUES (this_problem, 20, target.item_id, 923100 + f.ordinal, reader, 'AUTHOR', 'synthetic-problem')
         ON CONFLICT (id) DO NOTHING;
-        INSERT INTO finding (id, result_id, problem_id, workspace_id, position, severity, statement, explanation, basis)
-        VALUES (gen_random_uuid(), this_result, this_problem, 20, 0, 'MAJOR', 'Synthetic browser-test problem; no model reviewed this work.',
+        INSERT INTO finding (id, check_id, problem_id, workspace_id, position, severity, statement, explanation, basis)
+        VALUES (gen_random_uuid(), this_check, this_problem, 20, 0, 'MAJOR', 'Synthetic browser-test problem; no model reviewed this work.',
           'Synthetic explanation for deterministic browser validation only.',
           '{"type":"duty","criterionQuote":"Synthetic extension fixture only.","event":0,"explanation":"Synthetic basis."}'::jsonb)
-        ON CONFLICT (result_id, workspace_id, problem_id) DO NOTHING;
+        ON CONFLICT DO NOTHING;
       END IF;
-      -- The first two results quote one line. The first one quotes it again for its problem.
-      INSERT INTO evidence (id, workspace_id, result_id, problem_id, ordinal, use, item_id, revision, source, source_path, path,
+      -- The first two checks quote one line. The first one quotes it again for its problem.
+      INSERT INTO evidence (id, workspace_id, check_id, problem_id, ordinal, use, item_id, revision, source, source_path, path,
         side, from_pos, to_pos, quote, digest)
-      SELECT gen_random_uuid(), 20, this_result, CASE q WHEN 1 THEN this_problem END, q, 'CLAIM', target.item_id, version,
+      SELECT gen_random_uuid(), 20, this_check, CASE q WHEN 1 THEN this_problem END, q, 'CLAIM', target.item_id, version,
         'scm.pull-request.diff', 'work/change/diff.patch', 'README.md', 'NEW', 12, 12, cited_line,
         encode(sha256(convert_to(cited_line, 'UTF8')), 'hex')
       FROM generate_series(0, 1) q WHERE f.ordinal = 1 OR (f.ordinal = 2 AND q = 0)
-      ON CONFLICT (result_id, workspace_id, ordinal) DO NOTHING;
+      ON CONFLICT (check_id, workspace_id, ordinal) DO NOTHING;
       UPDATE review_item SET state = 'JUDGED'
       WHERE review_item.review_id = this_review AND practice_id = 923100 + f.ordinal AND item_id = target.item_id
         AND state = 'LISTED';
@@ -346,7 +346,7 @@ BEGIN
         CASE WHEN f.state = 'FAILED' THEN NULL ELSE fixture_time + f.ordinal * interval '1 minute' END)
       ON CONFLICT (id) DO NOTHING;
       IF f.ordinal IN (1, 2) THEN
-        INSERT INTO text_source (id, workspace_id, feedback_id, result_id, person_account_id, ordinal)
+        INSERT INTO text_source (id, workspace_id, feedback_id, check_id, person_account_id, ordinal)
         VALUES (format('8f1e2026-%s-4f00-8000-%s', lpad(target.number::text, 4, '0'),
             lpad(f.ordinal::text, 12, '0'))::uuid, 20, this_feedback,
           format('8f1e2026-%s-4d00-8000-%s', lpad(target.number::text, 4, '0'),

@@ -4,9 +4,9 @@ import { evidenceSourceDef } from "@/components/practice-vocabulary/evidence-sou
 import { ItemReference } from "@/integrations/items/ItemReference";
 import { isAvailableReference } from "@/lib/item-reference";
 import { hasText } from "@/lib/text";
+import { CheckEvidence } from "./CheckEvidence";
 import { LazyEvidenceExcerpt, ReviewedItem, sameItem } from "./evidence-scope";
 import { EvidenceReaderContext, type EvidenceLocator } from "./readers";
-import { ResultEvidence } from "./ResultEvidence";
 import { StoredPassage } from "./StoredPassage";
 
 interface CitationEvidenceProps {
@@ -14,8 +14,8 @@ interface CitationEvidenceProps {
 	/** Positions before removing the passages already shown with a problem. */
 	originalIndices?: readonly number[];
 	reference?: ProviderReference;
-	/** Supply only in an open detail for the signed-in developer's own observation. */
-	resultId?: string;
+	/** Supply only in an open detail for the signed-in developer's own check. */
+	checkId?: string;
 	problemId?: string;
 	locator?: Extract<EvidenceLocator, { piece: "EXAMPLE" }> | { piece: "QUESTION"; index: number };
 	children?: ReactNode;
@@ -23,7 +23,7 @@ interface CitationEvidenceProps {
 
 /** A problem keeps its own passage and suggestion together. Unverified quotes can repeat at different locations. */
 export function additionalEvidence(
-	result: readonly EvidenceCitation[],
+	check: readonly EvidenceCitation[],
 	problems: readonly { citations: readonly EvidenceCitation[] }[],
 ) {
 	const shown = new Set(
@@ -31,17 +31,17 @@ export function additionalEvidence(
 	);
 	const citations: EvidenceCitation[] = [];
 	const originalIndices: number[] = [];
-	for (const [index, citation] of result.entries()) {
+	for (const [index, citation] of check.entries()) {
 		if (!citation.verification || shown.size === 0 || !shown.has(JSON.stringify(citation))) {
 			citations.push(citation);
 			originalIndices.push(index);
 		}
 	}
-	// A result that cites several passages cannot be attributed to any one line.
-	let explanationAt: "result" | "problem" | undefined;
-	if (result.length === 1) {
+	// A check that cites several passages cannot be attributed to any one line.
+	let explanationAt: "check" | "problem" | undefined;
+	if (check.length === 1) {
 		if (citations.length === 1) {
-			explanationAt = "result";
+			explanationAt = "check";
 		} else if (problems.length === 1 && problems[0]?.citations.length === 1) {
 			explanationAt = "problem";
 		}
@@ -72,12 +72,12 @@ function groupKey([index, citation]: [number, EvidenceCitation]) {
 	return index;
 }
 
-/** The order of occurrences in the result determines which passage a reader can open. */
+/** The order of occurrences in the check determines which passage a reader can open. */
 export function CitationEvidence({
 	citations,
 	originalIndices,
 	reference,
-	resultId,
+	checkId,
 	problemId,
 	locator,
 	children,
@@ -98,11 +98,11 @@ export function CitationEvidence({
 				: { piece: "PROBLEM" as const, problemId, index: position });
 		const own =
 			scope !== null &&
-			hasText(resultId) &&
+			hasText(checkId) &&
 			isAvailableReference(reference) &&
 			hasText(citation.quote);
 		const discussion = own && (
-			<ResultEvidence resultId={resultId} locator={{ ...target, discussion: true }} />
+			<CheckEvidence checkId={checkId} locator={{ ...target, discussion: true }} />
 		);
 		function stored(quote: string | null, omissions: readonly string[] = []) {
 			return (
@@ -141,10 +141,10 @@ export function CitationEvidence({
 		const { Reader, workspaceSlug, reader } = scope;
 		return (
 			<Reader
-				key={JSON.stringify([workspaceSlug, reader, resultId, target])}
+				key={JSON.stringify([workspaceSlug, reader, checkId, target])}
 				workspaceSlug={workspaceSlug}
 				reader={reader}
-				request={{ resultId, locator: target }}
+				request={{ checkId, locator: target }}
 			>
 				{(state) =>
 					state.status === "ready" && state.piece.kind === "QUOTE" ? (

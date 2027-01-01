@@ -1,4 +1,4 @@
-import type { ReviewResult } from "@/api/types.gen";
+import type { ReviewCheck } from "@/api/types.gen";
 import { definitionFor, type StatusDef } from "@/components/patterns/status/status-def";
 
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
@@ -7,24 +7,24 @@ import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-orig
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
 import { StatusLabel } from "@/components/practice-vocabulary/StatusTooltip";
 
-export function resultOutcomeDef(
-	outcome: ReviewResult["outcome"],
+export function checkOutcomeDef(
+	outcome: ReviewCheck["outcome"],
 	problems: number | undefined,
 ): StatusDef {
 	return { ...definitionFor(OUTCOME_DEFS, outcome), label: outcomeLabel(outcome, problems) };
 }
 
-export interface ResultOutcomeProps {
-	result: Pick<ReviewResult, "outcome" | "severity">;
-	/** How many problems the result names; omitted where they are not known. */
+export interface CheckOutcomeProps {
+	check: Pick<ReviewCheck, "outcome" | "severity">;
+	/** How many problems the check names; omitted where they are not known. */
 	problems?: number;
 }
 
-export function ResultOutcome({ result, problems }: ResultOutcomeProps) {
-	const severity = resultSeverity(result);
+export function CheckOutcome({ check, problems }: CheckOutcomeProps) {
+	const severity = resultSeverity(check);
 	return (
 		<span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-			<StatusLabel def={resultOutcomeDef(result.outcome, problems)} />
+			<StatusLabel def={checkOutcomeDef(check.outcome, problems)} />
 			{severity && <StatusLabel def={severity} />}
 		</span>
 	);
@@ -42,16 +42,16 @@ export function ReviewStatusMark({ def }: { def: StatusDef }) {
 	return isExceptionStatus(def) ? <StatusBadge def={def} /> : <StatusLabel def={def} />;
 }
 
-// Severity describes the cost of Not met problems; it must not label Met results.
+// Severity describes the cost of Not met problems; it must not label Met checks.
 export function resultSeverity(
-	result: Pick<ReviewResult, "outcome" | "severity">,
+	check: Pick<ReviewCheck, "outcome" | "severity">,
 ): StatusDef | undefined {
-	return result.outcome === "NOT_MET" && result.severity
-		? definitionFor(SEVERITY_DEFS, result.severity)
+	return check.outcome === "NOT_MET" && check.severity
+		? definitionFor(SEVERITY_DEFS, check.severity)
 		: undefined;
 }
 
-export function ResultOriginNote({ origin }: { origin: ReviewResult["origin"] }) {
+export function ResultOriginNote({ origin }: { origin: ReviewCheck["origin"] }) {
 	if (origin === "EVENT") {
 		return null;
 	}

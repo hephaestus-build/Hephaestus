@@ -65,7 +65,6 @@ public record PracticePageFeedbackDTO(
         FeedbackResponseDTO response,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean withdrawn,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean unverifiedHistory,
 
         /* The copy on the work, or null when the card read knows no copy of this feedback for the reader. */
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
@@ -99,7 +98,6 @@ public record PracticePageFeedbackDTO(
                 closedBy,
                 response,
                 withdrawn,
-                unverifiedHistory,
                 copy);
     }
 }

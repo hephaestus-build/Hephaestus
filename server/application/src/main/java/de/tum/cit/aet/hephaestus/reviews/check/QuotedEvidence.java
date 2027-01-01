@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.check;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.OpenQuestion;
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckEvidence;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;

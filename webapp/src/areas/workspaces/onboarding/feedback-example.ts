@@ -2,7 +2,7 @@ import type {
 	EvidenceCitation,
 	ItemRef,
 	Problem,
-	ResultDetail,
+	CheckDetail,
 	ProviderReference,
 } from "@/api/types.gen";
 import { text } from "@/components/practice-vocabulary/feedback-text";
@@ -21,9 +21,9 @@ export interface FeedbackExample {
 	/** The change that the reader follows from the card. */
 	work: ItemRef;
 	/** The first review of that work, which found the missing test. */
-	found: ResultDetail;
+	found: CheckDetail;
 	/** The review of the revised work, after the author added the test. */
-	revised: ResultDetail;
+	revised: CheckDetail;
 }
 
 const DAY_MS = 86_400_000;
@@ -49,9 +49,9 @@ function cited(fields: Partial<EvidenceCitation>): EvidenceCitation {
 }
 
 function result(
-	fields: Pick<ResultDetail, "id" | "reviewId" | "item" | "outcome" | "recordedAt"> &
-		Partial<ResultDetail>,
-): ResultDetail {
+	fields: Pick<CheckDetail, "id" | "reviewId" | "item" | "outcome" | "recordedAt"> &
+		Partial<CheckDetail>,
+): CheckDetail {
 	return {
 		practiceSlug: PRACTICE.slug,
 		practiceName: PRACTICE.name,
@@ -92,7 +92,8 @@ export function feedbackExample(
 
 	const missingTest: Problem = {
 		id: "example-problem-34",
-		resultId: "example-result-34-found",
+		findingId: "example-finding-34",
+		checkId: "example-result-34-found",
 		position: 0,
 		key: null,
 		basis: null,

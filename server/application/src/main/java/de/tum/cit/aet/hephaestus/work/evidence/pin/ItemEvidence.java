@@ -1,0 +1,229 @@
+package de.tum.cit.aet.hephaestus.work.evidence.pin;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
+import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders.Purpose;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Find;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Follow;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Located;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Matches;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Authorized;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Content;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
+import de.tum.cit.aet.hephaestus.work.evidence.WorkReads;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.UUID;
+import java.util.Optional;
+import java.util.TreeSet;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Service;
+import tools.jackson.databind.json.JsonMapper;
+
+@Service
+@ConditionalOnServerRole
+class ItemEvidence implements WorkReads {
+    private static final JsonMapper JSON = EvidenceService.JSON;
+    private final ItemReaders readers;
+    private final ArtifactIndex index;
+    private final PersonDataCopyFence fence;
+    private final @Nullable SharedParts parts;
+
+    ItemEvidence(ItemReaders readers, ArtifactIndex index, PersonDataCopyFence fence, Clock clock, @Nullable EvidenceObjects objects) {
+        this.readers = readers;
+        this.index = index;
+        this.fence = fence;
+        parts = objects == null ? null : new SharedParts(index, objects, clock);
+    }
+
+    @Override
+    public Authorized bind(long workspaceId, long connectionId, long accountId, Purpose purpose) {
+        return readers.bind(workspaceId, connectionId, accountId, purpose);
+    }
+
+    @Override
+    public Matches find(long workspaceId, String provider, long accountId, Purpose purpose, Find query) {
+        return readers.find(workspaceId, provider, accountId, purpose, query);
+    }
+
+    record Body(ItemContent content, Optional<Gap> gap) {}
+
+    private static String identity(Authorized reader, Address address, String visibility) {
+        return new CanonicalDigest()
+                .add(reader.provider())
+                .add(Long.toString(reader.workspaceId()))
+                .add(Long.toString(reader.connectionId()))
+                .add(JSON.writeValueAsString(address))
+                .add(visibility)
+                .hex();
+    }
+
+    private static String authority(Read read) {
+        return new CanonicalDigest().add(read.owner().name()).add(read.cause().toString())
+                .add(Long.toString(read.reader().accountId())).add(Long.toString(read.reader().connectionId())).hex();
+    }
+
+    @Override
+    public Result open(Read read, Address address) {
+        if (parts == null) return new Unread(Gap.UNAVAILABLE);
+        var reader = read.reader();
+        try (var _ = fence.capture()) {
+            var visibility = reader.visibility(address);
+            if (visibility.isEmpty()) return new Unread(Gap.REFUSED);
+            var answer = reader.open(address);
+            if (answer instanceof Gap gap) return new Unread(gap);
+            var content = (Content) answer;
+            var exact = address.at(content.value().version());
+            var body = JSON.writeValueAsString(new Body(content.value(), content.gap()));
+            if (body.getBytes(StandardCharsets.UTF_8).length > ObjectKey.CAPACITY) return new Unread(Gap.TOO_LARGE);
+            var dependencies = new TreeSet<String>();
+            dependencies.add(SourceDependencies.connection(reader.workspaceId(), reader.connectionId(), reader.provider()));
+            dependencies.add(SourceDependencies.item(reader.workspaceId(), Long.parseLong(address.item())));
+            content.writers().forEach(writer -> dependencies.add(SourceDependencies.writer(writer)));
+            var id = identity(reader, exact, visibility.get());
+            var row = parts.keep(reader.workspaceId(), id, body, List.copyOf(dependencies),
+                    List.of(), () -> visibility.equals(reader.visibility(exact)));
+            return stored(read, new Reference(exact, row.id()), parts);
+        } catch (SecurityException denied) {
+            return new Unread(Gap.REFUSED);
+        }
+    }
+
+    @Override
+    public Result open(Read read, Reference reference) {
+        if (parts == null) return new Unread(Gap.UNAVAILABLE);
+        try (var _ = fence.capture()) {
+            return stored(read, reference, parts);
+        } catch (SecurityException denied) {
+            return new Unread(Gap.REFUSED);
+        }
+    }
+
+    private Result stored(Read read, Reference reference, SharedParts store) {
+        var reader = read.reader();
+        var address = reference.address();
+        long workspace = reader.workspaceId();
+        var visibility = reader.visibility(address);
+        if (visibility.isEmpty()) return new Unread(Gap.REFUSED);
+        var identity = identity(reader, address, visibility.get());
+        var text = store.open(workspace, identity, reference.object());
+        var body = JSON.readValue(text, Body.class);
+        if (!address.item().equals(body.content().item())
+                || !address.version().equals(Optional.of(body.content().version()))
+                || !visibility.equals(reader.visibility(address))) return new Unread(Gap.REFUSED);
+        var targets = links(reader, body.content(), false).stream()
+                .map(item -> target(item.connectionId(), item.address())).distinct().sorted().toList();
+        if (!visibility.equals(reader.visibility(address))) return new Unread(Gap.REFUSED);
+        index.recordRead(workspace, reference.object(), read.owner().name(), read.cause(), authority(read),
+                JSON.valueToTree(new Occurrence(reader.connectionId(), address, targets)),
+                read.owner() == Owner.WORK ? reader.connectionId() : null);
+        return new Opened(reference, body.content(), body.gap());
+    }
+
+    @Override
+    public void release(long workspaceId, Owner kind, UUID ownerId) {
+        index.release(workspaceId, kind.name(), ownerId);
+    }
+
+    @Override
+    public List<Reference> references(Read read) {
+        return index.reads(read.reader().workspaceId(), authority(read)).stream()
+                .map(node -> JSON.treeToValue(node, Reference.class))
+                .filter(ref -> read.reader().visibility(ref.address()).isPresent())
+                .toList();
+    }
+
+    private record Occurrence(long connectionId, Address address, List<String> targets) {}
+
+    private record Incoming(long connectionId, Address address, UUID object) {}
+
+    private static String target(long connection, Address address) {
+        return connection + "/" + address.item();
+    }
+
+    private List<Located> links(Authorized root, ItemContent content, boolean follow) {
+        var urls = content.parts().stream().flatMap(part -> part.links().stream()).distinct().limit(100).toList();
+        if (urls.isEmpty()) return List.of();
+        var result = new LinkedHashSet<Located>();
+        for (var reader : readers.linked(root)) {
+            for (var url : urls) (follow ? reader.resolve(url) : reader.match(url)).ifPresent(to ->
+                    result.add(new Located(reader.connectionId(), to.address(), to.place())));
+        }
+        return List.copyOf(result);
+    }
+
+    @Override
+    public Matches followLinks(Read read, Follow query) {
+        var reader = read.reader();
+        var root = query.root();
+        if (!query.relation().equals("links") || parts == null) return missing(Gap.UNSUPPORTED);
+        try {
+            var before = reader.visibility(root);
+            if (before.isEmpty()) return missing(Gap.REFUSED);
+            List<Located> found;
+            if (query.incoming()) {
+                try (var _ = fence.capture()) {
+                    found = incoming(reader, root, parts);
+                }
+            } else {
+                var result = open(read, root);
+                if (!(result instanceof Opened opened)) return missing(((Unread) result).reason());
+                found = links(reader, opened.content(), true);
+            }
+            if (!before.equals(reader.visibility(root))) return missing(Gap.REFUSED);
+            var page = query.page();
+            int end = page.offset() + page.limit();
+            var next = end < found.size() ? Optional.of(new Page(end, page.limit())) : Optional.<Page>empty();
+            // The occurrence index covers stored parts only. It cannot prove the absence of a link.
+            return new Matches(found.stream().skip(page.offset()).limit(page.limit()).toList(),
+                    Optional.of(Gap.INCOMPLETE), next, Optional.empty());
+        } catch (SecurityException refused) {
+            return missing(Gap.REFUSED);
+        }
+    }
+
+    private List<Located> incoming(Authorized root, Address address, SharedParts store) {
+        var sources = readers.linked(root);
+        var found = new LinkedHashSet<Located>();
+        var candidates = index.referring(root.workspaceId(), target(root.connectionId(), address));
+        for (var entry : candidates) {
+            var from = JSON.treeToValue(entry, Incoming.class);
+            var source = sources.stream().filter(r -> r.connectionId() == from.connectionId()).findFirst();
+            if (source.isEmpty()) continue;
+            var reader = source.get();
+            if (!reader.covers(from.address())) continue;
+            var projection = reader.visibility(from.address());
+            if (projection.isEmpty()) continue;
+            var id = identity(reader, from.address(), projection.get());
+            String text;
+            try {
+                text = store.open(root.workspaceId(), id, from.object());
+            } catch (SecurityException differentProjection) {
+                continue;
+            }
+            var body = JSON.readValue(text, Body.class);
+            for (var part : body.content().parts()) {
+                boolean matches = part.links().stream().limit(100).flatMap(url -> root.resolve(url).stream())
+                        .map(ItemContent.Target::address)
+                        .anyMatch(to -> to.item().equals(address.item()) && to.kind().equals(address.kind())
+                                && to.part().equals(address.part()) && to.member().equals(address.member())
+                                && (address.version().isEmpty() || address.version().equals(to.version())));
+                if (matches && projection.equals(reader.visibility(from.address())) && reader.covers(from.address()))
+                    found.add(new Located(from.connectionId(), from.address(), Optional.of(part.place())));
+            }
+        }
+        return List.copyOf(found);
+    }
+
+    private static Matches missing(Gap reason) {
+        return new Matches(List.of(), Optional.of(reason), Optional.empty(), Optional.empty());
+    }
+}

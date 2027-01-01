@@ -13,8 +13,7 @@ import java.util.UUID;
 import org.jspecify.annotations.NullMarked;
 
 @NullMarked
-public record AssessmentReadFixture(
-        CheckHistoryQuery history, CheckEvidenceQuery evidence, ReviewRepository reviews) {
+public record AssessmentReadFixture(CheckHistoryQuery history, CheckEvidenceQuery evidence, ReviewRepository reviews) {
     public void read(EntityManager entities, long workspace, long account, UUID review) {
         history.forDeveloper(workspace, account, Instant.EPOCH, 1);
         evidence.problemCitations(workspace, List.of(review));

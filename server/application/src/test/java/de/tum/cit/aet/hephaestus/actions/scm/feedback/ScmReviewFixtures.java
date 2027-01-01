@@ -177,9 +177,9 @@ public final class ScmReviewFixtures {
             String quote = issue.body() == null || issue.body().isBlank() ? issue.title() : issue.body();
             jdbc.update(
                     "INSERT INTO"
-                            + " result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,revision,about_account_id,about_role,outcome,summary,explanation,source_kinds,evidence_version,recorded_at)"
+                            + " review_check(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,revision,about_account_id,about_role,outcome,summary,explanation,source_kinds,recorded_at)"
                             + " VALUES (?,?,?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,?,'AUTHOR','NOT_MET','Work needs trackable steps','The fixture work"
-                            + " contains no trackable steps.',ARRAY['scm.issue.core'],1,?)",
+                            + " contains no trackable steps.',ARRAY['scm.issue.core'],?)",
                     result,
                     workspaceId,
                     review,

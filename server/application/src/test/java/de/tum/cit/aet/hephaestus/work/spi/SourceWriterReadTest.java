@@ -49,9 +49,9 @@ class SourceWriterReadTest extends BaseUnitTest {
     private static final String URL = "https://wiki.example.com";
     private static final long CONNECTION_ID = 41L;
     private static final ItemRef ROOT =
-            new ItemRef(1, 2, ScmItemEvents.REPOSITORY, 3L, null, CONNECTION_ID, IntegrationKind.GITHUB.name());
+            new ItemRef(1, 2, ScmItemEvents.REPOSITORY, CONNECTION_ID);
     private static final ItemRef PULL =
-            new ItemRef(1, 4, ScmItemEvents.PULL_REQUEST, 5L, 2L, CONNECTION_ID, IntegrationKind.GITHUB.name());
+            new ItemRef(1, 4, ScmItemEvents.PULL_REQUEST, CONNECTION_ID);
     private static final SourceUsePurpose PURPOSE = SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
     private static final PersonIdentity AUTHOR = new PersonIdentity(7, "author", "team");
     private final Removals removals = mock();
@@ -174,8 +174,7 @@ class SourceWriterReadTest extends BaseUnitTest {
     @Test
     void shouldRequireTheStoredReviewAndItsPullRequest() {
         pullRequest();
-        var review = new ItemRef(
-                1, 6, ScmItemEvents.PULL_REQUEST_REVIEW, 7L, 4L, CONNECTION_ID, IntegrationKind.GITHUB.name());
+        var review = new ItemRef(1, 6, ScmItemEvents.PULL_REQUEST_REVIEW, CONNECTION_ID);
         store(review);
         when(items.parent(review, PULL.kind())).thenReturn(PULL);
         var elsewhere = new StoredReview(
@@ -201,10 +200,10 @@ class SourceWriterReadTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseAnUnknownKindAnInvalidReferenceOrAMissingRepository() {
-        assertThat(scm.permits(new ItemRef(1, 2, new ItemKind("other.kind"), 3L, null), PURPOSE))
+        assertThat(scm.permits(new ItemRef(1, 2, new ItemKind("other.kind"), null), PURPOSE))
                 .isFalse();
         verifyNoInteractions(index, items);
-        var nested = new ItemRef(1, 2, ROOT.kind(), 3L, 4L);
+        var nested = new ItemRef(1, 2, ROOT.kind(), null);
         store(nested);
         assertThat(scm.permits(nested, PURPOSE)).isFalse();
         verifyNoInteractions(stored, people);

@@ -291,8 +291,8 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
      */
     private Leftover leftover(String origin, String subject) {
         var scenario = data.scenario();
-        var check = data.operationalCheck(
-                scenario, CheckOutcome.MET, Instant.now().minusSeconds(3600));
+        var check =
+                data.operationalCheck(scenario, CheckOutcome.MET, Instant.now().minusSeconds(3600));
         long developer = Objects.requireNonNull(scenario.account().getId());
         long workspaceId = check.getWorkspaceId();
 
@@ -353,8 +353,7 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
         document.setUpdatedBySubject(subject);
         document.setCollaboratorSubjects(List.of(subject));
         documents.saveAndFlush(document);
-        return new Leftover(
-                subject, workspaceId, check.getReviewId(), check.getId(), feedback, document.getId(), job);
+        return new Leftover(subject, workspaceId, check.getReviewId(), check.getId(), feedback, document.getId(), job);
     }
 
     /** The count of the copy, its review's items, the check and the feedback of {@code rows}, in that order. */

@@ -2,12 +2,12 @@ package de.tum.cit.aet.hephaestus.reviews.trace;
 
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckPresentation;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckReaders;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckViewQuery;
 import de.tum.cit.aet.hephaestus.reviews.check.dto.CheckListDTO;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
@@ -149,7 +149,9 @@ public class OwnItemTraceQueryService {
                                         e.name(), displayName(item.kind(), e.name()), e.occurredAt()))
                                 .toList(),
                 presentation.lists(
-                        ws, views.views(ws, visible.stream().map(ReviewCheck::facts).toList()), permitted));
+                        ws,
+                        views.views(ws, visible.stream().map(ReviewCheck::facts).toList()),
+                        permitted));
     }
 
     private String displayName(String kind, String eventName) {

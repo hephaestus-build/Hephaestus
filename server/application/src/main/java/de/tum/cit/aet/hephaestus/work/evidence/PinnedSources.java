@@ -51,7 +51,7 @@ public final class PinnedSources {
         public SourceOperations.Access authority() {
             if (savedCase != null)
                 return new SourceOperations.Access(
-                        workspaceId, accountId, "calibration", savedCase.toString(), generation, audience);
+                        workspaceId, accountId, "case", savedCase.toString(), generation, audience);
             return new SourceOperations.Access(workspaceId, accountId, ownerKind, ownerId, generation, audience);
         }
 
@@ -61,7 +61,7 @@ public final class PinnedSources {
                     || generation <= 0
                     || audience.isBlank()
                     || ownerId.isBlank()
-                    || !Set.of("review", "run", "mentor", "calibration").contains(ownerKind)) {
+                    || !Set.of("review", "run", "personal", "case").contains(ownerKind)) {
                 throw new IllegalArgumentException("Invalid evidence authority");
             }
         }

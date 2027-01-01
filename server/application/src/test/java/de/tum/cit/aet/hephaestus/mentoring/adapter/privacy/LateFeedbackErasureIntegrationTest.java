@@ -177,7 +177,8 @@ class LateFeedbackErasureIntegrationTest extends BaseIntegrationTest {
     /** Feedback that cites the check, inserted after the preview as a composer would. */
     private UUID feedback(UUID checkId) {
         UUID id = UUID.randomUUID();
-        var check = jdbc.queryForMap("SELECT review_id, item_id, about_account_id FROM review_check WHERE id = ?", checkId);
+        var check =
+                jdbc.queryForMap("SELECT review_id, item_id, about_account_id FROM review_check WHERE id = ?", checkId);
         jdbc.update(
                 "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,"
                         + "created_at) VALUES(?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'PRACTICE_PAGE','READY',?,?)",

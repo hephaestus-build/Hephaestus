@@ -164,7 +164,7 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
         when(connections.activeSources(WORKSPACE)).thenReturn(List.of(peer, source(original, origin())));
         var integration = access.authorize(WORKSPACE, original.getId(), repository);
         assertThat(integration).isEqualTo(original.toRef());
-        var item = new ItemRef(WORKSPACE, 17L, ScmItemEvents.PULL_REQUEST, 31L, 16L);
+        var item = new ItemRef(WORKSPACE, 17L, ScmItemEvents.PULL_REQUEST, null);
         String base = "a".repeat(40), head = "b".repeat(40);
         String subject =
                 "owner/repo" + (IntegrationKind.GITLAB.equals(manifest().kind()) ? "!" : "#") + 42;

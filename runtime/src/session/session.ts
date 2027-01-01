@@ -23,8 +23,8 @@ import {
 	transferPage,
 	type Incoming,
 	type Receipt,
-} from "#src/mentor/absorb.ts";
-import * as mentor from "#src/mentor/kind.ts";
+} from "#src/personal/absorb.ts";
+import * as personal from "#src/personal/kind.ts";
 import { refused } from "#src/registry.ts";
 import { id } from "#src/schema.ts";
 import { metered, PausedError, wire } from "#src/session-model.ts";
@@ -41,7 +41,7 @@ import {
 	refText,
 } from "#src/together/render.ts";
 import { sha, type Env } from "#src/transport.ts";
-import * as work from "#src/work/kind.ts";
+import * as work from "#src/shared/kind.ts";
 
 import { conversation, cx, openSession, sessionModels } from "./index.ts";
 import { Java, offers, parts, profile, recorded, refusals } from "./java.ts";
@@ -104,8 +104,8 @@ const askedText = (
 const instructions = (person: boolean, { operations }: Model) =>
 	[
 		character,
-		person ? mentor.place : work.place,
-		...(person ? [mentor.keep] : []),
+		person ? personal.place : work.place,
+		...(person ? [personal.keep] : []),
 		...(works("send", operations) ? [guide] : []),
 	].join("\n");
 interface Identity {
@@ -136,10 +136,10 @@ const linked = z.looseObject({ links: z.array(z.object({ kind: z.string(), id: z
 const sightless = new Set(["reply", "end", "note", "profile", "practices", "history"]);
 // The tools of a shared session whose answer is about its own item only.
 const onlyOwnItem = new Set(["act", "leave", "another_look"]);
-const personal = new Set(["said", "edited", "stop", "conversation", "mark", "note"]);
+const personalInputs = new Set(["said", "edited", "stop", "conversation", "mark", "note"]);
 const lines = (title: string, rows: readonly string[]) =>
 	rows.length === 0 ? [] : [`${title}\n${rows.map((row) => `- ${row}`).join("\n")}`];
-// The person's own rows, as their Mentor reads them.
+// The person's own rows, as Hephaestus reads them.
 const profileText = ({ goals, preferences, note }: Profile) =>
 	[
 		"The person's profile",
@@ -160,7 +160,7 @@ const profileText = ({ goals, preferences, note }: Profile) =>
 		...lines("What they wrote about themselves", note ? [quote(note.text)] : []),
 	].join("\n\n");
 
-// What the kind reads for each request: the shared session its item, the Mentor the person's profile.
+// What the kind reads for each request: the shared session its item, the personal session the person's profile.
 async function rowsOf(turn: Turn, java: Java) {
 	if (java.person !== undefined) {
 		// The profile of a person is no look at work.
@@ -214,10 +214,10 @@ function permitted(
 	const own = person !== undefined && principal === `account:${person}`;
 	if ("body" in body) {
 		const { cause, body: input } = body;
-		if (!personal.has(input.kind)) {
+		if (!personalInputs.has(input.kind)) {
 			return principal === "system";
 		}
-		// What a person does reaches only their own Mentor, in their own name.
+		// What a person does reaches only their own personal session, in their own name.
 		return (
 			own &&
 			cause.source === "person" &&
@@ -406,7 +406,7 @@ export class Session extends Erasable<Env> {
 			if (previous) {
 				let expected = digest;
 				if (previous.person !== undefined) {
-					// The input was accepted by the Mentor of an account that this one absorbed.
+					// The input was accepted by the personal session of an account that this one absorbed.
 					const person = personOf(entry.to);
 					const original = previous.person;
 					const prior = structuredClone(entry);
@@ -569,7 +569,7 @@ export class Session extends Erasable<Env> {
 			return success({ state: this.working ? "running" : "waiting" });
 		});
 	}
-	// One person had two accounts. The Mentor of the account that stays takes the
+	// One person had two accounts. The personal session of the account that stays takes the
 	// conversations and notes of the other, page by page.
 	async freeze(target: string) {
 		const { storage } = this.ctx;
@@ -697,7 +697,7 @@ export class Session extends Erasable<Env> {
 		const all: ToolRegistration[] =
 			java.person === undefined
 				? [...shared(desk).filter((tool) => tool.name !== "read"), ...work.tools(desk)]
-				: [...shared(desk), ...mentor.tools(desk)];
+				: [...shared(desk), ...personal.tools(desk)];
 		// A look counts from its start: the answer of a call can be lost.
 		return all
 			.filter((tool) => works(tool.name, operations))
@@ -872,10 +872,10 @@ export class Session extends Erasable<Env> {
 				: await conversation(
 						harness,
 						stored,
-						`${character}\n${mentor.directMessage}`,
+						`${character}\n${personal.directMessage}`,
 						"session",
 						// The model is offered no other tool there, and a call to another one does not run.
-						this.tools(java, sizes).filter((tool) => mentor.allowed.has(tool.name)),
+						this.tools(java, sizes).filter((tool) => personal.allowed.has(tool.name)),
 					);
 		kv.put(key, opened.id);
 		if (kv.get("pi:since") === undefined) {
@@ -1105,7 +1105,7 @@ export class Session extends Erasable<Env> {
 			storage.kv.put("expires", Date.parse(next));
 		});
 	}
-	// What the session owes Java: the end of a plan entry that a Mentor held, what a turn has
+	// What the session owes Java: the end of a plan entry that a personal session held, what a turn has
 	// read, and a message that is gone. Each call has its key from the step that made it owed.
 	private async pay(java: Java) {
 		const { journal } = this;
@@ -1278,7 +1278,7 @@ export class Session extends Erasable<Env> {
 		const { storage } = this.ctx;
 		const sizes = await java.call("model", {}, model);
 		const context = await sha(
-			JSON.stringify([form, character, guide, mentor.place, mentor.keep, work.place, sizes]),
+			JSON.stringify([form, character, guide, personal.place, personal.keep, work.place, sizes]),
 		);
 		if (storage.kv.get("context") !== context) {
 			// A release or a new model. Every conversation opens again from memory.

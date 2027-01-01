@@ -1,0 +1,34 @@
+import { BadgeCheckIcon, CircleSlashIcon } from "lucide-react";
+
+import type { CheckMark } from "@/api/types.gen";
+
+import type { StatusDef } from "@/components/patterns/status/status-def";
+
+export type CheckMarkKind = CheckMark["kind"];
+
+// Accepted marks cannot override Incorrect.
+export const CHECK_MARK_DEFS: Record<CheckMarkKind, StatusDef & { note: string }> = {
+	INCORRECT: {
+		label: "Marked incorrect",
+		icon: CircleSlashIcon,
+		badgeVariant: "destructive",
+		description:
+			"A workspace admin marked this check incorrect. Its pending feedback stops and posted comments on the work are retracted.",
+		note: "Only checks an admin found wrong are marked. An unmarked one is not confirmed correct.",
+	},
+	ACCEPTED: {
+		label: "Marked accepted",
+		icon: BadgeCheckIcon,
+		badgeVariant: "success",
+		description:
+			"A workspace admin accepted this check. It records the review’s quality and changes no feedback.",
+		note: "Accepted checks leave the open lists. Acceptance does not change any outcome.",
+	},
+};
+
+export const CHECK_MARK_ACTIONS: Record<CheckMarkKind, string> = {
+	INCORRECT: "Mark incorrect",
+	ACCEPTED: "Mark accepted",
+};
+
+export const REMOVE_MARK_ACTION = "Remove mark";

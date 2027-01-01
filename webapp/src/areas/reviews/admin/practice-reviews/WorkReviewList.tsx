@@ -143,12 +143,12 @@ function Observed({ review }: { review: ReviewSummary }) {
 	if (withheld !== undefined) {
 		return withheld;
 	}
-	if (review.results === null) {
+	if (review.checks === null) {
 		return review.stopReason === null
 			? PERSONAL_OUTCOMES
 			: `${reviewStopReasonSentence(review.stopReason)} ${PERSONAL_OUTCOMES}`;
 	}
-	const outcomes = outcomeCounts({ results: review.results });
+	const outcomes = outcomeCounts({ checks: review.checks });
 	if (outcomes.length > 0) {
 		return outcomes.map(({ outcome, text }, index) => (
 			<span key={outcome}>
@@ -158,9 +158,7 @@ function Observed({ review }: { review: ReviewSummary }) {
 		));
 	}
 	if (isActiveReview(review.status)) {
-		return "No observations yet";
+		return "No checks yet";
 	}
-	return review.stopReason === null
-		? "No observations"
-		: reviewStopReasonSentence(review.stopReason);
+	return review.stopReason === null ? "No checks" : reviewStopReasonSentence(review.stopReason);
 }

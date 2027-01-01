@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -19,64 +21,22 @@ import org.springframework.transaction.annotation.Transactional;
  * Scoped access to Slack thread aggregates. Every finder carries the {@code workspace_id} predicate the tenancy
  * {@code StatementInspector} requires.
  */
-public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> {
+public interface SlackThreadRepository extends JpaRepository<SlackThread, Long>, SlackThreadMessages {
     Optional<SlackThread> findByWorkspaceIdAndId(Long workspaceId, Long id);
 
     Optional<SlackThread> findByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackThreadTs(
             Long workspaceId, String teamId, String slackChannelId, String slackThreadTs);
 
-    /**
-     * Idempotent thread-aggregate upsert on a freshly ingested message. Creates the
-     * {@code (workspace_id, connection_id, slack_team_id, slack_channel_id, slack_thread_ts)} row on first sight and, on the unique conflict,
-     * advances the {@code first_ts}/{@code last_ts} window (Slack {@code ts} strings sort lexicographically —
-     * fixed {@code <10-digit>.<6-digit>} format), bumps {@code message_count}, and unions the author's resolved
-     * member id into {@code participant_account_ids} (the GIN-indexed {@code bigint[]} the participant firewall
-     * matches with {@code = ANY(...)}). Native — the conflict-resolving merge has no Spring Data derived form.
-     *
-     * <p>The caller passes {@code slackThreadTs := thread_ts} for a reply and {@code := ts} for a thread root, so
-     * a root and its replies collapse onto one aggregate row. A new root has no reply that this server refused; the
-     * history sync corrects it from Slack's own count. {@code authorAccountId} is nullable (an unlinked
-     * Slack author stamps no member id); the union is a no-op in that case.
-     */
-    @Modifying
-    @Transactional
-    @Query(value = """
-        INSERT INTO slack.thread (workspace_id, connection_id, slack_team_id, slack_channel_id, slack_thread_ts, first_ts, last_ts, message_count, participant_account_ids, has_unstored_reply, created_at)
-        VALUES (
-            :workspaceId, (SELECT connection_id FROM slack.channel
-                WHERE workspace_id=:workspaceId AND slack_team_id=:teamId AND slack_channel_id=:slackChannelId),
-            :teamId, :slackChannelId, :slackThreadTs, :slackTs, :slackTs, 1,
-            CASE WHEN :authorAccountId IS NULL THEN '{}'::bigint[] ELSE ARRAY[CAST(:authorAccountId AS bigint)] END,
-            CASE WHEN :slackThreadTs=:slackTs THEN false END,
-            now()
-        )
-        ON CONFLICT (workspace_id, connection_id, slack_team_id, slack_channel_id, slack_thread_ts) DO UPDATE SET
-            first_ts = CASE
-                WHEN thread.first_ts IS NULL OR EXCLUDED.first_ts < thread.first_ts
-                THEN EXCLUDED.first_ts ELSE thread.first_ts END,
-            last_ts = CASE
-                WHEN thread.last_ts IS NULL OR EXCLUDED.last_ts > thread.last_ts
-                THEN EXCLUDED.last_ts ELSE thread.last_ts END,
-            message_count = thread.message_count + 1,
-            participant_account_ids = CASE
-                WHEN :authorAccountId IS NULL OR CAST(:authorAccountId AS bigint) = ANY(thread.participant_account_ids)
-                THEN thread.participant_account_ids
-                ELSE array_append(thread.participant_account_ids, CAST(:authorAccountId AS bigint)) END
-        """, nativeQuery = true)
-    void upsertOnMessage(
-            @Param("workspaceId") long workspaceId,
-            @Param("teamId") String teamId,
-            @Param("slackChannelId") String slackChannelId,
-            @Param("slackThreadTs") String slackThreadTs,
-            @Param("slackTs") String slackTs,
-            @Param("authorAccountId") @Nullable Long authorAccountId);
+    @Query("SELECT t.id FROM SlackThread t WHERE t.workspaceId=:workspaceId AND t.connectionId=:connectionId AND t.itemId=:itemId")
+    Optional<Long> threadId(long workspaceId, long connectionId, long itemId);
 
-    /**
-     * The ids of every thread aggregate on one channel — collected on channel erasure so the derived
-     * {@code chat.thread} results/feedback (keyed by these {@code slack.thread} ids as
-     * {@code item.source_id}) can be hard-deleted through the item erasure port before the aggregates themselves
-     * are dropped.
-     */
+    default @Nullable Long threadId(ItemRef item) {
+        var connection = item.connectionId();
+        return connection == null || !ThreadEvents.THREAD.equals(item.kind()) ? null :
+                threadId(item.workspaceId(), connection, item.itemId()).orElse(null);
+    }
+
+    /** Collect the threads for erasure before removing their selected items. */
     @Query("SELECT t.id FROM SlackThread t WHERE t.workspaceId = :workspaceId AND t.slackChannelId = :slackChannelId")
     List<Long> findIdsByWorkspaceIdAndSlackChannelId(
             @Param("workspaceId") Long workspaceId, @Param("slackChannelId") String slackChannelId);
@@ -105,7 +65,14 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
             + " :cutoffTs")
     List<Long> findAgedThreadIds(@Param("workspaceId") Long workspaceId, @Param("cutoffTs") String cutoffTs);
 
+    @Query("SELECT t.itemId FROM SlackThread t WHERE t.workspaceId=:workspaceId AND t.id=:threadId")
+    Optional<Long> itemId(long workspaceId, long threadId);
+
     interface Place {
+        long getItemId();
+
+        long getConnectionId();
+
         long getId();
 
         String getSlackTeamId();
@@ -116,8 +83,8 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
     }
 
     /** Where Slack has these threads. The ids are one array, as in {@link #deleteByIds}. */
-    @NativeQuery("SELECT id, slack_team_id, slack_channel_id, slack_thread_ts FROM slack.thread"
-            + " WHERE workspace_id = :workspaceId AND id = ANY(CAST(:ids AS bigint[]))")
+    @NativeQuery("SELECT id, item_id, connection_id, slack_team_id, slack_channel_id, slack_thread_ts FROM slack.thread"
+            + " WHERE workspace_id = :workspaceId AND id = ANY(CAST(:ids AS bigint[])) ORDER BY connection_id,item_id")
     List<Place> findPlaces(@Param("workspaceId") long workspaceId, @Param("ids") Long[] ids);
 
     /**

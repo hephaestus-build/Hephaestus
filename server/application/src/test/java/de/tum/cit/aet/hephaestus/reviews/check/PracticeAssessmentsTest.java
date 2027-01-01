@@ -42,20 +42,18 @@ class PracticeAssessmentsTest extends BaseUnitTest {
         var since = Instant.parse("2026-11-01T00:00:00Z");
         when(history.forDeveloper(1, 2, since, 2)).thenReturn(List.of(unreadable, unreadable));
 
-        assertThat(port.checks(1, 2, since, 1))
-                .isEqualTo(new AssessmentPort.CheckHistory(List.of(), 0, true));
+        assertThat(port.checks(1, 2, since, 1)).isEqualTo(new AssessmentPort.CheckHistory(List.of(), 0, true));
     }
 
     @Test
     void shouldReportAWithheldCheckWhenTheHistoryHasNoMoreRows() {
         var withheld = mock(CheckHistoryEntry.class);
         when(withheld.aboutAccountId()).thenReturn(2L);
-        when(withheld.item()).thenReturn(new ItemRef(1, 41, new ItemKind("scm.pull_request"), 421L, null));
+        when(withheld.item()).thenReturn(new ItemRef(1, 41, new ItemKind("scm.pull_request"), null));
         when(withheld.origin()).thenReturn(ReviewOrigin.REQUEST);
         when(history.forDeveloper(1, 2, Instant.EPOCH, 2)).thenReturn(List.of(withheld));
 
-        assertThat(port.checks(1, 2, Instant.EPOCH, 1))
-                .isEqualTo(new AssessmentPort.CheckHistory(List.of(), 1, false));
+        assertThat(port.checks(1, 2, Instant.EPOCH, 1)).isEqualTo(new AssessmentPort.CheckHistory(List.of(), 1, false));
     }
 
     @Test
@@ -124,7 +122,7 @@ class PracticeAssessmentsTest extends BaseUnitTest {
         when(check.copyAuthorityComplete()).thenReturn(true);
         when(check.aboutAccountId()).thenReturn(ownerId);
         if (ownerId == 2)
-            when(check.item()).thenReturn(new ItemRef(workspaceId, 41, new ItemKind("scm.pull_request"), 421L, null));
+            when(check.item()).thenReturn(new ItemRef(workspaceId, 41, new ItemKind("scm.pull_request"), null));
         if (workspaceId == 1 && ownerId == 2) when(check.origin()).thenReturn(origin);
 
         assertThat(port.checkOfProblem(1, 2, problemId)).isEmpty();

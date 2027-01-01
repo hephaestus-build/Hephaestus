@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
 import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.FeedbackBasisDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
-import de.tum.cit.aet.hephaestus.reviews.check.FeedbackViews;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.reviews.check.FeedbackViews;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -72,9 +72,8 @@ public class FeedbackBasisRead {
                     .distinct()
                     .toList();
             // Decided on the whole basis, before the checks that staff may not read go.
-            boolean readable = !checkIds.isEmpty()
-                    && byCheck.keySet().containsAll(checkIds)
-                    && permitted.containsAll(checkIds);
+            boolean readable =
+                    !checkIds.isEmpty() && byCheck.keySet().containsAll(checkIds) && permitted.containsAll(checkIds);
             var shown = checkIds.stream().filter(staff::contains).toList();
             snapshots.put(
                     id,

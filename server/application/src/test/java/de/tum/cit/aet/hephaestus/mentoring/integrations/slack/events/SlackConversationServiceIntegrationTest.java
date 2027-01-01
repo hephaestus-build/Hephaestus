@@ -52,7 +52,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.slack.credential.Slack
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.webhook.SlackSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.turn.ConversationRefusal;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.MentorSlack;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackConversation;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackNoticeActions;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackReplyRemovals;
@@ -107,8 +107,8 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * What of a Slack direct message reaches the Mentor of its sender, and what Hephaestus answers itself. {@link
- * MentorSlackIntegrationTest} has the way to the session and back.
+ * What of a Slack direct message reaches the personal session of its sender, and what Hephaestus answers itself. {@link
+ * SlackConversationIntegrationTest} has the way to the session and back.
  */
 class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
@@ -198,7 +198,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     private final ConversationReadinessQuery readiness = mock(ConversationReadinessQuery.class);
     private final ConversationAdmission admission = mock(ConversationAdmission.class);
 
-    private final MentorSlack mentor = mock(MentorSlack.class);
+    private final SlackConversation personal = mock(SlackConversation.class);
     private final Map<String, Asked> asked = new ConcurrentHashMap<>();
     private final ConcurrentLinkedQueue<Revised> revised = new ConcurrentLinkedQueue<>();
 
@@ -277,21 +277,21 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 new KeywordSlackConversationInputGuard(operator),
                 readiness,
                 admission);
-        service.mentor(mentor);
-        when(mentor.submit(anyLong(), anyLong(), any(), any(), any(), anyBoolean()))
+        service.personal(personal);
+        when(personal.submit(anyLong(), anyLong(), any(), any(), any(), anyBoolean()))
                 .thenAnswer(call -> {
-                    MentorSlack.Message said = call.getArgument(2);
+                    SlackConversation.Message said = call.getArgument(2);
                     // The session takes a message once under its key.
                     asked.putIfAbsent(
                             said.ts(), new Asked(call.getArgument(4), call.getArgument(3), call.getArgument(5)));
                     return true;
                 });
         doAnswer(call -> {
-                    MentorSlack.Message said = call.getArgument(1);
+                    SlackConversation.Message said = call.getArgument(1);
                     revised.add(new Revised(said.ts(), call.getArgument(4)));
                     return null;
                 })
-                .when(mentor)
+                .when(personal)
                 .revise(anyLong(), any(), any(), any(), any());
     }
 
@@ -374,7 +374,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 .containsEntry("link", Boolean.toString(linkAccount));
     }
 
-    /** What the Mentor holds of a message, as it was first said. */
+    /** What Hephaestus holds of a message, as it was first said. */
     private record Asked(String text, @Nullable String thread, boolean withFile) {}
 
     /** What the person did to a message later. The text is null for a deletion. */
@@ -389,7 +389,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     private void assertSubmissions(int count) {
-        verify(mentor, times(count)).submit(anyLong(), anyLong(), any(), any(), any(), anyBoolean());
+        verify(personal, times(count)).submit(anyLong(), anyLong(), any(), any(), any(), anyBoolean());
     }
 
     private void assertNothingAsked(String ts) {
@@ -655,7 +655,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(question("100.1").text()).isEqualTo("How are my reviews?");
 
         for (long later : List.of(firstEdit.get(), lastEdit, thread)) handleNext(later);
-        // Neither the older edit nor the thread event reaches the Mentor.
+        // Neither the older edit nor the thread event reaches Hephaestus.
         assertThat(revised).containsExactly(new Revised("100.1", "How are my reviews?"));
         assertSubmissions(1);
         assertThat(ephemeralReplies).isEmpty();

@@ -7,7 +7,7 @@ import { listReviewsResponseTransformer } from "../transformers.gen.js";
 import type { ListReviewsData, ListReviewsErrors, ListReviewsResponses } from "../types.gen.js";
 
 /**
- * List practice reviews with result and feedback outcomes
+ * List practice reviews with check and feedback outcomes
  *
  * Reviews are ordered by when they were created, newest first unless sort is OLDEST. queueState keeps the reviews that wait or run now, as the queue counts them.
  */

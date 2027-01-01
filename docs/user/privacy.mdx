@@ -440,7 +440,6 @@ Erasure in Hephaestus does not delete your original work on GitHub, GitLab, Slac
 Hephaestus tries to delete its answers in your Slack direct messages.
 It also tries to delete answers it can identify that showed feedback about you to someone else.
 An operator follows up by hand if Slack refuses deletion or Hephaestus cannot confirm every copy.
-Untraceable answers and replies from before the [migration to 1.0](../admin/upgrade-to-1-0) can stay in Slack.
 
 Removal of feedback that Hephaestus posted on GitHub or GitLab is a separate operator step, with no guarantee of success.
 Sometimes Hephaestus cannot check whether a comment was posted, for example after the app was removed.
@@ -480,9 +479,9 @@ Observations and feedback can still quote the comment.
 - **Slack channel threads.** The period starts at the latest message and defaults to 30 days. An active thread can hold older messages.
 - **Outline documents.** Hephaestus keeps them while the collection and connection stay active.
   When it detects a deletion, it removes text and authors. [Titles can stay longer](../admin/data-retention#documents-deleted-in-outline).
-- **Boards.** Hephaestus keeps each copy for 90 days unless you select **Delete what I sent** in the plugin.
+- **Boards.** Hephaestus keeps each copy for the history period (24 months by default) unless you select **Delete what I sent** in the plugin.
   If someone [starts the board fresh](./practice-reviews#who-reads-the-feedback), the plugin loses access to earlier copies.
-  Those copies still expire after 90 days.
+  The same period applies to those copies.
   Once a copy expires or you delete it, nobody can read its observations. Hephaestus then deletes them.
   A review record can contain board text for up to 24 hours after the run, even after deletion.
 

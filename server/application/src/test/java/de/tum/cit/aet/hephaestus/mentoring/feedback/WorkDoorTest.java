@@ -574,7 +574,6 @@ class WorkDoorTest extends BaseUnitTest {
                 1,
                 33L,
                 "AUTHOR",
-                false,
                 true,
                 "MAJOR",
                 "The upload has no error path.",

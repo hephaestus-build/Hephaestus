@@ -37,7 +37,7 @@ export interface TraceStepFactsProps {
 	here?: TraceNode;
 	review?: ReviewDetail;
 	/**
-	 * Whether every step shows its facts, as "Expand all" asks. The results' table then names
+	 * Whether every step shows its facts, as "Expand all" asks. The checks' table then names
 	 * each practice, so a piece of feedback does not name them again.
 	 */
 	everyStep?: boolean;
@@ -50,7 +50,7 @@ export function traceStepFacts(props: TraceStepFactsProps): ReactElement | null 
 	const told = sameTraceNode(here, node);
 	switch (node.kind) {
 		case "end":
-		case "results": {
+		case "checks": {
 			return null;
 		}
 		case "work": {
@@ -59,8 +59,8 @@ export function traceStepFacts(props: TraceStepFactsProps): ReactElement | null 
 		case "review": {
 			return <ReviewFacts records={records} detail={review} />;
 		}
-		case "result": {
-			const entry = numbered.find((candidate) => candidate.result.id === node.id);
+		case "check": {
+			const entry = numbered.find((candidate) => candidate.check.id === node.id);
 			return entry === undefined ? null : (
 				<ResultFacts lineage={lineage} entry={entry} told={told} />
 			);
@@ -90,9 +90,9 @@ function ResultFacts({
 	entry: NumberedResult;
 	told: boolean;
 }) {
-	const { result } = entry;
-	const node: TraceNode = { kind: "result", id: result.id };
-	const currentness = claimCurrentnessNote(result);
+	const { check } = entry;
+	const node: TraceNode = { kind: "check", id: check.id };
+	const currentness = claimCurrentnessNote(check);
 	return (
 		<DescriptionList variant="compact" size="sm">
 			{!told && (
@@ -101,7 +101,7 @@ function ResultFacts({
 				</DescriptionListRow>
 			)}
 			<DescriptionListRow label="Recorded">
-				<DayTime at={result.recordedAt} />
+				<DayTime at={check.recordedAt} />
 			</DescriptionListRow>
 			{currentness !== undefined && (
 				<DescriptionListRow label="Current">{currentness}</DescriptionListRow>
@@ -151,7 +151,7 @@ function ItemFacts({ item }: { item: ItemRef }) {
 function StageLine({ records }: { records: LineageRecords }) {
 	const counts = stageCounts(records);
 	const stages = [
-		countOf(counts.results, "listed observation", "listed observations"),
+		countOf(counts.checks, "listed check", "listed checks"),
 		countOf(counts.feedback, "listed piece of feedback", "listed pieces of feedback"),
 		`${counts.reached} reached the developer`,
 	];
@@ -233,7 +233,7 @@ function FeedbackFacts({
 	namesSources: boolean;
 }) {
 	const location = feedbackLocation(feedback, item);
-	const sources = numbered.filter(({ result }) => feedback.basis.includes(result.id));
+	const sources = numbered.filter(({ check }) => feedback.basis.includes(check.id));
 	return (
 		<DescriptionList variant="compact" size="sm">
 			<DescriptionListRow label="Destination">
@@ -254,15 +254,15 @@ function FeedbackFacts({
 			{namesSources && sources.length > 0 && (
 				<DescriptionListRow label="Written from">
 					<ul className="space-y-0.5">
-						{sources.map(({ result, number }) => (
-							<li key={result.id}>
+						{sources.map(({ check, number }) => (
+							<li key={check.id}>
 								<span className="text-muted-foreground tabular-nums">{number}</span>{" "}
-								{result.practiceName}
+								{check.practiceName}
 								<span className="text-muted-foreground">
-									{` · ${definitionFor(OUTCOME_DEFS, result.outcome).label.toLowerCase()}${
-										result.severity === null
+									{` · ${definitionFor(OUTCOME_DEFS, check.outcome).label.toLowerCase()}${
+										check.severity === null
 											? ""
-											: `, ${definitionFor(SEVERITY_DEFS, result.severity).label.toLowerCase()}`
+											: `, ${definitionFor(SEVERITY_DEFS, check.severity).label.toLowerCase()}`
 									}`}
 								</span>
 							</li>

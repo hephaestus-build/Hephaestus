@@ -335,7 +335,6 @@ function serveIntegrationPage(kind: "GITLAB" | "SLACK" | "OUTLINE") {
 		"/connections/7/sync/jobs": () => ({ content: [], totalPages: 1 }),
 		"/failed-events": () => ({ content: [] }),
 		"/connections/7/projects": () => ({ newProjects: true, projects: [] }),
-		"/slack/scopes": () => ({ missingScopes: [] }),
 	};
 	server.use(
 		http.get(/\/workspaces\/acme(?:\/|$)/u, async ({ request }) => {
@@ -391,7 +390,7 @@ it.each([
 		kind: "SLACK",
 		usePage: useSlackIntegration,
 		syncing: [...SYNC_LISTS, "/connections/7/channels"],
-		idle: ["/slack/scopes", "/connections/7/opt-outs"],
+		idle: ["/connections/7/token", "/connections/7/opt-outs"],
 		layout: [CATALOG],
 	},
 	{

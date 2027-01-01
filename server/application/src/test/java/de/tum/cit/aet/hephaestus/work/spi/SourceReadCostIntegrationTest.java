@@ -71,10 +71,10 @@ class SourceReadCostIntegrationTest extends BaseIntegrationTest {
 
     private static ItemRef missingItem(long workspaceId, ItemKind kind) {
         if (kind.equals(ThreadEvents.THREAD))
-            return new ItemRef(workspaceId, 1, kind, 3L, null, 4L, IntegrationKind.SLACK.name());
+            return new ItemRef(workspaceId, 1, kind, 4L);
         if (kind.equals(DocumentEvents.DOCUMENT))
-            return new ItemRef(workspaceId, 1, kind, 3L, null, 4L, IntegrationKind.OUTLINE.name());
-        return new ItemRef(workspaceId, 1, kind, 3L, null);
+            return new ItemRef(workspaceId, 1, kind, 4L);
+        return new ItemRef(workspaceId, 1, kind, null);
     }
 
     @Test

@@ -17,7 +17,7 @@ const meta = preview.meta({
 
 export const Stale = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Historical observation")).toBeVisible();
+		await expect(canvas.getByText("Historical check")).toBeVisible();
 	},
 });
 
@@ -31,7 +31,7 @@ export const RecordMissing = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Unverified observation")).toBeVisible();
+		await expect(canvas.getByText("Unverified check")).toBeVisible();
 	},
 });
 
@@ -49,14 +49,14 @@ export const WorkUnreadable = meta.story({
 	},
 });
 
-/** A current observation needs no badge: only an observation that no longer holds says so. */
+/** A current check needs no badge: only a check that no longer holds says so. */
 export const Current = meta.story({
 	args: {
 		freshness: { currentness: "CURRENT", unverifiableReason: null, capturedAt: CAPTURED_AT },
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.queryByText(/^(?:Historical|Unverified) observation$|^Cannot verify now$/u),
+			canvas.queryByText(/^(?:Historical|Unverified) check$|^Cannot verify now$/u),
 		).toBeNull();
 	},
 });

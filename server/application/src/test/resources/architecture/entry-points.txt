@@ -1,5 +1,0 @@
-# debt: shrink-only
-# Types outside provider adapters with entry point or scheduler names. Remove a line when its type goes.
-de.tum.cit.aet.hephaestus.ai.usage.fx.FxRateFetchScheduler | The exchange rate cache needs a daily refresh and a startup check.
-de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewBatchDriver | The driver advances running batches independently of review creation.
-de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewScheduler | This scheduler owns the existing review cadence.

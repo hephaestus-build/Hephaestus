@@ -76,7 +76,7 @@ export interface RecordRowActionsProps {
 	record: RecordRef;
 	/** The review the record came from, where the row knows it: tracking narrows to it at once. */
 	reviewId?: string;
-	resultId?: string;
+	checkId?: string;
 	/** The record, after "Track" and "Trace" in the accessible names, so every row's pair differs. */
 	name: string;
 	/** A new review of the row's work, requested: the third action, on rows that name a piece of work. */
@@ -92,11 +92,11 @@ export interface RecordRowActionsProps {
 export function RecordRowActions({
 	record,
 	reviewId,
-	resultId,
+	checkId,
 	name,
 	request,
 }: RecordRowActionsProps) {
-	const selection = recordSelection(record, { reviewId, resultId });
+	const selection = recordSelection(record, { reviewId, checkId });
 	return (
 		// `relative z-10` lifts them over a list row's stretched link. Each is the app's default icon
 		// button, 32 px, apart enough that a press meant for one never lands on its neighbour.

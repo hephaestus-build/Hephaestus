@@ -19,15 +19,15 @@ export function itemPageReview(
 		<ItemReview
 			reference={reference}
 			level={level}
-			resultLink={(id) => <a href={`#result-${id}`} />}
+			checkLink={(id) => <a href={`#check-${id}`} />}
 			review={{
 				recordedAt: minutesBefore(18),
 				link: <a href="#review" />,
 				counts: { NOT_MET: 1, MET: 1 },
-				results: [
-					{ resultId: "10", practiceName: "Describe the change", outcome: "MET" },
+				checks: [
+					{ checkId: "10", practiceName: "Describe the change", outcome: "MET" },
 					{
-						resultId: "11",
+						checkId: "11",
 						practiceName,
 						outcome: "NOT_MET",
 						explanation,

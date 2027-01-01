@@ -166,7 +166,7 @@ jobs:
           install: "frozen"
 
       # CHANGELOG.md as checked out at the released commit: every section since the release the
-      # upgrade test seeds from, so the notes of a version that never published are not lost.
+      # previous version names, so the notes of a version that never published are not lost.
       - name: Render the release notes
         id: render
         env:
@@ -674,22 +674,6 @@ jobs:
             --clobber \
             --repo "${{ github.repository }}"
 
-  upgrade-test:
-    needs: [release, tag-images]
-    if: needs.release.outputs.released == 'true'
-    uses: ./.github/workflows/release-upgrade.yml
-    permissions:
-      contents: read
-      packages: read
-    with:
-      # The previous release keeps the namespace it was published under (GHCR packages
-      # do not transfer between organizations — issue #1599), so the reusable workflow
-      # resolves its repository per version from security/release-identities.json.
-      previous-version: ${{ needs.release.outputs.previous_version }}
-      candidate-application-image: ghcr.io/hephaestus-build/server@${{ needs.tag-images.outputs.server-digest }}
-      postgres-image: ghcr.io/hephaestus-build/postgres@${{ needs.tag-images.outputs.postgres-digest }}
-      candidate-source-sha: ${{ needs.release.outputs.sha }}
-
   # The one-host install on k3s, on both supported architectures, from the draft's own assets.
   k3s-host-smoke:
     needs: [release, tag-images]
@@ -726,7 +710,7 @@ jobs:
       eviction-drill: true
 
   publish-release:
-    needs: [release, tag-images, upgrade-test, k3s-host-smoke, kubernetes-eviction]
+    needs: [release, tag-images, k3s-host-smoke, kubernetes-eviction]
     if: needs.release.outputs.released == 'true'
     # Same lock as the tag moves: publication is the other half of that promotion.
     concurrency:

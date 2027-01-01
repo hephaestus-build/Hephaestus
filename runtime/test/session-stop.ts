@@ -24,7 +24,7 @@ await world.open();
 await accepted(world.say("7", "Hello", "hello"));
 await world.until("the answer", async () => {
 	const answer = await world.inspect(
-		world.mentor("7"),
+		world.personal("7"),
 		{ op: "entries", conversation: "main", size: 10 },
 		"7",
 	);

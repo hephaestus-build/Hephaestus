@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.reviews.trace;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckQueryFilter;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckReaders;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.check.dto.EvidenceCitationDTO;
+import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfChecks;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewContentStates;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewDetailQueryService;
@@ -20,11 +20,11 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CheckEvidenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckSort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.EvidencePlaceDTO;
+import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewTraceCheckDTO;
+import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewTraceChecksDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewTraceContentDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewTraceDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewTraceFeedbackDTO;
-import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewTraceCheckDTO;
-import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewTraceChecksDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -176,8 +176,7 @@ public class ReviewTraceService {
                 .toList();
     }
 
-    private ReviewTraceFeedbackDTO feedback(
-            long workspaceId, UUID reviewId, long reader, ReviewTraceChecksDTO checks) {
+    private ReviewTraceFeedbackDTO feedback(long workspaceId, UUID reviewId, long reader, ReviewTraceChecksDTO checks) {
         var shown = checks.shown().stream().map(ReviewTraceCheckDTO::id).toList();
         List<FeedbackOfChecks.Piece> pieces;
         try {

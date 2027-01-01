@@ -17,13 +17,7 @@ import {
 } from "./lib/migration-guide.ts";
 import { latestReleaseOf } from "./lib/previous-release.ts";
 import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
-import { parseVersion } from "./lib/release-version.ts";
-import {
-	UPGRADE_FLOOR_SOURCE,
-	parseUpgradeFloor,
-	STARTING_SCHEMA,
-	upgradeFloorProblems,
-} from "./lib/upgrade-floor.ts";
+import { compareVersions, parseVersion } from "./lib/release-version.ts";
 
 // docs/contributor/database-migration.mdx § Expand and contract owns these rules.
 const directory = "server/application/src/main/resources/db/changelog/";
@@ -559,7 +553,7 @@ function storeInventory(revision: string): StoreInventory {
 	return personDataStores(new Map(annotated.map((file) => [file, show(revision, file)])), constant);
 }
 
-if (import.meta.main) {
+function releaseToCompare() {
 	const usage =
 		"Usage: node scripts/check-changelog-compatibility.ts [--base vX.Y.Z[-rc.N]] [head]";
 	const args = process.argv.slice(2);
@@ -573,11 +567,21 @@ if (import.meta.main) {
 	if (release === undefined) {
 		throw new Error(`No release tag is merged into ${head}. ${usage}`);
 	}
+	const version = parseVersion(release.replace(/^v/u, ""));
 	if (
-		parseVersion(release.replace(/^v/u, "")) === undefined ||
+		version === undefined ||
 		spawnSync("git", ["rev-parse", "--verify", "--quiet", `${release}^{commit}`]).status !== 0
 	) {
 		throw new Error(`${release} is not a release tag of this repository. ${usage}`);
+	}
+	return { release, head, version };
+}
+
+function checkCompatibility() {
+	const { release, head, version } = releaseToCompare();
+	if (compareVersions(version, { major: 1, minor: 0, patch: 0 }) < 0) {
+		console.log("Compatibility checks start with 1.0.0. Install 1.0 with an empty database.");
+		return;
 	}
 	const released = new Set(files(release, directory));
 	const changelogs = new Map(
@@ -585,17 +589,6 @@ if (import.meta.main) {
 			.filter((file) => !released.has(file))
 			.map((file) => [file, show(head, file)]),
 	);
-	// A stop-every-role entry waives change sets, never an unreachable floor.
-	const floorProblems = upgradeFloorProblems(
-		parseUpgradeFloor(show(head, UPGRADE_FLOOR_SOURCE)),
-		release,
-		released,
-		released.has(STARTING_SCHEMA) ? show(release, STARTING_SCHEMA) : "",
-	);
-	for (const problem of floorProblems) {
-		console.error(`::error::${problem}`);
-		process.exitCode = 1;
-	}
 	const contractions = files(release, policy).length > 0 ? show(release, policy) : "";
 	const errors = [
 		...violations({ changelogs, contractions: pendingContractions(contractions) }),
@@ -633,4 +626,8 @@ if (import.meta.main) {
 	} else {
 		console.log("The previous release can run on every new change set.");
 	}
+}
+
+if (import.meta.main) {
+	checkCompatibility();
 }

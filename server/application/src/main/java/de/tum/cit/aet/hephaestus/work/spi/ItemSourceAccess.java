@@ -23,7 +23,6 @@ public interface ItemSourceAccess {
         if (!reader.kinds().contains(item.kind())) return false;
         if (!item.kind().isDocument()) return true;
         return item.connectionId() != null
-                && item.sourceId() != null
                 && reader instanceof ItemSource source
                 && source.supports(item);
     }

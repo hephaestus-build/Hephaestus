@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.ai.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource;
-import de.tum.cit.aet.hephaestus.mentoring.runtime.MentorRuntime;
+import de.tum.cit.aet.hephaestus.mentoring.runtime.PersonalSessionRuntime;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -26,7 +26,7 @@ import org.mockito.Mock;
 class DefaultConversationReadinessQueryTest extends BaseUnitTest {
 
     @Mock
-    private MentorRuntime runtime;
+    private PersonalSessionRuntime runtime;
 
     @Mock
     private RunModelRoutes routes;

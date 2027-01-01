@@ -191,7 +191,8 @@ public final class PostgreSQLTestContainer {
         validateDatabaseName(name);
         if (!migratedTemplateReady) {
             TestDatabase template = createDatabase(MIGRATED_TEMPLATE_DATABASE);
-            runDatabaseMigration(template, "dev");
+            applyDatabaseRoles(MIGRATED_TEMPLATE_DATABASE);
+            runDatabaseMigration(asOwner(template), "dev");
             migratedTemplateReady = true;
         }
         return cloneDatabase(name, MIGRATED_TEMPLATE_DATABASE);

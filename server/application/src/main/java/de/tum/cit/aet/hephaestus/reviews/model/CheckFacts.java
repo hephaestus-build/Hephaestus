@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.model;
 
 import de.tum.cit.aet.hephaestus.reviews.spi.About;
-import de.tum.cit.aet.hephaestus.reviews.spi.RawCheckAccess;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.RawCheckAccess;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -29,14 +29,13 @@ public record CheckFacts(
         About about,
         CheckOutcome outcome,
         @Nullable String summary,
-        boolean migratedHistory,
         Instant recordedAt,
         boolean hasExplanation,
         @Nullable List<String> sourceKinds) {
 
     /** Whether the check was captured under the current contract and kept every part of its proof. */
     public boolean carriesCapturedProof() {
-        return !migratedHistory && summary != null && hasExplanation;
+        return summary != null && hasExplanation;
     }
 
     /** Whether the check can be admitted as proof: captured proof that names the practice version and revision it judged. */

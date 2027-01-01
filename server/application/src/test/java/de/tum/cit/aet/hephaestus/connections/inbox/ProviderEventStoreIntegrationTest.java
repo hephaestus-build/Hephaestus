@@ -44,7 +44,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
@@ -57,9 +56,6 @@ import reactor.core.publisher.Mono;
 class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
 
     private static final Duration LEASE = Duration.ofMinutes(5);
-
-    private static final ClassPathResource REMOVAL_NOTICE_UPGRADE =
-            new ClassPathResource("db/changelog/next/20261222224500-fix-removal-notice-scope.xml");
 
     @Autowired
     private ProviderEventStore store;
@@ -194,21 +190,6 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
                 .get()
                 .extracting(Claimed::id, Claimed::workspaceId)
                 .containsExactly(waiting, paused.getId());
-    }
-
-    @Test
-    void shouldClaimARemovalNoticeOfAnEarlierVersionInAPausedWorkspaceAfterTheUpgrade() throws Exception {
-        Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("paused-upgrade"));
-        long notice = removalNoticeOfAnEarlierVersion(workspace);
-        workspace.suspend();
-        workspaces.save(workspace);
-        assertThat(claim()).isEmpty();
-
-        String changeSet = REMOVAL_NOTICE_UPGRADE.getContentAsString(StandardCharsets.UTF_8);
-        int update = changeSet.indexOf("UPDATE provider_event");
-        jdbc.execute(changeSet.substring(update, changeSet.indexOf("]]>", update)));
-
-        assertThat(claim()).get().extracting(Claimed::id).isEqualTo(notice);
     }
 
     private long removalNoticeOfAnEarlierVersion(Workspace workspace) {

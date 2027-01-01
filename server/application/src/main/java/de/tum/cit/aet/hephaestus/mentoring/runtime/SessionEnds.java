@@ -40,13 +40,13 @@ final class SessionEnds {
     /** @param id names the input. A session takes a repeated one once. */
     record Input(String id, Instant at, ObjectNode body) {}
 
-    static void tell(MentorRuntime runtime, long workspace, String address, List<Input> inputs) {
+    static void tell(PersonalSessionRuntime runtime, long workspace, String address, List<Input> inputs) {
         for (var input : inputs) {
             try {
-                MentorOperations.tell(
+                PersonalSessionOperations.tell(
                         runtime.requireClient(), workspace, address, input.id(), input.at(), input.body());
             } catch (ResponseStatusException failure) {
-                if (!MentorOperations.erased(failure)) throw failure;
+                if (!PersonalSessionOperations.erased(failure)) throw failure;
             }
         }
     }
@@ -60,7 +60,7 @@ final class SessionEnds {
         return switch (event) {
             case ForgetTool one -> List.of(forget(one));
             case ForgetMessage one -> List.of(unsaid(one));
-            case DeleteAgain one -> one.mentor().equals(address) ? List.of(deleted(one)) : List.of();
+            case DeleteAgain one -> one.personal().equals(address) ? List.of(deleted(one)) : List.of();
             case ForgetLooks one -> uncopy(one.from(), Objects.requireNonNullElse(one.to(), until), one.items());
             case PersonWorkErased one -> uncopy(one.since(), until, null);
             case ItemsErased one -> uncopy(one.since(), Objects.requireNonNullElse(one.to(), until), one.items());

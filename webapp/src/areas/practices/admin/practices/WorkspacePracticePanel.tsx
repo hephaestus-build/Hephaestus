@@ -182,7 +182,7 @@ export function WorkspacePracticePanel({
 
 			<DrawerFooter>
 				<Link
-					to="/w/$workspaceSlug/admin/practices/reviews/results"
+					to="/w/$workspaceSlug/admin/practices/reviews/checks"
 					params={{ workspaceSlug }}
 					search={{ practiceSlug: [practice.slug] }}
 					className={cn(buttonVariants({ variant: "outline" }), "w-full sm:w-auto")}

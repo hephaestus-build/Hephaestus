@@ -12,8 +12,8 @@ import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
-import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -749,8 +749,8 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
     void shouldGiveEachReviewItsPlaceOnTheWorkWhenAFilterHidesTheOthers() {
         var at = Instant.now();
         var complete = data.check(scenario, CheckOutcome.MET, at.minus(Duration.ofDays(40)));
-        var partial = data.check(
-                scenario, CheckOutcome.NOT_MET, at, ReviewStatus.PARTIAL, ReviewStopReason.CHECK_WITHHELD);
+        var partial =
+                data.check(scenario, CheckOutcome.NOT_MET, at, ReviewStatus.PARTIAL, ReviewStopReason.CHECK_WITHHELD);
 
         get("/practice-profile/reviews?status=COMPLETE")
                 .expectStatus()

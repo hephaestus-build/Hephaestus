@@ -18,6 +18,7 @@ import { expectGenuinelyDisabled } from "@/test/controls";
 import { levelsOpenedBy } from "@/test/detail-stack";
 import { precedes } from "@/test/dom";
 
+import { resultSummary } from "./check-words";
 import {
 	notFoundOnWork,
 	RETRACTABLE_AND_UNKNOWN,
@@ -45,7 +46,6 @@ import {
 } from "./fixtures";
 import { forgetLevelFolds } from "./level-folds";
 import { SHEET_SECTIONS } from "./RecordSheet";
-import { resultSummary } from "./result-words";
 import { developerLabel } from "./review-format";
 import { feedbackLevel } from "./review-levels";
 
@@ -135,11 +135,11 @@ export const Withheld = meta.story({
 				.map((sectionHeading) => sectionHeading.textContent)
 				.filter((text) => sections.includes(text)),
 		).toStrictEqual(sections);
-		// A sheet links its own relatives only: the results and problems the feedback rests on. A
+		// A sheet links its own relatives only: the checks and problems the feedback rests on. A
 		// reference with nowhere to go has no address.
 		for (const link of panel.queryAllByRole("link")) {
 			await expect(String(link.getAttribute("href"))).toMatch(
-				/^(?:https:\/\/|null$)|\?detail=(?:result|problem):[^&]+$/u,
+				/^(?:https:\/\/|null$)|\?detail=(?:check|problem):[^&]+$/u,
 			);
 		}
 		history(panelElement).getByText(
@@ -365,7 +365,7 @@ export const WithheldWithoutASpecificChange = meta.story({
 		const events = history(await settledDrawerPanel());
 		await expect(
 			events.getAllByText(
-				"Hephaestus could not confirm that the result still applied, so it did not send this feedback.",
+				"Hephaestus could not confirm that the check still applied, so it did not send this feedback.",
 			),
 		).toHaveLength(1);
 		events.getByText("Summary withheld");
@@ -445,7 +445,7 @@ export const Restored = meta.story({
 		const events = history(panelElement);
 		events.getByText("Withdrawn");
 		events.getByText("Restored");
-		events.getByText(/The observation stands after all/u);
+		events.getByText(/The check stands after all/u);
 		await expect(events.getByText(/an account that no longer exists/u)).toBeVisible();
 	},
 });
@@ -503,7 +503,7 @@ export const WithdrawalStoppedByAnotherAccount = meta.story({
 		const panelElement = await settledDrawerPanel();
 		const panel = within(panelElement);
 		panel.getByText(
-			"It is withdrawn, but 2 copies may still be on the work. Another account than the one Hephaestus uses now wrote them, so Hephaestus could not remove them. Someone who can delete other people’s comments there can remove them. Or connect the earlier account again and select Retry removal. The observations behind it are unchanged.",
+			"It is withdrawn, but 2 copies may still be on the work. Another account than the one Hephaestus uses now wrote them, so Hephaestus could not remove them. Someone who can delete other people’s comments there can remove them. Or connect the earlier account again and select Retry removal. The checks behind it are unchanged.",
 		);
 		const events = history(panelElement);
 		events.getByText("Retraction incomplete");
@@ -519,7 +519,7 @@ export const WithdrawalStoppedByAnotherAccount = meta.story({
 });
 
 /**
- * An observation behind the feedback is marked as incorrect, and its comment can still be on the work.
+ * A check behind the feedback is marked as incorrect, and its comment can still be on the work.
  * The page says no more, also while a try runs.
  */
 export const MarkedCommentOnWork = meta.story({
@@ -545,9 +545,7 @@ export const MarkedCommentTakenBack = meta.story({
 	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		panel.getByText(
-			"Hephaestus took back each comment that rests on an observation marked as incorrect.",
-		);
+		panel.getByText("Hephaestus took back each comment that rests on a check marked as incorrect.");
 		await expect(panel.queryByRole("button", { name: "Retry removal" })).toBeNull();
 	},
 });
@@ -694,11 +692,11 @@ export const HiddenSource = meta.story({
 
 const [basisSource] = reviewFeedbackDetail.basis;
 if (basisSource === undefined) {
-	throw new Error("The feedback fixtures must rest on a result");
+	throw new Error("The feedback fixtures must rest on a check");
 }
-const RESULT_ID = basisSource.resultId;
-const SUMMARY = resultSummary(basisSource.result);
-const PRACTICE = basisSource.result.practiceName;
+const RESULT_ID = basisSource.checkId;
+const SUMMARY = resultSummary(basisSource.check);
+const PRACTICE = basisSource.check.practiceName;
 const OTHER_RESULT_ID = "cccccccc-0000-4000-8000-000000000001";
 const UNAVAILABLE_RESULT_ID = "cccccccc-0000-4000-8000-000000000002";
 const PROBLEM_ID = "dddddddd-0000-4000-8000-000000000001";
@@ -715,15 +713,15 @@ function basisEntries(panel: HTMLElement): HTMLElement[] {
 }
 
 /**
- * Feedback that rests on a whole result and on one problem of the same result names that result
+ * Feedback that rests on a whole check and on one problem of the same check names that check
  * once, with both bases under it. The technical facts still list each basis.
  */
 export const BasedOnAResultAndOneOfItsProblems = meta.story({
 	args: {
 		feedback: ready(
 			restingOn([
-				{ resultId: RESULT_ID, problemId: null, result: basisSource.result },
-				{ resultId: RESULT_ID, problemId: PROBLEM_ID, result: basisSource.result },
+				{ checkId: RESULT_ID, problemId: null, check: basisSource.check },
+				{ checkId: RESULT_ID, problemId: PROBLEM_ID, check: basisSource.check },
 			]),
 		),
 	},
@@ -731,38 +729,36 @@ export const BasedOnAResultAndOneOfItsProblems = meta.story({
 		const panelElement = await settledDrawerPanel();
 		const [entry, ...others] = basisEntries(panelElement);
 		if (entry === undefined) {
-			throw new Error("The feedback names no result it rests on");
+			throw new Error("The feedback names no check it rests on");
 		}
 		await expect(others).toHaveLength(0);
-		const result = within(entry);
-		await expect(result.getAllByRole("link", { name: SUMMARY })).toHaveLength(1);
+		const check = within(entry);
+		await expect(check.getAllByRole("link", { name: SUMMARY })).toHaveLength(1);
 		await expect(entry).toHaveTextContent(
-			`${PRACTICE} · The whole observation · One problem of this observation`,
+			`${PRACTICE} · The whole check · One problem of this check`,
 		);
-		await expect(levelsOpenedBy(result.getByRole("link", { name: SUMMARY }))).toEqual([
-			`result:${RESULT_ID}`,
+		await expect(levelsOpenedBy(check.getByRole("link", { name: SUMMARY }))).toEqual([
+			`check:${RESULT_ID}`,
 		]);
 		await expect(
-			levelsOpenedBy(
-				result.getByRole("link", { name: `One problem of this observation: ${SUMMARY}` }),
-			),
+			levelsOpenedBy(check.getByRole("link", { name: `One problem of this check: ${SUMMARY}` })),
 		).toEqual([`problem:${PROBLEM_ID}`]);
 		const panel = within(panelElement);
-		await expect(panel.getByRole("button", { name: "Copy basis observation 1" })).toBeVisible();
-		await expect(panel.getByRole("button", { name: "Copy basis observation 2" })).toBeVisible();
+		await expect(panel.getByRole("button", { name: "Copy basis check 1" })).toBeVisible();
+		await expect(panel.getByRole("button", { name: "Copy basis check 2" })).toBeVisible();
 		await expect(panel.getByRole("button", { name: "Copy basis problem 2" })).toBeVisible();
 		await expect(panel.getByText(PROBLEM_ID)).toBeVisible();
 	},
 });
 
-/** The server lists no observation of a personal review, so the section says what stays off it. */
-export const BasedOnPersonalObservations = meta.story({
+/** The server lists no check of a personal review, so the section says what stays off it. */
+export const BasedOnPersonalChecks = meta.story({
 	args: { feedback: ready(restingOn([])) },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		const section = within(panel.getByRole("region", { name: "Based on" }));
 		await expect(
-			section.getByText("No observations listed. Observations from personal reviews stay private."),
+			section.getByText("No checks listed. Checks from personal reviews stay private."),
 		).toBeVisible();
 		await expect(section.queryByRole("list")).toBeNull();
 		await expect(panel.queryByRole("button", { name: /^Copy basis/u })).toBeNull();
@@ -770,26 +766,26 @@ export const BasedOnPersonalObservations = meta.story({
 });
 
 /**
- * Each result once, in the order the feedback first names it: several problems of one result each
- * open their own, another result with the same summary keeps its own entry, and a result whose text
+ * Each check once, in the order the feedback first names it: several problems of one check each
+ * open their own, another check with the same summary keeps its own entry, and a check whose text
  * is unavailable still opens.
  */
 export const BasedOnSeveralResults = meta.story({
 	args: {
 		feedback: ready(
 			restingOn([
-				{ resultId: RESULT_ID, problemId: PROBLEM_ID, result: basisSource.result },
+				{ checkId: RESULT_ID, problemId: PROBLEM_ID, check: basisSource.check },
 				{
-					resultId: OTHER_RESULT_ID,
+					checkId: OTHER_RESULT_ID,
 					problemId: OTHER_PROBLEM_ID,
-					result: { ...basisSource.result, id: OTHER_RESULT_ID },
+					check: { ...basisSource.check, id: OTHER_RESULT_ID },
 				},
-				{ resultId: RESULT_ID, problemId: null, result: basisSource.result },
-				{ resultId: RESULT_ID, problemId: SECOND_PROBLEM_ID, result: basisSource.result },
+				{ checkId: RESULT_ID, problemId: null, check: basisSource.check },
+				{ checkId: RESULT_ID, problemId: SECOND_PROBLEM_ID, check: basisSource.check },
 				{
-					resultId: UNAVAILABLE_RESULT_ID,
+					checkId: UNAVAILABLE_RESULT_ID,
 					problemId: null,
-					result: { ...basisSource.result, id: UNAVAILABLE_RESULT_ID, summary: null },
+					check: { ...basisSource.check, id: UNAVAILABLE_RESULT_ID, summary: null },
 				},
 			]),
 		),
@@ -798,48 +794,46 @@ export const BasedOnSeveralResults = meta.story({
 		const panelElement = await settledDrawerPanel();
 		const [first, second, third, ...others] = basisEntries(panelElement);
 		if (first === undefined || second === undefined || third === undefined) {
-			throw new Error("The feedback names fewer than three results");
+			throw new Error("The feedback names fewer than three checks");
 		}
 		await expect(others).toHaveLength(0);
 
-		// Two results with the same summary are still two entries, each opening its own result.
+		// Two checks with the same summary are still two entries, each opening its own check.
 		await expect(
 			within(panelElement)
 				.getAllByRole("link", { name: SUMMARY })
 				.map((link) => levelsOpenedBy(link)),
-		).toEqual([[`result:${RESULT_ID}`], [`result:${OTHER_RESULT_ID}`]]);
+		).toEqual([[`check:${RESULT_ID}`], [`check:${OTHER_RESULT_ID}`]]);
 
-		const result = within(first);
-		await expect(result.getAllByRole("link", { name: SUMMARY })).toHaveLength(1);
+		const check = within(first);
+		await expect(check.getAllByRole("link", { name: SUMMARY })).toHaveLength(1);
 		await expect(first).toHaveTextContent(
-			`${PRACTICE} · The whole observation · One problem of this observation · Another problem of this observation`,
+			`${PRACTICE} · The whole check · One problem of this check · Another problem of this check`,
 		);
 		for (const [name, problemId] of [
-			[`One problem of this observation: ${SUMMARY} (reference 1 of 2)`, PROBLEM_ID],
-			[`Another problem of this observation: ${SUMMARY} (reference 2 of 2)`, SECOND_PROBLEM_ID],
+			[`One problem of this check: ${SUMMARY} (reference 1 of 2)`, PROBLEM_ID],
+			[`Another problem of this check: ${SUMMARY} (reference 2 of 2)`, SECOND_PROBLEM_ID],
 		] as const) {
-			await expect(levelsOpenedBy(result.getByRole("link", { name }))).toEqual([
+			await expect(levelsOpenedBy(check.getByRole("link", { name }))).toEqual([
 				`problem:${problemId}`,
 			]);
 		}
 
 		const other = within(second);
 		await expect(other.getAllByRole("link", { name: SUMMARY })).toHaveLength(1);
-		await expect(second).toHaveTextContent(`${PRACTICE} · One problem of this observation`);
-		await expect(second).not.toHaveTextContent("The whole observation");
-		await expect(second).not.toHaveTextContent("Another problem of this observation");
+		await expect(second).toHaveTextContent(`${PRACTICE} · One problem of this check`);
+		await expect(second).not.toHaveTextContent("The whole check");
+		await expect(second).not.toHaveTextContent("Another problem of this check");
 		await expect(
-			levelsOpenedBy(
-				other.getByRole("link", { name: `One problem of this observation: ${SUMMARY}` }),
-			),
+			levelsOpenedBy(other.getByRole("link", { name: `One problem of this check: ${SUMMARY}` })),
 		).toEqual([`problem:${OTHER_PROBLEM_ID}`]);
 
 		const unavailable = within(third);
-		await expect(third).toHaveTextContent(`${PRACTICE} · The whole observation`);
+		await expect(third).toHaveTextContent(`${PRACTICE} · The whole check`);
 		await expect(unavailable.getAllByRole("link")).toHaveLength(1);
 		await expect(
-			levelsOpenedBy(unavailable.getByRole("link", { name: "Observation text unavailable" })),
-		).toEqual([`result:${UNAVAILABLE_RESULT_ID}`]);
+			levelsOpenedBy(unavailable.getByRole("link", { name: "Check text unavailable" })),
+		).toEqual([`check:${UNAVAILABLE_RESULT_ID}`]);
 		await expectNoPanelOverflow(panelElement);
 	},
 });

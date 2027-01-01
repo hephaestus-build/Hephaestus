@@ -190,8 +190,6 @@ An event that arrived before the suspension and was not handled yet waits for th
 When the workspace resumes, Hephaestus reads the repositories of the installation again, and then starts a sync.
 If it cannot read them, it keeps the repositories that it has. The next sync reads them again.
 
-After the upgrade from 1.0.0-rc.31, an admin must resume a workspace that was already suspended, also if GitHub suspended it. That release did not record who suspended it.
-
 ### Suspended installations
 
 If someone suspends the GitHub App on GitHub, the workspace stays active. Only the work with GitHub waits:

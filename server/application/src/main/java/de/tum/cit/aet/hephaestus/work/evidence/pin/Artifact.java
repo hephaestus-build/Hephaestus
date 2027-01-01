@@ -42,7 +42,12 @@ class Artifact {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
-    @Column(name = "expires_at", nullable = false)
+    @Nullable
+    @Column(name = "unreferenced_at")
+    private Instant unreferencedAt;
+
+    @Nullable
+    @Column(name = "expires_at")
     private Instant expiresAt;
 
     @Column(name = "state", length = 16, nullable = false)
@@ -64,6 +69,9 @@ class Artifact {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "metadata", columnDefinition = "jsonb")
     private JsonNode metadata;
+
+    @Column(name = "object_key", columnDefinition = "bytea")
+    private byte @Nullable [] objectKey;
 
     protected Artifact() {}
 }

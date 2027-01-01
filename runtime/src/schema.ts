@@ -21,18 +21,7 @@ const summary = checkText(255);
 const statement = checkText(4000);
 const natural = z.int().nonnegative();
 const line = z.int().positive();
-const scope = z.enum([
-	"record",
-	"discussion",
-	"decisions",
-	"issues",
-	"commits",
-	"change",
-	"repository",
-	"tests",
-	"document",
-	"answer",
-]);
+const scope = id.refine((value) => value.trim() !== "");
 const ref = z.strictObject({ id, digest: id });
 export const pin = z.strictObject({
 	work: id,

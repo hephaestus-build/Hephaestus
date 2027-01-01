@@ -113,14 +113,7 @@ public class ScmActs {
             // A hidden person is absent, except for themselves. An event without a name would still show what they did.
             if (act.person() != null && actor == null) continue;
             events.add(new Event(
-                    new ItemRef(
-                            workspaceId,
-                            act.item(),
-                            new ItemKind(act.kind()),
-                            act.source(),
-                            act.parent(),
-                            act.connection(),
-                            tool.name()),
+                    new ItemRef(workspaceId, act.item(), new ItemKind(act.kind()), act.connection()),
                     Objects.requireNonNull(origins.get(act.connection())),
                     actor,
                     act.act(),

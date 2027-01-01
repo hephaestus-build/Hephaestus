@@ -1,4 +1,4 @@
-// One person had two accounts. The Mentor of the account that stays takes the conversations
+// One person had two accounts. The personal session of the account that stays takes the conversations
 // and notes of the other, page by page. The process stops between the pages. While the move
 // runs, both Mentors refuse everything, so no message is lost between them.
 
@@ -29,19 +29,19 @@ const gone = { ok: false, reason: "gone" };
 const invalid = { ok: false, reason: "invalid" };
 const finished = { ok: true, value: { state: "finished" } };
 const running = (progress: number) => ({ ok: true, value: { state: "running", progress } });
-const owner = (person: string) => ({ kind: "session", address: world.mentor(person) });
+const owner = (person: string) => ({ kind: "session", address: world.personal(person) });
 const input = async (person: string, key: string, body: object) =>
 	world.post(
-		world.mentor(person),
+		world.personal(person),
 		"event",
 		key,
-		{ to: world.mentor(person), at, cause: { source: "person", id: person, at, root: key }, body },
+		{ to: world.personal(person), at, cause: { source: "person", id: person, at, root: key }, body },
 		person,
 	);
 const surface = (channel: string) => ({ kind: "tool", connection: "T1", channel });
 const query = async (person: string, section = "page") =>
 	world.post(
-		world.mentor(person),
+		world.personal(person),
 		"inspect",
 		"check",
 		{ owner: owner(person), query: { op: "timeline", section } },
@@ -61,7 +61,7 @@ const page = async (person: string) => {
 				}),
 			),
 		})
-		.parse(await world.inspect(world.mentor(person), { op: "timeline", section: "page" }, person));
+		.parse(await world.inspect(world.personal(person), { op: "timeline", section: "page" }, person));
 	return content;
 };
 const texts = async (person: string) => {
@@ -70,7 +70,7 @@ const texts = async (person: string) => {
 };
 const absorb = async (source: string, target: string, person?: string) =>
 	world.post(
-		world.mentor(target),
+		world.personal(target),
 		"control",
 		`absorb/${source}`,
 		{ owner: owner(target), generation: 1, op: "absorb", source },
@@ -145,7 +145,7 @@ const followUp = (sender: string) => ({
 const replies = async (person: string) =>
 	JSON.stringify(
 		await world.inspect(
-			world.mentor(person),
+			world.personal(person),
 			{ op: "timeline", section: "thread", id: question.id },
 			person,
 		),
@@ -180,7 +180,7 @@ async function fenced() {
 		assert.deepEqual(await world.say(person, "Hello?"), conflict);
 		const body = { owner: owner(person), generation: 1, op: "export" };
 		assert.deepEqual(
-			await world.post(world.mentor(person), "control", "x", body, person),
+			await world.post(world.personal(person), "control", "x", body, person),
 			conflict,
 		);
 	}
@@ -212,15 +212,15 @@ assert.ok(
 assert.equal(combined[2]?.id, question.id);
 // The public id of the conversation still opens it.
 const byId = { op: "timeline", section: "page", conversation: kept };
-assert.match(JSON.stringify(await world.inspect(world.mentor("7"), byId, "7")), /USER 8/u);
+assert.match(JSON.stringify(await world.inspect(world.personal("7"), byId, "7")), /USER 8/u);
 const snapshot = z
 	.object({ lastReadAt: z.string() })
-	.parse(await world.inspect(world.mentor("7"), { op: "timeline", section: "snapshot" }, "7"));
+	.parse(await world.inspect(world.personal("7"), { op: "timeline", section: "snapshot" }, "7"));
 assert.equal(snapshot.lastReadAt, later);
 // Two notes had the same id. Both are there, and all belong to the account that stays.
 const notes = z
 	.array(z.object({ text: z.string(), by: z.string(), about: z.array(z.string()) }))
-	.parse(await world.inspect(world.mentor("7"), { op: "notes", after: 0 }, "7"));
+	.parse(await world.inspect(world.personal("7"), { op: "notes", after: 0 }, "7"));
 assert.equal(notes.length, 41);
 assert.ok(
 	notes.some((one) => one.text === "Private 3") && notes.some((one) => one.text === "Maya's own"),
@@ -231,7 +231,7 @@ await accepted(input("7", "follow-up", followUp("7")));
 assert.deepEqual(await input("8", "follow-up", followUp("8")), gone);
 const once = await replies("7");
 assert.equal(once.match(/"text":"Why did it fail/gu)?.length, 1);
-console.log("ok one Mentor from two");
+console.log("ok one personal session from two");
 
 await complete("7", "9");
 await complete("8", "7");
@@ -256,7 +256,7 @@ await seed("10", at, "up");
 assert.deepEqual(await absorb("10", "9"), running(0));
 const erase = { owner: owner("9"), generation: 1, op: "erase" };
 await world.holds(["USER 10", "USER 7", "Private 3"]);
-await accepted(world.post(world.mentor("9"), "control", "erase", erase));
+await accepted(world.post(world.personal("9"), "control", "erase", erase));
 await world.restart();
 await complete("10", "9");
 for (const person of ["9", "10"]) {
@@ -292,11 +292,11 @@ assert.deepEqual(await page("12"), prior);
 assert.deepEqual(await retry("Changed question"), conflict);
 const revise = async (person: string, revision: string, text: string | null, channel = "D1") =>
 	world.post(
-		world.mentor(person),
+		world.personal(person),
 		"event",
 		randomUUID(),
 		{
-			to: world.mentor(person),
+			to: world.personal(person),
 			at: later,
 			cause: { source: "person", id: person, at, root: "edit" },
 			body: { kind: "edited", surface: surface(channel), nativeId: ts, revision, text },
@@ -326,7 +326,7 @@ console.log("ok a direct message through two moves");
 // The engine stops right after the erasure, before it deleted the old logs. Nobody uses the session again.
 await world.holds(["USER 12"]);
 await accepted(
-	world.post(world.mentor("13"), "control", "erase-13", {
+	world.post(world.personal("13"), "control", "erase-13", {
 		owner: owner("13"),
 		generation: 1,
 		op: "erase",

@@ -6,8 +6,6 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.MapsId;
@@ -56,9 +54,8 @@ public class TeamRepositoryPermission implements Persistable<TeamRepositoryPermi
     @MapsId("repositoryId")
     private Repository repository;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 32)
-    private PermissionLevel permission;
+    @Column(nullable = false, columnDefinition = "text")
+    private String permission;
 
     /**
      * Tracks whether this entity is new (not yet persisted).
@@ -67,7 +64,7 @@ public class TeamRepositoryPermission implements Persistable<TeamRepositoryPermi
     @Transient
     private boolean isNew = true;
 
-    public TeamRepositoryPermission(Team team, Repository repository, PermissionLevel permission) {
+    public TeamRepositoryPermission(Team team, Repository repository, String permission) {
         this.team = team;
         this.repository = repository;
         this.permission = permission;
@@ -101,14 +98,6 @@ public class TeamRepositoryPermission implements Persistable<TeamRepositoryPermi
     @PostPersist
     void markNotNew() {
         this.isNew = false;
-    }
-
-    public enum PermissionLevel {
-        READ,
-        TRIAGE,
-        WRITE,
-        MAINTAIN,
-        ADMIN,
     }
 
     @Embeddable

@@ -18,10 +18,10 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.response.FeedbackResponses;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackClosedBy;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
-import de.tum.cit.aet.hephaestus.reviews.feedback.dto.FeedbackResponseDTO;
-import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.check.trend.WorkResolution;
+import de.tum.cit.aet.hephaestus.reviews.feedback.dto.FeedbackResponseDTO;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -306,7 +306,6 @@ public class PracticePageFeedbackService {
                 card.withdrawn() ? null : card.closedBy(),
                 card.withdrawn() ? null : card.response(),
                 card.withdrawn(),
-                card.evidence().stream().anyMatch(CheckFacts::migratedHistory),
                 copy);
     }
 }

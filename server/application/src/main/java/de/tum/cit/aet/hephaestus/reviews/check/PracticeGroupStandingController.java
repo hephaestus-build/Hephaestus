@@ -36,8 +36,7 @@ public class PracticeGroupStandingController {
     @Operation(
             operationId = "getOwnGroupStandings",
             summary = "List the current developer's practice group standings",
-            description =
-                    "Returns every active practice group's standing, direction, guidance, and supporting checks.")
+            description = "Returns every active practice group's standing, direction, guidance, and supporting checks.")
     @ApiResponse(
             responseCode = "200",
             description = "Practice group standings returned",

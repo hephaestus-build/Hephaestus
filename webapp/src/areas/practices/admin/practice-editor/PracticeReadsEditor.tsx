@@ -305,7 +305,7 @@ function CompleteCapture({
 				<FieldDescription id={descriptionId}>
 					{complete
 						? "A partial capture then withholds the review: an incomplete list cannot tell “it is not there” apart from “we did not fetch it”."
-						: "A partial capture is reviewed too, and Hephaestus says beside the observation what it did not read."}
+						: "A partial capture is reviewed too, and Hephaestus says beside the check what it did not read."}
 				</FieldDescription>
 			</FieldContent>
 		</Field>

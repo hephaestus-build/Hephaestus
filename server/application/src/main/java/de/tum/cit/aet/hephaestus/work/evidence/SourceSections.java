@@ -8,6 +8,11 @@ import java.util.Map;
  * record}, the item itself.
  */
 public interface SourceSections {
+    /** The name is data from the integration. A valid name alone does not grant access. */
+    static boolean validName(String name) {
+        return !name.isBlank() && name.length() <= 512 && name.chars().noneMatch(Character::isISOControl);
+    }
+
     Map<SourceKind, String> sections();
 
     /**

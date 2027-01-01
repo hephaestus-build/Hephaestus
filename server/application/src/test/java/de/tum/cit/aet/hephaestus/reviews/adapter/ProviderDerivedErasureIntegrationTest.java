@@ -124,7 +124,9 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
 
         derived.forEach((kind, rows) -> {
             boolean kept = ended.equals(IntegrationKind.GITLAB) || !kind.equals(new ItemKind(erased));
-            assertThat(exists("review_check", rows.check())).as("check on %s", kind).isEqualTo(kept);
+            assertThat(exists("review_check", rows.check()))
+                    .as("check on %s", kind)
+                    .isEqualTo(kept);
             assertThat(exists("feedback", rows.feedback()))
                     .as("feedback on %s", kind)
                     .isEqualTo(kept);
@@ -144,7 +146,8 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
                 .isInstanceOf(IllegalStateException.class);
 
         derived.values()
-                .forEach(rows -> assertThat(exists("review_check", rows.check())).isTrue());
+                .forEach(
+                        rows -> assertThat(exists("review_check", rows.check())).isTrue());
     }
 
     /** How work ends while its connection stays, and whether the checks on it go. */
@@ -200,7 +203,8 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(exists("review_check", kept.check())).isTrue();
         assertThat(exists("feedback", kept.feedback())).isTrue();
         derived.values()
-                .forEach(rows -> assertThat(exists("review_check", rows.check())).isTrue());
+                .forEach(
+                        rows -> assertThat(exists("review_check", rows.check())).isTrue());
     }
 
     /** Each kind has its own source ids, so a thread can have the source id of a removed document. */

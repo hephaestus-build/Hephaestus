@@ -5,7 +5,7 @@ import {
 	getCurrentUser,
 	getOwnDeliveredWorkFeedback,
 	listIdentityProviders,
-	listOwnResults,
+	listOwnChecks,
 	listWorkspaces,
 	logoutClientSession,
 	refreshClientSession,
@@ -18,7 +18,7 @@ import type {
 	CurrentUserView,
 	DeliveredWorkFeedback,
 	IdentityProviderView,
-	OffsetPageDtoResultList,
+	OffsetPageDtoCheckList,
 	ReviewContext as ReviewContextDTO,
 	ReviewRequestOutcome,
 	WorkAcrossWorkspaces,
@@ -108,11 +108,6 @@ function body<T>(result: CallResult<T>): T {
 		throw server(status);
 	}
 	return result.data;
-}
-
-/** Like `body`, but a 404 is an answer: the caller decides what "not there" means. */
-function bodyOrMissing<T>(result: CallResult<T>): T | undefined {
-	return result.response?.status === 404 ? undefined : body(result);
 }
 
 /** Calls that need no session: discovery and the client-session lifecycle itself. */
@@ -249,10 +244,9 @@ export class AuthenticatedApi {
 	/**
 	 * The account's workspaces that know the work at `url`, each with its review context and the
 	 * reader's latest trace. The server bounds the answer to the account's active memberships.
-	 * `undefined` on a server that has no such operation.
 	 */
-	async work(url: string): Promise<WorkAcrossWorkspaces | undefined> {
-		return bodyOrMissing(
+	async work(url: string): Promise<WorkAcrossWorkspaces> {
+		return body(
 			await this.#call(async (client) => resolveWorkAcrossWorkspaces({ client, query: { url } })),
 		);
 	}
@@ -271,15 +265,15 @@ export class AuthenticatedApi {
 		return body(result);
 	}
 
-	/** The reader's own results on the item that a person can read, most actionable first. */
-	async ownResults(
+	/** The reader's own checks on the item that a person can read, most actionable first. */
+	async ownChecks(
 		workspaceSlug: string,
 		itemId: string,
 		size: number,
-	): Promise<OffsetPageDtoResultList> {
+	): Promise<OffsetPageDtoCheckList> {
 		return body(
 			await this.#call(async (client) =>
-				listOwnResults({
+				listOwnChecks({
 					client,
 					path: { workspaceSlug },
 					query: { itemId, displayableOnly: true, sort: "ACTIONABILITY", size },

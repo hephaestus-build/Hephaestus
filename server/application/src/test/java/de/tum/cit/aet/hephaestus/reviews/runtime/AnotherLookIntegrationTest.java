@@ -80,7 +80,8 @@ class AnotherLookIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
         assertThat(review.getItemId()).isEqualTo(item);
         assertThat(review.getQuestion()).isEqualTo(QUESTION);
         assertThat(review.getRequestedById()).as("no person asked").isNull();
-        assertThat(review.cause()).isEqualTo(new ReviewCause(ReviewCause.Source.SESSION, "shared:" + item, "message-1"));
+        assertThat(review.cause())
+                .isEqualTo(new ReviewCause(ReviewCause.Source.SESSION, "shared:" + item, "message-1"));
         assertThat(review.getStatus()).isEqualTo(ReviewStatus.QUEUED);
 
         assertThat(ask("call-1", null, QUESTION)).as("the same call").isEqualTo(asked);

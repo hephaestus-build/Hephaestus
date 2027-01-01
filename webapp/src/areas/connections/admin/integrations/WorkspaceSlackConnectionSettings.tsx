@@ -29,8 +29,8 @@ const SlackIcon = toolSource("SLACK").mark;
 /** Takes focus when an erasure removes the controls that started it: the card stays and offers to connect. */
 const SLACK_HEADING_ID = "slack-connection-heading";
 
-/** What Slack said about the scopes the token holds; only a reconnect grants a missing one. */
-type SlackScopeCheck = PanelState<{ missingScopes: readonly string[] }>;
+/** What Slack said about the token and the scopes it holds; only a reconnect grants a missing one. */
+type SlackScopeCheck = PanelState<{ accepted: boolean; missingScopes: readonly string[] }>;
 
 export type WorkspaceSlackConnectionSettingsProps =
 	/** This instance has not enabled Slack, so the card offers no connect action. */
@@ -223,6 +223,9 @@ function tokenStatusOf(
 		return "refused";
 	}
 	if (scopeCheck.status === "ready") {
+		if (!scopeCheck.accepted) {
+			return "refused";
+		}
 		return scopeCheck.missingScopes.length > 0 ? "scopes-missing" : "connected";
 	}
 	return scopeCheck.status === "error" ? "check-failed" : "checking";

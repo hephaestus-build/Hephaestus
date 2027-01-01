@@ -111,6 +111,27 @@ class DatabaseMigrationTest {
     }
 
     @Test
+    void shouldRefuseAnEarlierInstallationBeforeReleasingItsLock() {
+        var database = PostgreSQLTestContainer.createDatabase("earlier_installation");
+        var jdbc = jdbc(database);
+        jdbc.execute("""
+                CREATE TABLE databasechangelog(id text, author text, filename text);
+                INSERT INTO databasechangelog VALUES ('earlier','hephaestus','db/earlier.xml');
+                CREATE TABLE databasechangeloglock(id int, locked boolean, lockedby text, lockgranted timestamp);
+                INSERT INTO databasechangeloglock VALUES (1, true, 'other server', now());
+                """);
+
+        assertThatThrownBy(() -> DatabaseMigration.run(arguments(database)))
+                .rootCause()
+                .hasMessage("Install Hephaestus 1.0 in an empty PostgreSQL 18 or 19 database.");
+
+        assertThat(jdbc.queryForObject("SELECT locked FROM databasechangeloglock", Boolean.class))
+                .isTrue();
+        assertThat(jdbc.queryForList("SELECT id FROM databasechangelog", String.class))
+                .containsExactly("earlier");
+    }
+
+    @Test
     void shouldReleaseTheLiquibaseLockWhenAKilledMigrationLeftIt() {
         TestDatabase database = PostgreSQLTestContainer.createDatabase("hephaestus_migrate_stale_lock");
         assertThat(DatabaseMigration.run(arguments(database))).isZero();

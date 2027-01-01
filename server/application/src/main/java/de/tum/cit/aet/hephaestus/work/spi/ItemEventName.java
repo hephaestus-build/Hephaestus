@@ -22,6 +22,16 @@ public record ItemEventName(String value) {
         return new ItemEventName(kind.value() + ".carried");
     }
 
+    /** The event a practice selects, independent of how the integration names the change. */
+    public String common() {
+        var event = value.substring(value.lastIndexOf('.') + 1);
+        return switch (event) {
+            case "ready" -> "ready_for_review";
+            case "synchronized", "updated" -> "new_version";
+            default -> event;
+        };
+    }
+
     /** The kind of the item that the event is about. */
     public ItemKind kind() {
         return new ItemKind(value.substring(0, value.lastIndexOf('.')));

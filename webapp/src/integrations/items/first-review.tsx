@@ -22,8 +22,8 @@ export interface FirstReviewInput {
 	readiness: MemberReviewReadiness;
 	/** A review of the reader's work that is waiting or running and has recorded nothing yet. */
 	activeReview?: ProfileReviewRef;
-	/** The latest finished attempt, only when it recorded no observation about the reader. */
-	finishedWithoutObservations?: ProfileReviewRef;
+	/** The latest finished attempt, only when it recorded no check about the reader. */
+	finishedWithoutChecks?: ProfileReviewRef;
 	/** Whether any review has recorded something about the reader's work. */
 	reviewed: boolean;
 	/** The way to the reader's AI choice; absent where they cannot change it. */
@@ -137,8 +137,8 @@ function waitingTitle(attempt?: ProfileReviewRef): string {
 		return "No review recorded for your work yet";
 	}
 	return attempt.status === "FAILED" || attempt.status === "CANCELLED"
-		? "Your review stopped before the first observation"
-		: "Your review ended without an observation about your work";
+		? "Your review stopped before the first check"
+		: "Your review ended without a check about your work";
 }
 
 /** The first review and the actions available to this reader, shared by Get started and the Practice profile. */
@@ -155,14 +155,14 @@ export interface FirstReviewContent {
 
 /**
  * A review in progress takes precedence over a blocker for future reviews.
- * After the first observation, only a blocker needs an explanation.
+ * After the first check, only a blocker needs an explanation.
  */
 export function firstReviewContent(
 	{
 		workspaceName,
 		readiness,
 		activeReview,
-		finishedWithoutObservations,
+		finishedWithoutChecks,
 		reviewed,
 		aiChoiceLink,
 		requestReviewLink,
@@ -218,7 +218,7 @@ export function firstReviewContent(
 		return {
 			stage: "waiting",
 			icon: <MessageSquareTextIcon />,
-			title: waitingTitle(finishedWithoutObservations),
+			title: waitingTitle(finishedWithoutChecks),
 			description: `Hephaestus reviews your work against the practices that ${workspaceName} chose.`,
 			action: (
 				<InlineLink

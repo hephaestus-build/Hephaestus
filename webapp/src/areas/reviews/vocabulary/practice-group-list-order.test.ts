@@ -16,7 +16,7 @@ function standing(slug: string, value: PracticeGroupStanding["standing"]): Pract
 		groupIcon: null,
 		groupColor: null,
 		standing: value,
-		results: [],
+		checks: [],
 		sources: [],
 		direction: null,
 		feedbackSince: null,

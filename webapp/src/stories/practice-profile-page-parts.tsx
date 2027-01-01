@@ -35,7 +35,7 @@ export function practiceProfilePageParts({
 		header: (
 			<PracticeProfilePageHeader
 				latestReview={latestReview}
-				attempt={firstRun?.activeReview ?? firstRun?.finishedWithoutObservations}
+				attempt={firstRun?.activeReview ?? firstRun?.finishedWithoutChecks}
 				standing={
 					<PracticeStandingSummary
 						counts={countPracticeStandings(practices)}

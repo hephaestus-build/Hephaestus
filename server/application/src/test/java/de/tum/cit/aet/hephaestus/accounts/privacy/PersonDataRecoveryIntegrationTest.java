@@ -59,7 +59,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
-import de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
@@ -706,32 +705,6 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
             assertThat(accounts.findById(accountId).orElseThrow().getStatus())
                     .as("no step ran before the missing administrator was found")
                     .isEqualTo(Account.Status.ACTIVE);
-    }
-
-    @Test
-    void shouldFinishAnErasureAfterTheUpgradeRemovesItsRetiredStores() throws Exception {
-        var store = new GrowingStore();
-        store.add("still in scope", null);
-        var growing = growingService(store);
-        var stopped = stoppedErasure(growing, "ERASING", null);
-        jdbc.update("""
-                UPDATE person_data_request
-                SET selections_json = (selections_json::jsonb || '{"mentor_request":{"rows":[]}}'::jsonb)::text,
-                    counts_json = (counts_json::jsonb || '{"mentor_request":2}'::jsonb)::text,
-                    completed_json = (completed_json::jsonb || '{"mentor_request":{"count":2}}'::jsonb)::text
-                WHERE id = ?
-                """, stopped.request());
-
-        // The database migration test runs the complete change set. This test exercises its request update and resumes
-        // through the server on the migrated schema.
-        String migration = PracticeMigrationFixture.statement("-refactor-one-inbox-for-questions.xml", 1);
-        PostgreSQLTestContainer.ownerJdbc()
-                .execute(migration.substring(0, migration.indexOf("DROP FUNCTION public.mentor_effect_action_owner")));
-
-        growing.run(stopped.request());
-
-        assertStopped(stopped, "COMPLETE", null, false);
-        assertThat(store.erased()).extracting(row -> row.columns().get("key")).containsExactly("still in scope");
     }
 
     /**

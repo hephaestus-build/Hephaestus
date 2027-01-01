@@ -41,8 +41,8 @@ const READS_OF_FEEDBACK_RESPONSES: ReadonlySet<string> = new Set([
 	"listOwnReviews",
 	"getOwnReview",
 	"listOwnItemReviews",
-	"listOwnResults",
-	"getOwnResult",
+	"listOwnChecks",
+	"getOwnCheck",
 	// A disagreement can ask to remove the comment, which the copy on the work then shows.
 	"getFeedbackCard",
 	// A reader who is an admin reads the same response in the review records.

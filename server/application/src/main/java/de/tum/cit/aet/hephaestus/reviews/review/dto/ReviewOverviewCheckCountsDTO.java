@@ -6,9 +6,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.Nullable;
 
 @JsonInclude(JsonInclude.Include.ALWAYS)
-@Schema(
-        description =
-                "Checks by outcome. A count read from 1 to " + (SmallCounts.MINIMUM - 1) + " reviews is null")
+@Schema(description = "Checks by outcome. A count read from 1 to " + (SmallCounts.MINIMUM - 1) + " reviews is null")
 public record ReviewOverviewCheckCountsDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) @Nullable
         Integer met,

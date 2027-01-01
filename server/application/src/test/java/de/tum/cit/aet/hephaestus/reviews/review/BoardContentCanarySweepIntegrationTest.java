@@ -22,15 +22,15 @@ import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
-import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.runtime.RunCallFixtures;
-import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.EmptyMentorHistory;
+import de.tum.cit.aet.hephaestus.testconfig.EmptyConversationHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
@@ -116,7 +116,7 @@ import tools.jackson.databind.json.JsonMapper;
  * administrators may call it.
  */
 @Tag("integration")
-class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest implements EmptyMentorHistory {
+class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest implements EmptyConversationHistory {
     private static final String BOARD = "BOARDCANARY7Q2X";
     private static final String SELECTION = "SELECTIONCANARY4Q8G";
     private static final String SUBMISSION = "SUBMISSIONCANARY6Z5C";
@@ -184,8 +184,8 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             W + "/conversation/events",
             W + "/conversations",
             W + "/conversations/search",
-            W + "/mentor/activity",
-            W + "/mentor/notes");
+            W + "/activity",
+            W + "/notes");
 
     private static final String OWN_EVIDENCE = W + "/practices/checks/{checkId}/evidence/{piece}";
     /**
@@ -286,8 +286,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
      * reaches review content. A listed route that does return a marker fails the sweep: it is not listed.
      */
     private static final Map<String, String> NO_REVIEW_CONTENT = Map.ofEntries(
-            Map.entry(
-                    W + "/my-reviews", "Item and review references, status and time only. No check or feedback."),
+            Map.entry(W + "/my-reviews", "Item and review references, status and time only. No check or feedback."),
             Map.entry(
                     W + "/my-reviews/{review}/runs/{run}/events",
                     "These reviews predate the runtime. None has a pin for an event read. ReviewRuntimeIntegrationTest covers the owner read."),
@@ -346,10 +345,10 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     W + "/conversations",
                     "The caller's own Personal session, addressed by their account. No session runs here."),
             Map.entry(
-                    W + "/mentor/activity",
+                    W + "/activity",
                     "The caller's own Personal session, addressed by their account. No session runs here."),
             Map.entry(
-                    W + "/mentor/notes",
+                    W + "/notes",
                     "The caller's own Personal session, addressed by their account. No session runs here."),
             Map.entry(W + "/work/durations", "WorkDurationsDTO: numbers and times of repository work."),
             Map.entry(
@@ -801,9 +800,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                             answers(answers, leakRoutes))
                     .isEmpty();
             softly.assertThat(personalLeaks)
-                    .as(
-                            "routes that serve a person's check to an administrator%n%s",
-                            answers(answers, leakRoutes))
+                    .as("routes that serve a person's check to an administrator%n%s", answers(answers, leakRoutes))
                     .isEmpty();
             softly.assertThat(personalSeen)
                     .as("routes that serve a person's check to that person")

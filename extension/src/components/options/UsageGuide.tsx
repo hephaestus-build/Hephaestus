@@ -16,7 +16,7 @@ export function UsageGuide() {
 					<h3 className="text-sm font-medium">On the work itself</h3>
 					<p className="text-xs text-muted-foreground">
 						Open a code change or issue to see its review status and your comments. Expand the
-						practice review to go to a comment or see your observations.
+						practice review to go to a comment or see your checks.
 					</p>
 				</div>
 			</li>

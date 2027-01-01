@@ -6,8 +6,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.FeedbackRetentionPropertie
 import de.tum.cit.aet.hephaestus.mentoring.together.PlannedWords;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.sql.Timestamp;
@@ -129,8 +129,7 @@ class FeedbackRetentionIntegrationTest extends BaseIntegrationTest {
         UUID cited = check(scenario, days(now, 9));
         feedback(scenario, cited, days(now, 9), days(now, 1));
         UUID newer = check(scenario, days(now, 8));
-        assertThat(checks.findReplacedIds(workspace, new UUID[] {cited, newer}))
-                .containsExactly(cited);
+        assertThat(checks.findReplacedIds(workspace, new UUID[] {cited, newer})).containsExactly(cited);
 
         retention.purgeWorkspace(workspace, days(now, 5));
 
@@ -372,7 +371,8 @@ class FeedbackRetentionIntegrationTest extends BaseIntegrationTest {
 
     private UUID feedback(Scenario scenario, UUID checkId, Instant createdAt, @Nullable Instant deliveredAt) {
         UUID id = UUID.randomUUID();
-        var check = jdbc.queryForMap("SELECT review_id, item_id, about_account_id FROM review_check WHERE id = ?", checkId);
+        var check =
+                jdbc.queryForMap("SELECT review_id, item_id, about_account_id FROM review_check WHERE id = ?", checkId);
         jdbc.update(
                 "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,"
                         + "delivered_at) VALUES(?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'PRACTICE_PAGE',?,'Explain the purpose.',?,?)",

@@ -131,7 +131,7 @@ export const ANSWER_WITH_FEEDBACK = entry({
 		},
 		{
 			id: EARLIER_RESULT_ID,
-			kind: "RESULT",
+			kind: "CHECK",
 			available: true,
 			itemUnavailable: false,
 			text: "Your earlier pull request explained its decision well.",

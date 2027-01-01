@@ -16,7 +16,7 @@ import {
 	listPracticeGroupsOptions,
 	listPracticesOptions,
 	listPracticeVersionsOptions,
-	listReviewResultsOptions,
+	listReviewChecksOptions,
 	listReviewsOptions,
 } from "@/api/@tanstack/react-query.gen";
 import type {
@@ -28,6 +28,7 @@ import type {
 	WorkAction,
 } from "@/api/types.gen";
 import { eventLabel } from "@/areas/practices/admin/practice-editor/review-events";
+import { CheckLevel } from "@/areas/reviews/admin/practice-reviews/CheckLevel";
 import { FeedbackLevel } from "@/areas/reviews/admin/practice-reviews/FeedbackLevel";
 import {
 	PracticeLevel,
@@ -35,7 +36,6 @@ import {
 } from "@/areas/reviews/admin/practice-reviews/PracticeLevel";
 import { ProblemLevel } from "@/areas/reviews/admin/practice-reviews/ProblemLevel";
 import { REQUEST_BLOCKED } from "@/areas/reviews/admin/practice-reviews/RequestReviewAction";
-import { ResultLevel } from "@/areas/reviews/admin/practice-reviews/ResultLevel";
 import { levelRecord, type RecordRef } from "@/areas/reviews/admin/practice-reviews/review-layers";
 import {
 	PRACTICE_REVIEW_LEVEL_LABELS,
@@ -52,12 +52,12 @@ import {
 	TraceLevel,
 } from "@/areas/reviews/admin/practice-reviews/TraceLevel";
 import { WorkLevel } from "@/areas/reviews/admin/practice-reviews/WorkLevel";
+import { useCheckController } from "@/areas/reviews/hooks/use-check-controller";
 import { useFeedbackController } from "@/areas/reviews/hooks/use-feedback-controller";
 import {
 	type AcceptedReviewRequest,
 	useRequestPracticeReview,
 } from "@/areas/reviews/hooks/use-request-practice-review";
-import { useResultController } from "@/areas/reviews/hooks/use-result-controller";
 import { useReviewCallDetail } from "@/areas/reviews/hooks/use-review-call-detail";
 import { useReviewController } from "@/areas/reviews/hooks/use-review-controller";
 import {
@@ -118,8 +118,8 @@ export function PracticeReviewDrawer({
 					case "review": {
 						return <ReviewLevelRead {...shared} reviewId={record.id} />;
 					}
-					case "result": {
-						return <ResultLevelRead {...shared} resultId={record.id} />;
+					case "check": {
+						return <CheckLevelRead {...shared} checkId={record.id} />;
 					}
 					case "problem": {
 						return <ProblemLevelRead {...shared} problemId={record.id} />;
@@ -203,7 +203,7 @@ function practiceName(practice: Practice): string | undefined {
 // The trace
 // ------------------------------------------------------------------------------------------------
 
-/** The result that records a problem, from the edge the lineage draws to it. */
+/** The check that records a problem, from the edge the lineage draws to it. */
 function recordingResult(
 	lineage: ReviewLineage | undefined,
 	problemId: string,
@@ -211,7 +211,7 @@ function recordingResult(
 	const from = lineage?.edges.find(
 		(edge) => edge.relation === "RECORDS" && edge.to === `problem:${problemId}`,
 	)?.from;
-	return from?.startsWith("result:") === true ? from.slice("result:".length) : undefined;
+	return from?.startsWith("check:") === true ? from.slice("check:".length) : undefined;
 }
 
 function hereOf(
@@ -226,17 +226,17 @@ function hereOf(
 		case "item": {
 			return { kind: "work" };
 		}
-		case "result":
+		case "check":
 		case "feedback": {
 			return { kind: record.kind, id: record.id };
 		}
 		case "problem": {
-			// A trace has no step per problem, so it stands on the result that records it.
-			const result = recordingResult(lineage, record.id);
-			return result === undefined ? undefined : { kind: "result", id: result };
+			// A trace has no step per problem, so it stands on the check that records it.
+			const check = recordingResult(lineage, record.id);
+			return check === undefined ? undefined : { kind: "check", id: check };
 		}
 		case "practice": {
-			return newestResult === undefined ? undefined : { kind: "result", id: newestResult };
+			return newestResult === undefined ? undefined : { kind: "check", id: newestResult };
 		}
 	}
 }
@@ -249,8 +249,8 @@ function lineageTarget(
 		case "review": {
 			return { kind: "REVIEW", reviewId: record.id };
 		}
-		case "result": {
-			return { kind: "RESULT", resultId: record.id };
+		case "check": {
+			return { kind: "CHECK", checkId: record.id };
 		}
 		case "problem": {
 			return { kind: "PROBLEM", problemId: record.id };
@@ -262,7 +262,7 @@ function lineageTarget(
 			return { kind: "ITEM", itemId: record.id };
 		}
 		case "practice": {
-			return newestResult === undefined ? undefined : { kind: "RESULT", resultId: newestResult };
+			return newestResult === undefined ? undefined : { kind: "CHECK", checkId: newestResult };
 		}
 	}
 }
@@ -270,13 +270,13 @@ function lineageTarget(
 function traceDescription(record: RecordRef): string | undefined {
 	switch (record.kind) {
 		case "practice": {
-			return "The trace of its newest observation, narrowed to the practice.";
+			return "The trace of its newest check, narrowed to the practice.";
 		}
 		case "problem": {
-			return "The trace of the observation that records this problem. Feedback shows under that observation; open a feedback to see which problem it rests on.";
+			return "The trace of the check that records this problem. Feedback shows under that check; open a feedback to see which problem it rests on.";
 		}
 		case "review":
-		case "result":
+		case "check":
 		case "feedback":
 		case "item": {
 			return undefined;
@@ -300,11 +300,11 @@ function traceTitle(
 		case "review": {
 			return <>Review of {work}</>;
 		}
-		case "result": {
-			const result = lineage?.nodes.find((node) => node.result?.id === record.id)?.result;
-			return result === undefined || result === null
-				? PRACTICE_REVIEW_LEVEL_LABELS.result
-				: (result.summary ?? result.practiceName);
+		case "check": {
+			const check = lineage?.nodes.find((node) => node.check?.id === record.id)?.check;
+			return check === undefined || check === null
+				? PRACTICE_REVIEW_LEVEL_LABELS.check
+				: (check.summary ?? check.practiceName);
 		}
 		case "problem": {
 			const problem = lineage?.nodes.find((node) => node.problem?.id === record.id)?.problem;
@@ -403,7 +403,7 @@ function TraceLevelRead({
 	const [filter, setFilter] = useState<TraceFilter>(practiceFilter);
 	const labelEvent = useEventLabel(workspaceSlug);
 
-	const newestOptions = listReviewResultsOptions({
+	const newestOptions = listReviewChecksOptions({
 		path: { workspaceSlug },
 		query: { practiceSlug: record.id, size: 1 },
 	});
@@ -575,13 +575,13 @@ export function ReviewLevelRead({
 	);
 }
 
-function ResultLevelRead({
-	resultId,
+function CheckLevelRead({
+	checkId,
 	workspaceSlug,
 	...props
-}: LevelReadProps & { resultId: string }) {
-	const controller = useResultController(workspaceSlug, resultId);
-	return <ResultLevel workspaceSlug={workspaceSlug} {...props} {...controller} />;
+}: LevelReadProps & { checkId: string }) {
+	const controller = useCheckController(workspaceSlug, checkId);
+	return <CheckLevel workspaceSlug={workspaceSlug} {...props} {...controller} />;
 }
 
 function ProblemLevelRead({
@@ -625,7 +625,7 @@ export function WorkReviewRead({
 	const traceQuery = useQuery({
 		...getItemTraceOptions({ path: { workspaceSlug, itemId } }),
 		retry: false,
-		refetchInterval: (result) => (reviewing(result.state.data) ? ACTIVE_REVIEW_POLL_MS : false),
+		refetchInterval: (check) => (reviewing(check.state.data) ? ACTIVE_REVIEW_POLL_MS : false),
 	});
 	const factsQuery = useQuery({
 		...getItemFactsOptions({ path: { workspaceSlug, itemId } }),
@@ -636,8 +636,8 @@ export function WorkReviewRead({
 	const reviewsQuery = useQuery({
 		...listReviewsOptions({ path: { workspaceSlug }, query: { itemId, size: WORK_REVIEWS } }),
 		// The two reads poll on their own, so the end of a review can reach the trace first.
-		refetchInterval: (result) =>
-			running || result.state.data?.content.some(({ status }) => isActiveReview(status)) === true
+		refetchInterval: (check) =>
+			running || check.state.data?.content.some(({ status }) => isActiveReview(status)) === true
 				? ACTIVE_REVIEW_POLL_MS
 				: false,
 	});

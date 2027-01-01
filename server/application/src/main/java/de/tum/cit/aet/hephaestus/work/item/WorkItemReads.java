@@ -42,20 +42,22 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents {
 
     @Override
     @Query(value = """
-        WITH RECURSIVE ancestry AS (SELECT id,kind,parent_id FROM item WHERE workspace_id=:workspaceId AND
-        id=:itemId UNION SELECT parent.id,parent.kind,parent.parent_id FROM item parent JOIN
-        ancestry child ON child.parent_id=parent.id WHERE parent.workspace_id=:workspaceId)
-        SELECT id FROM ancestry WHERE kind='scm.repository'
+        WITH RECURSIVE ancestry(connection_id,item_id,parent_item_id) AS (
+            SELECT c.connection_id,c.item_id,c.parent_item_id FROM item_connection c
+            JOIN connection source ON (source.workspace_id,source.id)=(c.workspace_id,c.connection_id)
+            WHERE c.workspace_id=:workspaceId AND c.item_id=:itemId
+                AND source.state='ACTIVE'
+            UNION
+            SELECT p.connection_id,p.item_id,p.parent_item_id FROM item_connection p
+            JOIN ancestry a ON (p.connection_id,p.item_id)=(a.connection_id,a.parent_item_id)
+            WHERE p.workspace_id=:workspaceId
+        )
+        SELECT min(i.id) FROM ancestry a JOIN item i ON i.workspace_id=:workspaceId AND i.id=a.item_id
+        WHERE i.kind IN ('github.repository','gitlab.project') AND i.removed_at IS NULL
+        HAVING count(DISTINCT i.id)=1
         """, nativeQuery = true)
     @Nullable
     Long repositoryItemId(long workspaceId, long itemId);
-
-    @Override
-    @Query(
-            value = "SELECT id FROM item WHERE workspace_id=:workspaceId AND kind='scm.repository'"
-                    + " AND source_id=:sourceId AND removed_at IS NULL",
-            nativeQuery = true)
-    List<Long> activeRepositoryIds(long workspaceId, long sourceId);
 
     @Query(value = """
         SELECT i.id FROM item i WHERE i.workspace_id=:workspaceId AND i.kind=:kind AND i.removed_at IS NULL
@@ -126,7 +128,8 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents {
 
     String RECORDED = "SELECT id,item_id AS itemId,name,item_version AS itemVersion,occurred_at AS occurredAt,"
             + "stop_reason IS NOT DISTINCT FROM 'TIME_UNKNOWN' AS timeUnknown,"
-            + "found_by AS foundBy,pin_due_at AS pinDueAt,name='scm.pull_request.merged' AS merge FROM item_event WHERE workspace_id=:workspaceId";
+            + "found_by AS foundBy,pin_due_at AS pinDueAt,name IN ('github.pull_request.merged',"
+            + "'gitlab.merge_request.merged') AS merge FROM item_event WHERE workspace_id=:workspaceId";
 
     interface RecordedRow {
         UUID getId();
@@ -218,25 +221,20 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents {
         Instant getEvidenceExpiresAt();
     }
 
-    @Query(
-            value =
-                    "SELECT id,kind,source_id AS sourceId,parent_id AS parentId,removed_at AS removedAt,(SELECT own.connection_id FROM item_source own WHERE own.item_id=item.id) AS connectionId,source_tool AS sourceTool"
-                            + " FROM item WHERE workspace_id=:ws AND id = ANY(CAST(:ids AS bigint[]))",
-            nativeQuery = true)
+    @Query(value = """
+            SELECT i.id,i.kind,i.removed_at AS removedAt,i.acting_connection_id AS connectionId,
+                   c.parent_item_id AS parentId,i.submission_id AS submissionId FROM item i
+            LEFT JOIN item_connection c ON (c.workspace_id,c.item_id,c.connection_id)
+                =(i.workspace_id,i.id,i.acting_connection_id)
+            WHERE i.workspace_id=:ws AND i.id = ANY(CAST(:ids AS bigint[]))
+            """, nativeQuery = true)
     List<ItemRow> readItems(long ws, Long[] ids);
 
     @Override
     default List<Stored> items(long workspaceId, Set<Long> itemIds) {
         if (itemIds.isEmpty()) return List.of();
         return readItems(workspaceId, itemIds.toArray(Long[]::new)).stream()
-                .map(row -> new Stored(
-                        row.getId(),
-                        row.getKind(),
-                        row.getSourceId(),
-                        row.getParentId(),
-                        row.getRemovedAt(),
-                        row.getConnectionId(),
-                        row.getSourceTool()))
+                .map(row -> new Stored(row.getId(), row.getKind(), row.getRemovedAt(),row.getConnectionId(),row.getParentId(),row.getSubmissionId()))
                 .toList();
     }
 
@@ -253,19 +251,14 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents {
 
         String getKind();
 
-        Long getSourceId();
-
-        @Nullable
-        Long getParentId();
-
         @Nullable
         Instant getRemovedAt();
 
-        @Nullable
-        Long getConnectionId();
+        @Nullable Long getConnectionId();
 
-        @Nullable
-        String getSourceTool();
+        @Nullable Long getParentId();
+
+        @Nullable Long getSubmissionId();
     }
 
     @Override

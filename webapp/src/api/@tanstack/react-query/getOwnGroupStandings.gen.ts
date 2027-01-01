@@ -17,7 +17,7 @@ export const getOwnGroupStandingsQueryKey = (options: Options<GetOwnGroupStandin
 /**
  * List the current developer's practice group standings
  *
- * Returns every active practice group's standing, direction, guidance, and supporting results.
+ * Returns every active practice group's standing, direction, guidance, and supporting checks.
  */
 export const getOwnGroupStandingsOptions = (options: Options<GetOwnGroupStandingsData>) =>
 	queryOptions<

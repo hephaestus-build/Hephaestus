@@ -13,7 +13,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
 /**
- * The developer's Practice page feedback that the profile reads. The mentor owns feedback, how it closes and which of it
+ * The developer's Practice page feedback that the profile reads. The personal owns feedback, how it closes and which of it
  * the developer reads, so it answers.
  */
 @NamedInterface(name = "profile", propagate = false)
@@ -25,7 +25,7 @@ public interface ProfileFeedbackFacts {
     Map<Long, Integer> countOpen(long workspaceId, Collection<Long> developerIds);
 
     /**
-     * @param recent the feedback, in the order the mentor read it
+     * @param recent the feedback, in the order the personal read it
      * @param reviewedAtByRun when each review whose feedback was created inside the window created it
      * @param evidenceByFeedback the checks that each feedback card shows
      * @param resolutionByFeedback what the work says about each feedback at the window's end

@@ -24,7 +24,7 @@ public final class ScmLabelFixtures {
         var index = mock(ItemIndexService.class);
         for (var ref : refs) {
             when(index.find(ref.workspaceId(), ref.itemId()))
-                    .thenReturn(Optional.of(new ItemIndexService.IndexedItem(ref, false, 1L, true)));
+                    .thenReturn(Optional.of(new ItemIndexService.IndexedItem(ref, false)));
         }
         return new ScmItemAccess(
                 index, mock(ScmItemRows.class), mock(StoredWorkReader.class), manifests(), descriptors());

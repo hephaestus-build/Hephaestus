@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNow } from "@/hooks/use-now";
 
-/** Hide private results at their deadline, even between ticks of the shared clock. */
+/** Hide private checks at their deadline, even between ticks of the shared clock. */
 export function useCalibrationClock(deadlines: (Date | undefined)[]) {
 	const now = useNow();
 	const [elapsed, advance] = useState(0);

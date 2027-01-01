@@ -194,10 +194,12 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
                         Long.class,
                         ws))
                 .containsExactly(work);
-        assertThat(count("SELECT count(*) FROM review_check WHERE id = ?", kept)).isOne();
+        assertThat(count("SELECT count(*) FROM review_check WHERE id = ?", kept))
+                .isOne();
         assertThat(count("SELECT count(*) FROM feedback WHERE id = ?", keptFeedback))
                 .isOne();
-        assertThat(count("SELECT count(*) FROM review_check WHERE id = ?", check)).isZero();
+        assertThat(count("SELECT count(*) FROM review_check WHERE id = ?", check))
+                .isZero();
         assertThat(count("SELECT count(*) FROM feedback WHERE id = ?", feedback))
                 .isZero();
     }
@@ -329,7 +331,8 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private void assertOnlyReviewsErased(Connection ended) {
-        assertThat(count("SELECT count(*) FROM review_check WHERE id = ?", check)).isZero();
+        assertThat(count("SELECT count(*) FROM review_check WHERE id = ?", check))
+                .isZero();
         assertThat(count("SELECT count(*) FROM feedback WHERE id = ?", feedback))
                 .isZero();
         assertThat(projects.findAllByWorkspaceId(workspace.getId())).hasSize(1);
@@ -344,7 +347,8 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(stored.getEraseAfter()).isNull();
         assertThat(projects.findAllByWorkspaceId(workspace.getId())).isEmpty();
         assertThat(storedProjects.findById(project.id())).isEmpty();
-        assertThat(count("SELECT count(*) FROM review_check WHERE id = ?", check)).isZero();
+        assertThat(count("SELECT count(*) FROM review_check WHERE id = ?", check))
+                .isZero();
         assertThat(count("SELECT count(*) FROM feedback WHERE id = ?", feedback))
                 .isZero();
         assertThat(erasuresOf(ended)).isOne();

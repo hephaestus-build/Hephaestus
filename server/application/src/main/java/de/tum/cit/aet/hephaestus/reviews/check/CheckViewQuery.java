@@ -98,8 +98,7 @@ public class CheckViewQuery {
                 .stream()
                 .collect(Collectors.toMap(Review::getId, Function.identity()));
         var itemById = references.referenced(
-                workspaceId,
-                checks.stream().map(CheckFacts::itemId).distinct().toList());
+                workspaceId, checks.stream().map(CheckFacts::itemId).distinct().toList());
         var activeItems = itemById.entrySet().stream()
                 .filter(entry -> entry.getValue().active())
                 .collect(Collectors.toMap(

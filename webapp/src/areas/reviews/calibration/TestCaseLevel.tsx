@@ -29,7 +29,7 @@ export interface TestCaseLevelProps {
 	version: string;
 	comparing: boolean;
 	/** One entry for each target of the result: the work, or each person it is about. */
-	results: readonly {
+	checks: readonly {
 		id: string;
 		about?: string;
 		inUse?: TestSide;
@@ -65,7 +65,7 @@ export function TestCaseLevel({
 	formKey,
 	version,
 	comparing,
-	results,
+	checks,
 	remove,
 }: TestCaseLevelProps) {
 	return (
@@ -87,11 +87,11 @@ export function TestCaseLevel({
 					<ExpectedAnswerForm key={formKey} {...form} />
 				</Section>
 				<Section level={3} size="lg" title="Actual outcome">
-					{results.length === 0 ? (
+					{checks.length === 0 ? (
 						<p className="text-muted-foreground">No test of this case has run for {version}.</p>
 					) : (
 						<ul className="space-y-6">
-							{results.map((result) => (
+							{checks.map((result) => (
 								<li key={result.id} className="space-y-3">
 									<div className="flex flex-wrap items-center gap-2">
 										{result.about !== undefined && (

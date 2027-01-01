@@ -180,15 +180,15 @@ class EndedVersionCheckSweeper {
                 .filter(review -> holding.contains(review.getReviewId()))
                 .toList();
         if (reviewed.isEmpty()) return;
-        var itemRows = items.findAll(
+        var itemRows = items.submissionIds(
                 workspaceId,
                 reviewed.stream().map(ReviewedVersion::getItemId).distinct().toList());
         Map<ReviewedVersion, SubmittedVersions.Ref> refs = new LinkedHashMap<>();
         for (var review : reviewed) {
             var item = itemRows.get(review.getItemId());
-            var ref = item == null || !item.kind().isCapturedWork()
+            var ref = item == null
                     ? null
-                    : SubmittedVersions.Ref.of(item.sourceId(), review.getItemVersion());
+                    : SubmittedVersions.Ref.of(item, review.getItemVersion());
             if (ref == null) verdicts.put(review.getReviewId(), Verdict.UNKNOWN);
             else refs.put(review, ref);
         }

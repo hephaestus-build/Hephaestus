@@ -27,7 +27,7 @@ import tools.jackson.databind.node.JsonNodeFactory;
 @OwnerScope.StoredOwnerOperation
 public class SessionWakes {
     private final RuntimeClient runtime;
-    private final MentorAbsorption absorption;
+    private final PersonalSessionAbsorption absorption;
     private final Members members;
     private final WorkspaceLocks workspaces;
     private final Removals removals;
@@ -53,13 +53,13 @@ public class SessionWakes {
         String id = woken.id().toString();
         var input = JsonNodeFactory.instance.objectNode().put("kind", "wake");
         try {
-            MentorOperations.value(runtime.post(
+            PersonalSessionOperations.value(runtime.post(
                     "event",
                     workspace,
                     "session:" + session,
                     "system",
                     id,
-                    MentorOperations.envelope(session, "event", id, id, clock.instant(), input)));
+                    PersonalSessionOperations.envelope(session, "event", id, id, clock.instant(), input)));
         } catch (ResponseStatusException failure) {
             // The session is erased, so nobody waits for this.
             if (failure.getStatusCode().value() != 403) throw failure;
@@ -70,7 +70,7 @@ public class SessionWakes {
         if (!removals.holdForAccount(person, Removals.AccountWrite.CONTENT)) return false;
         return switch (members.tryHold(workspace, person)) {
             case ACTIVE -> {
-                // While the conversations of an account move, neither of its Mentors takes news.
+                // While the conversations of an account move, neither of its personal sessions takes news.
                 absorption.check(workspace, person);
                 yield true;
             }
@@ -80,8 +80,8 @@ public class SessionWakes {
     }
 
     private static @Nullable Long person(long workspace, String session) {
-        String mentor = "personal:" + workspace + "/";
-        if (session.startsWith(mentor)) return Long.valueOf(session.substring(mentor.length()));
+        String personal = "personal:" + workspace + "/";
+        if (session.startsWith(personal)) return Long.valueOf(session.substring(personal.length()));
         if (session.startsWith("shared:")) return null;
         throw new IllegalArgumentException("Not a session of this workspace");
     }

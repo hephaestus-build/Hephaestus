@@ -1,4 +1,4 @@
-import type { Practice, PracticeStanding, ResultDetail, ReviewedPractice } from "@/api/types.gen";
+import type { Practice, PracticeStanding, CheckDetail, ReviewedPractice } from "@/api/types.gen";
 import type { PracticeLevelParts } from "@/areas/mentoring/feedback/PracticeGroupDetailDrawer";
 import { WorkspacePracticeDefinitionPreview } from "@/areas/practices/admin/practices/WorkspacePracticeDefinitionPreview";
 import {
@@ -7,20 +7,20 @@ import {
 } from "@/areas/practices/practice-guidance/PracticeGuidance";
 import { PracticeGuidanceOnly } from "@/areas/practices/practice-guidance/PracticeGuidanceOnly";
 import type { PracticeGuidanceState } from "@/areas/practices/practice-guidance/PracticeIntro";
-import { ReviewResultDetails } from "@/areas/reviews/profile/ReviewResultRow";
-import { changedObservationFilter } from "@/areas/reviews/standing/observation-filter";
+import { ReviewCheckDetails } from "@/areas/reviews/profile/ReviewCheckRow";
+import { changedCheckFilter } from "@/areas/reviews/standing/check-filter";
 import { NEVER_APPLIED } from "@/areas/reviews/standing/practice-folds";
 import {
-	practiceObservationsTab,
+	practiceChecksTab,
 	practiceTimeframe,
 } from "@/areas/reviews/standing/practice-level-slots";
-import type { PracticeObservationsProps } from "@/areas/reviews/standing/PracticeObservations";
+import type { PracticeChecksProps } from "@/areas/reviews/standing/PracticeChecks";
 import { PracticeStandingChips } from "@/areas/reviews/standing/PracticeStandingChips";
 import { StandingSummaryBox } from "@/areas/reviews/vocabulary/StandingSummaryBox";
 import { currentDefinition } from "@/lib/practice-definition";
 import { mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
 
-import { observationFeedbackRows } from "./feedback-rows";
+import { checkFeedbackRows } from "./feedback-rows";
 import { STORY_NOW } from "./story-clock";
 
 /** What the practice profile route reads to draw the practice level's standing and guidance. */
@@ -29,7 +29,7 @@ export interface PracticeLevelPartsInput {
 	/** The name and words of a practice with no standing, from the workspace's catalog. */
 	described?: Pick<ReviewedPractice, "name" | "whyItMatters" | "whatGoodLooksLike">;
 	guidance: PracticeGuidanceState;
-	/** Every observation that counts says that the practice did not apply. */
+	/** Every check that counts says that the practice did not apply. */
 	neverApplied?: boolean;
 }
 
@@ -41,7 +41,7 @@ export function practiceLevelParts({
 	described,
 	guidance,
 	neverApplied = false,
-}: PracticeLevelPartsInput): Omit<PracticeLevelParts, "observations" | "timeframe"> {
+}: PracticeLevelPartsInput): Omit<PracticeLevelParts, "checks" | "timeframe"> {
 	const words = practice ?? described ?? NO_WORDS;
 	const note = neverApplied ? NEVER_APPLIED.description : undefined;
 	return {
@@ -54,26 +54,26 @@ export function practiceLevelParts({
 }
 
 /**
- * The practice level's Observations tab and its timeframe, as the practice profile route draws them
+ * The practice level's Checks tab and its timeframe, as the practice profile route draws them
  * from the review history. Without `onFilterChange` the level offers no timeframe, and the history
  * no filter bar.
  */
-export function practiceObservationParts(
-	props: PracticeObservationsProps,
-): Pick<PracticeLevelParts, "observations" | "timeframe"> {
+export function practiceCheckParts(
+	props: PracticeChecksProps,
+): Pick<PracticeLevelParts, "checks" | "timeframe"> {
 	const { filter, onFilterChange } = props;
 	return {
-		observations: practiceObservationsTab(props),
+		checks: practiceChecksTab(props),
 		timeframe:
 			onFilterChange &&
 			practiceTimeframe(STORY_NOW, filter.since, (since) =>
-				onFilterChange(changedObservationFilter(filter, { since })),
+				onFilterChange(changedCheckFilter(filter, { since })),
 			),
 	};
 }
 
-/** The Observations tab of a practice with no reviews yet, for stories that do not open it. */
-export const NO_PRACTICE_OBSERVATIONS = practiceObservationParts({
+/** The Checks tab of a practice with no reviews yet, for stories that do not open it. */
+export const NO_PRACTICE_CHECKS = practiceCheckParts({
 	feed: {
 		status: "ready",
 		reviews: [],
@@ -86,21 +86,21 @@ export const NO_PRACTICE_OBSERVATIONS = practiceObservationParts({
 });
 
 /**
- * What the route reads to draw the practice level's Observations tab, under the names the level's
+ * What the route reads to draw the practice level's Checks tab, under the names the level's
  * stories give it.
  */
-export interface PracticeObservationsInput {
-	feed: PracticeObservationsProps["feed"];
-	observationFilter?: PracticeObservationsProps["filter"];
-	onObservationFilterChange?: PracticeObservationsProps["onFilterChange"];
-	selectedObservation?: PracticeObservationsProps["selected"];
-	renderObservation?: PracticeObservationsProps["renderObservation"];
+export interface PracticeChecksInput {
+	feed: PracticeChecksProps["feed"];
+	checkFilter?: PracticeChecksProps["filter"];
+	onCheckFilterChange?: PracticeChecksProps["onFilterChange"];
+	selectedCheck?: PracticeChecksProps["selected"];
+	renderCheck?: PracticeChecksProps["renderCheck"];
 	skeletonRows: number;
 }
 
-/** An observation open in the history, as the route draws its detail once read. */
-export function observationDetail(result: ResultDetail) {
-	return <ReviewResultDetails result={result} renderFeedback={observationFeedbackRows()} />;
+/** A check open in the history, as the route draws its detail once read. */
+export function checkDetail(check: CheckDetail) {
+	return <ReviewCheckDetails check={check} renderFeedback={checkFeedbackRows()} />;
 }
 
 /** The definition under the review sheet's level-three heading. */

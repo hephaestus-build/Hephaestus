@@ -113,7 +113,6 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
             read(CONNECTION + "/collections/{nativeId}"),
             write(HttpMethod.PATCH, CONNECTION + "/collections/{nativeId}", "{\"paused\": true}"),
             new Operation(HttpMethod.DELETE, CONNECTION + "/collections/{nativeId}", "?version=1", null),
-            read(WORKSPACE + "/slack/scopes"),
             read(CONNECTION + "/channels"),
             read(CONNECTION + "/channels/available"),
             write(HttpMethod.POST, CONNECTION + "/channels", "{\"channels\": [{\"nativeId\": \"C012345678\"}]}"),

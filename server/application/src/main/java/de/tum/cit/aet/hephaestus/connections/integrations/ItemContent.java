@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.integrations;
 
+import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.AccessParameters;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.ItemAccess;
 import java.net.URI;
 import java.util.List;
 import java.util.Optional;
@@ -35,22 +37,18 @@ public record ItemContent(String item, String version, List<Part> parts) {
         }
     }
 
-    @NamedInterface(name = "integrations", propagate = false)
-    public record Target(String item, Optional<String> version, Optional<String> place) {
+    public record Target(ItemParts.Address address, Optional<String> place) {
         public Target {
-            if (item.isBlank()
-                    || version.filter(String::isBlank).isPresent()
-                    || place.filter(String::isBlank).isPresent())
-                throw new IllegalArgumentException("Incomplete link target");
+            if (place.filter(String::isBlank).isPresent()) throw new IllegalArgumentException("Empty link target");
         }
     }
 
     @NamedInterface(name = "spi", propagate = false)
-    public interface Links {
+    public interface Links<A extends AccessParameters> {
         /** The framework has matched the configured origin. Never fetch the URL. */
-        Optional<Target> parse(URI link);
+        Optional<Target> parse(ItemAccess<A> access, URI origin, URI link);
 
-        URI link(Target target);
+        URI link(ItemAccess<A> access, URI origin, Target target);
         /** Empty when there is no unique match in this version. */
         Optional<String> locate(String place, ItemContent current);
     }

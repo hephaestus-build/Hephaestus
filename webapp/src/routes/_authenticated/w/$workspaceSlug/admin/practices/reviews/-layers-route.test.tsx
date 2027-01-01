@@ -2,17 +2,17 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
-import { resultSummary } from "@/areas/reviews/admin/practice-reviews/result-words";
+import { resultSummary } from "@/areas/reviews/admin/practice-reviews/check-words";
 
 import {
 	feedbackDetail,
 	itemTraceOf,
 	practiceCounts,
-	resultDetail,
+	checkDetail,
 	reviewDetail,
 	reviewFeedback,
 	reviewFeedbackChecksOf,
-	reviewResults,
+	reviewChecks,
 	reviews,
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
 import {
@@ -40,7 +40,7 @@ beforeAll(
 	async () =>
 		loadRouteCode(
 			"/w/acme/admin/practices/reviews",
-			"/w/acme/admin/practices/reviews/results",
+			"/w/acme/admin/practices/reviews/checks",
 			"/w/acme/admin/practices/reviews/feedback",
 		),
 	ROUTE_RENDER_WAIT.timeout,
@@ -66,7 +66,7 @@ const RESULT_ROW = "9a1d3c5e-7b2f-4e6a-8c0d-1f3b5d7e9a2c";
 const FEEDBACK_ROW = "4c2e8a1b-6d3f-4a5c-9e7b-0f1d2c3b4a5e";
 const RESULT = LINEAGE_RESULT.cache404;
 const TRACE = `trace:review:${REVIEW}`;
-/** The summary of the observation that the tests open over the trace. */
+/** The summary of the check that the tests open over the trace. */
 const CACHE_404 = /A cache miss and a permission failure come back as the same 404/u;
 
 const fixtureReview = reviews.find((review) => review.id === LINEAGE_REVIEW_ID);
@@ -77,8 +77,8 @@ const reviewRelatives = [
 	...servedReview.practices.map(({ practiceSlug }) => `practice:${practiceSlug}`),
 ];
 const ITEM = `item:${reviewItem.id}`;
-const servedResult = resultDetail(RESULT);
-/** The review that recorded the observation, and the feedback written from it. */
+const servedResult = checkDetail(RESULT);
+/** The review that recorded the check, and the feedback written from it. */
 const resultRelatives = [
 	`practice:${servedResult.practiceSlug}`,
 	`review:${servedResult.reviewId}`,
@@ -89,7 +89,7 @@ assert(firstResultFeedback);
 const itemReview = reviews.find((review) => review.item.id === reviewItem.id);
 assert(itemReview);
 const itemReviewLevels = itemTraceOf(itemReview).reviews.map((review) => `review:${review.id}`);
-const [fixtureResult] = reviewResults;
+const [fixtureResult] = reviewChecks;
 const [fixtureFeedback] = reviewFeedback;
 
 /** The answer of the item routes for a board, and for work that does not exist. */
@@ -122,12 +122,12 @@ beforeEach(() => {
 			HttpResponse.json(wholeReview),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/tab-counts", () =>
-			HttpResponse.json({ reviews: 1, results: 1, problems: 0, feedback: 1 }),
+			HttpResponse.json({ reviews: 1, checks: 1, problems: 0, feedback: 1 }),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews", () =>
 			page([{ ...fixtureReview, id: REVIEW }]),
 		),
-		http.get("*/workspaces/:workspaceSlug/practices/reviews/results", () =>
+		http.get("*/workspaces/:workspaceSlug/practices/reviews/checks", () =>
 			page([{ ...fixtureResult, id: RESULT_ROW, reviewId: REVIEW }]),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback", () =>
@@ -139,8 +139,8 @@ beforeEach(() => {
 		http.get(`*/workspaces/:workspaceSlug/practices/reviews/${REVIEW}/feedback-checks`, () =>
 			HttpResponse.json(reviewFeedbackChecksOf(servedReview)),
 		),
-		http.get("*/workspaces/:workspaceSlug/practices/reviews/results/:resultId", ({ params }) =>
-			HttpResponse.json({ ...servedResult, id: String(params.resultId) }),
+		http.get("*/workspaces/:workspaceSlug/practices/reviews/checks/:checkId", ({ params }) =>
+			HttpResponse.json({ ...servedResult, id: String(params.checkId) }),
 		),
 		...feedbackCountHandlers(),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/:feedbackId", ({ params }) =>
@@ -201,8 +201,8 @@ function linkedLevels(url: URL): string[] {
 
 /**
  * A sheet links out to the provider or to a setting, and inside Practice reviews only to its own
- * relatives: one result or problem level in its place (a result's problems, a problem's result,
- * the results and problems a feedback rests on), its own feedback, reviews or practices, or one of
+ * relatives: one check or problem level in its place (a check's problems, a problem's check,
+ * the checks and problems a feedback rests on), its own feedback, reviews or practices, or one of
  * its own lists scoped to its review. It
  * never opens a trace: the wider history is told there, not on a sheet.
  */
@@ -236,7 +236,7 @@ function strayRecordLinks(sheet: HTMLElement, relatedLevels: readonly string[]):
 			const front = linkedLevels(url).at(-1);
 			return front === undefined
 				? !url.searchParams.has("reviewId")
-				: !/^(?:result|problem):/u.test(front) && !relatedLevels.includes(front);
+				: !/^(?:check|problem):/u.test(front) && !relatedLevels.includes(front);
 		});
 }
 
@@ -349,7 +349,7 @@ describe("a row's own record, Track and Trace", () => {
 		const over = await screen.findByRole("dialog", { name: CACHE_404 }, ROUTE_RENDER_WAIT);
 		expect(stackInSearch(router.state.location.search.detail)).toStrictEqual([
 			TRACE,
-			`result:${RESULT}`,
+			`check:${RESULT}`,
 		]);
 		// The mark stays where the reader started.
 		expect(startedAt(sheet)).toBe("review");
@@ -382,22 +382,22 @@ describe("a row's own record, Track and Trace", () => {
 		expect(startedAt(sheet)).toBe("review");
 	});
 
-	it("tracks a result from its row, and traces a piece of feedback from its own", async () => {
+	it("tracks a check from its row, and traces a piece of feedback from its own", async () => {
 		const first = { ...fixtureResult, id: RESULT_ROW, reviewId: REVIEW };
 		assert(fixtureResult);
-		const { router } = renderRouteAtWithRouter(`${REVIEWS}/results`);
+		const { router } = renderRouteAtWithRouter(`${REVIEWS}/checks`);
 		// The loading table is replaced by the loaded one, so the row is found first and its table after.
 		const track = await screen.findByRole(
 			"button",
-			{ name: `Track observation ${resultSummary(fixtureResult)}` },
+			{ name: `Track check ${resultSummary(fixtureResult)}` },
 			ROUTE_RENDER_WAIT,
 		);
-		expect(track.closest("table")?.getAttribute("aria-label")).toBe("Observations");
+		expect(track.closest("table")?.getAttribute("aria-label")).toBe("Checks");
 		await userEvent.click(track);
 
 		await waitFor(() =>
 			expect(router.state.location.search).toMatchObject({
-				resultId: first.id,
+				checkId: first.id,
 				reviewId: first.reviewId,
 				selected: true,
 			}),
@@ -412,13 +412,13 @@ describe("a row's own record, Track and Trace", () => {
 				// The list is read again for the narrowed scope, so the row is found afresh.
 				screen
 					.getByRole("button", {
-						name: `Track observation ${resultSummary(fixtureResult)}`,
+						name: `Track check ${resultSummary(fixtureResult)}`,
 					})
 					.getAttribute("aria-pressed"),
 			).toBe("true"),
 		);
 		await waitFor(() =>
-			expect(requestsTo("/practices/reviews/results").at(-1)?.searchParams.get("reviewId")).toBe(
+			expect(requestsTo("/practices/reviews/checks").at(-1)?.searchParams.get("reviewId")).toBe(
 				first.reviewId,
 			),
 		);
@@ -449,7 +449,7 @@ describe("a row's own record, Track and Trace", () => {
 });
 
 describe("the trace and a record over it", () => {
-	it("opens a result's own feedback over the trace, Back restores it, and Escape closes each layer", async () => {
+	it("opens a check's own feedback over the trace, Back restores it, and Escape closes each layer", async () => {
 		const { router } = renderRouteAtWithRouter(`${REVIEWS}?detail=${TRACE}`);
 		const sheet = await traceSheet();
 		const dot = within(sheet).getByRole("button", {
@@ -460,7 +460,7 @@ describe("the trace and a record over it", () => {
 		await waitFor(() =>
 			expect(stackInSearch(router.state.location.search.detail)).toStrictEqual([
 				TRACE,
-				`result:${RESULT}`,
+				`check:${RESULT}`,
 			]),
 		);
 		const over = await screen.findByRole("dialog", { name: CACHE_404 }, ROUTE_RENDER_WAIT);
@@ -468,7 +468,7 @@ describe("the trace and a record over it", () => {
 		expectNoStrayRecordLinks(over, resultRelatives);
 		await within(over).findByRole("button", { name: "Mark incorrect" }, ROUTE_RENDER_WAIT);
 		const [feedbackLink] = within(
-			within(over).getByRole("list", { name: "Feedback written from this observation" }),
+			within(over).getByRole("list", { name: "Feedback written from this check" }),
 		).getAllByRole("link");
 		assert(feedbackLink);
 		await userEvent.click(feedbackLink);
@@ -485,7 +485,7 @@ describe("the trace and a record over it", () => {
 		await waitFor(() =>
 			expect(stackInSearch(router.state.location.search.detail)).toStrictEqual([
 				TRACE,
-				`result:${RESULT}`,
+				`check:${RESULT}`,
 			]),
 		);
 		const restored = await screen.findByRole("dialog", { name: CACHE_404 }, ROUTE_RENDER_WAIT);
@@ -516,7 +516,7 @@ describe("the trace and a record over it", () => {
 		server.use(
 			http.get(`*${OTHER}/practices/reviews/tab-counts`, heldWorkspaceRead(held.promise)),
 			http.get(`*${OTHER}/practices/reviews`, heldWorkspaceRead(held.promise)),
-			http.get(`*${OTHER}/practices/reviews/results`, heldWorkspaceRead(held.promise)),
+			http.get(`*${OTHER}/practices/reviews/checks`, heldWorkspaceRead(held.promise)),
 			http.get(`*${OTHER}/practices/reviews/feedback`, heldWorkspaceRead(held.promise)),
 			http.get(`*${OTHER}/practices/reviews/lineage`, heldWorkspaceRead(held.promise)),
 		);
@@ -606,7 +606,7 @@ describe("a record's sheet", () => {
 
 		for (const [level, relatedLevels] of [
 			[`review:${REVIEW}`, reviewRelatives],
-			[`result:${RESULT_ROW}`, resultRelatives],
+			[`check:${RESULT_ROW}`, resultRelatives],
 			[`feedback:${FEEDBACK_ROW}`, []],
 			[ITEM, [...itemReviewLevels, `review:${REVIEW}`]],
 			[`practice:${String(practiceCounts[0]?.practiceSlug)}`, []],
@@ -711,7 +711,7 @@ describe("the reviews of a piece of work", () => {
 		await screen.findByRole("region", { name: "Summary" }, ROUTE_RENDER_WAIT);
 		await screen.findByText("Couldn’t load the workflow runs", undefined, ROUTE_RENDER_WAIT);
 		expect(screen.queryByText("Couldn’t load this review")).toBeNull();
-		expect(screen.queryByRole("heading", { name: "Review results" })).toBeNull();
+		expect(screen.queryByRole("heading", { name: "Review checks" })).toBeNull();
 
 		const before = reads;
 		await userEvent.click(screen.getByRole("button", { name: /^Retry/u }));
@@ -737,10 +737,10 @@ describe("the reviews of a piece of work", () => {
 		);
 		renderRouteAtWithRouter(`/w/acme/reviews/${REVIEW}?view=workspace`);
 		await screen.findByText(/^The steps of .+ not available\.$/u, undefined, ROUTE_RENDER_WAIT);
-		const results = within(screen.getByRole("table", { name: "Review results" }));
-		results.getByRole("button", { name: /^Add tests .*Met$/u });
+		const checks = within(screen.getByRole("table", { name: "Review checks" }));
+		checks.getByRole("button", { name: /^Add tests .*Met$/u });
 		// Without the history nobody can say whether this one waits or was skipped.
-		expect(results.queryByText("Keep it small")).toBeNull();
+		expect(checks.queryByText("Keep it small")).toBeNull();
 		expect(screen.queryByRole("button", { name: /^Retry/u })).toBeNull();
 	});
 

@@ -10,14 +10,14 @@ import de.tum.cit.aet.hephaestus.reviews.acrossworkspace.dto.PracticesAcrossWork
 import de.tum.cit.aet.hephaestus.reviews.acrossworkspace.dto.WorkspaceGroupSplitDTO;
 import de.tum.cit.aet.hephaestus.reviews.acrossworkspace.dto.WorkspacePracticeSplitDTO;
 import de.tum.cit.aet.hephaestus.reviews.acrossworkspace.dto.WorkspaceTileDTO;
-import de.tum.cit.aet.hephaestus.reviews.profile.ProfileFeedbackFacts;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.check.PracticeGroupStandingService;
 import de.tum.cit.aet.hephaestus.reviews.check.PracticeStandingService;
 import de.tum.cit.aet.hephaestus.reviews.check.PracticeStandingService.StandingSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.check.StandingScale;
 import de.tum.cit.aet.hephaestus.reviews.check.dto.PracticeGroupStandingDTO;
 import de.tum.cit.aet.hephaestus.reviews.check.trend.PracticeTrendService;
+import de.tum.cit.aet.hephaestus.reviews.profile.ProfileFeedbackFacts;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding;

@@ -15,6 +15,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -33,7 +34,8 @@ class CapturedWorkSourceTest extends BaseUnitTest {
         when(facts.ofWorks(1L, List.of(7L)))
                 .thenReturn(List.of(
                         new CapturedVersionFacts.Fact(7L, ItemKind.CAPTURED_BOARD, 20L, UUID.randomUUID(), 1, true)));
-        var board = new ItemRef(1L, 3L, new ItemKind(ItemKind.CAPTURED_BOARD), 7L, null);
+        var board = new ItemRef(1L, 3L, new ItemKind(ItemKind.CAPTURED_BOARD), null);
+        when(facts.boardId(board)).thenReturn(Optional.of(7L));
 
         assertThat(source.permits(board, purpose))
                 .isEqualTo(new ClasspathSourceCatalogRegistry(mapper)

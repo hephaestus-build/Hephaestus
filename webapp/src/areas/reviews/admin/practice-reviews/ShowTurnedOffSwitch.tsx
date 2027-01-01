@@ -7,7 +7,7 @@ import { Switch } from "@/components/ui/switch";
 /** What decides whether a practice is turned off: its practice setup as it is now. */
 export type CurrentPractice = Pick<Practice, "slug" | "feedbackMode">;
 
-// Do not hide results while practice settings are loading; the current feedback mode determines visibility.
+// Do not hide checks while practice settings are loading; the current feedback mode determines visibility.
 export function isTurnedOff(
 	slug: string,
 	practices: readonly CurrentPractice[] | undefined,

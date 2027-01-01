@@ -6,8 +6,8 @@ import {
 	WINDOW_VALUES,
 } from "@/areas/reviews/practices-across-the-workspace/across-workspace-copy";
 import {
-	observationFilters,
-	observationWorkSchema,
+	checkFilters,
+	checkWorkSchema,
 	practiceGroupSortSchema,
 	profileReviewSearchSchema,
 } from "@/areas/reviews/standing/practice-profile-search";
@@ -18,9 +18,9 @@ import { pageViewSchema } from "@/lib/commands/page-view";
 // A forward navigation clears the previous level's selection before it opens the next level.
 const levelSearchSchema = z.object({
 	practiceTab: feedbackSearch.practiceTab,
-	...observationFilters,
+	...checkFilters,
 	feedbackCard: feedbackSearch.feedbackCard,
-	observationWork: observationWorkSchema,
+	checkWork: checkWorkSchema,
 	...profileReviewSearchSchema.shape,
 });
 

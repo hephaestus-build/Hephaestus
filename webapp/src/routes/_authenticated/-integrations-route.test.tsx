@@ -96,8 +96,8 @@ function mockIntegrationPage(entry = SLACK) {
 				connectionsOf([entry], { included: { total: 0, errored: 0, pending: 0, stale: 0 } }),
 			),
 		),
-		http.get("*/workspaces/:workspaceSlug/slack/scopes", () =>
-			HttpResponse.json({ missingScopes: [] }),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/token", () =>
+			HttpResponse.json({ accepted: true, missingPermissions: [] }),
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/7/repositories", () =>
 			HttpResponse.json({ chosenInGitHub: true, repositories: [] }),

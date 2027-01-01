@@ -99,17 +99,16 @@ export function toFeedbackCard(
 	const group = groups.find((candidate) => candidate.slug === feedback.groupSlug);
 	const { withdrawn } = feedback;
 	const closure = withdrawn ? undefined : closureOf(feedback);
-	// Practice-page feedback rests only on Not met observations, so every piece of its evidence
+	// Practice-page feedback rests only on Not met checks, so every piece of its evidence
 	// needed attention.
 	const reviewedWork: ReviewedWorkOutcome[] = feedback.evidence.map((evidence) => ({
 		ref: evidence.item,
 		date: evidence.recordedAt,
 		outcome: "NOT_MET",
-		observationId: evidence.resultId,
+		checkId: evidence.checkId,
 	}));
 	return {
 		feedbackId: feedback.id,
-		unverifiedHistory: feedback.unverifiedHistory,
 		practiceSlug: feedback.practiceSlug,
 		practiceName: feedback.practiceName,
 		// A practice in no group leaves the card's group out; the card names it itself.
@@ -132,7 +131,7 @@ export function toFeedbackCard(
 		cleanWork: feedback.cleanWork.map((clean) => ({
 			ref: clean.item,
 			date: clean.recordedAt,
-			observationId: clean.resultId,
+			checkId: clean.checkId,
 		})),
 		cleanNeeded: feedback.cleanNeeded,
 		state: withdrawn ? "withdrawn" : (closure?.state ?? (feedback.readAt ? "open" : "new")),

@@ -44,7 +44,7 @@ import tools.jackson.databind.json.JsonMapper;
 class LinkedIssuesTest extends BaseUnitTest {
     private static final long CHANGE = 3;
     private static final long REPOSITORY = 7;
-    private static final ItemRef ITEM = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 3L, 4L, 5L, "TOOL");
+    private static final ItemRef ITEM = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 5L);
     private static final ItemSnapshot PINNED =
             new ItemSnapshot(ITEM, new ItemVersion("revision", null), null, Map.of(), List.of(), mock());
     private static final SourceUsePurpose PURPOSE = SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
@@ -200,7 +200,7 @@ class LinkedIssuesTest extends BaseUnitTest {
                 .thenAnswer(call -> {
                     var admitted = new HashMap<Long, ItemRef>();
                     for (int number : numbers)
-                        admitted.put(100L + number, new ItemRef(1, 1000 + number, kind, 100L + number, 4L, 5L, "TOOL"));
+                        admitted.put(100L + number, new ItemRef(1, 1000 + number, kind, 5L));
                     return admitted;
                 });
     }

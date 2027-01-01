@@ -12,8 +12,6 @@ public enum ReviewStopReason {
     STALE_ROLLOUT_REVISION,
     CANCELLED_BY_ADMIN,
     REPLACED,
-    /** History only: the review was cancelled before stop reasons were recorded. Old rows keep it; no code writes it. */
-    LEGACY_FAILURE,
     EXECUTION_INCOMPLETE,
     CHECK_WITHHELD,
     READINESS_REFUSED,
@@ -27,8 +25,6 @@ public enum ReviewStopReason {
     EMERGENCY_STOP,
     ENGINE_CHANGED,
     MODEL_UNAVAILABLE,
-    /** History only: the review ran before its coverage was recorded. No code writes it, and old rows keep it. */
-    LEGACY_SCOPE_UNKNOWN,
     CONTRACT_CHANGED,
     NO_SANDBOX_ROOM,
     /** The checks were admitted, but the attempts ended before they could confirm a decision for each destination. */

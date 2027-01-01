@@ -20,8 +20,8 @@ await using world = new World({
 	history: {},
 });
 const { db } = world;
-const maya = world.mentor("7");
-const jonas = world.mentor("8");
+const maya = world.personal("7");
+const jonas = world.personal("8");
 const work = "shared:pr1" as const;
 const call = (name: string, args: object): Call => ({ name, arguments: args });
 const comment = z.object({ name: z.string(), input: z.object({ text: z.string() }) });
@@ -101,7 +101,7 @@ function onRequest(asked: string, { results }: View): Call {
 }
 function onWake(view: View, person: string): Call {
 	const { results } = view;
-	// A wake. The Mentor tells in private what is for this person only, and what they asked for.
+	// A wake. The personal session tells in private what is for this person only, and what they asked for.
 	if (results.length === 0) {
 		return look;
 	}
@@ -286,7 +286,7 @@ world.script = (view, owner) => {
 		stopsWhenTaken = false;
 		return "stop";
 	}
-	return view.mentor ? mentorScript(view, owner.slice(owner.indexOf("/") + 1)) : workScript(view);
+	return view.personal ? mentorScript(view, owner.slice(owner.indexOf("/") + 1)) : workScript(view);
 };
 await world.open();
 
@@ -352,7 +352,7 @@ await step("A4", async () => {
 		"About the retry: The retry has no limit.",
 	);
 	await world.settled(
-		"Maya's Mentor said it; Jonas's Mentor told him what is for him only",
+		"Maya's personal session said it; Jonas's personal session told him what is for him only",
 		maya,
 		jonas,
 	);
@@ -471,11 +471,11 @@ await step("B5", async () => {
 			serious: true,
 		},
 	]);
-	// The Mentor takes it first. Because it is serious, the shared session says it too.
+	// The personal session takes it first. Because it is serious, the shared session says it too.
 	world.hold = (session) =>
 		session === work && !["saying", "said"].includes(entry("p4|7|private")?.state ?? "");
 	said += 1;
-	await world.until("the Mentor explains it", answered, 60);
+	await world.until("the personal session explains it", answered, 60);
 	assert.equal(
 		await latest(),
 		"The retry repeats a request that is not safe to repeat. You met this before: In an earlier pull request Maya asked about a retry without a limit on her own.",
@@ -548,7 +548,7 @@ await step("an early result is told while a slow run of the same review goes on"
 	db.reviewStarted("pr1", "r3 started");
 	early();
 	world.dieOn("say", "after");
-	// The process also stops when Jonas's Mentor has taken the entry and thinks about its words. It
+	// The process also stops when Jonas's personal session has taken the entry and thinks about its words. It
 	// runs again, finds nothing new, and may not end in silence about what it holds.
 	stopsWhenTaken = true;
 	await world.settled("the first run is handled", work, maya, jonas);
@@ -645,7 +645,7 @@ await step("the model is not asked while the rows of now cannot be read", async 
 	assert.equal(world.prompts.length, before + 1);
 });
 
-await step("the Mentor makes a goal once and changes it by the ID that it reads", async () => {
+await step("the personal session makes a goal once and changes it by the ID that it reads", async () => {
 	assert.equal(await ask("Smaller pull requests: make it my goal"), "Saved in the profile.");
 	assert.deepEqual(
 		world.goals.map((one) => one.state),

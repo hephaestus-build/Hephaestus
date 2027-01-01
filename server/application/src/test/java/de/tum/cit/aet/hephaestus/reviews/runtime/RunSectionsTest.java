@@ -78,7 +78,7 @@ class RunSectionsTest {
         var missing = new TreeMap<String, List<String>>();
         int own = 0;
         for (var entry : ShippedCatalogFixture.LOADER.catalog().practices()) {
-            var workflow = Path.of("../../runtime/src/converter/workflows/" + entry.slug() + ".ts");
+            var workflow = Path.of("../../runtime/src/catalog/workflows/" + entry.slug() + ".ts");
             if (!Files.exists(workflow)) continue;
             own++;
             var inputs = Pattern.compile("(?s)\\binputs: \\[(.*?)]").matcher(Files.readString(workflow));

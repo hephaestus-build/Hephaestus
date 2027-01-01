@@ -127,7 +127,7 @@ public class SlackActivityReader implements SourceActivityReader, WorkDetailRead
     public Optional<Detail> detail(
             ItemRef item, long accountId, ProviderReference.Visible reference, @Nullable String revision) {
         var connection = item.connectionId();
-        var thread = item.sourceId();
+        var thread = threads.threadId(item);
         if (connection == null
                 || thread == null
                 || accountId <= 0
@@ -204,14 +204,7 @@ public class SlackActivityReader implements SourceActivityReader, WorkDetailRead
     private static Entry entry(
             long ws, long connection, List<Turn> turns, boolean daily, MessageTeam team, String channel) {
         var first = turns.getFirst();
-        var item = new ItemRef(
-                ws,
-                first.getItemId(),
-                ThreadEvents.THREAD,
-                first.getThreadId(),
-                null,
-                connection,
-                IntegrationKind.SLACK.name());
+        var item = new ItemRef(ws, first.getItemId(), ThreadEvents.THREAD, connection);
         var origin = origin(connection);
         var events = turns.stream()
                 .map(turn -> new SourceOccurrenceDTO(

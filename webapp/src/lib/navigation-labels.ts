@@ -33,7 +33,7 @@ export const PAGE_LABELS = {
 	runs: "Runs",
 	workflows: "Workflows",
 	"all-reviews": `${reviews}: All reviews`,
-	"review-observations": `${reviews}: Observations`,
+	"review-checks": `${reviews}: Checks`,
 	"review-problems": `${reviews}: Problems`,
 	"review-settings": `${reviews}: ${settings}`,
 	"sent-feedback": `${mentoring}: Feedback`,

@@ -30,7 +30,6 @@ class CaseAccess {
     private final StandingWorkspaceAccess admins;
     private final SubmittedVersions versions;
     private final Clock clock;
-    private final PracticeTrialProperties trials;
 
     record Dependencies(
             long practiceId,
@@ -81,14 +80,13 @@ class CaseAccess {
         var now = clock.instant();
         var deps = capture.dependencies();
         if (!capture.expiresAt().isAfter(now)
-                || !capture.capturedAt().plus(trials.retention()).isAfter(now)
                 || !admins.mayAdminister(ws, owner)
                 || people.anyRefuses(deps)) return Access.ENDED;
         var item = items.find(ws, capture.item()).orElse(null);
-        if (item == null || !deps.kind().equals(item.kind().value()) || item.sourceId() == null) return Access.ENDED;
+        if (item == null || !deps.kind().equals(item.kind().value())) return Access.ENDED;
         if ((item.kind().isDocument() || item.kind().isRepositoryWork())
                 && (item.connectionId() == null || !item.connectionId().equals(deps.connection()))) return Access.ENDED;
-        var state = source.check(item, item.sourceId(), deps);
+        var state = source.check(item, deps);
         if (state != Access.AVAILABLE) return state;
         if (item.kind().isRepositoryWork()
                 && !repositories.confirms(item, owner, deps.sourceRepositories(), deps.discussion())) {
@@ -99,7 +97,7 @@ class CaseAccess {
         }
         ItemVersion version = null;
         if (item.kind().isCapturedWork()) {
-            var ref = SubmittedVersions.Ref.of(item.sourceId(), capture.version());
+            var ref = SubmittedVersions.Ref.of(items.submissionId(ws,item.itemId()).orElse(null), capture.version());
             if (ref == null) return Access.ENDED;
             var held = hold
                     ? versions.hold(ws, ref)

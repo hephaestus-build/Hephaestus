@@ -27,6 +27,6 @@ export const removeLearningGoal = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/user/mentor-profile/goals/{id}",
+		url: "/user/profile/goals/{id}",
 		...options,
 	});

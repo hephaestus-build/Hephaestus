@@ -66,7 +66,7 @@ class SessionOperations {
 
     /** The kind of the session. The address in the body, the header and the principal must name one session. */
     private static String kind(Binding binding, JsonNode owner) {
-        if (text(owner, "kind").equals("calibration")) {
+        if (text(owner, "kind").equals("case")) {
             fields(owner, "kind id");
             require(
                     binding.audience().equals("OPERATIONAL")

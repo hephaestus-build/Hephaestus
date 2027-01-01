@@ -106,7 +106,7 @@ export interface ProblemListProps {
 	problems: readonly ProblemEntry[];
 	/** The evidence of one problem in full; a summary has none. */
 	evidence?: ProblemCardProps["evidence"];
-	/** Later observations about this problem, after its original suggestion. */
+	/** Later checks about this problem, after its original suggestion. */
 	followUp?: (problem: Problem) => ReactNode;
 	/** The level of one problem, where the surface can open it. */
 	open?: (problemId: string) => DetailStackEntry;

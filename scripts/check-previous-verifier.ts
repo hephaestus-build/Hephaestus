@@ -16,7 +16,6 @@ import { asArray, asRecord, asString, readJsonFile } from "./lib/json.ts";
 import { output } from "./lib/process.ts";
 import { releaseRepository } from "./lib/release-identities.ts";
 import { compareVersions, parseVersion } from "./lib/release-version.ts";
-import { upgradeFloor } from "./lib/upgrade-floor.ts";
 import { listReleases } from "./plan-release.ts";
 import { chartRepository } from "./release-chart.ts";
 import {
@@ -35,10 +34,7 @@ interface Published {
 }
 
 /**
- * The verifiers to run: the nearest release below this one, and the latest stable one, or the upgrade
- * floor before a stable one exists. A host on a stable release never ran the candidates after it, and
- * one verifier accepting says nothing of another. A host below the upgrade floor must upgrade to the
- * floor first, so its tooling never verifies a later release.
+ * Hosts can install each release after 1.0 with the nearest release or the last stable release.
  *
  * `beforeRelease` is for a run that has no draft yet. Between two releases the current version is already
  * published there. The run then stands for the release after it, so the current version is a verifier too.
@@ -46,16 +42,11 @@ interface Published {
 export function verifiersOf(
 	releases: readonly Published[],
 	release: string,
-	floor = upgradeFloor().release,
 	beforeRelease = false,
 ): string[] {
 	const target = versionOf(release);
-	const oldest = versionOf(floor);
 	if (target === undefined) {
 		throw new Error(`${release} is not a release tag`);
-	}
-	if (oldest === undefined) {
-		throw new Error(`The upgrade floor ${floor} is not a release tag`);
 	}
 	const usable = releases
 		.filter((candidate) => !candidate.isDraft && candidate.isImmutable === true)
@@ -67,18 +58,10 @@ export function verifiersOf(
 		beforeRelease && usable.some(({ version }) => compareVersions(version, target) === 0);
 	const below = usable
 		.filter(({ version }) => compareVersions(version, target) < (standsForNext ? 1 : 0))
-		// A release up to the floor still has its own older verifiers.
-		.filter(
-			({ version }) =>
-				(!standsForNext && compareVersions(target, oldest) <= 0) ||
-				compareVersions(version, oldest) >= 0,
-		)
+		.filter(({ version }) => compareVersions(version, { major: 1, minor: 0, patch: 0 }) >= 0)
 		.toSorted((a, b) => compareVersions(b.version, a.version));
 	const nearest = below[0]?.tag;
-	// Until a stable release exists, a host can stay on the upgrade floor.
-	const anchor =
-		below.find((candidate) => !candidate.isPrerelease)?.tag ??
-		below.find((candidate) => candidate.tag === floor)?.tag;
+	const anchor = below.find((candidate) => !candidate.isPrerelease)?.tag;
 	return [...new Set([nearest, anchor].filter((tag) => tag !== undefined))];
 }
 
@@ -179,7 +162,7 @@ async function checkWith(
 	run: Run,
 	accepted: AcceptedBreaks,
 ): Promise<Outcome> {
-	if (verifiers.length === 0) {
+	if (verifiers.length === 0 && !/^v1\.0\.0(?:-rc\.\d+)?$/u.test(release)) {
 		throw new Error(
 			`no published release comes before ${release}, so nothing proves a host accepts it`,
 		);
@@ -250,7 +233,7 @@ export async function checkPreviousVerifiersBeforeRelease(
 	const probe = fileURLToPath(new URL("previous-verifier-probe.ts", import.meta.url));
 	return checkWith(
 		release,
-		verifiersOf(await list(), release, undefined, true),
+		verifiersOf(await list(), release, true),
 		async (_verifier, tree) => [
 			probe,
 			tree,

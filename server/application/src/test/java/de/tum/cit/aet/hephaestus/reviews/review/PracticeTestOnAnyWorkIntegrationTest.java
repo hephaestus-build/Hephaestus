@@ -30,15 +30,18 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSup
 import de.tum.cit.aet.hephaestus.platform.logging.RequestCorrelationFilter;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
-import de.tum.cit.aet.hephaestus.reviews.calibration.cases.Expectations;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.reviews.adapter.CasePersonDataCatalog;
+import de.tum.cit.aet.hephaestus.reviews.calibration.cases.Expectations;
+import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.TrialDTO;
+import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.TrialOutcomeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
@@ -46,6 +49,7 @@ import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
@@ -214,7 +218,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
         var id = save(tried).caseRef();
         var owner = PostgreSQLTestContainer.ownerJdbc();
         owner.update("""
-                UPDATE calibration_capture SET captured_at=now()-interval '31 days',expires_at=now()-interval '1 day'
+                UPDATE calibration_capture SET captured_at=now()-interval '25 months'
                 WHERE id=?
                 """, id);
         assertThat(storedCases(tried)).isOne();
@@ -276,10 +280,15 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
     private ChosenCase caseForAdoption(Tried tried) {
         var id = save(tried).caseRef();
         var key = new Expectations.Key(id, tried.practice().getId(), null, null);
-        long version = Objects.requireNonNull(tried.practice().getCurrentVersion().getId());
-        var saved = expectations.write(tried.workspace(), tried.admin(), key,
+        long version =
+                Objects.requireNonNull(tried.practice().getCurrentVersion().getId());
+        var saved = expectations.write(
+                tried.workspace(),
+                tried.admin(),
+                key,
                 new Expectations.Answer(version, CheckOutcome.MET, "The decision is clear.", 0));
-        return new ChosenCase(id, Objects.requireNonNull(saved.current()).changedAt().toString());
+        return new ChosenCase(
+                id, Objects.requireNonNull(saved.current()).changedAt().toString());
     }
 
     private WebTestClient.ResponseSpec adoptBy(WebTestClient browser, Tried tried, ChosenCase saved) {
@@ -340,7 +349,9 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
         transactions.run(() -> {
             owners.fromPrincipal(PersonActFixture.self(tried.admin()));
             var selection = store.select(person);
-            assertThat(store.export(selection, person)).singleElement().satisfies(row -> assertThat(row.path("id").asString()).isEqualTo(id.toString()));
+            assertThat(store.export(selection, person))
+                    .singleElement()
+                    .satisfies(row -> assertThat(row.path("id").asString()).isEqualTo(id.toString()));
             assertThat(store.erase(selection, person)).isOne();
         });
         assertThat(storedCases(tried)).isZero();
@@ -405,6 +416,67 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
                     .expectStatus()
                     .isNotFound()
                     .expectBody(Void.class);
+    }
+
+    /** The words of the work leave with the access, and what the version found stays. */
+    @ParameterizedTest
+    @EnumSource(Kind.class)
+    void shouldShowOnlyTheOutcomeOfATrialToAnAdminWhoCannotOpenTheWorkAnyMore(
+            Kind kind,
+            @Autowired ReviewAdmissionData admissions,
+            @Autowired WorkspaceRepository workspaces,
+            @Autowired ItemRepository rows)
+            throws Exception {
+        var tried = tried(kind);
+        var scenario = new ReviewIntegrationData.Scenario(
+                workspaces.findById(tried.workspace()).orElseThrow(),
+                accounts.findById(tried.admin()).orElseThrow(),
+                tried.practice(),
+                rows.findById(tried.item().itemId()).orElseThrow());
+        var trial = endedTrial(admissions, scenario, kind);
+        var open = Objects.requireNonNull(outcome(tried, trial));
+        assertThat(open.summary()).isNotEmpty();
+        assertThat(open.problems()).isNotEmpty();
+        assertThat(open.citations()).isNotEmpty();
+
+        doReturn(false)
+                .when(opens())
+                .opens(eq(tried.workspace()), any(), eq(tried.item().itemId()));
+
+        assertThat(outcome(tried, trial))
+                .isEqualTo(new TrialOutcomeDTO(CheckOutcome.NOT_MET, "", "", List.of(), List.of(), null));
+    }
+
+    private UUID endedTrial(ReviewAdmissionData admissions, ReviewIntegrationData.Scenario scenario, Kind kind) {
+        var pending = admissions.pending(
+                scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
+        admissions.admit(pending, admissions.candidate(pending, CheckOutcome.NOT_MET));
+        UUID id = pending.review().getId();
+        jdbc.update("UPDATE review SET status='COMPLETE',completed_at=now() WHERE id=?", id);
+        // A trial of a thread is shown only while its record names whose messages it copied.
+        if (kind == Kind.THREAD) assertThat(jdbc.update("""
+                            INSERT INTO review_item_copied_identity
+                                (workspace_id,review_id,practice_id,item_id,provider_type,provider_origin,subject,team_id,
+                                 only_named)
+                            SELECT i.workspace_id,i.review_id,i.practice_id,i.item_id,'SLACK','https://slack.com',
+                                   m.author_slack_user_id,m.slack_team_id,false
+                            FROM review_item i JOIN slack.message m ON m.workspace_id=i.workspace_id AND m.slack_ts=?
+                            WHERE i.review_id=?
+                            """, THREAD_TS, id)).isOne();
+        return id;
+    }
+
+    private @Nullable TrialOutcomeDTO outcome(Tried tried, UUID trial) {
+        return Objects.requireNonNull(client.get()
+                        .uri("/workspaces/{slug}/practice-trials/{id}", tried.slug(), trial)
+                        .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + tried.admin()))
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(TrialDTO.class)
+                        .returnResult()
+                        .getResponseBody())
+                .outcome();
     }
 
     /** Every call of a running trial asks this, so a paused channel ends its model calls and its answer. */

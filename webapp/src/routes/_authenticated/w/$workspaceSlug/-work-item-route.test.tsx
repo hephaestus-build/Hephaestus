@@ -4,7 +4,7 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { boardPage } from "@/integrations/figma/components/work-fixtures";
 
-import { getOwnResultQueryKey, getWorkItemQueryKey } from "@/api/@tanstack/react-query.gen";
+import { getOwnCheckQueryKey, getWorkItemQueryKey } from "@/api/@tanstack/react-query.gen";
 import type {
 	FigJamBoard,
 	GetWorkItemResponse,
@@ -33,7 +33,7 @@ import { server } from "@/mocks/server";
 import { mergedPullRequest } from "@/stories/activity-story-data";
 import { pull, issue } from "@/stories/integrations/examples";
 import { exampleReference } from "@/stories/integrations/test-data";
-import { detailResult } from "@/stories/practice-detail-story-mock-data";
+import { detailCheck } from "@/stories/practice-detail-story-mock-data";
 import { deferred } from "@/test/async";
 import { ConversationFake } from "@/test/conversation-server";
 import { ObserverStub } from "@/test/observers";
@@ -55,7 +55,7 @@ const bug = { id: "902", kind: issue.kind, reference: issue };
 // A link that has the reference of the work names its type in the address.
 const requestLevel = `item:github.pull_request:${request.id}`;
 const bugLevel = `item:github.issue:${bug.id}`;
-const resultPath = "*/workspaces/acme/practices/results/:resultId";
+const checkPath = "*/workspaces/acme/practices/checks/:checkId";
 const queryKey = getWorkItemQueryKey({ path: { workspaceSlug: "acme", itemId: request.id } });
 const reviewId = "6a3f581d-338a-473c-9037-28ca4c36c17a";
 const detail = {
@@ -63,7 +63,7 @@ const detail = {
 		reviewId,
 		recordedAt: new Date("2026-10-19T13:32:00Z"),
 		aboutYou: [],
-		resultIds: ["14ba0646-d504-483f-af7d-a09ad34b2c31", "430a6fac-22ab-4c0c-ba8d-4c75f5a569a8"],
+		checkIds: ["14ba0646-d504-483f-af7d-a09ad34b2c31", "430a6fac-22ab-4c0c-ba8d-4c75f5a569a8"],
 		counts: { NOT_MET: 1, MET: 1 },
 	},
 	item: request,
@@ -82,9 +82,9 @@ const detail = {
 			text: "The stop stays on the map after a reload.",
 		},
 	],
-	results: [
+	checks: [
 		{
-			resultId: "14ba0646-d504-483f-af7d-a09ad34b2c31",
+			checkId: "14ba0646-d504-483f-af7d-a09ad34b2c31",
 			practiceName: "Cover the regression",
 			outcome: "NOT_MET",
 			explanation: "The tests do not reload the route.",
@@ -112,7 +112,7 @@ beforeAll(async () => loadRouteCode(workPage, page), ROUTE_RENDER_WAIT.timeout);
 beforeEach(() => {
 	vi.stubGlobal("IntersectionObserver", ObserverStub);
 	server.use(
-		http.get(resultPath, () => HttpResponse.json({ status: 404 }, { status: 404 })),
+		http.get(checkPath, () => HttpResponse.json({ status: 404 }, { status: 404 })),
 		http.get("*/workspaces/acme/conversation", () =>
 			HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 }),
 		),
@@ -141,9 +141,9 @@ it("reads each item once when the reader opens a linked item, and opens its revi
 	const review = new URL(reviewLink.href);
 	expect(review.pathname).toBe(`/w/acme/reviews/${reviewId}`);
 	expect(review.search).toBe("");
-	expect(
-		level.getByRole("list", { name: "Practice results in this review" }).textContent,
-	).toContain("1 not met");
+	expect(level.getByRole("list", { name: "Practice checks in this review" }).textContent).toContain(
+		"1 not met",
+	);
 	await user.click(level.getByRole("link", { name: /Closes.*#41/u }));
 	await screen.findByRole(
 		"heading",
@@ -529,17 +529,17 @@ it.each(["work:123", "12345678901234567890"])(
 );
 
 it("shows only the evidence and suggestion for the admitted review on this work", async () => {
-	const resultId = "14ba0646-d504-483f-af7d-a09ad34b2c31";
+	const checkId = "14ba0646-d504-483f-af7d-a09ad34b2c31";
 	const record = {
-		...detailResult,
+		...detailCheck,
 		currentness: "STALE",
 		item: request,
-		id: resultId,
+		id: checkId,
 		reviewId,
 		evidence: null,
-		problems: detailResult.problems.slice(0, 1).map((problem) => ({
+		problems: detailCheck.problems.slice(0, 1).map((problem) => ({
 			...problem,
-			resultId,
+			checkId,
 			nextStep: "Check the last stop after a reload.",
 			citations: [
 				{
@@ -556,7 +556,7 @@ it("shows only the evidence and suggestion for the admitted review on this work"
 	};
 	server.use(
 		http.get(path, () => HttpResponse.json(detail)),
-		http.get(resultPath, () =>
+		http.get(checkPath, () =>
 			HttpResponse.json({
 				...record,
 				evidence: {
@@ -568,18 +568,16 @@ it("shows only the evidence and suggestion for the admitted review on this work"
 	);
 	const client = renderRouteAt(page);
 	await screen.findByText("expect(route).toBeDefined()", {}, ROUTE_RENDER_WAIT);
-	expect(screen.getByText("route.test.ts:37").closest("[id^=result-]")?.id).toBe(
-		`result-${resultId}`,
-	);
+	expect(screen.getByText("route.test.ts:37").closest("[id^=check-]")?.id).toBe(`check-${checkId}`);
 	expect(
 		screen.getByText("The tests do not reload the route.").closest('[data-slot="code-block"]'),
 	).toBe(screen.getByText("route.test.ts:37").closest('[data-slot="code-block"]'));
-	screen.getByText("This observation is out of date.");
+	screen.getByText("This check is out of date.");
 	screen.getByText("Check the last stop after a reload.");
-	server.use(http.get(resultPath, () => HttpResponse.json({ ...record, reviewId: "another" })));
+	server.use(http.get(checkPath, () => HttpResponse.json({ ...record, reviewId: "another" })));
 	await act(async () => {
 		await client.invalidateQueries({
-			queryKey: getOwnResultQueryKey({ path: { workspaceSlug: "acme", resultId } }),
+			queryKey: getOwnCheckQueryKey({ path: { workspaceSlug: "acme", checkId } }),
 		});
 	});
 	await waitFor(() => expect(screen.queryByText("Check the last stop after a reload.")).toBeNull());
@@ -625,17 +623,17 @@ it("takes the state of a linked issue from its own admitted work", async () => {
 	await within(link).findByRole("img", { name: "Issue · Closed" });
 });
 
-it("links a staff review to Reviews without requesting the author's personal results", async () => {
+it("links a staff review to Reviews without requesting the author's personal checks", async () => {
 	const ownReads: string[] = [];
 	const outcome = {
 		...detail.outcome,
 		reviewedPerson: { id: "17", displayName: "Sam Rivera" },
 		aboutYou: [],
-		resultIds: [],
+		checkIds: [],
 	};
 	server.use(
-		http.get(path, () => HttpResponse.json({ ...detail, outcome, results: undefined })),
-		http.get(resultPath, ({ request: read }) => {
+		http.get(path, () => HttpResponse.json({ ...detail, outcome, checks: undefined })),
+		http.get(checkPath, ({ request: read }) => {
 			ownReads.push(read.url);
 			return HttpResponse.json({}, { status: 404 });
 		}),
@@ -658,7 +656,7 @@ it("links a staff review to Reviews without requesting the author's personal res
 		http.get(path, () =>
 			HttpResponse.json({
 				...detail,
-				outcome: { ...outcome, resultIds: detail.outcome.resultIds },
+				outcome: { ...outcome, checkIds: detail.outcome.checkIds },
 			}),
 		),
 	);
@@ -668,7 +666,7 @@ it("links a staff review to Reviews without requesting the author's personal res
 	expect(screen.queryByText("Cover the regression")).toBeNull();
 	expect(ownReads).toStrictEqual([]);
 	server.use(
-		http.get(path, () => HttpResponse.json({ ...detail, outcome: undefined, results: undefined })),
+		http.get(path, () => HttpResponse.json({ ...detail, outcome: undefined, checks: undefined })),
 	);
 	await act(async () => {
 		await client.invalidateQueries({ queryKey });

@@ -29,8 +29,7 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
           AND answer.admins_may_read AND (answer.resolution IS NOT NULL OR answer.usefulness IS NOT NULL OR answer.has_comment)
           AND (:signal='ANSWERED' OR answer.resolution=:signal OR answer.usefulness=:signal)
           AND\s""" + FeedbackAudience.READABLE + " ORDER BY b.check_id,f.id", nativeQuery = true)
-    List<ReviewAnswers.Link> matchingAnswers(
-            long workspaceId, Collection<UUID> checkIds, String signal, Pageable page);
+    List<ReviewAnswers.Link> matchingAnswers(long workspaceId, Collection<UUID> checkIds, String signal, Pageable page);
 
     String LOCATED = """
         WITH located AS (

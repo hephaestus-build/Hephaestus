@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversation.web;
 
 import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationAgentProperties;
-import de.tum.cit.aet.hephaestus.mentoring.runtime.MentorOperations;
+import de.tum.cit.aet.hephaestus.mentoring.runtime.PersonalSessionOperations;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Clock;
@@ -10,14 +10,14 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
-/** Gives a question from the app to the Mentor of the person who asks. */
+/** Gives a question from the app to the personal session of the person who asks. */
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty("hephaestus.runtime.url")
 @RequiredArgsConstructor
 class ConversationQuestions {
-    private final MentorOperations operations;
-    private final MentorTimeline timeline;
+    private final PersonalSessionOperations operations;
+    private final ConversationTimeline timeline;
     private final ConversationSubjects subjects;
     private final ConversationAgentProperties properties;
     private final Clock clock;
@@ -26,7 +26,7 @@ class ConversationQuestions {
     JsonNode ask(long workspace, String conversation, ConversationTurnRequestDTO request) {
         if (request.text().length() > properties.maxPromptChars())
             throw new InvalidInputException("Your message is too long.");
-        long account = MentorOperations.account();
+        long account = PersonalSessionOperations.account();
         var at = clock.instant();
         String id = request.requestId().toString();
         var parent = request.parentEntryId();

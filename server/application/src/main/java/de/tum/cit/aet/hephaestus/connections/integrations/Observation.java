@@ -2,13 +2,14 @@ package de.tum.cit.aet.hephaestus.connections.integrations;
 
 import java.time.Instant;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
 /** References only. Resolve the writer and the audience again in the receiving connection. */
 @NamedInterface(name = "integrations", propagate = false)
 public record Observation(
         Kind kind,
-        String item,
+        @Nullable String item,
         String state,
         Optional<String> version,
         Optional<String> thread,
@@ -21,6 +22,7 @@ public record Observation(
     @NamedInterface(name = "integrations", propagate = false)
     public enum Kind {
         OPENED,
+        READY,
         VERSION,
         STATE,
         MESSAGE_ADDED,
@@ -54,9 +56,23 @@ public record Observation(
     }
 
     public Observation {
-        if (item.isBlank() || state.isBlank())
+        if (address == Address.DIRECT) {
+            if (item != null
+                    || state.isBlank()
+                    || thread.filter(v -> !v.isBlank()).isEmpty()
+                    || subject.filter(v -> !v.isBlank()).isEmpty()
+                    || message.filter(v -> !v.isBlank()).isEmpty())
+                throw new IllegalArgumentException(
+                        "A direct message needs a sender, channel and message ID without a work item");
+        } else if (item == null || item.isBlank() || state.isBlank())
             throw new IllegalArgumentException("An event needs an item and its observed state");
     }
+
+    @NamedInterface(name = "integrations", propagate = false)
+    public record DirectSession(long workspaceId, long connectionId, long accountId, String channel) {}
+
+    @NamedInterface(name = "integrations", propagate = false)
+    public record DirectMessage(DirectSession session, Cause cause, String message, boolean answer) {}
 
     @NamedInterface(name = "integrations", propagate = false)
     public record Cause(Requests.Receiver receiver, Optional<String> run, String id, Instant at) {

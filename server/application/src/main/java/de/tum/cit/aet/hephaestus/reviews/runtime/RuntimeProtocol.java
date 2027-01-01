@@ -252,8 +252,7 @@ final class RuntimeProtocol {
             text(coverage, "step");
             for (var array : new String[] {"receipts", "read", "presented", "omitted"})
                 require(coverage.path(array).isArray(), "invalid");
-            if (coverage.has("checks"))
-                require(coverage.path("checks").isArray(), "invalid");
+            if (coverage.has("checks")) require(coverage.path("checks").isArray(), "invalid");
             for (var omission : coverage.path("omitted")) {
                 fields(omission, "reason source");
                 require(REASONS.contains(text(omission, "reason")), "invalid");
@@ -296,7 +295,7 @@ final class RuntimeProtocol {
                 if (value.has("example")) quote(value.path("example"));
             }
             case "DOES_NOT_APPLY" -> fields(value, "summary outcome evidence");
-            case "NOT_MET" -> fields(value, "summary outcome problems");
+            case "NOT_MET" -> fields(value, "summary outcome findings");
             case "COULD_NOT_DETERMINE" -> {
                 fields(value, "summary outcome evidence question settledBy");
                 text(value, "question");
