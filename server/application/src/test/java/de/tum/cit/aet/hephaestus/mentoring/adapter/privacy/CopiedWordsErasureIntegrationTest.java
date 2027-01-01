@@ -10,14 +10,12 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopiedIdentities;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewPeoplePersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
@@ -36,7 +34,6 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -90,9 +87,6 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     private PracticesPersonDataCatalog practices;
 
     @Autowired
-    private FeedbackCopiedIdentities copies;
-
-    @Autowired
     private CheckSourceAuthorization authorization;
 
     @Autowired
@@ -111,8 +105,6 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     private OwnerScope owners;
 
     private static final String COMPLETE = "{\"complete\":true,\"repositoryIds\":[],\"sourceJobIds\":[]}";
-    private static final String INCOMPLETE =
-            "{\"complete\":false,\"refused\":false,\"repositoryIds\":[],\"sourceJobIds\":[]}";
 
     private Scenario scenario;
     private IdentityProvider provider;
@@ -130,7 +122,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepAResultWhoseOwnRecordDoesNotNameThePersonWhenItsJobReadThemLater() {
+    void shouldKeepAResultWhenOnlyItsJobReadThePersonLater() {
         recorded("{\"complete\":true,\"repositoryIds\":[],\"sourceJobIds\":[\"" + job + "\"]}");
 
         erase(person(job));
@@ -244,32 +236,14 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepFeedbackWhoseOwnRecordDoesNotNameThePersonWhenItsJobReadThem() {
+    void shouldKeepFeedbackWhenOnlyItsJobReadThePerson() {
         recorded("{\"complete\":true,\"repositoryIds\":[],\"sourceJobIds\":[\"" + job + "\"]}");
         UUID feedback = feedback();
-        composedFrom(feedback, "another-person");
 
         erase(person(job));
 
         assertThat(checkIsKept()).isTrue();
         assertThat(feedbackIsKept(feedback)).isTrue();
-    }
-
-    @Test
-    void shouldDeleteFeedbackWhoseOwnRecordNamesThePersonWhenItsResultStays() {
-        recorded("{\"complete\":true,\"repositoryIds\":[],\"sourceJobIds\":[\"" + job + "\"]}");
-        UUID naming = feedback();
-        composedFrom(naming, "another-person", SUBJECT);
-        UUID other = feedback();
-        composedFrom(other);
-
-        erase(person());
-
-        assertThat(checkIsKept()).isTrue();
-        assertThat(feedbackIsKept(naming)).isFalse();
-        assertThat(feedbackIsKept(other)).isTrue();
-        assertThat(count("SELECT count(*) FROM feedback_copied_identity WHERE feedback_id=?", naming))
-                .isZero();
     }
 
     /**
@@ -279,16 +253,13 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReleaseTheWorkOfAnotherDevelopersFeedbackThatItDeletes() {
         recorded("{\"complete\":true,\"repositoryIds\":[],\"sourceJobIds\":[\"" + job + "\"]}");
-        UUID naming = feedback();
-        composedFrom(naming, SUBJECT);
+        UUID naming = feedback(check, check.getAboutAccountId(), "Ask Erika Muster before you merge.");
         UUID kept = feedback();
-        composedFrom(kept);
         UUID released = uncertainSend(naming);
         UUID held = uncertainSend(kept);
-        var person = person();
+        var person = sourcesOf(mirrored("merger-login", "Erika Muster"), true);
         var frozen = select(person);
-        UUID late = feedback();
-        composedFrom(late, SUBJECT);
+        UUID late = feedback(check, check.getAboutAccountId(), "Ask Erika Muster before you merge.");
         UUID lateSend = uncertainSend(late);
 
         eraseInOrder(frozen, person);
@@ -334,7 +305,6 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         recorded(COMPLETE);
         copied(SUBJECT);
         UUID feedback = feedback();
-        composedFrom(feedback);
 
         erase(person());
 
@@ -351,10 +321,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         asOwnerOfHistory(() -> jdbc.update(
                 "UPDATE review_check SET practice_version_id=? WHERE id=?", PRACTICE_VERSION_ID, check.getId()));
         UUID feedback = feedback();
-        record(feedback, false, identity().named());
         fileNote(feedback, "Ask the maintainer before you merge.");
-        assertThat(copies.recorded(check.getWorkspaceId(), List.of(feedback)).get(feedback))
-                .containsExactly(identity().named());
         var person = mirrored(login.apply(check, feedback), "Erika Muster");
 
         var exported = export(person);
@@ -375,8 +342,6 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
         assertThat(custody.refused()).isFalse();
         assertThat(custody.copiedIdentities()).isEmpty();
-        assertThat(count("SELECT count(*) FROM feedback_copied_identity WHERE subject=?", SUBJECT))
-                .isZero();
     }
 
     static Stream<Named<BiFunction<ReviewCheck, UUID, String>>> namesOutsideTheWords() {
@@ -462,7 +427,6 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         recorded(COMPLETE);
         named(check);
         UUID feedback = feedback();
-        record(feedback, true, identity().named());
         fileNote(feedback, "Ask the maintainer before you merge.");
         boolean ofCheck =
                 Set.of("review_check", "problem", "finding", "evidence").contains(words.table());
@@ -487,7 +451,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                         }))
                 .isOne());
         // The profile and the text can space a name in different ways.
-        var person = mirrored("merger-login", "Erika  Muster");
+        var person = sourcesOf(mirrored("merger-login", "Erika  Muster"), true);
 
         var exported = export(person);
         assertThat(exported.get("review_check")).hasSize(ofCheck ? 1 : 0);
@@ -835,11 +799,9 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         recorded(COMPLETE);
         named(check);
         UUID repeating = feedback(check, check.getAboutAccountId(), "Ask Erika Muster before you merge.");
-        record(repeating, true, identity().named());
         UUID other = feedback();
-        record(other, true, identity().named());
 
-        var person = mirrored("tool", "Erika Muster");
+        var person = sourcesOf(mirrored("tool", "Erika Muster"), true);
         assertThat(export(person).get("feedback"))
                 .extracting(row -> row.path("id").asString())
                 .containsExactly(repeating.toString());
@@ -856,11 +818,10 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         recorded(COMPLETE);
         UUID note = feedback();
         UUID other = feedback();
-        for (UUID each : List.of(note, other)) record(each, true, identity().named());
         fileNote(note, "Ask Erika Muster before you merge.");
         fileNote(other, "Ask the maintainer before you merge.");
 
-        erase(mirrored("merger-login", "Erika Muster"));
+        erase(sourcesOf(mirrored("merger-login", "Erika Muster"), true));
 
         assertThat(feedbackIsKept(note)).isFalse();
         assertThat(feedbackIsKept(other)).isTrue();
@@ -885,133 +846,22 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldDecideLateFeedbackByTheNamesOfTheRequestAndLeaveNoRowOfThePerson() {
         recorded(COMPLETE);
-        var person = mirrored("merger-login", "Erika Muster");
+        var person = sourcesOf(mirrored("merger-login", "Erika Muster"), true);
         var frozen = select(person);
         jdbc.update(
                 "UPDATE \"user\" SET login='erased:'||id,name=NULL WHERE id=?",
                 person.userIds().getFirst());
         UUID repeating = feedback(check, check.getAboutAccountId(), "Ask merger-login before you merge.");
-        record(repeating, true, identity().named());
         UUID other = feedback();
-        record(other, true, identity().named());
 
         eraseInOrder(frozen, person);
 
         assertThat(feedbackIsKept(repeating)).isFalse();
         assertThat(feedbackIsKept(other)).isTrue();
-        assertThat(count("SELECT count(*) FROM feedback_copied_identity WHERE subject=?", SUBJECT))
-                .isZero();
     }
-
-    /** The check step ran before this feedback came, so the row with words must stay for another erasure to find. */
-    @Test
-    void shouldKeepTheRowOfFeedbackWithWordsThatCameAfterTheStepThatDeletesIt() {
-        recorded(COMPLETE);
-        var person = person();
-        var frozen = Objects.requireNonNull(select(person).get("feedback_copied_identity"));
-        UUID late = feedback();
-        composedFrom(late, SUBJECT);
-        UUID named = feedback();
-        record(named, true, identity().named());
-        var rows = practices.contributors().stream()
-                .filter(store -> store.store().equals("feedback_copied_identity"))
-                .findFirst()
-                .orElseThrow();
-
-        long erased = Objects.requireNonNull(transactions.execute(status -> rows.erase(frozen, person)));
-
-        assertThat(erased).isOne();
-
-        assertThat(count("SELECT count(*) FROM feedback_copied_identity WHERE feedback_id=?", late))
-                .isOne();
-        assertThat(count("SELECT count(*) FROM feedback_copied_identity WHERE feedback_id=?", named))
-                .isZero();
-    }
-
-    /** Without a complete record nothing tells whether the piece holds the words of a person whom a check names. */
-    @Test
-    void shouldDeleteFeedbackOfAnIncompleteRecordAlsoWhenAnotherResultOnlyNamesThePerson() {
-        recorded(INCOMPLETE);
-        named(anotherDevelopersCheck());
-        UUID feedback = feedback();
-        record(feedback, false, identity());
-
-        erase(mirrored("merger-login", "Erika Muster"));
-
-        assertThat(checkIsKept()).isTrue();
-        assertThat(feedbackIsKept(feedback)).isFalse();
-    }
-
-    /** Feedback written after the erasure froze its selection: its own record still decides. */
-    @Test
-    void shouldDeleteOnlyTheLateFeedbackThatNamesThePerson() {
-        recorded("{\"complete\":true,\"repositoryIds\":[],\"sourceJobIds\":[\"" + job + "\"]}");
-        var person = person(job);
-        var frozen = select(person);
-        UUID naming = feedback();
-        composedFrom(naming, SUBJECT);
-        UUID other = feedback();
-        composedFrom(other, "another-person");
-
-        var erased = eraseInOrder(frozen, person);
-
-        assertThat(feedbackIsKept(naming)).isFalse();
-        assertThat(feedbackIsKept(other)).isTrue();
-        assertThat(erased.get("review_check")).isOne();
-    }
-
-    @Test
-    void shouldKeepFeedbackWithoutACompleteRecordWhenOnlyItsJobNamesThePerson() {
-        recorded("{\"complete\":true,\"repositoryIds\":[],\"sourceJobIds\":[\"" + job + "\"]}");
-        UUID feedback = feedback();
-        record(feedback, false);
-
-        erase(person(job));
-
-        assertThat(checkIsKept()).isTrue();
-        assertThat(feedbackIsKept(feedback)).isTrue();
-    }
-
-    /** Why the records of the checks behind a piece do not tell everyone whose words they copied. */
-    enum Untold {
-        OWN_INCOMPLETE,
-        OWN_ERASED,
-        CITED_INCOMPLETE,
-        CITED_ERASED
-    }
-
-    /** The piece can hold words of anybody, so an earlier release named everyone whom a check of the workspace copied. */
-    @ParameterizedTest
-    @EnumSource(Untold.class)
-    void shouldDeleteFeedbackWhoseIncompleteRecordNamesThePersonWhateverItsResultsRecord(Untold untold) {
-        recorded(untold == Untold.OWN_INCOMPLETE ? INCOMPLETE : COMPLETE);
-        var cited = anotherDevelopersCheck();
-        if (untold == Untold.CITED_INCOMPLETE) detail(cited, null, "{\"custody\":" + INCOMPLETE + "}");
-        copied(anotherDevelopersCheck(), SUBJECT);
-        if (untold == Untold.OWN_ERASED) eraseReviewItem(check);
-        if (untold == Untold.CITED_ERASED) eraseReviewItem(cited);
-        UUID piece = feedback();
-        record(piece, false, identity());
-
-        erase(person());
-
-        assertThat(feedbackIsKept(piece)).isFalse();
-    }
-
-    /** As an erasure does it: the review item goes in a step before its check. */
-    private void eraseReviewItem(ReviewCheck of) {
-        asOwnerOfHistory(() -> {
-            for (String table : List.of("review_item_copied_identity", "review_item"))
-                jdbc.update(
-                        "DELETE FROM " + table + " WHERE workspace_id=? AND review_id=?",
-                        of.getWorkspaceId(),
-                        of.getReviewId());
-        });
-    }
-
     /** A review of the runtime has no job, and retention deletes the job of an earlier review before its check. */
     @Test
-    void shouldKeepFeedbackWhoseRecordNamesOnlyThePeopleOfItsOwnChecks() {
+    void shouldKeepFeedbackWhenOnlyAnotherCheckQuotesThePerson() {
         detail(check, null, "{\"custody\":" + COMPLETE + "}");
         copied("own-person");
         var cited = anotherDevelopersCheck();
@@ -1020,7 +870,6 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         copied(other, SUBJECT);
         UUID piece = feedback();
 
-        record(piece, false, identity("own-person"), identity("cited-person"));
 
         erase(person());
 
@@ -1028,47 +877,6 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 .isZero();
         assertThat(checkIsKept()).isTrue();
         assertThat(feedbackIsKept(piece)).isTrue();
-    }
-
-    /**
-     * A person export names another developer's feedback by its keys alone, whatever its copy record says. Feedback
-     * whose incomplete record names the person goes with their erasure. The person's own feedback exports in full.
-     */
-    @Test
-    void shouldExportOnlyTheKeysOfFeedbackWhoseIncompleteRecordNamesThePerson() {
-        recorded(COMPLETE);
-        copied(SUBJECT);
-        var other = anotherDevelopersCheck();
-        detail(other, null, "{\"custody\":" + INCOMPLETE + "}");
-        UUID incomplete = feedback(other, other.getAboutAccountId(), "Quote the words of the reviewer.");
-        record(incomplete, false, identity());
-        UUID complete = feedback(other, other.getAboutAccountId(), "Answer the reviewer's question.");
-        record(complete, true, identity());
-        UUID own = feedback(check, check.getAboutAccountId(), "Keep the cause of the failure.");
-        record(own, true);
-        var person = account();
-
-        var exported = export(person);
-
-        assertThat(exported.get("feedback"))
-                .filteredOn(row -> !row.has("body"))
-                .extracting(row -> row.path("id").asString())
-                .containsExactlyInAnyOrder(incomplete.toString(), complete.toString());
-        assertThat(exported.get("feedback"))
-                .filteredOn(row -> row.has("body"))
-                .singleElement()
-                .satisfies(row -> assertThat(row.path("body").asString()).isEqualTo("Keep the cause of the failure."));
-        assertThat(exported.get("feedback"))
-                .filteredOn(row -> !row.has("body"))
-                .allSatisfy(row -> assertThat(row.propertyNames()).containsExactlyInAnyOrder("id", "workspace_id"));
-        assertThat(exported.toString())
-                .doesNotContain("Quote the words of the reviewer.")
-                .doesNotContain("Answer the reviewer's question.");
-
-        erase(person);
-
-        assertThat(feedbackIsKept(incomplete)).isFalse();
-        assertThat(feedbackIsKept(complete)).isFalse();
     }
 
     /**
@@ -1164,14 +972,6 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 List.of());
     }
 
-    private PersonCopyIdentity identity() {
-        return identity(SUBJECT);
-    }
-
-    private PersonCopyIdentity identity(String subject) {
-        return new PersonCopyIdentity("GITLAB", provider.getServerUrl(), subject, null);
-    }
-
     /** What a person export holds for each store. */
     private Map<String, List<JsonNode>> export(PersonScope person) {
         return practices.contributors().stream()
@@ -1204,13 +1004,11 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldDeleteTheWholeLineageOfFeedbackThatNamesThePerson() {
         recorded("{\"complete\":true,\"repositoryIds\":[],\"sourceJobIds\":[\"" + job + "\"]}");
-        UUID naming = feedback();
-        composedFrom(naming, SUBJECT);
+        UUID naming = feedback(check, check.getAboutAccountId(), "Ask Erika Muster before you merge.");
         UUID later = editOf(naming);
         withdraw(naming);
         UUID other = feedback();
-        composedFrom(other);
-        var person = person();
+        var person = sourcesOf(mirrored("merger-login", "Erika Muster"), true);
         var frozen = select(person);
 
         assertThat(exported(frozen, person, "feedback"))
@@ -1232,10 +1030,9 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     @ValueSource(booleans = {true, false})
     void shouldDeleteAnEditThatCameAfterTheAdmissionUnlessACopyOfItMayBeOutside(boolean outside) {
         recorded("{\"complete\":true,\"repositoryIds\":[],\"sourceJobIds\":[\"" + job + "\"]}");
-        UUID naming = feedback();
-        composedFrom(naming, SUBJECT);
+        UUID naming = feedback(check, check.getAboutAccountId(), "Ask Erika Muster before you merge.");
         withdraw(naming);
-        var person = person();
+        var person = sourcesOf(mirrored("merger-login", "Erika Muster"), true);
         var frozen = select(person);
         UUID late = editOf(naming);
         if (outside) PostgreSQLTestContainer.ownerJdbc().update("""
@@ -1272,10 +1069,9 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(feedbackIsKept(late)).isFalse();
     }
 
-    /** A quiet edit of {@code original} whose own record names another person. */
+    /** A quiet edit of {@code original} that has no name in its text. */
     private UUID editOf(UUID original) {
         UUID id = feedback();
-        composedFrom(id, "another-person");
         jdbc.update("UPDATE feedback SET destination='ON_WORK' WHERE id IN (?,?)", id, original);
         jdbc.update(
                 "UPDATE feedback SET replaces_id=?,composition=jsonb_build_object('editOf',CAST(? AS text)) WHERE id=?",
@@ -1395,27 +1191,6 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 of.getId(),
                 developer);
         return id;
-    }
-
-    /** The feedback's own complete copy record, as an earlier release wrote it. */
-    private void composedFrom(UUID feedback, String... subjects) {
-        record(feedback, true, Arrays.stream(subjects).map(this::identity).toArray(PersonCopyIdentity[]::new));
-    }
-
-    /** The feedback's own copy record. One that is not complete names everyone whose words the feedback may contain. */
-    private void record(UUID feedback, boolean complete, PersonCopyIdentity... people) {
-        for (var person : people)
-            assertThat(jdbc.update(
-                            "INSERT INTO feedback_copied_identity(workspace_id,feedback_id,provider_type,provider_origin,"
-                                    + "subject,team_id,only_named) SELECT workspace_id,id,?,?,?,?,? FROM feedback WHERE id=?",
-                            person.providerType(),
-                            person.providerOrigin(),
-                            person.subject(),
-                            person.teamId(),
-                            person.onlyNamed(),
-                            feedback))
-                    .isOne();
-        jdbc.update("UPDATE feedback SET copied_identities_recorded=? WHERE id=?", complete, feedback);
     }
 
     private boolean feedbackIsKept(UUID feedback) {

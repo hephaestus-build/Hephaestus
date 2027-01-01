@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversation;
 
 import de.tum.cit.aet.hephaestus.mentoring.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackHistoryEntry;
 import jakarta.persistence.NamedNativeQueries;
 import jakarta.persistence.NamedNativeQuery;
 import java.util.List;
@@ -185,12 +184,6 @@ public interface AssessmentSqlFixture extends Repository<Feedback, UUID> {
 
     @NamedNativeQueries(@NamedNativeQuery(name = "assessmentFixture", query = "SELECT j.report FROM review j"))
     final class NestedQueries {}
-
-    final class PublicHistoryReader {
-        public void read(FeedbackHistoryEntry delivered) {
-            delivered.publicHistory();
-        }
-    }
 
     final class RuntimeQuery {
         public void read(NamedParameterJdbcOperations jdbc, String relation) {

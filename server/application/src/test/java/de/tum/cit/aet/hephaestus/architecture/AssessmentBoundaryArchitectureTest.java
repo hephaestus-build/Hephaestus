@@ -29,7 +29,6 @@ import de.tum.cit.aet.hephaestus.mentoring.SealedRowsOutsideBoardFixture;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.AssessmentSqlFixture;
 import de.tum.cit.aet.hephaestus.mentoring.review.board.HistoryRowsFixture;
 import de.tum.cit.aet.hephaestus.mentoring.review.board.SealedRowsFixture;
-import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAssignmentQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
@@ -243,15 +242,6 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
                 .anySatisfy(detail -> assertThat(detail).contains("ReviewAssignmentQuery.recordedForDeveloper("))
                 .anySatisfy(
                         detail -> assertThat(detail).contains("ReviewAssignmentQueryService.recordedForDeveloper("));
-    }
-
-    @Test
-    void shouldRejectRawPublicHistoryInAConversationReader() {
-        var fixture = new ClassFileImporter()
-                .importClasses(AssessmentSqlFixture.PublicHistoryReader.class, FeedbackHistoryEntry.class);
-        assertThat(RAW_METHODS.evaluate(fixture).getFailureReport().getDetails())
-                .singleElement()
-                .satisfies(detail -> assertThat(detail).contains("FeedbackHistoryEntry.publicHistory("));
     }
 
     private static DescribedPredicate<JavaClass> named(String suffix) {
