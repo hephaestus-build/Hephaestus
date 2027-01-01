@@ -77,7 +77,8 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
                 EvidenceKeys.authority(access, id),
                 EvidenceKeys.request(id, Long.parseLong(EvidenceQuery.text(pin, "work"))),
                 pin,
-                work -> read(access, id, work, query).result());
+                work -> PartReceipt.answer(
+                        work, query, read(access, id, work, query).result()));
     }
 
     @Override
@@ -236,13 +237,15 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
     public JsonNode read(
             PinnedSources.Access access, UUID reviewId, UUID runId, String operation, JsonNode pin, JsonNode input) {
         var query = PartReceipt.query(operation, input);
-        return use(
-                access,
-                reviewId,
-                runId,
-                pin,
-                work -> read(access, access.evidenceOwner(reviewId), work, query)
-                        .result());
+        return use(access, reviewId, runId, pin, work -> {
+            var receipts = new StoredReceipts(access.workspaceId(), work, index, storage(), clock);
+            var answer = read(access, access.evidenceOwner(reviewId), work, query);
+            try {
+                return receipts.keep(reviewId, query, answer);
+            } catch (IllegalStateException | SecurityException unavailable) {
+                return receipts.unavailable(query);
+            }
+        });
     }
 
     private WorkTools.Answer read(PinnedSources.Access access, UUID cause, PinnedRead work, JsonNode query) {
@@ -250,15 +253,13 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
         var operation = EvidenceQuery.text(request, "op");
         var input = request.deepCopy();
         input.remove("op");
-        var result = tools.pinned(
+        return tools.pinned(
                 access,
                 cause,
                 Long.parseLong(EvidenceQuery.text(work.pin(), "work")),
                 work.snapshot().revision(),
                 operation,
                 input);
-        return new WorkTools.Answer(
-                PartReceipt.answer(work, query, result.result()), result.writers(), result.source(), result.object());
     }
 
     @Override
@@ -281,7 +282,7 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
                 || !reviewId.toString().equals(closure.path("review").asString(""))) return Optional.empty();
         return use(access, reviewId, runId, closure.path("pin"), work -> {
             var coverage =
-                    new EvidenceCoverage(work, query -> read(access, access.evidenceOwner(reviewId), work, query));
+                    new EvidenceCoverage(work, new StoredReceipts(access.workspaceId(), work, index, storage(), clock));
             return coverage.verifies(closure)
                     ? Optional.of(new Verified(coverage.cited(), work.snapshot().sections(), coverage.findings()))
                     : Optional.empty();
