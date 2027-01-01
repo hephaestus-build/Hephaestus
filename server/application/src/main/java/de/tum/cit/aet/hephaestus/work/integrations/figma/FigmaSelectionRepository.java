@@ -215,7 +215,7 @@ class FigmaSelectionRepository {
 
     ConnectionVersion version(long workspace, long connectionId) {
         return jdbc.sql(
-                        "SELECT lifecycle_generation,credentials_generation FROM connection WHERE workspace_id=? AND id=? AND kind='FIGMA' AND state='ACTIVE'")
+                        "SELECT lifecycle_generation,credentials_generation FROM active_connection WHERE workspace_id=? AND id=? AND kind='FIGMA'")
                 .params(workspace, connectionId)
                 .query((row, index) -> new ConnectionVersion(row.getLong(1), row.getLong(2)))
                 .optional()
@@ -234,14 +234,6 @@ class FigmaSelectionRepository {
                         selection.scope(),
                         selection.workspaceVisible())
                 .update();
-    }
-
-    void hold(long workspace, long connectionId) {
-        var owner = jdbc.sql("SELECT id FROM connection WHERE workspace_id=? AND id=? AND kind='FIGMA' FOR UPDATE")
-                .params(workspace, connectionId)
-                .query(Long.class)
-                .optional();
-        if (owner.isEmpty()) throw new EntityNotFoundException("Figma connection", connectionId);
     }
 
     List<Long> files(long workspace, long connectionId, UUID selection) {

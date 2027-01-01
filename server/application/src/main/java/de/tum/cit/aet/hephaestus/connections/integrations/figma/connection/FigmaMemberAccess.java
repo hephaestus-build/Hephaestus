@@ -3,8 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.integrations.figma.connection;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceApps;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.EncryptionContext;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.client.FigmaOAuth;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.OAuthToken;
@@ -29,7 +28,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @ConditionalOnServerRole
 record FigmaMemberAccess(
         AccountIdentityQuery links,
-        ConnectionService connections,
+        ConnectionLocks locks,
         WorkspaceApps apps,
         FigmaOAuth oauth,
         FigmaGrantRepository rows,
@@ -50,11 +49,10 @@ record FigmaMemberAccess(
     }
 
     private Member member(Receiver receiver, long account) {
-        var connection = connections
-                .findInWorkspace(receiver.workspaceId(), receiver.connectionId())
-                .filter(row -> row.getState() == ConnectionState.ACTIVE && row.getConfig() instanceof FigmaConfig)
+        var connection = Objects.requireNonNull(transactions.execute(
+                        status -> rows.binding(receiver.workspaceId(), receiver.connectionId())))
                 .orElseThrow(SecurityException::new);
-        long server = Objects.requireNonNull(connection.getServerId());
+        long server = connection.server();
         var link = links.activeLinksForAccount(account).stream()
                 .filter(identity -> identity.providerId() == server
                         && identity.providerTeamId().isEmpty())
@@ -66,15 +64,20 @@ record FigmaMemberAccess(
                 server,
                 link.identityId(),
                 link.providerUserKey(),
-                connection.getLifecycleGeneration(),
-                ((FigmaConfig) connection.getConfig()).oauthAppId());
+                connection.lifecycle(),
+                connection.app());
     }
 
     private void hold(Member member) {
         var identities = links.holdActiveLinks(member.server(), Set.of(member.subject()), "");
         if (!Objects.equals(identities.get(member.subject()), member.identity()))
             throw new SecurityException("Figma link changed");
-        rows.hold(member);
+        if (!locks.shareActive(member.workspace(), member.connection())
+                || rows.binding(member.workspace(), member.connection())
+                        .filter(current -> current.server() == member.server()
+                                && current.lifecycle() == member.lifecycle()
+                                && current.app().equals(member.app()))
+                        .isEmpty()) throw new SecurityException("Figma connection changed");
     }
 
     private String redirect() {

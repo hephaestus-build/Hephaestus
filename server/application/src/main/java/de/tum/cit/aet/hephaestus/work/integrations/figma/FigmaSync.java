@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.figma;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.IntegrationSync;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests;
@@ -15,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaApi;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaCatalog.File;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaRecovery;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaScopes;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemImports;
@@ -36,6 +38,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @RequiredArgsConstructor
 class FigmaSync implements FigmaScopes, IntegrationSync<File, List<File>> {
     private final FigmaSelectionRepository rows;
+    private final ConnectionLocks locks;
     private final ItemImports imports;
     private final FigmaRecovery recovery;
     private final TransactionTemplate transactions;
@@ -154,7 +157,8 @@ class FigmaSync implements FigmaScopes, IntegrationSync<File, List<File>> {
 
     @Transactional
     public void remove(long workspace, long connection, UUID selection) {
-        rows.hold(workspace, connection);
+        if (locks.holdActive(workspace, IntegrationKind.FIGMA, connection).isEmpty())
+            throw new EntityNotFoundException("Figma connection", connection);
         var source = new WorkspaceConnectionRef(IntegrationKind.FIGMA, workspace, null, connection);
         rows.files(workspace, connection, selection).forEach(item -> imports.withdraw(source, item));
         rows.remove(workspace, connection, selection);
