@@ -228,6 +228,36 @@ class NotebookContractTest {
     }
 
     @Test
+    void comparesUnchangedItemsAndGrantsWithinTheSync() {
+        for (String id : List.of("a", "b", "c")) stored.put(id, note(id, "first", "opaque"));
+        page(FIRST, Optional.empty(), "a", "b", "c");
+        page(SECOND, Optional.empty());
+        answers.put("a", new Found<>("a", note("a", "first", "opaque")));
+        answers.put("b", new Found<>("b", note("b", "first", "edited")));
+        answers.put("c", new SyncRun.Refused<>("c"));
+        var result = run(FIRST, SECOND)
+                .execute(examples.sync(), Instant.EPOCH, key -> Optional.ofNullable(stored.get(key.id())));
+        assertEquals(
+                Map.of(
+                        new SyncRun.Candidate("notes", "a", 7), SyncRun.Comparison.MATCH,
+                        new SyncRun.Candidate("notes", "b", 7), SyncRun.Comparison.CONTENT_CHANGED,
+                        new SyncRun.Candidate("notes", "c", 7), SyncRun.Comparison.ACCESS_CHANGED),
+                result.results());
+    }
+
+    @Test
+    void ignoresASampleReplacedDuringTheRemoteRead() {
+        seed("a", "first");
+        page(FIRST, Optional.empty(), "a");
+        page(SECOND, Optional.empty());
+        answers.put("a", new Gone<>("a"));
+        duringLookup = () -> stored.remove("a");
+        var result = run(FIRST, SECOND)
+                .execute(examples.sync(), Instant.EPOCH, key -> Optional.ofNullable(stored.get(key.id())));
+        assertTrue(result.results().isEmpty());
+    }
+
+    @Test
     void checksTheServerAtEverySyncWithoutAnEvent() {
         var sync = examples.sync();
         page(FIRST, Optional.empty(), "new");
