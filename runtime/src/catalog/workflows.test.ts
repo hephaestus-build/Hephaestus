@@ -73,6 +73,8 @@ function fields(member: string, values: Record<string, unknown>) {
 		.filter(([, value]) => value != null)
 		.map(([field, value]) => page(member ? `${member}:${field}` : field, String(value)));
 }
+const changed = `item:5:${"a".repeat(64)}`;
+const openedMember = (p: Page) => ({ ...p, receipt: `member-${p.receipt}` });
 const record = page("record.json", {
 	state: "MERGED",
 	mergedAt: "2026-01-03T00:00:00Z",
@@ -131,7 +133,7 @@ async function run(
 	skippedMatch = false,
 ) {
 	const calls: Call[] = [];
-	const reads: Scope[] = [];
+	const queries: Exclude<Query, { op: "find" }>[] = [];
 
 	const answer = { jsonSchema: {}, parse: parseAnswer };
 	const quotes = {
@@ -140,9 +142,9 @@ async function run(
 	};
 	async function fixture(query: Exclude<Query, { op: "find" }>): Promise<Read> {
 		const scope = query.op === "follow" ? query.relation : query.part;
-		reads.push(scope);
+		queries.push(query);
 		const value =
-			query.item === "work"
+			query.item === pin.work || query.item === changed
 				? (sources[scope] ?? (scope === "description" ? [record] : []))
 				: (sources[query.item] ?? []);
 		const all =
@@ -152,7 +154,7 @@ async function run(
 		const start = Number(query.cursor ?? 0);
 		const pages = all
 			.slice(start, start + 1)
-			.map((p) => (query.member === undefined ? p : { ...p, receipt: `member-${p.receipt}` }));
+			.map((p) => (query.member === undefined ? p : openedMember(p)));
 		const base = {
 			id: pages[0]?.receipt ?? scope,
 			pin,
@@ -185,13 +187,14 @@ async function run(
 		query: Extract<Query, { op: "search" | "follow" }>,
 	): Promise<PinnedRead<"search">> {
 		const part = await fixture(query);
+		const item = query.part === "change" ? changed : query.item;
 		return {
 			...part,
 			pages: [],
 			result: {
 				state: "candidates",
 				items: part.pages.map((p) => ({
-					item: query.op === "follow" ? p.path : query.item,
+					item: query.op === "follow" ? p.path : item,
 					part: query.part,
 					version: pin.revision,
 					...(query.op === "follow" ? {} : { member: p.path }),
@@ -285,7 +288,8 @@ async function run(
 		outcome: value?.kind === "check" ? value.judgment.outcome : value?.kind,
 		calls,
 		branches,
-		reads,
+		queries,
+		reads: queries.map((query) => (query.op === "follow" ? query.relation : query.part)),
 	};
 }
 const allWorkflows = [
@@ -348,8 +352,12 @@ await test("the default judges a complete change with its record and an empty li
 		undefined,
 		[selected],
 	);
-	assert.deepEqual(result.reads, ["closes", "description", "change"]);
-	assert.deepEqual(result.calls[0]?.pages, [record, diff]);
+	assert.deepEqual(result.reads, ["closes", "description", "change", "change"]);
+	assert.deepEqual(result.queries.slice(2), [
+		{ op: "search", item: pin.work, part: "change", text: "" },
+		{ op: "open", item: changed, part: "change", member: diff.path, version: pin.revision },
+	]);
+	assert.deepEqual(result.calls[0]?.pages, [record, openedMember(diff)]);
 	assert.equal(result.calls[0].tools, false);
 	const lost = await run(
 		standard,
@@ -384,11 +392,11 @@ await test("the default never judges without the commits that a practice needs",
 	assert.equal(lost.calls.length, 0);
 	assert.equal(lost.outcome, "partial");
 	const whole = await run(standard, { commits: [commit], change: [diff] }, undefined, [selected]);
-	assert.deepEqual(whole.calls[0]?.pages, [record, commit, diff]);
+	assert.deepEqual(whole.calls[0]?.pages, [record, commit, openedMember(diff)]);
 	assert.equal(whole.calls[0].tools, false);
 	const long = page("commit", { sha: "c", parents: ["a"], message: "x".repeat(90_000), files: [] });
 	const apart = await run(standard, { commits: [long], change: [diff] }, undefined, [selected]);
-	assert.deepEqual(apart.calls[0]?.pages, [record, diff]);
+	assert.deepEqual(apart.calls[0]?.pages, [record, openedMember(diff)]);
 	assert.equal(typeof apart.calls[0].tools, "object");
 	assert.match(apart.calls[0].prompt, /commits are too long/u);
 });
@@ -451,8 +459,9 @@ await test("the default workflow reads every page of the uses of each changed na
 	const result = await run(standard, { change: [diff], repository: files }, undefined, [
 		{ ...target, practice: { ...practice, required: [...practice.required] } },
 	]);
-	// Two pages of matches, then one open per matching file.
+	// List and open the changed file, then search and open each use.
 	assert.deepEqual(result.reads, [
+		"change",
 		"change",
 		"repository",
 		"repository",
@@ -466,7 +475,7 @@ await test("the default workflow reads every page of the uses of each changed na
 		undefined,
 		[{ ...target, practice: { ...practice, required: [...practice.required] } }],
 	);
-	assert.deepEqual(untouched.reads, ["change"]);
+	assert.deepEqual(untouched.reads, ["change", "change"]);
 });
 
 await test("uses that do not fit beside the change get their own calls with the changed declaration", async () => {
