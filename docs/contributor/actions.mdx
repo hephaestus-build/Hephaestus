@@ -47,7 +47,7 @@ The Tool Writer uses the interfaces and receipts in `context.commands.spi`.
 The adapters in `context.commands.adapter` send replies to review commands and handle data export and erasure.
 Mentoring owns the responses in `mentoring.conversations.feedback.dto` that tell the browser extension which feedback reached the work.
 
-Operations publishes the report events. Actions declares their types in `notifications.reports`.
+Operations publishes the report events. Actions declares their types in `notifications.delivery.reports`.
 Notices sends email and lists connection problems for workspace admins. There is no list of undelivered messages for admins.
 See [Outbox](./outbox.mdx) for the order of writes and recovery after a crash or restore.
 See [Transactions](./transactions.mdx) for the locks that protect a write.
@@ -67,7 +67,7 @@ Work in this table is the part of `context` that keeps the copy of the work.
 | `context.commands.action` | Work | Join Slack channels and send requests for consent. |
 | `context.commands.declared` | Mentoring | Propose an action that a connected tool declares and read what became of it. |
 | `context.commands.egress` | Mentoring | Check whether a send can start and handle a refusal. |
-| `notifications.reports` | Operations | Announce a report or a change to it and supply its details for email. |
+| `notifications.delivery.reports` | Operations | Announce a report or a change to it and supply its details for email. |
 | `context.commands.spi` | Operations | Create or update an issue for a report. |
 | `context.commands.spi` | Mentoring | Supply the destination and text of a comment and read the receipt. |
 | `context.commands.spi` | Work | Say where a piece of work is and which documents and repositories a workspace follows. |

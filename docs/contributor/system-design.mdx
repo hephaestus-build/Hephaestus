@@ -101,12 +101,12 @@ Each interface carries the name of its Java type or route. "Provider SPI" is the
 
 | Part | What it owns | Code |
 | --- | --- | --- |
-| Web API | The `/api` endpoints in `server/openapi.yaml`, the live stream of server-sent events, and sign-in. Review requests reach the review pipeline here. | each module's controllers, `accounts.auth`, `mentoring.conversations.web` |
+| Web API | The `/api` endpoints in `server/openapi.yaml`, the live stream of server-sent events, and sign-in. Review requests reach the review pipeline here. | each module's controllers, `accounts.signin`, `mentoring.conversations.web` |
 | Provider events | The `/webhooks/**` endpoints, the `provider_event` inbox, and the event consumer that leases the oldest open event of each scope ([ADR 0080](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0080-provider-events-go-to-a-postgresql-inbox.md)). | `context.sync.webhook`, `context.sync.inbox` |
 | Integration adapters | One for each provider: GitHub, GitLab, Slack and Outline. Each owns sync and implements the provider SPI: the capture reads behind `ItemDescriptor`, and the feedback writes behind `SummaryCommentWriter` and `InlineCommentWriter`. Slack posts its answers behind `ActionAdapter`. Sync records item events and publishes `ItemEventRecorded`. | `context.integrations`, `mentoring.integrations.slack` |
 | Review pipeline | Selection, capture, admission, feedback and delivery ([Practice review pipeline](./practice-review-pipeline.mdx)). It captures each item through `ItemDescriptor`. Its `FeedbackSendAdapter` delivers each copy for the outbox and reads it back. | `learning`, `reviews`, `mentoring.conversations.feedback` |
 | Conversation | The sessions in the runtime: what goes to them, what they ask of the server, and the live streams. It also owns the profile of each person ([Conversation runtime](./unified-pi-runtime)). | `mentoring.sessions`, `mentoring.conversations.web`, `profile` |
-| Runtime connection | `RuntimeClient` sends commands to the runtime. `/internal/runtime` on port 8098 takes its requests: `RuntimeController` checks each one and passes it to the reviews or to a `SessionCallbacks` ([Practice review runtime](./practice-review-runtime.mdx#authority)). | `ai.runtime`, `reviews.runs` |
+| Runtime connection | `RuntimeClient` sends commands to the runtime. `/internal/runtime` on port 8098 takes its requests: `RuntimeController` checks each one and passes it to the reviews or to a `SessionCallbacks` ([Practice review runtime](./practice-review-runtime.mdx#authority)). | `platform.runtime`, `ai.providers.runtime`, `reviews.runs` |
 | Action outbox | The `agent_action` table behind `AgentActions`, and its executor: every effect on the outside world ([The outbox](./outbox.mdx)). The view leaves out the `ActionAdapter` for email (`EmailAdapter`) and those for product feedback. | `context.commands.action`, `notifications.delivery.email` |
 
 Every part stores its state in PostgreSQL, so the view leaves that connection out.
@@ -244,7 +244,7 @@ The `mentoring` module owns the conversation, the feedback and the rules for con
 
 Only Evaluation and Operations may depend on Mentoring.
 `ModulithVerificationTest` checks every module's declaration.
-Evaluation asks Mentoring for the feedback of the research export, and Operations asks for the public count of delivered feedback, through `mentoring::contract` ([ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-the-server-has-twelve-modules-and-each-uses-only-lower-ones.md)).
+Evaluation asks Mentoring for the feedback of the research export, through `mentoring::contract` ([ADR 0210](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0210-the-server-has-twelve-modules-and-each-uses-only-lower-ones.md)).
 Context connects Slack, checks and stores its deliveries, and ends the connection. The Slack adapter of Mentoring handles the messages.
 
 These tests apply the module rules:

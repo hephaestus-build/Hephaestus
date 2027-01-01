@@ -18,7 +18,7 @@ The model supplies structured data but has no tools and no authority to publish.
 The `operations.productfeedback` package owns the lifecycle and trust decisions.
 It owns input stripping, redaction, the prompt, output validation, routing, rendering, and the durable filing state.
 
-The `ai` module drafts reports in `ai.productfeedback`. `ReportDraftRuns` starts and ends the runs.
+The `ai` module drafts reports in `ai.usage.productfeedback`. `ReportDraftRuns` starts and ends the runs.
 It defines `ProductFeedbackDrafts` for the state of the draft and `ProductFeedbackDraftCalls` for its model call.
 The report service implements both interfaces. It owns the draft and decides whether to file the report.
 
