@@ -4,10 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
@@ -17,24 +15,30 @@ import org.springframework.jdbc.core.JdbcTemplate;
 public record IntegrationSchema(JdbcTemplate jdbc) {
     private static final Pattern VALUES = Pattern.compile("=ANYARRAY\\['[a-zA-Z0-9_-]+'(,'[a-zA-Z0-9_-]+')*\\]");
 
-    void checkTables(List<IntegrationTable> tables) {
-        var schemas = new HashSet<String>();
-        var names = tables.stream().map(IntegrationTable::table).toList();
-        for (String name : names) schemas.add(name.substring(0, name.indexOf('.')));
+    void checkTables(List<ProviderTable> tables) {
+        var names = tables.stream().map(ProviderTable::name).toList();
         var actual = jdbc.queryForList("""
             SELECT n.nspname||'.'||c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
             WHERE c.relkind IN ('r','p') AND NOT c.relispartition AND n.oid IN
             """ + OwnSchemas.OIDS + " AND n.nspname <> 'public'", String.class);
-        // Existing stores use the older inventory until their schema moves to IntegrationTables.
-        actual.removeIf(name -> {
-            String schema = name.substring(0, name.indexOf('.'));
-            return Set.of("github", "gitlab", "slack").contains(schema) && !schemas.contains(schema);
-        });
         assertThat(names)
                 .as("Declare each integration table exactly once for export and erasure")
                 .doesNotHaveDuplicates()
                 .containsExactlyInAnyOrderElementsOf(actual);
-        tables.forEach(this::checkColumns);
+        tables.forEach(this::checkOwner);
+    }
+
+    private void checkOwner(ProviderTable table) {
+        var key = jdbc.queryForList("""
+                SELECT a.attname FROM pg_constraint k CROSS JOIN LATERAL unnest(k.conkey) WITH ORDINALITY AS col(num, pos)
+                JOIN pg_attribute a ON a.attrelid=k.conrelid AND a.attnum=col.num
+                WHERE k.conrelid=to_regclass(?) AND k.contype='p' ORDER BY col.pos
+                """, String.class, table.name());
+        assertThat(key).as("Primary key of " + table.name()).containsExactlyElementsOf(table.key());
+        var present = jdbc.queryForList("""
+                SELECT attname FROM pg_attribute WHERE attrelid=to_regclass(?) AND attnum>0 AND NOT attisdropped
+                """, String.class, table.name());
+        assertThat(present).as("Owner of " + table.name()).containsAll(table.ownerColumns());
     }
 
     void checkColumns(IntegrationTable table) {
@@ -86,8 +90,10 @@ public record IntegrationSchema(JdbcTemplate jdbc) {
         }
         assertThat(claimed).as(name).doesNotHaveDuplicates().isSubsetOf(present).containsAll(required);
         assertThat(table.erasedColumns()).as("Person references in " + name).containsAll(person);
-        assertThat(present).as(name).contains("id", "workspace_id", "connection_id");
-        if (table.owner() == IntegrationTable.Owner.LINK || table.owner() == IntegrationTable.Owner.CHILD)
+        checkOwner(table.physical());
+        if (table.owner() == IntegrationTable.Owner.LINK
+                || table.owner() == IntegrationTable.Owner.CHILD
+                        && table.parts().stream().anyMatch(IntegrationRows.Role.class::isInstance))
             assertThat(jdbc.queryForObject("""
                 SELECT EXISTS (SELECT FROM pg_constraint k JOIN pg_class p ON p.oid=k.confrelid
                     JOIN pg_class c ON c.oid=k.conrelid WHERE k.conrelid=to_regclass(?) AND k.contype='f'
