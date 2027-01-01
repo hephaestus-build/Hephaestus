@@ -487,6 +487,38 @@ console.log("ok the web app");
 	const repaired = await list("stopped");
 	assert.equal(repaired.content.at(-1)?.text, "You can try again.");
 	assert.equal(attempts, 2);
+	await world.settled("the preceding answer was recorded", maya);
+	world.unbound = "reserve";
+	const heldId = randomUUID();
+	const reservations = () => world.calls.filter(({ op }) => op === "reserve").length;
+	const known = reservations();
+	const priorEnds = world.ends.length;
+	await ask(heldId, "Please stop this question.");
+	await world.until("model not assigned", () => reservations() > known);
+	await world.settled("wait for a model", maya);
+	const held = await turnOf(heldId);
+	await accepted(
+		input("stop-while-waiting", { kind: "stop", conversation: "stopped", turn: held.id }),
+	);
+	await world.until(
+		"the stop is confirmed without a model",
+		() => world.ends.length > priorEnds,
+		5,
+	);
+	assert.deepEqual(world.ends.slice(priorEnds), [`session:${maya}|stopped`]);
+	assert.equal(reservations(), known + 1);
+	world.unbound = undefined;
+	await accepted(
+		world.post(maya, "control", "resume", {
+			owner: { kind: "session", address: maya },
+			op: "resume",
+			generation: 1,
+		}),
+	);
+	await world.settled("the question stays stopped", maya);
+	const canceled = await turnOf(heldId);
+	assert.equal(canceled.status, "STOPPED");
+	assert.equal(reservations(), known + 1);
 	world.script = script;
 }
 console.log("ok a stopped answer holds up nothing");
