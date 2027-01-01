@@ -39,6 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 class OutlineParts implements ItemParts<Scope> {
     private static final String DOCUMENT = DocumentEvents.DOCUMENT.value();
+    private static final Set<String> INDEPENDENT = Set.of("comments", "collection", "revisions");
     private static final Map<String, Kind> KINDS = Map.of(
             DOCUMENT,
             new Kind(
@@ -61,7 +62,7 @@ class OutlineParts implements ItemParts<Scope> {
                             "Follow document links. In the other direction, find documents that link here.",
                             "children",
                             "Find child documents, or the parent in the other direction."),
-                    Set.of("comments", "collection", "revisions")));
+                    INDEPENDENT));
 
     private final OutlineAccess reading;
     private final OutlineWorkRepository documents;
@@ -181,7 +182,7 @@ class OutlineParts implements ItemParts<Scope> {
     public Answer open(ItemAccess<Scope> access, Address address) {
         if (access.parameters().reader().accountId() == 0
                 && address.version().isEmpty()
-                && !KINDS.get(DOCUMENT).independentVersions().contains(address.part())) return Gap.REFUSED;
+                && !INDEPENDENT.contains(address.part())) return Gap.REFUSED;
         return selected(access, address);
     }
 
