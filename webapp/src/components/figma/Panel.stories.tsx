@@ -270,7 +270,8 @@ export const FigmaDesignFile = meta.story({
 			return element;
 		});
 		await expect(note).toBeVisible();
-		await expect(note).toHaveTextContent("Open a FigJam board to get feedback.");
+		await expect(note).toHaveTextContent("This plugin sends selections from FigJam.");
+		await expect(note).toHaveTextContent("connect the file, then open it in Work.");
 	},
 });
 export const Empty = meta.story({ render: () => panel("empty") });

@@ -366,8 +366,8 @@
 	</head>
 	<body>
 		<p id="editor-note" role="status" hidden>
-			Hephaestus reads only FigJam boards so far. It cannot give feedback on a Figma Design file.
-			Open a FigJam board to get feedback.
+			This plugin sends selections from FigJam. To review a Figma design, ask a workspace admin to
+			connect the file, then open it in Work.
 		</p>
 		<section id="session">
 			<div id="intro">
@@ -440,8 +440,8 @@
 					<div id="review-practice-list"></div>
 				</fieldset>
 				<small id="review-audience">
-					Members of this workspace can read the feedback when they open the plugin on this
-					FigJam board.
+					Members of this workspace can read the feedback when they open the plugin on this FigJam
+					board.
 				</small>
 				<ui-button id="review-submit" disabled focusable-when-disabled
 					><button class="primary">Get feedback</button></ui-button
@@ -450,7 +450,10 @@
 			<p id="review-announcement" class="sr-only" role="status"></p>
 			<button id="review-delete" type="button" hidden>Delete what I sent</button>
 			<div id="review-delete-question" class="question" hidden>
-				<p>Delete what you sent from this board? Workspace members will lose the feedback based on it.</p>
+				<p>
+					Delete what you sent from this board? Workspace members will lose the feedback based on
+					it.
+				</p>
 				<ui-button><button id="review-delete-confirm">Delete</button></ui-button>
 				<button id="review-delete-keep" type="button">Keep</button>
 			</div>

@@ -123,12 +123,34 @@ Register both redirect addresses for the organization.
 - Append `/oauth/callback/figma` to the public API base URL for the workspace connection.
 - Append `/figma/access` to the public web app origin for a member to confirm file access.
 
-Register the client ID, the client secret and the scopes in the workspace app settings.
-Select `current_user:read`, `file_metadata:read`, `file_content:read`, `file_versions:read`, `file_comments:read`, `file_comments:write`, `webhooks:read` and `webhooks:write`.
+In Figma, select `current_user:read`, `file_metadata:read`, `file_content:read`, `file_versions:read`, `file_comments:read`, `file_comments:write`, `webhooks:read` and `webhooks:write`.
 To include [folders](https://developers.figma.com/docs/rest-api/folders-endpoints/), use a private OAuth app with `folders:read`.
 With a public OAuth app, include individual files instead.
 
 Use an account that can [create webhooks](https://developers.figma.com/docs/rest-api/webhooks/) for the selected files or folders.
+
+1. In the workspace, open **Admin** and select **Integrations**.
+2. Under **Integration apps**, select **Register Figma app**. Enter the **Client ID** and **Client secret**.
+   If you enabled folder access in Figma, select `folders:read` under **Optional permissions**. Select **Register app**.
+   Skip this step if an app is already available for the workspace.
+3. In the Figma row, select **Connect**. Select **Connect Figma** and authorize the app in Figma.
+4. Open the connection and select **Include files**. In **Figma link or folder ID**, enter a file link or a numeric folder ID.
+   Select **Check connection** to see the name and file count. This check adds no files.
+5. Check the audience. A frame link includes the entire file. A folder includes its direct files and excludes subfolders.
+   - **Everyone in this workspace** is the default. Members can read the files in Work even without access in Figma.
+     Shared reviews can use these files.
+   - **Only members with confirmed Figma access** requires each member to [confirm each file](../user/integrations#read-a-design).
+     Confirmation lasts 15 minutes. Shared reviews cannot read these files.
+6. Select **Include file** or **Include folder**. Open **Work** and select **Figma** to verify the selection.
+
+To permit comments, replies and reactions on shared files, select **Allow comments in Figma**.
+To revoke this permission, select **Stop comments in Figma**. Changing this permission enables Reviews for the workspace.
+
+To change the audience, select **Remove…** beside the selection, confirm with **Remove**, then include it again.
+To end the connection, select **Disconnect Figma…**. Read the effects and select **Disconnect Figma**.
+Hephaestus stops reading the files and posting comments. The files and comments stay in Figma.
+If you reconnect, select the files and folders again.
+
 If a file does not appear, use **Check connection** with its link.
 If the check fails, verify the account's access in Figma and the app scopes.
 If the check succeeds, verify the selection and [who can read the file](../user/integrations#connect-figma).

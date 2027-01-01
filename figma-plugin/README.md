@@ -30,14 +30,13 @@ Use the Figma desktop app. The browser version of Figma cannot import a developm
 The manifest has the ID that Figma assigned to the plugin. The three builds share that ID, so import one folder at a time. Do not edit the built manifest: build again instead.
 After a new build into the same folder, Figma runs the new files the next time you open the plugin.
 
-The plugin captures work only in FigJam. It also opens in Figma Design, but there it only says to open a FigJam board.
+The plugin sends selections from FigJam. In Figma Design, it explains how to open a connected file in Work.
 It does not open in Figma Slides or Figma Buzz.
 
 ## Put the launcher card on a FigJam board
 
 The launcher is a FigJam widget: a card on the board that says **Get feedback from Hephaestus**.
-Click the card to open the Hephaestus panel for the section that holds the card.
-It works only in FigJam: it opens the panel for a section, and the plugin reads only FigJam boards so far.
+The card opens the Hephaestus panel in FigJam.
 
 1. Build the folder as above. The build writes the widget to `widget/` in the same folder and prints the path of its manifest.
 2. In a FigJam file, select **Widgets → Development → Import widget from manifest…** and choose `widget/manifest.json`.
