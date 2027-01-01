@@ -150,6 +150,27 @@ export const InUseAndArchived = meta.story({
 	},
 });
 
+/**
+ * Another admin published a text while the dialog was open, so the server refuses. Nothing is
+ * deleted, and Delete goes: the admin looks at the practice before a second try.
+ */
+export const ChangedAfterTheQuestion = meta.story({
+	play: async () => {
+		const dialog = await question();
+		await expectSettledVisible(dialog);
+		await userEvent.click(button("Delete practice"));
+		answer.resolve("CHANGED");
+
+		await expect(await screen.findByText("This practice changed after you asked")).toBeVisible();
+		await expect(dialog).toHaveTextContent("Nothing is deleted.");
+		await expect(screen.queryByRole("button", { name: /^Delet/u })).toBeNull();
+		await waitFor(async () => {
+			await expect(button("Close")).toHaveFocus();
+		});
+		await expect(button("Archive")).toHaveAttribute("data-variant", "outline");
+	},
+});
+
 /** The delete failed for another reason. The dialog stays, and Delete tries again. */
 export const DeleteFailed = meta.story({
 	play: async () => {

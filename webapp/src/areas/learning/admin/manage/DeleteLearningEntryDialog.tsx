@@ -23,15 +23,23 @@ export interface DeleteLearningEntryDialogProps {
 	/**
 	 * The competency or practice to delete, or `null` for a closed dialog. The route keeps it until
 	 * the server has deleted it, so the dialog stays open while the delete runs and after a failure.
+	 * The question is about the entry as it was when the dialog opened: a later read of the same
+	 * entry does not change it.
 	 */
 	entry: ManagedEntry | null;
 	/** The delete is on its way. The dialog takes no second press and does not close. */
 	pending: boolean;
 	/**
 	 * Why the last delete of this entry did not happen. `IN_USE`: a criterion, a Check or a Finding
-	 * names the entry now (409 `learning-entry-in-use`). Every other failure gives its error.
+	 * names the entry now (409 `learning-entry-in-use`). `CHANGED`: its version in use or its draft
+	 * is no longer the one of the question (409 `changed-since-shown`). Every other failure gives
+	 * its error.
 	 */
-	failure: "IN_USE" | { error: unknown } | null;
+	failure: "IN_USE" | "CHANGED" | { error: unknown } | null;
+	/**
+	 * The entry is the one of the question. The server takes its `currentVersion` and the revision
+	 * of its draft, and refuses if one of them changed.
+	 */
 	onConfirm: (entry: ManagedEntry) => void;
 	/** The milder way, for an entry that members see. Runs at once, and the dialog closes. */
 	onArchive: (entry: ManagedEntry) => void;
@@ -52,10 +60,15 @@ export function DeleteLearningEntryDialog({
 	finalFocus,
 	...question
 }: DeleteLearningEntryDialogProps) {
-	// A closing dialog still shows the entry that it asked about.
+	// The entry of the question. A closing dialog still shows it, and a read behind the open dialog
+	// does not replace it: the admin said yes to what the dialog opened with.
 	const [shown, setShown] = useState(entry);
-	if (entry !== null && entry !== shown) {
-		setShown(entry);
+	const [given, setGiven] = useState(entry);
+	if (entry !== given) {
+		setGiven(entry);
+		if (entry !== null && entry.key !== given?.key) {
+			setShown(entry);
+		}
 	}
 	return (
 		<AlertDialog
@@ -86,12 +99,13 @@ function DeleteQuestion({
 	onClose,
 }: Omit<DeleteLearningEntryDialogProps, "entry" | "finalFocus"> & { entry: ManagedEntry }) {
 	const footer = useRef<HTMLDivElement>(null);
-	// Delete goes when the server says that the entry is in use. The first button is the safe one.
+	// Delete goes when the server refuses for good. The first button is the safe one.
 	const keepFocusAfterRefusal = useFocusOnLeave(
 		() => footer.current?.querySelector("button") ?? null,
 	);
 	const kind = learningKindName(entry.kind).toLowerCase();
 	const inUse = failure === "IN_USE";
+	const refused = inUse || failure === "CHANGED";
 	const archives = entry.state === "ACTIVE";
 	return (
 		<>
@@ -112,12 +126,21 @@ function DeleteQuestion({
 						</AlertDescription>
 					</Alert>
 				)}
-				{failure !== null && failure !== "IN_USE" && (
+				{failure === "CHANGED" && (
+					<Alert variant="warning">
+						<AlertTitle>This {kind} changed after you asked</AlertTitle>
+						<AlertDescription>
+							Another admin published a text or saved a draft. Nothing is deleted. Close this and
+							look at the {kind} before you delete it.
+						</AlertDescription>
+					</Alert>
+				)}
+				{typeof failure === "object" && failure !== null && (
 					<QueryErrorAlert title={`We could not delete this ${kind}`} error={failure.error} />
 				)}
 			</AlertRegion>
 			<AlertDialogFooter ref={footer}>
-				<AlertDialogCancel disabled={pending}>{inUse ? "Close" : "Cancel"}</AlertDialogCancel>
+				<AlertDialogCancel disabled={pending}>{refused ? "Close" : "Cancel"}</AlertDialogCancel>
 				{archives && (
 					<Button
 						variant={inUse ? "default" : "outline"}
@@ -130,7 +153,7 @@ function DeleteQuestion({
 						Archive
 					</Button>
 				)}
-				{!inUse && (
+				{!refused && (
 					<AlertDialogAction
 						ref={keepFocusAfterRefusal}
 						variant="destructive"
