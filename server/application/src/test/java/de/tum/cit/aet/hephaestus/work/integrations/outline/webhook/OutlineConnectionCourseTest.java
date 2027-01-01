@@ -1,9 +1,14 @@
 package de.tum.cit.aet.hephaestus.work.integrations.outline.webhook;
 
-import static org.mockito.Mockito.when;
-import static org.mockito.Mockito.verify;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
@@ -12,22 +17,6 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineWebhookEvents.Payload;
 import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationEvents;
-import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
-import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter;
-import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply.ThrottleException;
-import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
-import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineTestIntegration;
-import de.tum.cit.aet.hephaestus.work.integrations.outline.sync.OutlineDocumentSyncService;
-import java.time.Instant;
-import org.mockito.ArgumentCaptor;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.mock;
-
-
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionDispatcher;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Location;
@@ -36,8 +25,11 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.UndoResu
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.State;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.UnconfirmedAction;
@@ -45,7 +37,12 @@ import de.tum.cit.aet.hephaestus.connections.integrations.UnconfirmedAction.Reso
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineTestIntegration;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.sync.OutlineDocumentSyncService;
 import java.net.URI;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
@@ -57,6 +54,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.codec.HttpMessageWriter;
@@ -84,11 +82,10 @@ class OutlineConnectionCourseTest extends BaseUnitTest {
     private final OutlineDocumentRepository documents = mock(OutlineDocumentRepository.class);
     private final Outline source = mock();
     private final OutlineDocumentSyncService sync = mock();
-    private final Integration<?, ?, Payload, ?> integration = OutlineTestIntegration.declared(source,sync,documents);
+    private final Integration<?, ?, Payload, ?> integration = OutlineTestIntegration.declared(source, sync, documents);
     private final Map<String, ActionDispatcher.Recorded> receipts = new LinkedHashMap<>();
-    private final ActionDispatcher dispatcher = new ActionDispatcher(
-            integration.actions(),
-            key -> Optional.ofNullable(receipts.get(key)));
+    private final ActionDispatcher dispatcher =
+            new ActionDispatcher(integration.actions(), key -> Optional.ofNullable(receipts.get(key)));
     private ConnectionClient client;
 
     private ConnectionClient connect(String team, Set<Operation> operations) {
@@ -144,57 +141,85 @@ class OutlineConnectionCourseTest extends BaseUnitTest {
 
     @Test
     void checksTheConnectionAndRechecksTheNativeAudienceAndDiscussionBeforeReplying() {
-        when(documents.matchesCurrent(1,5,DOCUMENT,"collection",3)).thenReturn(true);
+        when(documents.matchesCurrent(1, 5, DOCUMENT, "collection", 3)).thenReturn(true);
         assertThat(integration.connect().inspect(client).subject()).isEqualTo(BOT);
         var original = integration.current(client, "17", Optional.of(QUESTION)).orElseThrow();
         assertThat(original.version()).isEqualTo("3");
         assertThat(original.threadState()).isEqualTo("open");
         assertThat(wiki.writes).isEmpty();
         send(reply());
-        var answered = integration.current(client,"17",Optional.of(QUESTION)).orElseThrow();
+        var answered = integration.current(client, "17", Optional.of(QUESTION)).orElseThrow();
         assertThat(answered.lastMessage()).isNotEqualTo(original.lastMessage());
         assertThat(answered.audience()).isEqualTo(original.audience());
         wiki.users = List.of();
-        assertThat(integration.current(client,"17",Optional.of(QUESTION))).isEmpty();
+        assertThat(integration.current(client, "17", Optional.of(QUESTION))).isEmpty();
         assertThat(wiki.writes).containsExactly("comments.create");
     }
 
     @Test
     void aVerifiedQuestionStartsOneTurnAndAnOlderDocumentUpdateStartsNone() {
         var proof = mock(Event.Connection.class);
-        var grant = OutlineClientFixture.access(1,"team",SERVER,new ConnectionFencingToken(5,IntegrationKind.OUTLINE,1,1));
+        var grant = OutlineClientFixture.access(
+                1, "team", SERVER, new ConnectionFencingToken(5, IntegrationKind.OUTLINE, 1, 1));
         when(source.delivery(proof)).thenReturn(grant);
         when(source.accepts(grant, Outline.Check.CURRENT)).thenReturn(true);
-        when(documents.matchesCurrent(1,5,DOCUMENT,"collection",3)).thenReturn(true);
+        when(documents.matchesCurrent(1, 5, DOCUMENT, "collection", 3)).thenReturn(true);
         var clients = mock(ConnectionClients.class);
-        var receiver = new Receiver(1,5);
+        var receiver = new Receiver(1, 5);
         when(clients.open(receiver)).thenReturn(client);
         var routing = mock(IntegrationEvents.Routing.class);
         when(routing.client(receiver)).thenReturn(client);
-        when(routing.facts(any(),eq(client.principal()),any())).thenReturn(
-                new EventRouter.Facts(true,true,false,false,false,false,false,Optional.empty(),Set.of(),Set.of()));
-        var handler = new OutlineWebhookEventHandler(integration,JsonMapper.shared(),new PassThroughTransactionTemplate(),
-                routing,source,sync,mock(),new OutlineObservations(documents,clients));
-        wiki.row(QUESTION).put("data",Map.of("type","doc","content",List.of(Map.of("type","paragraph","content",
-                List.of(Map.of("type","mention","attrs",Map.of("type","user","modelId",BOT)),
-                Map.of("type","text","text","Why this lock?"))))));
-        when(documents.observed(1,5,DOCUMENT,QUESTION)).thenReturn(Optional.of(
-                new OutlineDocumentRepository.Observed(17,3,PERSON,PERSON,null,null,"Why this lock?")));
+        when(routing.facts(any(), eq(client.principal()), any()))
+                .thenReturn(new EventRouter.Facts(
+                        true, true, false, false, false, false, false, Optional.empty(), Set.of(), Set.of()));
+        var handler = new OutlineWebhookEventHandler(
+                integration,
+                JsonMapper.shared(),
+                new PassThroughTransactionTemplate(),
+                routing,
+                source,
+                sync,
+                mock(),
+                new OutlineObservations(documents, clients));
+        wiki.row(QUESTION)
+                .put(
+                        "data",
+                        Map.of(
+                                "type",
+                                "doc",
+                                "content",
+                                List.of(Map.of(
+                                        "type",
+                                        "paragraph",
+                                        "content",
+                                        List.of(
+                                                Map.of(
+                                                        "type",
+                                                        "mention",
+                                                        "attrs",
+                                                        Map.of("type", "user", "modelId", BOT)),
+                                                Map.of("type", "text", "text", "Why this lock?"))))));
+        when(documents.observed(1, 5, DOCUMENT, QUESTION))
+                .thenReturn(Optional.of(
+                        new OutlineDocumentRepository.Observed(17, 3, PERSON, PERSON, null, null, "Why this lock?")));
         var steps = mock(EventSteps.class);
         when(steps.eventId()).thenReturn(123L);
-        when(steps.claimEvent()).thenReturn(true,false);
-        var question = new Event("outline","document",1L,Instant.now(),"""
+        when(steps.claimEvent()).thenReturn(true, false);
+        var question =
+                new Event("outline", "document", 1L, Instant.now(), """
             {"event":"comments.create","payload":{"id":"%s","model":{"documentId":"%s"}}}
-            """.formatted(QUESTION,DOCUMENT),proof,5L);
-        handler.handle(question,steps);
-        handler.handle(question,steps);
-        when(documents.observed(1,5,DOCUMENT,DOCUMENT)).thenReturn(Optional.of(
-                new OutlineDocumentRepository.Observed(17,3,PERSON,null,null,null,null)));
-        handler.handle(new Event("outline","document",1L,Instant.now(),"""
+            """.formatted(QUESTION, DOCUMENT), proof, 5L);
+        handler.handle(question, steps);
+        handler.handle(question, steps);
+        when(documents.observed(1, 5, DOCUMENT, DOCUMENT))
+                .thenReturn(Optional.of(new OutlineDocumentRepository.Observed(17, 3, PERSON, null, null, null, null)));
+        handler.handle(
+                new Event("outline", "document", 1L, Instant.now(), """
             {"event":"documents.update","payload":{"id":"%s","model":{"revision":2}}}
-            """.formatted(DOCUMENT),proof,5L),mock(EventSteps.class));
+            """.formatted(DOCUMENT), proof, 5L),
+                mock(EventSteps.class));
         var routed = ArgumentCaptor.forClass(EventRouter.Route.class);
-        verify(routing).apply(routed.capture(),eq(client.principal()),any());
+        verify(routing).apply(routed.capture(), eq(client.principal()), any());
         var route = routed.getValue();
         assertThat(route.effect()).isEqualTo(EventRouter.Effect.TURN);
         assertThat(route.to()).isEqualTo(EventRouter.Destination.SHARED);
@@ -206,26 +231,28 @@ class OutlineConnectionCourseTest extends BaseUnitTest {
     @Test
     void aDeletedOrHiddenDocumentHasNoCurrentConversation() {
         wiki.documentAnswer = HttpStatus.FORBIDDEN;
-        assertThat(integration.current(client,"17",Optional.of(QUESTION))).isEmpty();
+        assertThat(integration.current(client, "17", Optional.of(QUESTION))).isEmpty();
         wiki.documentAnswer = HttpStatus.NOT_FOUND;
-        assertThat(integration.current(client,"17",Optional.of(QUESTION))).isEmpty();
+        assertThat(integration.current(client, "17", Optional.of(QUESTION))).isEmpty();
         assertThat(wiki.writes).isEmpty();
     }
 
     @Test
     void aRateLimitDefersTheReadWithoutSendingAnything() {
         wiki.documentAnswer = HttpStatus.TOO_MANY_REQUESTS;
-        assertThatThrownBy(() -> integration.current(client,"17",Optional.of(QUESTION))).isInstanceOf(ThrottleException.class);
+        assertThatThrownBy(() -> integration.current(client, "17", Optional.of(QUESTION)))
+                .isInstanceOf(ThrottleException.class);
         assertThat(wiki.writes).isEmpty();
     }
 
     @Test
     void shouldCorrectItsOwnAnchoredComment() {
-        var item = new ActionInput.Address("17",Optional.empty());
-        var original = send(action("comment",KEY,new ActionInput.Comment(item, Optional.of("passage"),"Why?")));
+        var item = new ActionInput.Address("17", Optional.empty());
+        var original = send(action("comment", KEY, new ActionInput.Comment(item, Optional.of("passage"), "Why?")));
         var location = original.locations().getFirst();
-        assertThat(send(action("edit",LATER_KEY,new ActionInput.Edit(item,KEY,location,"The lock moved.")))).isEqualTo(original);
-        assertThat(wiki.writes).containsExactly("comments.create","comments.update");
+        assertThat(send(action("edit", LATER_KEY, new ActionInput.Edit(item, KEY, location, "The lock moved."))))
+                .isEqualTo(original);
+        assertThat(wiki.writes).containsExactly("comments.create", "comments.update");
     }
 
     @Test
@@ -333,7 +360,7 @@ class OutlineConnectionCourseTest extends BaseUnitTest {
         final Map<String, Map<String, Object>> rows = new LinkedHashMap<>();
         final List<String> writes = new ArrayList<>();
         JsonNode last = JSON.createObjectNode();
-        List<Map<String,Object>> users = List.of(Map.of("id",PERSON,"role","guest","isSuspended",false));
+        List<Map<String, Object>> users = List.of(Map.of("id", PERSON, "role", "guest", "isSuspended", false));
         HttpStatus documentAnswer = HttpStatus.OK;
         HttpStatus writeAnswer = HttpStatus.OK;
         HttpStatus readAnswer = HttpStatus.OK;
@@ -378,9 +405,27 @@ class OutlineConnectionCourseTest extends BaseUnitTest {
                                 "data",
                                 Map.of("team", Map.of("id", "team"), "user", Map.of("id", BOT, "isSuspended", false))));
             if (method.equals("documents.info")) {
-                if (documentAnswer.isError()) return json(documentAnswer,Map.of("error",documentAnswer == HttpStatus.NOT_FOUND ? "not_found" : "authorization_error"));
-                return json(HttpStatus.OK, Map.of("data", Map.of("id", DOCUMENT, "text", "One passage. Same. Same.",
-                        "collectionId","collection","revision",3,"publishedAt","2026-11-30T00:00:00Z")));
+                if (documentAnswer.isError())
+                    return json(
+                            documentAnswer,
+                            Map.of(
+                                    "error",
+                                    documentAnswer == HttpStatus.NOT_FOUND ? "not_found" : "authorization_error"));
+                return json(
+                        HttpStatus.OK,
+                        Map.of(
+                                "data",
+                                Map.of(
+                                        "id",
+                                        DOCUMENT,
+                                        "text",
+                                        "One passage. Same. Same.",
+                                        "collectionId",
+                                        "collection",
+                                        "revision",
+                                        3,
+                                        "publishedAt",
+                                        "2026-11-30T00:00:00Z")));
             }
             if (method.equals("documents.users")) return page(users);
             if (method.equals("comments.list")) return page(List.copyOf(rows.values()));
@@ -430,14 +475,15 @@ class OutlineConnectionCourseTest extends BaseUnitTest {
         }
 
         private static Mono<ClientResponse> page(List<?> data) {
-            return json(HttpStatus.OK,Map.of("pagination",Map.of("offset",0,"limit",100,"total",data.size()),"data",data));
+            return json(
+                    HttpStatus.OK,
+                    Map.of("pagination", Map.of("offset", 0, "limit", 100, "total", data.size()), "data", data));
         }
 
         private static Mono<ClientResponse> json(HttpStatus status, Object body) {
             var response = ClientResponse.create(status);
-            if (status == HttpStatus.TOO_MANY_REQUESTS) response.header("Retry-After","600");
-            return Mono.just(response
-                    .header(HttpHeaders.CONTENT_TYPE, "application/json")
+            if (status == HttpStatus.TOO_MANY_REQUESTS) response.header("Retry-After", "600");
+            return Mono.just(response.header(HttpHeaders.CONTENT_TYPE, "application/json")
                     .body(JSON.writeValueAsString(body))
                     .build());
         }
