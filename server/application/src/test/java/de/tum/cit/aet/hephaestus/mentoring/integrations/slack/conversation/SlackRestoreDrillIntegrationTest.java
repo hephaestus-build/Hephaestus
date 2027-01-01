@@ -61,7 +61,6 @@ import org.mockito.stubbing.OngoingStubbing;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -104,9 +103,6 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     @Autowired
     private IdentityRepository identities;
-
-    @Autowired
-    private TransactionTemplate transactions;
 
     @Autowired
     @FixtureSql.Rows

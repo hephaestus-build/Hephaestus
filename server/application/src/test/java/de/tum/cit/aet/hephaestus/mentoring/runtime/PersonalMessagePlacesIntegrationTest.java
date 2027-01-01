@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -53,7 +54,7 @@ class PersonalMessagePlacesIntegrationTest extends AbstractWorkspaceIntegrationT
         String slug = "personal-" + System.nanoTime();
         var workspace = createWorkspace(slug, "Personal messages", slug, AccountType.ORG, persistUser(slug + "-owner"));
         long owner = ownerOf(workspace);
-        long other = persistAccount("Other").getId();
+        long other = Objects.requireNonNull(persistAccount("Other").getId());
         var connection = ConnectionFixtures.slack(workspace.getId(), new SlackConfig("T1", "UBOT", null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         var receiver = new Receiver(
@@ -119,7 +120,7 @@ class PersonalMessagePlacesIntegrationTest extends AbstractWorkspaceIntegrationT
         String slug = "answer-" + System.nanoTime();
         var workspace = createWorkspace(slug, "Personal messages", slug, AccountType.ORG, persistUser(slug + "-owner"));
         long owner = ownerOf(workspace);
-        long other = persistAccount("Unrelated").getId();
+        long other = Objects.requireNonNull(persistAccount("Unrelated").getId());
         long ws = workspace.getId();
         var connection = ConnectionFixtures.slack(ws, new SlackConfig("T1", "UBOT", null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
