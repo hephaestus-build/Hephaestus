@@ -4,6 +4,7 @@ import {
 	figureDescription,
 	figureLine,
 	figureName,
+	guideFigurePath,
 	hasFigurePlaceholder,
 	insertBlock,
 	MAX_SVG_BYTES,
@@ -47,30 +48,30 @@ describe("insertBlock", () => {
 
 describe("withoutFigure", () => {
 	it("removes every line that shows the figure and leaves the rest", () => {
-		const markdown = `Intro.\n\n${figureLine("split")}\n\nMiddle ![Two](figures/split.svg "t") text.\n\n![Other](figures/other.svg)`;
-		expect(withoutFigure(markdown, "split")).toBe(
+		const markdown = `Intro.\n\n${figureLine(guideFigurePath("split"))}\n\nMiddle ![Two](figures/split.svg "t") text.\n\n![Other](figures/other.svg)`;
+		expect(withoutFigure(markdown, guideFigurePath("split"))).toBe(
 			"Intro.\n\nMiddle  text.\n\n![Other](figures/other.svg)",
 		);
 	});
 
 	it("does not touch a figure whose name only starts the same", () => {
-		expect(withoutFigure("![A](figures/split-order.svg)", "split")).toBe(
+		expect(withoutFigure("![A](figures/split-order.svg)", guideFigurePath("split"))).toBe(
 			"![A](figures/split-order.svg)",
 		);
 	});
 	it("removes full, collapsed and shortcut reference images while preserving definitions and code", () => {
 		const markdown =
 			"![One][square]\n\n![square][]\n\n![square]\n\n[square]: figures/split.svg\n\n`![Example][square]`\n\n```md\n![Example](figures/split.svg)\n\n\n```";
-		expect(withoutFigure(markdown, "split")).toBe(
+		expect(withoutFigure(markdown, guideFigurePath("split"))).toBe(
 			"[square]: figures/split.svg\n\n`![Example][square]`\n\n```md\n![Example](figures/split.svg)\n\n\n```",
 		);
-		expect(figureDescription(markdown, "split")).toBe("One");
+		expect(figureDescription(markdown, guideFigurePath("split"))).toBe("One");
 	});
 
 	it("preserves another image and a link that share a reference definition", () => {
 		const markdown =
 			"Intro ![Removed][Shared] and [kept link][Shared].\n\n![Other](figures/other.svg)\n\n[shared]: figures/split.svg";
-		expect(withoutFigure(markdown, "split")).toBe(
+		expect(withoutFigure(markdown, guideFigurePath("split"))).toBe(
 			"Intro  and [kept link][Shared].\n\n![Other](figures/other.svg)\n\n[shared]: figures/split.svg",
 		);
 	});
@@ -78,24 +79,29 @@ describe("withoutFigure", () => {
 	it("uses the first definition and leaves escaped image examples alone", () => {
 		const markdown =
 			"![Shown][square]\n\n\\![Example][square]\n\n[square]: figures/other.svg\n[square]: figures/split.svg";
-		expect(withoutFigure(markdown, "split")).toBe(markdown);
+		expect(withoutFigure(markdown, guideFigurePath("split"))).toBe(markdown);
 	});
 	it("preserves same-line inline-code spaces, hard breaks and indentation", () => {
 		expect(
-			withoutFigure("Before `a  b` ![caption](figures/split.svg)  \n\n    literal  text", "split"),
+			withoutFigure(
+				"Before `a  b` ![caption](figures/split.svg)  \n\n    literal  text",
+				guideFigurePath("split"),
+			),
 		).toBe("Before `a  b`   \n\n    literal  text");
 	});
 });
 
 describe("figureDescription", () => {
 	it("reads what the text says the figure shows", () => {
-		expect(figureDescription("![Three changes](figures/split.svg)", "split")).toBe("Three changes");
-		expect(figureDescription("![](figures/split.svg)", "split")).toBeUndefined();
+		expect(figureDescription("![Three changes](figures/split.svg)", guideFigurePath("split"))).toBe(
+			"Three changes",
+		);
+		expect(figureDescription("![](figures/split.svg)", guideFigurePath("split"))).toBeUndefined();
 	});
 });
 
 it("finds a figure line whose description was never written", () => {
-	expect(hasFigurePlaceholder(figureLine("split"))).toBe(true);
+	expect(hasFigurePlaceholder(figureLine(guideFigurePath("split")))).toBe(true);
 	expect(hasFigurePlaceholder("![Three changes](figures/split.svg)")).toBe(false);
 });
 

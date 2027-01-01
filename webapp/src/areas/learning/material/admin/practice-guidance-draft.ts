@@ -70,8 +70,14 @@ export function figureName(fileName: string, taken: readonly string[]): string {
 	return name;
 }
 
-export function figureLine(name: string): string {
-	return `![${FIGURE_PLACEHOLDER}](figures/${name}.svg)`;
+/** The address that a guide writes for one of its figures. */
+export function guideFigurePath(name: string): string {
+	return `figures/${name}.svg`;
+}
+
+/** The line that shows a picture. `source` is its address as the text writes it. */
+export function figureLine(source: string): string {
+	return `![${FIGURE_PLACEHOLDER}](${source})`;
 }
 
 /** Puts a block on a paragraph of its own: an image glued to the sentence before it renders inline. */
@@ -95,7 +101,7 @@ type MarkdownNode =
 	| ReturnType<typeof fromMarkdown>
 	| ReturnType<typeof fromMarkdown>["children"][number];
 
-function figureImages(markdown: string, name: string) {
+function figureImages(markdown: string, source: string) {
 	const nodes: MarkdownNode[] = [];
 	const visit = (node: MarkdownNode): void => {
 		nodes.push(node);
@@ -112,20 +118,19 @@ function figureImages(markdown: string, name: string) {
 			definitions.set(node.identifier, node.url);
 		}
 	}
-	const path = `figures/${name}.svg`;
 	const images = nodes.filter((node) => node.type === "image" || node.type === "imageReference");
 	return images.filter((node) =>
-		node.type === "image" ? node.url === path : definitions.get(node.identifier) === path,
+		node.type === "image" ? node.url === source : definitions.get(node.identifier) === source,
 	);
 }
 
 /** Removes rendered images of the figure; reference definitions and code examples stay intact. */
-export function withoutFigure(markdown: string, name: string): string {
+export function withoutFigure(markdown: string, source: string): string {
 	const changedLines = new Set<number>();
 	let remaining = "";
 	let cursor = 0;
 	let lineIndex = 0;
-	for (const image of figureImages(markdown, name)) {
+	for (const image of figureImages(markdown, source)) {
 		const start = image.position?.start.offset;
 		const end = image.position?.end.offset;
 		if (start !== undefined && end !== undefined) {
@@ -155,8 +160,8 @@ export function withoutFigure(markdown: string, name: string): string {
 }
 
 /** What the first rendered image says the figure shows, for inline and reference image syntax. */
-export function figureDescription(markdown: string, name: string): string | undefined {
-	const description = figureImages(markdown, name)[0]?.alt?.trim();
+export function figureDescription(markdown: string, source: string): string | undefined {
+	const description = figureImages(markdown, source)[0]?.alt?.trim();
 	return description === undefined || description.length === 0 ? undefined : description;
 }
 

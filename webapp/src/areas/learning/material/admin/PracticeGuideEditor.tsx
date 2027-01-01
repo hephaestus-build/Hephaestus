@@ -23,6 +23,7 @@ import {
 	figureDescription,
 	figureLine,
 	figureName,
+	guideFigurePath,
 	hasGuide,
 	insertBlock,
 	MAX_GUIDE_FIGURES,
@@ -71,7 +72,7 @@ export function PracticeGuideEditor({
 
 	const addFigure = (svg: string, filename: string) => {
 		const name = figureName(filename, names);
-		const line = figureLine(name);
+		const line = figureLine(guideFigurePath(name));
 		// Removing a figure or the guide shortens the text under a cursor that stayed where it was.
 		const at = Math.min(cursor.current ?? value.markdown.length, value.markdown.length);
 		const markdown = insertBlock(value.markdown, line, at);
@@ -82,7 +83,7 @@ export function PracticeGuideEditor({
 
 	const removeFigure = (name: string) => {
 		onChange({
-			markdown: withoutFigure(value.markdown, name),
+			markdown: withoutFigure(value.markdown, guideFigurePath(name)),
 			figures: Object.fromEntries(Object.entries(value.figures).filter(([key]) => key !== name)),
 		});
 	};
@@ -173,7 +174,7 @@ export function PracticeGuideEditor({
 							<li key={name} className="flex items-start gap-3 rounded-lg border p-2">
 								<PracticeVisual
 									svg={value.figures[name] ?? ""}
-									alt={figureDescription(value.markdown, name) ?? `Figure ${name}`}
+									alt={figureDescription(value.markdown, guideFigurePath(name)) ?? `Figure ${name}`}
 									className="w-28 shrink-0"
 								/>
 								<div className="min-w-0 flex-1 space-y-1">

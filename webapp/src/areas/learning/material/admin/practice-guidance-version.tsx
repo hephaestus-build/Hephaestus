@@ -1,7 +1,7 @@
 import type { PracticeGuide, PracticeVisual as PracticeVisualValue } from "@/api/types.gen";
 import { PracticeVisual } from "@/areas/learning/material/guidance/PracticeVisual";
 
-import { figureDescription } from "./practice-guidance-draft";
+import { figureDescription, guideFigurePath } from "./practice-guidance-draft";
 
 /** One version of a visual, for an admin comparing versions: the picture, then its description. */
 export function PracticeVisualVersion({ visual }: { visual: PracticeVisualValue }) {
@@ -37,7 +37,7 @@ export function PracticeGuideVersion({ guide }: { guide: PracticeGuide }) {
 						<li key={name} className="flex flex-col gap-1">
 							<PracticeVisual
 								svg={guide.figures[name] ?? ""}
-								alt={figureDescription(guide.markdown, name) ?? `Figure ${name}`}
+								alt={figureDescription(guide.markdown, guideFigurePath(name)) ?? `Figure ${name}`}
 							/>
 							<p className="font-mono text-xs text-muted-foreground">figures/{name}.svg</p>
 						</li>
