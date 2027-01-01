@@ -93,8 +93,15 @@ class BoundClientsTest {
         var next = mock(Transport.class);
         var principal = transport.principal();
         when(next.principal()).thenReturn(principal);
-        when(endpoint.bind(receiver, 3, NotebookProvider.ORIGIN, "book", new ConnectionVersion(0, 1), Set.of(),
-                Optional.of(new CredentialBundle.BearerToken("example", null)))).thenReturn(next);
+        when(endpoint.bind(
+                        receiver,
+                        3,
+                        NotebookProvider.ORIGIN,
+                        "book",
+                        new ConnectionVersion(0, 1),
+                        Set.of(),
+                        Optional.of(new CredentialBundle.BearerToken("example", null))))
+                .thenReturn(next);
         var client = clients.open(receiver);
         assertThat(client.send(NotebookProvider.FIND, "first")).isEmpty();
         verify(next).read(NotebookProvider.FIND, "first");
