@@ -2878,6 +2878,14 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         assertThat(memberships.get(0).propertyNames())
                 .containsExactlyInAnyOrder("workspace_id", "connection_id", "collection_id", "permission");
         assertThat(memberships.get(0).path("collection_id").asLong()).isEqualTo(999000L);
+        assertThat(memberships.get(0).path("permission").asString()).isEqualTo("read");
+        var groups = outlineStores.path("outline.group_membership");
+        assertThat(groups.size()).isOne();
+        assertThat(groups.get(0).propertyNames())
+                .containsExactlyInAnyOrder("workspace_id", "connection_id", "group_id");
+        assertThat(groups.get(0).path("workspace_id").asLong()).isEqualTo(firstWorkspace);
+        assertThat(groups.get(0).path("connection_id").asLong()).isEqualTo(outlineConnection.getId());
+        assertThat(groups.get(0).path("group_id").asString()).isEqualTo("group-999000");
         var readers = outlineStores.path("outline.document_user");
         assertThat(readers.size()).isOne();
         assertThat(readers.get(0).propertyNames())
@@ -3116,13 +3124,17 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 SELECT identity_id FROM outline.document_user WHERE workspace_id=? AND connection_id=?
                 UNION ALL
                 SELECT identity_id FROM outline.collection_membership WHERE workspace_id=? AND connection_id=?
+                UNION ALL
+                SELECT identity_id FROM outline.group_membership WHERE workspace_id=? AND connection_id=?
                 """,
                         Long.class,
                         firstWorkspace,
                         outlineConnection.getId(),
                         firstWorkspace,
+                        outlineConnection.getId(),
+                        firstWorkspace,
                         outlineConnection.getId()))
-                .containsExactly(otherOutlineIdentity, otherOutlineIdentity);
+                .containsExactly(otherOutlineIdentity, otherOutlineIdentity, otherOutlineIdentity);
         assertThat(ownerJdbc.queryForList("""
                 SELECT reason FROM review_target WHERE workspace_id=? AND review_id=? AND person_account_id=?
                     AND closure IS NULL AND closure_digest IS NULL AND closed_at IS NOT NULL

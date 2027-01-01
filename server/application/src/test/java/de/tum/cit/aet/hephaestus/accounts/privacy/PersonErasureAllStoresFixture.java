@@ -48,8 +48,10 @@ final class PersonErasureAllStoresFixture {
             "figma.member_grant",
             "figma.file_access",
             "outline.collection",
+            "outline.group",
             "outline.document",
             "outline.document_user",
+            "outline.group_membership",
             "outline.collection_membership",
             "outline.document_collaborator",
             "outline.comment",
@@ -1738,6 +1740,15 @@ final class PersonErasureAllStoresFixture {
                 TEAM_DOCUMENT,
                 "content_hash",
                 TEAM_DOCUMENT);
+        String group = "group-" + collectionId;
+        outlineRow("outline.group", """
+                INSERT INTO outline."group"(workspace_id, connection_id, group_id, name, synced_at)
+                VALUES (?, ?, ?, 'Project team', now()) RETURNING id
+                """, workspace, connection, group);
+        outlineRow("outline.group_membership", """
+                INSERT INTO outline.group_membership(workspace_id, connection_id, group_id, identity_id)
+                VALUES (?, ?, ?, ?) RETURNING id
+                """, workspace, connection, group, identity);
         outlineRow("outline.collection_membership", """
                 INSERT INTO outline.collection_membership(workspace_id, connection_id, collection_id, identity_id, permission)
                 VALUES (?, ?, ?, ?, 'read') RETURNING id
@@ -1976,11 +1987,12 @@ final class PersonErasureAllStoresFixture {
                             "figma.member_grant",
                             "figma.file_access",
                             "outline.document_user",
+                            "outline.group_membership",
                             "outline.collection_membership",
                             "outline.document_collaborator")
                     .contains(row.table()))
                 assertThat(remaining).as("erased %s", row.table()).isEmpty();
-            if (Set.of("outline.comment", "outline.revision", "outline.collection", "outline.document")
+            if (Set.of("outline.comment", "outline.revision", "outline.collection", "outline.group", "outline.document")
                     .contains(row.table()))
                 assertThat(remaining).as("kept %s", row.table()).hasSize(1);
             if (row.table().equals("figma.file")) {
