@@ -502,7 +502,7 @@ class ItemEvidenceTest {
     }
 
     @Test
-    void followsAStoredLinkAcrossConnectionsOnlyWhileBothEndsAreVisible() {
+    void followsAStoredLinkAcrossConnectionsOnlyWhileBothEndsAreVisible() throws IOException {
         var left = bound(2, "3", "https://notes7.example/9?v1#paragraph");
         var right = bound(7, "9", "referenced");
         var readers = List.of(left.reader(), right.reader());
