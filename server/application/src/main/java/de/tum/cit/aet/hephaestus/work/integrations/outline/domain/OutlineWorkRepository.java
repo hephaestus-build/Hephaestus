@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.Outline
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.repository.Repository;
@@ -19,12 +20,14 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
           AND i.removed_at IS NULL
         """;
 
-    String SELECTED =
+    String VISIBLE =
             """
-        WHERE d.workspace_id=:workspaceId AND (:item=0 OR i.id=:item)
+        WHERE d.workspace_id=:workspaceId
         """ + OutlineDocumentRepository.CURRENT_DOCUMENT + """
         AND (i.id=:#{#reader.sharedItem()} OR EXISTS (SELECT 1
         """ + OutlineDocumentRepository.DOCUMENT_USER + ")) ";
+
+    String SELECTED = VISIBLE + " AND (:item=0 OR i.id=:item) ";
 
     String WRITERS = """
         SELECT d.connection_id, d.created_by_subject AS subject
@@ -99,6 +102,49 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
           ) w WHERE w.connection_id=d.connection_id AND btrim(w.subject)<>''
             AND NOT w.subject=ANY(CAST(:allowed AS text[])))
         """;
+
+    record Selection(Optional<Set<String>> items) {
+        public boolean restricted() {
+            return items.isPresent();
+        }
+
+        public String[] ids() {
+            return items.orElse(Set.of()).toArray(String[]::new);
+        }
+    }
+
+    record Hit(long item, long revision) {}
+
+    String SCOPE = VISIBLE + """
+        AND (NOT :#{#selection.restricted()} OR CAST(i.id AS text)=ANY(CAST(:#{#selection.ids()} AS text[])))
+        """;
+    String TERMS = """
+        AND i.id IN (SELECT public.matching_items(:workspaceId, :#{#source.connectionId()}, :filter))
+        """;
+    String HITS = "SELECT DISTINCT i.id,d.outline_revision " + IMPORTED + SCOPE + PERMITTED;
+    String PAGE = " ORDER BY i.id LIMIT :size OFFSET :start ";
+
+    @NativeQuery("SELECT DISTINCT w.subject " + IMPORTED + " CROSS JOIN LATERAL ( " + WRITERS + ") w " + SCOPE + TERMS
+            + " AND btrim(w.subject)<>''")
+    List<String> matchingWriters(long workspaceId, Server source, Reader reader, Selection selection, String filter);
+
+    @NativeQuery(HITS + TERMS + PAGE)
+    List<Hit> search(
+            long workspaceId,
+            Server source,
+            Reader reader,
+            Selection selection,
+            String[] allowed,
+            String filter,
+            int start,
+            int size);
+
+    @NativeQuery(HITS + PAGE)
+    List<Hit> browse(
+            long workspaceId, Server source, Reader reader, Selection selection, String[] allowed, int start, int size);
+
+    @NativeQuery("SELECT count(DISTINCT i.id) " + IMPORTED + SCOPE + PERMITTED)
+    long countVisible(long workspaceId, Server source, Reader reader, Selection selection, String[] allowed);
 
     record Entry(
             long item,

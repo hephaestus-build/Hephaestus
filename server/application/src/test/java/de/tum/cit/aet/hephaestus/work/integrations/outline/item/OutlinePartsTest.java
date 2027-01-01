@@ -170,7 +170,9 @@ class OutlinePartsTest {
 
     @Test
     void documentAndItsLinksUseTheSameCurrentGrant() {
-        var found = reads.find(new Find(KIND, "road", new Page(0, 5)));
+        when(documents.search(eq(7L), eq(server), eq(viewer), any(), any(), eq("Diagram"), eq(0), eq(6)))
+                .thenReturn(List.of(new OutlineWorkRepository.Hit(41, 2)));
+        var found = reads.find(new Find(KIND, "Diagram", new Page(0, 5)));
         assertThat(found.items()).containsExactly(BODY.at("2"));
         var result = reads.search(new Search(BODY, "Diagram", new Page(0, 5)));
         assertThat(result.completeAt()).contains("2");
@@ -189,6 +191,15 @@ class OutlinePartsTest {
         assertThat(reads.open(BODY)).isEqualTo(Gap.REFUSED);
         assertThat(reads.resolve(url)).isEmpty();
         assertThat(reads.find(new Find(KIND, "", new Page(0, 5))).items()).isEmpty();
+    }
+
+    @Test
+    void pagesThePermittedDocumentsBeforeOpeningTheirBodies() {
+        when(documents.browse(eq(7L), eq(server), eq(viewer), any(), any(), eq(2), eq(2)))
+                .thenReturn(List.of(new OutlineWorkRepository.Hit(41, 2), new OutlineWorkRepository.Hit(43, 5)));
+        var matches = reads.find(new Find(KIND, "", new Page(2, 1)));
+        assertThat(matches.items()).containsExactly(BODY.at("2"));
+        assertThat(matches.next()).contains(new Page(3, 1));
     }
 
     @Test
