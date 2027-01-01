@@ -83,7 +83,7 @@ class GitHubGitCredentials implements GitCredentialSource {
                                 stored.connection().fencingToken(),
                                 cloneUrl,
                                 source,
-                                stored.token(),
+                                stored.bearer(),
                                 sync)))
                 .orElseGet(GitAccess.None::new);
     }
