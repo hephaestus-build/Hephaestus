@@ -74,9 +74,11 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
             "Reads a shared mirror row by name on any provider; only tests call it, to check what sync stored")
     Optional<Repository> findByNameWithOwner(String nameWithOwner);
 
+    @Transactional(readOnly = true)
     @EntityGraph(attributePaths = {"organization"})
     Optional<Repository> findByNativeIdAndProviderId(Long nativeId, Long providerId);
 
+    @Transactional(readOnly = true)
     @EntityGraph(attributePaths = {"organization"})
     Optional<Repository> findByNameWithOwnerAndProviderId(String nameWithOwner, Long providerId);
 
@@ -87,6 +89,7 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
      * @param id the repository ID
      * @return the repository with organization loaded, or empty if not found
      */
+    @Transactional(readOnly = true)
     @Query("SELECT r FROM Repository r LEFT JOIN FETCH r.organization WHERE r.id = :id")
     Optional<Repository> findByIdWithOrganization(@Param("id") Long id);
 
