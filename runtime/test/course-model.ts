@@ -135,16 +135,18 @@ export class CourseModel {
 	private judge(inputs: string[], pixels: string[]) {
 		const [first, second] = inputs;
 		assert.ok(first !== undefined);
-		if (this.stage === "review" && this.example.frameImage) {
+		if (this.stage === "review" && this.example.frameImage !== undefined) {
 			const { evidence: reads } = recheckInput.parse(JSON.parse(first));
 			const item = reads[0]?.receipt.pin.work;
-			assert.ok(item && first.includes(this.example.place));
+			assert.ok(item !== undefined && first.includes(this.example.place));
 			this.stage = "image";
 			return { name: "open", args: { item, part: "image", member: this.example.place } };
 		}
 		if (this.stage === "review" || this.stage === "image") {
-			if (this.stage === "image")
-				assert.deepEqual(pixels, ["data:image/png;base64," + this.example.frameImage]);
+			if (this.stage === "image") {
+				assert.ok(this.example.frameImage !== undefined);
+				assert.deepEqual(pixels, [`data:image/png;base64,${this.example.frameImage}`]);
+			}
 			const args = review(this.example, first, false);
 			this.stage = "comment";
 			return { name: "respond", args };
@@ -197,7 +199,9 @@ export class CourseModel {
 				originalKey: original.originalKey,
 				thread: original.thread,
 			});
-			return this.example.frameImage ? { ...correction, name: "correct" } : correction;
+			return this.example.frameImage === undefined
+				? correction
+				: { ...correction, name: "correct" };
 		}
 		return { name: "end", args: { reason: "No further action is due." } };
 	}
