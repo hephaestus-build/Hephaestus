@@ -82,7 +82,7 @@ These are the guarantees:
 | Audience | First line | Start here |
 | --- | --- | --- |
 | Developers | You can talk with Hephaestus about the skills you want to develop. | Ask your team for its Hephaestus address, sign in there, then follow Getting started. |
-| Team leads and mentors | Choose the practices your team values. Hephaestus adds feedback on everyday work alongside the guidance you give. | Ask your workspace admin to add the practices and turn on practice reviews. |
+| Team leads and mentors | Choose the practices your team values. Hephaestus adds feedback on everyday work alongside the guidance you give. | Ask your workspace admin to add the practices and turn on reviews. |
 | Educators | Use a workspace for a course or a project team. A workspace admin chooses the practices you teach and decides whether feedback also posts on the work. | Set up your workspace. |
 | Researchers | Hephaestus is the research platform for a study at TUM of whether and how AI-generated feedback improves how developers apply engineering practices. | Run a research program. Participants choose separately whether to allow research use of their data. |
 | Admins and self-hosters | Install the signed Helm chart on one Linux host or an existing Kubernetes cluster. | Follow First steps to set up sign-in, connect a repository, and assign a review model. |
@@ -518,7 +518,7 @@ It covers personal scope: the person's own questions to Hephaestus, and reviews 
 In-house also covers the reviews of the person's work in a team workspace.
 The choice of the member who asks for a board review applies in full.
 
-A practice review in a team workspace uses the workspace's model ([ADR 0178](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md)).
+A review in a team workspace uses the workspace's model ([ADR 0178](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md)).
 A connected identity does not grant membership or permission for AI processing.
 [AI models and spending](/user/ai-models#data-handling-and-ai-choices) describes model tiers and their enforcement.
 
@@ -556,7 +556,7 @@ A model brand is a display choice, not evidence of its operator.
 
 A missing brand has no logo.
 No AI ceiling allows a Not declared model.
-It serves only a team workspace's practice reviews, when no In-house or Cloud model is ready.
+It serves only reviews in a team workspace, when no In-house or Cloud model is ready.
 The admin row is Not declared.
 A workspace can change its models without changing the member's choice.
 Keep a choice visible when its model or integration is unavailable.
