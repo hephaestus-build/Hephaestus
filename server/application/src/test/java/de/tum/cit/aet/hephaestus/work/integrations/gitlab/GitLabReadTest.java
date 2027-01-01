@@ -102,7 +102,7 @@ class GitLabReadTest extends BaseUnitTest {
                 .thenReturn(revision(55, false), revision(44, true), revision(44, false));
         assertThat(current(Optional.empty())).isEmpty();
         assertThat(current(Optional.empty())).isEmpty();
-        assertThat(current(Optional.empty()).orElseThrow().version()).isEqualTo("head");
+        assertThat(current(Optional.empty()).orElseThrow().version().value()).isEqualTo("head");
     }
 
     @Test

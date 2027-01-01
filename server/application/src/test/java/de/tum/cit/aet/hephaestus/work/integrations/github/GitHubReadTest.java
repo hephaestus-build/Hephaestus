@@ -67,8 +67,8 @@ class GitHubReadTest extends BaseUnitTest {
     void followsTheHeadOfTheSelectedNode() {
         when(transport.read(GitHubWorkRequests.REVISION, PULL))
                 .thenReturn(revision("node", "old"), revision("node", "new"));
-        assertThat(current(Optional.empty()).orElseThrow().version()).isEqualTo("old");
-        assertThat(current(Optional.empty()).orElseThrow().version()).isEqualTo("new");
+        assertThat(current(Optional.empty()).orElseThrow().version().value()).isEqualTo("old");
+        assertThat(current(Optional.empty()).orElseThrow().version().value()).isEqualTo("new");
     }
 
     @Test
