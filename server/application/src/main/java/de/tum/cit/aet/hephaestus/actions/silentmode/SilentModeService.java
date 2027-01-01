@@ -101,9 +101,7 @@ public class SilentModeService implements SilentModeQuery {
     /** The stop and the change to every organization commit together. Release keeps every organization silent. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void turnOnWithEmergencyStop(long actor) {
-        boolean wasSending = !repository.readEngaged();
         repository.silenceOrganizations(STOP_REASON, Instant.now(), actor, true);
-        if (wasSending) changed(true, STOP_REASON, actor);
     }
 
     private SilentModeState changed(boolean engaged, @Nullable String reason, @Nullable Long actor) {
