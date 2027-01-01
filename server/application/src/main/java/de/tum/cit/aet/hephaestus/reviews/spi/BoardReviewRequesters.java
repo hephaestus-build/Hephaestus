@@ -7,7 +7,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Who asked for a review that reads their own words: a board, with the version that they sent, or a question. Its
- * results do not name that person, so nothing else says it.
+ * checks do not name that person, so nothing else says it.
  */
 public interface BoardReviewRequesters {
     /** Empty for a review of no board and with no question, and for one that the workspace does not hold. */

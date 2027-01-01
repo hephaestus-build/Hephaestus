@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFactsQuery;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -75,9 +75,8 @@ class DisabledIntegrationHistoryIntegrationTest extends AbstractSlackAndOutlineO
         var document = historyItem(DocumentEvents.DOCUMENT, 102);
         var refs = List.of(github, thread, document);
         for (var ref : refs) {
-            var result =
-                    data.result(history(ref), ResultOutcome.MET, Instant.now().minusSeconds(60));
-            get("/practices/reviews/" + result.getReviewId())
+            var check = data.check(history(ref), CheckOutcome.MET, Instant.now().minusSeconds(60));
+            get("/practices/reviews/" + check.getReviewId())
                     .expectStatus()
                     .isOk()
                     .expectBody()
@@ -100,7 +99,7 @@ class DisabledIntegrationHistoryIntegrationTest extends AbstractSlackAndOutlineO
                 "/practices/standings",
                 "/practice-profile/overview",
                 "/practices/reviews",
-                "/practices/results")) {
+                "/practices/checks")) {
             get(route).expectStatus().isOk().expectBody();
         }
         var foreign = data.scenario();
@@ -118,12 +117,12 @@ class DisabledIntegrationHistoryIntegrationTest extends AbstractSlackAndOutlineO
         var ref = lookup.work(scenario.workspace(), provider, true);
         merged(ref, null);
         var at = Instant.now().minusSeconds(60).truncatedTo(ChronoUnit.MICROS);
-        var result = data.result(history(ref), ResultOutcome.MET, at);
-        assertThat(timing.timelines(ref.workspaceId(), List.of(result.getReviewId()))
+        var check = data.check(history(ref), CheckOutcome.MET, at);
+        assertThat(timing.timelines(ref.workspaceId(), List.of(check.getReviewId()))
                         .getFirst()
                         .mergedAt())
                 .isNull();
-        assertThat(timing.facts(ref.workspaceId(), List.of(result.getReviewId()), at.minusSeconds(1), at.plusSeconds(1))
+        assertThat(timing.facts(ref.workspaceId(), List.of(check.getReviewId()), at.minusSeconds(1), at.plusSeconds(1))
                         .finishedAfterMerge())
                 .isEmpty();
         get("/practices/reviews/timing?allTime=true")
@@ -133,13 +132,13 @@ class DisabledIntegrationHistoryIntegrationTest extends AbstractSlackAndOutlineO
                 .jsonPath("$.finishedAfterMerge")
                 .isEqualTo(0);
         merged(ref, at.minusSeconds(30));
-        assertThat(timing.timelines(ref.workspaceId(), List.of(result.getReviewId()))
+        assertThat(timing.timelines(ref.workspaceId(), List.of(check.getReviewId()))
                         .getFirst()
                         .mergedAt())
                 .isEqualTo(at.minusSeconds(30));
-        assertThat(timing.facts(ref.workspaceId(), List.of(result.getReviewId()), at.minusSeconds(1), at.plusSeconds(1))
+        assertThat(timing.facts(ref.workspaceId(), List.of(check.getReviewId()), at.minusSeconds(1), at.plusSeconds(1))
                         .finishedAfterMerge())
-                .containsExactly(result.getReviewId());
+                .containsExactly(check.getReviewId());
     }
 
     private void merged(ItemRef ref, @Nullable Instant at) {
@@ -158,9 +157,9 @@ class DisabledIntegrationHistoryIntegrationTest extends AbstractSlackAndOutlineO
         var at = Instant.now().minusSeconds(60).truncatedTo(ChronoUnit.MICROS);
         var ref = lookup.work(scenario.workspace(), IdentityProviderType.GITHUB, true);
         merged(ref, at.minusSeconds(30));
-        data.result(history(ref), ResultOutcome.MET, at);
+        data.check(history(ref), CheckOutcome.MET, at);
         // The scenario's pull request item has no pull request row, so it has no merge facts.
-        data.result(scenario, ResultOutcome.MET, at);
+        data.check(scenario, CheckOutcome.MET, at);
 
         // One such review: the count is withheld, where a failed read of the merge facts would count zero.
         get("/practices/reviews/timing?allTime=true")

@@ -27,7 +27,7 @@ interface Words {
 }
 // What the model sees in one request, as the script needs it.
 export interface View {
-	mentor: boolean;
+	personal: boolean;
 	// The input of the turn: what a person wrote, what arrived, what the turn already did.
 	input: string;
 	// What a person wrote, if this turn answers a person.
@@ -91,7 +91,7 @@ const always = new Map<string, object>([
 		},
 	],
 ]);
-const operations = ["brief", "close", "follow", "open", "say", "send", "start", "task", "whoKnows"];
+const operations = ["follow", "say", "send", "start", "task"];
 export class World extends AsyncDisposableStack {
 	readonly token = randomBytes(32).toString("hex");
 	readonly db: Database;
@@ -108,7 +108,7 @@ export class World extends AsyncDisposableStack {
 	readonly ends: string[] = [];
 	// Why nothing was decided about news that no turn reads again by itself.
 	readonly unfinished: string[] = [];
-	// The goals that the Mentors made, beside the one that the person has.
+	// The goals that the personal sessions made, beside the one that the person has.
 	// What Java says about the item that a question names. An item without an entry stands as it was.
 	readonly subjects = new Map<string, SubjectNow>();
 	readonly goals: { id: string; words: string; startedBy: string; state: string }[] = [];
@@ -211,7 +211,9 @@ export class World extends AsyncDisposableStack {
 			return same;
 		}
 		if (op === "asked") {
-			const { messages } = this.db.call("inbox", { session: `work:${owner.slice(13)}` });
+			const { messages } = this.db.call("inbox", {
+				session: `shared:${owner.slice("session:shared:".length)}`,
+			});
 			const waits = this.requests.length === 0 || this.otherNews || messages.length > 0;
 			return {
 				requests: this.requests
@@ -258,7 +260,12 @@ export class World extends AsyncDisposableStack {
 					if (goal) {
 						Object.assign(goal, { words: asked.words, state: asked.state });
 					} else if (asked.id === undefined) {
-						this.goals.push({ id, words: asked.words, startedBy: "mentor", state: asked.state });
+						this.goals.push({
+							id,
+							words: asked.words,
+							startedBy: "hephaestus",
+							state: asked.state,
+						});
 					}
 				}
 				return {
@@ -275,8 +282,8 @@ export class World extends AsyncDisposableStack {
 					note: { text: "I lead the payments work.", revision: 1 },
 				};
 			}
-			case "results": {
-				return results(body);
+			case "checks": {
+				return checks(body);
 			}
 			case "about": {
 				const { subject } = z.object({ subject: z.object({ item: z.string() }) }).parse(body);
@@ -356,7 +363,7 @@ export class World extends AsyncDisposableStack {
 		);
 		const direct = raw.includes("in a direct message of another tool");
 		const view: View = {
-			mentor: direct || raw.includes("You are this person's Mentor"),
+			personal: direct || raw.includes("This conversation is private: only this person reads it."),
 			input: input.text,
 			asked: /^The person wrote:\n(?<text>[^\n]*)/mu.exec(input.text)?.groups?.text,
 			now: now.text,
@@ -365,12 +372,12 @@ export class World extends AsyncDisposableStack {
 				.flatMap(({ role, text }) => (role === "tool" ? [text] : [])),
 			raw,
 		};
-		// The rows of now name the session: a Mentor's profile and a work session's item. A direct
+		// The rows of now name the session: a personal session's profile and a shared session's item. A direct
 		// message holds neither, so there the call to Java before the request names it.
-		let owner = `session:work:${String(/On item:(?<id>[^\s:]+)/u.exec(now.text)?.groups?.id)}`;
-		if (view.mentor) {
+		let owner = `session:shared:${String(/On item:(?<id>[^\s:]+)/u.exec(now.text)?.groups?.id)}`;
+		if (view.personal) {
 			const sender = this.calls.findLast((one) => one.op === "dispatch")?.owner;
-			owner = String(direct ? sender : /session:mentor:\d+\/\d+/u.exec(raw)?.[0]);
+			owner = String(direct ? sender : /session:personal:\d+\/\d+/u.exec(raw)?.[0]);
 		}
 		this.prompts.push({ owner, raw });
 		return this.script(view, owner);
@@ -580,7 +587,7 @@ export class World extends AsyncDisposableStack {
 					"x-runtime-principal": person === undefined ? "system" : `account:${person}`,
 					"x-runtime-generation": "1",
 					"x-runtime-owner": `session:${address}`,
-					"x-runtime-audience": address.startsWith("mentor:") ? "PERSONAL" : "OPERATIONAL",
+					"x-runtime-audience": address.startsWith("personal:") ? "PERSONAL" : "OPERATIONAL",
 					...headers,
 				},
 				body: JSON.stringify({ workspace: this.workspace, key, body, op }),
@@ -635,10 +642,10 @@ export class World extends AsyncDisposableStack {
 		}
 		return all;
 	}
-	mentor(person: string): Address {
-		return `mentor:${this.workspace}/${person}`;
+	personal(person: string): Address {
+		return `personal:${this.workspace}/${person}`;
 	}
-	// A person writes to their Mentor in the app.
+	// A person writes to Hephaestus in the app.
 	async say(
 		person: string,
 		text: string,
@@ -646,11 +653,11 @@ export class World extends AsyncDisposableStack {
 		at = new Date().toISOString(),
 	) {
 		return this.post(
-			this.mentor(person),
+			this.personal(person),
 			"event",
 			key,
 			{
-				to: this.mentor(person),
+				to: this.personal(person),
 				at,
 				cause: { source: "person", id: person, at, root: key },
 				body: {
@@ -686,7 +693,7 @@ export class World extends AsyncDisposableStack {
 			.object({ content: z.array(z.object({ sender: z.string(), text: z.string() })) })
 			.parse(
 				await this.inspect(
-					this.mentor(person),
+					this.personal(person),
 					{ op: "entries", conversation: "main", size: 100 },
 					person,
 				),
@@ -699,7 +706,7 @@ export class World extends AsyncDisposableStack {
 	// Java wakes a session until the session has taken the wake. A wake has one key.
 	private async pump() {
 		for (const wake of this.db.takeWakes()) {
-			if (!wake.session.startsWith("mentor:") && !wake.session.startsWith("work:")) {
+			if (!wake.session.startsWith("personal:") && !wake.session.startsWith("shared:")) {
 				this.elsewhere.push(wake.session);
 			} else if (!this.waking.some((one) => one.session === wake.session)) {
 				this.wakes += 1;
@@ -767,7 +774,7 @@ export class World extends AsyncDisposableStack {
 	}
 }
 
-function results(body: unknown) {
+function checks(body: unknown) {
 	const { request } = z
 		.object({ request: z.object({ op: z.string(), id: z.string().optional() }) })
 		.parse(body);
@@ -780,5 +787,5 @@ function results(body: unknown) {
 	}
 	return request.id === "r1"
 		? { found: true, text: "Observation r1. Evidence: catch {} in retry.ts" }
-		: { found: false, text: "No observation has this id." };
+		: { found: false, text: "No check has this id." };
 }

@@ -28,7 +28,7 @@ public enum CascadeDependent {
     /**
      * A practice result about a source's work, with the feedback based on it.
      */
-    PRACTICE_RESULT(Home.STORE);
+    PRACTICE_CHECK(Home.STORE);
 
     /** Where the dependent lives. */
     public enum Home {

@@ -8,8 +8,8 @@ import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.TrialCitationDTO
 import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.TrialOutcomeDTO;
 import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.TrialProblemDTO;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -49,7 +49,7 @@ class McpTrialTest extends BaseUnitTest {
 
     private static TrialOutcomeDTO notMet() {
         return new TrialOutcomeDTO(
-                ResultOutcome.NOT_MET,
+                CheckOutcome.NOT_MET,
                 "The description does not say why.",
                 "The description lists the files and gives no reason.",
                 List.of(new TrialProblemDTO(
@@ -143,8 +143,8 @@ class McpTrialTest extends BaseUnitTest {
         var output = McpTrial.of(trial(null, "quote_unverified"), true);
 
         assertThat(output.withheldReason()).isEqualTo("QUOTE_UNVERIFIED");
-        assertThat(output.nextStep()).isEqualTo("RESULT_REFUSED");
-        assertThat(output.nextStepText()).isEqualTo(McpTrialCodes.stepSentence("RESULT_REFUSED"));
+        assertThat(output.nextStep()).isEqualTo("CHECK_REFUSED");
+        assertThat(output.nextStepText()).isEqualTo(McpTrialCodes.stepSentence("CHECK_REFUSED"));
         assertThat(output.outcomeText()).isNull();
     }
 
@@ -162,10 +162,10 @@ class McpTrialTest extends BaseUnitTest {
 
         assertThat(output.nextStep()).isNull();
         assertThat(output.nextStepText()).isNull();
-        assertThat(output.outcomeText()).isEqualTo(McpTrialCodes.outcomeSentence(ResultOutcome.NOT_MET));
+        assertThat(output.outcomeText()).isEqualTo(McpTrialCodes.outcomeSentence(CheckOutcome.NOT_MET));
     }
 
-    /** The SDK validates each result against the closed output schema, so a field outside it fails the call. */
+    /** The SDK validates each check against the closed output schema, so a field outside it fails the call. */
     @Test
     void shouldWriteExactlyTheFieldsThatTheOutputSchemaRequires() {
         var mapper = McpTools.withNulls(JsonMapper.builder().build());

@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.CopiedIdentityMatch;
+import de.tum.cit.aet.hephaestus.reviews.problem.ProblemHistory;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -53,7 +54,7 @@ final class CapturedPersonDataContributor implements PersonDataCatalog.Store {
         var rows = store.export(selection, frozenScope);
         if (store.store().equals("review_item")) return reviewItems(rows, selection, frozenScope);
         String ownerTable = switch (store.store()) {
-            case "result", "result_mark" -> "result";
+            case "review_check", "check_mark" -> "review_check";
             case "problem" -> "problem";
             case "feedback",
                     "feedback_basis",
@@ -85,12 +86,12 @@ final class CapturedPersonDataContributor implements PersonDataCatalog.Store {
         return metadata;
     }
 
-    /** A person sees an item in full only when each of its results is about them, because its detail is of all. */
+    /** A person sees an item in full only when each of its checks is about them, because its detail is of all. */
     private List<JsonNode> reviewItems(List<JsonNode> rows, PersonDataSelection selection, PersonScope scope) {
         if (rows.isEmpty()) return rows;
         var keys = selection.rows().getFirst().columns().keySet();
         var owned = Set.copyOf(jdbc.query(
-                "SELECT r.review_id,r.practice_id,r.item_id FROM result r"
+                "SELECT r.review_id,r.practice_id,r.item_id FROM review_check r"
                         + " JOIN jsonb_populate_recordset(NULL::review_item,CAST(:rows AS jsonb)) t"
                         + " USING(workspace_id,review_id,practice_id,item_id)"
                         + " GROUP BY r.workspace_id,r.review_id,r.practice_id,r.item_id"
@@ -128,14 +129,15 @@ final class CapturedPersonDataContributor implements PersonDataCatalog.Store {
                 .map(row -> UUID.fromString(row.asString()))
                 .collect(Collectors.toSet());
         if (ids.isEmpty()) return Set.of();
-        // A result of a board review names no person and belongs to the requester. A problem is the person's when a
-        // result of theirs says something about it.
+        // A check of a board review names no person and belongs to the requester. A problem is the person's when a
+        // check of theirs says something about it.
         String ofThePerson = "(t.about_account_id=:account OR t.review_id=ANY(:boardReviews))";
         String owned = switch (table) {
-            case "result" -> "SELECT t.id FROM result t WHERE " + ofThePerson + " AND t.id=ANY(:ids)";
+            case "review_check" -> "SELECT t.id FROM review_check t WHERE " + ofThePerson + " AND t.id=ANY(:ids)";
             case "problem" ->
-                "SELECT DISTINCT s.problem_id AS id FROM sighting s JOIN result t ON t.id=s.result_id"
-                        + " AND t.workspace_id=s.workspace_id WHERE " + ofThePerson + " AND s.problem_id=ANY(:ids)";
+                "SELECT DISTINCT s.problem_id AS id FROM " + ProblemHistory.ROWS
+                        + " s JOIN review_check t ON t.id=s.check_id" + " AND t.workspace_id=s.workspace_id WHERE "
+                        + ofThePerson + " AND s.problem_id=ANY(:ids)";
             default -> "SELECT t.id FROM " + table + " t WHERE t.person_account_id=:account AND t.id=ANY(:ids)";
         };
         return Set.copyOf(jdbc.query(
@@ -213,6 +215,6 @@ final class CapturedPersonDataContributor implements PersonDataCatalog.Store {
                 person.scmArtifactIds(),
                 List.copyOf(jobs),
                 person.names(),
-                person.derivedResultIds()));
+                person.derivedCheckIds()));
     }
 }

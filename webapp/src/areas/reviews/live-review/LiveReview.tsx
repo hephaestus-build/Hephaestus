@@ -20,10 +20,10 @@ import {
 	type WorkComment,
 	type WorkflowRun,
 } from "./live-review";
+import { ReviewChecks } from "./ReviewChecks";
 import { ReviewControls, type RepeatAction, type ReviewAction } from "./ReviewControls";
 import { ReviewDetail } from "./ReviewDetail";
 import { ReviewGlance } from "./ReviewGlance";
-import { ReviewResults } from "./ReviewResults";
 import { WorkflowRuns } from "./WorkflowRuns";
 
 /** The review was read, and the history of one of its runs was not. */
@@ -65,7 +65,7 @@ export interface LiveReviewProps {
 }
 
 /**
- * One Hephaestus review while it runs and after it: the work, the results by practice and
+ * One Hephaestus review while it runs and after it: the work, the checks by practice and
  * workflow, the comments on the work, and the workflow runs with their steps.
  * The same body serves a level of the drawer stack and a page.
  */
@@ -136,8 +136,8 @@ export function LiveReview({
 			<div className="grid min-w-0 items-start gap-6 @5xl/review:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
 				<div className={cn("grid min-w-0 gap-6", open && "@max-5xl/review:hidden")}>
 					{review.checks.length > 0 && (
-						<Section title="Review results" level={2}>
-							<ReviewResults review={review} selected={selected} onSelect={onSelect} />
+						<Section title="Review checks" level={2}>
+							<ReviewChecks review={review} selected={selected} onSelect={onSelect} />
 						</Section>
 					)}
 					{review.runs.length > 0 && (

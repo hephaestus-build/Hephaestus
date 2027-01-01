@@ -44,7 +44,6 @@ import { useNow } from "@/hooks/use-now";
 import { formatDay, formatDayTime, formatShortDay } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 
-import { UNVERIFIED_HISTORY_NOTE } from "@/components/practice-vocabulary/claim-currentness";
 import {
 	COPY_TITLE,
 	type CopySummary,
@@ -97,8 +96,8 @@ export interface ReviewedWorkOutcome {
 	/** When the work was reviewed; the timeline orders by it and shows it as the short day, "28 Aug". */
 	date: Date;
 	outcome: Outcome;
-	/** The observation that recorded what the review saw; an example's work has none. */
-	observationId?: string;
+	/** The check that recorded what the review saw; an example's work has none. */
+	checkId?: string;
 }
 
 /**
@@ -109,13 +108,13 @@ export interface CleanWork {
 	ref: ItemRef;
 	/** When the piece was reviewed; the timeline orders and dates it by this. */
 	date: Date;
-	/** The observation that counted it clean; an example's work has none. */
-	observationId?: string;
+	/** The check that counted it clean; an example's work has none. */
+	checkId?: string;
 }
 
-/** A piece of work on the card's timeline, by the observation that recorded it. */
-export interface WorkObservation {
-	observationId: string;
+/** A piece of work on the card's timeline, by the check that recorded it. */
+export interface WorkCheck {
+	checkId: string;
 	ref: ItemRef;
 }
 
@@ -148,7 +147,6 @@ export interface PracticeFeedbackCardGroup {
  */
 export interface PracticeFeedbackCardEntry {
 	feedbackId: string;
-	unverifiedHistory?: boolean;
 	practiceSlug: string;
 	practiceName: string;
 	/**
@@ -323,10 +321,10 @@ export interface PracticeFeedbackCardProps extends FeedbackRatingProps {
 	onOpenPractice?: (slug: string) => void;
 	onOpenGroup?: (slug: string) => void;
 	/**
-	 * Opens the observation behind a piece of work on the timeline. Without it, a piece links only
+	 * Opens the check behind a piece of work on the timeline. Without it, a piece links only
 	 * to the work itself.
 	 */
-	onOpenObservation?: (work: WorkObservation) => void;
+	onOpenCheck?: (work: WorkCheck) => void;
 	/**
 	 * The copy of this feedback on the work, under the work reviewed, behind a control that starts
 	 * closed and says the card's `copySummary`. It is mounted only while open, so a copy that reads for
@@ -408,12 +406,6 @@ const ZONE_HEADING = "text-sm font-semibold text-foreground";
 // Keep inner rules lighter than the outer edge so they do not look like the end of the card.
 export const CARD_EDGE = "rounded-xl border bg-background";
 const INNER_RULE = "border-border/50";
-
-function UnverifiedHistoryNotice({ unverified }: { unverified?: boolean }) {
-	return unverified === true ? (
-		<p className="text-xs text-muted-foreground">{UNVERIFIED_HISTORY_NOTE}</p>
-	) : null;
-}
 
 /**
  * One piece of practice feedback in zones a reader takes in at a glance. The top says what it is
@@ -576,7 +568,6 @@ function WordedCard({
 		state,
 		timestamp,
 		preparedAt,
-		unverifiedHistory,
 		copySummary,
 	},
 	usefulness,
@@ -594,7 +585,7 @@ function WordedCard({
 	onLearnMore,
 	onOpenPractice,
 	onOpenGroup,
-	onOpenObservation,
+	onOpenCheck,
 	copy,
 	why,
 	discuss,
@@ -711,7 +702,6 @@ function WordedCard({
 					<h3 id={headingId} className="text-lg font-semibold">
 						{headline}
 					</h3>
-					<UnverifiedHistoryNotice unverified={unverifiedHistory} />
 					{/*
 					 * The whole explanation under a heading that names it: it is short, and a clamp only hid the
 					 * reason behind a click.
@@ -780,7 +770,7 @@ function WordedCard({
 
 								earlier={earlier}
 								missing={missing}
-								onOpenObservation={onOpenObservation}
+								onOpenCheck={onOpenCheck}
 							/>
 						</div>
 						{(!closed || showsAnswers) && (

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.runtime;
 
-import static de.tum.cit.aet.hephaestus.mentoring.review.board.BoardPacketFixtures.result;
+import static de.tum.cit.aet.hephaestus.mentoring.review.board.BoardPacketFixtures.check;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -27,11 +27,11 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPlaces;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.Results;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.Checks;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewProducerPin;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads;
-import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.SealedBoardResult;
+import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.SealedBoardCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
 import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
@@ -70,8 +70,8 @@ class BoardFeedbackDeskTest {
 
     private final UUID review = UUID.randomUUID();
     private final Set<UUID> open = new HashSet<>(Set.of(review));
-    private final SealedBoardResult row =
-            result(PRACTICE, ResultOutcome.NOT_MET, "The route has no fallback", UUID.randomUUID(), NOW);
+    private final SealedBoardCheck row =
+            check(PRACTICE, CheckOutcome.NOT_MET, "The route has no fallback", UUID.randomUUID(), NOW);
 
     private final Members members = mock(Members.class);
     private final Workspaces workspaces = mock(Workspaces.class);
@@ -84,7 +84,7 @@ class BoardFeedbackDeskTest {
     private final SealedReviewReads sealed = mock(SealedReviewReads.class);
     private final FeedbackModeQuery modes = mock(FeedbackModeQuery.class);
     private final StoppedPractices stopped = mock(StoppedPractices.class);
-    private final Results results = mock(Results.class);
+    private final Checks checks = mock(Checks.class);
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
 
     private final BoardFeedbackDesk desk = new BoardFeedbackDesk(
@@ -97,7 +97,7 @@ class BoardFeedbackDeskTest {
             records,
             store,
             new BoardFeedbackRead(sealed, modes, stopped, new ObjectMapper()),
-            results,
+            checks,
             Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
@@ -128,12 +128,12 @@ class BoardFeedbackDeskTest {
         reviewed(review, 9, row);
     }
 
-    private void reviewed(UUID one, long requester, SealedBoardResult result) {
+    private void reviewed(UUID one, long requester, SealedBoardCheck check) {
         when(requesters.requesterOf(WS, one))
                 .thenReturn(Optional.of(new BoardReviewRequesters.Requester(requester, true)));
         when(reviews.holdBoardReview(WS, one))
                 .thenReturn(Optional.of(new ReviewProducerPin.BoardReview(requester, BOARD)));
-        when(sealed.forBoard(WS, BOARD, one)).thenReturn(List.of(result));
+        when(sealed.forBoard(WS, BOARD, one)).thenReturn(List.of(check));
     }
 
     private Waiting read() {
@@ -146,7 +146,7 @@ class BoardFeedbackDeskTest {
                 read.review(),
                 read.seen(),
                 body,
-                List.of(row.result().id().toString()));
+                List.of(row.check().id().toString()));
     }
 
     @Test
@@ -159,18 +159,18 @@ class BoardFeedbackDeskTest {
         verify(store).write(post.capture());
         assertThat(post.getValue().body()).isEqualTo("Add a route");
         assertThat(post.getValue().boardId()).isEqualTo(BOARD);
-        assertThat(post.getValue().results()).containsExactly(row.result().id());
+        assertThat(post.getValue().checks()).containsExactly(row.check().id());
 
         assertThat(desk.write(WS, ITEM, words)).isEqualTo(Answer.NOT_WAITING);
         assertThat(desk.waiting(WS, ITEM)).isNull();
         verifyNoMoreInteractions(store);
     }
 
-    /** The text can hold words of a result that is gone, so it is not stored. */
+    /** The text can hold words of a check that is gone, so it is not stored. */
     @Test
     void shouldAskToReadAgainWhenTheBoardReadsDifferently() {
         var words = words(read(), "Add a route");
-        var other = result(PRACTICE, ResultOutcome.NOT_MET, "Another result", row.versionId(), NOW);
+        var other = check(PRACTICE, CheckOutcome.NOT_MET, "Another check", row.versionId(), NOW);
         when(sealed.forBoard(WS, BOARD, review)).thenReturn(List.of(row, other));
 
         assertThat(desk.write(WS, ITEM, words)).isEqualTo(Answer.CHANGED);
@@ -180,10 +180,9 @@ class BoardFeedbackDeskTest {
 
     /** A mark that commits after the read of the board is seen by the hold. */
     @Test
-    void shouldNotStoreWordsThatRestOnAResultMarkedIncorrect() {
-        when(results.holdForBoard(
-                        WS, Set.of(row.versionId()), Set.of(row.result().id()), Set.of()))
-                .thenReturn(Map.of(row.result().id(), new Results.Held.MarkedIncorrect()));
+    void shouldNotStoreWordsThatRestOnACheckMarkedIncorrect() {
+        when(checks.holdForBoard(WS, Set.of(row.versionId()), Set.of(row.check().id()), Set.of()))
+                .thenReturn(Map.of(row.check().id(), new Checks.Held.MarkedIncorrect()));
         assertThat(desk.write(WS, ITEM, words(read(), "Add a route"))).isEqualTo(Answer.CHANGED);
         verifyNoInteractions(records, store);
     }
@@ -207,7 +206,7 @@ class BoardFeedbackDeskTest {
     @Test
     void shouldGiveTheReviewsOfABoardOneAfterTheOther() {
         var newer = UUID.randomUUID();
-        reviewed(newer, 10, result(PRACTICE, ResultOutcome.MET, "The route has a fallback", row.versionId(), NOW));
+        reviewed(newer, 10, check(PRACTICE, CheckOutcome.MET, "The route has a fallback", row.versionId(), NOW));
         when(requesters.ofBoard(WS, ITEM)).thenReturn(List.of(newer, review));
         open.add(newer);
 

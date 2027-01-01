@@ -10,12 +10,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-/**
- * Instance-scoped login providers. Not workspace-scoped — sign-in options are global to the
- * deployment, hence {@link WorkspaceAgnostic}.
- */
 @Repository
-@WorkspaceAgnostic("Login providers are instance-global sign-in options, not workspace-scoped")
+@WorkspaceAgnostic("Sign-in methods belong to the organization that the host selects")
 public interface LoginProviderRepository extends JpaRepository<LoginProvider, Long> {
     Optional<LoginProvider> findByRegistrationId(String registrationId);
 
@@ -36,15 +32,15 @@ public interface LoginProviderRepository extends JpaRepository<LoginProvider, Lo
 
     Optional<LoginProvider> findByTypeAndBaseUrl(LoginProvider.ProviderType type, String baseUrl);
 
-    List<LoginProvider> findByTypeAndBaseUrlIn(LoginProvider.ProviderType type, List<String> baseUrls);
+    List<LoginProvider> findByTypeAndServerIdIn(LoginProvider.ProviderType type, List<Long> serverIds);
 
     /** Enabled providers, ordered for a stable login-page display. */
     List<LoginProvider> findByEnabledTrueOrderByDisplayNameAsc();
 
     /** Every row, locked, for the system key rotation ({@code SystemKeyRotation}). */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT x FROM LoginProvider x ORDER BY x.id")
-    List<LoginProvider> lockAllForKeyRotation();
+    @Query("SELECT x FROM IntegrationApp x ORDER BY x.id")
+    List<IntegrationApp> lockAppsForKeyRotation();
 
     /**
      * An update writes every column back, so it locks the row: a system key rotation that resealed the secret meanwhile

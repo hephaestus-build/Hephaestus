@@ -29,7 +29,7 @@ class PracticeReviewHttpSurfaceTest extends HephaestusArchitectureTest {
         assertThat(controllers)
                 .allMatch(type -> type.isAnnotatedWith(RequireAtLeastWorkspaceAdmin.class)
                         || type.isAnnotatedWith(RequireWorkspaceAdminMembership.class));
-        Set<String> creates = Set.of("createResultMark", "retryFeedback", "recheckFeedbackDelivery", "cancelReview");
+        Set<String> creates = Set.of("createCheckMark", "retryFeedback", "recheckFeedbackDelivery", "cancelReview");
         var unsupported = controllers.stream()
                 .flatMap(type -> type.getMethods().stream())
                 .filter(method -> method.isAnnotatedWith(RequestMapping.class)
@@ -40,7 +40,7 @@ class PracticeReviewHttpSurfaceTest extends HephaestusArchitectureTest {
                     String operation =
                             method.getAnnotationOfType(Operation.class).operationId();
                     return !(method.isAnnotatedWith(PostMapping.class) && creates.contains(operation))
-                            && !(method.isAnnotatedWith(DeleteMapping.class) && operation.equals("removeResultMark"));
+                            && !(method.isAnnotatedWith(DeleteMapping.class) && operation.equals("removeCheckMark"));
                 })
                 .map(method -> method.getFullName())
                 .sorted()

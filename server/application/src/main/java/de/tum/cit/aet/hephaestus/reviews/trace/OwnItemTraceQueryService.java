@@ -2,12 +2,12 @@ package de.tum.cit.aet.hephaestus.reviews.trace;
 
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultPresentation;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultReaders;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery;
-import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultListDTO;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckPresentation;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckReaders;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckViewQuery;
+import de.tum.cit.aet.hephaestus.reviews.check.dto.CheckListDTO;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
@@ -40,9 +40,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class OwnItemTraceQueryService {
     private final ItemTraceQueryService query;
     private final ReviewSummaryQueryService reviewQuery;
-    private final ResultRepository results;
-    private final ResultViewQuery views;
-    private final ResultPresentation presentation;
+    private final CheckRepository checks;
+    private final CheckViewQuery views;
+    private final CheckPresentation presentation;
     private final CurrentDeveloperLookup developer;
     private final EvidenceAuthorization authorization;
     private final ItemDescriptorRegistry itemOptions;
@@ -50,10 +50,10 @@ public class OwnItemTraceQueryService {
     private final RunSummaries runs;
     private final ReviewRequestTransactions transactions;
 
-    /** A request receipt is visible before a first observation. It does not enter the list of observations. */
+    /** A request receipt is visible before a first check. It does not enter the list of checks. */
     @Transactional(readOnly = true)
     public @Nullable OwnItemTraceDTO latest(long ws, long itemId) {
-        var id = developer.currentDeveloperId().flatMap(account -> results.latestOwnTraceId(ws, itemId, account));
+        var id = developer.currentDeveloperId().flatMap(account -> checks.latestOwnTraceId(ws, itemId, account));
         if (id.isEmpty()) return null;
         try {
             return ownTrace(ws, itemId, id.get());
@@ -78,7 +78,7 @@ public class OwnItemTraceQueryService {
                 && review.getOrigin() == ReviewOrigin.REQUEST
                 && Objects.equals(review.getRequestedById(), account)
                 && review.getItemId() == itemId;
-        // The list of the developer's reviews shows a review with a hidden result, so it opens here too, without words.
+        // The list of the developer's reviews shows a review with a hidden check, so it opens here too, without words.
         if (found.isEmpty() && !requested) throw new EntityNotFoundException("Review", reviewId.toString());
         return trace(ws, itemId, item, review, found);
     }
@@ -91,7 +91,7 @@ public class OwnItemTraceQueryService {
             ItemRefDTO item, Review review, ReviewLiveQueryService.OwnState state, OwnItemTraceDTO trace) {}
 
     /**
-     * The trace with the progress of its review. It also opens for the person of a practice that has no result yet. The
+     * The trace with the progress of its review. It also opens for the person of a practice that has no check yet. The
      * runs are read in a transaction of their own. The one of the trace ends first, so that a page holds one connection.
      */
     public FollowedItemTraceDTO followed(long ws, long itemId, UUID reviewId) {
@@ -102,12 +102,12 @@ public class OwnItemTraceQueryService {
                 read.review(),
                 account,
                 read.state().practices(),
-                trace.results().stream().map(ResultListDTO::id).collect(Collectors.toSet()));
+                trace.checks().stream().map(CheckListDTO::id).collect(Collectors.toSet()));
         return new FollowedItemTraceDTO(
                 read.item(),
                 trace.review(),
                 trace.events(),
-                trace.results(),
+                trace.checks(),
                 read.state().live(),
                 execution.runs(),
                 execution.outcomes());
@@ -124,20 +124,20 @@ public class OwnItemTraceQueryService {
                         itemId,
                         item,
                         review,
-                        results.ownItemAnswers(
+                        checks.ownItemAnswers(
                                 ws, reviewId, itemId, account, state.practices().toArray(Long[]::new)));
         return new Followed(item, review, state, trace);
     }
 
-    private List<Result> found(long ws, long itemId, UUID reviewId, long account) {
-        return results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(ws, reviewId).stream()
-                .filter(r -> ResultReaders.isAbout(r, account) && r.getItemId() == itemId)
+    private List<ReviewCheck> found(long ws, long itemId, UUID reviewId, long account) {
+        return checks.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(ws, reviewId).stream()
+                .filter(r -> CheckReaders.isAbout(r, account) && r.getItemId() == itemId)
                 .toList();
     }
 
-    private OwnItemTraceDTO trace(long ws, long itemId, ItemRefDTO item, Review review, List<Result> found) {
+    private OwnItemTraceDTO trace(long ws, long itemId, ItemRefDTO item, Review review, List<ReviewCheck> found) {
         var permitted = authorization.permitsAll(
-                ws, found.stream().map(Result::facts).toList(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+                ws, found.stream().map(ReviewCheck::facts).toList(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
         var visible = found.stream().filter(r -> permitted.contains(r.getId())).toList();
         return new OwnItemTraceDTO(
                 item,
@@ -149,7 +149,9 @@ public class OwnItemTraceQueryService {
                                         e.name(), displayName(item.kind(), e.name()), e.occurredAt()))
                                 .toList(),
                 presentation.lists(
-                        ws, views.views(ws, visible.stream().map(Result::facts).toList()), permitted));
+                        ws,
+                        views.views(ws, visible.stream().map(ReviewCheck::facts).toList()),
+                        permitted));
     }
 
     private String displayName(String kind, String eventName) {

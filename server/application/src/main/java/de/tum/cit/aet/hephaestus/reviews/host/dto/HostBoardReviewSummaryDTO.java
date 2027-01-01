@@ -11,7 +11,7 @@ import java.util.UUID;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
-/** One review of a board, with the feedback that the Mentor wrote from it. */
+/** One review of a board, with the feedback that Hephaestus wrote from it. */
 public record HostBoardReviewSummaryDTO(
         @NonNull UUID reviewId,
         @NonNull Instant createdAt,
@@ -19,12 +19,11 @@ public record HostBoardReviewSummaryDTO(
 
         @Schema(
                 requiredMode = RequiredMode.REQUIRED,
-                description = "True once nothing more comes: the review has closed and the Mentor writes no feedback"
+                description = "True once nothing more comes: the review has closed and Hephaestus writes no feedback"
                         + " from it any more. A host then stops reading it again.")
         boolean closed,
 
-        @Schema(description = "Absent while there is none. A closed review without it has only its observations.")
-        @Nullable
+        @Schema(description = "Absent while there is none. A closed review without it has only its checks.") @Nullable
         HostBoardFeedbackDTO feedback,
 
         @NonNull ProviderReference reference) {
@@ -45,8 +44,8 @@ public record HostBoardReviewSummaryDTO(
             @NonNull String text,
             @NonNull Instant writtenAt,
 
-            @Schema(description = "The observations of the review that the feedback rests on, in its order.") @NonNull
-            List<UUID> observationIds) {
+            @Schema(description = "The checks of the review that the feedback rests on, in its order.") @NonNull
+            List<UUID> checkIds) {
         static HostBoardFeedbackDTO from(Written written) {
             return new HostBoardFeedbackDTO(written.id(), written.body(), written.writtenAt(), written.cited());
         }

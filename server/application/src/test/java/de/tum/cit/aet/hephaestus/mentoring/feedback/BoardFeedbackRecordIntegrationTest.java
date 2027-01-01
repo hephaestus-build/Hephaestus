@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionWoken;
-import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
+import de.tum.cit.aet.hephaestus.reviews.review.AbstractCheckAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -42,7 +42,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * The record of a board's feedback after a review (ADR 0165): which review takes one, that it never changes once it has
  * ended, and when it goes.
  */
-class BoardFeedbackRecordIntegrationTest extends AbstractResultAdmissionIntegrationTest {
+class BoardFeedbackRecordIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
 
     private enum Cause {
         NOT_ADMITTED,
@@ -93,17 +93,17 @@ class BoardFeedbackRecordIntegrationTest extends AbstractResultAdmissionIntegrat
     void shouldRecordTheOutcomeOfABoardReviewOnceAndAcceptTheSameCallAgain() {
         UUID delivered = review("BOARD");
         UUID withheld = review("BOARD");
-        UUID observations = review("OBSERVATIONS");
+        UUID checks = review("CHECKS");
 
         for (int call = 0; call < 2; call++) {
             record(port -> port.delivered(workspace, delivered));
             record(port -> port.withheld(workspace, withheld, Cause.DEADLINE_PASSED));
-            record(port -> port.withheld(workspace, observations, Cause.NOT_ADMITTED));
+            record(port -> port.withheld(workspace, checks, Cause.NOT_ADMITTED));
         }
 
         assertThat(recorded(delivered)).containsExactly("FEEDBACK:null");
         assertThat(recorded(withheld)).containsExactly("SILENT:DEADLINE_PASSED");
-        assertThat(recorded(observations)).containsExactly("SILENT:NOT_ADMITTED");
+        assertThat(recorded(checks)).containsExactly("SILENT:NOT_ADMITTED");
     }
 
     @Test
@@ -148,7 +148,7 @@ class BoardFeedbackRecordIntegrationTest extends AbstractResultAdmissionIntegrat
                 .param("review", review)
                 .query(Long.class)
                 .single();
-        assertThat(events.of(SessionWoken.class, SessionWoken::session, "work:" + board))
+        assertThat(events.of(SessionWoken.class, SessionWoken::session, "shared:" + board))
                 .hasSize(1);
         assertThat(requesters.ofBoard(workspace, board)).containsExactly(review);
         assertThat(requesters.ofBoard(workspace + 1, board))
@@ -221,7 +221,7 @@ class BoardFeedbackRecordIntegrationTest extends AbstractResultAdmissionIntegrat
             assertThatThrownBy(() -> record(port -> port.withheld(workspace, review, Cause.NOT_ADMITTED)))
                     .isInstanceOf(DataIntegrityViolationException.class);
         }
-        for (@Nullable String producer : Arrays.asList("OBSERVATIONS", "LEGACY", "MENTOR", "WORK_PLACE", null)) {
+        for (@Nullable String producer : Arrays.asList("CHECKS", "LEGACY", "MENTOR", "WORK_PLACE", null)) {
             UUID other = review(producer);
             assertThatThrownBy(() -> record(port -> port.delivered(workspace, other)))
                     .as("feedback from %s", producer)

@@ -22,7 +22,7 @@ interface UseCommandsOptions {
  */
 export function useCommands({ onSendFeedback, onShowKeyboardShortcuts }: UseCommandsOptions) {
 	const navigate = useNavigate();
-	const { isAppAdmin } = useAuth();
+	const { isAppAdmin, hasRole } = useAuth();
 	const access = useWorkspaceAccess();
 	const showConversation = useConversationInNavigation();
 	const switchWorkspace = useWorkspaceSwitcher();
@@ -35,6 +35,7 @@ export function useCommands({ onSendFeedback, onShowKeyboardShortcuts }: UseComm
 		isAdmin: access.isAdmin,
 		isOwner: hasMinimumWorkspaceRole(access.role, "OWNER"),
 		isAppAdmin,
+		isOrganizationAdmin: hasRole("organization_admin"),
 		showConversation,
 	});
 

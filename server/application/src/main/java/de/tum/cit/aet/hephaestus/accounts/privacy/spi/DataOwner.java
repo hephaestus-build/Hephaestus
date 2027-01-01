@@ -13,7 +13,7 @@ import tools.jackson.databind.JsonNode;
  */
 public interface DataOwner {
     enum Owner {
-        MENTOR,
+        MENTORING,
         REVIEWS,
         PRACTICES,
         WORK,
@@ -141,11 +141,11 @@ public interface DataOwner {
         PASSKEYS,
         FEEDBACK_RECEIVED,
         FEEDBACK_RESPONSES,
-        MENTOR_PROFILE,
-        MENTOR_HISTORY,
+        PROFILE,
+        CONVERSATION_HISTORY,
         SLACK_PERSONAL_CONTEXT,
         CAPTURED_WORK,
-        BOARD_REVIEW_OBSERVATIONS,
+        BOARD_REVIEW_CHECKS,
         MENTORING_PLAN_MILESTONES;
 
         public String key() {

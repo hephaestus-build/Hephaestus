@@ -947,10 +947,10 @@ An instance that had no review at the upgrade stores no time, and its reviews re
 ### Board review at review end [#board-review-at-seal]
 
 The board rule belongs to the workspace, not to its members.
-When the workspace permits board reviews and the board still exists, the work session of the board decides about the feedback after the review ends.
+When the workspace permits board reviews and the board still exists, the shared session of the board decides about the feedback after the review ends.
 Otherwise the review keeps its observations, and the board's [feedback record](#one-record-for-each-audience) ends as `SILENT` with the reason.
 
-The end of the review opens the feedback record and gives the news to the work session, in one transaction.
+The end of the review opens the feedback record and gives the news to the shared session, in one transaction.
 The results of a board name no person. Thus, the plan of the board has no entry of them.
 The session gets the packet from `BoardFeedbackDoor`: the observations of this review and of the previous one of the board.
 Each practice must still let Hephaestus show its feedback on the work unasked.
@@ -1002,11 +1002,11 @@ Line notes stay public in both cases.
 If the command disappears after publication, readback accepts the original reply or a top-level summary and records no command discussion.
 
 A review posts no answer. `CommentRequests` keeps the comment as news in the feedback plan of the work.
-The work session decides what it says to the person who asked, also that it says nothing.
+The shared session decides what it says to the person who asked, also that it says nothing.
 If the comment has an answer when the review ends, the session gets no such news.
 
 `ReviewCommandListener` makes the request. If no review starts, it tells the mentor (`ReviewEnded.notStarted`) a reason that everybody may read.
-The answer is then a fixed text and needs no model. It is a send of the work session and has its receipt in the plan.
+The answer is then a fixed text and needs no model. It is a send of the shared session and has its receipt in the plan.
 The key of the send is the comment, so a second delivery of the comment adds no second answer.
 If no send is allowed, the plan keeps the reason.
 

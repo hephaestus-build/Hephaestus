@@ -1,7 +1,4 @@
 ---
-"hephaestus": minor
 ---
 
-**Operators:** Stop every role before this upgrade. The migration guide has the steps.
-
-Hephaestus now records, for each review of one piece of work, whether it gave feedback on the work and to each person, or why it gave none. No page shows this record yet. A person-data export contains the person's records, and an erasure deletes them. A new alert, `HephaestusFeedbackNotWritten`, tells you when Hephaestus could not write three pieces of feedback for one destination in one hour.
+The 1.0 installation starts with an empty database. This change applied only to an earlier installation.

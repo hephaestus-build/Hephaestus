@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.mentoring.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -45,7 +45,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @DisplayName("Closing a review closes what it never measured")
-class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTest {
+class ReviewClosureIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
     @Autowired
     ReviewIntegrationData data;
 
@@ -383,12 +383,12 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
 
     @ParameterizedTest
     @ValueSource(strings = {"COMPLETE", "PARTIAL"})
-    void shouldRecordNoFeedbackWhenAReviewEndsWithSavedResults(String status) {
+    void shouldRecordNoFeedbackWhenAReviewEndsWithSavedChecks(String status) {
         var scenario = data.scenario();
         known(scenario.account());
-        var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now(), ReviewStatus.RUNNING);
-        long workspace = result.getWorkspaceId();
-        var reviewId = result.getReviewId();
+        var check = data.check(scenario, CheckOutcome.NOT_MET, Instant.now(), ReviewStatus.RUNNING);
+        long workspace = check.getWorkspaceId();
+        var reviewId = check.getReviewId();
         var now = Instant.now();
         nameTheAuthorOfThePractice(workspace, reviewId);
         var settled = new ReviewCompletion(ReviewStatus.valueOf(status), null, now, now, true);
@@ -400,22 +400,22 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                         "SELECT status FROM review WHERE workspace_id=? AND id=?", String.class, workspace, reviewId))
                 .isEqualTo(status);
         assertThat(jdbc.queryForObject(
-                        "SELECT outcome FROM result WHERE workspace_id=? AND id=?",
+                        "SELECT outcome FROM review_check WHERE workspace_id=? AND id=?",
                         String.class,
                         workspace,
-                        result.getId()))
+                        check.getId()))
                 .isEqualTo("NOT_MET");
         assertThat(recorded(reviewId)).containsExactly("PERSON SILENT NO_FEEDBACK", "WORK SILENT NO_FEEDBACK");
     }
 
     @Test
-    void shouldRecordThatBackfillOnlyProducesObservations() {
+    void shouldRecordThatBackfillOnlyProducesChecks() {
         var scenario = data.scenario();
         known(scenario.account());
         var now = Instant.now();
-        var result = data.result(scenario, ResultOutcome.NOT_MET, now, ReviewStatus.RUNNING);
-        long workspace = result.getWorkspaceId();
-        var reviewId = result.getReviewId();
+        var check = data.check(scenario, CheckOutcome.NOT_MET, now, ReviewStatus.RUNNING);
+        long workspace = check.getWorkspaceId();
+        var reviewId = check.getReviewId();
         nameTheAuthorOfThePractice(workspace, reviewId);
         jdbc.update(
                 "UPDATE review SET origin='BACKFILL',requested_by_id=NULL WHERE workspace_id=? AND id=?",
@@ -424,7 +424,7 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
 
         reviews.complete(workspace, reviewId, new ReviewCompletion(ReviewStatus.COMPLETE, null, now, now, true));
 
-        assertThat(recorded(reviewId)).containsExactly("PERSON SILENT OBSERVATIONS_ONLY", "WORK SILENT NO_FEEDBACK");
+        assertThat(recorded(reviewId)).containsExactly("PERSON SILENT CHECKS_ONLY", "WORK SILENT NO_FEEDBACK");
     }
 
     private void nameTheAuthorOfThePractice(long workspace, UUID reviewId) {

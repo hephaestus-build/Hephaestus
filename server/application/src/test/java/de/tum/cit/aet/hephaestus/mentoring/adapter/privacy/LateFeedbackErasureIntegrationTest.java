@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.mentoring.together.PlannedWords;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.sql.Timestamp;
@@ -38,8 +38,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Feedback composed after a person's erasure was admitted, from a result that the erasure froze, is not in the frozen
- * feedback selection (#5350). The result step deletes it with the result when it stayed in Hephaestus, and refuses when
+ * Feedback composed after a person's erasure was admitted, from a check that the erasure froze, is not in the frozen
+ * feedback selection (#5350). The check step deletes it with the check when it stayed in Hephaestus, and refuses when
  * a copy of it may be outside.
  */
 class LateFeedbackErasureIntegrationTest extends BaseIntegrationTest {
@@ -71,18 +71,18 @@ class LateFeedbackErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldDeleteFeedbackComposedAfterTheAdmissionFromAFrozenResult() {
-        UUID result = result();
+    void shouldDeleteFeedbackComposedAfterTheAdmissionFromAFrozenCheck() {
+        UUID check = check();
         var frozen = preview();
-        UUID late = feedback(result);
+        UUID late = feedback(check);
         copy(late, "PLANNED", null);
 
         var erased = eraseInOrder(frozen);
 
-        assertThat(erased.get("result"))
-                .as("the result step counts the result and the late feedback that it deleted with it")
+        assertThat(erased.get("review_check"))
+                .as("the check step counts the check and the late feedback that it deleted with it")
                 .isEqualTo(2L);
-        assertThat(count("SELECT count(*) FROM result WHERE id=?", result)).isZero();
+        assertThat(count("SELECT count(*) FROM review_check WHERE id=?", check)).isZero();
         assertThat(count("SELECT count(*) FROM feedback WHERE id=?", late)).isZero();
         assertThat(PostgreSQLTestContainer.ownerJdbc()
                         .queryForObject("SELECT count(*) FROM comment_placement WHERE owner_id=?", Long.class, late))
@@ -98,40 +98,40 @@ class LateFeedbackErasureIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldForgetTheWordsThatAPlanTookFromAnErasedResultAndKeepWhoWasTold(boolean accountBound) {
-        UUID result = result();
-        var told = PlannedWords.of(result);
-        var kept = PlannedWords.of(data.result(
+        UUID check = check();
+        var told = PlannedWords.of(check);
+        var kept = PlannedWords.of(data.check(
                         data.inAnotherWorkspace(scenario),
-                        ResultOutcome.NOT_MET,
+                        CheckOutcome.NOT_MET,
                         Instant.now().minus(Duration.ofHours(1)))
                 .getId());
-        var ofResults = new PersonDataSelection(List.of(new PersonDataSelection.RowKey(Map.of(
-                "id", result.toString(),
+        var ofChecks = new PersonDataSelection(List.of(new PersonDataSelection.RowKey(Map.of(
+                "id", check.toString(),
                 "workspace_id", String.valueOf(scenario.workspace().getId())))));
 
         transactions.executeWithoutResult(status -> {
             if (accountBound) owners.ofJob(Objects.requireNonNull(person.accountId()));
-            store("result").erase(ofResults, person);
+            store("review_check").erase(ofChecks, person);
         });
 
-        assertThat(count("SELECT count(*) FROM result WHERE id=?", result)).isZero();
+        assertThat(count("SELECT count(*) FROM review_check WHERE id=?", check)).isZero();
         assertThat(told.forgotten()).isTrue();
         assertThat(kept.forgotten()).isFalse();
     }
 
     @Test
-    void shouldRefuseTheResultStepWhenACopyOfTheLateFeedbackMayBeOutsideHephaestus() {
-        UUID result = result();
+    void shouldRefuseTheCheckStepWhenACopyOfTheLateFeedbackMayBeOutsideHephaestus() {
+        UUID check = check();
         var frozen = preview();
-        UUID late = feedback(result);
+        UUID late = feedback(check);
         copy(late, "WRITE_STARTED", Instant.now());
 
         assertThatThrownBy(() -> eraseInOrder(frozen))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("outside Hephaestus");
 
-        assertThat(count("SELECT count(*) FROM result WHERE id=?", result))
-                .as("the result step rolled back")
+        assertThat(count("SELECT count(*) FROM review_check WHERE id=?", check))
+                .as("the check step rolled back")
                 .isOne();
         assertThat(count("SELECT count(*) FROM feedback_copy WHERE feedback_id=?", late))
                 .as("the copy keeps its locator for its removal")
@@ -140,13 +140,13 @@ class LateFeedbackErasureIntegrationTest extends BaseIntegrationTest {
 
     /**
      * #5258: Resume merges each store's frozen selection with what the scope selects now. The feedback copy step then
-     * names the late copy, so the administrator is asked to remove it, the step deletes it, and the result step passes.
+     * names the late copy, so the administrator is asked to remove it, the step deletes it, and the check step passes.
      */
     @Test
     void shouldEraseTheLateFeedbackAndListItsCopyWhenTheResumedSelectionNamesThem() {
-        UUID result = result();
+        UUID check = check();
         var frozen = preview();
-        UUID late = feedback(result);
+        UUID late = feedback(check);
         UUID copy = copy(late, "WRITE_STARTED", Instant.now());
         PostgreSQLTestContainer.ownerJdbc()
                 .update(
@@ -161,7 +161,7 @@ class LateFeedbackErasureIntegrationTest extends BaseIntegrationTest {
                 .extracting(ExternalDelivery::locator)
                 .contains("late-ref");
         eraseInOrder(resumed);
-        assertThat(count("SELECT count(*) FROM result WHERE id=?", result)).isZero();
+        assertThat(count("SELECT count(*) FROM review_check WHERE id=?", check)).isZero();
         assertThat(count("SELECT count(*) FROM feedback WHERE id=?", late)).isZero();
         assertThat(PostgreSQLTestContainer.ownerJdbc()
                         .queryForObject("SELECT count(*) FROM comment_placement WHERE owner_id=?", Long.class, late))
@@ -169,35 +169,36 @@ class LateFeedbackErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(count("SELECT count(*) FROM feedback_copy WHERE id=?", copy)).isZero();
     }
 
-    private UUID result() {
-        return data.result(scenario, ResultOutcome.NOT_MET, Instant.now().minus(Duration.ofHours(1)))
+    private UUID check() {
+        return data.check(scenario, CheckOutcome.NOT_MET, Instant.now().minus(Duration.ofHours(1)))
                 .getId();
     }
 
-    /** Feedback that cites the result, inserted after the preview as a composer would. */
-    private UUID feedback(UUID resultId) {
+    /** Feedback that cites the check, inserted after the preview as a composer would. */
+    private UUID feedback(UUID checkId) {
         UUID id = UUID.randomUUID();
-        var result = jdbc.queryForMap("SELECT review_id, item_id, about_account_id FROM result WHERE id = ?", resultId);
+        var check =
+                jdbc.queryForMap("SELECT review_id, item_id, about_account_id FROM review_check WHERE id = ?", checkId);
         jdbc.update(
                 "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,"
                         + "created_at) VALUES(?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'PRACTICE_PAGE','READY',?,?)",
                 id,
                 scenario.workspace().getId(),
-                result.get("review_id"),
-                result.get("item_id"),
-                result.get("item_id"),
+                check.get("review_id"),
+                check.get("item_id"),
+                check.get("item_id"),
                 scenario.workspace().getId(),
-                result.get("about_account_id"),
+                check.get("about_account_id"),
                 BODY,
                 Timestamp.from(Instant.now()));
         jdbc.update(
-                "INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+                "INSERT INTO text_source(id,workspace_id,feedback_id,check_id,person_account_id,ordinal)"
                         + " VALUES(?,?,?,?,?,0)",
                 UUID.randomUUID(),
                 scenario.workspace().getId(),
                 id,
-                resultId,
-                result.get("about_account_id"));
+                checkId,
+                check.get("about_account_id"));
         return id;
     }
 

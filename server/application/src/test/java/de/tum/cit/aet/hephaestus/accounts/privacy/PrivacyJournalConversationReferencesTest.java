@@ -28,35 +28,6 @@ class PrivacyJournalConversationReferencesTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldKeepTheFirstSafeRevisionInTheRecoveryLog() {
-        var kind = PrivacyJournalKind.ENTRY_DELETED;
-        var refs = PrivacyJournalReferences.parse(mapper.readTree("""
-                {"workspaceId":3,"accountId":4,"entryId":"00000000-0000-4000-8000-000000000001","beforeRevision":2}
-                """), mapper.reader());
-        PrivacyJournalReferences.validate(kind, refs);
-        assertThat(PrivacyJournalReferences.logTargetIds(refs)).isEqualTo(refs);
-    }
-
-    @Test
-    void shouldRejectAnEditWithoutAnAuthorOrWithAnInvalidRevision() {
-        var kind = PrivacyJournalKind.ENTRY_DELETED;
-        assertThatThrownBy(() -> PrivacyJournalReferences.validate(
-                        kind, Map.of("workspaceId", 3L, "entryId", ENTRY, "beforeRevision", 1L)))
-                .isInstanceOf(IllegalArgumentException.class);
-        for (String revision : List.of("0", "-1", "2147483648", "1.5", "\"1\"", "null")) {
-            assertThatThrownBy(() -> {
-                        var refs = PrivacyJournalReferences.parse(
-                                mapper.readTree("""
-                        {"workspaceId":3,"accountId":4,"entryId":"00000000-0000-4000-8000-000000000001","beforeRevision":%s}
-                        """.formatted(revision)), mapper.reader());
-                        PrivacyJournalReferences.validate(kind, refs);
-                    })
-                    .as(revision)
-                    .isInstanceOf(IllegalArgumentException.class);
-        }
-    }
-
-    @Test
     void shouldReplayARemovedRecordWithEachRecordThatItTookInAlsoFromTheLogs() {
         var kind = PrivacyJournalKind.RECORD_DELETED;
         var joined = UUID.fromString("00000000-0000-4000-8000-000000000002");
@@ -65,7 +36,6 @@ class PrivacyJournalConversationReferencesTest extends BaseUnitTest {
                 """), mapper.reader());
         PrivacyJournalReferences.validate(kind, refs);
         assertThat(PrivacyJournalReferences.logTargetIds(refs)).isEqualTo(refs);
-        // A fact that an earlier release recorded names one record.
         var earlier = UUID.fromString("00000000-0000-4000-8000-000000000003");
         assertThat(RecoveryOrder.recordDeletions(List.of(
                         new PersonDataRecovery.Replay(ENTRY, kind, refs, THROUGH),
@@ -78,22 +48,6 @@ class PrivacyJournalConversationReferencesTest extends BaseUnitTest {
                     .isInstanceOf(IllegalArgumentException.class);
     }
 
-    /** A journal of an earlier release holds such facts, and a restore must still read them. */
-    @Test
-    void shouldReadTheErasedEntriesThatAFactOfAnEarlierReleaseNames() {
-        assertThat(parse("""
-                {"workspaceId":3,"accountId":4,"through":"2026-01-02T03:04:05.000006Z",
-                 "entryIds":["00000000-0000-4000-8000-000000000001"]}
-                """)).containsEntry("through", THROUGH).containsEntry("entryIds", List.of(ENTRY));
-    }
-
-    @Test
-    void shouldReadAFactFromTheLogsThatNamesNoEntries() {
-        assertThat(parse("""
-                {"workspaceId":3,"accountId":4,"through":"2026-01-02T03:04:05.000006Z"}
-                """)).doesNotContainKey("entryIds");
-    }
-
     @Test
     void shouldNameTheConversationOfASessionAndItsMessageByIdOnly() {
         assertThat(parse("""
@@ -102,16 +56,5 @@ class PrivacyJournalConversationReferencesTest extends BaseUnitTest {
         assertThatThrownBy(() -> parse("""
                 {"workspaceId":3,"accountId":4,"through":"2026-01-02T03:04:05Z","conversation":"two words"}
                 """)).isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @Test
-    void shouldRefuseEntryIdsThatAreNotAListOfIds() {
-        for (String ids : List.of("\"00000000-0000-4000-8000-000000000001\"", "[7]", "[\"seven\"]")) {
-            assertThatThrownBy(() -> parse(
-                            "{\"workspaceId\":3,\"accountId\":4,\"through\":\"2026-01-02T03:04:05Z\",\"entryIds\":"
-                                    + ids + "}"))
-                    .as(ids)
-                    .isInstanceOf(IllegalArgumentException.class);
-        }
     }
 }

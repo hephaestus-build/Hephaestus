@@ -1,7 +1,7 @@
 /**
- * The mentor's adapters of the privacy SPI of Accounts: the catalogs and stores that export and erase a person's
+ * The personal's adapters of the privacy SPI of Accounts: the catalogs and stores that export and erase a person's
  * feedback and copies, and the helpers that only they use. No other code calls into this package.
- * {@code MentorPrivacyArchitectureTest} keeps it that way, because the rules for the mentor's own code pass over this
+ * {@code MentorPrivacyArchitectureTest} keeps it that way, because the rules for the personal's own code pass over this
  * package by its role, except the rules for its telemetry (ADR 0188).
  */
 @NullMarked

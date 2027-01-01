@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.runtime;
 
-import de.tum.cit.aet.hephaestus.mentoring.memory.MentorProfileDTO;
-import de.tum.cit.aet.hephaestus.mentoring.memory.MentorProfiles;
+import de.tum.cit.aet.hephaestus.mentoring.memory.ProfileDTO;
+import de.tum.cit.aet.hephaestus.mentoring.memory.Profiles;
 import de.tum.cit.aet.hephaestus.platform.persistence.StorableText;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Locale;
@@ -13,12 +13,12 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
-/** The person's profile as their Mentor reads it, and the changes that the person asked the Mentor for. */
+/** The person's profile as Hephaestus reads it, and the changes that the person asked Hephaestus for. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class SessionProfile {
-    private final MentorProfiles profiles;
+    private final Profiles profiles;
 
     JsonNode read(long account) {
         return shape(profiles.forSession(account));
@@ -29,7 +29,7 @@ class SessionProfile {
             case "goal" -> {
                 var goal = change.path("goal");
                 var id = goal.has("id") ? UUID.fromString(text(goal, "id")) : null;
-                profiles.mentorSetsGoal(account, id, key, text(goal, "words"), text(goal, "state"));
+                profiles.saveGoalFromSession(account, id, key, text(goal, "words"), text(goal, "state"));
             }
             case "preference" -> {
                 var preference = change.path("preference");
@@ -37,8 +37,8 @@ class SessionProfile {
                 boolean always = on.isString() && "always".equals(on.asString());
                 var kind = always ? null : text(on, "kind");
                 var target = always ? null : text(on, "id");
-                if (change.path("remove").asBoolean(false)) profiles.mentorRemovesPreference(account, kind, target);
-                else profiles.mentorSetsPreference(account, kind, target, key, text(preference, "words"));
+                if (change.path("remove").asBoolean(false)) profiles.removePreferenceFromSession(account, kind, target);
+                else profiles.savePreferenceFromSession(account, kind, target, key, text(preference, "words"));
             }
             // Only the person writes their own note.
             default -> throw new IllegalArgumentException("unsupported");
@@ -53,7 +53,7 @@ class SessionProfile {
         return value.asString();
     }
 
-    private static JsonNode shape(MentorProfileDTO profile) {
+    private static JsonNode shape(ProfileDTO profile) {
         var result = JsonNodeFactory.instance.objectNode();
         var goals = result.putArray("goals");
         for (var goal : profile.goals())

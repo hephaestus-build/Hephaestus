@@ -5,7 +5,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * Whom a problem is told to: a person, or somebody who cannot sign in, such as the holder of a tool account that no
  * person has claimed. Both are named by their account.
- * Only a person has a Mentor, so only a person has a private entry.
+ * Only a person has a personal session, so only a person has a private entry.
  */
 public final class People {
     private static final String TOOL = "tool:";
@@ -31,8 +31,8 @@ public final class People {
     }
 
     /** The address of the person's Mentor in the workspace. Null for a tool account without a person. */
-    public static @Nullable String mentor(long workspaceId, String person) {
+    public static @Nullable String personal(long workspaceId, String person) {
         Long account = account(person);
-        return account == null ? null : Sessions.mentor(workspaceId, account);
+        return account == null ? null : Sessions.personal(workspaceId, account);
     }
 }

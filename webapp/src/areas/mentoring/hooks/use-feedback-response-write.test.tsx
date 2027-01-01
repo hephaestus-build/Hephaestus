@@ -7,13 +7,13 @@ import { describe, expect, it } from "vitest";
 import {
 	getFeedbackCardQueryKey,
 	getOwnPracticePageFeedbackQueryKey,
-	getOwnResultQueryKey,
+	getOwnCheckQueryKey,
 	getReviewFeedbackQueryKey,
 	getReviewTabCountsQueryKey,
 	getOwnPracticeProfileOverviewQueryKey,
 	listOwnGroupReviewsInfiniteQueryKey,
 	listOwnItemReviewsInfiniteQueryKey,
-	listOwnResultsQueryKey,
+	listOwnChecksQueryKey,
 	listOwnReviewsInfiniteQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { FeedbackResponse } from "@/api/types.gen";
@@ -222,8 +222,8 @@ describe("useFeedbackResponseWrite", () => {
 			listOwnGroupReviewsInfiniteQueryKey({ path: { ...path, groupSlug: "packaging" } }),
 			listOwnReviewsInfiniteQueryKey({ path, query: { size: 25 } }),
 			listOwnItemReviewsInfiniteQueryKey({ path: { ...path, itemId: "1423" } }),
-			listOwnResultsQueryKey({ path, query: { itemId: "1423" } }),
-			getOwnResultQueryKey({ path: { ...path, resultId: "00000000-0000-0000-0000-000000000102" } }),
+			listOwnChecksQueryKey({ path, query: { itemId: "1423" } }),
+			getOwnCheckQueryKey({ path: { ...path, checkId: "00000000-0000-0000-0000-000000000102" } }),
 			getFeedbackCardQueryKey({ path: { ...path, feedbackId } }),
 			getReviewFeedbackQueryKey({ path: { ...path, feedbackId } }),
 		];

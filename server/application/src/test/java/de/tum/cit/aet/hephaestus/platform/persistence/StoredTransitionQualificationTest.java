@@ -393,7 +393,7 @@ class StoredTransitionQualificationTest {
     @Test
     void shouldReportARegisteredTransitionThatAConstraintRefuses() {
         var database = PostgreSQLTestContainer.createDatabase("stored_transitions_fixture");
-        PracticeMigrationFixture.execute(database, """
+        PracticeDatabase.execute(database, """
                 CREATE TABLE stored_state (id int PRIMARY KEY, state varchar(10) NOT NULL
                     CONSTRAINT ck_stored_state_state CHECK (state IN ('OPEN', 'CLOSED')))
                 """);
@@ -418,7 +418,7 @@ class StoredTransitionQualificationTest {
     @Test
     void shouldReportARegisteredTransitionThatChangesNoRowOrMissesItsTargetState() {
         var database = PostgreSQLTestContainer.createDatabase("stored_transitions_unchanged");
-        PracticeMigrationFixture.execute(database, """
+        PracticeDatabase.execute(database, """
                 CREATE TABLE stored_state (id int PRIMARY KEY, state varchar(10) NOT NULL)
                 """);
         var otherRow = new StoredTransition(

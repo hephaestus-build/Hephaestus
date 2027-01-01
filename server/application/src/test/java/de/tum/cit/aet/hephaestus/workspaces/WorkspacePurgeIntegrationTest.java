@@ -40,7 +40,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackRet
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.DatabaseTestUtils;
@@ -183,7 +183,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private SlackRetentionSweeper slackRetentionSweeper;
 
     @Autowired
-    private ResultRepository practiceResultRepository;
+    private CheckRepository practiceCheckRepository;
 
     @Autowired
     private FeedbackRepository feedbackRepository;
@@ -233,6 +233,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         IdentityProvider provider = ensureGitLabProvider();
         var group = new Group();
+        group.setWorkspaceId(workspace.getId());
+        group.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
         group.setNativeId(workspace.getId());
         group.setProviderId(Objects.requireNonNull(provider.getId()));
         group.setFullPath(slug + "-group");
@@ -291,7 +293,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         jdbcTemplate.update("UPDATE mcp_client_grant SET client_session_id = ? WHERE workspace_id = ?", session, ws);
         assertThat(grants.findActiveBySession(session)).isPresent();
         jdbcTemplate.update("""
-                INSERT INTO auth_event(workspace_id, account_id, event_type, result)
+                INSERT INTO auth_event(workspace_id, account_id, event_type, check)
                 VALUES (?, ?, 'MCP_CLIENT_APPROVED', 'SUCCESS')
                 """, ws, accountId);
         UUID usage = UUID.randomUUID();
@@ -613,8 +615,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 INSERT INTO item(workspace_id, kind, parent_id, source_id)
                 VALUES (?, 'chat.message', ?, 2)
                 """, ws, work.item().getId());
-        var result = modelFixtures.resultWithProblem(work, accountId, "Review", "Problem");
-        modelFixtures.feedback(result, FeedbackDestination.CONVERSATION, FeedbackState.READY, "Guidance");
+        var check = modelFixtures.checkWithProblem(work, accountId, "Review", "Problem");
+        modelFixtures.feedback(check, FeedbackDestination.CONVERSATION, FeedbackState.READY, "Guidance");
         PostgreSQLTestContainer.ownerJdbc().update("""
                 INSERT INTO review_feedback(id, workspace_id, review_id, audience, account_id, state)
                 VALUES (gen_random_uuid(), ?, ?, 'PERSON', ?, 'FEEDBACK')
@@ -647,13 +649,19 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 )
                 INSERT INTO github.workspace_team(workspace_id, team_id, hidden) SELECT ?, t.id, true FROM t
                 """, user.getProviderId(), user.getNativeId(), workspaceId);
-        owner.update("""
+        owner.update(
+                """
                 WITH g AS (
-                    INSERT INTO gitlab."group"(provider_id, native_id, full_path) VALUES (?, ?, 'settings-of-a-group')
-                    ON CONFLICT (provider_id, native_id) DO UPDATE SET full_path = excluded.full_path RETURNING id
+                    INSERT INTO gitlab."group"(workspace_id, connection_id, provider_id, native_id, full_path) VALUES (?, ?, ?, ?, 'settings-of-a-group')
+                    ON CONFLICT (connection_id, native_id) DO UPDATE SET full_path = excluded.full_path RETURNING id
                 )
                 INSERT INTO gitlab.workspace_group_settings(workspace_id, group_id, hidden) SELECT ?, g.id, true FROM g
-                """, ensureGitLabProvider().getId(), user.getNativeId(), workspaceId);
+                """,
+                workspaceId,
+                WorkspaceTestFixtures.sourceId(workspaceId),
+                ensureGitLabProvider().getId(),
+                user.getNativeId(),
+                workspaceId);
     }
 
     private void recordActivity(long workspaceId, long connectionId) {
@@ -822,7 +830,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             var work = modelFixtures.work(workspace, "comment-" + ws, "scm.pull_request", 1L);
             long developer = accountId(persistUser("comment-author-" + ws));
             var feedback = modelFixtures.feedback(
-                    modelFixtures.result(work, developer, "Result"),
+                    modelFixtures.check(work, developer, "Result"),
                     FeedbackDestination.ON_WORK,
                     FeedbackState.READY,
                     "Guidance");
@@ -1043,10 +1051,10 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
 
         private record DerivedConversation(
-                long workspaceId, List<UUID> practiceResultIds, UUID preparedId, UUID deliveredId) {}
+                long workspaceId, List<UUID> practiceCheckIds, UUID preparedId, UUID deliveredId) {}
 
         private void assertDerivedConversationExists(DerivedConversation derived) {
-            assertThat(practiceResultRepository.findAllById(derived.practiceResultIds()))
+            assertThat(practiceCheckRepository.findAllById(derived.practiceCheckIds()))
                     .hasSize(2);
             assertThat(feedbackRepository.findById(derived.preparedId()))
                     .get()
@@ -1064,7 +1072,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
 
         private void assertDerivedConversationErased(DerivedConversation derived) {
-            assertThat(practiceResultRepository.findAllById(derived.practiceResultIds()))
+            assertThat(practiceCheckRepository.findAllById(derived.practiceCheckIds()))
                     .isEmpty();
             assertThat(feedbackRepository.findById(derived.preparedId())).isEmpty();
             assertThat(feedbackRepository.findById(derived.deliveredId())).isEmpty();
@@ -1087,9 +1095,9 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             User owner = persistUser("conv-" + workspace.getId() + "-subject");
 
             var work = modelFixtures.work(workspace, "conv-practice-" + workspace.getId(), "chat.thread", threadId);
-            var first = modelFixtures.result(work, accountId(owner), "Result title");
-            var second = modelFixtures.result(work, accountId(owner), "Result title");
-            List<UUID> practiceResultIds = List.of(first.getId(), second.getId());
+            var first = modelFixtures.check(work, accountId(owner), "Result title");
+            var second = modelFixtures.check(work, accountId(owner), "Result title");
+            List<UUID> practiceCheckIds = List.of(first.getId(), second.getId());
             var prepared = modelFixtures.feedback(
                     first, FeedbackDestination.CONVERSATION, FeedbackState.READY, "Prepared guidance");
             var delivered = modelFixtures.feedback(
@@ -1107,7 +1115,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     .postedAt(Instant.now())
                     .createdAt(Instant.now())
                     .build());
-            return new DerivedConversation(workspace.getId(), practiceResultIds, prepared.getId(), delivered.getId());
+            return new DerivedConversation(workspace.getId(), practiceCheckIds, prepared.getId(), delivered.getId());
         }
     }
 

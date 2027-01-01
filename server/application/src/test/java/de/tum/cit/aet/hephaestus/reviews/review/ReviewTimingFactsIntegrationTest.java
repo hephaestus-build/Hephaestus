@@ -7,8 +7,8 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFactsQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
@@ -55,30 +55,30 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRetainEventDelayAndActualDomainMergeTime() {
         var at = Instant.parse("2026-10-14T07:00:00Z");
-        var result = data.result(scenario, ResultOutcome.MET, at);
-        linkMergeEvent(result, result.getItemId(), "WEBHOOK", at.minusSeconds(30), false);
+        var check = data.check(scenario, CheckOutcome.MET, at);
+        linkMergeEvent(check, check.getItemId(), "WEBHOOK", at.minusSeconds(30), false);
         when(mergeTimes.mergedAt(anyLong(), anyList()))
                 .thenReturn(Map.of(scenario.item().getId(), at.minusSeconds(30)));
-        var timeline = facts.timelines(result.getWorkspaceId(), List.of(result.getReviewId()))
+        var timeline = facts.timelines(check.getWorkspaceId(), List.of(check.getReviewId()))
                 .getFirst();
         assertThat(timeline.eventAt()).isEqualTo(at.minusSeconds(30));
         assertThat(timeline.mergedAt()).isEqualTo(at.minusSeconds(30));
         assertThat(timeline.firstAutomaticPostedAt()).isNull();
         var aggregate = facts.facts(
-                result.getWorkspaceId(), List.of(result.getReviewId()), at.minusSeconds(60), at.plusSeconds(60));
+                check.getWorkspaceId(), List.of(check.getReviewId()), at.minusSeconds(60), at.plusSeconds(60));
         assertThat(aggregate.asked()).isZero();
         assertThat(aggregate.finishedAsked()).isEqualTo(30);
-        assertThat(aggregate.finishedAskedReviews()).containsExactly(result.getReviewId());
-        assertThat(aggregate.finishedAfterMerge()).containsExactly(result.getReviewId());
-        assertThat(aggregate.finishedAfterMergeStartedByMerge()).containsExactly(result.getReviewId());
+        assertThat(aggregate.finishedAskedReviews()).containsExactly(check.getReviewId());
+        assertThat(aggregate.finishedAfterMerge()).containsExactly(check.getReviewId());
+        assertThat(aggregate.finishedAfterMergeStartedByMerge()).containsExactly(check.getReviewId());
     }
 
     @Test
     void shouldKeepProviderTimeUnknownWhenSyncObservedTheCurrentRevision() {
         var at = Instant.parse("2026-10-14T07:00:00Z");
-        var result = data.result(scenario, ResultOutcome.MET, at);
-        linkMergeEvent(result, result.getItemId(), "SYNC", at.minusSeconds(30), true);
-        assertThat(facts.timelines(result.getWorkspaceId(), List.of(result.getReviewId()))
+        var check = data.check(scenario, CheckOutcome.MET, at);
+        linkMergeEvent(check, check.getItemId(), "SYNC", at.minusSeconds(30), true);
+        assertThat(facts.timelines(check.getWorkspaceId(), List.of(check.getReviewId()))
                         .getFirst()
                         .eventAt())
                 .isNull();
@@ -87,9 +87,9 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheMergeButOmitTheTimeOfABackfill() {
         var at = Instant.parse("2026-10-14T07:00:00Z");
-        var result = data.result(scenario, ResultOutcome.MET, at);
-        linkMergeEvent(result, result.getItemId(), "BACKFILL", at.minusSeconds(30), false);
-        var backfilled = facts.timelines(result.getWorkspaceId(), List.of(result.getReviewId()))
+        var check = data.check(scenario, CheckOutcome.MET, at);
+        linkMergeEvent(check, check.getItemId(), "BACKFILL", at.minusSeconds(30), false);
+        var backfilled = facts.timelines(check.getWorkspaceId(), List.of(check.getReviewId()))
                 .getFirst();
         assertThat(backfilled.eventAt()).isNull();
         assertThat(backfilled.startedByMerge()).isTrue();
@@ -98,16 +98,16 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldIgnoreTheMergeOfAnotherItemInTheSameWorkspace() {
         var at = Instant.parse("2026-10-14T07:00:00Z");
-        var result = data.result(scenario, ResultOutcome.MET, at);
+        var check = data.check(scenario, CheckOutcome.MET, at);
         var other = data.onOtherWork(scenario);
-        linkMergeEvent(result, Objects.requireNonNull(other.item().getId()), "SYNC", at.minusSeconds(30), false);
-        var timeline = facts.timelines(result.getWorkspaceId(), List.of(result.getReviewId()))
+        linkMergeEvent(check, Objects.requireNonNull(other.item().getId()), "SYNC", at.minusSeconds(30), false);
+        var timeline = facts.timelines(check.getWorkspaceId(), List.of(check.getReviewId()))
                 .getFirst();
         assertThat(timeline.eventAt()).isNull();
         assertThat(timeline.startedByMerge()).isFalse();
     }
 
-    private void linkMergeEvent(Result result, long itemId, String foundBy, Instant at, boolean timeUnknown) {
+    private void linkMergeEvent(ReviewCheck check, long itemId, String foundBy, Instant at, boolean timeUnknown) {
         var event = UUID.randomUUID();
         jdbc.sql(
                         "INSERT INTO"
@@ -119,51 +119,51 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
                 .param("foundBy", foundBy)
                 .param("unknown", timeUnknown)
                 .param("at", Timestamp.from(at))
-                .param("version", Objects.requireNonNull(result.getRevision()))
+                .param("version", Objects.requireNonNull(check.getRevision()))
                 .update();
         OccasionHistory.decide(event, "STARTED", null, null);
         jdbc.sql("UPDATE review SET origin='EVENT',requested_by_id=NULL,event_id=:event,ordered_at=:ordered"
                         + " WHERE workspace_id=:ws AND id=:id")
                 .param("event", event)
                 .param("ordered", Timestamp.from(at))
-                .param("ws", result.getWorkspaceId())
-                .param("id", result.getReviewId())
+                .param("ws", check.getWorkspaceId())
+                .param("id", check.getReviewId())
                 .update();
     }
 
     @Test
     void shouldCountMergeWithholdingInTheFeedbackCreationWindow() {
         var at = Instant.parse("2026-10-14T07:00:00Z");
-        var result = data.result(scenario, ResultOutcome.MET, at.minusSeconds(3600));
-        withheld(result.getReviewId(), at);
-        withheld(result.getReviewId(), at.minusSeconds(60));
-        var aggregate = facts.facts(result.getWorkspaceId(), List.of(), at, at.plusSeconds(60));
+        var check = data.check(scenario, CheckOutcome.MET, at.minusSeconds(3600));
+        withheld(check.getReviewId(), at);
+        withheld(check.getReviewId(), at.minusSeconds(60));
+        var aggregate = facts.facts(check.getWorkspaceId(), List.of(), at, at.plusSeconds(60));
         assertThat(aggregate.feedbackWithheldAsMerged()).isOne();
     }
 
     @Test
     void shouldKeepUnknownEventTimeNullableAndRejectForeignTimelineRows() {
-        var result = data.result(scenario, ResultOutcome.MET, Instant.now());
+        var check = data.check(scenario, CheckOutcome.MET, Instant.now());
         jdbc.sql("UPDATE review SET origin='EVENT',requested_by_id=NULL,event_id=NULL WHERE workspace_id=:ws"
                         + " AND id=:id")
-                .param("ws", result.getWorkspaceId())
-                .param("id", result.getReviewId())
+                .param("ws", check.getWorkspaceId())
+                .param("id", check.getReviewId())
                 .update();
-        assertThat(facts.timelines(result.getWorkspaceId(), List.of(result.getReviewId()))
+        assertThat(facts.timelines(check.getWorkspaceId(), List.of(check.getReviewId()))
                         .getFirst()
                         .eventAt())
                 .isNull();
-        assertThat(facts.timelines(result.getWorkspaceId() + 1, List.of(result.getReviewId())))
+        assertThat(facts.timelines(check.getWorkspaceId() + 1, List.of(check.getReviewId())))
                 .isEmpty();
     }
 
     @Test
     void shouldSelectTheRequestedReviewWindowWithoutDependingOnRuntimeRows() {
         var at = Instant.parse("2026-10-14T07:00:00Z");
-        data.result(scenario, ResultOutcome.MET, at.minusSeconds(60));
-        var selected = data.result(scenario, ResultOutcome.NOT_MET, at);
+        data.check(scenario, CheckOutcome.MET, at.minusSeconds(60));
+        var selected = data.check(scenario, CheckOutcome.NOT_MET, at);
         var foreign = data.scenario();
-        data.result(foreign, ResultOutcome.MET, at);
+        data.check(foreign, CheckOutcome.MET, at);
         assertThat(facts.window(scenario.workspace().getId(), at, at.plusSeconds(60)))
                 .extracting(row -> row.reviewId())
                 .containsExactly(selected.getReviewId());
@@ -172,14 +172,14 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldUseTheFirstPracticePageDeliveryAndIgnoreEarlierConversationFeedback() {
         var at = Instant.parse("2026-10-14T07:00:00Z");
-        var result = data.result(scenario, ResultOutcome.NOT_MET, at);
+        var check = data.check(scenario, CheckOutcome.NOT_MET, at);
         var rows = new BoardReviewRows(jdbc);
-        var id = result.getReviewId();
-        rows.feedbackAt(id, result, "CONVERSATION", "DELIVERED", null, true, at);
-        rows.feedbackAt(id, result, "PRACTICE_PAGE", "DELIVERED", null, true, at.plusSeconds(120));
-        rows.feedbackAt(id, result, "PRACTICE_PAGE", "DELIVERED", null, true, at.plusSeconds(60));
+        var id = check.getReviewId();
+        rows.feedbackAt(id, check, "CONVERSATION", "DELIVERED", null, true, at);
+        rows.feedbackAt(id, check, "PRACTICE_PAGE", "DELIVERED", null, true, at.plusSeconds(120));
+        rows.feedbackAt(id, check, "PRACTICE_PAGE", "DELIVERED", null, true, at.plusSeconds(60));
 
-        assertThat(facts.timelines(result.getWorkspaceId(), List.of(id))
+        assertThat(facts.timelines(check.getWorkspaceId(), List.of(id))
                         .getFirst()
                         .firstReadAt())
                 .isEqualTo(at.plusSeconds(60));
@@ -188,14 +188,14 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheTimingSnapshotWhenFeedbackArrivesAfterTheReviewRead() {
         var at = Instant.parse("2026-10-14T07:00:00Z");
-        var result = data.result(scenario, ResultOutcome.NOT_MET, at);
-        long ws = result.getWorkspaceId();
-        var ids = List.of(result.getReviewId());
+        var check = data.check(scenario, CheckOutcome.NOT_MET, at);
+        long ws = check.getWorkspaceId();
+        var ids = List.of(check.getReviewId());
         // A separate connection commits a post between the review and feedback reads.
         doAnswer(call -> {
                     var writer = new BoardReviewRows(JdbcClient.create(PostgreSQLTestContainer.ownerJdbc()));
-                    var piece = writer.feedback(result.getReviewId(), result, "ON_WORK", "DELIVERED", null, true);
-                    writer.postedCopy(result, piece);
+                    var piece = writer.feedback(check.getReviewId(), check, "ON_WORK", "DELIVERED", null, true);
+                    writer.postedCopy(check, piece);
                     return call.callRealMethod();
                 })
                 .doCallRealMethod()
@@ -204,7 +204,7 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
 
         var measured = facts.measured(ws, at, at.plusSeconds(60));
         assertThat(measured.timelines()).singleElement().satisfies(row -> {
-            assertThat(row.reviewId()).isEqualTo(result.getReviewId());
+            assertThat(row.reviewId()).isEqualTo(check.getReviewId());
             assertThat(row.firstAutomaticPostedAt()).isNull();
         });
         assertThat(facts.timelines(ws, ids).getFirst().firstAutomaticPostedAt()).isEqualTo(at);
@@ -242,7 +242,7 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID review(Instant at) {
-        return data.result(scenario, ResultOutcome.MET, at).getReviewId();
+        return data.check(scenario, CheckOutcome.MET, at).getReviewId();
     }
 
     private void posted(UUID reviewId, String checks, Instant at) {

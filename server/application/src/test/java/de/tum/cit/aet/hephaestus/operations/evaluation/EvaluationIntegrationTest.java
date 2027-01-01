@@ -348,7 +348,7 @@ class EvaluationIntegrationTest {
     void shouldNotSettleWhileASessionCannotAnswer() {
         long workspace = newWorkspace();
         long account = EvaluationFixtures.developer(accounts, identities, providers);
-        String address = "mentor:" + workspace + "/" + account;
+        String address = "personal:" + workspace + "/" + account;
         var owner = PostgreSQLTestContainer.ownerJdbc(DATABASE);
         owner.update(
                 "INSERT INTO session (address, workspace_id, account_id, state, created_at) VALUES (?, ?, ?, 'OPEN', now())",

@@ -6,7 +6,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 // Apart from ReviewFeedbackCountsAdapter: FeedbackReadService reads results through FeedbackViews, whose
-// implementation takes ReviewFeedbackCounts through ReviewResultQueryService, so one adapter for both ports would
+// implementation takes ReviewFeedbackCounts through ReviewCheckQueryService, so one adapter for both ports would
 // close a constructor cycle.
 @Component
 @ConditionalOnServerRole

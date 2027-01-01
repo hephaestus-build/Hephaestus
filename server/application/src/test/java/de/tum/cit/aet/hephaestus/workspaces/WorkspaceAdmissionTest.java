@@ -13,18 +13,9 @@ class WorkspaceAdmissionTest extends BaseUnitTest {
 
     /** Each line names roles, separated by spaces: those that someone holds, and those that they manage. */
     @ParameterizedTest
-    @CsvSource({
-        "OWNER,  false, OWNER ADMIN MEMBER",
-        "OWNER,  true,  OWNER ADMIN MEMBER",
-        "ADMIN,  false, ADMIN MEMBER",
-        "ADMIN,  true,  ADMIN MEMBER",
-        "MEMBER, false, ''",
-        "MEMBER, true,  ADMIN MEMBER",
-        "'',     false, ''",
-        "'',     true,  ''"
-    })
-    void shouldManageEveryRoleAsAnOwnerAndEveryOtherRoleAsAnAdmin(String held, boolean instanceAdmin, String managed) {
-        assertThat(WorkspaceAdmission.managedRoles(roles(held), instanceAdmin)).isEqualTo(roles(managed));
+    @CsvSource({"OWNER,  OWNER ADMIN MEMBER", "ADMIN,  ADMIN MEMBER", "MEMBER, ''", "'',     ''"})
+    void shouldManageEveryRoleAsAnOwnerAndEveryOtherRoleAsAnAdmin(String held, String managed) {
+        assertThat(WorkspaceAdmission.managedRoles(roles(held))).isEqualTo(roles(managed));
     }
 
     private static EnumSet<WorkspaceRole> roles(String names) {

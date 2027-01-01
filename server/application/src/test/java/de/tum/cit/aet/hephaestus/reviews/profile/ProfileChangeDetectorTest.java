@@ -4,10 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.reviews.check.dto.PracticeGroupStandingDTO;
+import de.tum.cit.aet.hephaestus.reviews.check.dto.PracticeStandingDTO;
+import de.tum.cit.aet.hephaestus.reviews.check.trend.WorkResolution.Work;
 import de.tum.cit.aet.hephaestus.reviews.profile.dto.ProfileChangeDTO;
-import de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeGroupStandingDTO;
-import de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeStandingDTO;
-import de.tum.cit.aet.hephaestus.reviews.result.trend.WorkResolution.Work;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProfileChangeDirection;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProfileChangeType;
@@ -123,7 +123,7 @@ class ProfileChangeDetectorTest {
     }
 
     @Test
-    @DisplayName("a practice observed for the first time inside the window is first observed, dated by that result")
+    @DisplayName("a practice observed for the first time inside the window is first observed, dated by that check")
     void shouldDetectAFirstResultWhenItFallsInsideTheWindow() {
         Instant first = Instant.parse("2026-09-09T14:10:00Z");
         List<ProfileChangeDTO> changes = ProfileChangeDetector.detect(
@@ -144,7 +144,7 @@ class ProfileChangeDetectorTest {
     }
 
     @Test
-    @DisplayName("a practice with a new verdict and a first result keeps both: they are different types")
+    @DisplayName("a practice with a new verdict and a first check keeps both: they are different types")
     void shouldKeepOneChangePerTypeWhenAPracticeChangedTwice() {
         List<ProfileChangeDTO> changes = ProfileChangeDetector.detect(
                 WINDOW,

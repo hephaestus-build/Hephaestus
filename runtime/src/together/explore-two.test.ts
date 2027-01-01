@@ -3,33 +3,22 @@ import test from "node:test";
 
 import { explore, type Fault, type Scenario } from "./explore.ts";
 
-// The normal pull request: two people, each with a Mentor, and a problem for each in its own
+// The normal pull request: two people, each with a personal session, and a problem for each in its own
 // thread. This file is apart from `explore.test.ts` so that the test runner runs both at once.
 const two = { problems: 2, people: 2 } as const;
 const holds: Record<string, Scenario> = {
-	"one Mentor talks while the work session writes in both threads": {
+	"one personal session talks while the shared session writes in both threads": {
 		...two,
 		threads: 2,
 		quiet: 1,
 		budget: {},
 	},
-	"both Mentors talk while the work session writes one text": { ...two, budget: {} },
-	"a briefing about one of the two changes": {
-		...two,
-		threads: 2,
-		quiet: true,
-		budget: { briefing: 1 },
-	},
-	"the work session crashes between two threads, with a second delivery": {
+	"both Mentors talk while the shared session writes one text": { ...two, budget: {} },
+	"the shared session crashes between two threads, with a second delivery": {
 		...two,
 		threads: 2,
 		quiet: true,
 		budget: { crashWork: 1, again: 1 },
-	},
-	"one Mentor says wait, the other person's comment is not lost": {
-		...two,
-		quiet: 1,
-		budget: { advise: 1 },
 	},
 };
 // Each of these takes from half a minute to some minutes, so they run only with `TOGETHER_DEEP`
@@ -38,14 +27,8 @@ const deep: Record<string, Scenario> = {
 	"two replies": { ...two, threads: 2, quiet: true, budget: { reply: 2 } },
 	"a push": { ...two, threads: 2, quiet: true, budget: { push: 1 } },
 	"a result withdrawn": { ...two, threads: 2, quiet: true, budget: { withdraw: 1 } },
-	"a reply and a changed briefing": {
-		...two,
-		threads: 2,
-		quiet: true,
-		budget: { reply: 1, briefing: 1 },
-	},
-	"a Mentor that crashes": { ...two, budget: { crashMentor: 1 } },
-	"a Mentor that ends for good": { ...two, budget: { die: 1 } },
+	"a personal session that crashes": { ...two, budget: { crashPersonalSession: 1 } },
+	"a personal session that ends for good": { ...two, budget: { die: 1 } },
 	"both Mentors talk, both threads": { ...two, threads: 2, budget: {} },
 };
 for (const [name, scenario] of Object.entries({
@@ -60,9 +43,8 @@ for (const [name, scenario] of Object.entries({
 }
 
 const faults: [Fault, Scenario["budget"], RegExp][] = [
-	["no door", { briefing: 1 }, /sent on an outdated state/u],
+	["no door", { push: 1 }, /sent on an outdated state/u],
 	["no claim", { crashWork: 1 }, /said twice on the work/u],
-	["no reminder", { advise: 1 }, /waits forever/u],
 ];
 for (const [fault, budget, sentence] of faults) {
 	await test(`a protocol with ${fault} is found with two people`, () => {

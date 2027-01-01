@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.jwt;
 
+import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.util.HashSet;
 import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -19,23 +21,12 @@ public class JwtPrincipalFactory {
      * what the token carries. Runs in the caller's transaction.
      */
     public JwtPrincipal forAuthority(Long accountId, AccountRepository.IssuanceAuthority authority) {
-        return createPrincipal(
-                accountId,
-                Account.Status.valueOf(authority.getStatus()),
-                Account.AppRole.valueOf(authority.getAppRole()));
-    }
-
-    private JwtPrincipal createPrincipal(Long accountId, Account.Status status, Account.AppRole appRole) {
-        // Defense-in-depth account-status gate (ADR 0017). Every JWT-issue path funnels through
-        // here.
-        // A BLOCKED / DELETING / DELETED account must never be minted a principal — even if a
-        // caller
-        // forgot the upstream check. The OAuth success handler rejects earlier with a friendly
-        // redirect;
-        // this is the last line.
-        if (status != Account.Status.ACTIVE) {
+        if (Account.Status.valueOf(authority.getStatus()) != Account.Status.ACTIVE)
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The account is not active.");
-        }
-        return new JwtPrincipal(accountId, appRole == Account.AppRole.APP_ADMIN ? Set.of("app_admin") : Set.of());
+        var roles = new HashSet<String>();
+        if (Account.AppRole.valueOf(authority.getAppRole()) == Account.AppRole.APP_ADMIN)
+            roles.add(SecurityUtils.APP_ADMIN_AUTHORITY);
+        if (authority.isOrganizationAdmin()) roles.add(SecurityUtils.ORGANIZATION_ADMIN_AUTHORITY);
+        return new JwtPrincipal(accountId, Set.copyOf(roles));
     }
 }

@@ -7,7 +7,7 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * The composition record of a review: for each piece of its feedback, keyed by the piece's id, what the composer
- * recorded. The Mentor decodes a piece's record.
+ * recorded. Hephaestus decodes a piece's record.
  */
 @NamedInterface(name = "review", propagate = false)
 public record CompositionTrace(UUID id, @Nullable String itemVersion, JsonNode feedbackComposition) {

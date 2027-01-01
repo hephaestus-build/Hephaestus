@@ -44,15 +44,15 @@
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /user/mentor-profile/goals/{id}",
+		"operation": "DELETE /user/profile/goals/{id}",
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /user/mentor-profile/notes/{id}",
+		"operation": "DELETE /user/profile/notes/{id}",
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /user/mentor-profile/preferences/{id}",
+		"operation": "DELETE /user/profile/preferences/{id}",
 		"access": "internal"
 	},
 	{
@@ -128,7 +128,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/mentor/notes/{id}",
+		"operation": "DELETE /workspaces/{workspaceSlug}/notes/{id}",
 		"access": "internal"
 	},
 	{
@@ -168,10 +168,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}/expected",
-		"access": "internal"
-	},
-	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response",
 		"access": "internal"
 	},
@@ -184,7 +180,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/practices/reviews/results/{resultId}/marks/{markId}",
+		"operation": "DELETE /workspaces/{workspaceSlug}/practices/reviews/checks/{checkId}/marks/{markId}",
 		"access": "internal"
 	},
 	{
@@ -511,7 +507,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /user/mentor-profile",
+		"operation": "GET /user/profile",
 		"access": "internal"
 	},
 	{
@@ -701,7 +697,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews/{reviewId}/results/{resultId}/evidence/{index}",
+		"operation": "GET /workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews/{reviewId}/checks/{checkId}/evidence/{index}",
 		"access": "internal"
 	},
 	{
@@ -741,11 +737,11 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/mentor/activity",
+		"operation": "GET /workspaces/{workspaceSlug}/activity",
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/mentor/notes",
+		"operation": "GET /workspaces/{workspaceSlug}/notes",
 		"access": "internal"
 	},
 	{
@@ -997,18 +993,18 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/practices/results",
+		"operation": "GET /workspaces/{workspaceSlug}/practices/checks",
 		"access": "public",
 		"callers": [
 			"extension"
 		]
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/practices/results/{resultId}",
+		"operation": "GET /workspaces/{workspaceSlug}/practices/checks/{checkId}",
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/practices/results/{resultId}/evidence/{piece}",
+		"operation": "GET /workspaces/{workspaceSlug}/practices/checks/{checkId}/evidence/{piece}",
 		"access": "internal"
 	},
 	{
@@ -1084,15 +1080,15 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/results",
+		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/checks",
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/results/{resultId}",
+		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/checks/{checkId}",
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/results/{resultId}/marks",
+		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/checks/{checkId}/marks",
 		"access": "internal"
 	},
 	{
@@ -1157,10 +1153,6 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/setup",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/slack/scopes",
 		"access": "internal"
 	},
 	{
@@ -1671,11 +1663,11 @@
 		"access": "internal"
 	},
 	{
-		"operation": "POST /user/mentor-profile/goals",
+		"operation": "POST /user/profile/goals",
 		"access": "internal"
 	},
 	{
-		"operation": "POST /user/mentor-profile/notes",
+		"operation": "POST /user/profile/notes",
 		"access": "internal"
 	},
 	{
@@ -1924,7 +1916,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "POST /workspaces/{workspaceSlug}/practices/reviews/results/{resultId}/marks",
+		"operation": "POST /workspaces/{workspaceSlug}/practices/reviews/checks/{checkId}/marks",
 		"access": "internal"
 	},
 	{
@@ -2050,15 +2042,15 @@
 		]
 	},
 	{
-		"operation": "PUT /user/mentor-profile/goals/{id}",
+		"operation": "PUT /user/profile/goals/{id}",
 		"access": "internal"
 	},
 	{
-		"operation": "PUT /user/mentor-profile/notes/{id}",
+		"operation": "PUT /user/profile/notes/{id}",
 		"access": "internal"
 	},
 	{
-		"operation": "PUT /user/mentor-profile/preferences",
+		"operation": "PUT /user/profile/preferences",
 		"access": "internal"
 	},
 	{
@@ -2121,7 +2113,7 @@
 		]
 	},
 	{
-		"operation": "PUT /workspaces/{workspaceSlug}/mentor/notes/{id}",
+		"operation": "PUT /workspaces/{workspaceSlug}/notes/{id}",
 		"access": "internal"
 	},
 	{
@@ -2222,10 +2214,6 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/my-reviews",
-		"access": "internal"
-	},
-	{
-		"operation": "PUT /workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}/expected",
 		"access": "internal"
 	},
 	{

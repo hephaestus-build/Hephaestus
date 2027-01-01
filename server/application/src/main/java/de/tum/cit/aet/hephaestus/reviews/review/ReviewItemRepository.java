@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
@@ -23,7 +23,7 @@ import org.springframework.data.repository.query.Param;
 public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewItem.Id> {
     /**
      * Whether an item {@code m} of the review {@code r} still waits for a run. A run dates the item when it closes the
-     * last person of its practice, so an item with one saved result can still wait. The item of an earlier release has
+     * last person of its practice, so an item with one saved check can still wait. The item of an earlier release has
      * the job that worked on it, and that job closed it with its state.
      */
     String OPEN = "(m.attempted_at IS NULL AND (m.state='LISTED'"
@@ -79,10 +79,10 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
         """, nativeQuery = true)
     List<Long> people(long workspaceId, UUID reviewId);
 
-    /** A recorded observation also names its person when the original assignment did not. */
+    /** A recorded check also names its person when the original assignment did not. */
     String OWN_PRACTICES = """
         FROM (
-          SELECT review_id,item_id,practice_id FROM result WHERE workspace_id=:workspaceId AND about_account_id=:account
+          SELECT review_id,item_id,practice_id FROM review_check WHERE workspace_id=:workspaceId AND about_account_id=:account
           UNION ALL
           SELECT m.review_id,m.item_id,m.practice_id
         """ + PEOPLE + """
@@ -257,10 +257,10 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
         p.workspace_id=m.workspace_id AND p.practice_id=m.practice_id
         LEFT JOIN LATERAL (
           SELECT BOOL_OR(r.revision=m.item_version AND r.practice_version_id=p.practice_version_id
-            AND NOT\s""" + ResultRepository.REPLACED + """
+            AND NOT\s""" + CheckRepository.REPLACED + """
             ) AS has_current,
             MAX(r.recorded_at) AS last_verdict
-          FROM result r WHERE r.workspace_id=m.workspace_id AND r.item_id=m.item_id
+          FROM review_check r WHERE r.workspace_id=m.workspace_id AND r.item_id=m.item_id
             AND r.practice_id=m.practice_id
             AND (r.about_account_id IS NULL OR EXISTS (SELECT 1 FROM public.review_people(m.workspace_id,m.review_id) a
                 WHERE a.role=p.about AND a.account_id=r.about_account_id))
@@ -274,7 +274,7 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
 
     /**
      * The practices that a queued or running review of the item still has to check, with that review. A
-     * saved result stands at once, so a later occasion need not wait for its review to end.
+     * saved check stands at once, so a later occasion need not wait for its review to end.
      */
     @Query(value = """
         SELECT m.practice_id AS practiceId, r.id AS reviewId, r.status AS status, r.origin AS origin,
@@ -378,7 +378,7 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
     List<ReviewItem> findByWorkspaceIdAndReviewIdAndItemIdAndPracticeIdIn(
             long workspaceId, UUID reviewId, long itemId, Collection<Long> practiceIds);
 
-    /** Every assignment of the given reviews, for one read that resolves many results' producers at once. */
+    /** Every assignment of the given reviews, for one read that resolves many checks' producers at once. */
     List<ReviewItem> findByWorkspaceIdAndReviewIdIn(long workspaceId, Collection<UUID> reviewIds);
 
     /**

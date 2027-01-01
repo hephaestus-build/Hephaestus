@@ -9,7 +9,7 @@ import java.util.UUID;
  * The practices of a review that an admin stopped after it was asked for, also when they were resumed since. The review
  * starts none of them, and what waits of them stays unsent. None for a trial: an admin asks for it, and it may try a
  * stopped practice. A board review also starts no practice whose feedback Hephaestus may no longer post on the work without
- * a request, because everybody who opens the board reads the observations.
+ * a request, because everybody who opens the board reads the checks.
  */
 public interface StoppedPractices {
     Set<Long> ofReview(long workspaceId, UUID reviewId);

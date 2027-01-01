@@ -4,20 +4,20 @@ import de.tum.cit.aet.hephaestus.ai.run.model.PracticeModelPurpose;
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelNames;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.check.PageReadSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.PageReadSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCheckCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewProgressDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRefDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewResultCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -63,7 +63,7 @@ public class ReviewSummaryQueryService {
     private final ReviewProgressService progressService;
     private final ReviewReferences pageReferences;
     private final ReviewFeedbackCounts feedbackCounts;
-    private final FeedbackOfResults decisions;
+    private final FeedbackOfChecks decisions;
     private final PlatformTransactionManager transactions;
 
     public Review require(long ws, UUID id) {
@@ -206,7 +206,7 @@ public class ReviewSummaryQueryService {
                     .orElse(null);
             var eventId = review.getEventId();
             var event = eventId == null ? null : reads.refs.events().get(eventId);
-            var practices = reads.practices.summaries(review, practiceId -> reads.resultCounts(review, practiceId));
+            var practices = reads.practices.summaries(review, practiceId -> reads.checkCounts(review, practiceId));
             var state = ReviewContentStates.of(review);
             boolean shown = state == ReviewContentState.SHOWN;
             // A hidden review's times are its UTC days, and it names no batch, whose other reviews show their own
@@ -216,7 +216,7 @@ public class ReviewSummaryQueryService {
             var feedback = shown
                     ? ReviewFeedbackCountsDTO.from(reads.feedback.get(review.getId()))
                     : ReviewFeedbackCountsDTO.NONE;
-            var results = shown ? reads.resultCounts(review, null) : null;
+            var checks = shown ? reads.checkCounts(review, null) : null;
             var modelName = shown && model != null
                     ? recordedNames.computeIfAbsent(
                             model, key -> modelNames.recordedModelName(ws, key.modelId(), key.providerModelId()))
@@ -239,7 +239,7 @@ public class ReviewSummaryQueryService {
                             hidden ? ReviewContentStates.day(review.getOrderedAt()) : review.getOrderedAt(),
                             review.getStopReason(),
                             shown ? practices : List.of(),
-                            results,
+                            checks,
                             feedback,
                             shown ? reads.outcomes.get(review.getId()) : null,
                             Math.toIntExact(jobs.values().stream()
@@ -258,7 +258,7 @@ public class ReviewSummaryQueryService {
     /** Everything a page of summaries reads, each kind of fact in one query for all of its reviews. */
     private final class SummaryReads {
         final ReviewPracticeSummaries.Reads practices;
-        final Map<UUID, Map<Long, ReviewRepository.ResultCounts>> results = new HashMap<>();
+        final Map<UUID, Map<Long, ReviewRepository.CheckCounts>> checks = new HashMap<>();
         final Map<UUID, ReviewFeedbackCounts.Counts> feedback;
         final Map<UUID, FeedbackAfterReviewDTO> outcomes;
         final ReviewReferences.PageRefs refs;
@@ -268,41 +268,41 @@ public class ReviewSummaryQueryService {
             var ids = page.stream().map(Review::getId).toList();
             progress = progressService.progress(
                     ws, page.stream().collect(Collectors.toMap(Review::getId, Review::getStatus)));
-            reviews.itemResultCounts(ws, ids).forEach(this::addResults);
+            reviews.itemCheckCounts(ws, ids).forEach(this::addChecks);
             outcomes = decisions(ws, page, false);
             feedback = feedbackCounts.byReview(ws, ids);
             refs = pageReferences.read(ws, page);
             practices = practiceSummaries.read(ws, ids);
         }
 
-        private void addResults(ReviewRepository.PracticeResultCounts row) {
-            results.computeIfAbsent(row.getReviewId(), ignored -> new HashMap<>())
+        private void addChecks(ReviewRepository.PracticeCheckCounts row) {
+            checks.computeIfAbsent(row.getReviewId(), ignored -> new HashMap<>())
                     .put(row.getPracticeId(), row);
         }
 
         /**
-         * The review's result counts, of one practice or, with {@code practiceId} null, of all of them. Null for a
-         * personal review, whose results staff do not read: zeros would say that it recorded none.
+         * The review's check counts, of one practice or, with {@code practiceId} null, of all of them. Null for a
+         * personal review, whose checks staff do not read: zeros would say that it recorded none.
          */
         @Nullable
-        ReviewResultCountsDTO resultCounts(Review review, @Nullable Long practiceId) {
+        ReviewCheckCountsDTO checkCounts(Review review, @Nullable Long practiceId) {
             if (review.getAudience() != ReviewAudience.OPERATIONAL) return null;
-            var byPractice = results.getOrDefault(review.getId(), Map.of());
+            var byPractice = checks.getOrDefault(review.getId(), Map.of());
             var rows = practiceId == null
                     ? byPractice.values()
                     : Optional.ofNullable(byPractice.get(practiceId)).stream().toList();
-            return new ReviewResultCountsDTO(
+            return new ReviewCheckCountsDTO(
                     Math.toIntExact(rows.stream()
-                            .mapToLong(ReviewRepository.ResultCounts::getMet)
+                            .mapToLong(ReviewRepository.CheckCounts::getMet)
                             .sum()),
                     Math.toIntExact(rows.stream()
-                            .mapToLong(ReviewRepository.ResultCounts::getNotMet)
+                            .mapToLong(ReviewRepository.CheckCounts::getNotMet)
                             .sum()),
                     Math.toIntExact(rows.stream()
-                            .mapToLong(ReviewRepository.ResultCounts::getDoesNotApply)
+                            .mapToLong(ReviewRepository.CheckCounts::getDoesNotApply)
                             .sum()),
                     Math.toIntExact(rows.stream()
-                            .mapToLong(ReviewRepository.ResultCounts::getCouldNotDetermine)
+                            .mapToLong(ReviewRepository.CheckCounts::getCouldNotDetermine)
                             .sum()));
         }
     }
@@ -312,13 +312,13 @@ public class ReviewSummaryQueryService {
                 pageReferences.items(r.getWorkspaceId(), List.of(r.getItemId())).get(r.getItemId()));
     }
 
-    public static ReviewResultCountsDTO counts(Collection<Result> rows) {
-        var c = new EnumMap<ResultOutcome, Integer>(ResultOutcome.class);
+    public static ReviewCheckCountsDTO counts(Collection<ReviewCheck> rows) {
+        var c = new EnumMap<CheckOutcome, Integer>(CheckOutcome.class);
         rows.forEach(r -> c.merge(r.getOutcome(), 1, Integer::sum));
-        return new ReviewResultCountsDTO(
-                c.getOrDefault(ResultOutcome.MET, 0),
-                c.getOrDefault(ResultOutcome.NOT_MET, 0),
-                c.getOrDefault(ResultOutcome.DOES_NOT_APPLY, 0),
-                c.getOrDefault(ResultOutcome.COULD_NOT_DETERMINE, 0));
+        return new ReviewCheckCountsDTO(
+                c.getOrDefault(CheckOutcome.MET, 0),
+                c.getOrDefault(CheckOutcome.NOT_MET, 0),
+                c.getOrDefault(CheckOutcome.DOES_NOT_APPLY, 0),
+                c.getOrDefault(CheckOutcome.COULD_NOT_DETERMINE, 0));
     }
 }

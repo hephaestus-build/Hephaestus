@@ -95,16 +95,23 @@ class ItemEvidenceTest {
                                 ? "ready" : "pending", null, call.getArgument(4))) == null);
         when(index.publish(eq(1L), any(), anyString())).thenAnswer(call -> {
             if (crash) throw new IllegalStateException("lost reply");
-            rows.replaceAll((_, row) -> row.id().equals(call.getArgument(1)) && row.state().equals("pending")
+            rows.replaceAll((_, row) -> row.id().equals(call.getArgument(1))
+                            && row.state().equals("pending")
                     ? new ArtifactIndex.Stored(row.id(), row.expiresAt(), "ready", call.getArgument(2), row.metadata())
                     : row);
             return true;
         });
-        when(index.requestFor(eq(1L), any())).thenAnswer(call -> rows.entrySet().stream()
-                .filter(row -> row.getValue().id().equals(call.getArgument(1))).map(Map.Entry::getKey).findFirst());
-        when(index.find(eq(1L), anyString())).thenAnswer(call -> Optional.ofNullable(rows.get(call.<String>getArgument(1))));
-        when(index.hold(eq(1L), any())).thenAnswer(call -> rows.values().stream()
-                .anyMatch(row -> row.id().equals(call.getArgument(1)) && row.state().equals("ready")));
+        when(index.requestFor(eq(1L), any()))
+                .thenAnswer(call -> rows.entrySet().stream()
+                        .filter(row -> row.getValue().id().equals(call.getArgument(1)))
+                        .map(Map.Entry::getKey)
+                        .findFirst());
+        when(index.find(eq(1L), anyString()))
+                .thenAnswer(call -> Optional.ofNullable(rows.get(call.<String>getArgument(1))));
+        when(index.hold(eq(1L), any()))
+                .thenAnswer(call -> rows.values().stream()
+                        .anyMatch(row -> row.id().equals(call.getArgument(1))
+                                && row.state().equals("ready")));
         doAnswer(call -> {
             var receipt = EvidenceService.JSON.createObjectNode().put("object", call.<UUID>getArgument(1).toString());
             receipt.set("address", call.<JsonNode>getArgument(5).path("address"));

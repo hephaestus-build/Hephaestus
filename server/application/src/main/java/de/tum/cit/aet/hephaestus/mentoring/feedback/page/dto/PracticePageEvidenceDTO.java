@@ -9,7 +9,7 @@ import org.jspecify.annotations.Nullable;
 
 @JsonInclude(JsonInclude.Include.ALWAYS)
 public record PracticePageEvidenceDTO(
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID resultId,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID checkId,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID reviewId,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ItemRefDTO item,
 

@@ -13,7 +13,7 @@ export type Version = Ref & { workflow: string };
 export type About = { kind: "work" } | { kind: "account"; id: string; role: string };
 export type Severity = "TRIVIAL" | "MINOR" | "MAJOR" | "CRITICAL";
 export type ProblemState = "open" | "repaired" | "withdrawn";
-// A problem that an earlier result of this item, practice and about named. The workflow checks it as a claim.
+// A problem that an earlier check of this item, practice and about named. The workflow checks it as a claim.
 export interface KnownProblem {
 	id: string;
 	state: ProblemState;
@@ -151,18 +151,18 @@ export interface Coverage {
 	omitted: readonly Omission[];
 	observations?: readonly Extract<Claim, { kind: "observed" }>[];
 }
-type Missing = {
+interface Missing {
 	kind: "missing";
 	expected: string;
 	scope: Scope;
 	search: Receipt & { status: "complete" };
-};
+}
 export type Claim = { statement: string } & (
 	| { kind: "observed"; quotes: Some<Quote> }
 	| (Missing & { quotes: readonly Quote[] })
 );
 // `known` names a KnownProblem that is still there. `key` is the workflow's own stable name for a new one.
-export type Problem = Claim & {
+export type Finding = Claim & {
 	severity: Severity;
 	why?: string;
 	nextStep?: string;
@@ -171,12 +171,12 @@ export type Problem = Claim & {
 };
 export type Judgment = { summary: string } & (
 	| { outcome: "MET"; evidence: Some<Claim>; example?: Quote }
-	| { outcome: "NOT_MET"; problems: Some<Problem> }
+	| { outcome: "NOT_MET"; findings: Some<Finding> }
 	| { outcome: "DOES_NOT_APPLY"; evidence: Some<Claim> }
 	| { outcome: "COULD_NOT_DETERMINE"; evidence: Some<Claim>; question: string; settledBy: string }
 );
 export type Answer =
-	| { kind: "result"; judgment: Judgment }
+	| { kind: "check"; judgment: Judgment }
 	| { kind: "checked"; reason: string; evidence: Some<Claim> }
 	| { kind: "partial"; missing: Some<Omission> }
 	| { kind: "unchecked"; reason: Reason };
@@ -189,7 +189,7 @@ export type Closure = {
 	target: string;
 	coverage: Some<Coverage>;
 } & Answer;
-export type Result = Extract<Closure, { kind: "result" }> & {
+export type ReviewCheck = Extract<Closure, { kind: "check" }> & {
 	id: string;
 };
 export type Detail<T> =

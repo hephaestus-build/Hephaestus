@@ -49,6 +49,6 @@ public record ConversationDTO(
 
         @Schema(
                 description =
-                        "Mentor session position of this snapshot. Zero before the first event or outside the session.",
+                        "Personal session position of this snapshot. Zero before the first event or outside the session.",
                 requiredMode = RequiredMode.REQUIRED)
         long position) {}

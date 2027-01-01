@@ -94,7 +94,7 @@ function workflow() {
 		? `export default async ({targets,each,waitFor,log})=>each("targets",targets,async target=>{
  if(target.id==="b")throw new Error("branch")
  log("log","sample detail")
- const result=await waitFor("reply",{thread:"thread",author:"author",withinMs:${fault === "timeout" ? 200 : 86_400_000}})
+ const result=await waitFor("reply",{thread:"thread",author:"author",withinMs:${fault === "timeout" ? 200 : 42 * 86_400_000}})
  return {kind:"unchecked",reason:result.kind==="reply"?"INELIGIBLE":"WAIT_EXPIRED"}
 })`
 		: `export default async ({targets,each,read,agent,answer})=>each("targets",targets,async target=>{
@@ -125,7 +125,7 @@ const callback = address.port;
 const source = workflow();
 version.digest = digest(source);
 // The engine ends a run 30 days after the capture. One scenario is close to that time.
-const captured = Date.now() - (fault === "expired" ? 30 * 86_400_000 - 8000 : 60_000);
+const captured = Date.now() - (fault === "expired" ? 40 * 86_400_000 : 60_000);
 const asOf = new Date(captured).toISOString();
 const later = new Date(captured + 30_000).toISOString();
 const pin = {
@@ -169,7 +169,7 @@ const headers = {
 	authorization: `Bearer ${token}`,
 	"x-runtime-workspace": "17",
 	"x-runtime-generation": "1",
-	"x-runtime-principal": fault === "timeout" ? "account:7" : "system",
+	"x-runtime-principal": fault === "timeout" || fault === "expired" ? "account:7" : "system",
 	"x-runtime-owner": `run:${run}`,
 	"x-runtime-audience": "PERSONAL",
 };
@@ -267,9 +267,9 @@ function finishReason() {
 }
 // A stopped answer arrives in two pieces. The second request must ask for the rest.
 function content(raw: string) {
-	const full = JSON.stringify({ kind: "result", judgment });
+	const full = JSON.stringify({ kind: "check", judgment });
 	if (fault === "throttled-correction" && modelCalls() === 1) {
-		return JSON.stringify({ kind: "result" });
+		return JSON.stringify({ kind: "check" });
 	}
 	if (fault !== "truncated" || modelCalls() > 2) {
 		return full;
@@ -395,6 +395,20 @@ async function refused(op: string, res: ServerResponse) {
 	res.end();
 	return true;
 }
+const watches = new Map<string, string>();
+async function timeout(step: string) {
+	const body = {
+		cause: { id: step, source: "moment", at: new Date().toISOString() },
+		to: { kind: "run", id: run },
+		event: { kind: "reached", step },
+	};
+	const response = await fetch(`http://127.0.0.1:${host.port}/internal/runtime/event`, {
+		method: "POST",
+		headers,
+		body: JSON.stringify({ op: "event", workspace: "17", key: step, body }),
+	});
+	assert.deepEqual(await response.json(), { ok: true, value: { position: 0 } });
+}
 async function mock(req: IncomingMessage, res: ServerResponse) {
 	let raw = "";
 	for await (const part of req) {
@@ -427,6 +441,30 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 	}
 	const ok = (value: unknown) => res.end(JSON.stringify({ ok: true, value }));
 	switch (op) {
+		case "watch": {
+			assert.ok(
+				"step" in body &&
+					typeof body.step === "string" &&
+					"selector" in body &&
+					typeof body.selector === "string" &&
+					"until" in body &&
+					typeof body.until === "string" &&
+					"cause" in body,
+			);
+			const { step } = body;
+			watches.set(step, body.selector);
+			if (fault === "timeout")
+				setTimeout(() => void timeout(step), Math.max(1, Date.parse(body.until) - Date.now()));
+			return ok({ registered: true });
+		}
+		case "reach": {
+			assert.ok("selector" in body);
+			return ok({
+				steps: Array.from(watches)
+					.filter(([, selector]) => selector === body.selector || body.selector === "revision")
+					.map(([step]) => step),
+			});
+		}
 		case "context": {
 			if ("op" in body && body.op === "earlier") {
 				earlierQuestions.push(body);
@@ -786,13 +824,10 @@ async function expiry() {
 	});
 	const copies = ["sample detail", "late-author"];
 	await workers.holds(copies);
-	// No request comes after the limit: the engine removes the text by itself.
-	await delay(captured + 30 * 86_400_000 + 1000 - Date.now());
-	await workers.forgets(copies);
-	const canceled = { ok: true, value: { state: "canceled" } };
-	assert.deepEqual(await control("status"), canceled);
-	assert.deepEqual(await post(assignment), canceled);
-	assert.deepEqual(await signal("e3", "author", "thread"), { ok: false, reason: "denied" });
+	// A running workflow can still accept a reply six weeks after it started.
+	assert.equal(watches.size, 1);
+	assert.deepEqual(await signal("e3", "author", "thread"), { ok: true, value: { position: 2 } });
+	await erasure();
 }
 async function exercise() {
 	if (fault === undefined) {

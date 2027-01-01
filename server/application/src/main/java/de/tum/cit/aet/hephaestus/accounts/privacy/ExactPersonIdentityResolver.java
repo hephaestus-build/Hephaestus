@@ -51,7 +51,7 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
     @Transactional(readOnly = true)
     public List<Provider> providers() {
         return jdbc.query(
-                "SELECT id,type,server_url FROM identity_provider ORDER BY type,server_url,id",
+                "SELECT id,type,server_url FROM integration_server ORDER BY type,server_url,id",
                 ExactPersonIdentityResolver::provider);
     }
 
@@ -59,7 +59,7 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
     @Transactional(readOnly = true)
     public List<Provider> providersOf(PersonScope person) {
         return jdbc.query(
-                "SELECT id,type,server_url FROM identity_provider WHERE id = ANY(?)",
+                "SELECT id,type,server_url FROM integration_server WHERE id = ANY(?)",
                 ExactPersonIdentityResolver::provider,
                 providerIds(person.identities()));
     }
@@ -67,8 +67,8 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
     /** Every provider of a type that {@code identities} have: only these can be another row of the same provider. */
     private List<Provider> providersLike(Collection<PersonIdentity> identities) {
         return jdbc.query(
-                "SELECT id,type,server_url FROM identity_provider"
-                        + " WHERE type IN (SELECT type FROM identity_provider WHERE id = ANY(?))",
+                "SELECT id,type,server_url FROM integration_server"
+                        + " WHERE type IN (SELECT type FROM integration_server WHERE id = ANY(?))",
                 ExactPersonIdentityResolver::provider,
                 providerIds(identities));
     }
@@ -193,7 +193,7 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
                 union(person.scmArtifactIds(), sources.scmArtifactIds()),
                 person.derivedJobIds(),
                 person.names(),
-                person.derivedResultIds());
+                person.derivedCheckIds());
     }
 
     private static <T> List<T> union(List<T> first, List<T> second) {
@@ -281,7 +281,7 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
 
     private Provider providerRow(long providerId) {
         List<Provider> rows = jdbc.query(
-                "SELECT id,type,server_url FROM identity_provider WHERE id = ?",
+                "SELECT id,type,server_url FROM integration_server WHERE id = ?",
                 ExactPersonIdentityResolver::provider,
                 providerId);
         if (rows.size() != 1) throw invalid("The provider instance id does not exist");

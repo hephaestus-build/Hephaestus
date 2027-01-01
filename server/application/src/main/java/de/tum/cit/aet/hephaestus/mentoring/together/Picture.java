@@ -7,11 +7,11 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 /** What is planned, being said and said on an item. */
-public record Picture(long n, String revision, List<Problem> problems, List<Entry> entries, List<Advice> advice) {
+public record Picture(long n, String revision, List<Problem> problems, List<Entry> entries) {
     /**
      * The part that a session may show. A personal problem and its entries are for its person only.
      *
-     * @param person the person of a Mentor; null for the work session
+     * @param person the person of a personal session; null for the shared session
      */
     Picture seenBy(@Nullable String person) {
         Set<UUID> own = entries.stream()
@@ -30,7 +30,6 @@ public record Picture(long n, String revision, List<Problem> problems, List<Entr
                         .toList(),
                 entries.stream()
                         .filter(entry -> !hidden.contains(entry.key().problem()))
-                        .toList(),
-                advice);
+                        .toList());
     }
 }

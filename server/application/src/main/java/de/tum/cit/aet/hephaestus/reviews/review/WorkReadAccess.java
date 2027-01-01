@@ -74,17 +74,18 @@ public class WorkReadAccess implements ReadableWork {
     private Set<Reviewed> readable(
             long workspaceId, Set<Reviewed> requested, long accountId, boolean includesEvidence) {
         var itemIds = requested.stream().map(Reviewed::itemId).collect(Collectors.toSet());
-        var found = new HashMap<>(items.findAll(workspaceId, itemIds));
+        var parentIds = new HashMap<Long,Long>();
+        var found = new HashMap<>(items.findAll(workspaceId, itemIds,parentIds));
         var level = found.values().stream().toList();
         while (!level.isEmpty()) {
             var parents = level.stream()
                     .filter(item ->
                             item.kind().isRepositoryWork() && !item.kind().isRepository())
-                    .map(ItemRef::parentId)
+                    .map(item -> parentIds.get(item.itemId()))
                     .filter(Objects::nonNull)
                     .filter(id -> !found.containsKey(id))
                     .collect(Collectors.toSet());
-            var next = items.findAll(workspaceId, parents);
+            var next = items.findAll(workspaceId, parents, parentIds);
             found.putAll(next);
             level = next.values().stream().toList();
         }
@@ -98,7 +99,7 @@ public class WorkReadAccess implements ReadableWork {
                 allowed.add(request);
                 continue;
             }
-            var owner = repository(item, found::get);
+            var owner = repository(item, found::get,parentIds);
             if (owner == null) continue;
             if (grants == null) grants = repositories.features(workspaceId, accountId);
             switch (decide(item, owner, grants, includesEvidence)) {
@@ -134,8 +135,8 @@ public class WorkReadAccess implements ReadableWork {
     public boolean permits(long workspaceId, Reviewed request, long accountId) {
         var item = items.findAlsoRemoved(workspaceId, request.itemId()).orElse(null);
         if (item == null) return false;
-        var owner =
-                repository(item, id -> items.findAlsoRemoved(workspaceId, id).orElse(null));
+        var repositoryId = rows.repositoryItemId(workspaceId,item.itemId());
+        var owner = repositoryId == null ? null : items.find(workspaceId,repositoryId).orElse(null);
         if (owner == null) return false;
         return switch (decide(item, owner, repositories.features(workspaceId, accountId), true)) {
             case ALLOWED -> true;
@@ -145,14 +146,14 @@ public class WorkReadAccess implements ReadableWork {
         };
     }
 
-    private static @Nullable ItemRef repository(ItemRef first, LongFunction<@Nullable ItemRef> lookup) {
+    private static @Nullable ItemRef repository(ItemRef first, LongFunction<@Nullable ItemRef> lookup, Map<Long,Long> parentIds) {
         var seen = new HashSet<Long>();
         var item = first;
         while (item != null && item.kind().isRepositoryWork() && seen.add(item.itemId())) {
-            if (item.workspaceId() != first.workspaceId() || !Objects.equals(item.sourceTool(), first.sourceTool()))
+            if (item.workspaceId() != first.workspaceId() || !Objects.equals(item.sourceTool(), first.sourceTool()) || !Objects.equals(item.connectionId(),first.connectionId()))
                 return null;
             if (item.kind().isRepository()) return item;
-            var parent = item.parentId();
+            var parent = parentIds.get(item.itemId());
             if (parent == null) return null;
             item = lookup.apply(parent);
         }
@@ -167,9 +168,9 @@ public class WorkReadAccess implements ReadableWork {
 
     /** A result names the reviewed item but can also quote linked issues, so a reader of it can need the issues too. */
     private Decision decide(ItemRef work, ItemRef owner, Map<Source, Set<Feature>> grants, boolean includesEvidence) {
-        var repository = owner.sourceId();
+        var repository = owner.itemId();
         var descriptor = descriptors.descriptorFor(work.kind()).orElse(null);
-        if (repository == null || !(descriptor instanceof ItemDescriptor.RepositoryWork repositoryWork)) {
+        if (work.connectionId()==null || !work.connectionId().equals(owner.connectionId()) || !(descriptor instanceof ItemDescriptor.RepositoryWork repositoryWork)) {
             return Decision.REFUSED;
         }
         var required = repositoryWork.repositoryFeatures();

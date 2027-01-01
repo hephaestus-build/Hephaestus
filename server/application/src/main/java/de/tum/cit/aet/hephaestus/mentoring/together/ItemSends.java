@@ -101,7 +101,7 @@ public class ItemSends {
             if (entry == null) {
                 return step.refuse(Reason.UNKNOWN);
             }
-            if (entry.place() != Place.WORK || !request.by().equals(Sessions.work(itemId))) {
+            if (entry.place() != Place.WORK || !request.by().equals(Sessions.shared(itemId))) {
                 return step.refuse(Reason.NOT_YOURS);
             }
             boolean free = request.kind() == Intent.Kind.TELL

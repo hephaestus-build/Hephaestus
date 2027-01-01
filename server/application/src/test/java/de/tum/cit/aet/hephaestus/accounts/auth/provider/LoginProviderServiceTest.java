@@ -95,7 +95,8 @@ class LoginProviderServiceTest extends BaseUnitTest {
         AuthProperties properties = AuthPropertiesFixture.withLoginProviders(providers);
         return new LoginProviderService(
                 repository,
-                new SignInProviders(repository, identities, providerRegistry, registrationCache, properties),
+                providerRegistry,
+                new SignInProviders(repository, identities, registrationCache, properties),
                 registrationCache,
                 properties,
                 authEventLogger,
@@ -222,21 +223,33 @@ class LoginProviderServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void seedsMultipleProvidersInOneBoot() {
-        when(repository.existsByRegistrationId(any())).thenReturn(false);
+    void refusesSeveralDeploymentSignInMethodsBeforeSavingAny() {
+        var providers = service(Map.of(
+                "github",
+                githubSeed("gh-id", "gh-secret"),
+                "gitlab-lrz",
+                gitlabSeed("gl-id", "gl-secret", "https://gitlab.lrz.de", "GitLab LRZ")));
+        assertThatThrownBy(providers::seedFromEnvOnStartup).isInstanceOf(IllegalStateException.class);
+        verify(repository, never()).save(any());
+    }
 
-        service(Map.of(
-                        "github",
-                        githubSeed("gh-id", "gh-secret"),
-                        "gitlab-lrz",
-                        gitlabSeed("gl-id", "gl-secret", "https://gitlab.lrz.de", "GitLab LRZ")))
-                .seedFromEnvOnStartup();
-
-        ArgumentCaptor<LoginProvider> captor = ArgumentCaptor.forClass(LoginProvider.class);
-        verify(repository, times(2)).save(captor.capture());
-        assertThat(captor.getAllValues())
-                .extracting(LoginProvider::getRegistrationId)
-                .containsExactlyInAnyOrder("github", "gitlab-lrz");
+    @Test
+    void shouldProtectTheDeploymentSignInMethodFromOrganizationChanges() {
+        var method = gitlabProvider("gitlab", "sealed");
+        method.setSeededFromEnv(true);
+        when(repository.findByRegistrationIdForUpdate("gitlab")).thenReturn(Optional.of(method));
+        var providers = adminService();
+        var disable = new LoginProviderService.Patch(null, null, null, null, null, false, null);
+        assertThatThrownBy(() -> providers.update("gitlab", disable))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        error -> assertThat(error.getStatusCode().value()).isEqualTo(403));
+        assertThatThrownBy(() -> providers.delete("gitlab"))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        error -> assertThat(error.getStatusCode().value()).isEqualTo(403));
+        verify(repository, never()).delete(any());
+        assertThat(method.isEnabled()).isTrue();
     }
 
     @Test
@@ -668,7 +681,7 @@ class LoginProviderServiceTest extends BaseUnitTest {
         when(repository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
         when(repository.findByEnabledTrueOrderByDisplayNameAsc())
                 .thenAnswer(inv -> last.isEnabled() ? List.of(last) : List.of());
-        when(providerRegistry.findProviderId("GITLAB", last.getBaseUrl())).thenReturn(Optional.of(30L));
+        last.setServerId(30L);
         when(identities.findAccountsSigningInOnlyThrough(30L, new Long[0])).thenReturn(List.of(41L));
 
         assertThat(adminService().turnOffAgain(PROVIDER_ID)).containsExactly(41L);
@@ -686,7 +699,7 @@ class LoginProviderServiceTest extends BaseUnitTest {
         oidc.setBaseUrl("https://login.example.org");
         when(repository.findById(PROVIDER_ID)).thenReturn(Optional.of(oidc));
         when(repository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
-        when(providerRegistry.findProviderId("OIDC", oidc.getBaseUrl())).thenReturn(Optional.of(31L));
+        oidc.setServerId(31L);
 
         adminService().turnOffAgain(PROVIDER_ID);
 
@@ -788,7 +801,7 @@ class LoginProviderServiceTest extends BaseUnitTest {
         LoginProvider figma = enabledProvider("figma", LoginProvider.ProviderType.FIGMA);
         figma.setBaseUrl(FIGMA_URL);
         when(repository.findByRegistrationIdForUpdate("figma")).thenReturn(Optional.of(figma));
-        when(providerRegistry.findProviderId("FIGMA", FIGMA_URL)).thenReturn(Optional.of(7L));
+        figma.setServerId(7L);
         when(identities.existsActiveLinkOfActiveAccount(7L)).thenReturn(connectedAccountExists);
         return figma;
     }

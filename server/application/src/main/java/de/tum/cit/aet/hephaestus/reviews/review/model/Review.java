@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review.model;
 
-import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
+import de.tum.cit.aet.hephaestus.reviews.spi.RawCheckAccess;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -52,7 +52,7 @@ import tools.jackson.databind.node.ObjectNode;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@RawObservationAccess
+@RawCheckAccess
 public class Review {
     /** This marker survives case deletion. A retry may never fall back to a live capture. */
     public boolean isSavedTrial() {
@@ -62,12 +62,12 @@ public class Review {
     public static final String COMMENT_ANSWER = "commentAnswer";
 
     /** The runs of workflow packages in a review, or absent if none of its practices names a package. */
-    @RawObservationAccess.Metadata
+    @RawCheckAccess.Metadata
     @Id
     @Column(name = "id", nullable = false)
     private UUID id;
 
-    @RawObservationAccess.Metadata
+    @RawCheckAccess.Metadata
     @Column(name = "workspace_id", nullable = false)
     private long workspaceId;
 
@@ -119,12 +119,12 @@ public class Review {
     private @Nullable String causeRoot;
 
     /** What the review is asked to look at again, in the asker's words. The erasure of the asker clears it. */
-    @RawObservationAccess
+    @RawCheckAccess
     @Column(name = "question", columnDefinition = "TEXT", updatable = false)
     private @Nullable String question;
 
     /** The pinned sources that the question is about: a list of {@code ReviewQuestion.Source}. */
-    @RawObservationAccess
+    @RawCheckAccess
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "question_sources", columnDefinition = "jsonb", updatable = false)
     private @Nullable JsonNode questionSources;
@@ -148,7 +148,7 @@ public class Review {
     @Enumerated(EnumType.STRING)
     @Column(name = "stop_reason", length = 48)
     @Setter(AccessLevel.NONE)
-    @RawObservationAccess
+    @RawCheckAccess
     private @Nullable ReviewStopReason stopReason;
 
     @Column(name = "work_feedback_at")
@@ -181,12 +181,12 @@ public class Review {
     @Setter(AccessLevel.NONE)
     private @Nullable Instant sealedAt;
 
-    @RawObservationAccess
+    @RawCheckAccess
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "report", columnDefinition = "jsonb")
     private @Nullable JsonNode report;
 
-    @RawObservationAccess
+    @RawCheckAccess
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "runtime_pin", columnDefinition = "jsonb")
     private @Nullable JsonNode runtimePin;
@@ -201,13 +201,13 @@ public class Review {
     private @Nullable String requestDigest;
 
     /** What the review pinned, set once at creation. The database requires it ({@code ck_review_audience_required}). */
-    @RawObservationAccess.Metadata
+    @RawCheckAccess.Metadata
     @Enumerated(EnumType.STRING)
     @Column(name = "version_kind", length = 24, updatable = false)
     private ReviewVersionKind versionKind;
 
     /** Who reads the review, set once at creation (ADR 0167 decision 3). The database requires it. */
-    @RawObservationAccess.Metadata
+    @RawCheckAccess.Metadata
     @Enumerated(EnumType.STRING)
     @Column(name = "audience", length = 16, updatable = false)
     private ReviewAudience audience;

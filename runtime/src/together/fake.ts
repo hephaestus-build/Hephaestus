@@ -7,15 +7,9 @@ import type { Cause } from "#src/contract/review.ts";
 import type { Draft, Inbox, PersonPicture, Picture, Together } from "./contract.ts";
 import type {
 	Address,
-	Allowance,
-	Briefing,
 	Delivery,
 	Id,
-	JointConversation,
-	Knows,
 	Message,
-	Point,
-	Proposal,
 	Readers,
 	Ref,
 	Role,
@@ -53,23 +47,21 @@ const sorted = (list: readonly string[]) => [...list].toSorted();
 const keyOf = (ref: Ref) => `${ref.kind}:${ref.id}`;
 const kindOf = (address: Address) => address.slice(0, address.indexOf(":"));
 const subjectOf = (address: Address) => address.slice(address.indexOf(":") + 1);
-/** The person of a Mentor's address, `mentor:<workspace>/<person>`. */
+/** The person of a personal session's address, `personal:<workspace>/<person>`. */
 const personOf = (address: Address) => address.slice(address.indexOf("/") + 1);
-const work = (item: Id): Address => `work:${item}`;
+const work = (item: Id): Address => `shared:${item}`;
 /** The first cause of a chain. */
 const rootOf = ({ root, id }: Cause) => root ?? id;
-const digest = (points: Omit<Point, "id">[]) =>
-	JSON.stringify(points.map((point) => [point.about, point.when, point.text]));
 const done = (state: Delivery["state"]) => state !== "waiting" && state !== "read";
 
 /** The circles of readers of a session, the widest first. */
 function circles(address: Address): Readers[] {
 	const subject = subjectOf(address);
 	switch (kindOf(address)) {
-		case "mentor": {
+		case "personal": {
 			return [{ people: [personOf(address)] }];
 		}
-		case "work": {
+		case "shared": {
 			return [{ item: subject }];
 		}
 		case "place": {
@@ -81,17 +73,12 @@ function circles(address: Address): Readers[] {
 	}
 }
 
-const sourcesOfPoint = (point: Omit<Point, "id">, first: Source): Source[] => [
-	first,
-	...point.sources,
-];
-
 /**
- * A Mentor gets a turn for news on an item only when the news is about its person: a result
+ * A personal session gets a turn for news on an item only when the news is about its person: a result
  * for them, or their reaction. It reads the rest with its next turn.
  */
 function concerns(item: protocol.Item, session: Address, news: protocol.News, about?: Id) {
-	if (kindOf(session) !== "mentor") {
+	if (kindOf(session) !== "personal") {
 		return true;
 	}
 	const person = personOf(session);
@@ -103,7 +90,7 @@ function concerns(item: protocol.Item, session: Address, news: protocol.News, ab
 	}
 	return (
 		about === person ||
-		news.touches.some((touch) => touch.startsWith("result:") && theirs(touch.slice(7)))
+		news.touches.some((touch) => touch.startsWith("problem:") && theirs(touch.slice(8)))
 	);
 }
 
@@ -111,12 +98,7 @@ export class Database {
 	readonly items = new Map<Id, protocol.Item>();
 	readonly messages = new Map<Id, Message>();
 	readonly deliveries: (Delivery & { circle?: Readers })[] = [];
-	readonly briefings = new Map<string, Briefing>();
-	readonly allowances: Allowance[] = [];
-	readonly proposals = new Map<Id, Proposal>();
 	readonly tasks = new Map<Id, Task>();
-	readonly conversations = new Map<Id, JointConversation>();
-	readonly knows: Knows[] = [];
 	/** What the tool holds: the comments that were sent, by the key of their intent. */
 	readonly comments: { item: Id; key: string; kind: protocol.Intent["kind"]; action: unknown }[] =
 		[];
@@ -131,10 +113,7 @@ export class Database {
 	private readonly acknowledged = new Set<string>();
 	private readonly newsRead = new Map<string, number>();
 	private readonly sent = new Map<string, Response<"send">>();
-	private readonly actions = new Map<
-		string,
-		{ item: Id; action: Request<"say">["action"]; briefings: Id[] }
-	>();
+	private readonly actions = new Map<string, { item: Id; action: Request<"say">["action"] }>();
 	private readonly reactions = new Map<string, string>();
 	private readonly gone = new Set<Address>();
 	private tick = 0;
@@ -147,7 +126,7 @@ export class Database {
 			this.items.set(id, protocol.newItem(facts.workspace, work(id), item.revision));
 			this.followers(`item:${id}`).add(work(id));
 			for (const person of item.people) {
-				this.followers(`item:${id}`).add(this.mentor(person));
+				this.followers(`item:${id}`).add(this.personal(person));
 			}
 		}
 	}
@@ -161,19 +140,12 @@ export class Database {
 			removed: () => ({ ok: true }),
 			send: (r) => this.sendOnce(r),
 			end: (r) => this.end(r),
-			brief: (r) => this.brief(r),
-			release: (r) => this.release(r),
 			quiet: (r) => this.quiet(r),
 			person: (r) => this.person(r),
 			look: (r) => this.look(r.session, r.matter),
 			start: (r) => this.start(r),
 			task: (r) => this.task(r),
 			follow: (r) => this.follow(r),
-			know: (r) => this.know(r),
-			whoKnows: (r) => this.whoKnows(r),
-			open: (r) => this.open(r),
-			close: (r) => this.close(r),
-			advise: (r) => this.advise(r),
 			take: (r) => this.take(r),
 			spoken: (r) => this.spoken(r),
 			leave: (r) => protocol.leave(this.item(r.item), r.by, r.entry, r.reason, r.because),
@@ -185,8 +157,8 @@ export class Database {
 
 	// Who may open what.
 
-	mentor(person: Id): Address {
-		return `mentor:${this.facts.workspace}/${person}`;
+	personal(person: Id): Address {
+		return `personal:${this.facts.workspace}/${person}`;
 	}
 	people(readers: Readers): Id[] {
 		if ("people" in readers) {
@@ -221,9 +193,7 @@ export class Database {
 					? this.people({ item: evidence.item }).includes(person)
 					: evidence?.personal === person;
 			}
-			// A person's own release of their words, or an allowance that released this text.
-			case "person":
-			case "allowance": {
+			case "person": {
 				return true;
 			}
 			default: {
@@ -244,14 +214,14 @@ export class Database {
 				: Object.entries(this.facts.items)
 						.filter(([, item]) => role.of.kind === "workspace" || item.place === role.of.id)
 						.map(([id]) => id);
-		const mentors = items.flatMap((id) =>
-			(this.facts.items[id]?.people ?? []).map((person) => this.mentor(person)),
+		const personalSessions = items.flatMap((id) =>
+			(this.facts.items[id]?.people ?? []).map((person) => this.personal(person)),
 		);
-		if (role.role === "mentors") {
-			return [...new Set(mentors)];
+		if (role.role === "personal") {
+			return [...new Set(personalSessions)];
 		}
 		const works = role.of.kind === "item" ? [] : items.map(work);
-		return role.role === "work" ? works : [...new Set([...works, ...mentors])];
+		return role.role === "shared" ? works : [...new Set([...works, ...personalSessions])];
 	}
 
 	// What Java does without a session.
@@ -351,37 +321,18 @@ export class Database {
 		}
 		for (const [id, item] of this.items) {
 			if (
-				kindOf(address) === "mentor" &&
+				kindOf(address) === "personal" &&
 				this.facts.items[id]?.people.includes(personOf(address)) === true
 			) {
 				this.news(id, protocol.ended(item, address));
 			}
 		}
 	}
-	/**
-	 * Erasure of a person: their briefings end in every session, and no row keeps their words,
-	 * also not an ended briefing, a proposal or the question that an answer quotes.
-	 */
 	erase(person: Id) {
-		const mentor = this.mentor(person);
-		const about = (point: Omit<Point, "id">) =>
-			"person" in point.about && point.about.person === person;
-		for (const briefing of this.briefings.values()) {
-			if (briefing.from === mentor && briefing.ended === undefined) {
-				this.endBriefing(briefing, "person left");
-			}
-			briefing.points = briefing.points.filter(
-				(point) => briefing.from !== mentor && !about(point),
-			);
-		}
-		for (const [id, proposal] of this.proposals) {
-			if (proposal.person === person || proposal.briefing.points.some(about)) {
-				this.proposals.delete(id);
-			}
-		}
+		const personal = this.personal(person);
 		const erased = new Set<Id>();
 		for (const message of this.messages.values()) {
-			if (message.for === person || message.from === mentor) {
+			if (message.for === person || message.from === personal) {
 				message.text = "";
 				erased.add(message.id);
 			}
@@ -396,7 +347,7 @@ export class Database {
 				this.reactions.delete(key);
 			}
 		}
-		this.sessionEnded(mentor);
+		this.sessionEnded(personal);
 	}
 	/** The sender of saved intents: ask the door again, reach the tool, record the receipt. */
 	flush() {
@@ -460,35 +411,16 @@ export class Database {
 				? []
 				: [{ item: id, n: item.n, revision: item.revision, news: unread }];
 		});
-		const briefings = [...this.briefings.values()].filter(
-			(one) =>
-				this.receivers(one.to).includes(session) &&
-				!this.acknowledged.has(
-					`${session}|${one.id}|${String(one.version)}|${String(one.ended?.why)}`,
-				),
-		);
 		const owed = this.deliveries
 			.filter((one) => one.to === session && one.state === "read")
 			.flatMap((one) => this.messages.get(one.message) ?? [])
 			.filter((message) => message.expects !== "nothing");
-		const proposals = [...this.proposals.values()].filter(
-			(one) =>
-				one.briefing.from === session &&
-				one.person !== "" &&
-				(one.state === "released" || one.state === "declined") &&
-				!this.acknowledged.has(`${session}|${one.id}`),
-		);
 		return {
-			proposals,
 			messages: waiting.flatMap((one) => this.messages.get(one.message) ?? []),
 			owed,
 			ends: ends.map(({ circle: _circle, ...delivery }) => delivery),
 			tasks: tasks.map((task) => this.taskFor(session, task)),
 			news,
-			briefings: briefings.map((one) => ({
-				...one,
-				points: one.points.filter((point) => this.reach(session, point.sources) !== undefined),
-			})),
 		};
 	}
 	private read({ session, messages, items }: Request<"read">) {
@@ -508,16 +440,6 @@ export class Database {
 			if (task !== undefined) {
 				this.acknowledged.add(`${session}|${id}|${String(task.version)}`);
 			}
-			if (this.proposals.get(id)?.briefing.from === session) {
-				this.acknowledged.add(`${session}|${id}`);
-			}
-			for (const briefing of this.briefings.values()) {
-				if (briefing.id === id) {
-					this.acknowledged.add(
-						`${session}|${id}|${String(briefing.version)}|${String(briefing.ended?.why)}`,
-					);
-				}
-			}
 		}
 		for (const { item, n } of items) {
 			const key = `${session}|${item}`;
@@ -533,14 +455,12 @@ export class Database {
 		return answer;
 	}
 	private send({ from, conversation, message }: Request<"send">): Response<"send"> {
-		const joint =
-			message.conversation === undefined ? undefined : this.conversations.get(message.conversation);
 		const answered = message.answers === undefined ? undefined : this.messages.get(message.answers);
 		if (message.answers !== undefined && answered?.to.includes(from) !== true) {
 			return { ok: false, reason: "invalid", detail: "no such message for this session" };
 		}
 		// An answer with no receiver goes to the asker.
-		const named = this.receiversOf(from, message, joint);
+		const named = this.receiversOf(from, message);
 		const to = named.length === 0 && answered !== undefined ? [answered.from] : named;
 		if (to.length === 0) {
 			return { ok: false, reason: "invalid", detail: "nobody to send to" };
@@ -567,8 +487,7 @@ export class Database {
 		this.messages.set(id, stored);
 		this.supersede(stored);
 		for (const receiver of to) {
-			const circle =
-				joint === undefined ? this.reach(receiver, sources) : this.jointReaders(joint, sources);
+			const circle = this.reach(receiver, sources);
 			this.deliver(id, receiver, circle, message.urgency);
 		}
 		// An answer that does not reach the asker leaves the question open.
@@ -605,41 +524,25 @@ export class Database {
 		}
 		this.deliveries.push(delivery);
 	}
-	private receiversOf(from: Address, message: Draft, joint: JointConversation | undefined) {
-		const named =
-			joint === undefined
-				? message.to.flatMap((one) => (typeof one === "string" ? [one] : this.resolve(one)))
-				: joint.members.flatMap((member) =>
-						typeof member === "string" ? [member] : [this.mentor(member.person)],
-					);
+	private receiversOf(from: Address, message: Draft) {
+		const named = message.to.flatMap((one) =>
+			typeof one === "string" ? [one] : this.resolve(one),
+		);
 		return [...new Set(named)].filter((address) => address !== from);
 	}
 	/**
 	 * A text has the conversation it was written in as a source, whatever it declares. The one
-	 * exception is what a person asks their own Mentor to pass on in their name: the cause is
+	 * exception is what a person asks their own personal session to pass on in their name: the cause is
 	 * that person's turn.
 	 */
 	private sourcesOf(from: Address, conversation: Source, message: Draft): Source[] {
 		const own =
 			message.for !== undefined &&
 			message.cause.source === "person" &&
-			from === this.mentor(message.for) &&
+			from === this.personal(message.for) &&
 			"readers" in conversation &&
 			same(this.people(conversation.readers), [message.for]);
 		return [own ? { kind: "person", id: message.for ?? "" } : conversation, ...message.sources];
-	}
-	private jointReaders(joint: JointConversation, sources: Source[]): Readers | undefined {
-		const people = joint.members.flatMap((member) => {
-			if (typeof member !== "string") {
-				return [member.person];
-			}
-			return kindOf(member) === "mentor" ? [personOf(member)] : [];
-		});
-		const readers = { people: people.length > 0 ? people : this.facts.admins };
-		const all = readers.people.every((person) =>
-			sources.every((source) => this.opens(person, source)),
-		);
-		return all ? readers : undefined;
 	}
 	private loops(from: Address, to: Address[], message: Draft, sources: Source[]) {
 		return [...this.messages.values()].some(
@@ -665,7 +568,6 @@ export class Database {
 			const notice =
 				message.expects === "nothing" &&
 				older.expects === "nothing" &&
-				older.conversation === message.conversation &&
 				same(older.matters, message.matters) &&
 				message.to.includes(delivery.to);
 			if (older.id === message.replaces || notice) {
@@ -700,163 +602,8 @@ export class Database {
 		return { ok: true } as const;
 	}
 
-	private receivers(to: Address | Role) {
-		return typeof to === "string" ? [to] : this.resolve(to);
-	}
-	private brief({ from, to, conversation, points }: Request<"brief">): Response<"brief"> {
-		const forOne = (source: Source) =>
-			source.kind === "problem" && this.evidence.get(source.id)?.personal !== undefined;
-		if (points.some((point) => point.sources.some(forOne))) {
-			return { ok: false, reason: "personal" };
-		}
-		const key = `${from}|${JSON.stringify(to)}`;
-		const id = this.briefings.get(key)?.id ?? `briefing-${String(this.briefings.size + 1)}`;
-		const receivers = this.receivers(to);
-		let first = conversation;
-		let allowance: Allowance | undefined;
-		// Only the person of a private conversation can let its words out. What else a point
-		// rests on is checked for each receiver when the point is handed over.
-		if (!receivers.every((receiver) => this.reach(receiver, [conversation]) !== undefined)) {
-			const person = "readers" in conversation ? this.people(conversation.readers) : [];
-			const owner = person.length === 1 ? person[0] : undefined;
-			allowance = this.allowances.find(
-				(one) =>
-					one.person === owner &&
-					one.ended === undefined &&
-					same(one.to, to) &&
-					(one.scope === "always" || one.digest === digest(points)),
-			);
-			if (allowance === undefined || owner === undefined) {
-				const asked = [...this.proposals.values()].filter(
-					(one) => one.state === "asked" && one.briefing.from === from && same(one.briefing.to, to),
-				);
-				const again = asked.find((one) => digest(one.briefing.points) === digest(points));
-				if (again !== undefined) {
-					return { ok: false, reason: "notReleased", proposal: again };
-				}
-				// The person sees one question for each receiver: the newest words.
-				for (const older of asked) {
-					older.state = "replaced";
-				}
-				const proposal: Proposal = {
-					id: `proposal-${String(this.proposals.size + 1)}`,
-					person: owner ?? "",
-					briefing: {
-						id,
-						from,
-						to,
-						points: points.map((point, index) => ({ ...point, id: `${id}.${String(index)}` })),
-					},
-					readers: circles(this.receivers(to)[0] ?? from)[0] ?? { people: [] },
-					state: owner === undefined ? "declined" : "asked",
-				};
-				this.proposals.set(proposal.id, proposal);
-				return { ok: false, reason: "notReleased", proposal };
-			}
-			first = { kind: "allowance", id: allowance.id };
-			if (allowance.scope === "once") {
-				allowance.ended = String(this.tick);
-			}
-		}
-		const version = (this.briefings.get(key)?.version ?? 0) + 1;
-		const briefing: Briefing = {
-			id,
-			from,
-			to,
-			version,
-			points: points.map((point, index) => ({
-				...point,
-				id: `${id}.${String(version)}.${String(index)}`,
-				sources: sourcesOfPoint(point, first),
-			})),
-			...(allowance === undefined ? {} : { allowance: allowance.id }),
-		};
-		const before = this.briefings.get(key);
-		this.briefings.set(key, briefing);
-		this.briefingNews(briefing, before);
-		const withheld = receivers.flatMap((receiver) =>
-			briefing.points
-				.filter((point) => this.reach(receiver, point.sources) === undefined)
-				.map((point) => ({ point: point.id, from: receiver })),
-		);
-		return { ok: true, briefing, withheld };
-	}
-	/** A changed briefing is news on each item it reaches. */
-	private briefingNews(briefing: Briefing, before?: Briefing) {
-		const people = new Set(
-			[...briefing.points, ...(before?.points ?? [])].map((point) =>
-				"person" in point.about ? point.about.person : undefined,
-			),
-		);
-		for (const receiver of this.receivers(briefing.to)) {
-			const item = kindOf(receiver) === "work" ? this.items.get(subjectOf(receiver)) : undefined;
-			if (item === undefined) {
-				continue;
-			}
-			for (const person of people) {
-				const id = `${briefing.id}:${String(briefing.version)}:${String(briefing.ended?.why)}:${String(person)}`;
-				this.news(subjectOf(receiver), protocol.briefingChanged(item, id, briefing.from, person));
-			}
-		}
-	}
-	private endBriefing(briefing: Briefing, why: NonNullable<Briefing["ended"]>["why"]) {
-		this.tick += 1;
-		briefing.ended = { at: String(this.tick), why };
-		this.briefingNews(briefing);
-		return [...this.actions]
-			.filter(([, action]) => action.briefings.includes(briefing.id))
-			.map(([key]) => key);
-	}
-	private release(request: Request<"release">): Response<"release"> {
-		if ("end" in request) {
-			const briefing = [...this.briefings.values()].find((one) => one.id === request.end);
-			const owns =
-				briefing !== undefined &&
-				(briefing.from === this.mentor(request.person) ||
-					briefing.points.some(
-						(point) => "person" in point.about && point.about.person === request.person,
-					));
-			return { ok: true, written: owns ? this.endBriefing(briefing, "person") : [] };
-		}
-		const proposal = this.proposals.get(request.proposal);
-		if (proposal?.person !== request.person || proposal.state !== "asked") {
-			return { ok: true, written: [] };
-		}
-		if (request.answer === "no") {
-			proposal.state = "declined";
-			return { ok: true, written: [] };
-		}
-		proposal.state = "released";
-		proposal.scope = request.answer;
-		const points = proposal.briefing.points.map(({ id: _id, ...point }) => point);
-		this.allowances.push({
-			id: `allowance-${String(this.allowances.length + 1)}`,
-			person: request.person,
-			scope: request.answer,
-			to: proposal.briefing.to,
-			...(request.answer === "always" ? {} : { digest: digest(points) }),
-		});
-		this.brief({
-			from: proposal.briefing.from,
-			to: proposal.briefing.to,
-			conversation: { kind: "conversation", id: "private", readers: { people: [request.person] } },
-			points,
-		});
-		return { ok: true, written: [] };
-	}
-	/** The current points for a session. With a person: those about them, and those about no one person. */
-	points(session: Address, person?: Id): Point[] {
-		return [...this.briefings.values()]
-			.filter((one) => one.ended === undefined && this.receivers(one.to).includes(session))
-			.flatMap((one) => one.points)
-			.filter((point) => this.reach(session, point.sources) !== undefined)
-			.filter(
-				(point) =>
-					person === undefined || !("person" in point.about) || point.about.person === person,
-			);
-	}
-	private quiet({ key, mentor, until }: Request<"quiet">) {
-		this.quietFor(key, mentor, personOf(mentor), until);
+	private quiet({ key, personal, until }: Request<"quiet">) {
+		this.quietFor(key, personal, personOf(personal), until);
 		return { ok: true } as const;
 	}
 	/** The time has come. Java's clock calls it. */
@@ -889,7 +636,7 @@ export class Database {
 			})
 			.toReversed();
 	}
-	private person({ session, item: id, person }: Request<"person">): PersonPicture {
+	private person({ item: id, person }: Request<"person">): PersonPicture {
 		const item = this.item(id);
 		const readers = this.people({ item: id });
 		const entries = Object.entries(item.entries).filter(([, entry]) => entry.person === person);
@@ -900,7 +647,6 @@ export class Database {
 			person,
 			...(item.quiet[person] === undefined ? {} : { quietUntil: item.quiet[person] }),
 			asked: this.askedElsewhere(person, id, readers),
-			points: this.points(session, person),
 			said: entries
 				.filter(([, entry]) => entry.state === "said" || entry.state === "saying")
 				.filter(([, entry]) => item.problems[entry.problem]?.personal !== true)
@@ -973,7 +719,6 @@ export class Database {
 				revision: item.revision,
 				problems: Object.values(item.problems),
 				entries: Object.entries(item.entries).map(([key, entry]) => ({ key, ...entry })),
-				advice: item.advice,
 			};
 		}
 		return picture;
@@ -1104,54 +849,6 @@ export class Database {
 		}
 		return { ok: true } as const;
 	}
-	private know(row: Request<"know">) {
-		this.knows.push(row);
-		return { ok: true } as const;
-	}
-	/** Sessions by what they know, only where every reader of the asker may see that they do. */
-	private whoKnows({ session, about }: Request<"whoKnows">): Response<"whoKnows"> {
-		const words = about
-			.toLowerCase()
-			.split(/\s+/u)
-			.filter((word) => word.length > 2);
-		const readers = this.people(circles(session)[0] ?? { people: [] });
-		const sessions = this.knows
-			.filter((row) => row.session !== session && !this.gone.has(row.session))
-			.filter((row) => words.some((word) => row.subject.toLowerCase().includes(word)))
-			.filter((row) => readers.every((reader) => this.people(row.readers).includes(reader)))
-			.map(({ readers: _readers, ...row }) => row);
-		return { sessions };
-	}
-	private open(request: Request<"open">): Response<"open"> {
-		const conversation: JointConversation = {
-			id: `conversation-${String(this.conversations.size + 1)}`,
-			openedBy: request.by,
-			members: [...new Set([request.by, ...request.members])],
-			question: request.question,
-			matters: request.matters,
-		};
-		this.conversations.set(conversation.id, conversation);
-		for (const member of conversation.members) {
-			if (typeof member === "string" && member !== request.by) {
-				this.wake(member, "next", `${conversation.id} opened`);
-			}
-		}
-		return { ok: true, conversation };
-	}
-	private close({ by, conversation: id, text }: Request<"close">) {
-		const conversation = this.conversations.get(id);
-		if (conversation !== undefined && conversation.result === undefined) {
-			this.tick += 1;
-			conversation.result = { text, by, at: String(this.tick) };
-			for (const member of conversation.members) {
-				if (typeof member === "string" && member !== by) {
-					this.wake(member, "next", `${id} ended with a result`);
-				}
-			}
-		}
-		return { ok: true } as const;
-	}
-
 	private item(id: Id) {
 		const item = this.items.get(id);
 		if (item === undefined) {
@@ -1159,39 +856,12 @@ export class Database {
 		}
 		return item;
 	}
-	private advise(request: Request<"advise">): Response<"advise"> {
-		const person = personOf(request.mentor);
-		const released =
-			this.reach(work(request.item), [request.conversation]) !== undefined ||
-			this.allowances.some(
-				(one) =>
-					one.person === person &&
-					one.ended === undefined &&
-					one.scope !== "once" &&
-					this.receivers(one.to).includes(work(request.item)),
-			);
-		const before = this.item(request.item).n;
-		const answer = protocol.advise(
-			this.item(request.item),
-			request.key,
-			{
-				mentor: request.mentor,
-				person,
-				kind: request.kind,
-				...(request.text === undefined ? {} : { text: request.text }),
-				...(request.until === undefined ? {} : { until: request.until }),
-			},
-			released,
-		);
-		this.news(request.item, before + 1);
-		return answer;
-	}
 	private take(request: Request<"take">): Response<"take"> {
 		const item = this.item(request.item);
 		const before = item.n;
 		const answer = protocol.take(
 			item,
-			request.mentor,
+			request.personal,
 			request.token,
 			request.entries,
 			request.asked,
@@ -1217,7 +887,7 @@ export class Database {
 		const before = this.item(request.item).n;
 		const n = protocol.spoken(
 			this.item(request.item),
-			request.mentor,
+			request.personal,
 			request.token,
 			request.outcome === "said" ? request.text : undefined,
 		);
@@ -1232,14 +902,7 @@ export class Database {
 			return answer;
 		}
 		if (!this.actions.has(request.key)) {
-			const people = new Set(request.covers.map((key) => item.entries[key]?.person));
-			const briefings = [...this.briefings.values()]
-				.filter((one) => one.ended === undefined && this.receivers(one.to).includes(request.by))
-				.filter((one) =>
-					one.points.some((point) => "person" in point.about && people.has(point.about.person)),
-				)
-				.map((one) => one.id);
-			this.actions.set(request.key, { item: request.item, action: request.action, briefings });
+			this.actions.set(request.key, { item: request.item, action: request.action });
 		}
 		this.news(request.item, before + 1);
 		if (this.sendsAtOnce) {

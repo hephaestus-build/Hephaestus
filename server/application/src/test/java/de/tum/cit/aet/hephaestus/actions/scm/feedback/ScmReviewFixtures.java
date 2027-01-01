@@ -55,7 +55,7 @@ public final class ScmReviewFixtures {
         this.mapper = mapper;
     }
 
-    public record Recorded(UUID reviewId, UUID resultId, UUID problemId, long itemId, long developerId) {}
+    public record Recorded(UUID reviewId, UUID checkId, UUID problemId, long itemId, long developerId) {}
 
     /** A stored issue of any tool, as far as a recorded review needs it. */
     public record Work(
@@ -177,9 +177,9 @@ public final class ScmReviewFixtures {
             String quote = issue.body() == null || issue.body().isBlank() ? issue.title() : issue.body();
             jdbc.update(
                     "INSERT INTO"
-                            + " result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,revision,about_account_id,about_role,outcome,summary,explanation,source_kinds,evidence_version,recorded_at)"
+                            + " review_check(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,revision,about_account_id,about_role,outcome,summary,explanation,source_kinds,recorded_at)"
                             + " VALUES (?,?,?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,?,'AUTHOR','NOT_MET','Work needs trackable steps','The fixture work"
-                            + " contains no trackable steps.',ARRAY['scm.issue.core'],1,?)",
+                            + " contains no trackable steps.',ARRAY['scm.issue.core'],?)",
                     result,
                     workspaceId,
                     review,
@@ -201,8 +201,8 @@ public final class ScmReviewFixtures {
                     developer);
             jdbc.update(
                     "INSERT INTO"
-                            + " sighting(result_id,problem_id,workspace_id,seen,position,severity,statement,explanation,basis)"
-                            + " VALUES (?,?,?,true,0,'MAJOR','Work needs trackable steps','The fixture work contains no"
+                            + " finding(id,check_id,problem_id,workspace_id,position,severity,statement,explanation,basis)"
+                            + " VALUES (gen_random_uuid(),?,?,?,0,'MAJOR','Work needs trackable steps','The fixture work contains no"
                             + " trackable steps.',?::jsonb)",
                     result,
                     problem,
@@ -210,7 +210,7 @@ public final class ScmReviewFixtures {
                     "{\"type\":\"state\",\"explanation\":\"The full issue description has no trackable steps.\"}");
             jdbc.update(
                     "INSERT INTO"
-                            + " evidence(id,workspace_id,result_id,problem_id,ordinal,use,item_id,revision,source,source_path,path,from_pos,to_pos,quote,digest,source_digest)"
+                            + " evidence(id,workspace_id,check_id,problem_id,ordinal,use,item_id,revision,source,source_path,path,from_pos,to_pos,quote,digest,source_digest)"
                             + " VALUES (?,?,?,?,0,'CLAIM',?,?,'scm.issue.core',?,?,1,?,?,?,?)",
                     UUID.randomUUID(),
                     workspaceId,
@@ -256,12 +256,12 @@ public final class ScmReviewFixtures {
                     Timestamp.from(at));
             jdbc.update(
                     "INSERT INTO"
-                            + " text_source(id,workspace_id,feedback_id,result_id,problem_id,person_account_id,ordinal)"
+                            + " text_source(id,workspace_id,feedback_id,check_id,problem_id,person_account_id,ordinal)"
                             + " VALUES (?,?,?,?,?,?,0)",
                     UUID.randomUUID(),
                     workspaceId,
                     feedback,
-                    recorded.resultId(),
+                    recorded.checkId(),
                     recorded.problemId(),
                     recorded.developerId());
         });

@@ -55,9 +55,9 @@ public class ReviewOverviewController {
 
     @GetMapping("/overview")
     @Operation(
-            summary = "Count practice reviews, results and feedback in a time range",
+            summary = "Count practice reviews, checks and feedback in a time range",
             description = "In total, over time and by practice. Reviews count by when they were created, a board"
-                    + " review by the UTC day of it, results by when they were recorded"
+                    + " review by the UTC day of it, checks by when they were recorded"
                     + " and feedback by when it was created. The range is split into UTC days, weeks or months, by"
                     + " its length. A count read from 1 to 4 reviews is null, as is a total that could reveal it."
                     + " Queued and running counts are exact. Results and the counts by practice leave out personal"

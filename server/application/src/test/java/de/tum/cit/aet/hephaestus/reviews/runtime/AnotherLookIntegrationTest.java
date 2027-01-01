@@ -9,7 +9,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook.Answer;
-import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
+import de.tum.cit.aet.hephaestus.reviews.review.AbstractCheckAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
@@ -33,7 +33,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /** The session of a work item asks for another look, up to the recorded review. */
-class AnotherLookIntegrationTest extends AbstractResultAdmissionIntegrationTest {
+class AnotherLookIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
     private static final String QUESTION = "Is the retry safe to repeat?";
 
     @Autowired
@@ -80,7 +80,8 @@ class AnotherLookIntegrationTest extends AbstractResultAdmissionIntegrationTest 
         assertThat(review.getItemId()).isEqualTo(item);
         assertThat(review.getQuestion()).isEqualTo(QUESTION);
         assertThat(review.getRequestedById()).as("no person asked").isNull();
-        assertThat(review.cause()).isEqualTo(new ReviewCause(ReviewCause.Source.SESSION, "work:" + item, "message-1"));
+        assertThat(review.cause())
+                .isEqualTo(new ReviewCause(ReviewCause.Source.SESSION, "shared:" + item, "message-1"));
         assertThat(review.getStatus()).isEqualTo(ReviewStatus.QUEUED);
 
         assertThat(ask("call-1", null, QUESTION)).as("the same call").isEqualTo(asked);
@@ -231,7 +232,7 @@ class AnotherLookIntegrationTest extends AbstractResultAdmissionIntegrationTest 
 
     private Answer ask(long item, String key, @Nullable String revision, String question) {
         return looks.request(
-                new AnotherLook.Look(workspace, item, "work:" + item, key, revision, question, "message-1"),
+                new AnotherLook.Look(workspace, item, "shared:" + item, key, revision, question, "message-1"),
                 () -> true);
     }
 

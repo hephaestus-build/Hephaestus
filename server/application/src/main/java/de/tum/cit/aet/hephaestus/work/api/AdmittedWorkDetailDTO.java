@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PullRequestDetailDTO
 import de.tum.cit.aet.hephaestus.work.spi.ActivityOutcomes.ActivityOutcomeDTO;
 import de.tum.cit.aet.hephaestus.work.spi.FigJamDetailDTO;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
-import de.tum.cit.aet.hephaestus.work.spi.WorkResultDTO;
+import de.tum.cit.aet.hephaestus.work.spi.WorkCheckDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
@@ -27,14 +27,14 @@ public record AdmittedWorkDetailDTO(
         @Nullable @Schema(description = "True if older events than the listed ones are stored; absent otherwise")
         Boolean earlier,
 
-        @Nullable List<WorkResultDTO> results,
+        @Nullable List<WorkCheckDTO> checks,
 
         @Nullable @Schema(description = "What the reader can ask Hephaestus to do with this work; absent if not known")
         List<WorkActionDTO> actions) {
     public AdmittedWorkDetailDTO {
         relations = List.copyOf(relations);
         history = List.copyOf(history);
-        if (results != null) results = List.copyOf(results);
+        if (checks != null) checks = List.copyOf(checks);
         if (actions != null) actions = List.copyOf(actions);
     }
 }

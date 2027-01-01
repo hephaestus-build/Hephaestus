@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.IdentityAttributes;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.Collection;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -20,6 +19,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -62,18 +62,7 @@ public class AccountIdentityQueryService implements AccountIdentityQuery, Identi
     @Override
     @Transactional(readOnly = true)
     public List<StoredIdentifier> storedIdentifiers(long accountId) {
-        var issuers = new LinkedHashMap<Long, String>();
-        var oidc = LoginProvider.ProviderType.OIDC;
-        for (long providerId : identityRepository.findProviderIds(accountId)) {
-            if (!oidc.name().equals(providerRegistry.providerTypeName(providerId))) continue;
-            String issuer = providerRegistry.providerServerUrl(providerId);
-            if (issuer != null) issuers.put(providerId, issuer);
-        }
-        if (issuers.isEmpty()) return List.of();
-        return List.copyOf(identityRepository.findStoredIdentifiers(
-                accountId,
-                issuers.keySet().toArray(Long[]::new),
-                issuers.values().toArray(String[]::new)));
+        return List.copyOf(identityRepository.findStoredIdentifiers(accountId));
     }
 
     private record OidcRegistration(long loginProviderId, long providerId) {}
@@ -82,9 +71,8 @@ public class AccountIdentityQueryService implements AccountIdentityQuery, Identi
         return loginProviders
                 .findByRegistrationId(registrationId)
                 .filter(provider -> provider.getType() == LoginProvider.ProviderType.OIDC)
-                .flatMap(provider -> providerRegistry
-                        .findProviderId(provider.getType().name(), provider.getBaseUrl())
-                        .map(providerId -> new OidcRegistration(Objects.requireNonNull(provider.getId()), providerId)));
+                .map(provider ->
+                        new OidcRegistration(Objects.requireNonNull(provider.getId()), provider.getServerId()));
     }
 
     @Override
@@ -168,6 +156,25 @@ public class AccountIdentityQueryService implements AccountIdentityQuery, Identi
     public Map<String, Long> resolveActiveAccountIds(
             Long providerId, Collection<String> subjects, @Nullable String teamId) {
         return activeOwners(providerId, subjects, teamId);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Map<String, Long> holdActiveLinks(long providerId, Collection<String> subjects, String teamId) {
+        if (subjects.isEmpty()) return Map.of();
+        return identityRepository.holdActiveLinks(providerId, subjects, teamId).stream()
+                .collect(Collectors.toUnmodifiableMap(
+                        IdentityRepository.ActiveOwner::subject, IdentityRepository.ActiveOwner::identityId));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<String, LinkedAccount> activeLinks(long providerId, Collection<String> subjects, String teamId) {
+        if (subjects.isEmpty()) return Map.of();
+        return identityRepository.findEnabledOwners(providerId, subjects, teamId, Account.Status.ACTIVE).stream()
+                .collect(Collectors.toUnmodifiableMap(
+                        IdentityRepository.ActiveOwner::subject,
+                        owner -> new LinkedAccount(owner.identityId(), owner.accountId())));
     }
 
     private Map<String, Long> activeOwners(Long providerId, Collection<String> subjects, @Nullable String teamId) {

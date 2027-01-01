@@ -1,17 +1,17 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.StoredResults;
+import de.tum.cit.aet.hephaestus.reviews.check.StoredChecks;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.CitationVerification;
 import de.tum.cit.aet.hephaestus.reviews.spi.About;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckEvidence;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.IntroducedBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
@@ -39,14 +39,14 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Captured boards, their versions and board results, written with SQL as the host routes and a board review would write
+ * Captured boards, their versions and board checks, written with SQL as the host routes and a board review would write
  * them. The owner rule hides the captured rows from the application's role, so this writes and counts them as the owner
  * of the tables.
  */
 @TestComponent
 @RequiredArgsConstructor
 public class BoardStorageData {
-    /** The element that a captured document holds and an observation cites. */
+    /** The element that a captured document holds and a check cites. */
     public static final String ELEMENT = "1:2";
 
     private static final long LARGEST_DOCUMENT = 2L * 1024 * 1024;
@@ -54,11 +54,11 @@ public class BoardStorageData {
     private final JdbcClient jdbc;
     private final ItemIndexService index;
     private final ReviewIntegrationData data;
-    private final StoredResults storedResults;
+    private final StoredChecks storedChecks;
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
 
     public record BoardReview(
-            long boardId, UUID sourceKey, UUID versionId, long itemId, UUID reviewId, UUID resultId, UUID problemId) {}
+            long boardId, UUID sourceKey, UUID versionId, long itemId, UUID reviewId, UUID checkId, UUID problemId) {}
 
     /** Turns the workspace's board reviews on or off, as an admin does. */
     public void takesBoardReviews(Workspace workspace, boolean on) {
@@ -161,13 +161,13 @@ public class BoardStorageData {
         UUID version = UUID.randomUUID();
         store(version, workspace, board, requester, title, document, recordedAt.minusSeconds(60));
         long item = item(scenario.workspace(), board);
-        UUID result = observation(scenario, requester, item, version, marker, recordedAt);
-        return new BoardReview(board, source, version, item, reviewOf(result), result, problemOf(result));
+        UUID check = check(scenario, requester, item, version, marker, recordedAt);
+        return new BoardReview(board, source, version, item, reviewOf(check), check, problemOf(check));
     }
 
-    /** A closed review of {@code version} that {@code requester} asked for, with its observation. */
+    /** A closed review of {@code version} that {@code requester} asked for, with its check. */
     @Transactional
-    public UUID observation(
+    public UUID check(
             ReviewIntegrationData.Scenario scenario,
             long requester,
             long item,
@@ -195,21 +195,21 @@ public class BoardStorageData {
                 List.of(quote),
                 new IntroducedBasis(0, "The board introduces this problem."),
                 marker);
-        var answer = new ResultCandidate(
+        var answer = new CheckCandidate(
                 Objects.requireNonNull(scenario.practice().getId()),
                 Objects.requireNonNull(scenario.practice().getCurrentVersion().getId()),
                 item,
                 version.toString(),
                 About.WORK,
-                ResultOutcome.NOT_MET,
+                CheckOutcome.NOT_MET,
                 marker,
                 marker,
-                new ResultEvidence(List.of(), null, null, List.of()),
+                new CheckEvidence(List.of(), null, null, List.of()),
                 null,
                 WorkflowFacts.empty(),
                 List.of(problem));
-        UUID result = copy(scenario, answer, ReviewAudience.BOARD, "SUBMITTED_VERSION", recordedAt);
-        UUID review = reviewOf(result);
+        UUID check = copy(scenario, answer, ReviewAudience.BOARD, "SUBMITTED_VERSION", recordedAt);
+        UUID review = reviewOf(check);
         Timestamp at = Timestamp.from(recordedAt);
         // The requester of a review never changes, so the guards refuse these fixture writes.
         jdbc.sql("SET LOCAL session_replication_role = replica").update();
@@ -225,12 +225,12 @@ public class BoardStorageData {
                     'sourceJobIds', '[]'::jsonb)) WHERE review_id = :review
                 """).param("review", review).update();
         jdbc.sql("SET LOCAL session_replication_role = origin").update();
-        return result;
+        return check;
     }
 
-    private UUID reviewOf(UUID result) {
-        return jdbc.sql("SELECT review_id FROM result WHERE id = :result")
-                .param("result", result)
+    private UUID reviewOf(UUID check) {
+        return jdbc.sql("SELECT review_id FROM review_check WHERE id = :check")
+                .param("check", check)
                 .query(UUID.class)
                 .single();
     }
@@ -291,11 +291,11 @@ public class BoardStorageData {
     }
 
     /**
-     * A result with no problem on {@code itemId} at {@code itemVersion}, recorded at {@code recordedAt} by a review with
-     * this audience: the review, its pinned practice and its frozen assignment are copies of those of a personal result
+     * A check with no problem on {@code itemId} at {@code itemVersion}, recorded at {@code recordedAt} by a review with
+     * this audience: the review, its pinned practice and its frozen assignment are copies of those of a personal check
      * of the scenario.
      */
-    public UUID result(
+    public UUID check(
             ReviewIntegrationData.Scenario scenario,
             ReviewAudience audience,
             String versionKind,
@@ -306,12 +306,12 @@ public class BoardStorageData {
         var answer = ReviewIntegrationData.answer(
                 scenario,
                 itemVersion,
-                ResultOutcome.DOES_NOT_APPLY,
+                CheckOutcome.DOES_NOT_APPLY,
                 person == null ? About.WORK : data.about(person, scenario.practice()),
                 WorkflowFacts.empty());
         return copy(
                 scenario,
-                new ResultCandidate(
+                new CheckCandidate(
                         answer.practiceId(),
                         answer.practiceVersionId(),
                         itemId,
@@ -329,22 +329,22 @@ public class BoardStorageData {
                 recordedAt);
     }
 
-    /** The one problem that a result saw. */
-    public UUID problemOf(UUID result) {
-        return jdbc.sql("SELECT problem_id FROM sighting WHERE result_id = :result AND seen")
-                .param("result", result)
+    /** The one problem that a check saw. */
+    public UUID problemOf(UUID check) {
+        return jdbc.sql("SELECT problem_id FROM finding WHERE check_id = :check AND problem_id IS NOT NULL")
+                .param("check", check)
                 .query(UUID.class)
                 .single();
     }
 
-    /** Stores {@code answer} as the result of a copy of a personal review of the scenario. */
+    /** Stores {@code answer} as the check of a copy of a personal review of the scenario. */
     private UUID copy(
             ReviewIntegrationData.Scenario scenario,
-            ResultCandidate answer,
+            CheckCandidate answer,
             ReviewAudience audience,
             String versionKind,
             Instant recordedAt) {
-        Result base = data.result(scenario, answer.outcome(), recordedAt, recordedAt, answer.revision());
+        ReviewCheck base = data.check(scenario, answer.outcome(), recordedAt, recordedAt, answer.revision());
         long ws = id(scenario.workspace());
         UUID review = UUID.randomUUID();
         jdbc.sql("""
@@ -389,7 +389,7 @@ public class BoardStorageData {
                 .param("ws", ws)
                 .query(String.class)
                 .single();
-        return storedResults
+        return storedChecks
                 .store(ws, review, itemKind, answer, null, recordedAt)
                 .getId();
     }

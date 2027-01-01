@@ -135,7 +135,7 @@ class ConfigAuditRecorderTest {
     @Test
     void createIsRecordedEvenThoughItHasNoPriorState() {
         inTransaction(false);
-        recorder.record(ConfigAuditEntry.created(ConfigAuditEntityType.AGENT_CONFIG, 7L, 1L, new Snap(30)));
+        recorder.record(ConfigAuditEntry.created(ConfigAuditEntityType.MODEL_ASSIGNMENT, 7L, 1L, new Snap(30)));
 
         ConfigAuditEvent saved = captureSaved();
         assertThat(saved.getAction()).isEqualTo(ConfigAuditAction.CREATED);

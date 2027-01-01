@@ -5,11 +5,11 @@ import type {
 	Problem,
 	ProblemSummary,
 	ReviewBoundFeedback,
-	ReviewBoundResult,
+	ReviewBoundCheck,
 	ReviewDetail,
 	ReviewFeedbackDetail,
 	ReviewProblemDetail,
-	ReviewResultDetail,
+	ReviewCheckDetail,
 	ReviewLineage,
 	ReviewPractice,
 	ReviewRef,
@@ -28,8 +28,8 @@ import {
 	feedbackCounts,
 	practiceNameOf,
 	pullRequestReviewItem,
-	resultDetail,
-	resultCounts,
+	checkDetail,
+	checkCounts,
 	reviewProblemDetail,
 	reviewDetail,
 	reviewRefOf,
@@ -44,7 +44,7 @@ import {
 	lineageKey,
 	lineageEdge,
 	type LineageFeedbackSpec,
-	type LineageResultSpec,
+	type LineageCheckSpec,
 	storyLineage,
 } from "./lineage-fixtures";
 
@@ -59,7 +59,7 @@ export type LineageStateGroup =
 	| "review"
 	| "origin"
 	| "item"
-	| "results"
+	| "checks"
 	| "destination"
 	| "delivery"
 	| "volume";
@@ -73,15 +73,15 @@ const RESULT_C = id(1, 3);
 const FEEDBACK_A = id(2, 1);
 
 function stateResult(
-	resultId: string,
-	overrides: Partial<ReviewBoundResult> = {},
+	checkId: string,
+	overrides: Partial<ReviewBoundCheck> = {},
 	problems: ProblemSummary[] = [],
-): LineageResultSpec {
+): LineageCheckSpec {
 	const practiceSlug = overrides.practiceSlug ?? "errors-carry-context";
 	return {
-		result: boundResultOf(
-			resultDetail({
-				id: resultId,
+		check: boundResultOf(
+			checkDetail({
+				id: checkId,
 				practiceSlug,
 				practiceName: practiceNameOf(practiceSlug),
 				...overrides,
@@ -91,13 +91,13 @@ function stateResult(
 	};
 }
 
-const problemOf = (resultId: string, position: number, severity: ProblemSummary["severity"]) => ({
-	id: `${resultId.slice(0, -2)}${String(position).padStart(2, "0")}`,
+const problemOf = (checkId: string, position: number, severity: ProblemSummary["severity"]) => ({
+	id: `${checkId.slice(0, -2)}${String(position).padStart(2, "0")}`,
 	severity,
 	summary: `Problem ${position + 1}`,
 });
 
-const threeResults = (overrides: Partial<ReviewBoundResult> = {}): LineageResultSpec[] => [
+const threeResults = (overrides: Partial<ReviewBoundCheck> = {}): LineageCheckSpec[] => [
 	stateResult(RESULT_A, overrides, [
 		problemOf(RESULT_A, 0, "MAJOR"),
 		problemOf(RESULT_A, 1, "MINOR"),
@@ -146,29 +146,29 @@ const baseReview = reviewRefOf(
 interface ChainSpec {
 	item?: ItemRef;
 	review?: Partial<ReviewRef> | null;
-	results?: LineageResultSpec[];
+	checks?: LineageCheckSpec[];
 	feedback?: LineageFeedbackSpec[];
 }
 
 function chain({
 	item = reviewItem,
 	review = {},
-	results,
+	checks,
 	feedback,
 }: ChainSpec = {}): ReviewLineage {
 	const ref = review === null ? null : { ...baseReview, item, ...review };
-	const resultsOf = (results ?? threeResults()).map((entry) => ({
+	const resultsOf = (checks ?? threeResults()).map((entry) => ({
 		...entry,
-		result: {
-			...entry.result,
-			item: entry.result.item.id === reviewItem.id ? item : entry.result.item,
+		check: {
+			...entry.check,
+			item: entry.check.item.id === reviewItem.id ? item : entry.check.item,
 		},
 	}));
 	return storyLineage({
 		root: ref === null ? { kind: "ITEM", id: item.id } : { kind: "REVIEW", id: ref.id },
 		item,
 		reviews: ref === null ? [] : [ref],
-		results: resultsOf,
+		checks: resultsOf,
 		feedback: feedback ?? [oneComment()],
 	});
 }
@@ -201,31 +201,31 @@ const withheldPractice: ReviewPractice = {
 	number: 1,
 	status: "WITHHELD",
 	reason: "The practice reads the review threads, and the provider did not return them.",
-	results: { met: 0, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 },
+	checks: { met: 0, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 },
 };
 
 const reviewCases: LineageStateCase[] = [
-	withCase("queued", "Queued", chain({ review: { status: "QUEUED" }, results: [], feedback: [] })),
+	withCase("queued", "Queued", chain({ review: { status: "QUEUED" }, checks: [], feedback: [] })),
 	withCase(
 		"running",
-		"Running, two observations so far",
+		"Running, two checks so far",
 		chain({
 			review: { status: "RUNNING" },
-			results: threeResults().slice(0, 2),
+			checks: threeResults().slice(0, 2),
 			feedback: [],
 		}),
 	),
 	withCase("complete", "Complete", chain()),
 	withCase(
 		"failed",
-		"Failed after recording one observation",
-		chain({ review: { status: "FAILED" }, results: threeResults().slice(0, 1), feedback: [] }),
+		"Failed after recording one check",
+		chain({ review: { status: "FAILED" }, checks: threeResults().slice(0, 1), feedback: [] }),
 		(lineage) => detailOf(lineage, { stopReason: "EXECUTION_FAILED" }),
 	),
 	withCase(
 		"timed-out",
 		"Timed out with nothing recorded",
-		chain({ review: { status: "FAILED", completedAt: at("13:55:10") }, results: [], feedback: [] }),
+		chain({ review: { status: "FAILED", completedAt: at("13:55:10") }, checks: [], feedback: [] }),
 		(lineage) => detailOf(lineage, { stopReason: "TIMED_OUT" }),
 	),
 	withCase(
@@ -233,15 +233,15 @@ const reviewCases: LineageStateCase[] = [
 		"Canceled by an admin",
 		chain({
 			review: { status: "CANCELLED", completedAt: at("13:36:00") },
-			results: [],
+			checks: [],
 			feedback: [],
 		}),
 		(lineage) => detailOf(lineage, { stopReason: "CANCELLED_BY_ADMIN" }),
 	),
 	withCase(
 		"withheld-practice",
-		"A practice withheld, with no observation",
-		chain({ results: threeResults().slice(0, 2) }),
+		"A practice withheld, with no check",
+		chain({ checks: threeResults().slice(0, 2) }),
 		(lineage) => detailOf(lineage, { practices: [...reviewDetail().practices, withheldPractice] }),
 	),
 	withCase(
@@ -262,7 +262,7 @@ const reviewCases: LineageStateCase[] = [
 				status: "PARTIAL",
 				origin: "REQUEST",
 			},
-			results: [0, 1].map((index) =>
+			checks: [0, 1].map((index) =>
 				stateResult(id(3, index + 1), {
 					reviewId: reviewDetailManyJobs.id,
 					item: reviewDetailManyJobs.item,
@@ -321,7 +321,7 @@ const itemCases: LineageStateCase[] = [
 		"A review of a pull request, under its pull request",
 		chain({
 			item: pullRequestReviewItem,
-			results: [
+			checks: [
 				stateResult(RESULT_A, {
 					practiceSlug: "review-comments-explain",
 					outcome: "MET",
@@ -336,7 +336,7 @@ const itemCases: LineageStateCase[] = [
 	),
 ];
 
-const outcomeGrid: LineageResultSpec[] = [
+const outcomeGrid: LineageCheckSpec[] = [
 	...(["CRITICAL", "MAJOR", "MINOR", "TRIVIAL"] as const).map((severity, index) =>
 		stateResult(
 			id(4, index + 1),
@@ -452,10 +452,10 @@ function richCitation(index: number, document: boolean): EvidenceCitation {
 	};
 }
 
-function richResults(firstRecordedAt: Date): ReviewResultDetail[] {
+function richResults(firstRecordedAt: Date): ReviewCheckDetail[] {
 	let notMet = 0;
 	return RICH_OUTCOMES.map((outcome, index) => {
-		const resultId = id(5, index + 1);
+		const checkId = id(5, index + 1);
 		const practiceName = RICH_PRACTICES[index] ?? "Review the boundary";
 		let problemCount = 0;
 		if (outcome === "NOT_MET") {
@@ -464,7 +464,8 @@ function richResults(firstRecordedAt: Date): ReviewResultDetail[] {
 		}
 		const problems: Problem[] = Array.from({ length: problemCount }, (_, position) => ({
 			id: id(11, (index + 1) * 10 + position),
-			resultId,
+			findingId: id(12, (index + 1) * 10 + position),
+			checkId,
 			position,
 			key: `rich-${index + 1}-${position + 1}`,
 			severity: position === 0 ? "MAJOR" : "MINOR",
@@ -481,8 +482,8 @@ function richResults(firstRecordedAt: Date): ReviewResultDetail[] {
 				explanation: `The change added boundary ${index + 1}.`,
 			},
 		}));
-		return resultDetail({
-			id: resultId,
+		return checkDetail({
+			id: checkId,
 			reviewId: LINEAGE_REVIEW_ID,
 			item: gitlabMergeRequest,
 			practiceSlug: `rich-practice-${index + 1}`,
@@ -495,7 +496,7 @@ function richResults(firstRecordedAt: Date): ReviewResultDetail[] {
 				index === 1 || index === 6
 					? "Failures lose their context"
 					: `${practiceName}: reviewed boundary ${index + 1}`,
-			explanation: `This observation concerns boundary ${index + 1}. The captured passage supports the recorded outcome for this practice.`,
+			explanation: `This check concerns boundary ${index + 1}. The captured passage supports the recorded outcome for this practice.`,
 			recordedAt: new Date(firstRecordedAt.getTime() + index * 10_000),
 			problems,
 			evidence: {
@@ -518,11 +519,11 @@ function richResults(firstRecordedAt: Date): ReviewResultDetail[] {
 export const richReviewFixture = (() => {
 	const createdAt = at("13:35:00");
 	const completedAt = at("13:40:00");
-	const results = richResults(new Date(createdAt.getTime() + 60_000));
-	const notMet = results.filter((result) => result.outcome === "NOT_MET");
-	const lateMet = results.at(-1);
+	const checks = richResults(new Date(createdAt.getTime() + 60_000));
+	const notMet = checks.filter((check) => check.outcome === "NOT_MET");
+	const lateMet = checks.at(-1);
 	if (lateMet === undefined || lateMet.outcome !== "MET") {
-		throw new globalThis.Error("The rich review must include a late Met result");
+		throw new globalThis.Error("The rich review must include a late Met check");
 	}
 	const destinations = [
 		"ON_WORK",
@@ -540,18 +541,18 @@ export const richReviewFixture = (() => {
 		"DELIVERED",
 		"DELIVERED",
 	] as const;
-	const feedback = notMet.map((result, index): ReviewFeedbackDetail => {
-		const sources = index === 0 ? [result, ...notMet.slice(1, 2)] : [result];
+	const feedback = notMet.map((check, index): ReviewFeedbackDetail => {
+		const sources = index === 0 ? [check, ...notMet.slice(1, 2)] : [check];
 		if (index === notMet.length - 1) {
 			sources.push(lateMet);
 		}
 		const basis = sources
 			.flatMap((source) => [
-				{ resultId: source.id, problemId: null, result: boundResultOf(source) },
+				{ checkId: source.id, problemId: null, check: boundResultOf(source) },
 				...source.problems.map((problem) => ({
-					resultId: source.id,
+					checkId: source.id,
 					problemId: problem.id,
-					result: boundResultOf(source),
+					check: boundResultOf(source),
 				})),
 			])
 			.map((entry, ordinal) => ({ ...entry, ordinal }));
@@ -559,9 +560,9 @@ export const richReviewFixture = (() => {
 		const state = states[index] ?? "DELIVERED";
 		const composedAt = new Date(completedAt.getTime() + index * 60_000);
 		const deliveredAt = state === "DELIVERED" ? new Date(composedAt.getTime() + 30_000) : null;
-		let body = `Name the failed operation at boundary ${results.indexOf(result) + 1}, then explain its recovery step.`;
+		let body = `Name the failed operation at boundary ${checks.indexOf(check) + 1}, then explain its recovery step.`;
 		if (index === notMet.length - 1) {
-			body += ` Keep the explanation of the change at boundary ${results.indexOf(lateMet) + 1}, which this review recorded as Met.`;
+			body += ` Keep the explanation of the change at boundary ${checks.indexOf(lateMet) + 1}, which this review recorded as Met.`;
 		}
 		const copy: FeedbackCopy = {
 			id: id(12, index + 1),
@@ -599,7 +600,7 @@ export const richReviewFixture = (() => {
 			body,
 			bodyPreview: body,
 			bodyTruncated: false,
-			resultCount: sources.length,
+			checkCount: sources.length,
 			stopReason: state === "WITHHELD" ? "WORKSPACE_DELIVERY_PAUSED" : null,
 			copies: [copy],
 			sends: [],
@@ -617,27 +618,26 @@ export const richReviewFixture = (() => {
 			replacesId: null,
 			withdrawn: false,
 			textHidden: false,
-			unverifiedHistory: false,
 		});
 	});
-	for (const result of results) {
-		result.feedback = feedback
-			.filter((entry) => entry.basis.some((basis) => basis.resultId === result.id))
+	for (const check of checks) {
+		check.feedback = feedback
+			.filter((entry) => entry.basis.some((basis) => basis.checkId === check.id))
 			.map(boundFeedbackOf);
 	}
-	const problems: ReviewProblemDetail[] = results.flatMap((result) =>
-		result.problems.map((problem) => {
+	const problems: ReviewProblemDetail[] = checks.flatMap((check) =>
+		check.problems.map((problem) => {
 			const [citation] = problem.citations;
 			return {
 				...reviewProblemDetail,
 				id: problem.id,
-				resultId: result.id,
-				reviewId: result.reviewId,
-				item: result.item,
-				practiceSlug: result.practiceSlug,
-				practiceName: result.practiceName,
+				checkId: check.id,
+				reviewId: check.reviewId,
+				item: check.item,
+				practiceSlug: check.practiceSlug,
+				practiceName: check.practiceName,
 				group: null,
-				recordedAt: result.recordedAt,
+				recordedAt: check.recordedAt,
 				severity: problem.severity,
 				summary: problem.summary,
 				evidenceHidden: false,
@@ -649,7 +649,7 @@ export const richReviewFixture = (() => {
 				side: citation?.side ?? null,
 				acceptedAt: null,
 				markedIncorrectAt: null,
-				result: boundResultOf(result),
+				check: boundResultOf(check),
 				problem,
 			};
 		}),
@@ -659,16 +659,16 @@ export const richReviewFixture = (() => {
 		orderedAt: createdAt,
 		completedAt,
 		item: gitlabMergeRequest,
-		results: resultCounts(results.map((result) => result.outcome)),
+		checks: checkCounts(checks.map((check) => check.outcome)),
 		feedback: feedbackCounts(feedback.map((entry) => entry.state)),
-		practices: results.map((result): ReviewPractice => ({
-			practiceSlug: result.practiceSlug,
-			practiceName: result.practiceName,
-			practiceVersionId: result.practiceVersionId,
+		practices: checks.map((check): ReviewPractice => ({
+			practiceSlug: check.practiceSlug,
+			practiceName: check.practiceName,
+			practiceVersionId: check.practiceVersionId,
 			number: 1,
 			status: "DONE",
 			reason: null,
-			results: resultCounts([result.outcome]),
+			checks: checkCounts([check.outcome]),
 		})),
 	});
 	if (review.runs.length !== 1) {
@@ -696,13 +696,13 @@ export const richReviewFixture = (() => {
 		root: { kind: "REVIEW", id: review.id },
 		item: gitlabMergeRequest,
 		reviews: [reviewRefOf(review)],
-		results: results.map((result) => ({
-			result: boundResultOf(result),
-			problems: result.problems,
+		checks: checks.map((check) => ({
+			check: boundResultOf(check),
+			problems: check.problems,
 		})),
 		feedback: feedback.map((entry) => ({
 			feedback: boundFeedbackOf(entry),
-			basis: [...new Set(entry.basis.map((source) => source.resultId))],
+			basis: [...new Set(entry.basis.map((source) => source.checkId))],
 		})),
 	});
 	lineage.edges.push(
@@ -723,10 +723,10 @@ export const richReviewFixture = (() => {
 	return {
 		review,
 		lineage,
-		results,
+		checks,
 		problems,
 		feedback,
-		resultsById: new Map(results.map((result) => [result.id, result])),
+		resultsById: new Map(checks.map((check) => [check.id, check])),
 		problemsById: new Map(problems.map((problem) => [problem.id, problem])),
 		feedbackById: new Map(feedback.map((entry) => [entry.id, entry])),
 	};
@@ -736,25 +736,25 @@ const resultCases: LineageStateCase[] = [
 	withCase(
 		"outcomes",
 		"Every outcome, and not met by severity",
-		chain({ results: outcomeGrid, feedback: [] }),
+		chain({ checks: outcomeGrid, feedback: [] }),
 	),
 	withCase(
 		"stale",
 		"Stale: the work changed after the review",
-		chain({ results: threeResults({ currentness: "STALE" }) }),
+		chain({ checks: threeResults({ currentness: "STALE" }) }),
 	),
 	withCase(
 		"unverifiable",
 		"Unverifiable: the record of what the review read is missing",
 		chain({
-			results: threeResults({ currentness: "UNVERIFIABLE", unverifiableReason: "RECORD_MISSING" }),
+			checks: threeResults({ currentness: "UNVERIFIABLE", unverifiableReason: "RECORD_MISSING" }),
 		}),
 	),
 	withCase(
 		"unverifiable-now",
 		"Unverifiable: the current work could not be read",
 		chain({
-			results: threeResults({
+			checks: threeResults({
 				currentness: "UNVERIFIABLE",
 				unverifiableReason: "WORK_UNREADABLE",
 				capturedAt: at("13:39:00"),
@@ -765,13 +765,13 @@ const resultCases: LineageStateCase[] = [
 		"answered-earlier",
 		"Two practices answered by an earlier review",
 		chain({
-			results: [
+			checks: [
 				...threeResults().slice(0, 1),
 				...threeResults()
 					.slice(1)
 					.map((entry) => ({
 						...entry,
-						result: { ...entry.result, reviewId: EARLIER_REVIEW_ID, recordedAt: at("11:02:00") },
+						check: { ...entry.check, reviewId: EARLIER_REVIEW_ID, recordedAt: at("11:02:00") },
 					})),
 			],
 		}),
@@ -780,7 +780,7 @@ const resultCases: LineageStateCase[] = [
 		"evidence-hidden",
 		"Not met, its evidence withheld from admins",
 		chain({
-			results: [
+			checks: [
 				stateResult(RESULT_A, {}, [
 					{ id: problemOf(RESULT_A, 0, "MAJOR").id, severity: "MAJOR", summary: "Evidence hidden" },
 				]),
@@ -788,10 +788,10 @@ const resultCases: LineageStateCase[] = [
 		}),
 	),
 	withCase("not-met-silent", "Not met, with no feedback listed", chain({ feedback: [] })),
-	withCase("empty", "Complete with no observation", chain({ results: [], feedback: [] })),
+	withCase("empty", "Complete with no check", chain({ checks: [], feedback: [] })),
 	{
-		key: "many-results",
-		title: "24 observations across practices, with 12 problems and six pieces of feedback",
+		key: "many-checks",
+		title: "24 checks across practices, with 12 problems and six pieces of feedback",
 		lineage: richReviewFixture.lineage,
 		review: richReviewFixture.review,
 	},
@@ -885,7 +885,7 @@ const deliveryCases: LineageStateCase[] = [
 const volumeCases: LineageStateCase[] = [
 	withCase(
 		"many-feedback",
-		"Ten pieces of feedback from three observations",
+		"Ten pieces of feedback from three checks",
 		chain({
 			feedback: Array.from({ length: 10 }, (_, index) =>
 				stateFeedback(
@@ -907,7 +907,7 @@ export const LINEAGE_STATE_CASES: Record<LineageStateGroup, LineageStateCase[]> 
 	review: reviewCases,
 	origin: originCases,
 	item: itemCases,
-	results: resultCases,
+	checks: resultCases,
 	destination: destinationCases,
 	delivery: deliveryCases,
 	volume: volumeCases,
@@ -917,7 +917,7 @@ export const LINEAGE_STATE_GROUP_TITLES: Record<LineageStateGroup, string> = {
 	review: "How the review ran",
 	origin: "What started it",
 	item: "The work reviewed",
-	results: "Observations",
+	checks: "Checks",
 	destination: "Where feedback went",
 	delivery: "What became of feedback",
 	volume: "Many records",

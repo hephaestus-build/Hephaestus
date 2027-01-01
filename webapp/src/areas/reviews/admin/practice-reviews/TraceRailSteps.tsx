@@ -21,13 +21,13 @@ import {
 	TRACE_COVERS,
 } from "./lineage-story";
 import { StageIcon, Step, StepTag, StepTime, ToneIcon } from "./LineageStep";
-import { chainReview, ownResults } from "./review-trace";
+import { chainReview, ownChecks } from "./review-trace";
 import { type TraceBottleneck, traceSpans } from "./trace-bottleneck";
 import { hiddenByFilter, type TraceFilter } from "./trace-filter";
 import { STAGE_HEADERS, STAGE_MARKS, type StageKey } from "./trace-stage-headers";
 import { TRACE_END_TONES, type TraceEnd } from "./trace-verdict";
+import { ResultsStep } from "./TraceCheckTable";
 import { FeedbackTableStep } from "./TraceFeedbackTable";
-import { ResultsStep } from "./TraceResultTable";
 import { type RailStepProps, type StepProps, StoryNode, useStory } from "./TraceStoryNode";
 
 function WorkStep({ item, here }: { item: ItemRef | undefined; here: boolean }) {
@@ -51,7 +51,7 @@ function bottleneckHeader(
 	stage: TraceBottleneck["stage"],
 	kind: TraceBottleneck["kind"],
 ): StageKey {
-	return stage === "review" && kind === "lost" ? "results" : stage;
+	return stage === "review" && kind === "lost" ? "checks" : stage;
 }
 
 /**
@@ -204,10 +204,10 @@ export function StageSteps({
 						/>
 					);
 				}
-				if (item.kind === "results") {
+				if (item.kind === "checks") {
 					return (
 						<Fragment key={item.key}>
-							<StageHeader stage="results" first={false} />
+							<StageHeader stage="checks" first={false} />
 							{step(item)}
 						</Fragment>
 					);
@@ -231,7 +231,7 @@ export function StageSteps({
 /** A filter can hide a listed piece. The trace cannot speak for private conversations. */
 function noFeedbackText(full: ReviewLineage, shown: ReviewLineage, filter: TraceFilter): string {
 	const records = lineageRecords(full);
-	const recorded = new Set(ownResults(records).map((entry) => entry.id));
+	const recorded = new Set(ownChecks(records).map((entry) => entry.id));
 	const any = records.feedback.some((entry) => entry.basis.some((id) => recorded.has(id)));
 	if (filter.kind !== "all" && any) {
 		return hiddenByFilter(filter);
@@ -253,7 +253,7 @@ function RailStep(props: RailStepProps) {
 		case "review": {
 			return (
 				<ReviewStage
-					// A filter that hides the root's observations does not hide the review they came from.
+					// A filter that hides the root's checks does not hide the review they came from.
 					lineage={props.full}
 					at={item.at}
 					previous={previous}
@@ -262,7 +262,7 @@ function RailStep(props: RailStepProps) {
 				/>
 			);
 		}
-		case "results": {
+		case "checks": {
 			return <ResultsStep {...props} at={item.at} />;
 		}
 		case "feedback": {
@@ -271,7 +271,7 @@ function RailStep(props: RailStepProps) {
 		case "siblings": {
 			return (
 				<SiblingsStep
-					results={item.results}
+					checks={item.checks}
 					feedback={item.feedback}
 					onShowSiblings={props.onShowSiblings}
 				/>
@@ -285,12 +285,12 @@ function RailStep(props: RailStepProps) {
 
 /** The record's siblings, as one line; it lists them on the rail. */
 function SiblingsStep({
-	results,
+	checks,
 	feedback,
 	onShowSiblings,
 }: StorySiblings & { onShowSiblings: () => void }) {
 	const parts = [
-		results > 0 ? countOf(results, "other observation", "other observations") : undefined,
+		checks > 0 ? countOf(checks, "other check", "other checks") : undefined,
 		feedback > 0 ? `${countOf(feedback, "other piece", "other pieces")} of feedback` : undefined,
 	].filter(hasText);
 	return (

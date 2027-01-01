@@ -63,11 +63,11 @@ export async function play(scenario: Scenario, turn: RunTurn) {
 }
 
 const pr7: Ref = { kind: "item", id: "pr-7" };
-const work7: Address = "work:pr-7";
+const work7: Address = "shared:pr-7";
 // The wire takes only numbers for a workspace and a person: Maya is 7, Jonas is 8, Lea is 9.
 const team: Address = "workspace:17";
-const mayas: Address = "mentor:17/7";
-const jonas: Address = "mentor:17/8";
+const mayas: Address = "personal:17/7";
+const jonas: Address = "personal:17/8";
 const facts: Facts = {
 	workspace: "17",
 	members: ["7", "8", "9"],
@@ -120,12 +120,12 @@ export const scenarios: Scenario[] = [
 					{
 						tool: "send",
 						args: {
-							to: ["mentors of item:pr-7"],
+							to: ["personal of item:pr-7"],
 							about: ["item:pr-7"],
 							text: "Does the author know why a retry needs a limit?",
 							expects: "answer",
 						},
-						answers: /mentor:17\/7: delivered mentor:17\/8: delivered/u,
+						answers: /personal:17\/7: delivered personal:17\/8: delivered/u,
 					},
 				],
 			},
@@ -147,8 +147,8 @@ export const scenarios: Scenario[] = [
 							expects: "nothing",
 							answers: "message-1",
 						},
-						// It was written in a private conversation, so the work session does not get it.
-						answers: /work:pr-7: NOT delivered/u,
+						// It was written in a private conversation, so the shared session does not get it.
+						answers: /shared:pr-7: NOT delivered/u,
 					},
 				],
 			},
@@ -178,7 +178,7 @@ export const scenarios: Scenario[] = [
 					{
 						tool: "send",
 						args: {
-							to: ["work:pr-7"],
+							to: ["shared:pr-7"],
 							about: ["item:pr-7"],
 							text: "Is the retry settled?",
 							expects: "answer",
@@ -240,53 +240,6 @@ export const scenarios: Scenario[] = [
 					nothingUnread(db, team);
 				},
 			},
-		],
-	},
-	{
-		name: "two people, two threads: a released briefing stops only the text it is about",
-		facts,
-		steps: [
-			{ outside: review },
-			{
-				turn: mayas,
-				privately: true,
-				acts: [
-					{
-						tool: "brief",
-						args: { to: "work:pr-7", points: [{ text: "Ask one question first." }] },
-						answers: /^Proposed, not written yet\. The person you talk to decides/u,
-					},
-				],
-			},
-			{
-				turn: work7,
-				shows: [/completed review/u],
-				hides: [/Ask one question first/u],
-				acts: [
-					{
-						meanwhile: (db) => {
-							db.call("release", { person: "7", proposal: "proposal-1", answer: "work" });
-						},
-					},
-					// Decided before the release: Jonas's text goes out, Maya's is stopped once.
-					{ say: "The queue has no limit.", covers: ["P2|8|work"], thread: "t2" },
-					{ say: "The retry has no test.", covers: ["P1|7|work"], thread: "t1", stopped: true },
-					{ say: "What happens if the retry fails?", covers: ["P1|7|work"], thread: "t1" },
-				],
-			},
-			{
-				check: (db) => {
-					assert.deepEqual(
-						db.comments.map((one) => one.action),
-						[
-							{ name: "comment", input: { text: "The queue has no limit." } },
-							{ name: "comment", input: { text: "What happens if the retry fails?" } },
-						],
-					);
-				},
-			},
-			{ turn: mayas, shows: [/Released for this work: "Ask one question first\."/u], acts: [] },
-			{ turn: jonas, hides: [/Ask one question first/u], acts: [] },
 		],
 	},
 	{

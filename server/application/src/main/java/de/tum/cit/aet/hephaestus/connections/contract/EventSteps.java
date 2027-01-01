@@ -5,6 +5,11 @@ import org.jspecify.annotations.Nullable;
 
 /** Tracks writes on the thread that handles an event. Retries skip committed steps. */
 public interface EventSteps {
+    /** The verified inbox gives each stored delivery a stable ID. A sync has none. */
+    default long eventId() {
+        throw new IllegalStateException("Only a stored event has an ID");
+    }
+
     /** As {@link #claim}, for a handler that writes only once. Connections names the step. */
     boolean claimEvent();
 

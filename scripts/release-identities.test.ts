@@ -124,10 +124,3 @@ await test("evidence verification never derives a signer from the run context", 
 	assert.match(evidence, /releaseRepository\(release, process\.env\)/u);
 	assert.match(evidence, /releaseOwner\(release, process\.env\)/u);
 });
-
-await test("the previous-release upgrade gate resolves the previous namespace per version", () => {
-	const resolver = readFileSync("scripts/resolve-release-upgrade-images.ts", "utf8");
-	assert.match(resolver, /releaseIdentityFor\(/u);
-	assert.match(resolver, /currentReleaseIdentity\(\)/u);
-	assert.doesNotMatch(resolver, /ghcr\.io\//u);
-});

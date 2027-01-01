@@ -106,7 +106,7 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
                         "scmArtifactIds",
                         "derivedJobIds",
                         "names",
-                        "derivedResultIds");
+                        "derivedCheckIds");
         var stores = file.path("stores");
         assertThat(stores.propertyNames())
                 .containsExactlyElementsOf(registry.stores().stream()

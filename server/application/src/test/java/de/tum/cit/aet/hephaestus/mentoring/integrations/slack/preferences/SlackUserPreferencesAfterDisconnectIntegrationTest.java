@@ -20,7 +20,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackPartic
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackParticipantConsentService;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
@@ -93,7 +93,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
     private ItemIndexService items;
 
     @Autowired
-    private ResultRepository results;
+    private CheckRepository checks;
 
     @Autowired
     private FeedbackRepository feedbacks;
@@ -110,7 +110,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
     void connect() {
         User owner = persistUser("prefs-owner-" + System.nanoTime());
         workspace = createWorkspace("prefs-" + System.nanoTime(), "Prefs", "prefs-org", AccountType.ORG, owner);
-        User member = persistUser("mentor");
+        User member = persistUser("personal");
         ensureMembership(workspace, member, Membership.WorkspaceRole.MEMBER);
         account = accountId(member);
         User other = persistUser("prefs-other-" + System.nanoTime());
@@ -158,10 +158,10 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         assertThat(participants(thread)).containsExactly(otherAccount);
         Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
             assertThat(feedbacks.findById(own.feedbackId())).isEmpty();
-            assertThat(results.findById(own.resultId())).isEmpty();
+            assertThat(checks.findById(own.checkId())).isEmpty();
         });
         assertThat(feedbacks.findById(others.feedbackId())).isPresent();
-        assertThat(results.findById(others.resultId())).isPresent();
+        assertThat(checks.findById(others.checkId())).isPresent();
         assertThat(preferencesOfTeam()).singleElement().satisfies(entry -> {
             assertThat(entry.slackAccountConnected()).isFalse();
             assertThat(entry.channelMessagesAllowed()).isFalse();
@@ -477,7 +477,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
                 assignments,
                 reviewItems,
                 items,
-                results,
+                checks,
                 feedbacks,
                 bases,
                 workspace.getId(),

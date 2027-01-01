@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -36,9 +35,13 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.reviews.adapter.CasePersonDataCatalog;
+import de.tum.cit.aet.hephaestus.reviews.calibration.cases.Expectations;
+import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.TrialDTO;
+import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.TrialOutcomeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
@@ -46,6 +49,7 @@ import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
@@ -70,7 +74,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -202,123 +205,22 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
                 .containsExactly("deleted");
     }
 
+    @Autowired
+    private Expectations expectations;
+
     private OpenWork opens() {
         return AopTestUtils.getUltimateTargetObject(openWork);
     }
 
-    private static final String EXPECTED = "/workspaces/{slug}/practice-trials/cases/{id}/expected";
-
-    private WebTestClient.ResponseSpec putExpected(Tried tried, UUID id, long admin, Map<String, String> body) {
-        return client.put()
-                .uri(EXPECTED, tried.slug(), id)
-                .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + admin))
-                .bodyValue(body)
-                .exchange();
-    }
-
-    private SavedCaseDTO setExpected(Tried tried, UUID id, ResultOutcome outcome) {
-        return Objects.requireNonNull(putExpected(tried, id, tried.admin(), Map.of("outcome", outcome.name()))
-                .expectStatus()
-                .isOk()
-                .expectBody(SavedCaseDTO.class)
-                .returnResult()
-                .getResponseBody());
-    }
-
     @Test
-    void shouldKeepTheOriginalTimeUntilTheOwnerChangesOrClearsTheAnswer() throws Exception {
-        var tried = tried(Kind.DOCUMENT);
-        var saved = save(tried);
-        assertThat(saved.expected()).isNull();
-        var id = saved.caseRef();
-        var first =
-                Objects.requireNonNull(setExpected(tried, id, ResultOutcome.MET).expected());
-        assertThat(first.outcome()).isEqualTo(ResultOutcome.MET);
-        assertThat(first.setByAccountId()).isEqualTo(tried.admin());
-        assertThat(first.setAt()).isAfterOrEqualTo(saved.capturedAt());
-        assertThat(setExpected(tried, id, ResultOutcome.MET).expected()).isEqualTo(first);
-        var changed = Objects.requireNonNull(
-                setExpected(tried, id, ResultOutcome.NOT_MET).expected());
-        assertThat(changed.outcome()).isEqualTo(ResultOutcome.NOT_MET);
-        assertThat(changed.setAt()).isAfter(first.setAt());
-        var act = PersonActFixture.self(tried.admin());
-        assertThat(cases.list(act, tried.workspace(), null, 10).content())
-                .extracting(SavedCaseDTO::expected)
-                .containsExactly(changed);
-        client.delete()
-                .uri(EXPECTED, tried.slug(), id)
-                .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + tried.admin()))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.expected")
-                .hasJsonPath()
-                .jsonPath("$.expected")
-                .isEmpty();
-        assertThat(cases.list(act, tried.workspace(), null, 10)
-                        .content()
-                        .getFirst()
-                        .expected())
-                .isNull();
-    }
-
-    @Test
-    void shouldRefuseInvalidAnswersAndIncompleteRows() throws Exception {
+    void shouldPurgeAnExpiredCase() throws Exception {
         var tried = tried(Kind.DOCUMENT);
         var id = save(tried).caseRef();
-        for (var body :
-                List.of(Map.<String, String>of(), Map.of("outcome", "UNKNOWN"), Map.of("outcome", "A".repeat(4096)))) {
-            putExpected(tried, id, tried.admin(), body)
-                    .expectStatus()
-                    .isBadRequest()
-                    .expectBody(Void.class);
-        }
-        var owner = PostgreSQLTestContainer.ownerJdbc();
-        assertThatThrownBy(() -> owner.update("UPDATE calibration_capture SET expected_outcome='MET' WHERE id=?", id))
-                .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("ck_calibration_capture_expected");
-        assertThatThrownBy(() -> owner.update("UPDATE calibration_capture SET expected_at=now() WHERE id=?", id))
-                .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("ck_calibration_capture_expected");
-        setExpected(tried, id, ResultOutcome.DOES_NOT_APPLY);
-        var expected =
-                Objects.requireNonNull(cases.list(PersonActFixture.self(tried.admin()), tried.workspace(), null, 10)
-                        .content()
-                        .getFirst()
-                        .expected());
-        assertThat(expected.setByAccountId()).isEqualTo(tried.admin());
-        assertThat(expected.outcome()).isEqualTo(ResultOutcome.DOES_NOT_APPLY);
-        assertThat(expected.expectationVersion()).isEqualTo(expected.setAt().toString());
-    }
-
-    @Test
-    void shouldRefuseAnotherAdminAndRemoveTheAnswerAtExpiry(@Autowired WorkspaceRepository workspaces)
-            throws Exception {
-        var tried = tried(Kind.DOCUMENT);
-        var id = save(tried).caseRef();
-        var other = persistUser("other-" + System.nanoTime());
-        ensureMembership(workspaces.findById(tried.workspace()).orElseThrow(), other, Membership.WorkspaceRole.ADMIN);
-        long admin = claimed(accountId(other));
-        var answer = Map.of("outcome", "MET");
-        putExpected(tried, id, admin, answer).expectStatus().isNotFound().expectBody(Void.class);
-        setExpected(tried, id, ResultOutcome.COULD_NOT_DETERMINE);
         var owner = PostgreSQLTestContainer.ownerJdbc();
         owner.update("""
                 UPDATE calibration_capture SET captured_at=now()-interval '25 months'
                 WHERE id=?
                 """, id);
-        putExpected(tried, id, tried.admin(), answer)
-                .expectStatus()
-                .isNotFound()
-                .expectBody(Void.class);
-        client.delete()
-                .uri(EXPECTED, tried.slug(), id)
-                .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + tried.admin()))
-                .exchange()
-                .expectStatus()
-                .isNotFound()
-                .expectBody(Void.class);
         assertThat(storedCases(tried)).isOne();
         purge();
         assertThat(storedCases(tried)).isZero();
@@ -377,9 +279,16 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
 
     private ChosenCase caseForAdoption(Tried tried) {
         var id = save(tried).caseRef();
-        var expected =
-                Objects.requireNonNull(setExpected(tried, id, ResultOutcome.MET).expected());
-        return new ChosenCase(id, expected.expectationVersion());
+        var key = new Expectations.Key(id, tried.practice().getId(), null, null);
+        long version =
+                Objects.requireNonNull(tried.practice().getCurrentVersion().getId());
+        var saved = expectations.write(
+                tried.workspace(),
+                tried.admin(),
+                key,
+                new Expectations.Answer(version, CheckOutcome.MET, "The decision is clear.", 0));
+        return new ChosenCase(
+                id, Objects.requireNonNull(saved.current()).changedAt().toString());
     }
 
     private WebTestClient.ResponseSpec adoptBy(WebTestClient browser, Tried tried, ChosenCase saved) {
@@ -405,13 +314,13 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
     private record Refusal(HttpHeaders headers, ObjectNode body) {}
 
     private Refusal refusedAdoption(WebTestClient browser, Tried tried, ChosenCase saved) {
-        var result = adoptBy(browser, tried, saved)
+        var check = adoptBy(browser, tried, saved)
                 .expectStatus()
                 .isNotFound()
                 .expectBody(ObjectNode.class)
                 .returnResult();
-        var body = Objects.requireNonNull(result.getResponseBody());
-        var headers = HttpHeaders.copyOf(result.getResponseHeaders());
+        var body = Objects.requireNonNull(check.getResponseBody());
+        var headers = HttpHeaders.copyOf(check.getResponseHeaders());
         String trace = body.path("requestId").asString("");
         assertThat(trace).isNotBlank();
         assertThat(headers.get("X-Request-Id")).containsExactly(trace);
@@ -431,20 +340,18 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
     }
 
     @Test
-    void shouldExportAndEraseTheAnswerWithItsOwner(
+    void shouldExportAndEraseTheCaseWithItsOwner(
             @Autowired CasePersonDataCatalog captures, @Autowired OwnerScope owners) throws Exception {
         var tried = tried(Kind.DOCUMENT);
         var id = save(tried).caseRef();
-        setExpected(tried, id, ResultOutcome.NOT_MET);
         var person = new PersonScope(tried.admin(), List.of(), List.of());
         var store = store(captures, "calibration_capture");
         transactions.run(() -> {
             owners.fromPrincipal(PersonActFixture.self(tried.admin()));
             var selection = store.select(person);
-            assertThat(store.export(selection, person)).singleElement().satisfies(row -> {
-                assertThat(row.path("expected_outcome").asString()).isEqualTo("NOT_MET");
-                assertThat(row.path("expected_at").isString()).isTrue();
-            });
+            assertThat(store.export(selection, person))
+                    .singleElement()
+                    .satisfies(row -> assertThat(row.path("id").asString()).isEqualTo(id.toString()));
             assertThat(store.erase(selection, person)).isOne();
         });
         assertThat(storedCases(tried)).isZero();
@@ -509,6 +416,67 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
                     .expectStatus()
                     .isNotFound()
                     .expectBody(Void.class);
+    }
+
+    /** The words of the work leave with the access, and what the version found stays. */
+    @ParameterizedTest
+    @EnumSource(Kind.class)
+    void shouldShowOnlyTheOutcomeOfATrialToAnAdminWhoCannotOpenTheWorkAnyMore(
+            Kind kind,
+            @Autowired ReviewAdmissionData admissions,
+            @Autowired WorkspaceRepository workspaces,
+            @Autowired ItemRepository rows)
+            throws Exception {
+        var tried = tried(kind);
+        var scenario = new ReviewIntegrationData.Scenario(
+                workspaces.findById(tried.workspace()).orElseThrow(),
+                accounts.findById(tried.admin()).orElseThrow(),
+                tried.practice(),
+                rows.findById(tried.item().itemId()).orElseThrow());
+        var trial = endedTrial(admissions, scenario, kind);
+        var open = Objects.requireNonNull(outcome(tried, trial));
+        assertThat(open.summary()).isNotEmpty();
+        assertThat(open.problems()).isNotEmpty();
+        assertThat(open.citations()).isNotEmpty();
+
+        doReturn(false)
+                .when(opens())
+                .opens(eq(tried.workspace()), any(), eq(tried.item().itemId()));
+
+        assertThat(outcome(tried, trial))
+                .isEqualTo(new TrialOutcomeDTO(CheckOutcome.NOT_MET, "", "", List.of(), List.of(), null));
+    }
+
+    private UUID endedTrial(ReviewAdmissionData admissions, ReviewIntegrationData.Scenario scenario, Kind kind) {
+        var pending = admissions.pending(
+                scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
+        admissions.admit(pending, admissions.candidate(pending, CheckOutcome.NOT_MET));
+        UUID id = pending.review().getId();
+        jdbc.update("UPDATE review SET status='COMPLETE',completed_at=now() WHERE id=?", id);
+        // A trial of a thread is shown only while its record names whose messages it copied.
+        if (kind == Kind.THREAD) assertThat(jdbc.update("""
+                            INSERT INTO review_item_copied_identity
+                                (workspace_id,review_id,practice_id,item_id,provider_type,provider_origin,subject,team_id,
+                                 only_named)
+                            SELECT i.workspace_id,i.review_id,i.practice_id,i.item_id,'SLACK','https://slack.com',
+                                   m.author_slack_user_id,m.slack_team_id,false
+                            FROM review_item i JOIN slack.message m ON m.workspace_id=i.workspace_id AND m.slack_ts=?
+                            WHERE i.review_id=?
+                            """, THREAD_TS, id)).isOne();
+        return id;
+    }
+
+    private @Nullable TrialOutcomeDTO outcome(Tried tried, UUID trial) {
+        return Objects.requireNonNull(client.get()
+                        .uri("/workspaces/{slug}/practice-trials/{id}", tried.slug(), trial)
+                        .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + tried.admin()))
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(TrialDTO.class)
+                        .returnResult()
+                        .getResponseBody())
+                .outcome();
     }
 
     /** Every call of a running trial asks this, so a paused channel ends its model calls and its answer. */

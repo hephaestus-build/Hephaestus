@@ -13,11 +13,11 @@ import {
 	feedbackOf,
 	type LineageFeedback,
 	type LineageRecords,
-	type LineageResult,
+	type LineageCheck,
 	lineageRecords,
 	reachedDeveloper,
 } from "./lineage-chain";
-import { chainReview, ownResults, type TraceNode } from "./review-trace";
+import { chainReview, ownChecks, type TraceNode } from "./review-trace";
 
 /**
  * How the path of the record in front ends, as the story's last step says it:
@@ -400,27 +400,26 @@ function isRunning(review: ReviewRef | undefined): boolean {
 	return review?.status === "QUEUED" || review?.status === "RUNNING";
 }
 
-function resultVerdict(records: LineageRecords, result: LineageResult): TraceVerdict {
-	const written = feedbackOf(records.feedback, result.id);
+function resultVerdict(records: LineageRecords, check: LineageCheck): TraceVerdict {
+	const written = feedbackOf(records.feedback, check.id);
 	if (written.length > 0) {
 		const fates = written.map((entry) => feedbackFate(entry, records.item));
 		return {
-			sentence: `This trace lists ${countOf(written.length, "piece", "pieces")} of feedback for the observation, ${written.length === 1 ? "and" : "of which"} ${fatesClause(fates)}.`,
+			sentence: `This trace lists ${countOf(written.length, "piece", "pieces")} of feedback for the check, ${written.length === 1 ? "and" : "of which"} ${fatesClause(fates)}.`,
 			end: endOfMany(fates),
 		};
 	}
-	const review = records.reviews.find((entry) => entry.id === result.reviewId);
-	switch (result.outcome) {
+	const review = records.reviews.find((entry) => entry.id === check.reviewId);
+	switch (check.outcome) {
 		case "NOT_MET": {
 			if (isRunning(review)) {
 				return {
-					sentence:
-						"The review remains open, and this trace lists no feedback for the observation yet.",
+					sentence: "The review remains open, and this trace lists no feedback for the check yet.",
 					end: end("open", "the review remains open", { since: review?.createdAt }),
 				};
 			}
 			return {
-				sentence: "The practice was not met, and this trace lists no feedback for the observation.",
+				sentence: "The practice was not met, and this trace lists no feedback for the check.",
 				end: end("none", "this trace covers only feedback on the work and on practice pages"),
 			};
 		}
@@ -468,11 +467,11 @@ function reviewVerdict(records: LineageRecords): TraceVerdict {
 			end: end("none", "this trace lists no review", { label: "Not known" }),
 		};
 	}
-	const results = ownResults(records);
-	const recordedIds = new Set(results.map((entry) => entry.id));
+	const checks = ownChecks(records);
+	const recordedIds = new Set(checks.map((entry) => entry.id));
 	const own = records.feedback.filter((entry) => entry.basis.some((id) => recordedIds.has(id)));
 	const fates = own.map((entry) => feedbackFate(entry, records.item));
-	const recorded = countOf(results.length, "observation", "observations");
+	const recorded = countOf(checks.length, "check", "checks");
 	const took =
 		review.completedAt === undefined
 			? undefined
@@ -487,8 +486,8 @@ function reviewVerdict(records: LineageRecords): TraceVerdict {
 	if (review.status === "RUNNING") {
 		return {
 			sentence:
-				results.length === 0
-					? "This review remains open and has recorded no observation yet."
+				checks.length === 0
+					? "This review remains open and has recorded no check yet."
 					: `This review remains open and has recorded ${recorded} so far.`,
 			end: end("open", "the review remains open", { since: review.createdAt }),
 		};
@@ -497,7 +496,7 @@ function reviewVerdict(records: LineageRecords): TraceVerdict {
 	if (how !== undefined) {
 		const after = took === undefined ? "" : ` after ${took}`;
 		let what = `with ${countOf(own.length, "piece", "pieces")} of feedback listed here`;
-		if (results.length === 0) {
+		if (checks.length === 0) {
 			what = "with nothing recorded";
 		} else if (own.length === 0) {
 			what = `and recorded ${recorded}, with no feedback listed here`;
@@ -515,10 +514,10 @@ function reviewVerdict(records: LineageRecords): TraceVerdict {
 	}
 	const after = took === undefined ? "" : ` after ${took}`;
 	const ran = review.status === "PARTIAL" ? `closed as partial${after}` : `completed${after}`;
-	if (results.length === 0) {
+	if (checks.length === 0) {
 		return {
-			sentence: `This review ${ran} and recorded no observation.`,
-			end: end("none", "the review recorded no observation"),
+			sentence: `This review ${ran} and recorded no check.`,
+			end: end("none", "the review recorded no check"),
 		};
 	}
 	if (own.length === 0) {
@@ -553,10 +552,10 @@ export function traceVerdict(lineage: ReviewLineage, here: TraceNode | undefined
 			};
 		}
 	}
-	if (here?.kind === "result") {
-		const result = records.results.find((entry) => entry.id === here.id);
-		if (result !== undefined) {
-			return resultVerdict(records, result);
+	if (here?.kind === "check") {
+		const check = records.checks.find((entry) => entry.id === here.id);
+		if (check !== undefined) {
+			return resultVerdict(records, check);
 		}
 	}
 	return reviewVerdict(records);

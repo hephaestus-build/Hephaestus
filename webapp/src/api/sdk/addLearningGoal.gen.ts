@@ -25,7 +25,7 @@ export const addLearningGoal = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/user/mentor-profile/goals",
+		url: "/user/profile/goals",
 		...options,
 		headers: {
 			"Content-Type": "application/json",

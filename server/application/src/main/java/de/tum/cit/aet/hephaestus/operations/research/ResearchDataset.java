@@ -19,7 +19,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>It holds consented sequences, and no figures about a review or a dataset.
  * A review can describe a single person. Even a label for why its figures are absent can reveal another
- * person's choice. The file names only participants with a result or feedback in it. The configured
+ * person's choice. The file names only participants with a check or feedback in it. The configured
  * {@code minimumParticipants} says which floor the release met.
  *
  * <p>A null is an honest "not recorded" or "withheld" and is always written out. It is never replaced
@@ -44,7 +44,7 @@ record ResearchDataset(
         List<PracticeVersion> practiceVersions,
         List<Item> items,
         List<Review> reviews,
-        List<Result> results,
+        List<Check> checks,
         List<Problem> problems,
         List<Feedback> feedback) {
 
@@ -61,10 +61,8 @@ record ResearchDataset(
             // reads as ROLE_UNAVAILABLE.
             "DISAGREEMENTS_EXCLUDED",
             "REVIEW_FIGURES_AND_SUBJECTS_EXCLUDED",
-            // evidenceVersion 0 was migrated: the capture contract was not established for it.
-            "LEGACY_RESULTS_CAPTURE_CONTRACT_NOT_ESTABLISHED",
-            // resultCoverageRecord marks a per-result capture record, not a population denominator.
-            "RESULT_COVERAGE_IS_PER_RESULT_MARKER",
+            // checkCoverageRecord marks a per-check capture record, not a population denominator.
+            "CHECK_COVERAGE_IS_PER_CHECK_MARKER",
             // Standard content appears only where a version's review digest equals the exporting bundle's.
             "STANDARD_CONTENT_ONLY_FOR_EXPORTING_BUNDLE_MATCHES",
             // Keys are only stable inside this file; other values can still link files together.
@@ -146,16 +144,15 @@ record ResearchDataset(
     /**
      * {@code proof} is one of:
      * <ul>
-     *   <li>{@code LEGACY_CAPTURE_CONTRACT_NOT_ESTABLISHED}: evidenceVersion 0.</li>
      *   <li>{@code VERSION_IDENTITIES_RECORDED}: both the practice version and the item version are
      *       recorded.</li>
      *   <li>{@code VERSION_IDENTITIES_INCOMPLETE}: either one is missing.</li>
      * </ul>
-     * Retained version and end markers are kept on legacy rows too. {@code currentness} {@code OPEN}
+     * {@code currentness} {@code OPEN}
      * only means no end was recorded.
      */
     @JsonInclude(JsonInclude.Include.ALWAYS)
-    record Result(
+    record Check(
             String key,
             String participant,
             String review,
@@ -165,9 +162,8 @@ record ResearchDataset(
             boolean itemVersionRecorded,
             String outcome,
             @Nullable String severity,
-            int evidenceVersion,
             String proof,
-            String resultCoverageRecord,
+            String checkCoverageRecord,
             String currentness,
             String recordedDate,
             @Nullable String endedDate,
@@ -175,7 +171,7 @@ record ResearchDataset(
             @Nullable String mark) {}
 
     @JsonInclude(JsonInclude.Include.ALWAYS)
-    record Problem(String key, String result, int position, String severity) {}
+    record Problem(String key, String check, int position, String severity) {}
 
     /**
      * Present only when every basis reference is in this file. {@code basis} empty means none was
@@ -199,7 +195,7 @@ record ResearchDataset(
             List<Response> responses) {}
 
     @JsonInclude(JsonInclude.Include.ALWAYS)
-    record Basis(String result, @Nullable String problem) {}
+    record Basis(String check, @Nullable String problem) {}
 
     @JsonInclude(JsonInclude.Include.ALWAYS)
     record Decision(String action, String date) {}

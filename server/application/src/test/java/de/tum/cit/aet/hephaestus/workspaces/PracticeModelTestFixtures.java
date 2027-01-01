@@ -10,21 +10,21 @@ import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
+import de.tum.cit.aet.hephaestus.reviews.check.StoredChecks;
 import de.tum.cit.aet.hephaestus.reviews.handler.AdmittedResultFixtures;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.StoredResults;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.About;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckEvidence;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.DutyBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -57,7 +57,7 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 public class PracticeModelTestFixtures {
     private final PracticeVersionService versions;
-    private final StoredResults stored;
+    private final StoredChecks stored;
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
 
@@ -182,19 +182,19 @@ public class PracticeModelTestFixtures {
     }
 
     @Transactional
-    public Result result(Work work, long developerId, String summary) {
-        return result(work, developerId, summary, null);
+    public ReviewCheck check(Work work, long developerId, String summary) {
+        return check(work, developerId, summary, null);
     }
 
     @Transactional
-    public Result resultWithProblem(Work work, long developerId, String summary, String problemText) {
-        return result(work, developerId, summary, problemText);
+    public ReviewCheck checkWithProblem(Work work, long developerId, String summary, String problemText) {
+        return check(work, developerId, summary, problemText);
     }
 
-    private Result result(Work work, long developerId, String summary, @Nullable String problemText) {
+    private ReviewCheck check(Work work, long developerId, String summary, @Nullable String problemText) {
         var manager = Objects.requireNonNull(entities);
         long existing = manager.createQuery(
-                        "SELECT count(r) FROM Result r WHERE r.workspaceId=:workspace AND r.reviewId=:review AND"
+                        "SELECT count(r) FROM review_check r WHERE r.workspaceId=:workspace AND r.reviewId=:review AND"
                                 + " r.practiceId=:practice AND r.itemId=:item",
                         Long.class)
                 .setParameter("workspace", work.review().getWorkspaceId())
@@ -242,20 +242,20 @@ public class PracticeModelTestFixtures {
                         List.of(AdmittedResultFixtures.citation("scm.pull-request.core")),
                         new DutyBasis("Cover failures", 0, problemText),
                         null));
-        var result = stored.store(
+        var check = stored.store(
                 work.review().getWorkspaceId(),
                 work.review().getId(),
                 work.item().getKind().value(),
-                new ResultCandidate(
+                new CheckCandidate(
                         work.practice().getId(),
                         Objects.requireNonNull(assignment.getPracticeVersionId()),
                         Objects.requireNonNull(work.item().getId()),
                         Objects.requireNonNull(frozen.getItemVersion()),
                         About.account(developerId, AboutRole.AUTHOR.name()),
-                        problemText == null ? ResultOutcome.MET : ResultOutcome.NOT_MET,
+                        problemText == null ? CheckOutcome.MET : CheckOutcome.NOT_MET,
                         summary,
                         summary,
-                        new ResultEvidence(List.of(), null, null, List.of()),
+                        new CheckEvidence(List.of(), null, null, List.of()),
                         null,
                         WorkflowFacts.empty(),
                         problems),
@@ -265,16 +265,16 @@ public class PracticeModelTestFixtures {
         frozen.setAttemptedAt(Instant.now());
         assignment.finish();
         work.review().end(ReviewStatus.COMPLETE, null, Instant.now());
-        work.review().setAdmittedAt(result.getRecordedAt());
+        work.review().setAdmittedAt(check.getRecordedAt());
         manager.merge(work.review());
         manager.flush();
-        return result;
+        return check;
     }
 
     /**
-     * A person whose words the result's capture copied, as admission records them.
+     * A person whose words the check's capture copied, as admission records them.
      */
-    public void copied(Result result, PersonCopyIdentity person) {
+    public void copied(ReviewCheck check, PersonCopyIdentity person) {
         jdbc.update(
                 """
                 INSERT INTO review_item_copied_identity
@@ -282,10 +282,10 @@ public class PracticeModelTestFixtures {
                      only_named,made_change)
                 VALUES (?,?,?,?,?,?,?,?,?,?)
                 """,
-                result.getWorkspaceId(),
-                result.getReviewId(),
-                result.getPracticeId(),
-                result.getItemId(),
+                check.getWorkspaceId(),
+                check.getReviewId(),
+                check.getPracticeId(),
+                check.getItemId(),
                 person.providerType(),
                 person.providerOrigin(),
                 person.subject(),
@@ -295,23 +295,23 @@ public class PracticeModelTestFixtures {
     }
 
     @Transactional
-    public Feedback feedback(Result result, FeedbackDestination destination, FeedbackState state, String body) {
-        return feedback(result, destination, state, body, Instant.now());
+    public Feedback feedback(ReviewCheck check, FeedbackDestination destination, FeedbackState state, String body) {
+        return feedback(check, destination, state, body, Instant.now());
     }
 
     @Transactional
     public Feedback feedback(
-            Result result, FeedbackDestination destination, FeedbackState state, String body, Instant now) {
+            ReviewCheck check, FeedbackDestination destination, FeedbackState state, String body, Instant now) {
         var manager = Objects.requireNonNull(entities);
         var feedback = Feedback.builder()
                 .id(UUID.randomUUID())
-                .workspaceId(result.getWorkspaceId())
-                .reviewId(result.getReviewId())
-                .itemKind(Objects.requireNonNull(manager.find(Item.class, result.getItemId()))
+                .workspaceId(check.getWorkspaceId())
+                .reviewId(check.getReviewId())
+                .itemKind(Objects.requireNonNull(manager.find(Item.class, check.getItemId()))
                         .getKind()
                         .value())
-                .itemId(result.getItemId())
-                .developerId(Objects.requireNonNull(result.getAboutAccountId()))
+                .itemId(check.getItemId())
+                .developerId(Objects.requireNonNull(check.getAboutAccountId()))
                 .destination(destination)
                 .state(state)
                 .body(body)
@@ -321,10 +321,10 @@ public class PracticeModelTestFixtures {
         manager.persist(feedback);
         manager.persist(TextSource.builder()
                 .id(UUID.randomUUID())
-                .workspaceId(result.getWorkspaceId())
+                .workspaceId(check.getWorkspaceId())
                 .feedbackId(feedback.getId())
-                .resultId(result.getId())
-                .developerId(Objects.requireNonNull(result.getAboutAccountId()))
+                .checkId(check.getId())
+                .developerId(Objects.requireNonNull(check.getAboutAccountId()))
                 .ordinal(0)
                 .build());
         manager.flush();

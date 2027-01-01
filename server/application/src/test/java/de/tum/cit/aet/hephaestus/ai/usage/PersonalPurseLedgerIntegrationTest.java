@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.ai.adapter.AgentPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.ai.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -375,7 +375,7 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
     void shouldKeepAPersonalCallOutOfAReviewSubjectsSelectionWhenItSharesAReviewsUuid() {
         var scenario = data.scenario();
         UUID job = Objects.requireNonNull(
-                data.result(scenario, ResultOutcome.NOT_MET, Instant.now()).getReviewId());
+                data.check(scenario, CheckOutcome.NOT_MET, Instant.now()).getReviewId());
         long payer = accountId(persistUser("purse-job-other-payer"));
         UUID call = personal(payer, "OPEN", "UNPRICED", null, "0.40", at(YearMonth.of(2031, 10), 2));
         jdbc.update("UPDATE llm_usage_event SET source_id = ? WHERE id = ?", job, call);

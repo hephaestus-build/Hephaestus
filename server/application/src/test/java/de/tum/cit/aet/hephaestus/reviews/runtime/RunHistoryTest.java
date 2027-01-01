@@ -16,8 +16,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
@@ -67,7 +67,7 @@ class RunHistoryTest {
     private final ReviewTargetRepository targets = mock(ReviewTargetRepository.class);
     private final StandingWorkspaceAccess workspace = mock(StandingWorkspaceAccess.class);
     private final ReviewLiveQueryService live = mock(ReviewLiveQueryService.class);
-    private final ResultRepository results = mock(ResultRepository.class);
+    private final CheckRepository checks = mock(CheckRepository.class);
     private final EvidenceAuthorization authorization = mock(EvidenceAuthorization.class);
     private final WorkReadAccess work = mock(WorkReadAccess.class);
     private final OpenWork open = mock(OpenWork.class);
@@ -77,7 +77,7 @@ class RunHistoryTest {
             repository,
             access,
             details,
-            results,
+            checks,
             authorization,
             new RunReaders(runs, targets, reviews, workspace, access, live, trials, work, evidence, transactions, open),
             unreadEvidence);
@@ -231,11 +231,11 @@ class RunHistoryTest {
     void shouldNeverExposeResultQuotesHiddenByTheOperatorEvidenceCheck() {
         var target = UUID.randomUUID();
         var id = UUID.randomUUID();
-        var result = Result.builder().id(id).reviewId(review).workspaceId(9).build();
+        var check = ReviewCheck.builder().id(id).reviewId(review).workspaceId(9).build();
         when(repository.closure(9, run, target))
                 .thenReturn(Optional.of(new RunHistoryRepository.Closure(id, "quotes")));
-        when(results.findForStaff(id, 9)).thenReturn(Optional.of(result));
-        when(authorization.permits(9, result, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
+        when(checks.findForStaff(id, 9)).thenReturn(Optional.of(check));
+        when(authorization.permits(9, check, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .thenReturn(true, false);
         assertThat(history.evidence(reader, run, target)).isEqualTo(new RunDetailDTO("available", "quotes"));
         assertThat(history.evidence(reader, run, target)).isEqualTo(new RunDetailDTO("unavailable", null));

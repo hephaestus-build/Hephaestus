@@ -2,18 +2,18 @@ package de.tum.cit.aet.hephaestus.reviews.profile;
 
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckPresentation;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckReaders;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckView;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckViewQuery;
+import de.tum.cit.aet.hephaestus.reviews.check.PageReadSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.check.SourceFreshness;
+import de.tum.cit.aet.hephaestus.reviews.check.dto.CheckListDTO;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.OwnFeedbackRefDTO;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.profile.dto.ProfileReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.profile.dto.ProfileReviewDetailDTO;
-import de.tum.cit.aet.hephaestus.reviews.result.PageReadSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultPresentation;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultReaders;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultView;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery;
-import de.tum.cit.aet.hephaestus.reviews.result.SourceFreshness;
-import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultListDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.OutcomeVectorDTO;
@@ -48,16 +48,16 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class PracticeProfileReviewService {
     private final CurrentDeveloperLookup developer;
-    private final ResultRepository results;
-    private final ResultViewQuery views;
-    private final ResultPresentation presentation;
+    private final CheckRepository checks;
+    private final CheckViewQuery views;
+    private final CheckPresentation presentation;
     private final ReviewSummaryQueryService reviews;
     private final OwnItemTraceQueryService traces;
     private final EvidenceAuthorization authorization;
     private final WorkItems items;
 
-    private static final Comparator<List<ResultView>> OLDEST_FIRST = Comparator.comparing(
-                    (List<ResultView> v) -> v.getFirst().review().getCreatedAt())
+    private static final Comparator<List<CheckView>> OLDEST_FIRST = Comparator.comparing(
+                    (List<CheckView> v) -> v.getFirst().review().getCreatedAt())
             .thenComparing(v -> v.getFirst().review().getId().toString());
 
     /**
@@ -76,26 +76,26 @@ public class PracticeProfileReviewService {
         var since = filter.since();
         var account = developer.currentDeveloperId();
         if (account.isEmpty()) return Page.empty(page);
-        var rows = results.forDevelopersSince(
+        var rows = checks.forDevelopersSince(
                 ws.id(), List.of(account.get()), since == null ? Instant.EPOCH : since, false);
         boolean includeReviewChildren = itemId != null
                 && "scm.pull_request"
                         .equals(items.kinds(ws.id(), Set.of(itemId)).get(itemId));
-        var byReview = new LinkedHashMap<UUID, List<ResultView>>();
+        var byReview = new LinkedHashMap<UUID, List<CheckView>>();
         // Narrowing and paging read no source freshness, so only the page's views read it, below.
         views.viewsOnDemand(ws.id(), rows).stream()
                 .filter(v -> itemKinds == null
                         || itemKinds.isEmpty()
                         || itemKinds.contains(v.item().kind()))
                 .filter(v -> itemId == null
-                        || v.result().itemId() == itemId
+                        || v.check().itemId() == itemId
                         || (includeReviewChildren
                                 && v.item().kind().equals("scm.pull_request_review")
                                 && Long.toString(itemId).equals(v.item().parentId())))
                 .filter(v -> groupSlug == null
                         || (v.practice().group() != null
                                 && v.practice().group().slug().equals(groupSlug)))
-                .forEach(v -> byReview.computeIfAbsent(v.result().reviewId(), id -> new ArrayList<>())
+                .forEach(v -> byReview.computeIfAbsent(v.check().reviewId(), id -> new ArrayList<>())
                         .add(v));
         var ordered = byReview.values().stream()
                 .filter(v -> statuses == null
@@ -110,22 +110,22 @@ public class PracticeProfileReviewService {
         // Only the page's own rows pass the source checks and only its works are counted.
         var permitted = authorization.permitsAll(
                 ws.id(),
-                shown.stream().flatMap(v -> v.stream().map(ResultView::result)).toList(),
+                shown.stream().flatMap(v -> v.stream().map(CheckView::check)).toList(),
                 SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
-        var places = results.placesOnWork(
+        var places = checks.placesOnWork(
                 ws.id(),
                 account.get(),
                 shown.stream().map(v -> v.getFirst().review().getId()).toList());
-        // The page's references, observation rows, freshness and own feedback are each read once for all of its
+        // The page's references, check rows, freshness and own feedback are each read once for all of its
         // reviews.
         var shownRows = shown.stream().flatMap(List::stream).toList();
         SourceFreshness.prefetch(shownRows);
         var refs = reviews.refs(
                 ws.id(), shown.stream().map(v -> v.getFirst().review()).toList(), true);
         var listed = presentation.lists(ws.id(), shownRows, permitted).stream()
-                .collect(Collectors.toMap(ResultListDTO::id, Function.identity()));
+                .collect(Collectors.toMap(CheckListDTO::id, Function.identity()));
         var feedback = presentation.ownFeedback(
-                ws.id(), shownRows.stream().map(ResultView::result).toList());
+                ws.id(), shownRows.stream().map(CheckView::check).toList());
         return new PageImpl<>(
                 shown.stream()
                         .map(v -> {
@@ -135,7 +135,7 @@ public class PracticeProfileReviewService {
                                     Objects.requireNonNull(refs.get(review.getId())),
                                     v.stream()
                                             .map(r -> Objects.requireNonNull(
-                                                    listed.get(r.result().id())))
+                                                    listed.get(r.check().id())))
                                             .toList(),
                                     feedbackOf(v, feedback),
                                     place.position(),
@@ -150,10 +150,10 @@ public class PracticeProfileReviewService {
         long account = developer.currentDeveloperIdElseThrow();
         var review = reviews.require(ws.id(), id);
         if (!BoardAudience.shown(review)) throw new EntityNotFoundException("Review", id.toString());
-        var rows = results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(ws.id(), id).stream()
-                .filter(r -> ResultReaders.isAbout(r, account))
+        var rows = checks.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(ws.id(), id).stream()
+                .filter(r -> CheckReaders.isAbout(r, account))
                 .toList();
-        var facts = rows.stream().map(Result::facts).toList();
+        var facts = rows.stream().map(ReviewCheck::facts).toList();
         var permitted = authorization.permitsAll(ws.id(), facts, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
         var projected = views.views(ws.id(), facts);
         var trace = traces.own(
@@ -167,9 +167,9 @@ public class PracticeProfileReviewService {
                 new OutcomeVectorDTO(counts.met(), counts.notMet(), counts.doesNotApply(), counts.couldNotDetermine()));
     }
 
-    private static List<OwnFeedbackRefDTO> feedbackOf(List<ResultView> v, Map<UUID, List<OwnFeedbackRefDTO>> feedback) {
+    private static List<OwnFeedbackRefDTO> feedbackOf(List<CheckView> v, Map<UUID, List<OwnFeedbackRefDTO>> feedback) {
         return v.stream()
-                .flatMap(r -> feedback.getOrDefault(r.result().id(), List.of()).stream())
+                .flatMap(r -> feedback.getOrDefault(r.check().id(), List.of()).stream())
                 .distinct()
                 .toList();
     }

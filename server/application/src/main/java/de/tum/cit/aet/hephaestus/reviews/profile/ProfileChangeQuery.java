@@ -4,14 +4,14 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeGroupFacts;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckView;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.reviews.check.PracticeGroupStandingService;
+import de.tum.cit.aet.hephaestus.reviews.check.PracticeStandingService;
+import de.tum.cit.aet.hephaestus.reviews.check.trend.PracticeTrendService;
+import de.tum.cit.aet.hephaestus.reviews.check.trend.WorkResolution;
+import de.tum.cit.aet.hephaestus.reviews.check.trend.WorkResolution.Work;
 import de.tum.cit.aet.hephaestus.reviews.profile.dto.ProfileChangeDTO;
-import de.tum.cit.aet.hephaestus.reviews.result.PracticeGroupStandingService;
-import de.tum.cit.aet.hephaestus.reviews.result.PracticeStandingService;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultView;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
-import de.tum.cit.aet.hephaestus.reviews.result.trend.PracticeTrendService;
-import de.tum.cit.aet.hephaestus.reviews.result.trend.WorkResolution;
-import de.tum.cit.aet.hephaestus.reviews.result.trend.WorkResolution.Work;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProfileChangeResolvedBy;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProfileChangeType;
@@ -38,7 +38,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * What changed on one developer's Practice profile in one window, newest first.
  *
- * <p>Standing, trend, first-result and group changes come from {@link ProfileChangeDetector}. The {@code FEEDBACK_*}
+ * <p>Standing, trend, first-check and group changes come from {@link ProfileChangeDetector}. The {@code FEEDBACK_*}
  * changes come from Practice page feedback. A change about a practice that is no longer shown is dropped.
  */
 @Service
@@ -51,7 +51,7 @@ public class ProfileChangeQuery {
     private final PracticeTrendService practiceTrendService;
     private final PracticeGroupStandingService practiceGroupStandingService;
     private final ReviewPracticeQueries practices;
-    private final ResultVisibilityPolicy visibility;
+    private final CheckVisibilityPolicy visibility;
     private final ProductReferenceQuery references;
     private final ProfileFeedbackFacts feedbackFacts;
     private final ProfileOverviewRepository ledger;
@@ -81,7 +81,7 @@ public class ProfileChangeQuery {
     private List<ProfileChangeDTO> readChanges(
             long workspaceId, long accountId, OverviewWindow window, PracticeStandingService.History history) {
         var projected = history.from(window.since()).permittedViews().stream()
-                .filter(v -> window.contains(v.result().recordedAt()))
+                .filter(v -> window.contains(v.check().recordedAt()))
                 .toList();
         var snapshots = practiceStandingService.getStandingSnapshots(
                 workspaceId, List.of(window.since(), window.until()), history);
@@ -96,10 +96,10 @@ public class ProfileChangeQuery {
         var first = firstOpportunities(workspaceId, accountId);
         var feedback = feedbackFacts.find(workspaceId, accountId, window.until(), window);
         var cited = new LinkedHashSet<Long>();
-        projected.forEach(v -> cited.add(v.result().itemId()));
+        projected.forEach(v -> cited.add(v.check().itemId()));
         feedback.evidenceByFeedback()
                 .values()
-                .forEach(v -> v.forEach(r -> cited.add(r.result().itemId())));
+                .forEach(v -> v.forEach(r -> cited.add(r.check().itemId())));
         Stream.concat(
                         feedback.resolutionByFeedback().values().stream(),
                         feedback.resolutionBeforeByFeedback().values().stream())
@@ -126,7 +126,7 @@ public class ProfileChangeQuery {
                 .toList();
     }
 
-    /** When each practice in use first recorded a result about the developer, by practice slug. */
+    /** When each practice in use first recorded a check about the developer, by practice slug. */
     private Map<String, Instant> firstOpportunities(long workspaceId, long accountId) {
         var rows = ledger.firstOpportunities(workspaceId, accountId);
         var inUse = practices.inUseById(
@@ -147,7 +147,7 @@ public class ProfileChangeQuery {
         List<ProfileChangeDTO> changes = new ArrayList<>();
         for (var feedback : facts.recent()) {
             Instant preparedByRunAt = facts.reviewedAtByRun().get(feedback.reviewId());
-            List<ResultView> evidence = facts.evidenceByFeedback().get(feedback.id());
+            List<CheckView> evidence = facts.evidenceByFeedback().get(feedback.id());
             if (preparedByRunAt != null && evidence != null) {
                 changes.add(feedbackChange(
                         ProfileChangeType.FEEDBACK_NEW, preparedByRunAt, feedback.id(), null, evidence, targets));
@@ -185,7 +185,7 @@ public class ProfileChangeQuery {
         UUID feedbackId = feedback.id();
         WorkResolution atTheEnd = facts.resolutionByFeedback().get(feedbackId);
         WorkResolution atTheStart = facts.resolutionBeforeByFeedback().get(feedbackId);
-        List<ResultView> evidence = facts.evidenceByFeedback().get(feedbackId);
+        List<CheckView> evidence = facts.evidenceByFeedback().get(feedbackId);
         if (atTheEnd == null
                 || atTheStart == null
                 || evidence == null
@@ -213,7 +213,7 @@ public class ProfileChangeQuery {
     /** The resolution its card reports, when it falls inside the window. */
     private static @Nullable ProfileChangeDTO feedbackResolved(
             ProfileFeedbackFacts.Facts facts, UUID feedbackId, OverviewWindow window, Map<Long, ItemRefDTO> targets) {
-        List<ResultView> evidence = facts.evidenceByFeedback().get(feedbackId);
+        List<CheckView> evidence = facts.evidenceByFeedback().get(feedbackId);
         WorkResolution resolution = facts.resolutionByFeedback().getOrDefault(feedbackId, WorkResolution.NONE);
         ProfileFeedbackFacts.Closure closure = facts.closures().get(feedbackId);
         if (evidence == null || closure == null || !window.contains(closure.at())) {
@@ -251,7 +251,7 @@ public class ProfileChangeQuery {
             Instant at,
             UUID feedbackId,
             @Nullable ProfileChangeResolvedBy resolvedBy,
-            List<ResultView> evidence,
+            List<CheckView> evidence,
             Map<Long, ItemRefDTO> targets) {
         return feedbackChange(
                 type,

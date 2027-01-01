@@ -559,7 +559,7 @@ The source sweep takes these row locks after it finishes writing sources.
 Erasure holds the account lock before it locks export rows.
 The time-based retention sweep skips rows that another transaction locks.
 
-For a Mentor profile change, `AccountExportWriter.changed` takes the shared export source lock in the owner transaction.
+For a Profile change, `AccountExportWriter.changed` takes the shared export source lock in the owner transaction.
 A separate statement then expires the ready copies and clears their payloads.
 It sees a publication that committed while the source change waited.
 The publisher holds the exclusive lock while it reads the sources and writes the export.

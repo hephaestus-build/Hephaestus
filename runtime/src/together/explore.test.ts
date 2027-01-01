@@ -23,8 +23,7 @@ const holds: Record<string, Scenario> = {
 		quiet: true,
 		budget: { withdraw: 1, change: 1 },
 	},
-	"a Mentor that says wait and ends for good": { problems: 1, budget: { advise: 1, die: 1 } },
-	"a work session that crashes, a second delivery and a reply": {
+	"a shared session that crashes, a second delivery and a reply": {
 		problems: 1,
 		quiet: true,
 		budget: { crashWork: 1, again: 1, reply: 1 },
@@ -45,36 +44,30 @@ const holds: Record<string, Scenario> = {
 		serious: true,
 		budget: { quiet: 1 },
 	},
-	"a serious finding, a Mentor whose answer never comes and a crash": {
+	"a serious finding, a personal session whose answer never comes and a crash": {
 		problems: 1,
 		serious: true,
 		budget: { fail: 1, crashWork: 1 },
 	},
-	"a serious finding that the work session leaves out, quiet, and a crash": {
+	"a serious finding that the shared session leaves out, quiet, and a crash": {
 		problems: 1,
 		serious: true,
 		budget: { leave: 1, quiet: 1, crashWork: 1 },
 	},
-	"one voice, a tool that refuses and a Mentor whose answer never comes": {
+	"one voice, a tool that refuses and a personal session whose answer never comes": {
 		problems: 1,
 		budget: { refuse: 1, fail: 1 },
 	},
-	"a changed briefing, a reply and a crash": {
-		problems: 1,
-		quiet: true,
-		budget: { briefing: 1, reply: 1, crashWork: 1 },
-	},
 };
 const deep: Record<string, Scenario> = {
-	"a Mentor that crashes while a result is withdrawn": {
+	"a personal session that crashes while a result is withdrawn": {
 		problems: 1,
-		budget: { crashMentor: 1, withdraw: 1 },
+		budget: { crashPersonalSession: 1, withdraw: 1 },
 	},
-	"a Mentor whose answer never comes while a result changes": {
+	"a personal session whose answer never comes while a result changes": {
 		problems: 1,
 		budget: { fail: 1, change: 1 },
 	},
-	"a Mentor's word and a push": { problems: 1, budget: { advise: 1, push: 1 } },
 	"two problems, a push and a withdrawal": {
 		problems: 2,
 		quiet: true,
@@ -99,7 +92,6 @@ for (const [name, scenario] of Object.entries({
 
 // The exploration must be able to fail. Each broken protocol is found, with the sentence it breaks.
 const faults: [Fault, Scenario["budget"], RegExp][] = [
-	["two voices", {}, /two voices on one point/u],
 	["quiet is only a wish", { quiet: 1 }, /wants quiet/u],
 	[
 		"a preference keeps it off the work",
@@ -112,17 +104,14 @@ const faults: [Fault, Scenario["budget"], RegExp][] = [
 	["no claim", { crashWork: 1 }, /said twice on the work/u],
 	["no marker", { timeout: 1 }, /said twice on the work/u],
 	["an unproven text is free again", { unproven: 1 }, /said twice on the work/u],
-	["no reminder", { advise: 1 }, /waits forever/u],
 	["no take-back", { withdraw: 1 }, /never corrected/u],
-	["no release needed", { advise: 1 }, /did not release/u],
 ];
 for (const [fault, budget, sentence] of faults) {
 	await test(`a protocol with ${fault} is found`, () => {
-		const talks: Fault[] = ["no release needed", "two voices"];
 		const serious = fault === "a preference keeps it off the work";
 		const found = explore({
 			problems: 1,
-			...(talks.includes(fault) || serious ? {} : { quiet: true }),
+			...(serious ? {} : { quiet: true }),
 			...(serious ? { serious } : {}),
 			budget,
 			fault,
@@ -144,7 +133,7 @@ await test("a busy thread delays a comment by one reading, however many replies 
 });
 
 await test("the same news a second time changes nothing", () => {
-	const item = protocol.newItem("team", "work:pr-7", "A");
+	const item = protocol.newItem("team", "shared:pr-7", "A");
 	protocol.reviewCompleted(item, "review-1", "A", [
 		{ problem: "P1", people: ["maya"], state: "open" },
 	]);
@@ -159,14 +148,14 @@ await test("the same news a second time changes nothing", () => {
 });
 
 await test("what is for one person only has no entry on the work", () => {
-	const item = protocol.newItem("team", "work:pr-7", "A");
+	const item = protocol.newItem("team", "shared:pr-7", "A");
 	protocol.reviewCompleted(item, "review-1", "A", [
 		{ problem: "P9", people: ["jonas"], state: "open", personal: true },
 	]);
 	assert.deepEqual(Object.keys(item.entries), ["P9|jonas|private"]);
 	const answer = protocol.send(item, {
 		key: "w0",
-		by: "work:pr-7",
+		by: "shared:pr-7",
 		kind: "tell",
 		covers: ["P9|jonas|private"],
 		dependsOn: [],
@@ -177,14 +166,14 @@ await test("what is for one person only has no entry on the work", () => {
 });
 
 await test("news elsewhere on the item stops nothing, and a refusal carries all news", () => {
-	const item = protocol.newItem("team", "work:pr-7", "A");
+	const item = protocol.newItem("team", "shared:pr-7", "A");
 	protocol.reviewCompleted(item, "review-1", "A", [
 		{ problem: "P1", people: ["maya"], state: "open" },
 	]);
 	const seen = item.n;
 	protocol.reply(item, "reply-other", "t2");
 	const request = {
-		by: "work:pr-7",
+		by: "shared:pr-7",
 		kind: "tell",
 		covers: ["P1|maya|work"],
 		dependsOn: ["thread:t1"],
@@ -209,7 +198,7 @@ const late = (five: string, six: string) => ({
 });
 const words = (text: string) => ({ words: { "P4|maya|work": text } });
 await test("a point is told only by a text that is about it", () => {
-	const item = protocol.newItem("team", "work:pr-7", "A");
+	const item = protocol.newItem("team", "shared:pr-7", "A");
 	const open = { people: ["maya"], state: "open" as const };
 	protocol.reviewCompleted(item, "review-1", "A", [
 		{
@@ -229,7 +218,7 @@ await test("a point is told only by a text that is about it", () => {
 	) => {
 		const answer = protocol.send(structuredClone(item), {
 			key: "w0",
-			by: "work:pr-7",
+			by: "shared:pr-7",
 			kind: "tell",
 			covers: problems.map((problem) => `${problem}|maya|work`),
 			dependsOn: [],
@@ -289,37 +278,38 @@ await test("a point is told only by a text that is about it", () => {
 });
 
 await test("a private point that the answer is not about stays open in both places", () => {
-	const item = protocol.newItem("team", "work:pr-7", "A");
+	const item = protocol.newItem("team", "shared:pr-7", "A");
 	protocol.reviewCompleted(item, "review-1", "A", [
 		{ problem: "P1", people: ["maya"], state: "open", names: ["nightly"] },
 		{ problem: "P2", people: ["maya"], state: "open", names: ["toCsv"] },
 	]);
-	const mentor = "mentor:team/maya";
+	const personal = "personal:team/maya";
 	const both = ["P1|maya|private", "P2|maya|private"];
-	assert.equal(protocol.take(item, mentor, "m1", both).ok, true);
-	protocol.spoken(item, mentor, "m1", "What does `nightly` do if the upload fails?");
+	assert.equal(protocol.take(item, personal, "m1", both).ok, true);
+	protocol.spoken(item, personal, "m1", "What does `nightly` do if the upload fails?");
 	assert.equal(item.entries["P1|maya|private"]?.state, "said");
+	assert.equal(item.entries["P1|maya|work"]?.state, "planned");
 	assert.partialDeepStrictEqual(item.entries["P2|maya|private"], {
 		state: "planned",
 		reason: "the answer was not about it",
 	});
 	assert.equal(item.entries["P2|maya|work"]?.state, "planned");
-	assert.deepEqual(protocol.held(item, mentor), []);
+	assert.deepEqual(protocol.held(item, personal), []);
 	// A correction is owed in words that no name can prove, and it is not said again.
 	protocol.resultChanged(item, "change-1", "P1", "withdrawn");
-	assert.equal(protocol.take(item, mentor, "m2", ["P1|maya|private"]).ok, true);
-	protocol.spoken(item, mentor, "m2", "I was wrong about that.");
+	assert.equal(protocol.take(item, personal, "m2", ["P1|maya|private"]).ok, true);
+	protocol.spoken(item, personal, "m2", "I was wrong about that.");
 	const corrected = item.entries["P1|maya|private"];
 	assert.equal(corrected.state, "said");
 	assert.equal(corrected.owes, undefined);
 
 	// A problem without a name or a place: the answer counts.
-	const other = protocol.newItem("team", "work:pr-8", "A");
+	const other = protocol.newItem("team", "shared:pr-8", "A");
 	protocol.reviewCompleted(other, "review-1", "A", [
 		{ problem: "P1", people: ["maya"], state: "open" },
 	]);
-	assert.equal(protocol.take(other, mentor, "m1", ["P1|maya|private"]).ok, true);
-	protocol.spoken(other, mentor, "m1", "Who would have to know about it?");
+	assert.equal(protocol.take(other, personal, "m1", ["P1|maya|private"]).ok, true);
+	protocol.spoken(other, personal, "m1", "Who would have to know about it?");
 	assert.equal(other.entries["P1|maya|private"]?.state, "said");
 });
 
@@ -349,7 +339,7 @@ await test("the place and the names of a finding come from its statement and its
 });
 
 await test("a part that the tool did not take leaves its point open", () => {
-	const item = protocol.newItem("team", "work:pr-7", "A");
+	const item = protocol.newItem("team", "shared:pr-7", "A");
 	const open = { people: ["maya"], state: "open" as const };
 	protocol.reviewCompleted(item, "review-1", "A", [
 		{ ...open, problem: "P1", names: ["nightly"] },
@@ -358,7 +348,7 @@ await test("a part that the tool did not take leaves its point open", () => {
 	const covers = ["P1|maya|work", "P2|maya|work"];
 	const saved = protocol.send(item, {
 		key: "w1",
-		by: "work:pr-7",
+		by: "shared:pr-7",
 		kind: "tell",
 		covers,
 		dependsOn: [],

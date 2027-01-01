@@ -1,7 +1,7 @@
 import { registerHooks } from "node:module";
 import { z } from "zod";
 
-import { result as reviewResult } from "./lib/result.ts";
+import { reviewCheck as checkSchema } from "./lib/review-check.ts";
 
 import { bindWorkflow } from "./lib/runtime.ts";
 import { createWork } from "./lib/work.ts";
@@ -183,11 +183,11 @@ export function fixture(slug: string) {
 		const entry = program.parse(await load);
 		const people = input.people ?? practice.people;
 		const value = await entry.default({ practices: [{ ...practice, people }], people });
-		const results = reviewResult.array().parse(Array.isArray(value) ? value : [value]);
+		const reviewChecks = checkSchema.array().parse(Array.isArray(value) ? value : [value]);
 		return {
-			results,
-			get result() {
-				return reviewResult.parse(results[0]);
+			reviewChecks,
+			get reviewCheck() {
+				return checkSchema.parse(reviewChecks[0]);
 			},
 			calls: [...calls],
 			corrections: [...corrections],
@@ -210,7 +210,7 @@ export const place = {
 	quote: "Sample change",
 	line: 2,
 };
-export const problem = {
+export const finding = {
 	what: "The sample change leaves an item open.",
 	severity: "MINOR",
 	evidence: [place],
@@ -222,7 +222,7 @@ export const doubt = {
 
 export const outcomes = [
 	met,
-	{ outcome: "NOT_MET", reason: "An item is open.", problems: [problem] },
+	{ outcome: "NOT_MET", reason: "An item is open.", findings: [finding] },
 	{ outcome: "COULD_NOT_DETERMINE", reason: "The record leaves a question.", open: [doubt] },
 	{ outcome: "DOES_NOT_APPLY", reason: "No applicable item is present." },
 ] as const;

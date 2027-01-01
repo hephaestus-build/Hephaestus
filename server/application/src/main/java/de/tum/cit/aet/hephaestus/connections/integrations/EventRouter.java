@@ -65,9 +65,14 @@ public final class EventRouter {
             boolean acknowledge) {}
 
     public static List<Route> decide(Observed source, Facts facts) {
+        return decide(source, facts, false);
+    }
+
+    /** A replay can still supply context even after its window for answering has closed. */
+    public static List<Route> decide(Observed source, Facts facts, boolean late) {
         var event = source.event();
         if (!facts.readable() || facts.ownMessage() || event.actor() == Actor.SELF) return List.of();
-        boolean respond = facts.current() && !facts.silent() && event.actor() == Actor.PERSON;
+        boolean respond = !late && facts.current() && !facts.silent() && event.actor() == Actor.PERSON;
         boolean message = event.kind() == Observation.Kind.MESSAGE_ADDED;
         boolean addressed = event.address() == Address.MENTION || event.address() == Address.REPLY_TO_US;
         boolean question = message && respond && (addressed || event.address() == Address.DIRECT);
@@ -83,23 +88,25 @@ public final class EventRouter {
                     question && facts.canUndoReaction()));
         }
         var result = new ArrayList<Route>();
+        boolean closed = event.kind() == Observation.Kind.STATE
+                && (event.state().equals("closed") || event.state().equals("merged"));
         Effect effect = Effect.NOTE;
         if (respond) {
             effect = switch (event.kind()) {
-                case OPENED, VERSION -> facts.reviewEnabled() ? Effect.REVIEW : Effect.NOTE;
+                case OPENED, READY, VERSION -> facts.reviewEnabled() ? Effect.REVIEW : Effect.NOTE;
                 case MESSAGE_ADDED -> {
                     if (!addressed) yield Effect.NOTE;
                     if (event.address() != Address.REPLY_TO_US
                             || facts.findings().isEmpty()) yield Effect.TURN;
                     yield facts.findings().size() == 1 ? Effect.RECHECK : Effect.CLARIFY;
                 }
-                case STATE -> facts.discussionOpen() ? Effect.TURN : Effect.NOTE;
+                case STATE -> closed && facts.discussionOpen() ? Effect.TURN : Effect.NOTE;
                 default -> Effect.NOTE;
             };
         }
         result.add(new Route(
                 source,
-                effect == Effect.REVIEW || effect == Effect.RECHECK ? Destination.REVIEW : Destination.SHARED,
+                effect == Effect.REVIEW ? Destination.REVIEW : Destination.SHARED,
                 effect,
                 Optional.empty(),
                 effect == Effect.RECHECK ? facts.findings().stream().findFirst() : Optional.empty(),
@@ -109,7 +116,7 @@ public final class EventRouter {
             result.add(new Route(
                     source,
                     Destination.PERSONAL,
-                    Effect.NOTE,
+                    closed && respond ? Effect.TURN : Effect.NOTE,
                     facts.account(),
                     Optional.empty(),
                     Optional.empty(),

@@ -7,8 +7,10 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHRepositoryPermission;
 import java.time.Duration;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -138,6 +140,20 @@ class GitHubAccessReaderTest extends BaseUnitTest {
 
         assertThat(reader.collaboratorRole(7L, "acme", "widgets", ADA)).contains("write");
         assertThat(reader.collaboratorRole(7L, "acme", "widgets", GRACE)).isEmpty();
+    }
+
+    @Test
+    void shouldKeepRepositoryPermissionsConsistentAcrossGraphQlAndRest() {
+        for (var permission : GHRepositoryPermission.values()) {
+            var name = permission.name();
+            assertThat(GitHubAccessReader.permissionName(permission)).isEqualTo(name);
+            assertThat(GitHubAccessReader.permissionName(name.toLowerCase(Locale.ROOT)))
+                    .isEqualTo(name);
+            assertThat(GitHubAccessReader.READ_PERMISSIONS).contains(name);
+        }
+        GHRepositoryPermission absent = null;
+        assertThat(GitHubAccessReader.READ_PERMISSIONS)
+                .doesNotContain(GitHubAccessReader.permissionName(absent), GitHubAccessReader.permissionName("other"));
     }
 
     @Test

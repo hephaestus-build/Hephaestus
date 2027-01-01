@@ -7,10 +7,10 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.decision.FeedbackDecisionRep
 import de.tum.cit.aet.hephaestus.mentoring.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackClosedBy;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckView;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckViewQuery;
 import de.tum.cit.aet.hephaestus.reviews.profile.OverviewWindow;
 import de.tum.cit.aet.hephaestus.reviews.profile.ProfileFeedbackFacts;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultView;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProfileChangeResolvedBy;
 import java.time.Instant;
 import java.util.Collection;
@@ -35,7 +35,7 @@ class ProfileFeedbackQuery implements ProfileFeedbackFacts {
     private final FeedbackRepository feedbackRepository;
     private final FeedbackDecisionRepository decisions;
     private final PracticePageFeedbackBasis feedbackEvidence;
-    private final ResultViewQuery views;
+    private final CheckViewQuery views;
     private final FeedbackResponseRepository responses;
     private final PracticePageFeedbackService page;
 
@@ -58,11 +58,11 @@ class ProfileFeedbackQuery implements ProfileFeedbackFacts {
         var ids = recent.stream().map(Feedback::getId).toList();
         var shown = feedbackEvidence.cardEvidence(ws, recent);
         var changed = feedbackEvidence.practiceChangedAt(shown);
-        var viewById = new HashMap<UUID, ResultView>();
+        var viewById = new HashMap<UUID, CheckView>();
         // The changes name the evidence's work and practice; none asks whether its sources are current.
         views.viewsOnDemand(ws, shown.values().stream().flatMap(List::stream).toList())
-                .forEach(view -> viewById.putIfAbsent(view.result().id(), view));
-        var projected = new LinkedHashMap<UUID, List<ResultView>>();
+                .forEach(view -> viewById.putIfAbsent(view.check().id(), view));
+        var projected = new LinkedHashMap<UUID, List<CheckView>>();
         shown.forEach((id, r) -> projected.put(
                 id,
                 r.stream()

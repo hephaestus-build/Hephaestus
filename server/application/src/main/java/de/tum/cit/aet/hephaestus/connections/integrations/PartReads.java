@@ -19,8 +19,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.springframework.modulith.NamedInterface;
 
 /** One instance per authenticated binding. Never take the connection or audience from a tool argument. */
+@NamedInterface(name = "integrations", propagate = false)
 public final class PartReads<A extends AccessParameters> implements ItemParts.Authorized {
     private final ItemReads<ItemContent, ItemContent, A> reads;
     private final ItemParts<A> source;
@@ -39,18 +41,21 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
         this.shared = shared;
         provider = integration.connect().provider();
         binding = grants.check(new Request(purpose, Set.of()));
-        reads = new ItemReads<>(new ItemReads.Grants() {
-            @Override
-            public AccessRule.Reader check(Request request) {
-                if (!binding.equals(grants.check(request))) throw new SecurityException("Reader changed");
-                return binding;
-            }
+        reads = new ItemReads<>(
+                new ItemReads.Grants() {
+                    @Override
+                    public AccessRule.Reader check(Request request) {
+                        if (!binding.equals(grants.check(request))) throw new SecurityException("Reader changed");
+                        return binding;
+                    }
 
-            @Override
-            public Optional<Set<String>> liveRestriction(AccessRule.Reader reader, Request request) {
-                return grants.liveRestriction(reader, request);
-            }
-        }, integration.access(), integration.read());
+                    @Override
+                    public Optional<Set<String>> liveRestriction(AccessRule.Reader reader, Request request) {
+                        return grants.liveRestriction(reader, request);
+                    }
+                },
+                integration.access(),
+                integration.read());
         source = integration.read().parts();
         kinds = Map.copyOf(source.kinds());
         this.purpose = purpose;

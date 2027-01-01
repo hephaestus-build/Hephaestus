@@ -40,8 +40,8 @@ import org.junit.jupiter.api.Test;
 class ActionContractTest {
     private static final Principal OWNER = new Principal(1, 1, 7, "NOTEBOOK", "team", "author");
     private static final Location LOCATION = new Location("note", "star");
-    private static final UnconfirmedAction<String> STAR =
-            new UnconfirmedAction<>(OWNER, "star", "key", "marker", "note");
+    private static final UnconfirmedAction<Notebook.Address> STAR =
+            new UnconfirmedAction<>(OWNER, "star", "key", "marker", new Notebook.Address("note", Optional.empty()));
     private final Map<String, ActionDispatcher.Recorded> recorded = new HashMap<>();
     private final ActionDispatcher dispatcher =
             new ActionDispatcher(Notebook.ACTIONS, key -> Optional.ofNullable(recorded.get(key)));
@@ -97,7 +97,8 @@ class ActionContractTest {
         assertEquals(1, server.changes);
         recorded.put(
                 STAR.deliveryId(),
-                new ActionDispatcher.Recorded(OWNER, STAR.kind(), STAR.deliveryId(), confirmed.result()));
+                new ActionDispatcher.Recorded(
+                        OWNER, STAR.kind(), STAR.deliveryId(), "note", Optional.empty(), confirmed.result()));
         assertThrows(IllegalStateException.class, () -> dispatcher.undo(STAR, server.reader(), operation -> {}));
         assertEquals(UndoResult.UNDONE, dispatcher.undo(STAR, server.reader(), operation -> {}));
         assertEquals(2, server.changes);
@@ -107,13 +108,33 @@ class ActionContractTest {
 
     @Test
     void anAbsentStarCannotSettleAnArchive() {
-        var archive = new UnconfirmedAction<>(OWNER, "archive", "key2", "marker", "note");
+        var archive = new UnconfirmedAction<>(
+                OWNER, "archive", "key2", "marker", new Notebook.Address("note", Optional.empty()));
         assertEquals(Resolution.Unresolved.UNKNOWN, dispatcher.find(archive, server.reader()));
         assertEquals(Resolution.Absent.NO_COPY, dispatcher.find(STAR, server.reader()));
         assertEquals(0, server.changes);
     }
 
-    record Correction(String originalKey, Location location) implements EditTarget {}
+    record Correction(String originalKey, Location location) implements EditTarget {
+        @Override
+        public String item() {
+            return "note";
+        }
+
+        @Override
+        public Optional<String> thread() {
+            return Optional.empty();
+        }
+    }
+
+    @Test
+    void undoMustNameTheSameItemAndThread() {
+        recorded.put(
+                "key",
+                new ActionDispatcher.Recorded(
+                        OWNER, "star", "key", "note", Optional.of("other"), new Performed(List.of(LOCATION))));
+        assertThrows(SecurityException.class, () -> dispatcher.undo(STAR, server.reader(), operation -> {}));
+    }
 
     @Test
     void anEditMustNameItsOriginalActionAndLocation() {
@@ -132,22 +153,32 @@ class ActionContractTest {
         var actions = new ActionDispatcher(
                 List.of(
                         Notebook.ACTIONS.getFirst(),
-                        new Integration.Act<>(Integration.Operation.EDIT, edit, Set.of(Star.PUT), Set.of(), false)),
+                        new Integration.Act<>(
+                                Integration.Operation.EDIT,
+                                edit,
+                                Set.of(Star.PUT),
+                                Set.of(),
+                                new Integration.Usage<>("Correct the note.", (input, seen) -> {
+                                    if (input instanceof ActionInput.Edit e)
+                                        return new Correction(e.originalKey(), e.message());
+                                    throw new IllegalArgumentException();
+                                }))),
                 key -> Optional.ofNullable(recorded.get(key)));
         var original = new Performed(List.of(LOCATION));
-        recorded.put("key", new ActionDispatcher.Recorded(OWNER, "star", "key", original));
+        recorded.put("key", new ActionDispatcher.Recorded(OWNER, "star", "key", "note", Optional.empty(), original));
         var wrong = new UnconfirmedAction<>(
                 OWNER, "correct", "edit", "marker", new Correction("key", new Location("different", "star")));
         assertThrows(SecurityException.class, () -> actions.perform(wrong, server.reader(), operation -> {}));
         var valid = new UnconfirmedAction<>(OWNER, "correct", "edit", "marker", new Correction("key", LOCATION));
         assertEquals(original, actions.perform(valid, server.reader(), operation -> {}));
-        recorded.put("key", new ActionDispatcher.Recorded(OWNER, "star", "other", original));
+        recorded.put("key", new ActionDispatcher.Recorded(OWNER, "star", "other", "note", Optional.empty(), original));
         assertThrows(SecurityException.class, () -> actions.perform(valid, server.reader(), operation -> {}));
     }
 
     @Test
     void archivesTheRequestedNoteWithItsOriginalKey() {
-        var archive = new UnconfirmedAction<>(OWNER, "archive", "key2", "marker", "other-note");
+        var archive = new UnconfirmedAction<>(
+                OWNER, "archive", "key2", "marker", new Notebook.Address("other-note", Optional.empty()));
         var result = dispatcher.perform(archive, server.reader(), operation -> {});
         assertEquals(new Archive.Command("other-note", "key2"), server.lastChange);
         assertEquals(new Performed(List.of(new Location("other-note", "archive"))), result);

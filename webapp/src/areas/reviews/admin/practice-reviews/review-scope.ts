@@ -1,6 +1,6 @@
 import { hasText } from "@/lib/text";
 
-export type ReviewTab = "overview" | "reviews" | "results" | "problems" | "feedback";
+export type ReviewTab = "overview" | "reviews" | "checks" | "problems" | "feedback";
 
 /** The time orders every list offers: when its rows were created or recorded, either way round. */
 export const TIME_ORDERS = ["NEWEST", "OLDEST"] as const;
@@ -15,7 +15,7 @@ export interface ReviewScope {
 	itemKind?: string;
 	itemId?: string;
 	reviewId?: string;
-	resultId?: string;
+	checkId?: string;
 	problemId?: string;
 	feedbackId?: string;
 	/** A tracked practice: every list narrows to it, whatever the practice filter holds. */
@@ -31,7 +31,7 @@ export interface ReviewScope {
 
 /**
  * A tab's search, as the scope reads it. A tab may widen `order` with an ordering of its own, such as
- * the results list's "Most actionable first"; the scope keeps only a time order.
+ * the checks list's "Most actionable first"; the scope keeps only a time order.
  */
 export type ScopeSource = Omit<ReviewScope, "order"> & { order?: string };
 
@@ -43,14 +43,14 @@ export type ScopeFacet =
 	| "kind"
 	| "review"
 	| "item"
-	| "result"
+	| "check"
 	| "problem";
 
 /** The tabs that list rows, and so offer the shared time order. */
-export const ORDERED_TABS: readonly ReviewTab[] = ["reviews", "results", "problems", "feedback"];
+export const ORDERED_TABS: readonly ReviewTab[] = ["reviews", "checks", "problems", "feedback"];
 
 /** The selection applies on every list: each one narrows to what follows from it. */
-const SELECTION: readonly ScopeFacet[] = ["review", "item", "result"];
+const SELECTION: readonly ScopeFacet[] = ["review", "item", "check"];
 
 /**
  * Which parts of the scope each tab's endpoint can filter by. A part a tab cannot apply stays in its
@@ -59,7 +59,7 @@ const SELECTION: readonly ScopeFacet[] = ["review", "item", "result"];
 export const SCOPE_APPLIES: Record<ReviewTab, readonly ScopeFacet[]> = {
 	overview: [],
 	reviews: ["group", "practice", "dates", "review", "item"],
-	results: ["group", "practice", "dates", "kind", ...SELECTION],
+	checks: ["group", "practice", "dates", "kind", ...SELECTION],
 	problems: ["group", "practice", "dates", "kind", ...SELECTION, "problem"],
 	feedback: ["group", "practice", "dates", "kind", "review", "item"],
 };
@@ -81,7 +81,7 @@ export function readScope(search: ScopeSource): ReviewScope {
 		itemKind: search.itemKind,
 		itemId: search.itemId,
 		reviewId: search.reviewId,
-		resultId: search.resultId,
+		checkId: search.checkId,
 		problemId: search.problemId,
 		feedbackId: search.feedbackId,
 		selectedPractice: search.selectedPractice,
@@ -110,7 +110,7 @@ export function clearedScopeFilters(): ReviewScope {
 		itemKind: undefined,
 		itemId: undefined,
 		reviewId: undefined,
-		resultId: undefined,
+		checkId: undefined,
 		problemId: undefined,
 		feedbackId: undefined,
 		selectedPractice: undefined,
@@ -144,8 +144,8 @@ export function setScopeFacets(scope: ReviewScope): ScopeFacet[] {
 	if (hasText(scope.itemId)) {
 		set.push("item");
 	}
-	if (hasText(scope.resultId)) {
-		set.push("result");
+	if (hasText(scope.checkId)) {
+		set.push("check");
 	}
 	if (hasText(scope.problemId)) {
 		set.push("problem");

@@ -154,7 +154,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode",
             "de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery",
             "de.tum.cit.aet.hephaestus.practices.contract.FeedbackPlaces",
-            // The question of a work session for one review. It carries ids and a reason, and no result.
+            // The question of a shared session for one review. It carries ids and a reason, and no result.
             "de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook",
             "de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook$Answer",
             "de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook$Answer$Asked",
@@ -253,14 +253,14 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "org.springframework.modulith.events.ApplicationModuleListener",
             // Which board reviews still wait for feedback, by id, and the kind of a refused write.
             "de.tum.cit.aet.hephaestus.mentoring.feedback.OpenBoardFeedback",
-            // The door of a work session to that feedback, and the end of a wait. Neither writes a log.
+            // The door of a shared session to that feedback, and the end of a wait. Neither writes a log.
             "de.tum.cit.aet.hephaestus.mentoring.feedback.BoardFeedbackDoor",
             "de.tum.cit.aet.hephaestus.mentoring.feedback.BoardFeedbackDoor$Answer",
             "de.tum.cit.aet.hephaestus.mentoring.feedback.BoardFeedbackDoor$Waiting",
             "de.tum.cit.aet.hephaestus.mentoring.feedback.BoardFeedbackDoor$Words",
             "de.tum.cit.aet.hephaestus.mentoring.feedback.OverdueFeedback",
             // Which results and items were erased, by id and time, and since when a person's work is gone.
-            "de.tum.cit.aet.hephaestus.reviews.contract.ResultsErased",
+            "de.tum.cit.aet.hephaestus.reviews.contract.ChecksErased",
             "de.tum.cit.aet.hephaestus.work.evidence.ItemsErased",
             "de.tum.cit.aet.hephaestus.work.evidence.PersonWorkErased",
             "org.springframework.context.event.EventListener",

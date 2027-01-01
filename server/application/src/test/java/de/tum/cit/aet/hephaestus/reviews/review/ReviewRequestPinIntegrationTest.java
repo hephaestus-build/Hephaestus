@@ -70,7 +70,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
-class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegrationTest {
+class ReviewRequestPinIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
     @Autowired
     private ReviewService service;
 

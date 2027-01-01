@@ -107,7 +107,7 @@ export const NarrowedToNothingSoFar = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText("No reviews yet")).toBeNull();
-		await expect(canvas.getByText("The latest reviews have no observations here.")).toBeVisible();
+		await expect(canvas.getByText("The latest reviews have no checks here.")).toBeVisible();
 		await expect(
 			canvas.getByRole("button", { name: "Show every review in this group" }),
 		).toBeVisible();
@@ -123,7 +123,7 @@ export const NarrowedToNothingLoadingMore = meta.story({
 		reviews: [],
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("The latest reviews have no observations here.")).toBeVisible();
+		await expect(canvas.getByText("The latest reviews have no checks here.")).toBeVisible();
 		const list = canvas.getByRole("list", { name: "Reviews" });
 		await expectListPlaceholders(list, { bars: 6 });
 		const frame = list.parentElement;

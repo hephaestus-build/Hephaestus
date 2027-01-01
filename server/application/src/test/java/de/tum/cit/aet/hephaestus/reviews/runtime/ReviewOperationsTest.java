@@ -58,7 +58,8 @@ class ReviewOperationsTest {
             mock(ReviewMethodVerifier.class),
             history,
             mock(AccountIdentityQuery.class),
-            new RunSections(List.of()));
+            new RunSections(List.of()),
+            mock(WorkflowMoments.class));
     private final JsonNode pin = RuntimeProtocol.object().put("revision", "1");
     private static final String STEP = "b".repeat(64);
     private final UUID source = UUID.randomUUID();

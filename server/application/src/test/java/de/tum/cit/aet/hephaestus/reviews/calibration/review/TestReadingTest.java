@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.reviews.calibration.cases.Expectations;
 import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.CalibrationDTO.AboutDTO;
 import de.tum.cit.aet.hephaestus.reviews.runtime.TrialHistory.Report;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -63,14 +63,13 @@ class TestReadingTest {
                 null);
     }
 
-    private static Expectations.Expectation expectation(
-            @Nullable Long account, @Nullable String role, ResultOutcome o) {
+    private static Expectations.Expectation expectation(@Nullable Long account, @Nullable String role, CheckOutcome o) {
         return new Expectations.Expectation(
                 new Expectations.Key(CASE, 3, account, role), 30, o, "The reason", "person", 1, 9L, Instant.EPOCH);
     }
 
     @Test
-    void shouldNameEachTargetOfEitherTestAndOneRowWithoutAnyResult() {
+    void shouldNameEachTargetOfEitherTestAndOneRowWithoutAnyCheck() {
         var before = report(Map.of("30/null/null", "MET"));
         var after = report(Map.of("30/null/null", "MET", "30/REVIEWER/42", "NOT_MET"));
 
@@ -83,8 +82,8 @@ class TestReadingTest {
 
     @Test
     void shouldReadATargetAgainstItsOwnExpectationAndElseAgainstTheWork() {
-        var work = expectation(null, null, ResultOutcome.MET);
-        var reviewer = expectation(42L, "REVIEWER", ResultOutcome.NOT_MET);
+        var work = expectation(null, null, CheckOutcome.MET);
+        var reviewer = expectation(42L, "REVIEWER", CheckOutcome.NOT_MET);
         var own = new TestTargets.Target("30/REVIEWER/42", new AboutDTO("42", "REVIEWER"));
         var other = new TestTargets.Target("30/AUTHOR/43", new AboutDTO("43", "AUTHOR"));
 

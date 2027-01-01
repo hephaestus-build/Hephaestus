@@ -17,13 +17,13 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Synthetic captures of boards. Each observation cites two places of its version 1. The product's own indexer reads
+ * Synthetic captures of boards. Each check cites two places of its version 1. The product's own indexer reads
  * {@link #figma()}. {@link #board()} holds the indexer contract for a format that no tool writes.
  */
 final class Captures {
     static final ItemKind KIND = new ItemKind(ItemKind.CAPTURED_BOARD);
 
-    /** A place the observation rests on: an element of version 1 and the exact line it quotes. */
+    /** A place the check rests on: an element of version 1 and the exact line it quotes. */
     record Cited(String elementId, String quote) {}
 
     record Capture(String name, SnapshotIndexer indexer, String version1, String version2, List<Cited> cited) {

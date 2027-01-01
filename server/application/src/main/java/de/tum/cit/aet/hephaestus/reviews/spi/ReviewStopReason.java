@@ -12,26 +12,22 @@ public enum ReviewStopReason {
     STALE_ROLLOUT_REVISION,
     CANCELLED_BY_ADMIN,
     REPLACED,
-    /** History only: the review was cancelled before stop reasons were recorded. Old rows keep it; no code writes it. */
-    LEGACY_FAILURE,
     EXECUTION_INCOMPLETE,
-    RESULT_WITHHELD,
+    CHECK_WITHHELD,
     READINESS_REFUSED,
     BUDGET,
     DEADLINE,
     CANCELLED,
     /**
-     * An instance admin stopped the work of the whole instance while the review ran. Its results stay. It says nothing
+     * An instance admin stopped the work of the whole instance while the review ran. Its checks stay. It says nothing
      * about the work, and nothing carries the review or runs it again.
      */
     EMERGENCY_STOP,
     ENGINE_CHANGED,
     MODEL_UNAVAILABLE,
-    /** History only: the review ran before its coverage was recorded. No code writes it, and old rows keep it. */
-    LEGACY_SCOPE_UNKNOWN,
     CONTRACT_CHANGED,
     NO_SANDBOX_ROOM,
-    /** The results were admitted, but the attempts ended before they could confirm a decision for each destination. */
+    /** The checks were admitted, but the attempts ended before they could confirm a decision for each destination. */
     COMPOSITION_UNCONFIRMED,
     /**
      * The model provider answered none of the review's calls, or limited their rate, until the review's bound passed. It
@@ -75,7 +71,7 @@ public enum ReviewStopReason {
      * person's data, and no model read it. Nothing was erased, and it says nothing about the work.
      */
     PERSON_ATTRIBUTION_UNKNOWN,
-    /** The workflow package gave no result for the practice: it does not start, it threw an error, or it ended without one. */
+    /** The workflow package gave no check for the practice: it does not start, it threw an error, or it ended without one. */
     WORKFLOW_FAILED,
     /** The last answer for the practice was refused because the review had not read a source that the practice needs. */
     EVIDENCE_NOT_READ,

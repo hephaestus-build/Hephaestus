@@ -66,7 +66,7 @@ class SessionOperations {
 
     /** The kind of the session. The address in the body, the header and the principal must name one session. */
     private static String kind(Binding binding, JsonNode owner) {
-        if (text(owner, "kind").equals("calibration")) {
+        if (text(owner, "kind").equals("case")) {
             fields(owner, "kind id");
             require(
                     binding.audience().equals("OPERATIONAL")
@@ -86,12 +86,12 @@ class SessionOperations {
         if (binding.account() > 0) {
             require(
                     binding.audience().equals("PERSONAL")
-                            && address.equals("mentor:" + binding.workspace() + "/" + binding.account()),
+                            && address.equals("personal:" + binding.workspace() + "/" + binding.account()),
                     "denied");
-            return "mentor";
+            return "personal";
         }
-        require(binding.audience().equals("OPERATIONAL") && address.matches("work:[1-9][0-9]{0,18}"), "denied");
-        return "work";
+        require(binding.audience().equals("OPERATIONAL") && address.matches("shared:[1-9][0-9]{0,18}"), "denied");
+        return "shared";
     }
 
     /** What started the turn of this call. A person's id stays out of the row: the root names the act. */

@@ -620,7 +620,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
 
     /** The parameters of a person's frozen scope ({@code JdbcPersonDataStore#parameters}). */
     private static final Set<String> SCOPE_PARAMETERS = Set.of(
-            "account", "users", "identities", "conversations", "documents", "items", "derivedJobs", "derivedResults");
+            "account", "users", "identities", "conversations", "documents", "items", "derivedJobs", "derivedChecks");
 
     /** The {@code table.column} pairs that the registered stores and their catalogs erase. */
     private static Set<String> erasedColumns(List<? extends PersonDataContributor> stores, List<?> catalogs) {

@@ -50,16 +50,14 @@ class RecoveryWorkspaceSteps {
             if (purges.holds(workspaceId) && !removeRepository(fact, workspaceId)) skippedStops++;
         }
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.MEMBERSHIP_ENDED)) {
-            // A fact that an earlier release recorded names no one who ended the membership. It replays as a departure
-            // only, as it did, because the restore cannot tell whether provider sync may add the person again.
-            Object endedBy = fact.refs().get("endedBy");
+            String endedBy = RecoveryOrder.text(fact, "endedBy");
             long workspaceId = RecoveryOrder.id(fact, "workspaceId");
-            if (endedBy == null || !purges.holds(workspaceId)) continue;
+            if (!purges.holds(workspaceId)) continue;
             Instant recordedAt = fact.recordedAt();
             memberships.endAgain(
                     workspaceId,
                     RecoveryOrder.id(fact, "accountId"),
-                    RestoredMemberships.EndedBy.valueOf((String) endedBy),
+                    RestoredMemberships.EndedBy.valueOf(endedBy),
                     recordedAt == null ? restorePoint : recordedAt);
         }
         return skippedStops;

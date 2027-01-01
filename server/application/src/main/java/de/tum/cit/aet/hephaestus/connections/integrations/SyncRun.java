@@ -2,8 +2,12 @@ package de.tum.cit.aet.hephaestus.connections.integrations;
 
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Read;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -11,15 +15,19 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import org.springframework.modulith.NamedInterface;
 
 /** The integration chooses traversal order. A skipped list cannot supply evidence of absence. */
+@NamedInterface(name = "integrations", propagate = false)
 public final class SyncRun<T, P> {
+    @NamedInterface(name = "integrations", propagate = false)
     public enum Saved {
         STORED,
         UNCHANGED,
         STALE
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     public enum Removal {
         ABSENT,
         NOT_PUBLISHED,
@@ -27,11 +35,13 @@ public final class SyncRun<T, P> {
         OBJECT_REFUSED
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     public interface Transactions {
         <R> R commit(ConnectionVersion version, Supplier<R> change);
     }
 
     /** The integration compares this local revision under lock, independently of the remote version. */
+    @NamedInterface(name = "integrations", propagate = false)
     public static final class ConfirmedRemoval {
         private final String id;
         private final long revision;
@@ -56,32 +66,42 @@ public final class SyncRun<T, P> {
         }
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     public record ListKey(String container, String list) {}
 
+    @NamedInterface(name = "integrations", propagate = false)
     public record FullPageRequest(String itemType, ListKey key, Optional<String> cursor) {}
 
+    @NamedInterface(name = "integrations", propagate = false)
     public record Page<P>(List<String> ids, Optional<String> next, P content) {
         public Page {
             ids = List.copyOf(ids);
         }
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     public sealed interface Answer<T> permits Found, Gone, Refused, Unavailable {}
 
+    @NamedInterface(name = "integrations", propagate = false)
     public record Found<T>(String id, T value) implements Answer<T> {}
 
+    @NamedInterface(name = "integrations", propagate = false)
     public record Gone<T>(String id) implements Answer<T> {}
 
+    @NamedInterface(name = "integrations", propagate = false)
     public record Refused<T>(String id) implements Answer<T> {}
 
+    @NamedInterface(name = "integrations", propagate = false)
     public record Unavailable<T>() implements Answer<T> {}
 
+    @NamedInterface(name = "integrations", propagate = false)
     public record Stored(String container, long revision) {}
 
     private final ConnectionClient client;
     private final ConnectionVersion version;
     private final Transactions transactions;
 
+    @NamedInterface(name = "integrations", propagate = false)
     public enum Disposition {
         KEEP,
         NOT_PUBLISHED,
@@ -89,9 +109,11 @@ public final class SyncRun<T, P> {
     }
 
     /** The integration registers one authoritative lookup for each item type. */
+    @NamedInterface(name = "integrations", propagate = false)
     public record Family<T>(Read<String, Answer<T>> read, Function<T, String> id, Function<T, Disposition> classify) {}
 
     /** A window is an ordinary client read. Only full listings can certify absence. */
+    @NamedInterface(name = "integrations", propagate = false)
     public record Coverage<T, P>(
             Map<String, Stored> before, Map<ListKey, Read<FullPageRequest, Page<P>>> full, Family<T> family) {}
 
@@ -113,6 +135,65 @@ public final class SyncRun<T, P> {
         return itemTypes.computeIfAbsent(name, key -> new ItemType(key, coverage.apply(key)));
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
+    public record Candidate(String kind, String id, long revision) {}
+
+    @NamedInterface(name = "integrations", propagate = false)
+    public enum Comparison {
+        MATCH,
+        CONTENT_CHANGED,
+        ACCESS_CHANGED,
+        MISSING,
+        UNAVAILABLE
+    }
+
+    @NamedInterface(name = "integrations", propagate = false)
+    public record Verification(Instant at, Map<Candidate, Comparison> results) {
+        public Verification {
+            results = Map.copyOf(results);
+        }
+    }
+
+    /**
+     * The owner reads an unchanged local revision with its access facts. Never compare a row another
+     * writer has replaced. Rotate the first candidate with each sync, including a partial sync.
+     */
+    public Verification execute(
+            IntegrationSync<T, P> integration, Instant at, Function<Candidate, Optional<T>> unchanged) {
+        integration.sync(this);
+        var candidates = new ArrayList<Candidate>();
+        for (var type : itemTypes.values())
+            type.before.forEach((id, row) -> candidates.add(new Candidate(type.name, id, row.revision())));
+        var result = new LinkedHashMap<Candidate, Comparison>();
+        if (candidates.isEmpty()) return new Verification(at, result);
+        int start = Math.floorMod(at.hashCode(), candidates.size());
+        for (int i = 0; i < Math.min(12, candidates.size()) && result.size() < 3; i++) {
+            var key = candidates.get((i + start) % candidates.size());
+            var expected = transactions.commit(version, () -> unchanged.apply(key));
+            if (expected.isEmpty()) continue;
+            var family = itemType(key.kind()).family;
+            if (!family.id().apply(expected.orElseThrow()).equals(key.id()))
+                throw new IllegalStateException("The stored comparison names a different item");
+            var answer = client.send(family.read(), key.id());
+            var comparison = switch (answer) {
+                case Unavailable<T> ignored -> Comparison.UNAVAILABLE;
+                case Gone<T> gone -> key.id().equals(gone.id()) ? Comparison.MISSING : Comparison.UNAVAILABLE;
+                case Refused<T> refused ->
+                    key.id().equals(refused.id()) ? Comparison.ACCESS_CHANGED : Comparison.UNAVAILABLE;
+                case Found<T> found -> {
+                    if (!key.id().equals(found.id())
+                            || !key.id().equals(family.id().apply(found.value()))) yield Comparison.UNAVAILABLE;
+                    if (family.classify().apply(found.value())
+                            != family.classify().apply(expected.orElseThrow())) yield Comparison.ACCESS_CHANGED;
+                    yield expected.orElseThrow().equals(found.value()) ? Comparison.MATCH : Comparison.CONTENT_CHANGED;
+                }
+            };
+            if (transactions.commit(version, () -> unchanged.apply(key)).equals(expected)) result.put(key, comparison);
+        }
+        return new Verification(at, result);
+    }
+
+    @NamedInterface(name = "integrations", propagate = false)
     public final class ItemType {
         private final String name;
         private final Family<T> family;
@@ -238,6 +319,14 @@ public final class SyncRun<T, P> {
                 }
             }
         }
+    }
+
+    public Receiver receiver() {
+        return client.receiver();
+    }
+
+    public Set<ListKey> selections(String itemType) {
+        return Set.copyOf(itemType(itemType).listings.keySet());
     }
 
     public ConnectionClient client() {

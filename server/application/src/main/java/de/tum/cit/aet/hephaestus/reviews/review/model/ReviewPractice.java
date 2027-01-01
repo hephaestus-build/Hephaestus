@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review.model;
 
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
-import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
+import de.tum.cit.aet.hephaestus.reviews.spi.RawCheckAccess;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
@@ -28,7 +28,7 @@ import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
 @Entity
-@RawObservationAccess
+@RawCheckAccess
 @Table(
         name = "review_practice",
         uniqueConstraints = {
@@ -74,11 +74,11 @@ public class ReviewPractice {
     @Column(name = "status", nullable = false, length = 16)
     private ReviewPracticeStatus status = ReviewPracticeStatus.QUEUED;
 
-    @RawObservationAccess
+    @RawCheckAccess
     @Column(name = "reason", length = 48)
     private @Nullable String reason;
 
-    @RawObservationAccess
+    @RawCheckAccess
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "capture_decision", columnDefinition = "jsonb")
     private @Nullable JsonNode captureDecision;
@@ -88,9 +88,9 @@ public class ReviewPractice {
     private @Nullable ReviewMethod method;
 
     /**
-     * The practice's effective feedback mode when its first observation of this review was admitted. Standing reads it,
-     * so an observation sealed in {@link FeedbackMode#OFF} never counts, even after the practice goes live (ADR 0118).
-     * Null until an observation is admitted.
+     * The practice's effective feedback mode when its first check of this review was admitted. Standing reads it,
+     * so a check sealed in {@link FeedbackMode#OFF} never counts, even after the practice goes live (ADR 0118).
+     * Null until a check is admitted.
      */
     @Enumerated(EnumType.STRING)
     @Column(name = "sealed_feedback_mode", length = 16)

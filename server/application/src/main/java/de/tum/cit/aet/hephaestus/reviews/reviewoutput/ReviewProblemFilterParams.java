@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.reviewoutput;
 
-import de.tum.cit.aet.hephaestus.reviews.result.ProblemQueryFilter;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultQueryFilter;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckQueryFilter;
+import de.tum.cit.aet.hephaestus.reviews.check.ProblemQueryFilter;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewListSort;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import java.time.Instant;
@@ -17,19 +17,19 @@ public record ReviewProblemFilterParams(
         @Nullable String itemKind,
         @Nullable String practiceSlug,
         @Nullable String groupSlug,
-        @Nullable List<ResultOutcome> outcome,
+        @Nullable List<CheckOutcome> outcome,
         @Nullable List<Severity> severity,
         @Nullable Currentness currentness,
         @Nullable Boolean markedIncorrect,
         @Nullable Boolean accepted,
         @Nullable Instant from,
         @Nullable Instant to,
-        @Nullable UUID resultId,
+        @Nullable UUID checkId,
         @Nullable String path,
         @Nullable Boolean openOnly,
         @Nullable ReviewListSort sort) {
-    public ResultQueryFilter toResultFilter() {
-        return new ReviewResultFilterParams(
+    public CheckQueryFilter toCheckFilter() {
+        return new ReviewCheckFilterParams(
                         reviewId,
                         itemId,
                         itemKind,
@@ -47,6 +47,6 @@ public record ReviewProblemFilterParams(
 
     public ProblemQueryFilter toProblemFilter() {
         return new ProblemQueryFilter(
-                resultId, path, severity, openOnly == null || openOnly, sort == null ? ReviewListSort.NEWEST : sort);
+                checkId, path, severity, openOnly == null || openOnly, sort == null ? ReviewListSort.NEWEST : sort);
     }
 }

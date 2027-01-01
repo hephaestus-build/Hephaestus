@@ -4,7 +4,7 @@ import preview from "#.storybook/preview";
 import { WITHHELD_CONTENT } from "@/areas/reviews/vocabulary/review-content-state";
 import { listOpenedBy } from "@/test/detail-stack";
 
-import { resultCounts, reviews } from "./fixtures";
+import { checkCounts, reviews } from "./fixtures";
 import { WorkReviewList } from "./WorkReviewList";
 
 const [first] = reviews;
@@ -21,7 +21,7 @@ const newest = {
 	contentState: "SHOWN" as const,
 	progress: null,
 	stopReason: null,
-	results: resultCounts(["MET", "MET", "NOT_MET", "DOES_NOT_APPLY"]),
+	checks: checkCounts(["MET", "MET", "NOT_MET", "DOES_NOT_APPLY"]),
 	createdAt: new Date("2026-07-28T09:42:00Z"),
 };
 
@@ -29,7 +29,7 @@ const requested = {
 	...newest,
 	id: id(2),
 	origin: "REQUEST" as const,
-	results: resultCounts(["NOT_MET"]),
+	checks: checkCounts(["NOT_MET"]),
 	createdAt: new Date("2026-07-27T16:05:00Z"),
 };
 
@@ -70,28 +70,28 @@ export const WithoutCounts = meta.story({
 		reviews: {
 			status: "ready",
 			reviews: [
-				{ ...newest, status: "RUNNING", results: resultCounts([]) },
+				{ ...newest, status: "RUNNING", checks: checkCounts([]) },
 				{
 					...newest,
 					id: id(3),
 					status: "FAILED",
 					stopReason: "TIMED_OUT",
-					results: resultCounts([]),
+					checks: checkCounts([]),
 				},
 				{
 					...newest,
 					id: id(4),
 					audience: "PERSONAL",
-					results: null,
+					checks: null,
 				},
-				{ ...newest, id: id(5), contentState: "HIDDEN", results: null },
+				{ ...newest, id: id(5), contentState: "HIDDEN", checks: null },
 				{
 					...newest,
 					id: id(6),
 					audience: "PERSONAL",
 					status: "FAILED",
 					stopReason: "TIMED_OUT",
-					results: null,
+					checks: null,
 				},
 			],
 			total: 5,
@@ -101,14 +101,14 @@ export const WithoutCounts = meta.story({
 		const rows = within(canvas.getByRole("list", { name: "Reviews of this work" })).getAllByRole(
 			"listitem",
 		);
-		await expect(rows[0]).toHaveTextContent("No observations yet");
+		await expect(rows[0]).toHaveTextContent("No checks yet");
 		await expect(rows[1]).toHaveTextContent("It ran past the time it is allowed and was stopped.");
 		await expect(rows[2]).toHaveTextContent(
-			/^Personal review.*Observations from personal reviews stay private\.$/u,
+			/^Personal review.*Checks from personal reviews stay private\.$/u,
 		);
 		await expect(rows[3]).toHaveTextContent(WITHHELD_CONTENT.HIDDEN);
 		await expect(rows[4]).toHaveTextContent(
-			"It ran past the time it is allowed and was stopped. Observations from personal reviews stay private.",
+			"It ran past the time it is allowed and was stopped. Checks from personal reviews stay private.",
 		);
 	},
 });

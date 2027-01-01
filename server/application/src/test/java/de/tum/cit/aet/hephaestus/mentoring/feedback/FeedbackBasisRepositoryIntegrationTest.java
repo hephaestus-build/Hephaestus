@@ -39,10 +39,10 @@ class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegration
     @Test
     void shouldReadOnlyThisWorkspacesBasisInItsStoredOrder() {
         var parent = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
-        var result = result();
+        var result = check();
         bind(parent, result);
         assertThat(basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(workspace.getId(), parent.getId()))
-                .extracting(TextSource::getResultId)
+                .extracting(TextSource::getCheckId)
                 .containsExactly(result.getId());
         assertThat(basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(workspace.getId() + 1, parent.getId()))
                 .isEmpty();
@@ -51,13 +51,13 @@ class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegration
     @Test
     void shouldKeepResultsAfterFeedbackIsDeleted() {
         var parent = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
-        var result = result();
+        var result = check();
         bind(parent, result);
         feedback.deleteById(parent.getId());
         feedback.flush();
         assertThat(basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(workspace.getId(), parent.getId()))
                 .isEmpty();
-        assertThat(results.findById(result.getId())).isPresent();
+        assertThat(checks.findById(result.getId())).isPresent();
     }
 
     @Test

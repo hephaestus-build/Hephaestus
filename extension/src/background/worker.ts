@@ -14,14 +14,14 @@ import {
 import { AuthenticatedApi, publicApi, requireSupportedExtension } from "~/background/api";
 import {
 	type ContextEnvironment,
-	resultPage,
+	checkPage,
 	resolveContext,
 	SharedWorkReads,
 	workFeedback,
 } from "~/background/context";
 import { toRpcError, WorkerError } from "~/background/errors";
 import { discoverInstance } from "~/background/instance";
-import { signInProviders, versionMismatch } from "~/background/server-fit";
+import { versionMismatch } from "~/background/server-fit";
 import { type Credentials, SessionStore } from "~/background/session";
 import { signIn, type SignInMethod } from "~/background/sign-in";
 import {
@@ -422,7 +422,7 @@ const handlers: { [K in keyof RpcResponses]: Handler<K> } = {
 
 	async "list-sign-in-options"() {
 		const instance = await requireInstance();
-		const providers = await signInProviders(instance.apiBase);
+		const providers = await publicApi.identityProviders(instance.apiBase);
 		const registered = await publicApi
 			.isRegistered(instance.apiBase, browser.runtime.id)
 			.catch(() => false);
@@ -461,8 +461,8 @@ const handlers: { [K in keyof RpcResponses]: Handler<K> } = {
 		return workFeedback(await environment(), requireTab(tabId), request.workspaceSlug);
 	},
 
-	async "list-results"(request, tabId) {
-		return resultPage(await environment(), requireTab(tabId), request.workspaceSlug);
+	async "list-checks"(request, tabId) {
+		return checkPage(await environment(), requireTab(tabId), request.workspaceSlug);
 	},
 
 	async "get-report-view"(_request, tabId) {

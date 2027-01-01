@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import type { Failure } from "../../host/contract.ts";
-import type { Evidence } from "../result.ts";
+import type { Evidence } from "../review-check.ts";
 import type { CapturedRecord, ChangePath } from "../work.ts";
 import { SOURCES, type Json } from "../workflow.ts";
 
@@ -65,7 +65,7 @@ const request = z.discriminatedUnion("op", [
 	}),
 	z.strictObject({
 		op: z.literal("save"),
-		results: json,
+		reviewChecks: json,
 	}),
 ]);
 export type Request = z.infer<typeof request>;
@@ -98,7 +98,7 @@ export const workflowMessageSchema = z.discriminatedUnion("kind", [
 		text: z.string().max(MAX_LOG_CHARS),
 		failure: failure.optional(),
 	}),
-	z.strictObject({ kind: z.literal("result"), value: json }),
+	z.strictObject({ kind: z.literal("reviewCheck"), value: json }),
 	z.strictObject({ kind: z.literal("failed"), failure }),
 ]);
 export type WorkflowMessage = z.infer<typeof workflowMessageSchema>;

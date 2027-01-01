@@ -2,13 +2,12 @@ package de.tum.cit.aet.hephaestus.work.integrations.github.repository;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.RepositoryCollaborator.Permission;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubAccessReader;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.RepositoryCollaboratorRepository;
 import de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.work.spi.ToolRepositoryAccess;
 import de.tum.cit.aet.hephaestus.work.workspace.MonitoredReadersProof;
 import java.util.Collection;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -22,10 +21,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 @OwnerScope.StoredOwnerOperation
 class GitHubRepositoryAccess implements ToolRepositoryAccess {
-    /** An unknown role reads nothing. */
-    private static final Set<Permission> READING =
-            EnumSet.of(Permission.READ, Permission.TRIAGE, Permission.WRITE, Permission.MAINTAIN, Permission.ADMIN);
-
     private final ConnectedRepositoryRepository monitors;
     private final RepositoryAccessRepository readers;
     private final RepositoryCollaboratorRepository collaborators;
@@ -62,7 +57,8 @@ class GitHubRepositoryAccess implements ToolRepositoryAccess {
     public Set<Long> readByEveryCollaborator(
             Collection<Long> repositoryIds, long providerId, IdentityProviderType type, Set<Long> named) {
         if (type != IdentityProviderType.GITHUB) return Set.of();
-        return Set.copyOf(collaborators.findReadByAll(repositoryIds, providerId, named, READING, named.size()));
+        return Set.copyOf(collaborators.findReadByAll(
+                repositoryIds, providerId, named, GitHubAccessReader.READ_PERMISSIONS, named.size()));
     }
 
     @Override

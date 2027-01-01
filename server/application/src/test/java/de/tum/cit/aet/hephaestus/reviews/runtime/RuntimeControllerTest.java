@@ -28,11 +28,11 @@ import tools.jackson.databind.node.JsonNodeFactory;
 @Tag("unit")
 class RuntimeControllerTest {
     private final ReviewOperations operations = mock(ReviewOperations.class);
-    private final SessionCallbacks mentor = mock(SessionCallbacks.class);
+    private final SessionCallbacks personal = mock(SessionCallbacks.class);
     private final TextCallbacks texts = mock(TextCallbacks.class);
     private final RuntimeController controller = new RuntimeController(
             operations,
-            new SessionOperations(List.of(mentor), mock(RuntimePayments.class), mock(ReviewRequestTransactions.class)),
+            new SessionOperations(List.of(personal), mock(RuntimePayments.class), mock(ReviewRequestTransactions.class)),
             new TextOperations(texts));
     private final UUID run = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
@@ -103,33 +103,33 @@ class RuntimeControllerTest {
         request.addHeader("X-Runtime-Audience", audience);
         request.addHeader("X-Runtime-Generation", "1");
         request.setContent("""
-            {"op":"profile","key":"1","workspace":"7","body":{"owner":{"kind":"session","address":"mentor:7/4"}}}
+            {"op":"profile","key":"1","workspace":"7","body":{"owner":{"kind":"session","address":"personal:7/4"}}}
             """.getBytes(StandardCharsets.UTF_8));
         return request;
     }
 
     @Test
     void shouldServeAMentorOnlyInItsOwnWorkspaceAndForItsOwnPerson() throws IOException {
-        when(mentor.kind()).thenReturn("mentor");
+        when(personal.kind()).thenReturn("personal");
         for (var request : List.of(
-                session("mentor:7/4", "PERSONAL", "account:3"),
-                session("mentor:7/4", "PERSONAL", "system"),
-                session("mentor:7/4", "PERSONAL", "account:04"),
-                session("mentor:7/4", "OPERATIONAL", "account:4"),
-                session("mentor:7/4", "BOARD", "account:4"),
-                session("mentor:8/4", "PERSONAL", "account:4"),
-                session("mentor:7/3", "PERSONAL", "account:3"),
-                session("work:4", "PERSONAL", "account:4"))) {
+                session("personal:7/4", "PERSONAL", "account:3"),
+                session("personal:7/4", "PERSONAL", "system"),
+                session("personal:7/4", "PERSONAL", "account:04"),
+                session("personal:7/4", "OPERATIONAL", "account:4"),
+                session("personal:7/4", "BOARD", "account:4"),
+                session("personal:8/4", "PERSONAL", "account:4"),
+                session("personal:7/3", "PERSONAL", "account:3"),
+                session("shared:4", "PERSONAL", "account:4"))) {
             assertThat(controller.invoke("profile", request).path("reason").asString(""))
                     .isEqualTo("denied");
         }
-        verify(mentor, never()).invoke(any(), any(), any());
+        verify(personal, never()).invoke(any(), any(), any());
         verifyNoInteractions(operations);
 
-        var binding = new Binding(7, "session:mentor:7/4", 4, 1, "PERSONAL");
-        when(mentor.invoke(eq(binding), eq("profile"), any())).thenReturn(RuntimeProtocol.object());
+        var binding = new Binding(7, "session:personal:7/4", 4, 1, "PERSONAL");
+        when(personal.invoke(eq(binding), eq("profile"), any())).thenReturn(RuntimeProtocol.object());
         assertThat(controller
-                        .invoke("profile", session("mentor:7/4", "PERSONAL", "account:4"))
+                        .invoke("profile", session("personal:7/4", "PERSONAL", "account:4"))
                         .path("ok")
                         .asBoolean())
                 .isTrue();
@@ -158,7 +158,7 @@ class RuntimeControllerTest {
                 instance("run:draft:1", "account:4", "OPERATIONAL", "1", "record", END),
                 instance("run:draft:1", "system", "PERSONAL", "1", "record", END),
                 instance("run:draft:1", "system", "OPERATIONAL", "2", "record", END),
-                instance("mentor:4", "system", "OPERATIONAL", "1", "record", END),
+                instance("personal:4", "system", "OPERATIONAL", "1", "record", END),
                 instance("run:draft:2", "system", "OPERATIONAL", "1", "record", END)))
             assertThat(controller.invoke("record", refused).path("reason").asString(""))
                     .isEqualTo("denied");
@@ -169,7 +169,7 @@ class RuntimeControllerTest {
                             .path("ok")
                             .asBoolean())
                     .isFalse();
-        verifyNoInteractions(texts, operations, mentor);
+        verifyNoInteractions(texts, operations, personal);
 
         var accepted =
                 controller.invoke("record", instance("run:draft:1", "system", "OPERATIONAL", "1", "record", END));
@@ -195,10 +195,10 @@ class RuntimeControllerTest {
                 .put("call", "a".repeat(64))
                 .put("attempt", 1)
                 .put("inputDigest", "b".repeat(64));
-        var first = new Binding(7, "session:mentor:7/4", 4, 1, "PERSONAL");
+        var first = new Binding(7, "session:personal:7/4", 4, 1, "PERSONAL");
         var purchase = SessionOperations.attempt(first, body);
         assertThat(SessionOperations.attempt(first, body)).isEqualTo(purchase);
-        assertThat(SessionOperations.attempt(new Binding(7, "session:mentor:7/5", 5, 1, "PERSONAL"), body)
+        assertThat(SessionOperations.attempt(new Binding(7, "session:personal:7/5", 5, 1, "PERSONAL"), body)
                         .run())
                 .isNotEqualTo(purchase.run());
         assertThat(SessionOperations.attempt(first, body.deepCopy().put("attempt", 2)))
@@ -206,9 +206,9 @@ class RuntimeControllerTest {
         assertThat(purchase.sessionAccount())
                 .as("the ledger names the person, so their erasure finds it")
                 .isEqualTo(4L);
-        assertThat(SessionOperations.attempt(new Binding(7, "session:work:5", 0, 1, "OPERATIONAL"), body)
+        assertThat(SessionOperations.attempt(new Binding(7, "session:shared:5", 0, 1, "OPERATIONAL"), body)
                         .sessionAccount())
-                .as("a work session has no person")
+                .as("a shared session has no person")
                 .isNull();
     }
 

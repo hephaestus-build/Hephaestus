@@ -4,10 +4,7 @@ import { http, HttpResponse } from "msw";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-	getRestoreNoticeQueryKey,
-	getMentorProfileQueryKey,
-} from "@/api/@tanstack/react-query.gen";
+import { getRestoreNoticeQueryKey, getProfileQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { RestoreNotice } from "@/api/types.gen";
 import { noteRestore } from "@/areas/accounts/lib/restore-notice";
 import type { Wire } from "@/lib/dates";
@@ -27,7 +24,7 @@ function setup(onNewRestore?: () => void) {
 	const client = new QueryClient({
 		defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
 	});
-	client.setQueryData(getMentorProfileQueryKey(), {
+	client.setQueryData(getProfileQueryKey(), {
 		words: "from-before-the-restore",
 		revision: 1,
 	});
@@ -50,7 +47,7 @@ describe("useRestoreNotice", () => {
 
 		const { client, result } = setup();
 
-		await waitFor(() => expect(client.getQueryData(getMentorProfileQueryKey())).toBeUndefined());
+		await waitFor(() => expect(client.getQueryData(getProfileQueryKey())).toBeUndefined());
 		expect(result.current.banner.status).toBe("empty");
 	});
 
@@ -64,7 +61,7 @@ describe("useRestoreNotice", () => {
 			() => {
 				useRestoreNotice();
 				const identity = useQuery({
-					queryKey: getMentorProfileQueryKey(),
+					queryKey: getProfileQueryKey(),
 					queryFn: async () => {
 						loads += 1;
 						return "Ada";
@@ -93,7 +90,7 @@ describe("useRestoreNotice", () => {
 		const { client, result } = setup();
 
 		await waitFor(() => expect(result.current.banner.status).toBe("shown"));
-		expect(client.getQueryData(getMentorProfileQueryKey())).toBeDefined();
+		expect(client.getQueryData(getProfileQueryKey())).toBeDefined();
 	});
 
 	it("keeps the cache on the first read of a tab", async () => {
@@ -102,7 +99,7 @@ describe("useRestoreNotice", () => {
 		const { client, result } = setup();
 
 		await waitFor(() => expect(result.current.banner.status).toBe("shown"));
-		expect(client.getQueryData(getMentorProfileQueryKey())).toBeDefined();
+		expect(client.getQueryData(getProfileQueryKey())).toBeDefined();
 	});
 
 	it("shows no banner and keeps the cache when the instance was never restored", async () => {
@@ -112,7 +109,7 @@ describe("useRestoreNotice", () => {
 		const { client, result } = setup();
 
 		await waitFor(() => expect(result.current.banner.status).toBe("empty"));
-		expect(client.getQueryData(getMentorProfileQueryKey())).toBeDefined();
+		expect(client.getQueryData(getProfileQueryKey())).toBeDefined();
 	});
 
 	it("sends the restoredAt that it saw when the person dismisses, and then shows nothing", async () => {
@@ -172,7 +169,7 @@ describe("useRestoreNotice", () => {
 		const { result } = renderHook(
 			() => {
 				useRestoreNotice();
-				return useQuery({ queryKey: getMentorProfileQueryKey(), queryFn: read });
+				return useQuery({ queryKey: getProfileQueryKey(), queryFn: read });
 			},
 			{
 				wrapper: ({ children }: { children: ReactNode }) => (
@@ -184,9 +181,7 @@ describe("useRestoreNotice", () => {
 		await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
 		beforeTheRestore.resolve("before the restore");
 
-		await waitFor(() =>
-			expect(client.isFetching({ queryKey: getMentorProfileQueryKey() })).toBe(0),
-		);
+		await waitFor(() => expect(client.isFetching({ queryKey: getProfileQueryKey() })).toBe(0));
 		expect(result.current.data).toBe("after the restore");
 	});
 
@@ -198,7 +193,7 @@ describe("useRestoreNotice", () => {
 			reloads += 1;
 		});
 
-		await waitFor(() => expect(client.getQueryData(getMentorProfileQueryKey())).toBeUndefined());
+		await waitFor(() => expect(client.getQueryData(getProfileQueryKey())).toBeUndefined());
 		expect(reloads).toBe(1);
 	});
 

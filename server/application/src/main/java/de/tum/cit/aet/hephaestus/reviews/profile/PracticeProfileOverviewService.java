@@ -1,16 +1,16 @@
 package de.tum.cit.aet.hephaestus.reviews.profile;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckSourceAuthorization;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckView;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckViewQuery;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.reviews.check.PageReadSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.check.PracticeStandingService;
 import de.tum.cit.aet.hephaestus.reviews.profile.dto.OverviewWindowDTO;
 import de.tum.cit.aet.hephaestus.reviews.profile.dto.PracticeProfileOverviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.profile.dto.ProfileReviewRefDTO;
-import de.tum.cit.aet.hephaestus.reviews.result.PageReadSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.result.PracticeStandingService;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultView;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
-import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfChecks;
 import de.tum.cit.aet.hephaestus.reviews.review.MemberReviewReadinessService;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewProgressService;
@@ -36,17 +36,17 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class PracticeProfileOverviewService {
     private final CurrentDeveloperLookup currentDeveloperLookup;
-    private final ResultViewQuery views;
-    private final ResultVisibilityPolicy visibility;
+    private final CheckViewQuery views;
+    private final CheckVisibilityPolicy visibility;
     private final Clock clock;
     private final ProfileChangeQuery profileChanges;
     private final PracticeStandingService standings;
     private final MemberReviewReadinessService readiness;
     private final ProfileOverviewRepository overview;
-    private final ResultSourceAuthorization sources;
+    private final CheckSourceAuthorization sources;
     private final ProductReferenceQuery references;
     private final ReviewProgressService progress;
-    private final FeedbackOfResults feedback;
+    private final FeedbackOfChecks feedback;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
     public PracticeProfileOverviewDTO getOverview(WorkspaceContext ws) {
@@ -65,22 +65,22 @@ public class PracticeProfileOverviewService {
         var historyStart = now.minus(OverviewWindow.LOOKBACK);
         var history = standings.history(ws.id(), account.get(), historyStart);
         var projected = history.permittedViews();
-        var newest = new LinkedHashMap<UUID, ResultView>();
-        projected.forEach(v -> newest.putIfAbsent(v.result().reviewId(), v));
+        var newest = new LinkedHashMap<UUID, CheckView>();
+        projected.forEach(v -> newest.putIfAbsent(v.check().reviewId(), v));
         var newestReviews = List.copyOf(newest.values());
         var latest = views.latestForDeveloper(ws.id(), account.get()).orElse(null);
         var window = OverviewWindow.sincePreviousRun(
-                newestReviews.size() < 2 ? null : newestReviews.get(1).result().recordedAt(), now);
+                newestReviews.size() < 2 ? null : newestReviews.get(1).check().recordedAt(), now);
         var changes = profileChanges.changes(ws.id(), account.get(), window, history);
         var reviewed = projected.stream()
-                .filter(v -> window.contains(v.result().recordedAt()))
-                .map(ResultView::item)
+                .filter(v -> window.contains(v.check().recordedAt()))
+                .map(CheckView::item)
                 .distinct()
                 .toList();
-        var since = latest != null && latest.result().recordedAt().isAfter(historyStart)
-                ? latest.result().recordedAt()
+        var since = latest != null && latest.check().recordedAt().isAfter(historyStart)
+                ? latest.check().recordedAt()
                 : historyStart;
-        var attempt = withoutObservations(ws.id(), account.get(), since);
+        var attempt = withoutChecks(ws.id(), account.get(), since);
         boolean finished =
                 attempt != null && attempt.status() != null && attempt.status().isTerminal();
         return new PracticeProfileOverviewDTO(
@@ -93,12 +93,12 @@ public class PracticeProfileOverviewService {
                 finished ? attempt : null);
     }
 
-    private ProfileReviewRefDTO latestRef(long ws, ResultView latest) {
+    private ProfileReviewRefDTO latestRef(long ws, CheckView latest) {
         var review = latest.review();
         var status = review.getStatus();
         return new ProfileReviewRefDTO(
                 review.getId(),
-                latest.result().recordedAt(),
+                latest.check().recordedAt(),
                 latest.item(),
                 status,
                 progress.progress(ws, Map.of(review.getId(), status)).get(review.getId()),
@@ -108,9 +108,9 @@ public class PracticeProfileOverviewService {
                         : null);
     }
 
-    // Without a result the work itself must pass the source check.
-    private @Nullable ProfileReviewRefDTO withoutObservations(long ws, long account, Instant since) {
-        var attempt = overview.withoutObservations(ws, account, since).orElse(null);
+    // Without a check the work itself must pass the source check.
+    private @Nullable ProfileReviewRefDTO withoutChecks(long ws, long account, Instant since) {
+        var attempt = overview.withoutChecks(ws, account, since).orElse(null);
         if (attempt == null) return null;
         var status = ReviewStatus.valueOf(attempt.getStatus());
         if (!sources.permitsItem(ws, attempt.getItemId(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)) return null;

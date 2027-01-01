@@ -27,9 +27,9 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSup
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelErasure;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackRetentionPurger;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
-import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckMarkService;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.review.AbstractCheckAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -37,9 +37,9 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestRejected;
 import de.tum.cit.aet.hephaestus.reviews.runtime.RunStatistics;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
@@ -89,7 +89,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** An erasure of reviewed work against the reviews of that work that still run, or that start beside it. */
-class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegrationTest {
+class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
     private static final int ROUNDS = 3;
 
     @Autowired
@@ -105,7 +105,7 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
     private RunStatistics statistics;
 
     @Autowired
-    private DerivedResultEraser eraser;
+    private DerivedCheckEraser eraser;
 
     @Autowired
     private ConversationContextLocks context;
@@ -132,7 +132,7 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
     private OutlineDocumentRepository documents;
 
     @Autowired
-    private ResultMarkService marks;
+    private CheckMarkService marks;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -173,24 +173,24 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
                 jdbc,
                 ROUNDS,
                 hold -> erase(work(kind), hold),
-                hold -> storeResult(current.get(), refused, hold),
+                hold -> storeCheck(current.get(), refused, hold),
                 order -> {
-                    assertThat(results(current.get())).as("results, %s", order).isZero();
+                    assertThat(checks(current.get())).as("checks, %s", order).isZero();
                     // The review that stored first was still running, so it stops too.
                     assertThat(state(current.get())).as("review, %s", order).isEqualTo(tuple("CANCELLED", true));
                     if (order == Order.ERASER_FIRST)
-                        assertThat(refused.get()).as("the late result").isInstanceOf(IllegalArgumentException.class);
-                    else assertThat(refused.get()).as("the early result").isNull();
+                        assertThat(refused.get()).as("the late check").isInstanceOf(IllegalArgumentException.class);
+                    else assertThat(refused.get()).as("the early check").isNull();
                     refused.set(null);
                     current.set(running(kind));
                 });
 
         assertThat(state(other)).isEqualTo(tuple("RUNNING", false));
-        // Without an erasure, a review of either work stores its result.
+        // Without an erasure, a review of either work stores its check.
         for (var untouched : List.of(other, current.get())) {
-            storeResult(untouched, refused, () -> {});
+            storeCheck(untouched, refused, () -> {});
             assertThat(refused.get()).isNull();
-            assertThat(results(untouched)).isOne();
+            assertThat(checks(untouched)).isOne();
         }
     }
 
@@ -210,10 +210,10 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
                 "ORDER BY v.id FOR UPDATE");
         var admit = Tx.stopping(
                 () -> {
-                    storeResult(review, refused, () -> {});
+                    storeCheck(review, refused, () -> {});
                     return true;
                 },
-                "insert into result (");
+                "insert into review_check (");
 
         var outcome = eraserFirst
                 ? meetings.meet(erase, Tx.running(admit.work()))
@@ -224,7 +224,7 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
                 .isEmpty();
         assertThat(state(review)).isEqualTo(tuple("CANCELLED", true));
         assertThat(state(kept)).isEqualTo(tuple("RUNNING", false));
-        assertThat(results(review)).isZero();
+        assertThat(checks(review)).isZero();
         if (eraserFirst) assertThat(refused.get()).isInstanceOf(IllegalArgumentException.class);
         else assertThat(refused.get()).isNull();
     }
@@ -380,11 +380,11 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         assertThat(reviewsOf(request)).isEmpty();
     }
 
-    /** A mark holds the review and the result, which the erasure of their document takes first. */
+    /** A mark holds the review and the check, which the erasure of their document takes first. */
     @Test
     void shouldLeaveNoMarkWhenAResultIsMarkedBesideTheErasureOfItsDocument() {
         var connection = OutlineTestFixtures.connection(connections, base.workspace());
-        var marked = new AtomicReference<>(resultOnADocument(connection));
+        var marked = new AtomicReference<>(checkOnADocument(connection));
         var refused = new AtomicReference<@Nullable RuntimeException>();
         long reader = Objects.requireNonNull(base.account().getId());
 
@@ -404,8 +404,8 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
                         transactions.executeWithoutResult(status -> {
                             marks.create(
                                     workspace,
-                                    marked.get().result().getId(),
-                                    ResultMarkKind.INCORRECT,
+                                    marked.get().check().getId(),
+                                    CheckMarkKind.INCORRECT,
                                     reader,
                                     "The document says otherwise.");
                             hold.run();
@@ -416,9 +416,9 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
                 },
                 order -> {
                     var round = marked.get();
-                    assertThat(exists(round.result())).as("result, %s", order).isFalse();
-                    assertThat(sql.sql("SELECT COUNT(*) FROM result_mark WHERE result_id=:id")
-                                    .param("id", round.result().getId())
+                    assertThat(exists(round.check())).as("check, %s", order).isFalse();
+                    assertThat(sql.sql("SELECT COUNT(*) FROM check_mark WHERE check_id=:id")
+                                    .param("id", round.check().getId())
                                     .query(Integer.class)
                                     .single())
                             .as("marks, %s", order)
@@ -430,16 +430,16 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
                         assertThat(refused.get()).as("the late mark").isNotNull();
                     else assertThat(refused.get()).as("the early mark").isNull();
                     refused.set(null);
-                    marked.set(resultOnADocument(connection));
+                    marked.set(checkOnADocument(connection));
                 });
     }
 
-    private record OnADocument(OutlineDocument document, Result result) {}
+    private record OnADocument(OutlineDocument document, ReviewCheck check) {}
 
-    private OnADocument resultOnADocument(Connection connection) {
+    private OnADocument checkOnADocument(Connection connection) {
         var document = OutlineTestFixtures.document(documents, connection);
         var work = data.onOtherWork(base, new ItemKind("docs.document"), document.getId(), connection.getId());
-        return new OnADocument(document, data.result(work, ResultOutcome.NOT_MET, Instant.now()));
+        return new OnADocument(document, data.check(work, CheckOutcome.NOT_MET, Instant.now()));
     }
 
     /** Work that its tool deleted ends its reviews by its own event. This erasure stops none. */
@@ -577,12 +577,12 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         return Objects.requireNonNull(pending.scenario().item().getSourceId());
     }
 
-    /** Stores a result as the run of the review does. A refusal is recorded; a database error fails the pair. */
-    private void storeResult(
+    /** Stores a check as the run of the review does. A refusal is recorded; a database error fails the pair. */
+    private void storeCheck(
             ReviewAdmissionData.Pending pending, AtomicReference<@Nullable RuntimeException> refused, Runnable hold) {
         try {
             transactions.executeWithoutResult(status -> {
-                admissions.admit(pending, admissions.candidate(pending, ResultOutcome.NOT_MET));
+                admissions.admit(pending, admissions.candidate(pending, CheckOutcome.NOT_MET));
                 hold.run();
             });
         } catch (RuntimeException refusal) {
@@ -592,16 +592,16 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         }
     }
 
-    private int results(ReviewAdmissionData.Pending pending) {
-        return sql.sql("SELECT COUNT(*) FROM result WHERE review_id=:id")
+    private int checks(ReviewAdmissionData.Pending pending) {
+        return sql.sql("SELECT COUNT(*) FROM review_check WHERE review_id=:id")
                 .param("id", pending.review().getId())
                 .query(Integer.class)
                 .single();
     }
 
-    private boolean exists(Result result) {
-        return sql.sql("SELECT EXISTS(SELECT 1 FROM result WHERE id=:id)")
-                .param("id", result.getId())
+    private boolean exists(ReviewCheck check) {
+        return sql.sql("SELECT EXISTS(SELECT 1 FROM review_check WHERE id=:id)")
+                .param("id", check.getId())
                 .query(Boolean.class)
                 .single();
     }

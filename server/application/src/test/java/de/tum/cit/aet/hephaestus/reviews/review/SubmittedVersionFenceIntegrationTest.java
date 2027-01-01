@@ -26,7 +26,7 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** The write fence of an ended submitted version (ADR 0165): what a write holds, and what it ends. */
-class SubmittedVersionFenceIntegrationTest extends AbstractResultAdmissionIntegrationTest {
+class SubmittedVersionFenceIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
 
     @Autowired
     private ReviewIntegrationData data;

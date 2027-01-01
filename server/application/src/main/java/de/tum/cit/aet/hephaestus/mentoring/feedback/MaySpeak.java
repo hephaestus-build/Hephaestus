@@ -93,7 +93,7 @@ final class MaySpeak {
         if (holds.test(LateFact.PRACTICE_ON_REQUEST)) return FeedbackStopReason.FEEDBACK_ON_REQUEST;
         // A turned-off work copy is its own reason, so it is never read as missing evidence or as On request.
         if (holds.test(LateFact.WORK_COPY_OFF)) return FeedbackStopReason.WORK_COPY_OFF;
-        if (facts.markedIncorrect()) return FeedbackStopReason.RESULT_MARKED_INCORRECT;
+        if (facts.markedIncorrect()) return FeedbackStopReason.CHECK_MARKED_INCORRECT;
         // Work that cannot be read cannot prove its sources either: say why, never that it changed or lacks evidence.
         if (facts.work() instanceof Work.Unavailable(FeedbackStopReason reason)) return reason;
         var basis = facts.basis();

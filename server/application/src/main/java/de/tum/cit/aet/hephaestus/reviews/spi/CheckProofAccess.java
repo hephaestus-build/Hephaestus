@@ -1,0 +1,20 @@
+package de.tum.cit.aet.hephaestus.reviews.spi;
+
+import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import java.util.Collection;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Supplier;
+
+@RawCheckAccess
+public interface CheckProofAccess {
+    /** The ids of the loaded {@code rows} whose current proof {@code purpose} may use, checked together. */
+    Set<UUID> permitsAll(long workspaceId, Collection<CheckFacts> rows, SourceUsePurpose purpose);
+
+    /**
+     * Runs {@code read} as one read of the workspace: every check inside it shares its lookups, so a work item, source,
+     * person, account or capture job that several checks reach is looked up once. Changes no answer.
+     */
+    <T> T asOneRead(long workspaceId, Supplier<T> read);
+}

@@ -36,7 +36,7 @@ public class RunSummaries {
 
     public record Summary(List<RunOutcomeDTO> outcomes, List<RunSummaryDTO> runs) {}
 
-    /** The review already passed the page's audience check. Never expose a person's observations here. */
+    /** The review already passed the page's audience check. Never expose a person's checks here. */
     public Summary summary(Review review, long account) {
         long workspace = review.getWorkspaceId();
         if (review.getAudience() != ReviewAudience.OPERATIONAL
@@ -69,7 +69,7 @@ public class RunSummaries {
             var owned = RunReaders.ownedRuns(selected, account, named);
             var outcomes = outcomes(ws, id, account).stream()
                     .filter(row -> named.contains(row.practiceId()))
-                    .filter(row -> row.resultId() == null || visibleResults.contains(row.resultId()))
+                    .filter(row -> row.checkId() == null || visibleResults.contains(row.checkId()))
                     .toList();
             var rows = history.page(ws, account, id, Integer.MAX_VALUE, 0, owned.toArray(UUID[]::new)).stream()
                     .filter(row -> owned.contains(row.run()))

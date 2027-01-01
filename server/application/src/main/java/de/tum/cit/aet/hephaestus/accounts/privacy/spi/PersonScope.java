@@ -10,7 +10,7 @@ import org.jspecify.annotations.Nullable;
  * @param names the logins, display names and Git names of {@code userIds} when the scope was resolved. They find no
  *     person: they only tell whether a text still names this one. A request keeps them, because the restriction of an
  *     erased person removes their profile before the erasure reads the last texts.
- * @param derivedResultIds results of other developers that go with the person, although no copy record names them.
+ * @param derivedCheckIds results of other developers that go with the person, although no copy record names them.
  *     The module Reviews finds them
  */
 public record PersonScope(
@@ -22,7 +22,7 @@ public record PersonScope(
         List<Long> scmArtifactIds,
         List<UUID> derivedJobIds,
         List<String> names,
-        List<UUID> derivedResultIds) {
+        List<UUID> derivedCheckIds) {
     public PersonScope(@Nullable Long accountId, List<PersonIdentity> identities, List<Long> userIds) {
         this(accountId, identities, userIds, List.of());
     }
@@ -71,7 +71,7 @@ public record PersonScope(
         derivedJobIds = List.copyOf(derivedJobIds);
         // A request that the previous release froze has neither.
         names = names == null ? List.of() : List.copyOf(names);
-        derivedResultIds = derivedResultIds == null ? List.of() : List.copyOf(derivedResultIds);
+        derivedCheckIds = derivedCheckIds == null ? List.of() : List.copyOf(derivedCheckIds);
     }
 
     /** This person with the sources that name them. */
@@ -86,11 +86,11 @@ public record PersonScope(
                 scmArtifactIds,
                 derivedJobIds,
                 names,
-                derivedResultIds);
+                derivedCheckIds);
     }
 
     /** This person with the review jobs and results that go with them. */
-    public PersonScope withEvidence(List<UUID> derivedJobIds, List<UUID> derivedResultIds) {
+    public PersonScope withEvidence(List<UUID> derivedJobIds, List<UUID> derivedCheckIds) {
         return new PersonScope(
                 accountId,
                 identities,
@@ -100,6 +100,6 @@ public record PersonScope(
                 scmArtifactIds,
                 derivedJobIds,
                 names,
-                derivedResultIds);
+                derivedCheckIds);
     }
 }

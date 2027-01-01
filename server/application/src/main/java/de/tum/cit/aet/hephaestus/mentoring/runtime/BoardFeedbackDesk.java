@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
-import de.tum.cit.aet.hephaestus.reviews.spi.Results;
+import de.tum.cit.aet.hephaestus.reviews.spi.Checks;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewProducerPin;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
@@ -33,7 +33,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Gives the work session of a board what it needs for the feedback, and stores what the session decides. The open
+ * Gives the shared session of a board what it needs for the feedback, and stores what the session decides. The open
  * record of a review is the state: a review without one gets no feedback any more. The words are stored only if the
  * board still reads as the session read it.
  *
@@ -44,7 +44,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @OwnerScope.StoredOwnerOperation
 public class BoardFeedbackDesk implements BoardFeedbackDoor {
-    private static final String RULES = resource("mentor/board-feedback.md");
+    private static final String RULES = resource("mentoring/board-feedback.md");
 
     private final OwnerScope owners;
     private final ConversationContextShare context;
@@ -55,7 +55,7 @@ public class BoardFeedbackDesk implements BoardFeedbackDoor {
     private final BoardFeedbackPort records;
     private final BoardFeedbackStore store;
     private final BoardFeedbackRead reads;
-    private final Results results;
+    private final Checks checks;
     private final Clock clock;
 
     /**
@@ -172,15 +172,15 @@ public class BoardFeedbackDesk implements BoardFeedbackDoor {
 
     private BoardFeedbackRead.Read read(long workspace, UUID review, ReviewProducerPin.@Nullable BoardReview held) {
         if (held == null) return new BoardFeedbackRead.Silent(BoardSilence.NOT_ADMITTED);
-        // The board was removed, and its results go with it.
+        // The board was removed, and its checks go with it.
         if (held.board() == null) return new BoardFeedbackRead.Silent(BoardSilence.NOTHING_TO_SAY);
         return reads.read(workspace, held.board(), review);
     }
 
     /** Holds the rows until the transaction ends, so none is marked incorrect or deleted before the text is stored. */
     private boolean stands(long workspace, BoardFeedbackPacket packet) {
-        return results.holdForBoard(workspace, packet.versions(), packet.results(), Set.of()).values().stream()
-                .allMatch(Results.Held::hasUnmarkedText);
+        return checks.holdForBoard(workspace, packet.versions(), packet.checks(), Set.of()).values().stream()
+                .allMatch(Checks.Held::hasUnmarkedText);
     }
 
     private static String seen(BoardFeedbackPacket packet) {

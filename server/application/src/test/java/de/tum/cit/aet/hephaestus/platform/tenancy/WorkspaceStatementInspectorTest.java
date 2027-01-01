@@ -529,7 +529,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     void insertOnScopedTableIsAllowed() {
         // The INSERT of bound values at flush time reads no workspace rows.
         WorkspaceStatementInspector inspector = newInspector();
-        inspector.inspect("insert into result (id, title, practice_id) values (?, ?, ?)");
+        inspector.inspect("insert into review_check (id, title, practice_id) values (?, ?, ?)");
         assertThat(reported).isEmpty();
         verifyNoInteractions(scopedTables);
     }
@@ -751,10 +751,11 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     @Test
     void keyInASubqueryDoesNotExemptTheOuterTable() {
         when(scopedTables.isScoped("practice")).thenReturn(true);
-        when(scopedTables.isScoped("result")).thenReturn(true);
+        when(scopedTables.isScoped("review_check")).thenReturn(true);
         WorkspaceStatementInspector inspector = newInspector();
-        inspector.inspect("select (select 1 from result r where r.id=?) as x, p.slug from practice p where p.slug=?");
-        assertThat(reported).extracting(Report::tables).containsExactly(Set.of("practice", "result"));
+        inspector.inspect(
+                "select (select 1 from review_check r where r.id=?) as x, p.slug from practice p where p.slug=?");
+        assertThat(reported).extracting(Report::tables).containsExactly(Set.of("practice", "review_check"));
     }
 
     @Test
@@ -778,10 +779,10 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     @Test
     void aKeyInsideANestedSubqueryDoesNotPinTheOuterRows() {
         when(scopedTables.isScoped("practice")).thenReturn(true);
-        when(scopedTables.isScoped("result")).thenReturn(true);
+        when(scopedTables.isScoped("review_check")).thenReturn(true);
         WorkspaceStatementInspector inspector = newInspector();
-        inspector.inspect("select p.id from practice p where exists (select 1 from result p where p.id=?)");
-        assertThat(reported).extracting(Report::tables).containsExactly(Set.of("practice", "result"));
+        inspector.inspect("select p.id from practice p where exists (select 1 from review_check p where p.id=?)");
+        assertThat(reported).extracting(Report::tables).containsExactly(Set.of("practice", "review_check"));
     }
 
     @Test
@@ -825,7 +826,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     @Test
     void batchedParentFkDisjoinedWithOrStillEnforced() {
         // The batched form earns the fast path only while the array predicate is what pins the
-        // result set. A disjunction widens it past those keys exactly as it does for "= ?".
+        // review_check set. A disjunction widens it past those keys exactly as it does for "= ?".
         WorkspaceStatementInspector inspector = newInspector();
         when(scopedTables.isScoped("label")).thenReturn(true);
         String sql = "select l1_0.id from label l1_0 where l1_0.repository_id=any(?) or l1_0.color='ffffff'";
@@ -846,11 +847,12 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     @Test
     void pkLoadWithCorrelationFreeExistsSubqueryIsAllowed() {
         // Policy: an outer load still pinned to a single keyed row by <alias>.id = ?, with a
-        // correlation-free EXISTS guard, stays on the PK-only fast path — the projected result set
+        // correlation-free EXISTS guard, stays on the PK-only fast path — the projected review_check set
         // is
         // still the one keyed row, so it is tenancy-safe by construction.
         WorkspaceStatementInspector inspector = newInspector();
-        inspector.inspect("select p1_0.id from practice p1_0 where p1_0.id=? and exists (select 1 from result" + " o)");
+        inspector.inspect(
+                "select p1_0.id from practice p1_0 where p1_0.id=? and exists (select 1 from review_check" + " o)");
         assertThat(reported).isEmpty();
     }
 
@@ -871,7 +873,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     @Test
     void hibernateSingleTableInheritanceLoadIsAllowed() {
         // Single-table inheritance: SELECT … FROM issue alias WHERE alias.id = ? AND
-        // alias.<discriminator> = '<subtype>'. The PK predicate still pins the result set.
+        // alias.<discriminator> = '<subtype>'. The PK predicate still pins the review_check set.
         WorkspaceStatementInspector inspector = newInspector();
         inspector.inspect("select pr1_0.id,pr1_0.body,pr1_0.title "
                 + "from github.issue pr1_0 "

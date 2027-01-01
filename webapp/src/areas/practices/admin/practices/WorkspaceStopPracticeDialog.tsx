@@ -56,7 +56,7 @@ export function WorkspaceStopPracticeDialog({
 					</AlertDialogTitle>
 					<AlertDialogDescription>
 						Hephaestus starts no new review of it. Feedback that still waits is not sent, even after
-						you resume the practice. Its version, results, feedback mode and group stay. You can
+						you resume the practice. Its version, checks, feedback mode and group stay. You can
 						resume it at any time.
 					</AlertDialogDescription>
 				</AlertDialogHeader>

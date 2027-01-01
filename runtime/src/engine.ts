@@ -6,7 +6,7 @@ import { refused } from "./registry.ts";
 import { runReview } from "./review.ts";
 import { id, start } from "./schema.ts";
 import { receiveSession } from "./session/session.ts";
-import { event as runEvent } from "./signals.ts";
+import { event as runEvent, reached } from "./signals.ts";
 import { runText } from "./text.ts";
 import { bounded, Host, ownerKey, sha, type Env, type Assignment } from "./transport.ts";
 
@@ -32,13 +32,13 @@ const identity = z.strictObject({
 });
 function parse(op: string, body: unknown) {
 	if (op === "event") {
-		return runEvent.safeParse(body);
+		return z.union([runEvent, reached]).safeParse(body);
 	}
 	return op === "start" ? start.safeParse(body) : control.safeParse(body);
 }
 function authenticate(
 	headers: Headers,
-	data: z.infer<typeof runEvent | typeof control | typeof start>,
+	data: z.infer<typeof runEvent | typeof reached | typeof control | typeof start>,
 	workspace: string,
 ) {
 	let run: string;
@@ -67,7 +67,7 @@ function authenticate(
 }
 /** Only a text run has the scope of the instance. A control can name a run whose start is still in transit. */
 function scoped(
-	data: z.infer<typeof runEvent | typeof control | typeof start>,
+	data: z.infer<typeof runEvent | typeof reached | typeof control | typeof start>,
 	{ workspace, principal }: z.infer<typeof identity>,
 ) {
 	if (workspace !== "instance") {
@@ -160,6 +160,11 @@ async function operate(
 			if (data.cause.id !== key) {
 				return Response.json(refused("invalid"));
 			}
+			if (data.event.kind === "reached") {
+				return Response.json(
+					await env.RUN.getByName(instance).reached(instance, auth, data.event.step),
+				);
+			}
 			const binding =
 				data.event.kind === "reply"
 					? {
@@ -168,7 +173,11 @@ async function operate(
 						}
 					: {};
 			return Response.json(
-				await env.RUN.getByName(instance).signal(instance, auth, { ...data, ...binding }),
+				await env.RUN.getByName(instance).signal(instance, auth, {
+					...data,
+					event: data.event,
+					...binding,
+				}),
 			);
 		}
 		const op = "op" in data ? data.op : "start";

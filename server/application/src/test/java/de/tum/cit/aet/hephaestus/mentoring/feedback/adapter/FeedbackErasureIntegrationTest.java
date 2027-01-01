@@ -10,9 +10,9 @@ import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
 import de.tum.cit.aet.hephaestus.mentoring.together.PlannedWords;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckErasureCause;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -33,7 +33,7 @@ import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Reviews erase results through {@link FeedbackErasure}, so the mentor's feedback rows go through its own port, in
+ * Reviews erase checks through {@link FeedbackErasure}, so the personal's feedback rows go through its own port, in
  * the caller's transaction. Each case asserts on rows.
  */
 class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
@@ -74,7 +74,7 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
     void shouldDenyAllPlacementAccessOutsideTheBoundWorkspace() {
         long local = scenario.workspace().getId();
         long foreign = other.workspace().getId();
-        UUID owner = feedback(other, result(other));
+        UUID owner = feedback(other, check(other));
         UUID id = copy(other, owner, "PLANNED", null);
         String read = "SELECT count(*) FROM public.comment_receipts(?,ARRAY[?]::uuid[])";
         assertThat(jdbc.queryForObject(read, Long.class, foreign, id)).isOne();
@@ -101,17 +101,17 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldDeleteOnlyTheFeedbackThatCitesTheErasedResults() {
-        UUID erased = result(scenario);
-        UUID kept = result(data.onOtherWork(scenario));
-        UUID otherWorkspace = result(other);
+    void shouldDeleteOnlyTheFeedbackThatCitesTheErasedChecks() {
+        UUID erased = check(scenario);
+        UUID kept = check(data.onOtherWork(scenario));
+        UUID otherWorkspace = check(other);
         UUID citing = feedback(scenario, erased);
         UUID copy = copy(scenario, citing, "PLANNED", null);
         UUID remaining = feedback(scenario, kept);
         UUID foreign = feedback(other, otherWorkspace);
 
         int deleted = transactions.execute(status -> erasure.eraseBasedOn(
-                scenario.workspace().getId(), List.of(erased), NOTHING_PLANNED, ResultErasureCause.RETENTION));
+                scenario.workspace().getId(), List.of(erased), NOTHING_PLANNED, CheckErasureCause.RETENTION));
 
         assertThat(deleted).isOne();
         assertThat(count("SELECT count(*) FROM feedback WHERE id=?", citing)).isZero();
@@ -120,35 +120,35 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(count("SELECT count(*) FROM feedback_copy WHERE id=?", copy)).isZero();
         assertPlacementGone(copy);
         assertThat(count("SELECT count(*) FROM feedback WHERE id=?", remaining))
-                .as("feedback of another result stays")
+                .as("feedback of another check stays")
                 .isOne();
         assertThat(count("SELECT count(*) FROM feedback WHERE id=?", foreign))
                 .as("feedback of another workspace stays")
                 .isOne();
-        assertThat(count("SELECT count(*) FROM result WHERE id=?", erased))
-                .as("Reviews delete their own results")
+        assertThat(count("SELECT count(*) FROM review_check WHERE id=?", erased))
+                .as("Reviews delete their own checks")
                 .isOne();
     }
 
     @Test
-    void shouldDeleteNothingWhenNoFeedbackCitesTheResults() {
-        UUID erased = result(scenario);
-        UUID kept = result(data.onOtherWork(scenario));
+    void shouldDeleteNothingWhenNoFeedbackCitesTheChecks() {
+        UUID erased = check(scenario);
+        UUID kept = check(data.onOtherWork(scenario));
         UUID remaining = feedback(scenario, kept);
 
         int deleted = transactions.execute(status -> erasure.eraseBasedOn(
-                scenario.workspace().getId(), List.of(erased), NOTHING_PLANNED, ResultErasureCause.WITHDRAWAL));
+                scenario.workspace().getId(), List.of(erased), NOTHING_PLANNED, CheckErasureCause.WITHDRAWAL));
 
         assertThat(deleted).isZero();
         assertThat(count("SELECT count(*) FROM feedback WHERE id=?", remaining)).isOne();
     }
 
     @Test
-    void shouldForgetTheWordsOfTheSightedProblemsAlsoWhenNoFeedbackCitesTheResult() {
-        UUID erased = result(scenario);
+    void shouldForgetTheWordsOfTheSightedProblemsAlsoWhenNoFeedbackCitesTheCheck() {
+        UUID erased = check(scenario);
         var told = PlannedWords.of(erased);
-        var elsewhere = PlannedWords.of(result(data.onOtherWork(scenario)));
-        var foreign = PlannedWords.of(result(other));
+        var elsewhere = PlannedWords.of(check(data.onOtherWork(scenario)));
+        var foreign = PlannedWords.of(check(other));
 
         // The ids of another workspace open nothing there.
         transactions.executeWithoutResult(status -> erasure.eraseBasedOn(
@@ -156,7 +156,7 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
                 List.of(erased),
                 new FeedbackErasure.Sighted(
                         List.of(told.itemId(), foreign.itemId()), List.of(told.problemId(), foreign.problemId())),
-                ResultErasureCause.WITHDRAWAL));
+                CheckErasureCause.WITHDRAWAL));
 
         assertThat(told.forgotten()).isTrue();
         assertThat(elsewhere.forgotten()).isFalse();
@@ -167,7 +167,7 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldForgetTheWordsThatAStepOnThePlanWritesMeanwhile() throws Exception {
         long workspace = scenario.workspace().getId();
-        UUID erased = result(scenario);
+        UUID erased = check(scenario);
         var told = PlannedWords.of(erased);
         var step = HeldTransaction.holdIn(
                 transactions,
@@ -188,12 +188,12 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRefuseAndKeepTheFeedbackWhenACopyMayBeOutsideHephaestus() {
-        UUID erased = result(scenario);
+        UUID erased = check(scenario);
         UUID citing = feedback(scenario, erased);
         copy(scenario, citing, "WRITE_STARTED", Instant.now());
 
         assertThatThrownBy(() -> transactions.executeWithoutResult(status -> erasure.eraseBasedOn(
-                        scenario.workspace().getId(), List.of(erased), NOTHING_PLANNED, ResultErasureCause.WITHDRAWAL)))
+                        scenario.workspace().getId(), List.of(erased), NOTHING_PLANNED, CheckErasureCause.WITHDRAWAL)))
                 .isInstanceOf(PersonDataCopyUnresolved.class)
                 .hasMessageContaining("unresolved provider write");
 
@@ -202,11 +202,11 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRefuseToEraseOutsideTheCallersTransaction() {
-        UUID erased = result(scenario);
+        UUID erased = check(scenario);
         UUID citing = feedback(scenario, erased);
 
         assertThatThrownBy(() -> erasure.eraseBasedOn(
-                        scenario.workspace().getId(), List.of(erased), NOTHING_PLANNED, ResultErasureCause.WITHDRAWAL))
+                        scenario.workspace().getId(), List.of(erased), NOTHING_PLANNED, CheckErasureCause.WITHDRAWAL))
                 .isInstanceOf(IllegalTransactionStateException.class);
         assertThatThrownBy(() -> erasure.requireWorkspaceAcknowledged(
                         scenario.workspace().getId()))
@@ -220,9 +220,9 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldDeleteAllFeedbackOfTheWorkspaceOnly() {
-        UUID mine = feedback(scenario, result(scenario));
-        UUID second = feedback(scenario, result(data.onOtherWork(scenario)));
-        UUID foreign = feedback(other, result(other));
+        UUID mine = feedback(scenario, check(scenario));
+        UUID second = feedback(scenario, check(data.onOtherWork(scenario)));
+        UUID foreign = feedback(other, check(other));
         UUID copy = copy(scenario, mine, "PLANNED", null);
 
         int deleted = Objects.requireNonNull(transactions.execute(status -> {
@@ -244,7 +244,7 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRefuseTheWorkspaceCheckWhenACopyMayBeOutsideHephaestus() {
-        UUID mine = feedback(scenario, result(scenario));
+        UUID mine = feedback(scenario, check(scenario));
         copy(scenario, mine, "WRITE_STARTED", Instant.now());
 
         assertThatThrownBy(() -> transactions.executeWithoutResult(status -> erasure.requireWorkspaceAcknowledged(
@@ -258,8 +258,8 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldDiscardAReceiptWaitingForDeletion() throws Exception {
         long workspace = scenario.workspace().getId();
-        UUID result = result(scenario);
-        UUID text = feedback(scenario, result);
+        UUID check = check(scenario);
+        UUID text = feedback(scenario, check);
         UUID copy = copy(scenario, text, "WRITE_STARTED", Instant.now());
         // An edit already names the outside comment. Erasure keeps its location while the receipt is in flight.
         PostgreSQLTestContainer.ownerJdbc()
@@ -268,7 +268,7 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
                 transactions,
                 jdbc,
                 () -> assertThat(erasure.eraseBasedOn(
-                                workspace, List.of(result), NOTHING_PLANNED, ResultErasureCause.WITHDRAWAL))
+                                workspace, List.of(check), NOTHING_PLANNED, CheckErasureCause.WITHDRAWAL))
                         .isOne());
         var late = CompletableFuture.supplyAsync(() -> transactions.execute(status -> writes.confirmPosted(
                 workspace, text, copy, Instant.now(), new CommentPlacements.Location("edited-note", null, null))));
@@ -288,33 +288,34 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
                 .isZero();
     }
 
-    private UUID result(Scenario in) {
-        return data.result(in, ResultOutcome.NOT_MET, Instant.now().minus(Duration.ofHours(1)))
+    private UUID check(Scenario in) {
+        return data.check(in, CheckOutcome.NOT_MET, Instant.now().minus(Duration.ofHours(1)))
                 .getId();
     }
 
-    private UUID feedback(Scenario in, UUID resultId) {
+    private UUID feedback(Scenario in, UUID checkId) {
         UUID id = UUID.randomUUID();
-        var result = jdbc.queryForMap("SELECT review_id, item_id, about_account_id FROM result WHERE id = ?", resultId);
+        var check =
+                jdbc.queryForMap("SELECT review_id, item_id, about_account_id FROM review_check WHERE id = ?", checkId);
         jdbc.update(
                 "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,"
                         + "created_at) VALUES(?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'PRACTICE_PAGE','READY','erasure-canary',?)",
                 id,
                 in.workspace().getId(),
-                result.get("review_id"),
-                result.get("item_id"),
-                result.get("item_id"),
+                check.get("review_id"),
+                check.get("item_id"),
+                check.get("item_id"),
                 in.workspace().getId(),
-                result.get("about_account_id"),
+                check.get("about_account_id"),
                 Timestamp.from(Instant.now()));
         jdbc.update(
-                "INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+                "INSERT INTO text_source(id,workspace_id,feedback_id,check_id,person_account_id,ordinal)"
                         + " VALUES(?,?,?,?,?,0)",
                 UUID.randomUUID(),
                 in.workspace().getId(),
                 id,
-                resultId,
-                result.get("about_account_id"));
+                checkId,
+                check.get("about_account_id"));
         return id;
     }
 

@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
 import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook;
-import de.tum.cit.aet.hephaestus.reviews.contract.ResultsErased;
+import de.tum.cit.aet.hephaestus.reviews.contract.ChecksErased;
 import de.tum.cit.aet.hephaestus.work.evidence.ItemsErased;
 import de.tum.cit.aet.hephaestus.work.evidence.PersonWorkErased;
 import java.time.Clock;
@@ -33,7 +33,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Tells the sessions of a workspace that a source ended. After a tool is disconnected, each Mentor ends what its person
- * wrote over that connection. After a message without a known sender is deleted, the Mentor that has it ends it. After an
+ * wrote over that connection. After a message without a known sender is deleted, Hephaestus that has it ends it. After an
  * erasure of what a tool could show, of results, or of what a person wrote, each session ends what it wrote after a look
  * at it.
  */
@@ -42,7 +42,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 @OwnerScope.StoredOwnerOperation
 public class ToolDisconnects {
-    private final MentorRuntime runtime;
+    private final PersonalSessionRuntime runtime;
     private final SessionRecordRepository sessions;
     private final OwnerScope owners;
     private final ExportSources exports;
@@ -52,7 +52,7 @@ public class ToolDisconnects {
     private final CopyEnds copies;
     private final SessionWords words;
     private final AnotherLook reviews;
-    private final MentorAbsorption absorption;
+    private final PersonalSessionAbsorption absorption;
 
     /** What a person writes after {@code at}, over a later connection to the same tool, stays. */
     public record ForgetTool(
@@ -84,7 +84,7 @@ public class ToolDisconnects {
     public record DeleteAgain(
             UUID id,
             long workspaceId,
-            @ContentFree String mentor,
+            @ContentFree String personal,
             @ContentFree String conversation,
             @ContentFree @Nullable String message,
             Instant through) {}
@@ -102,7 +102,7 @@ public class ToolDisconnects {
             events.publishEvent(new DeleteAgain(
                     UUID.randomUUID(),
                     workspaceId,
-                    Sessions.mentor(workspaceId, accountId),
+                    Sessions.personal(workspaceId, accountId),
                     conversation,
                     message,
                     through));
@@ -113,8 +113,8 @@ public class ToolDisconnects {
     public void forget(DeleteAgain event) {
         each(
                 event.workspaceId(),
-                of -> sessions.findMentors(of).stream()
-                        .filter(event.mentor()::equals)
+                of -> sessions.findPersonalSessions(of).stream()
+                        .filter(event.personal()::equals)
                         .toList(),
                 address -> tell(event.workspaceId(), address, event));
     }
@@ -126,7 +126,7 @@ public class ToolDisconnects {
 
     /** A restore repeats the end of a connection with its recorded time. */
     public void forgetTool(long workspace, String connection, Instant at) {
-        // The runtime can be away for hours, so the ready exports do not wait for the Mentors.
+        // The runtime can be away for hours, so the ready exports do not wait for Hephaestuss.
         copies.withdrawExports(workspace);
         events.publishEvent(new ForgetTool(UUID.randomUUID(), workspace, connection, at));
     }
@@ -174,7 +174,7 @@ public class ToolDisconnects {
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void forget(ForgetTool event) {
-        each(event.workspaceId(), sessions::findMentors, address -> {
+        each(event.workspaceId(), sessions::findPersonalSessions, address -> {
             // An export that was being built at the end can hold the words. No new one is made while this is open.
             endExports(event.workspaceId(), address);
             tell(event.workspaceId(), address, event);
@@ -201,7 +201,7 @@ public class ToolDisconnects {
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void forget(ForgetMessage event) {
-        each(event.workspaceId(), sessions::findMentors, address -> {
+        each(event.workspaceId(), sessions::findPersonalSessions, address -> {
             endExports(event.workspaceId(), address);
             tell(event.workspaceId(), address, event);
         });
@@ -236,7 +236,7 @@ public class ToolDisconnects {
      * erasure is told, so a look that was open at the commit counts too.
      */
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
-    public void forget(ResultsErased event) {
+    public void forget(ChecksErased event) {
         endLooks(event.workspaceId(), event.since(), copies.until(), event.items());
     }
 
@@ -272,7 +272,7 @@ public class ToolDisconnects {
             }
             there = read(workspace, addresses);
         }
-        // The Mentor that took in this history can have been told before it arrived, so all are told again.
+        // Hephaestus that took in this history can have been told before it arrived, so all are told again.
         if (!there.containsAll(done)) open = new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
         if (open != null) throw open;
     }

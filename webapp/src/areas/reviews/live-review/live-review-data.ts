@@ -277,13 +277,13 @@ function shortVersion(version: string | null | undefined) {
 export interface LiveReviewInput {
 	review: ReviewDetail | FollowedItemTrace;
 	feeds: readonly RunFeed[];
-	/** The recorded results that the page has read, by their identifier. */
-	results: ReadonlyMap<string, RecordedResult>;
+	/** The recorded checks that the page has read, by their identifier. */
+	checks: ReadonlyMap<string, RecordedResult>;
 	/** The reader may see what the review cost. */
 	costs: boolean;
 }
 
-export function liveReview({ review, feeds, results, costs }: LiveReviewInput) {
+export function liveReview({ review, feeds, checks: recorded, costs }: LiveReviewInput) {
 	const own = "review" in review;
 	const histories = new Map<string, RunHistory>();
 	const runs = feeds.map((feed): WorkflowRun => {
@@ -321,7 +321,7 @@ export function liveReview({ review, feeds, results, costs }: LiveReviewInput) {
 			.filter((target) => target.run === run.id)
 			.map((target): Check => {
 				const practice = history?.practices.find((item) => item.id === target.target);
-				const result = target.resultId === undefined ? undefined : results.get(target.resultId);
+				const result = target.checkId === undefined ? undefined : recorded.get(target.checkId);
 				return {
 					id: `${run.id}/${target.target}`,
 					run: run.id,

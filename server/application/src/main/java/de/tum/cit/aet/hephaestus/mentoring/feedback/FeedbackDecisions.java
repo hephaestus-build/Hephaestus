@@ -22,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Ends the records of what Hephaestus said after a review ({@link ReviewFeedback}). A review only opens them: the
- * session of the work, and the Mentor of each person, decide what is said. A record says that there was no feedback only
+ * session of the work, and the personal session of each person, decide what is said. A record says that there was no feedback only
  * after its session read the end of the review.
  */
 @Component
@@ -47,7 +47,7 @@ class FeedbackDecisions {
         else person(decided.workspaceId(), decided.itemId(), person);
     }
 
-    /** The work session read the news, or one of its texts ended. While a text waits for its end, nothing is known. */
+    /** The shared session read the news, or one of its texts ended. While a text waits for its end, nothing is known. */
     void work(long workspaceId, long itemId) {
         if (sends.waits(workspaceId, itemId)) return;
         close(
@@ -55,7 +55,7 @@ class FeedbackDecisions {
                 itemId,
                 ReviewFeedbackAudience.WORK,
                 null,
-                Sessions.work(itemId),
+                Sessions.shared(itemId),
                 key -> key.place() == Place.WORK);
     }
 
@@ -66,7 +66,7 @@ class FeedbackDecisions {
                 itemId,
                 ReviewFeedbackAudience.PERSON,
                 person,
-                Sessions.mentor(workspaceId, person),
+                Sessions.personal(workspaceId, person),
                 key -> key.place() == Place.PRIVATE && key.person().equals(name));
     }
 

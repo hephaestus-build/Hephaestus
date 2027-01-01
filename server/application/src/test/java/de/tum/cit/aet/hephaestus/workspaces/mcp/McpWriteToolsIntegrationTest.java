@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.McpClientGrants;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.mentoring.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
-import de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
 import de.tum.cit.aet.hephaestus.practices.catalog.mcp.AdoptCatalogGroupTool;
 import de.tum.cit.aet.hephaestus.practices.practice.GroupAttributes;
@@ -37,11 +36,11 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
 import de.tum.cit.aet.hephaestus.reviews.runtime.RunCallFixtures;
 import de.tum.cit.aet.hephaestus.reviews.spi.About;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckEvidence;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.StateBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
@@ -279,7 +278,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 .returnResult()
                 .getResponseBody();
         return JSON.readTree(Objects.requireNonNull(body))
-                .at("/result/tools")
+                .at("/check/tools")
                 .valueStream()
                 .map(tool -> tool.path("name").asString())
                 .toList();
@@ -418,9 +417,9 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                                 accountId))
                         .isOne()));
         assertThat(atReturn.toString()).doesNotContain(CLAIM, QUOTE, PATH, "NOT_MET");
-        assertThat(atReturn.at("/result/structuredContent").isObject()).isFalse();
-        assertThat(atReturn.at("/result/isError").asBoolean()).isTrue();
-        assertThat(atReturn.at("/result/content/0/text").asString()).contains("Your role in this workspace");
+        assertThat(atReturn.at("/check/structuredContent").isObject()).isFalse();
+        assertThat(atReturn.at("/check/isError").asBoolean()).isTrue();
+        assertThat(atReturn.at("/check/content/0/text").asString()).contains("Your role in this workspace");
         assertThat(refused.count()).isEqualTo(before + 1);
         assertThat(answer(
                         flow.callTool(writeToken, workspace.getWorkspaceSlug(), trialRequest(tool, UUID.randomUUID()))))
@@ -432,21 +431,21 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {TRY, GET})
     void shouldReturnTheFindingWhenTheGrantScopeAndRoleStillHold(String tool) {
-        var result = answer(trialCall(tool, () -> {})).at("/result/structuredContent");
-        assertThat(result.at("/summary").asString()).isEqualTo("Summary");
-        assertThat(result.at("/explanation").asString()).isEqualTo("Explanation");
-        assertThat(result.at("/problems/0/claim").asString()).isEqualTo(CLAIM);
-        assertThat(result.at("/problems/0/explanation").asString()).isEqualTo("Explanation");
-        assertThat(result.at("/citations/0/path").asString()).isEqualTo(PATH);
-        assertThat(result.at("/citations/0/untrustedWorkText").asString()).isEqualTo(QUOTE);
+        var check = answer(trialCall(tool, () -> {})).at("/check/structuredContent");
+        assertThat(check.at("/summary").asString()).isEqualTo("Summary");
+        assertThat(check.at("/explanation").asString()).isEqualTo("Explanation");
+        assertThat(check.at("/problems/0/claim").asString()).isEqualTo(CLAIM);
+        assertThat(check.at("/problems/0/explanation").asString()).isEqualTo("Explanation");
+        assertThat(check.at("/citations/0/path").asString()).isEqualTo(PATH);
+        assertThat(check.at("/citations/0/untrustedWorkText").asString()).isEqualTo(QUOTE);
     }
 
     @Test
-    void shouldRefuseAClientWhoseGrantTheUpgradeEndedUntilAnAdminConnectsItAgain() throws Exception {
+    void shouldRefuseAClientWhoseGrantWasRevokedUntilAnAdminConnectsItAgain() throws Exception {
         var request = request("list_practice_proposals", Map.of());
         answer(flow.callTool(writeToken, workspace.getWorkspaceSlug(), request));
 
-        jdbc.update(PracticeMigrationFixture.statement("-feat-admins-see-feedback-answers.xml", 2));
+        jdbc.update("UPDATE mcp_client_grant SET status = 'REVOKED', ended_at = now() WHERE status = 'ACTIVE'");
 
         flow.callTool(writeToken, workspace.getWorkspaceSlug(), request)
                 .expectStatus()
@@ -456,7 +455,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         String again = flow.connect(cookie, workspace.getWorkspaceSlug(), "practices:read")
                 .accessToken();
         assertThat(answer(flow.callTool(again, workspace.getWorkspaceSlug(), request))
-                        .at("/result/structuredContent/proposals")
+                        .at("/check/structuredContent/proposals")
                         .isArray())
                 .isTrue();
     }
@@ -469,7 +468,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 .accessToken();
 
         assertThat(answer(getCall(writeToken, trial, step))
-                        .at("/result/structuredContent/phase")
+                        .at("/check/structuredContent/phase")
                         .asString())
                 .isEqualTo(QUOTE);
         getCall(readToken, trial, step)
@@ -483,20 +482,20 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 .isEmpty();
 
         MethodInterceptor endsTheRole = invocation -> {
-            var result = invocation.proceed();
+            var check = invocation.proceed();
             if (invocation.getMethod().getName().equals("requireForTrialReader")) {
                 jdbc.update(
                         "UPDATE membership SET role = 'MEMBER' WHERE workspace_id = ? AND account_id = ?",
                         workspace.getId(),
                         accountId);
             }
-            return result;
+            return check;
         };
         var proxy = (Advised) reviews;
         proxy.addAdvice(0, endsTheRole);
         try {
             var refused = answer(getCall(writeToken, trial, step));
-            assertThat(refused.at("/result/content/0/text").asString()).contains("Your role in this workspace");
+            assertThat(refused.at("/check/content/0/text").asString()).contains("Your role in this workspace");
             assertThat(refused.toString()).doesNotContain(QUOTE);
         } finally {
             proxy.removeAdvice(endsTheRole);
@@ -511,7 +510,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
 
         var refused = answer(getCall(writeToken, trial, storeCall(trial)));
 
-        assertThat(refused.at("/result/isError").asBoolean()).isTrue();
+        assertThat(refused.at("/check/isError").asBoolean()).isTrue();
         assertThat(refused.toString()).doesNotContain(QUOTE);
     }
 
@@ -527,7 +526,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         var author = reviewData.member(Objects.requireNonNull(workspace.getId()));
         var work = pulls.of(new ReviewIntegrationData.Scenario(workspace, author, seed.practice(), seed.item()));
         jdbc.update(
-                "UPDATE github.connected_repository SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
+                "UPDATE github.connected_repository SET repository_visibility_confirmed_at=now(), public_check_at=now(), "
                         + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
                 workspace.getId());
         return Objects.requireNonNull(work.item().getId());
@@ -591,15 +590,15 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                     && Objects.equals(invocation.getArguments()[0], workspace.getId())) {
                 return trial;
             }
-            var result = invocation.proceed();
-            if (result instanceof TrialDTO read
+            var check = invocation.proceed();
+            if (check instanceof TrialDTO read
                     && read.id().equals(trial)
                     && (!running || !read.status().isTerminal())) {
                 // Commit outside the read transaction, before the next poll or the return of a stored trial.
                 change.run();
                 if (running) storeFinding(trial);
             }
-            return result;
+            return check;
         };
         var proxy = (Advised) trials;
         proxy.addAdvice(0, duringRead);
@@ -629,16 +628,16 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 new SourceKind("scm.pull-request.diff"), "inputs/diff", PATH, null, null, 3, 4, QUOTE, null, null);
         var problem = new ProblemCandidate(
                 1, null, Severity.MAJOR, CLAIM, "Explanation", List.of(citation), new StateBasis("State"), null);
-        var finding = new ResultCandidate(
+        var finding = new CheckCandidate(
                 row.practice(),
                 row.version(),
                 row.item(),
                 "v1",
                 About.account(accountId, "AUTHOR"),
-                ResultOutcome.NOT_MET,
+                CheckOutcome.NOT_MET,
                 "Summary",
                 "Explanation",
-                new ResultEvidence(List.of(citation), null, null, List.of()),
+                new CheckEvidence(List.of(citation), null, null, List.of()),
                 null,
                 WorkflowFacts.empty(),
                 List.of(problem));
@@ -681,7 +680,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         String version = saveDraft("mcp-refused", null, draftFolder());
         var trial = insertTrial(version, true);
         jdbc.update(
-                "UPDATE review SET status='PARTIAL',stop_reason='RESULT_WITHHELD',completed_at=now() WHERE workspace_id=? AND id=?",
+                "UPDATE review SET status='PARTIAL',stop_reason='CHECK_WITHHELD',completed_at=now() WHERE workspace_id=? AND id=?",
                 workspace.getId(),
                 trial);
 
@@ -926,8 +925,8 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     }
 
     /** The one practice that a publication or a use returned. */
-    private static JsonNode practice(JsonNode result) {
-        var practices = structured(result).path("practices");
+    private static JsonNode practice(JsonNode check) {
+        var practices = structured(check).path("practices");
         assertThat(practices).hasSize(1);
         return practices.path(0);
     }
@@ -1244,9 +1243,9 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                                 "definition",
                                 Map.of("script", "export default {};"))));
 
-        assertThat(refused).allSatisfy(result -> {
-            assertThat(result.path("isError").asBoolean()).isTrue();
-            assertThat(text(result)).contains("Practice scripts are now workflows.");
+        assertThat(refused).allSatisfy(check -> {
+            assertThat(check.path("isError").asBoolean()).isTrue();
+            assertThat(text(check)).contains("Practice scripts are now workflows.");
         });
         var check =
                 structured(call(writeToken, "check_practice_files", Map.of("slug", "mcp-scripted", "files", folder)));
@@ -1730,13 +1729,12 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 structured(call(writeToken, "get_practice_release", Map.of("slug", slug, "includeDeclined", true)));
         assertThat(reopened.path("etag").asString()).isNotEqualTo(tag);
         var selected = releaseSelection(slug, id);
-        var result =
-                structured(call(readOnly, "preview_practice_release", Map.of("slug", slug, "selection", selected)));
-        assertThat(result.at("/release/needsExpectation").asBoolean()).isTrue();
-        assertThat(result.at("/release/mixed").asBoolean()).isFalse();
-        assertThat(result.at("/release/offeredWorkflow/workflowPackage/key").asString())
+        var check = structured(call(readOnly, "preview_practice_release", Map.of("slug", slug, "selection", selected)));
+        assertThat(check.at("/release/needsExpectation").asBoolean()).isTrue();
+        assertThat(check.at("/release/mixed").asBoolean()).isFalse();
+        assertThat(check.at("/release/offeredWorkflow/workflowPackage/key").asString())
                 .isEqualTo(slug);
-        var chosen = result.path("etag").asString();
+        var chosen = check.path("etag").asString();
         for (String tool : List.of("preview_practice_release", "accept_practice_release")) {
             Map<String, Object> old =
                     new HashMap<>(Map.of("slug", slug, "selection", releaseSelection(slug, previous)));
@@ -2148,14 +2146,14 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 .expectBody(String.class)
                 .returnResult()
                 .getResponseBody();
-        return JSON.readTree(Objects.requireNonNull(body)).path("result");
+        return JSON.readTree(Objects.requireNonNull(body)).path("check");
     }
 
-    private static JsonNode structured(JsonNode result) {
-        assertThat(result.path("isError").asBoolean())
-                .as("tool error: %s", text(result))
+    private static JsonNode structured(JsonNode check) {
+        assertThat(check.path("isError").asBoolean())
+                .as("tool error: %s", text(check))
                 .isFalse();
-        return result.path("structuredContent");
+        return check.path("structuredContent");
     }
 
     private static void assertProblem(JsonNode refusal, int status, URI type) {
@@ -2168,8 +2166,8 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         return refusal.path("_meta").path("build.hephaestus/problem");
     }
 
-    private static String text(JsonNode result) {
-        return result.path("content").path(0).path("text").asString("");
+    private static String text(JsonNode check) {
+        return check.path("content").path(0).path("text").asString("");
     }
 
     private static String request(String tool, Map<String, Object> arguments) {

@@ -25,10 +25,10 @@ class ReviewAnswersQuery implements ReviewAnswers {
     private final WorkReadAccess work;
 
     @Override
-    public List<Link> matching(long workspaceId, long accountId, Collection<UUID> resultIds, String signal, int limit) {
+    public List<Link> matching(long workspaceId, long accountId, Collection<UUID> checkIds, String signal, int limit) {
         var visible = new ArrayList<Link>();
         for (var page = PageRequest.of(0, 256); ; page = page.next()) {
-            var links = queries.matchingAnswers(workspaceId, resultIds, signal, page);
+            var links = queries.matchingAnswers(workspaceId, checkIds, signal, page);
             if (links.isEmpty()) break;
             // A filter reveals the answer too. Check the whole piece, including work outside the filter.
             var snapshots = basis.readAll(
@@ -40,9 +40,8 @@ class ReviewAnswersQuery implements ReviewAnswers {
                 var support = snapshots.get(link.getFeedbackId());
                 if (support == null || !support.readable()) continue;
                 var required = new HashSet<WorkReadAccess.Reviewed>();
-                support.results()
-                        .forEach(result ->
-                                required.add(new WorkReadAccess.Reviewed(result.reviewId(), result.itemId())));
+                support.checks()
+                        .forEach(check -> required.add(new WorkReadAccess.Reviewed(check.reviewId(), check.itemId())));
                 var item = link.getItemId();
                 if (item != null && required.stream().noneMatch(entry -> entry.itemId() == item.longValue()))
                     required.add(new WorkReadAccess.Reviewed(null, item));

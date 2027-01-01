@@ -148,7 +148,7 @@ class DatabasePrivacyJournal implements PrivacyJournal {
         var identities = jdbc.query(
                 """
                 SELECT p.type, p.server_url, i.provider_user_key, NULLIF(i.provider_team_id, ''), i.linked_at
-                FROM identity i JOIN identity_provider p ON p.id = i.provider_id
+                FROM identity i JOIN integration_server p ON p.id = i.provider_id
                 WHERE i.account_id = ? ORDER BY i.id
                 """,
                 (row, index) -> new PersonDataRecovery.NativeIdentity(

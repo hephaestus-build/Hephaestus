@@ -8,8 +8,8 @@ import {
 	type Person,
 	type Practice,
 	type Workflow,
-	problem,
-	type Result,
+	finding,
+	type ReviewCheck,
 	work,
 	z,
 } from "@hephaestus/workflow";
@@ -19,7 +19,7 @@ export const meta = {
 	phases: [{ title: "Find" }, { title: "Refute" }],
 };
 
-const flows = z.object({ flows: z.array(problem) });
+const flows = z.object({ flows: z.array(finding) });
 const verdict = z.discriminatedUnion("says", [
 	z.object({
 		says: z.enum(["SAFE", "NO_FLOW"]),
@@ -29,7 +29,7 @@ const verdict = z.discriminatedUnion("says", [
 	z.object({ says: z.enum(["HOLDS", "UNSURE"]), why: z.string().min(1) }),
 ]);
 
-async function check(practice: Practice, person: Person | null): Promise<Result> {
+async function check(practice: Practice, person: Person | null): Promise<ReviewCheck> {
 	const parts = await work.parts({ sources: ["scm.pull-request.diff"] });
 	const passes = await pipeline(
 		parts,
@@ -52,15 +52,15 @@ async function check(practice: Practice, person: Person | null): Promise<Result>
 	);
 	const checked = passes.flatMap((pass) => pass ?? []);
 	const incomplete = passes.some((pass) => pass === null);
-	const holds = checked.filter((finding) => finding.verdict.says === "HOLDS");
-	const open = checked.filter((finding) => finding.verdict.says === "UNSURE");
+	const holds = checked.filter((trace) => trace.verdict.says === "HOLDS");
+	const open = checked.filter((trace) => trace.verdict.says === "UNSURE");
 	if (holds.length > 0) {
 		const stillOpen =
 			open.length > 0 ? ` Another ${open.length.toString()} could not be settled.` : "";
 		return {
 			reason: `${holds.length.toString()} of ${checked.length.toString()} traces show unprotected input.${stillOpen}`,
 			outcome: "NOT_MET",
-			problems: holds.map(({ item }) => item),
+			findings: holds.map(({ item }) => item),
 		};
 	}
 	if (open.length > 0 || incomplete) {

@@ -15,7 +15,7 @@ import { metered } from "#src/session-model.ts";
 import { conversation, cx, openSession, sessionModels } from "#src/session/index.ts";
 import { javaRequest, sha, type Env, type SessionBinding } from "#src/transport.ts";
 
-const owner = z.strictObject({ kind: z.literal("calibration"), id: z.uuid() });
+const owner = z.strictObject({ kind: z.literal("case"), id: z.uuid() });
 const event = z.strictObject({
 	to: owner,
 	cause: z.strictObject({ source: z.literal("admin"), id, at: z.iso.datetime() }),
@@ -48,7 +48,7 @@ interface RequestEntry {
 	newRun?: string;
 }
 // How often the model may use tools for one message of the admin. Without a limit, a session can call the model
-// without an end. The work sessions have the same limit.
+// without an end. The shared sessions have the same limit.
 const rounds = 40;
 const tooManySteps = `This message used ${rounds} steps without an answer, so it stopped. What it changed stays. Send a message to continue.`;
 function submissionState(status: string | undefined, entry: RequestEntry) {
@@ -156,7 +156,7 @@ export class Calibration extends Erasable<Env> {
 			throw new Error("Stopped");
 		}
 		const reply = await javaRequest(this.env, binding, op, key, {
-			owner: { kind: "calibration", id: binding.owner.slice(12) },
+			owner: { kind: "case", id: binding.owner.slice(12) },
 			input,
 			key,
 		});

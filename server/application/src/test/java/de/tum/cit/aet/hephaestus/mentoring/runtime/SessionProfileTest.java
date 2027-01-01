@@ -9,10 +9,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.mentoring.memory.MentorProfileDTO;
-import de.tum.cit.aet.hephaestus.mentoring.memory.MentorProfileDTO.FeedbackPreferenceDTO;
-import de.tum.cit.aet.hephaestus.mentoring.memory.MentorProfileDTO.OwnNoteDTO;
-import de.tum.cit.aet.hephaestus.mentoring.memory.MentorProfiles;
+import de.tum.cit.aet.hephaestus.mentoring.memory.ProfileDTO;
+import de.tum.cit.aet.hephaestus.mentoring.memory.ProfileDTO.FeedbackPreferenceDTO;
+import de.tum.cit.aet.hephaestus.mentoring.memory.ProfileDTO.OwnNoteDTO;
+import de.tum.cit.aet.hephaestus.mentoring.memory.Profiles;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
@@ -24,13 +24,13 @@ import tools.jackson.databind.json.JsonMapper;
 @Tag("unit")
 class SessionProfileTest {
     private final JsonMapper json = new JsonMapper();
-    private final MentorProfiles profiles = mock(MentorProfiles.class);
+    private final Profiles profiles = mock(Profiles.class);
     private final SessionProfile profile = new SessionProfile(profiles);
 
     @Test
     void shouldGiveTheProfileInTheShapeOfTheSessionContract() {
         when(profiles.forSession(7))
-                .thenReturn(new MentorProfileDTO(
+                .thenReturn(new ProfileDTO(
                         List.of(),
                         List.of(
                                 new FeedbackPreferenceDTO(UUID.randomUUID(), null, null, "Short replies"),
@@ -46,31 +46,31 @@ class SessionProfileTest {
 
     @Test
     void shouldChangeOnlyWhatTheMentorMayWrite() {
-        when(profiles.forSession(7)).thenReturn(new MentorProfileDTO(List.of(), List.of(), null));
+        when(profiles.forSession(7)).thenReturn(new ProfileDTO(List.of(), List.of(), null));
         profile.change(7, "key", json.readTree("""
                 {"op":"goal","goal":{"words":"Write smaller tests","state":"active"}}
                 """));
-        verify(profiles).mentorSetsGoal(7, null, "key", "Write smaller tests", "active");
+        verify(profiles).saveGoalFromSession(7, null, "key", "Write smaller tests", "active");
         var goal = UUID.randomUUID();
         profile.change(7, "key", json.readTree("""
                 {"op":"goal","goal":{"id":"%s","words":"Write smaller tests","state":"reached"}}
                 """.formatted(goal)));
-        verify(profiles).mentorSetsGoal(7, goal, "key", "Write smaller tests", "reached");
+        verify(profiles).saveGoalFromSession(7, goal, "key", "Write smaller tests", "reached");
         profile.change(7, "key", json.readTree("""
                 {"op":"preference","preference":{"words":"Short","on":"always"}}
                 """));
-        verify(profiles).mentorSetsPreference(7, null, null, "key", "Short");
+        verify(profiles).savePreferenceFromSession(7, null, null, "key", "Short");
         profile.change(7, "key", json.readTree("""
                 {"op":"preference","preference":{"words":"","on":{"kind":"practice","id":"3"}},"remove":true}
                 """));
-        verify(profiles).mentorRemovesPreference(7, "practice", "3");
+        verify(profiles).removePreferenceFromSession(7, "practice", "3");
     }
 
     @ParameterizedTest
     @ValueSource(
             strings = {
                 "{}",
-                "{\"op\":\"note\",\"note\":{\"text\":\"Not the Mentor's to write\"}}",
+                "{\"op\":\"note\",\"note\":{\"text\":\"Not Hephaestus's to write\"}}",
                 "{\"op\":\"goal\",\"goal\":{\"id\":\"tests\",\"words\":\"No ID\",\"state\":\"active\"}}",
                 "{\"op\":\"goal\",\"goal\":{\"words\":\" \",\"state\":\"active\"}}",
                 "{\"op\":\"goal\",\"goal\":{\"words\":\"\\u0000\",\"state\":\"active\"}}",
@@ -80,7 +80,7 @@ class SessionProfileTest {
     void shouldRefuseAnyOtherChange(String change) {
         assertThatThrownBy(() -> profile.change(7, "key", json.readTree(change)))
                 .isInstanceOf(IllegalArgumentException.class);
-        verify(profiles, never()).mentorSetsGoal(anyLong(), any(), any(), any(), any());
-        verify(profiles, never()).mentorSetsPreference(anyLong(), any(), any(), any(), any());
+        verify(profiles, never()).saveGoalFromSession(anyLong(), any(), any(), any(), any());
+        verify(profiles, never()).savePreferenceFromSession(anyLong(), any(), any(), any(), any());
     }
 }

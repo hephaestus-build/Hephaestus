@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import java.time.Clock;
 import java.util.List;
@@ -33,7 +33,12 @@ final class EarlierEdits {
      * {@code summary} and each note on {@code note}. The review keeps the public history that the edit was composed on.
      */
     static UUID store(
-            ApplicationContext context, UUID target, UUID reviewId, String words, Result summary, Result note) {
+            ApplicationContext context,
+            UUID target,
+            UUID reviewId,
+            String words,
+            ReviewCheck summary,
+            ReviewCheck note) {
         var feedback = context.getBean(FeedbackRepository.class);
         var copies = context.getBean(FeedbackCopyRepository.class);
         var mapper = context.getBean(JsonMapper.class);
@@ -71,16 +76,16 @@ final class EarlierEdits {
                             .replacesId(target)
                             .createdAt(now)
                             .build();
-                    var results = Stream.of(note, summary)
-                            .map(Result::getId)
+                    var checks = Stream.of(note, summary)
+                            .map(ReviewCheck::getId)
                             .distinct()
                             .toList();
-                    var sources = IntStream.range(0, results.size())
+                    var sources = IntStream.range(0, checks.size())
                             .mapToObj(ordinal -> TextSource.builder()
-                                    .id(FeedbackIds.basis(id, results.get(ordinal), null))
+                                    .id(FeedbackIds.basis(id, checks.get(ordinal), null))
                                     .workspaceId(workspaceId)
                                     .feedbackId(id)
-                                    .resultId(results.get(ordinal))
+                                    .checkId(checks.get(ordinal))
                                     .developerId(edited.getDeveloperId())
                                     .ordinal(ordinal)
                                     .build())

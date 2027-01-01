@@ -75,8 +75,7 @@ class FeedbackPlansTest extends BaseUnitTest {
                         9,
                         "abc",
                         List.of(),
-                        List.of(entry(onWork), entry(new EntryKey(UUID.randomUUID(), "33", Place.PRIVATE))),
-                        List.of()));
+                        List.of(entry(onWork), entry(new EntryKey(UUID.randomUUID(), "33", Place.PRIVATE)))));
         lenient().when(sends.settled(WS, ITEM)).thenReturn(Map.of());
         lenient().when(sends.find(anyLong(), any())).thenReturn(Optional.empty());
         lenient()

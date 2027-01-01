@@ -16,8 +16,8 @@ import { DotSeparator } from "@/components/ui/separator";
 
 import { GlossaryTerm } from "./GlossaryTerm";
 import { SLOW_GAP_SECONDS } from "./lineage-chain";
+import { resultChipClass } from "./LineageCheckChip";
 import { ConnectorSample, connectorTone } from "./LineageConnectors";
-import { resultChipClass } from "./LineageResultChip";
 import {
 	type Dot,
 	FeedbackLetter,
@@ -80,7 +80,7 @@ const DELIVERY: readonly StatusDef[] = statusValues(DELIVERY_STATE_DEFS).map(
 	(state) => DELIVERY_STATE_DEFS[state],
 );
 
-const TERMS: readonly TraceTerm[] = ["event", "result", "withheld", "coalesced"];
+const TERMS: readonly TraceTerm[] = ["event", "check", "withheld", "coalesced"];
 
 const SLOW_MINUTES = Math.round(SLOW_GAP_SECONDS / 60);
 
@@ -164,9 +164,9 @@ export function TraceLegend({ open, onOpenChange }: TraceLegendProps) {
 							</LegendGroup>
 						</div>
 						<div className="space-y-4">
-							<LegendGroup title="Observations and feedback">
+							<LegendGroup title="Checks and feedback">
 								<Entry mark={<Chip className={resultChipClass({ outcome: "NOT_MET" })}>3</Chip>}>
-									<Name>Observation</Name> by number, in its outcome’s colour
+									<Name>Check</Name> by number, in its outcome’s colour
 								</Entry>
 								<Entry
 									mark={<Chip className={resultChipClass({ outcome: "DOES_NOT_APPLY" })}>4</Chip>}
@@ -178,17 +178,17 @@ export function TraceLegend({ open, onOpenChange }: TraceLegendProps) {
 										<Chip className={resultChipClass({ outcome: "MET", ringed: true })}>1</Chip>
 									}
 								>
-									<Name>Ringed</Name> the observation you started from
+									<Name>Ringed</Name> the check you started from
 								</Entry>
 								<Entry mark={<FeedbackLetter letter="A" />}>
-									<Name>Feedback</Name> by letter, with its observations under From
+									<Name>Feedback</Name> by letter, with its checks under From
 								</Entry>
 							</LegendGroup>
 							<LegendGroup title="Connections">
 								<Entry
 									mark={<ConnectorSample className={connectorTone("destructive", "strong")} />}
 								>
-									<Name>Line</Name> from an observation to each piece written from it
+									<Name>Line</Name> from a check to each piece written from it
 								</Entry>
 								<Entry mark={<ConnectorSample className={connectorTone("destructive", "faint")} />}>
 									<Name>Grey line</Name> off the path of your record
@@ -232,7 +232,7 @@ export function TraceLegend({ open, onOpenChange }: TraceLegendProps) {
 								What the trace cannot show
 							</h4>
 							<ul className="list-disc space-y-0.5 pl-4">
-								<li>Whether an observation is right: only an admin’s “Marked incorrect”.</li>
+								<li>Whether a check is right: only an admin’s “Marked incorrect”.</li>
 								<li>Why the model judged so: only its rationale is stored.</li>
 								<li>Whether the developer read a comment on the work, or learned from it.</li>
 							</ul>

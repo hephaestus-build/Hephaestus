@@ -4,11 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.sql.SQLException;
@@ -42,8 +42,8 @@ class FeedbackAudienceIntegrationTest extends BaseIntegrationTest {
     private BoardReviewRows rows;
     private long workspace;
     private long developer;
-    private Result open;
-    private Result ofBoard;
+    private ReviewCheck open;
+    private ReviewCheck ofBoard;
 
     @BeforeEach
     void setUp() {
@@ -51,8 +51,8 @@ class FeedbackAudienceIntegrationTest extends BaseIntegrationTest {
         workspace = Objects.requireNonNull(scenario.workspace().getId());
         developer = Objects.requireNonNull(scenario.account().getId());
         rows = new BoardReviewRows(jdbc);
-        open = data.result(scenario, ResultOutcome.NOT_MET, AT);
-        ofBoard = data.result(data.onOtherWork(scenario), ResultOutcome.NOT_MET, AT);
+        open = data.check(scenario, CheckOutcome.NOT_MET, AT);
+        ofBoard = data.check(data.onOtherWork(scenario), CheckOutcome.NOT_MET, AT);
         rows.asBoardReview(ofBoard.getReviewId());
     }
 
@@ -90,13 +90,13 @@ class FeedbackAudienceIntegrationTest extends BaseIntegrationTest {
 
     /** What a board review says is board feedback, which only the board's members read. */
     @Test
-    void shouldRefuseFeedbackForOnePersonFromABoardReviewOrFromItsResult() {
+    void shouldRefuseFeedbackForOnePersonFromABoardReviewOrFromItsCheck() {
         assertRefused(() -> page(ofBoard));
         assertRefused(() -> rows.feedback(open.getReviewId(), ofBoard, "PRACTICE_PAGE", "READY", null, false));
     }
 
     @Test
-    void shouldKeepWithEachSourceThePracticeAndTheReviewOfItsResult() {
+    void shouldKeepWithEachSourceThePracticeAndTheReviewOfItsCheck() {
         rows.feedback(open.getReviewId(), open, "PRACTICE_PAGE", "READY", null, false);
 
         assertThat(source(open))
@@ -107,10 +107,10 @@ class FeedbackAudienceIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldTakeTheFactsOfASourceFromItsResultAndNotFromTheWriter() {
         UUID id = rows.feedback(open.getReviewId(), open, "PRACTICE_PAGE", "READY", null, false);
-        var operational = data.operationalResult(data.onOtherWork(scenario), ResultOutcome.NOT_MET, AT);
+        var operational = data.operationalCheck(data.onOtherWork(scenario), CheckOutcome.NOT_MET, AT);
 
-        jdbc.sql("UPDATE text_source SET result_id = :result, review_audience = 'PERSONAL' WHERE feedback_id = :id")
-                .param("result", operational.getId())
+        jdbc.sql("UPDATE text_source SET check_id = :check, review_audience = 'PERSONAL' WHERE feedback_id = :id")
+                .param("check", operational.getId())
                 .param("id", id)
                 .update();
 
@@ -126,15 +126,15 @@ class FeedbackAudienceIntegrationTest extends BaseIntegrationTest {
                         SQLException.class, sql -> assertThat(sql.getSQLState()).isEqualTo("23514"));
     }
 
-    private TextSource source(Result result) {
-        return sources.findByWorkspaceIdAndResultId(workspace, result.getId()).getFirst();
+    private TextSource source(ReviewCheck check) {
+        return sources.findByWorkspaceIdAndCheckId(workspace, check.getId()).getFirst();
     }
 
-    private Feedback page(Result result) {
+    private Feedback page(ReviewCheck check) {
         return feedback.saveAndFlush(Feedback.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(workspace)
-                .reviewId(result.getReviewId())
+                .reviewId(check.getReviewId())
                 .developerId(developer)
                 .destination(FeedbackDestination.PRACTICE_PAGE)
                 .state(FeedbackState.READY)

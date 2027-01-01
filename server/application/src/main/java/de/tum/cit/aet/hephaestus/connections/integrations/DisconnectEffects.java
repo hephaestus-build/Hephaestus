@@ -41,7 +41,7 @@ public record DisconnectEffects(List<Erased> erased, List<Kept> kept, List<Provi
         /** Which collections the workspace mirrors. */
         COLLECTIONS,
         /** The results of practice reviews whose subject is this data. */
-        PRACTICE_RESULTS,
+        PRACTICE_CHECKS,
         /** The feedback written from those results. */
         FEEDBACK,
         /** The answers in Hephaestus that used the erased data. */
@@ -62,7 +62,7 @@ public record DisconnectEffects(List<Erased> erased, List<Kept> kept, List<Provi
         /** Who activated, paused or removed a channel, and when. */
         CHANNEL_HISTORY,
         /** The results and feedback about work of another tool, also where they quote the erased data. */
-        OTHER_RESULTS,
+        OTHER_CHECKS,
         /** That a review ran, without its results. */
         REVIEW_RECORDS,
         /** The sync runs and changes of the connection. */

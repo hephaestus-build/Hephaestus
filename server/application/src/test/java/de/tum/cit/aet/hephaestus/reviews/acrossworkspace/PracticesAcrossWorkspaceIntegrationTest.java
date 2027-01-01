@@ -2,12 +2,12 @@ package de.tum.cit.aet.hephaestus.reviews.acrossworkspace;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckSourceAuthorization;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.nio.charset.StandardCharsets;
@@ -45,9 +45,9 @@ class PracticesAcrossWorkspaceIntegrationTest extends BaseIntegrationTest {
     EvidenceAuthorization evidenceAuthorization;
 
     // The fixture records no capture custody; the standing fences themselves are covered by
-    // ResultSourceAuthorizationTest and ResultVisibilityPolicyTest.
+    // CheckSourceAuthorizationTest and CheckVisibilityPolicyTest.
     @MockitoBean
-    ResultSourceAuthorization sources;
+    CheckSourceAuthorization sources;
 
     Scenario scenario;
 
@@ -64,10 +64,10 @@ class PracticesAcrossWorkspaceIntegrationTest extends BaseIntegrationTest {
                 .thenAnswer(i -> sameWorkspace(i.getArgument(0), i.getArgument(1)));
     }
 
-    static Set<UUID> sameWorkspace(long workspaceId, Collection<ResultFacts> rows) {
+    static Set<UUID> sameWorkspace(long workspaceId, Collection<CheckFacts> rows) {
         return rows.stream()
                 .filter(r -> r.workspaceId() == workspaceId)
-                .map(ResultFacts::id)
+                .map(CheckFacts::id)
                 .collect(Collectors.toSet());
     }
 
@@ -89,9 +89,9 @@ class PracticesAcrossWorkspaceIntegrationTest extends BaseIntegrationTest {
         for (int developer = 0; developer < 6; developer++) {
             var account = data.member(workspaceId);
             var work = data.onOtherWork(scenario);
-            data.result(
+            data.check(
                     new Scenario(scenario.workspace(), account, scenario.practice(), work.item()),
-                    developer < 3 ? ResultOutcome.MET : ResultOutcome.NOT_MET,
+                    developer < 3 ? CheckOutcome.MET : CheckOutcome.NOT_MET,
                     Instant.now().minus(Duration.ofDays(2)));
             developers.add(account.getId());
         }
@@ -141,7 +141,7 @@ class PracticesAcrossWorkspaceIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReturnCountsAndTheOpenFeedbackTileWhenAMemberReadsTheOverview() {
-        data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        data.check(scenario, CheckOutcome.NOT_MET, Instant.now());
         get("/practices/workspace-overview")
                 .expectStatus()
                 .isOk()
@@ -158,7 +158,7 @@ class PracticesAcrossWorkspaceIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReadTheTilesOverTheRequestedWindowWhenWorkIsOlderThanThirtyDays() {
-        data.result(scenario, ResultOutcome.MET, Instant.now().minus(Duration.ofDays(60)));
+        data.check(scenario, CheckOutcome.MET, Instant.now().minus(Duration.ofDays(60)));
         get("/practices/tiles?window=DAYS_30")
                 .expectStatus()
                 .isOk()
@@ -183,8 +183,8 @@ class PracticesAcrossWorkspaceIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldCountOnlyTheLastSevenDaysWhenTheTilesAskForThatWindow() {
-        data.result(scenario, ResultOutcome.MET, Instant.now().minus(Duration.ofDays(10)));
-        data.result(data.onOtherWork(scenario), ResultOutcome.MET, Instant.now().minus(Duration.ofDays(2)));
+        data.check(scenario, CheckOutcome.MET, Instant.now().minus(Duration.ofDays(10)));
+        data.check(data.onOtherWork(scenario), CheckOutcome.MET, Instant.now().minus(Duration.ofDays(2)));
         get("/practices/tiles?window=DAYS_7")
                 .expectStatus()
                 .isOk()
@@ -203,7 +203,7 @@ class PracticesAcrossWorkspaceIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldNotCountAnotherWorkspacesWorkWhenTheReadersWorkspaceHasNone() {
-        data.result(data.scenario(), ResultOutcome.NOT_MET, Instant.now());
+        data.check(data.scenario(), CheckOutcome.NOT_MET, Instant.now());
         get("/practices/tiles?window=ALL_TIME")
                 .expectStatus()
                 .isOk()

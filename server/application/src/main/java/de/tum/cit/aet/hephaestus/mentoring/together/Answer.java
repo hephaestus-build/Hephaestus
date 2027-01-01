@@ -37,7 +37,6 @@ public sealed interface Answer<T> {
         /** A problem is left out of a place without a reason. */
         NO_REASON,
         NOT_YOURS,
-        NOT_RELEASED,
         UNKNOWN,
     }
 }

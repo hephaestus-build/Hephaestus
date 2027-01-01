@@ -30,6 +30,17 @@ class JwtPrincipalFactoryRolesTest extends BaseUnitTest {
         assertThat(principal(active(2L, Account.AppRole.USER)).roles()).doesNotContain("app_admin", "admin");
     }
 
+    @Test
+    void shouldGrantEachRoleIndependently() {
+        var account = active(3, Account.AppRole.USER);
+        account.setOrganizationAdmin(true);
+        assertThat(principal(account).roles()).containsExactly("organization_admin");
+        account.setAppRole(Account.AppRole.APP_ADMIN);
+        assertThat(principal(account).roles()).containsExactlyInAnyOrder("app_admin", "organization_admin");
+        account.setOrganizationAdmin(false);
+        assertThat(principal(account).roles()).containsExactly("app_admin");
+    }
+
     private JwtPrincipal principal(Account account) {
         return factory.forAuthority(Objects.requireNonNull(account.getId()), IssuanceAuthorityFixture.of(account));
     }

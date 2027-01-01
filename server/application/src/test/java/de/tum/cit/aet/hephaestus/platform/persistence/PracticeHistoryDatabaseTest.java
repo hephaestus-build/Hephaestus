@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.platform.persistence;
 
-import static de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture.column;
-import static de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture.execute;
-import static de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture.migratedDatabase;
+import static de.tum.cit.aet.hephaestus.platform.persistence.PracticeDatabase.column;
+import static de.tum.cit.aet.hephaestus.platform.persistence.PracticeDatabase.execute;
+import static de.tum.cit.aet.hephaestus.platform.persistence.PracticeDatabase.withHistory;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -19,217 +19,8 @@ class PracticeHistoryDatabaseTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"prod", "dev"})
-    void shouldRetainPartialFailureAndUncertaintyWithoutRepeatingConfirmedCopies(String context) throws Exception {
-        var database = migratedDatabase(context);
-        assertThat(column(database, """
-            SELECT right(f.id::text,6) || '|' || f.state || '|' ||
-                (f.delivered_at='2026-01-01T00:01:30Z'::timestamptz) || '|' ||
-                coalesce(f.stop_reason,'none') || '|' ||
-                coalesce(split_part(s.idempotency_key,':',4) || '|' || s.state, 'no send')
-            FROM feedback f LEFT JOIN agent_action s ON s.lane_key='feedback:' || f.id
-            WHERE f.id IN('00000000-0000-0000-0000-000000992314',
-                '00000000-0000-0000-0000-000000992317','00000000-0000-0000-0000-000000992318')
-            ORDER BY f.id
-            """))
-                .containsExactly(
-                        "992314|FAILED|true|none|no send",
-                        "992317|UNCONFIRMED|true|DELIVERY_UNCONFIRMED|POST|ADMITTED",
-                        "992318|FAILED|true|none|no send");
-        assertThat(column(database, """
-            SELECT right(feedback_id::text,6) || '|' || kind || '|' || state || '|' ||
-                coalesce(external_ref,'none') || '|' || (posted_at IS NOT NULL)
-            FROM feedback_copy c JOIN comment_placement p ON p.copy_id=c.id WHERE feedback_id IN('00000000-0000-0000-0000-000000992317',
-                '00000000-0000-0000-0000-000000992318') ORDER BY feedback_id,position
-            """))
-                .containsExactly(
-                        "992317|SUMMARY|POSTED|provider:partial-uncertain|true",
-                        "992317|LINE_NOTE|WRITE_STARTED|none|false",
-                        "992318|SUMMARY|POSTED|provider:partial-failed|true",
-                        "992318|LINE_NOTE|FAILED|none|false");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"prod", "dev"})
-    void shouldPreserveEachReleasedOutcomeAndNegativeSeverity(String context) throws Exception {
-        var database = migratedDatabase(context);
-        assertThat(column(database, """
-            SELECT r.id::text || '|' || r.outcome || '|' || coalesce(s.severity,'NONE') || '|' || r.practice_version_id
-            FROM result r LEFT JOIN sighting s ON s.result_id=r.id AND s.workspace_id=r.workspace_id
-            WHERE r.id BETWEEN '00000000-0000-0000-0000-000000992521'::uuid
-                AND '00000000-0000-0000-0000-000000992526'::uuid ORDER BY r.id
-            """))
-                .containsExactly(
-                        "00000000-0000-0000-0000-000000992521|MET|NONE|992511",
-                        "00000000-0000-0000-0000-000000992522|DOES_NOT_APPLY|NONE|992512",
-                        "00000000-0000-0000-0000-000000992523|COULD_NOT_DETERMINE|NONE|992513",
-                        "00000000-0000-0000-0000-000000992524|NOT_MET|CRITICAL|992514",
-                        "00000000-0000-0000-0000-000000992525|NOT_MET|MAJOR|992515",
-                        "00000000-0000-0000-0000-000000992526|NOT_MET|MINOR|992516");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"prod", "dev"})
-    void shouldPreserveUnclaimedAccountsAndTheirMemberships(String context) throws Exception {
-        var database = migratedDatabase(context);
-        assertThat(column(
-                        database,
-                        "SELECT a.status || '|' || count(m.workspace_id) FROM identity i JOIN account a ON"
-                                + " a.id=i.account_id JOIN membership m ON m.account_id=a.id WHERE"
-                                + " i.provider_id=992102 AND i.provider_user_key='104' GROUP BY a.status"))
-                .containsExactly("UNCLAIMED|2");
-        assertThat(column(
-                        database,
-                        "SELECT count(*)::text FROM identity WHERE provider_id=992102 AND provider_user_key='105'"))
-                .containsExactly("0");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"prod", "dev"})
-    void shouldPreserveTheReviewFactsOfEarlierJobs(String context) throws Exception {
-        var database = migratedDatabase(context);
-        // An admission without its attempt is kept as a fact of the review.
-        assertThat(column(database, """
-            SELECT right(id::text, 6) || '|' || coalesce((checks->'MIGRATION'->'admission')::text, '-') FROM review
-            WHERE id IN ('00000000-0000-0000-0000-000000992111','00000000-0000-0000-0000-000000992113',
-                         '00000000-0000-0000-0000-000000992602')
-            ORDER BY id
-            """))
-                .containsExactly(
-                        "992111|-", "992113|{\"observationAdmissionDigest\": \"" + "d".repeat(64) + "\"}", "992602|-");
-        // A send that released projection retired keeps its approved text and posted reference. The approval is
-        // deleted.
-        assertThat(column(database, """
-            SELECT f.state || '|' || f.body || '|' || p.state || '|' || (c.body IS NULL) || '|' || p.external_ref
-                || '|' || coalesce(s.state,'no send') || '|' || (h.facts->'dispatch'->>'payloadCleared')
-                || '|' || (h.facts->>'approvalDigest' = repeat('f', 64))
-                || '|' || (SELECT count(*) FROM feedback_decision d WHERE d.feedback_id=f.id AND d.action='APPROVE')
-            FROM feedback f JOIN feedback_copy c ON c.feedback_id=f.id AND c.kind='SUMMARY' JOIN comment_placement p ON p.copy_id=c.id
-            LEFT JOIN agent_action s ON s.lane_key='feedback:' || f.id JOIN review r ON r.id=f.review_id
-            CROSS JOIN LATERAL (SELECT r.checks->'MIGRATION'->'feedback'->(f.id::text)->'MIGRATION' AS facts) h
-            WHERE f.id='00000000-0000-0000-0000-000000992319'
-            """))
-                .containsExactly("DELIVERED|Explain this change.|POSTED|true|provider:retired|no send|true|true|0");
-        // Two comments at one anchor keep their own ids and references; each receipt joins its comment by reference.
-        assertThat(column(database, """
-            SELECT right(c.id::text, 6) || '|' || c.kind || '|' || p.external_ref || '|' || p.write_key || '|' || p.state
-            FROM feedback_copy c JOIN comment_placement p ON p.copy_id=c.id WHERE c.feedback_id='00000000-0000-0000-0000-000000992320' ORDER BY c.position
-            """))
-                .containsExactly(
-                        "992340|FILE_NOTE|provider:file-a|approved:00000000-0000-0000-0000-000000992320:0|POSTED",
-                        "992341|FILE_NOTE|provider:file-b|approved:00000000-0000-0000-0000-000000992320:1|POSTED");
-        assertThat(column(database, """
-            SELECT c.body FROM feedback_copy c WHERE c.feedback_id='00000000-0000-0000-0000-000000992320' ORDER BY c.position
-            """)).containsExactly("Check the timeout.", "Check the retry limit.");
-        // Two accepted notes on the same lines but opposite sides stay two copies.
-        assertThat(column(database, """
-            SELECT c.side || '|' || c.body || '|' || p.state FROM feedback_copy c JOIN comment_placement p ON p.copy_id=c.id JOIN feedback f ON f.id=c.feedback_id
-            WHERE f.review_id='00000000-0000-0000-0000-000000992621' AND c.kind='LINE_NOTE' ORDER BY c.position
-            """))
-                .containsExactly("OLD|Explain the removed line.|WITHHELD", "NEW|Explain the added line.|WITHHELD");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"prod", "dev"})
-    void shouldPreserveItemAndEventIdentity(String context) throws Exception {
-        var database = migratedDatabase(context);
-        assertThat(column(
-                        database,
-                        "SELECT i.kind || '|' || i.source_id || '|' || (i.removed_at IS NOT NULL) || '|' ||"
-                                + " p.kind || '|' || p.source_id || '|' || (i.workspace_id=p.workspace_id) FROM"
-                                + " review r JOIN item i ON i.id=r.item_id JOIN item p ON p.id=i.parent_id WHERE"
-                                + " r.id='00000000-0000-0000-0000-000000992112'"))
-                .containsExactly("scm.pull_request_review|992119|true|scm.pull_request|992109|true");
-        assertThat(column(
-                        database,
-                        "SELECT e.name || '|' || e.actor_user_id || '|' || (e.item_id=r.item_id) FROM"
-                                + " item_event e JOIN review r ON r.id='00000000-0000-0000-0000-000000992112'"
-                                + " WHERE e.id='00000000-0000-0000-0000-000000992181'"))
-                .containsExactly("scm.pull_request_review.submitted|992104|true");
-        assertThat(column(database, """
-            SELECT q.state || '|' || (q.retry_at <= now()) || '|' || e.item_version || '|'
-                || (q.last_attempted_at = '2026-01-02T00:01:00Z'::timestamptz) || '|'
-                || (e.item_id = i.id) || '|' || e.actor_user_id
-            FROM item_event e JOIN review_occasion q ON q.id=e.id JOIN item i ON i.workspace_id=e.workspace_id
-                AND i.kind='scm.pull_request' AND i.source_id=992109
-            WHERE e.id='00000000-0000-0000-0000-000000992184'
-            """)).containsExactly("WAITING|true|pending-head|true|true|992103");
-        assertThat(column(database, """
-            SELECT e.id || '|' || e.name || '|' || e.item_version || '|' || i.kind || '|' || i.source_id || '|'
-                || (e.occurred_at = CASE WHEN e.found_by='WEBHOOK' THEN '2025-12-30T00:00:00Z'
-                                         ELSE '2025-12-31T00:00:00Z' END::timestamptz) || '|'
-                || e.found_by || '|' || q.state || '|' || q.reason || '|'
-                || (q.decided_at = '2025-12-30T00:00:05Z'::timestamptz) || '|'
-                || (q.decided_at > '2025-12-31T00:00:05Z'::timestamptz) || '|'
-                || coalesce((q.last_attempted_at = '2025-12-30T00:00:04Z'::timestamptz)::text, 'none') || '|'
-                || (q.retry_at IS NULL) || '|' || (e.actor_user_id IS NULL) || '|' || (e.requested_by_id IS NULL)
-            FROM item_event e JOIN review_occasion q ON q.id=e.id
-                JOIN item i ON i.id=e.item_id AND i.workspace_id=e.workspace_id
-            WHERE e.id IN ('00000000-0000-0000-0000-000000992185','00000000-0000-0000-0000-000000992186')
-            ORDER BY e.id
-            """))
-                .containsExactly(
-                        "00000000-0000-0000-0000-000000992185|scm.pull_request.reviewed"
-                                + "|sha~1111111111111111111111111111111111111111|scm.pull_request|992109|true"
-                                + "|WEBHOOK|WITHHELD|GATE_WITHHELD|true|false|true|true|true|true",
-                        "00000000-0000-0000-0000-000000992186|scm.pull_request.reviewed"
-                                + "|sha~2222222222222222222222222222222222222222|scm.pull_request|992109|true"
-                                + "|SYNC|WITHHELD|LEGACY_REVIEW_UNBOUND|false|true|none|true|true|true");
-        // A head-keyed review signal names no review: no review starts from it and nothing can claim it.
-        assertThat(column(database, """
-            SELECT (SELECT count(*) FROM review
-                     WHERE event_id IN ('00000000-0000-0000-0000-000000992185','00000000-0000-0000-0000-000000992186'))
-                || '|' || (SELECT count(*) FROM review_occasion
-                     WHERE id IN ('00000000-0000-0000-0000-000000992185','00000000-0000-0000-0000-000000992186')
-                       AND state IN ('RECORDED','WAITING') AND (retry_at IS NULL OR retry_at <= now()))
-            """)).containsExactly("0|0");
-        // A promoted GitHub issue stub keeps its own removed issue item beside the live pull request item.
-        assertThat(column(database, """
-            SELECT i.kind || '|' || (i.removed_at IS NOT NULL) || '|' || p.kind || '|' || p.source_id
-            FROM item i JOIN item p ON p.id=i.parent_id
-            WHERE i.workspace_id=992101 AND i.source_id=992109 AND i.kind IN ('scm.issue','scm.pull_request')
-            ORDER BY i.kind
-            """))
-                .containsExactly(
-                        "scm.issue|true|scm.repository|992108", "scm.pull_request|false|scm.repository|992108");
-        assertThat(column(database, """
-            SELECT e.id || '|' || e.name || '|' || e.item_version || '|' || i.kind || '|' || q.state || '|' || q.reason
-                || '|' || (q.decided_at = e.occurred_at + interval '5 seconds') || '|' || (q.retry_at IS NULL)
-            FROM item_event e JOIN review_occasion q ON q.id=e.id
-                JOIN item i ON i.id=e.item_id AND i.workspace_id=e.workspace_id
-            WHERE e.id IN ('00000000-0000-0000-0000-000000992187','00000000-0000-0000-0000-000000992188')
-            ORDER BY e.id
-            """))
-                .containsExactly(
-                        "00000000-0000-0000-0000-000000992187|scm.issue.opened|dig~stub-opened|scm.issue|WITHHELD"
-                                + "|GATE_WITHHELD|true|true",
-                        "00000000-0000-0000-0000-000000992188|scm.issue.opened|dig~stub-edited|scm.issue|EXPIRED"
-                                + "|ITEM_GONE|true|true");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"prod", "dev"})
-    void shouldPreserveSourceRequirementsAndNativeIndexes(String context) throws Exception {
-        var database = migratedDatabase(context);
-        assertThat(column(database, """
-                SELECT id || '|' || (definition #>> '{reads,sources,0,source}') || '|' ||
-                    (definition #>> '{reads,sources,0,need}')
-                FROM practice_version WHERE (id = 992131 OR id = (SELECT current_version_id FROM practice WHERE id = 992121))
-                    AND definition #> '{reads,contract}' IS NULL ORDER BY id
-                """))
-                .containsExactly("992131|scm.pull-request.core|REQUIRED", "992532|scm.pull-request.core|REQUIRED");
-        assertThat(
-                        column(
-                                database,
-                                "SELECT count(*)::text FROM information_schema.tables WHERE table_schema='public' AND"
-                                        + " table_name IN"
-                                        + " ('observation','practice_result','practice_observation','agent_job','artifact_signal','identity_link','workspace_membership')"))
-                .containsExactly("0");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"prod", "dev"})
     void shouldEnforceTenantAndEvidenceConstraints(String context) throws Exception {
-        var database = migratedDatabase(context);
+        var database = withHistory(context);
         assertThatThrownBy(() ->
                         execute(database, "DELETE FROM membership WHERE workspace_id=992101 AND account_id=992106"))
                 .rootCause()
@@ -242,14 +33,14 @@ class PracticeHistoryDatabaseTest {
                                 + " result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,revision,about_account_id,about_role,outcome,summary,evidence_version,recorded_at)"
                                 + " SELECT"
                                 + " gen_random_uuid(),workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,revision,about_account_id,about_role,outcome,summary,0,recorded_at"
-                                + " FROM result WHERE id='"
+                                + " FROM review_check WHERE id='"
                                 + RESULT + "'"))
                 .hasRootCauseInstanceOf(SQLException.class)
                 .hasMessageContaining("evidence version 1");
         assertThatThrownBy(() -> execute(
                         database,
                         "INSERT INTO"
-                                + " evidence(id,workspace_id,result_id,ordinal,use,source,quote,digest)"
+                                + " evidence(id,workspace_id,check_id,ordinal,use,source,quote,digest)"
                                 + " VALUES(gen_random_uuid(),992201,'"
                                 + RESULT + "',90,'CLAIM','scm.pull-request.core','x','x')"))
                 .rootCause()
@@ -260,42 +51,8 @@ class PracticeHistoryDatabaseTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"prod", "dev"})
-    void shouldWithholdSuppressedFeedbackWithoutCreatingAnUnattemptedCopy(String context) throws Exception {
-        var database = migratedDatabase(context);
-        assertThat(column(
-                        database,
-                        "SELECT state || '|' || stop_reason FROM feedback WHERE"
-                                + " id='00000000-0000-0000-0000-000000992316'"))
-                .containsExactly("WITHHELD|OUTSIDE_CURRENT_SCOPE");
-        assertThat(column(
-                        database,
-                        "SELECT id::text FROM feedback_copy WHERE feedback_id='00000000-0000-0000-0000-000000992316'"))
-                .isEmpty();
-        assertThat(column(
-                        database,
-                        "SELECT state FROM comment_placement WHERE copy_id='00000000-0000-0000-0000-000000992332'"))
-                .containsExactly("WRITE_STARTED");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"prod", "dev"})
-    void shouldPreservePracticeStateFiltersAndWorkspaceReviewScope(String context) throws Exception {
-        var database = migratedDatabase(context);
-        assertThat(column(
-                        database,
-                        "SELECT review_scope_repositories || '|' || review_scope_people FROM review_settings WHERE"
-                                + " workspace_id=992101"))
-                .containsExactly("ALL|ALL");
-        assertThat(column(
-                        database,
-                        "SELECT definition->'reviewOn'->'state'->'state' FROM practice_version WHERE id=992131"))
-                .containsExactly("[\"OPEN\"]");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"prod", "dev"})
     void shouldPreserveImmutableConsentFacts(String context) throws Exception {
-        var database = migratedDatabase(context);
+        var database = withHistory(context);
         assertThat(column(
                         database,
                         "SELECT account_id || '|' || purpose || '|' || granted || '|' || mechanism || '|' ||"
@@ -311,7 +68,7 @@ class PracticeHistoryDatabaseTest {
     @ParameterizedTest
     @ValueSource(strings = {"prod", "dev"})
     void shouldRejectInvalidReadbackWithoutChangingPostedCopies(String context) throws Exception {
-        var database = migratedDatabase(context);
+        var database = withHistory(context);
         assertThatThrownBy(() -> execute(
                         database,
                         "UPDATE comment_placement SET readback='NOT_A_READBACK' WHERE"
@@ -328,36 +85,6 @@ class PracticeHistoryDatabaseTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"prod", "dev"})
-    void shouldPreserveFeedbackDecisionAndResponseHistory(String context) throws Exception {
-        var database = migratedDatabase(context);
-        assertThat(column(
-                        database,
-                        "SELECT action || '|' || actor_account_id || '|' || note FROM feedback_decision"
-                                + " WHERE feedback_id='00000000-0000-0000-0000-000000992161' ORDER BY decided_at"))
-                .containsExactly("WITHDRAW|992106|Scope correction", "RESTORE|992106|Scope confirmed");
-        assertThat(column(
-                        database,
-                        "SELECT f.person_account_id::text || '|' || r.resolution || '|' || r.usefulness FROM"
-                                + " feedback_response r JOIN feedback f ON f.id=r.feedback_id AND"
-                                + " f.workspace_id=r.workspace_id WHERE r.id='00000000-0000-0000-0000-000000992263'"))
-                .containsExactly("992106|ADDRESSED|HELPFUL");
-        assertThat(column(database, """
-            SELECT id::text || '|' || coalesce(resolution,'NONE') || '|' || coalesce(usefulness,'NONE')
-                || '|' || coalesce(comment,'NONE') || '|' || to_char(created_at AT TIME ZONE 'UTC','HH24:MI:SS')
-            FROM feedback_response
-            WHERE id IN ('00000000-0000-0000-0000-000000992281',
-                '00000000-0000-0000-0000-000000992282','00000000-0000-0000-0000-000000992283')
-                AND workspace_id=992101 AND feedback_id='00000000-0000-0000-0000-000000992161'
-            ORDER BY created_at
-            """))
-                .containsExactly(
-                        "00000000-0000-0000-0000-000000992281|DISAGREE|UNHELPFUL|The cited revision already explains why.|00:04:00",
-                        "00000000-0000-0000-0000-000000992282|NOT_APPLICABLE|NONE|This change has no retry behavior.|00:05:00",
-                        "00000000-0000-0000-0000-000000992283|NONE|HELPFUL|NONE|00:06:00");
-    }
-
-    @ParameterizedTest
     @CsvSource(
             value = {
                 "prod,CATALOG_PRACTICE,992101",
@@ -370,7 +97,7 @@ class PracticeHistoryDatabaseTest {
             nullValues = "NULL")
     void shouldRejectAuditEntriesOutsideTheirDeclaredScope(
             String context, String entityType, @Nullable Long workspaceId) throws Exception {
-        var database = migratedDatabase(context);
+        var database = withHistory(context);
         String scope = workspaceId == null ? "NULL" : workspaceId.toString();
         assertThatThrownBy(() -> execute(database, """
             INSERT INTO config_audit_event(id,workspace_id,actor_kind,entity_type,entity_id,action,

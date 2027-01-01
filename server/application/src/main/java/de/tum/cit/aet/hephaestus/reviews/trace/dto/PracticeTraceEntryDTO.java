@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.reviews.trace.dto;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCheckCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRefDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewResultCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReasonCountDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -26,9 +26,9 @@ public record PracticeTraceEntryDTO(
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
                 description = "The outcome counts of the review; null without a review, and for a personal review,"
-                        + " whose observations are private")
+                        + " whose checks are private")
         @Nullable
-        ReviewResultCountsDTO results,
+        ReviewCheckCountsDTO checks,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ReasonCountDTO> withheldReasons) {
     public PracticeTraceEntryDTO {

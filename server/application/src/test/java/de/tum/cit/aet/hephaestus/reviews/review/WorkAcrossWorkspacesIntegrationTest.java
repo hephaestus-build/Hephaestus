@@ -6,11 +6,11 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
-import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLookupData.Mirrored;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
@@ -92,7 +92,7 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
 
     final Set<Long> permitted = ConcurrentHashMap.newKeySet();
 
-    /** One work in two workspaces of one caller, each with one recorded result of the caller. */
+    /** One work in two workspaces of one caller, each with one recorded check of the caller. */
     record TwoWorkspaces(Scenario first, Scenario second, Mirrored mirrored) {
         String token() {
             return ReviewIntegrationData.memberToken(first);
@@ -115,11 +115,11 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
                         ArgumentMatchers.anyLong(), ArgumentMatchers.anyCollection(), ArgumentMatchers.any()))
                 .thenAnswer(call -> {
                     long workspace = call.getArgument(0);
-                    Collection<ResultFacts> rows = call.getArgument(1);
+                    Collection<CheckFacts> rows = call.getArgument(1);
                     return permitted.contains(workspace)
                             ? rows.stream()
                                     .filter(row -> row.workspaceId() == workspace)
-                                    .map(ResultFacts::id)
+                                    .map(CheckFacts::id)
                                     .collect(Collectors.toSet())
                             : Set.<UUID>of();
                 });
@@ -134,8 +134,8 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
         ItemRef secondItem = lookup.monitorToo(other.workspace(), IdentityProviderType.GITHUB, mirrored);
         var onFirst = onWork(first.workspace(), first.account(), first.practice(), firstItem);
         var onSecond = onWork(other.workspace(), first.account(), other.practice(), secondItem);
-        data.result(onFirst, ResultOutcome.NOT_MET, Instant.now().minusSeconds(60));
-        data.result(onSecond, ResultOutcome.NOT_MET, Instant.now().minusSeconds(60));
+        data.check(onFirst, CheckOutcome.NOT_MET, Instant.now().minusSeconds(60));
+        data.check(onSecond, CheckOutcome.NOT_MET, Instant.now().minusSeconds(60));
         return new TwoWorkspaces(onFirst, onSecond, mirrored);
     }
 
@@ -239,7 +239,7 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldFollowTheSameRequestBeforeItsFirstObservation() {
+    void shouldFollowTheSameRequestBeforeItsFirstCheck() {
         var two = twoWorkspaces();
         var work = two.first();
         var ws = work.workspace();
@@ -258,7 +258,7 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
             assertThat(receipt.get("review").get("id").asString())
                     .isEqualTo(request.getId().toString());
             assertThat(receipt.get("review").get("status").asString()).isEqualTo(status.name());
-            assertThat(receipt.get("results")).isEmpty();
+            assertThat(receipt.get("checks")).isEmpty();
             assertThat(receipt.get("events")).isEmpty();
             assertThat(receipt)
                     .isEqualTo(ownTrace(
@@ -414,11 +414,11 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
         var answer = resolve(two.token(), two.url());
 
         var shown = entry(answer, two.first().workspace());
-        assertThat(shown.get("trace").get("results").size()).isOne();
-        assertThat(shown.toString()).contains("Recorded result", "A recorded problem");
+        assertThat(shown.get("trace").get("checks").size()).isOne();
+        assertThat(shown.toString()).contains("Recorded check", "A recorded problem");
         var withheld = entry(answer, two.second().workspace());
-        assertThat(withheld.get("trace").get("results")).isEmpty();
-        assertThat(withheld.toString()).doesNotContain("Recorded result", "A recorded problem");
+        assertThat(withheld.get("trace").get("checks")).isEmpty();
+        assertThat(withheld.toString()).doesNotContain("Recorded check", "A recorded problem");
         assertEqualToTheWorkspaceRoutes(withheld, two.token(), two.url());
     }
 
@@ -501,7 +501,7 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
         var one = data.scenario();
         var mirrored = lookup.mirror(one.workspace(), IdentityProviderType.GITHUB, true);
         var onWork = onWork(one.workspace(), one.account(), one.practice(), lookup.register(one.workspace(), mirrored));
-        data.result(onWork, ResultOutcome.NOT_MET, Instant.now().minusSeconds(60));
+        data.check(onWork, CheckOutcome.NOT_MET, Instant.now().minusSeconds(60));
         permitted.add(one.workspace().getId());
         String token = ReviewIntegrationData.memberToken(one);
         String url = mirrored.url();
@@ -529,9 +529,9 @@ class WorkAcrossWorkspacesIntegrationTest extends BaseIntegrationTest {
             var other = data.inAnotherWorkspace(one);
             join(one.account(), other.workspace(), Membership.WorkspaceRole.MEMBER);
             var ref = lookup.monitorToo(other.workspace(), IdentityProviderType.GITHUB, mirrored);
-            data.result(
+            data.check(
                     onWork(other.workspace(), one.account(), other.practice(), ref),
-                    ResultOutcome.NOT_MET,
+                    CheckOutcome.NOT_MET,
                     Instant.now().minusSeconds(60));
             permitted.add(other.workspace().getId());
         }

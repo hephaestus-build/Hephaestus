@@ -23,7 +23,7 @@ import type {
 	PracticeProfileOverview,
 	PracticeProposal,
 	PracticeStanding,
-	PracticeStandingResult,
+	PracticeStandingCheck,
 	ProductFeedbackSharing,
 	ReviewedPractice,
 	Tool,
@@ -67,16 +67,16 @@ const reader: CurrentUserView = {
 
 function result(
 	item: Wire<ItemRef>,
-	outcome: PracticeStandingResult["outcome"],
+	outcome: PracticeStandingCheck["outcome"],
 	title: string,
 	deliveredFeedback: string | null = null,
-): Wire<PracticeStandingResult> {
+): Wire<PracticeStandingCheck> {
 	return {
 		deliveredFeedback,
 		item,
 		origin: "EVENT",
 		outcome,
-		resultId: `${item.id}-${title}`,
+		checkId: `${item.id}-${title}`,
 		severity: outcome === "NOT_MET" ? "MINOR" : null,
 		title,
 	};
@@ -92,7 +92,7 @@ interface Group {
 		slug: string;
 		name: string;
 		standing: PracticeStanding["standing"];
-		results: Wire<PracticeStandingResult>[];
+		checks: Wire<PracticeStandingCheck>[];
 	}[];
 }
 
@@ -108,7 +108,7 @@ const groups: Group[] = [
 				slug: "describe-what-and-why",
 				standing: "STRENGTH",
 				name: "Describe what changed and why",
-				results: [
+				checks: [
 					result(retries, "MET", "The description names the failure that the retries fix."),
 					result(paging, "MET", "The description explains why the query needs pages."),
 				],
@@ -117,7 +117,7 @@ const groups: Group[] = [
 				slug: "states-how-to-verify-the-change",
 				standing: "DEVELOPING",
 				name: "State how to verify the change",
-				results: [
+				checks: [
 					result(paging, "NOT_MET", "The description does not say how to check the paging."),
 					result(
 						metrics,
@@ -140,7 +140,7 @@ const groups: Group[] = [
 				slug: "engaging-with-inline-review-comments",
 				standing: "STRENGTH",
 				name: "Respond to each review comment",
-				results: [
+				checks: [
 					result(retries, "MET", "Each review comment has a reply or a follow-up commit."),
 					result(paging, "MET", "The open question about page size has an answer."),
 				],
@@ -158,7 +158,7 @@ const groups: Group[] = [
 				slug: "ships-tests-with-the-change",
 				standing: "MIXED",
 				name: "Include tests with the change",
-				results: [
+				checks: [
 					result(
 						retries,
 						"NOT_MET",
@@ -183,8 +183,8 @@ const practiceStandings: Wire<PracticeStanding>[] = groups.flatMap((group) =>
 		name: practice.name,
 		slug: practice.slug,
 		standing: practice.standing,
-		strengths: practice.results.filter((observed) => observed.outcome === "MET"),
-		toWorkOn: practice.results.filter((observed) => observed.outcome === "NOT_MET"),
+		strengths: practice.checks.filter((observed) => observed.outcome === "MET"),
+		toWorkOn: practice.checks.filter((observed) => observed.outcome === "NOT_MET"),
 		trendSupport: null,
 		whatGoodLooksLike: null,
 		whyItMatters: null,
@@ -203,7 +203,7 @@ const groupStandings: Wire<PracticeGroupStanding>[] = groups.map((group) => ({
 	groupSlug: group.slug,
 	guidance: null,
 	guidanceSource: null,
-	results: group.practices.flatMap((practice) => practice.results),
+	checks: group.practices.flatMap((practice) => practice.checks),
 	sources: [{ count: 4, itemKind: "scm.pull_request" }],
 	standing: group.standing,
 	trendSupport: null,
@@ -221,7 +221,7 @@ const reviewedPractices: Wire<ReviewedPractice>[] = groups.flatMap((group) =>
 
 const overview: Wire<PracticeProfileOverview> = {
 	activeReview: null,
-	finishedWithoutObservations: null,
+	finishedWithoutChecks: null,
 	reviewReadiness: {
 		blocker: null,
 		events: ["scm.pull_request.opened", "scm.pull_request.ready"],
@@ -273,7 +273,7 @@ function feedback(
 		evidence: evidence.map((piece, index) => ({
 			item: piece.item,
 			recordedAt: daysAgo(piece.daysAgo),
-			resultId: `${id}-result-${index}`,
+			checkId: `${id}-result-${index}`,
 			reviewId: `${id}-review-${index}`,
 			summary: piece.summary,
 		})),
@@ -837,7 +837,7 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 	http.get(`${ws}/practices/reviews/tab-counts`, () =>
 		HttpResponse.json({
 			reviews: 0,
-			results: 0,
+			checks: 0,
 			problems: 0,
 			feedback: noReviewFeedback.totalElements,
 		}),

@@ -6,7 +6,7 @@ import { claimCurrentnessNote, currentnessCopy } from "./claim-currentness";
 const CAPTURED_AT = new Date(2026, 10, 3, 14, 5);
 
 describe("currentnessCopy", () => {
-	it("says nothing about a current observation", () => {
+	it("says nothing about a current check", () => {
 		expect(
 			currentnessCopy({
 				currentness: "CURRENT",
@@ -23,11 +23,9 @@ describe("currentnessCopy", () => {
 			capturedAt: null,
 		});
 
-		expect(copy?.badge).toBe("Unverified observation");
-		expect(copy?.note).toBe("We cannot verify what this observation was based on.");
-		expect(copy?.description).toMatch(
-			/^The record of what this observation was based on is missing/u,
-		);
+		expect(copy?.badge).toBe("Unverified check");
+		expect(copy?.note).toBe("We cannot verify what this check was based on.");
+		expect(copy?.description).toMatch(/^The record of what this check was based on is missing/u);
 	});
 
 	it("says that the work could not be read, and the time of the work it is based on, when the work is unreadable", () => {
@@ -39,29 +37,29 @@ describe("currentnessCopy", () => {
 
 		expect(copy?.badge).toBe("Cannot verify now");
 		expect(copy?.note).toBe(
-			"We could not read the current work to check this observation. It is based on the work as of 3 November 2026, 2:05 pm.",
+			"We could not read the current work to check this check. It is based on the work as of 3 November 2026, 2:05 pm.",
 		);
 		expect(copy?.description).toContain("It is not shown as current until we can check it again.");
 		expect(copy?.description).not.toContain("missing");
 	});
 
-	it("omits the time when an unreadable observation has none", () => {
+	it("omits the time when an unreadable check has none", () => {
 		expect(
 			claimCurrentnessNote({
 				currentness: "UNVERIFIABLE",
 				unverifiableReason: "WORK_UNREADABLE",
 				capturedAt: null,
 			}),
-		).toBe("We could not read the current work to check this observation.");
+		).toBe("We could not read the current work to check this check.");
 	});
 
-	it("claims no reason when an unverifiable observation names none", () => {
+	it("claims no reason when an unverifiable check names none", () => {
 		expect(
 			claimCurrentnessNote({
 				currentness: "UNVERIFIABLE",
 				unverifiableReason: null,
 				capturedAt: null,
 			}),
-		).toBe("We cannot check this observation against the current work.");
+		).toBe("We cannot check this check against the current work.");
 	});
 });

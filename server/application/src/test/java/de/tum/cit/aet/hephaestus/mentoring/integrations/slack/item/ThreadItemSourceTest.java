@@ -68,7 +68,7 @@ class ThreadItemSourceTest extends BaseUnitTest {
     private final MessageTeams connections = mock(MessageTeams.class);
     private final GitProviderRegistry providers = mock(GitProviderRegistry.class);
     private final JsonMapper mapper = JsonMapper.builder().build();
-    private final ItemRef item = new ItemRef(7L, 41L, ThreadEvents.THREAD, 19L, null, 21L, "SLACK");
+    private final ItemRef item = new ItemRef(7L, 41L, ThreadEvents.THREAD, 21L);
     private ThreadItemSource source;
 
     @BeforeEach
@@ -267,7 +267,7 @@ class ThreadItemSourceTest extends BaseUnitTest {
     void shouldSayAThreadFromAnotherWorkspaceIsNotVisibleThere() {
         readyThread();
         assertCode(
-                new ItemRef(8L, 41L, ThreadEvents.THREAD, 19L, null, 21L, "SLACK"), ItemCaptureCode.ITEM_NOT_VISIBLE);
+                new ItemRef(8L, 41L, ThreadEvents.THREAD, 21L), ItemCaptureCode.ITEM_NOT_VISIBLE);
     }
 
     @Test
@@ -409,7 +409,7 @@ class ThreadItemSourceTest extends BaseUnitTest {
         assertThat(source.permits(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isFalse();
         assertThat(source.permits(
-                        new ItemRef(8L, 41L, ThreadEvents.THREAD, 19L, null, 21L, "SLACK"),
+                        new ItemRef(8L, 41L, ThreadEvents.THREAD, 21L),
                         SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isFalse();
     }
@@ -453,7 +453,7 @@ class ThreadItemSourceTest extends BaseUnitTest {
         assertThat(source.permits(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))
                 .isFalse();
         assertThat(source.permits(
-                        new ItemRef(8L, 41L, ThreadEvents.THREAD, 19L, null, 21L, "SLACK"),
+                        new ItemRef(8L, 41L, ThreadEvents.THREAD, 21L),
                         SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY,
                         human))
                 .isFalse();
@@ -462,7 +462,7 @@ class ThreadItemSourceTest extends BaseUnitTest {
     @Test
     void shouldRejectAnUnboundThreadAndAnotherImportOfTheSameTeam() {
         var candidate = readableThread();
-        var unbound = new ItemRef(7L, 41L, ThreadEvents.THREAD, 19L, null);
+        var unbound = new ItemRef(7L, 41L, ThreadEvents.THREAD, null);
         assertCode(unbound, ItemCaptureCode.ITEM_NOT_VISIBLE);
         when(candidate.getConnectionId()).thenReturn(22L);
         assertCode(item, ItemCaptureCode.ITEM_NOT_VISIBLE);

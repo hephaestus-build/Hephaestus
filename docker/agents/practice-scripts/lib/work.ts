@@ -15,7 +15,7 @@ import {
 } from "../kits/scm/review.ts";
 import type { DiffFile } from "../kits/scm/types.ts";
 import type { RecordReader } from "./core/record.ts";
-import type { Evidence } from "./result.ts";
+import type { Evidence } from "./review-check.ts";
 import type { Json, Part, Source, Work } from "./workflow.ts";
 
 type RecordFields<K extends keyof typeof records> = keyof z.output<(typeof records)[K]["schema"]>;

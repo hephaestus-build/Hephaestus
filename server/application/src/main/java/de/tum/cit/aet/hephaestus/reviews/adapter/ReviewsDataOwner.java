@@ -40,7 +40,7 @@ final class ReviewsDataOwner implements DataOwner {
     public Found find(Search search) {
         if (!(search instanceof Sources(var person))) return local.find(search);
         return new Person(person.withEvidence(
-                person.derivedJobIds(), union(person.derivedResultIds(), cases.resultsWithoutMakers(person))));
+                person.derivedJobIds(), union(person.derivedCheckIds(), cases.resultsWithoutMakers(person))));
     }
 
     private static List<UUID> union(List<UUID> known, Set<UUID> found) {
@@ -61,7 +61,6 @@ final class ReviewsDataOwner implements DataOwner {
     public List<Section> export(ExportRequest request) {
         if (!(request instanceof Current current)) return local.records((Frozen) request);
         return List.of(new Section(
-                PortableField.BOARD_REVIEW_OBSERVATIONS,
-                mapper.valueToTree(reviews.observations(current.accountId()))));
+                PortableField.BOARD_REVIEW_CHECKS, mapper.valueToTree(reviews.checks(current.accountId()))));
     }
 }

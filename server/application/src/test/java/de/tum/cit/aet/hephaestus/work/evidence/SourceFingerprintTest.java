@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.work.evidence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.reviews.check.CheckFreshness;
 import de.tum.cit.aet.hephaestus.reviews.context.CapturedSourceFingerprints;
 import de.tum.cit.aet.hephaestus.reviews.context.JobFolderIndexBuilder;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
@@ -31,7 +31,7 @@ class SourceFingerprintTest {
     private final SourceKind kind = new SourceKind("scm.pull-request.core");
 
     @Test
-    void shouldKeepTheSameFingerprintWhenOnlyObservationTimesChange() {
+    void shouldKeepTheSameFingerprintWhenOnlyCheckTimesChange() {
         var first = record("{\"title\":\"A change\",\"basis\":{\"captured_at\":\"2026-01-01\"}}");
         var later = record("{\"basis\":{\"captured_at\":\"2026-02-01\"},\"title\":\"A change\"}");
         assertThat(first).isEqualTo(later);
@@ -135,7 +135,7 @@ class SourceFingerprintTest {
     }
 
     @Test
-    void shouldIgnoreOnlyTheChecksObservationTimeAndKeepRunContent() {
+    void shouldIgnoreOnlyTheChecksCheckTimeAndKeepRunContent() {
         var checks = new SourceKind("scm.pull-request.checks");
         var first = mapper.readTree(
                 "{\"head_check_runs\":{\"observed_at\":\"first\",\"complete\":true,\"runs\":[{\"name\":\"Build\",\"completed_at\":\"first\"}]}}");
@@ -204,12 +204,12 @@ class SourceFingerprintTest {
         var diff = new SourceKind("scm.pull-request.diff");
         var captured = Map.of(kind, "a".repeat(64), diff, "b".repeat(64));
         var changed = Map.of(kind, "c".repeat(64), diff, "b".repeat(64));
-        assertThat(ResultFreshness.compare(captured, changed)).isEqualTo(Currentness.STALE);
-        assertThat(ResultFreshness.compare(Map.of(diff, "b".repeat(64)), changed))
+        assertThat(CheckFreshness.compare(captured, changed)).isEqualTo(Currentness.STALE);
+        assertThat(CheckFreshness.compare(Map.of(diff, "b".repeat(64)), changed))
                 .isEqualTo(Currentness.CURRENT);
-        assertThat(ResultFreshness.compare(captured, Map.of(diff, "b".repeat(64))))
+        assertThat(CheckFreshness.compare(captured, Map.of(diff, "b".repeat(64))))
                 .isEqualTo(Currentness.UNVERIFIABLE);
-        assertThat(ResultFreshness.compare(Map.of(), changed)).isEqualTo(Currentness.UNVERIFIABLE);
+        assertThat(CheckFreshness.compare(Map.of(), changed)).isEqualTo(Currentness.UNVERIFIABLE);
     }
 
     @Test

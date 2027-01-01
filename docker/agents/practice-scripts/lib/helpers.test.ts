@@ -26,8 +26,8 @@ void test("branches keep their order and report one failure each", async () => {
 		failed: (label, error) => {
 			errors.push(`${label} ${String(error)}`);
 		},
-		save: async (results) => {
-			saved.push(...results);
+		save: async (reviewChecks) => {
+			saved.push(...reviewChecks);
 		},
 		workflow: async () => {
 			throw new Error("Unexpected fake runtime call.");
@@ -76,7 +76,7 @@ void test("branches keep their order and report one failure each", async () => {
 		],
 		sources: [],
 	} satisfies Practice;
-	const results = await perPerson(
+	const reviewChecks = await perPerson(
 		[reviewer, { ...reviewer, key: "whole-work", people: [] }, { ...reviewer, key: "failed" }],
 		async (practice, person) => {
 			if (practice.key === "failed" && person?.id === "456") {
@@ -86,7 +86,7 @@ void test("branches keep their order and report one failure each", async () => {
 		},
 	);
 	assert.deepEqual(
-		results.map(({ practice, person }) => [practice, person]),
+		reviewChecks.map(({ practice, person }) => [practice, person]),
 		[
 			[reviewer.key, "123"],
 			[reviewer.key, "456"],

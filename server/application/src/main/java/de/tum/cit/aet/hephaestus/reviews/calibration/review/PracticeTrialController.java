@@ -47,7 +47,7 @@ public class PracticeTrialController {
             operationId = "startPracticeTrial",
             summary = "Try a practice on one item",
             description =
-                    "Runs the practice on the item as a review does, but records no observation and sends no"
+                    "Runs the practice on the item as a review does, but records no check and sends no"
                             + " feedback. The trial counts against the workspace's AI budget. Retry with the same Idempotency-Key to read the same trial. Use a new UUID for a new trial.")
     @ApiResponse(
             responseCode = "202",

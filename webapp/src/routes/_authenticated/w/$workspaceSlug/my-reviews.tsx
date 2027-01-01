@@ -109,7 +109,7 @@ function MyReviewsRoute() {
 				profile={
 					reviewId !== undefined && practicesEnabled === true ? (
 						<ReviewLink workspaceSlug={workspaceSlug} reviewId={reviewId}>
-							Open observations and evidence
+							Open checks and evidence
 						</ReviewLink>
 					) : undefined
 				}

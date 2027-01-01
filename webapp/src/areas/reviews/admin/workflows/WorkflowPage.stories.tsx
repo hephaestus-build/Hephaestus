@@ -37,7 +37,7 @@ export const Source = meta.story({
 		await userEvent.click(step);
 		await expect(step).toHaveAttribute("aria-pressed", "true");
 		await userEvent.click(canvas.getByRole("button", { name: "Guidance" }));
-		await expect(canvas.getByText("Mentor of Calibration")).toBeVisible();
+		await expect(canvas.getByText("Hephaestus during calibration")).toBeVisible();
 		await expectNoPageOverflow();
 	},
 });
@@ -78,6 +78,6 @@ export const Unavailable = meta.story({
 export const CalibrationFromReview = meta.story({
 	args: { guidanceOpen: true, initialLine: graph.sequence[0]?.line },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Mentor of Calibration")).toBeVisible();
+		await expect(canvas.getByText("Hephaestus during calibration")).toBeVisible();
 	},
 });

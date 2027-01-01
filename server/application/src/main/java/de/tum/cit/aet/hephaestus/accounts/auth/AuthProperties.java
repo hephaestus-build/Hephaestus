@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.auth;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationCredentials;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiSettings;
 import java.net.URI;
@@ -119,7 +120,7 @@ public record AuthProperties(
     /** Public API URLs use the configured API origin, never a request Host or forwarded host. */
     @Override
     public String apiBaseUrl() {
-        return UriComponentsBuilder.fromUri(issuer)
+        return UriComponentsBuilder.fromUri(OrganizationContext.publicAddress(issuer))
                 .replacePath(ApiPath.PREFIX)
                 .replaceQuery(null)
                 .fragment(null)

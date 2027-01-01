@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmission;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckAdmission;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
@@ -14,6 +14,9 @@ import de.tum.cit.aet.hephaestus.reviews.review.report.ProblemComparison;
 import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
 import de.tum.cit.aet.hephaestus.reviews.spi.About;
 import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckEvidence;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
@@ -21,9 +24,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.InapplicabilityWarrant;
 import de.tum.cit.aet.hephaestus.reviews.spi.IntroducedBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.OpenQuestion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -53,11 +53,11 @@ public class ReviewAdmissionData {
     private final ReviewRepository reviews;
     private final ReviewPracticeRepository practices;
     private final ReviewItemRepository items;
-    private final ResultAdmission admission;
+    private final CheckAdmission admission;
     private final FeedbackModeQuery modes;
     private final JsonMapper json;
     private final PracticeVersionService versions;
-    private final ReviewIntegrationData resultData;
+    private final ReviewIntegrationData checkData;
 
     public record Pending(
             ReviewIntegrationData.Scenario scenario,
@@ -169,12 +169,12 @@ public class ReviewAdmissionData {
                 .practiceId(scenario.practice().getId())
                 .practiceVersionId(scenario.practice().getCurrentVersion().getId())
                 .status(ReviewPracticeStatus.READY)
-                .captureDecision(resultData.capturedSources(scenario))
-                .method(resultData.method())
+                .captureDecision(checkData.capturedSources(scenario))
+                .method(checkData.method())
                 .build());
         var job = UUID.randomUUID();
         var detail = copiesRecorded();
-        resultData.freeze(review, developerId, scenario.practice());
+        checkData.freeze(review, developerId, scenario.practice());
         items.saveAndFlush(ReviewItem.builder()
                 .workspaceId(scenario.workspace().getId())
                 .reviewId(review.getId())
@@ -259,7 +259,7 @@ public class ReviewAdmissionData {
                 .method(pinned.getMethod())
                 .build());
         var detail = copiesRecorded();
-        resultData.freeze(pending.review(), pending.developerId(), practice);
+        checkData.freeze(pending.review(), pending.developerId(), practice);
         items.saveAndFlush(ReviewItem.builder()
                 .workspaceId(scenario.workspace().getId())
                 .reviewId(pending.review().getId())
@@ -274,21 +274,21 @@ public class ReviewAdmissionData {
     /** Gives the pending review its open run. */
     @Transactional
     public void running(Pending pending) {
-        resultData.openRun(pending.review());
+        checkData.openRun(pending.review());
     }
 
     /** Stores answers that say nothing about the text of earlier problems. */
     @Transactional
-    public List<UUID> admit(Pending pending, ResultCandidate... answers) {
+    public List<UUID> admit(Pending pending, CheckCandidate... answers) {
         return admit(pending, CapturedTextProbe.NONE, answers);
     }
 
     /**
      * Stores the answers as a run that closes its targets does: under the locks of the review and its items, through
-     * {@link ResultAdmission}. The answers of a trial go to its report, and it has no result IDs.
+     * {@link CheckAdmission}. The answers of a trial go to its report, and it has no check IDs.
      */
     @Transactional
-    public List<UUID> admit(Pending pending, CapturedTextProbe captured, ResultCandidate... answers) {
+    public List<UUID> admit(Pending pending, CapturedTextProbe captured, CheckCandidate... answers) {
         long workspace = pending.review().getWorkspaceId();
         var review = reviews.lockByIdAndWorkspaceId(pending.review().getId(), workspace)
                 .orElseThrow();
@@ -314,14 +314,14 @@ public class ReviewAdmissionData {
             if (practice.getSealedFeedbackMode() == null)
                 practice.setSealedFeedbackMode(modes.effectiveModes(workspace, List.of(answer.practiceId()))
                         .getOrDefault(answer.practiceId(), FeedbackMode.OFF));
-            var closed = new ResultAdmission.Closed(answer, null, null, null, null, null, captured);
-            admitted.add(admission.admit(workspace, review, closed, at).result().getId());
+            var closed = new CheckAdmission.Closed(answer, null, null, null, null, null, captured);
+            admitted.add(admission.admit(workspace, review, closed, at).check().getId());
             if (item.getState() == ReviewItemState.LISTED) item.judge();
         }
         return admitted;
     }
 
-    public ResultCandidate candidate(Pending pending, ResultOutcome outcome) {
+    public CheckCandidate candidate(Pending pending, CheckOutcome outcome) {
         long versionId = Objects.requireNonNull(
                 pending.scenario().practice().getCurrentVersion().getId());
         var source = new SourceKind("scm.pull-request.diff");
@@ -346,29 +346,29 @@ public class ReviewAdmissionData {
                 List.of(citation),
                 new IntroducedBasis(0, "The problem is introduced here."),
                 "Correct the changed branch.");
-        return new ResultCandidate(
+        return new CheckCandidate(
                 pending.scenario().practice().getId(),
                 versionId,
                 pending.scenario().item().getId(),
                 Objects.requireNonNull(pending.review().getItemVersion()),
                 pending.developerId() == null
                         ? About.WORK
-                        : resultData.about(
+                        : checkData.about(
                                 pending.developerId(), pending.scenario().practice()),
                 outcome,
-                "Recorded result",
-                "The captured work supports this result.",
-                new ResultEvidence(
+                "Recorded check",
+                "The captured work supports this check.",
+                new CheckEvidence(
                         List.of(citation),
                         null,
-                        outcome == ResultOutcome.DOES_NOT_APPLY
+                        outcome == CheckOutcome.DOES_NOT_APPLY
                                 ? new InapplicabilityWarrant(
                                         List.of(source),
                                         "This practice requires a matching change.",
                                         "The captured work has no matching change.",
                                         null)
                                 : null,
-                        outcome == ResultOutcome.COULD_NOT_DETERMINE
+                        outcome == CheckOutcome.COULD_NOT_DETERMINE
                                 ? List.of(new OpenQuestion(
                                         "Does the changed branch cover this case?",
                                         "A focused execution would settle it.",
@@ -376,6 +376,6 @@ public class ReviewAdmissionData {
                                 : List.of()),
                 null,
                 WorkflowFacts.empty(),
-                outcome == ResultOutcome.NOT_MET ? List.of(problem) : List.of());
+                outcome == CheckOutcome.NOT_MET ? List.of(problem) : List.of());
     }
 }

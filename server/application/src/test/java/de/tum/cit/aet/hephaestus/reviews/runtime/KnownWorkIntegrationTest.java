@@ -9,13 +9,13 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.practices.version.RuntimePackages;
-import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
+import de.tum.cit.aet.hephaestus.reviews.review.AbstractCheckAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData.Pending;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.evidence.EvidenceWriters;
@@ -37,7 +37,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** What a run learns from an earlier review, against the erasure of a person whose words are in it. */
-class KnownWorkIntegrationTest extends AbstractResultAdmissionIntegrationTest {
+class KnownWorkIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
     @Autowired
     private ReviewIntegrationData data;
 
@@ -88,12 +88,12 @@ class KnownWorkIntegrationTest extends AbstractResultAdmissionIntegrationTest {
     @Test
     void shouldEndARunThatGotTheWordsOfAnErasedPersonFromAnEarlierReview() {
         var writer = new PersonIdentity(4, "42", null);
-        var first = data.result(scenario, ResultOutcome.NOT_MET, Instant.now().minusSeconds(60));
+        var first = data.check(scenario, CheckOutcome.NOT_MET, Instant.now().minusSeconds(60));
         assertThat(jdbc.update("""
                 INSERT INTO evidence SELECT (jsonb_populate_record(NULL::evidence, to_jsonb(e) || jsonb_build_object(
                     'id',gen_random_uuid(),'ordinal',e.ordinal+1,'quote','Words of the writer',
                     'writer_keys',jsonb_build_array(?::text)))).*
-                FROM evidence e WHERE e.result_id=? ORDER BY e.ordinal DESC LIMIT 1
+                FROM evidence e WHERE e.check_id=? ORDER BY e.ordinal DESC LIMIT 1
                 """, SourceDependencies.writer(writer), first.getId()))
                 .isOne();
         var told = running(scenario);

@@ -4,10 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -76,9 +76,9 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
     private Scenario scm;
     private long ws;
     private long developer;
-    private Result ofBoard;
-    private Result later;
-    private Result earlier;
+    private ReviewCheck ofBoard;
+    private ReviewCheck later;
+    private ReviewCheck earlier;
 
     @BeforeEach
     void setUp() {
@@ -86,10 +86,10 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
         scm = data.scenario();
         ws = scm.workspace().getId();
         developer = Objects.requireNonNull(scm.account().getId());
-        ofBoard = data.result(board(), ResultOutcome.NOT_MET, HIDDEN_AT);
+        ofBoard = data.check(board(), CheckOutcome.NOT_MET, HIDDEN_AT);
         new BoardReviewRows(jdbc).asBoardReview(ofBoard.getReviewId());
-        later = data.result(scm, ResultOutcome.MET, LATER_AT);
-        earlier = data.result(data.onOtherWork(scm), ResultOutcome.MET, EARLIER_AT);
+        later = data.check(scm, CheckOutcome.MET, LATER_AT);
+        earlier = data.check(data.onOtherWork(scm), CheckOutcome.MET, EARLIER_AT);
         var createdAt = Map.of(
                 ofBoard.getReviewId(), HIDDEN_AT, later.getReviewId(), LATER_AT, earlier.getReviewId(), EARLIER_AT);
         createdAt.forEach((review, created) -> jdbc.sql(
@@ -98,7 +98,7 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
                 .param("ordered", Timestamp.from(created.minusSeconds(60)))
                 .param("created", Timestamp.from(created))
                 .param("completed", Timestamp.from(created.plusSeconds(1800)))
-                // Before the time of the stored result, as after the deletion of an earlier one.
+                // Before the time of the stored check, as after the deletion of an earlier one.
                 .param("sealed", Timestamp.from(created.minusSeconds(30)))
                 .param("id", review)
                 .update());
@@ -128,23 +128,23 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(LATER_AT);
     }
 
-    /** Retention and an erasure delete results, but the review keeps when it recorded its first one. */
+    /** Retention and an erasure delete checks, but the review keeps when it recorded its first one. */
     @Test
     void shouldKeepWhenAReviewRecordedItsFirstResultWhenItsResultsAreDeleted() {
         var sealed = sealedAt(later);
         assertThat(sealed).isBefore(later.getRecordedAt());
         assertThat(time(row(body("/practices/reviews?size=100"), later.getReviewId()), "sealedAt"))
-                .as("an earlier result is gone")
+                .as("an earlier check is gone")
                 .isEqualTo(sealed);
 
-        assertThat(jdbc.sql("DELETE FROM result WHERE workspace_id = :ws AND id = :id")
+        assertThat(jdbc.sql("DELETE FROM review_check WHERE workspace_id = :ws AND id = :id")
                         .param("ws", ws)
                         .param("id", later.getId())
                         .update())
                 .isOne();
 
         assertThat(time(row(body("/practices/reviews?size=100"), later.getReviewId()), "sealedAt"))
-                .as("the last result is gone")
+                .as("the last check is gone")
                 .isEqualTo(sealed);
     }
 
@@ -205,8 +205,7 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
             names = {"ABSENCE_NOT_SEARCHED", "SOURCE_UNAVAILABLE", "MET_COVERAGE_INCOMPLETE"})
     void shouldGiveTheToolThePracticeProgressThatThePageShows(CandidateRefusal refusal) {
         var work = data.onOtherWork(scm);
-        var kept =
-                data.result(work, ResultOutcome.MET, LATER_AT, ReviewStatus.PARTIAL, ReviewStopReason.RESULT_WITHHELD);
+        var kept = data.check(work, CheckOutcome.MET, LATER_AT, ReviewStatus.PARTIAL, ReviewStopReason.CHECK_WITHHELD);
         var id = kept.getReviewId();
         // Admission refuses the second practice's only candidate. Closure leaves the reason on its item.
         data.withheldAtCreation(work, kept);
@@ -312,11 +311,11 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
     /** More completed reviews of the person on the same day, so a figure of that day is not withheld. */
     private void morePersonReviewsOfTheDay(int count) {
         for (int i = 0; i < count; i++) {
-            var result = data.result(data.onOtherWork(scm), ResultOutcome.MET, LATER_AT.plusSeconds(i));
+            var check = data.check(data.onOtherWork(scm), CheckOutcome.MET, LATER_AT.plusSeconds(i));
             jdbc.sql("UPDATE review SET created_at = :created, completed_at = :completed WHERE id = :id")
                     .param("created", Timestamp.from(LATER_AT.plusSeconds(i)))
                     .param("completed", Timestamp.from(LATER_AT.plusSeconds(1800 + i)))
-                    .param("id", result.getReviewId())
+                    .param("id", check.getReviewId())
                     .update();
         }
     }
@@ -376,7 +375,7 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
     }
 
-    private UUID batch(Result result) {
+    private UUID batch(ReviewCheck check) {
         var id = UUID.randomUUID();
         jdbc.sql("INSERT INTO review_batch(id, workspace_id, kind, from_at, to_at, requested_by_account_id)"
                         + " VALUES(:id, :ws, 'scm.pull_request', :from, :to, :account)")
@@ -389,15 +388,15 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
         // Only a backfill or a schedule fills a batch.
         jdbc.sql("UPDATE review SET origin = 'BACKFILL', requested_by_id = NULL, batch_id = :batch WHERE id = :id")
                 .param("batch", id)
-                .param("id", result.getReviewId())
+                .param("id", check.getReviewId())
                 .update();
         return id;
     }
 
-    /** When the review recorded its first result. */
-    private Instant sealedAt(Result result) {
+    /** When the review recorded its first check. */
+    private Instant sealedAt(ReviewCheck check) {
         return jdbc.sql("SELECT sealed_at FROM review WHERE id = :id")
-                .param("id", result.getReviewId())
+                .param("id", check.getReviewId())
                 .query(OffsetDateTime.class)
                 .single()
                 .toInstant();
@@ -419,15 +418,15 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
         SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
     }
 
-    /** The structured result of the workspace's MCP tool {@code name}, called as the MCP endpoint calls it. */
+    /** The structured check of the workspace's MCP tool {@code name}, called as the MCP endpoint calls it. */
     private JsonNode call(String name, Map<String, Object> arguments) {
-        McpSchema.CallToolResult result = tools.stream()
+        McpSchema.CallToolResult check = tools.stream()
                 .filter(tool -> tool.definition().name().equals(name))
                 .findFirst()
                 .orElseThrow()
                 .call(arguments);
-        assertThat(result.isError()).as("the tool's error").isNotEqualTo(true);
-        return McpTools.withNulls(json).valueToTree(result.structuredContent());
+        assertThat(check.isError()).as("the tool's error").isNotEqualTo(true);
+        return McpTools.withNulls(json).valueToTree(check.structuredContent());
     }
 
     private static @Nullable Instant day(@Nullable Instant at) {

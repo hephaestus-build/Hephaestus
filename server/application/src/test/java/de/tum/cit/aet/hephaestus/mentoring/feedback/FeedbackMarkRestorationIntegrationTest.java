@@ -30,14 +30,14 @@ import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.QuoteAccess;
-import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
+import de.tum.cit.aet.hephaestus.reviews.check.QuoteAccess;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfChecks;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO.Outcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -72,24 +72,24 @@ import org.springframework.web.server.ResponseStatusException;
 
 class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
     @Autowired
-    FeedbackOfResults feedbackOfResults;
+    FeedbackOfChecks feedbackOfChecks;
 
     @Test
     void shouldKeepUnsentFeedbackOffTheWorkAfterTheMarkWasRemoved() {
-        var mark = mark(supportingResult.getId());
+        var mark = mark(supportingCheck.getId());
         prepare(false);
         long ws = workspace.getId();
         var ids = List.of(reviewId);
         assertThat(current().getState()).isEqualTo(FeedbackState.WITHHELD);
         assertThat(Objects.requireNonNull(
-                                feedbackOfResults.afterReviews(ws, ids, false).get(reviewId))
+                                feedbackOfChecks.afterReviews(ws, ids, false).get(reviewId))
                         .work())
                 .isEqualTo(Outcome.NO_FEEDBACK);
         remove(mark);
         sender.send(ws, feedbackId);
         assertThat(provider.summaryCreates).isZero();
         assertThat(Objects.requireNonNull(
-                                feedbackOfResults.afterReviews(ws, ids, false).get(reviewId))
+                                feedbackOfChecks.afterReviews(ws, ids, false).get(reviewId))
                         .work())
                 .isEqualTo(Outcome.NO_FEEDBACK);
     }
@@ -165,7 +165,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
                 ws,
                 posted.getId());
         provider.updateFailure = failure;
-        mark(supportingResult.getId());
+        mark(supportingCheck.getId());
         newSender().send(ws, feedbackId);
         var copy = children().getFirst();
         assertThat(copy.getEditedUrl()).isEqualTo(edited);
@@ -220,7 +220,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
 
     @Test
     void shouldKeepUnsentFeedbackWithheldWhenBothMarksEnd() {
-        var other = negativeResult();
+        var other = negativeCheck();
         var draft = draft(false);
         EarlierFeedback.write(
                 context,
@@ -240,8 +240,8 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
                         draft.copies(),
                         draft.checks(),
                         null)));
-        UUID first = mark(supportingResult.getId()), second = mark(other.getId());
-        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.RESULT_MARKED_INCORRECT);
+        UUID first = mark(supportingCheck.getId()), second = mark(other.getId());
+        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.CHECK_MARKED_INCORRECT);
         remove(first);
         assertThat(current().getState()).isEqualTo(FeedbackState.WITHHELD);
         assertThat(children().getFirst().getWriteStartedAt()).isNull();
@@ -250,7 +250,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.WITHHELD);
         sender.send(workspace.getId(), feedbackId);
         assertThat(provider.summaryCreates).isZero();
-        assertThat(results.findReplacedIds(workspace.getId(), new UUID[] {supportingResult.getId()}))
+        assertThat(checks.findReplacedIds(workspace.getId(), new UUID[] {supportingCheck.getId()}))
                 .isEmpty();
     }
 
@@ -266,15 +266,15 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     })
     void shouldRestorePrivateFeedbackWithItsLastMarkInEveryOrder(FeedbackDestination destination, int refusalEnds) {
         preparePrivate(destination);
-        var other = negativeResult();
+        var other = negativeCheck();
         bind(current(), other);
-        UUID first = mark(supportingResult.getId());
+        UUID first = mark(supportingCheck.getId());
         UUID second = mark(other.getId());
         gateAnswers(FeedbackStopReason.NO_AI);
 
         if (refusalEnds == 0) gateAnswers(null);
         remove(first);
-        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.RESULT_MARKED_INCORRECT);
+        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.CHECK_MARKED_INCORRECT);
         if (refusalEnds == 1) gateAnswers(null);
         remove(second);
         if (refusalEnds == 2) gateAnswers(null);
@@ -292,32 +292,32 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
             names = {"PRACTICE_PAGE", "CONVERSATION"})
     void shouldKeepWithdrawnPrivateFeedbackWithdrawnWhenItsMarkIsRemoved(FeedbackDestination destination) {
         preparePrivate(destination);
-        UUID markId = mark(supportingResult.getId());
+        UUID markId = mark(supportingCheck.getId());
         withdraw();
 
         remove(markId);
 
         assertThat(visibility.withdrawn(workspace.getId(), feedbackId)).isTrue();
-        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.RESULT_MARKED_INCORRECT);
+        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.CHECK_MARKED_INCORRECT);
     }
 
     /** Newer feedback on the same work replaces feedback that waits, also when a mark of the older one is removed. */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldLeaveTheLaneToNewerFeedbackWhenAMarkIsRemovedBeforeTheFirstSend(boolean allMarked) {
-        Result other = negativeResult();
+        ReviewCheck other = negativeCheck();
         prepareSeparateSupport(other);
         long workspaceId = workspace.getId();
-        UUID first = mark(supportingResult.getId());
+        UUID first = mark(supportingCheck.getId());
         UUID second = allMarked ? mark(other.getId()) : null;
         UUID newer = queueNewer();
 
         remove(first);
         if (second != null) {
-            // The summary and the second note rest on the result that is still marked.
+            // The summary and the second note rest on the check that is still marked.
             assertThat(List.of(children().get(0), children().get(2)))
                     .extracting(FeedbackCopy::getStopReason)
-                    .containsOnly(FeedbackStopReason.RESULT_MARKED_INCORRECT);
+                    .containsOnly(FeedbackStopReason.CHECK_MARKED_INCORRECT);
             remove(second);
         }
         assertThat(sends.findById(newer).orElseThrow().getState()).isEqualTo(FeedbackSendState.PENDING);
@@ -349,9 +349,9 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         var row = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
         feedbackId = row.getId();
         jdbc.update("UPDATE feedback SET state = 'WITHHELD', stop_reason = 'VOLUME_CAPPED' WHERE id = ?", feedbackId);
-        bind(row, supportingResult);
+        bind(row, supportingCheck);
 
-        remove(mark(supportingResult.getId()));
+        remove(mark(supportingCheck.getId()));
 
         assertThat(current().getState()).isEqualTo(FeedbackState.WITHHELD);
         assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.VOLUME_CAPPED);
@@ -361,7 +361,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     private void preparePrivate(FeedbackDestination destination) {
         var row = piece(destination, FeedbackState.READY, null);
         feedbackId = row.getId();
-        bind(row, supportingResult);
+        bind(row, supportingCheck);
         if (destination != FeedbackDestination.CONVERSATION) return;
         UUID copyId = FeedbackIds.copy(feedbackId, FeedbackCopyKind.CHAT_TURN, 0);
         copies.saveAndFlush(FeedbackCopy.builder()
@@ -393,7 +393,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         prepare(false);
         // An admin rejected the draft before Approve first ended: no request records a rejection now.
         jdbc.update("UPDATE feedback SET state = 'REJECTED' WHERE id = ?", feedbackId);
-        UUID id = mark(supportingResult.getId());
+        UUID id = mark(supportingCheck.getId());
         remove(id);
         assertThat(current().getState()).isEqualTo(FeedbackState.REJECTED);
     }
@@ -403,7 +403,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         prepare(false);
         long ws = workspace.getId();
         sender.send(ws, feedbackId);
-        UUID mark = mark(supportingResult.getId());
+        UUID mark = mark(supportingCheck.getId());
         remove(mark);
 
         newSender().send(ws, feedbackId);
@@ -418,7 +418,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         prepare(false);
         sender.send(workspace.getId(), feedbackId);
         var copy = children().getFirst();
-        UUID id = mark(supportingResult.getId());
+        UUID id = mark(supportingCheck.getId());
         assertThat(sends.findById(feedbackId).orElseThrow().getAction()).isEqualTo(FeedbackSendAction.RETRACT);
         newSender().send(workspace.getId(), feedbackId);
         assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.RETRACTED);
@@ -434,13 +434,13 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     @Test
     void shouldKeepOnlyTheCopiesThatRestOnTheMarkedResultRetracted() {
         provider.retraction = CopyUpdateKind.EDITED;
-        Result other = negativeResult();
+        ReviewCheck other = negativeCheck();
         prepareSeparateSupport(other);
         sender.send(workspace.getId(), feedbackId);
         var posted = children();
         UUID marked = posted.get(1).getId();
 
-        UUID id = mark(supportingResult.getId());
+        UUID id = mark(supportingCheck.getId());
         newSender().send(workspace.getId(), feedbackId);
 
         assertThat(provider.retracted).containsExactly(marked);
@@ -465,7 +465,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         prepare(false);
         long ws = workspace.getId();
         sender.send(ws, feedbackId);
-        UUID firstMark = mark(supportingResult.getId());
+        UUID firstMark = mark(supportingCheck.getId());
         newSender().send(ws, feedbackId);
         remove(firstMark);
         var copy = children().getFirst();
@@ -476,7 +476,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
                         copy.getId());
         provider.physical.put(copy.getId(), Objects.requireNonNull(current().getBody()));
 
-        mark(supportingResult.getId());
+        mark(supportingCheck.getId());
         newSender().send(ws, feedbackId);
 
         assertThat(provider.updates).isEqualTo(2);
@@ -493,7 +493,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         provider.updateFailure = Failure.LIMITED;
         provider.retraction = CopyUpdateKind.TRANSIENT;
 
-        mark(supportingResult.getId());
+        mark(supportingCheck.getId());
         newSender().send(workspace.getId(), feedbackId);
         assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.POSTED);
         assertThat(provider.physical.values())
@@ -513,11 +513,11 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     @Test
     void shouldKeepRemovingACopyWhileAnotherMarkStillHoldsIt() {
         provider.retraction = CopyUpdateKind.EDITED;
-        Result other = negativeResult();
-        prepare(supportOf(List.of(other), List.of(supportingResult, other), List.of(other)), other);
+        ReviewCheck other = negativeCheck();
+        prepare(supportOf(List.of(other), List.of(supportingCheck, other), List.of(other)), other);
         sender.send(workspace.getId(), feedbackId);
         UUID note = children().get(1).getId();
-        UUID first = mark(supportingResult.getId());
+        UUID first = mark(supportingCheck.getId());
         mark(other.getId());
         remove(first);
 
@@ -528,18 +528,18 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     }
 
     @Test
-    void shouldHoldBackOnlyTheUnsentCopyThatRestsOnTheMarkedResult() {
-        Result other = negativeResult();
+    void shouldHoldBackOnlyTheUnsentCopyThatRestsOnTheMarkedCheck() {
+        ReviewCheck other = negativeCheck();
         prepareSeparateSupport(other);
 
-        UUID id = mark(supportingResult.getId());
+        UUID id = mark(supportingCheck.getId());
         sender.send(workspace.getId(), feedbackId);
 
         var sent = children();
         assertThat(sent)
                 .extracting(FeedbackCopy::getState)
                 .containsExactly(FeedbackCopyState.POSTED, FeedbackCopyState.WITHHELD, FeedbackCopyState.POSTED);
-        assertThat(sent.get(1).getStopReason()).isEqualTo(FeedbackStopReason.RESULT_MARKED_INCORRECT);
+        assertThat(sent.get(1).getStopReason()).isEqualTo(FeedbackStopReason.CHECK_MARKED_INCORRECT);
         assertThat(provider.noteCreates).isEqualTo(1);
         assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
 
@@ -554,13 +554,13 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     }
 
     /** The card on the practice page about {@code support}, which the same review also posted on the work. */
-    private UUID card(Result support) {
+    private UUID card(ReviewCheck support) {
         var page = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, AT);
         basis.saveAndFlush(TextSource.builder()
                 .id(FeedbackIds.basis(page.getId(), support.getId(), null))
                 .workspaceId(workspace.getId())
                 .feedbackId(page.getId())
-                .resultId(support.getId())
+                .checkId(support.getId())
                 .developerId(developerId)
                 .ordinal(0)
                 .build());
@@ -592,9 +592,9 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     private List<@Nullable String> judgements() {
         long ws = workspace.getId();
         return jdbc.queryForList("""
-                SELECT to_jsonb(r)::text FROM result r WHERE workspace_id = ?
+                SELECT to_jsonb(r)::text FROM review_check r WHERE workspace_id = ?
                 UNION ALL SELECT to_jsonb(p)::text FROM problem p WHERE workspace_id = ?
-                UNION ALL SELECT to_jsonb(s)::text FROM sighting s WHERE workspace_id = ?
+                UNION ALL SELECT to_jsonb(s)::text FROM finding s WHERE workspace_id = ?
                 UNION ALL SELECT to_jsonb(e)::text FROM evidence e WHERE workspace_id = ?
                 UNION ALL SELECT to_jsonb(b)::text FROM text_source b WHERE workspace_id = ?
                 ORDER BY 1
@@ -606,7 +606,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         prepare(true);
         sender.send(workspace.getId(), feedbackId);
         var ids = children().stream().map(FeedbackCopy::getId).toList();
-        UUID card = card(supportingResult);
+        UUID card = card(supportingCheck);
         var before = judgements();
 
         disagree(card, true);
@@ -627,7 +627,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
                 .doesNotContainIgnoringCase("removal");
 
         undo(card);
-        remove(mark(supportingResult.getId()));
+        remove(mark(supportingCheck.getId()));
         due();
         newSender().send(workspace.getId(), feedbackId);
 
@@ -640,7 +640,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     /** A card that shows none of the words answers the feedback on the work, which links to all of its comments. */
     @Test
     void shouldDeleteEachCommentOfTheFeedbackOnTheWorkThatTheDeveloperDisagreesWith() {
-        prepareSeparateSupport(negativeResult());
+        prepareSeparateSupport(negativeCheck());
         sender.send(workspace.getId(), feedbackId);
         var ids = children().stream().map(FeedbackCopy::getId).toList();
 
@@ -656,7 +656,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         prepare(true);
         sender.send(workspace.getId(), feedbackId);
 
-        disagree(card(supportingResult), false);
+        disagree(card(supportingCheck), false);
 
         assertThat(children()).allSatisfy(copy -> {
             assertThat(copy.getState()).isEqualTo(FeedbackCopyState.POSTED);
@@ -668,12 +668,12 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     /** The summary is about both points, so it goes. The note about the other point stays. */
     @Test
     void shouldDeleteAWholeCommentAboutTwoPointsAndLeaveTheCommentsOfTheOther() {
-        Result other = negativeResult();
-        prepare(supportOf(List.of(other, supportingResult), List.of(supportingResult), List.of(other)), other);
+        ReviewCheck other = negativeCheck();
+        prepare(supportOf(List.of(other, supportingCheck), List.of(supportingCheck), List.of(other)), other);
         sender.send(workspace.getId(), feedbackId);
         var posted = children();
 
-        disagree(card(supportingResult), true);
+        disagree(card(supportingCheck), true);
         newSender().send(workspace.getId(), feedbackId);
 
         assertThat(provider.deleted)
@@ -686,7 +686,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     @Test
     void shouldDeleteACommentThatArrivesAfterTheRequest() {
         prepare(false);
-        UUID card = card(supportingResult);
+        UUID card = card(supportingCheck);
         provider.duringWrite = () -> disagree(card, true);
 
         sender.send(workspace.getId(), feedbackId);
@@ -704,7 +704,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         sender.send(workspace.getId(), feedbackId);
         assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.WRITE_STARTED);
 
-        disagree(card(supportingResult), true);
+        disagree(card(supportingCheck), true);
         due();
         newSender().send(workspace.getId(), feedbackId);
         due();
@@ -717,8 +717,8 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     @Test
     void shouldNeverSendAPlannedCommentThatTheDeveloperAskedToRemove() {
         prepare(false);
-        UUID id = mark(supportingResult.getId());
-        disagree(card(supportingResult), true);
+        UUID id = mark(supportingCheck.getId());
+        disagree(card(supportingCheck), true);
         remove(id);
         sender.send(workspace.getId(), feedbackId);
 
@@ -730,10 +730,10 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
 
     @Test
     void shouldPostTheOtherNoteWhenOneIsRemovedBeforeTheSend() {
-        Result other = negativeResult();
+        ReviewCheck other = negativeCheck();
         prepareSeparateSupport(other);
 
-        disagree(card(supportingResult), true);
+        disagree(card(supportingCheck), true);
         sender.send(workspace.getId(), feedbackId);
 
         assertThat(children())
@@ -748,7 +748,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         sender.send(workspace.getId(), feedbackId);
         provider.deletion = CopyUpdateKind.TRANSIENT;
 
-        disagree(card(supportingResult), true);
+        disagree(card(supportingCheck), true);
         newSender().send(workspace.getId(), feedbackId);
         assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
 
@@ -766,7 +766,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         sender.send(workspace.getId(), feedbackId);
         provider.deletion = CopyUpdateKind.UNSUPPORTED;
 
-        disagree(card(supportingResult), true);
+        disagree(card(supportingCheck), true);
         newSender().send(workspace.getId(), feedbackId);
 
         assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.RETRACTED);
@@ -781,11 +781,11 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         provider.retraction = CopyUpdateKind.EDITED;
         prepare(false);
         sender.send(workspace.getId(), feedbackId);
-        UUID id = mark(supportingResult.getId());
+        UUID id = mark(supportingCheck.getId());
         newSender().send(workspace.getId(), feedbackId);
         assertThat(provider.physical).isNotEmpty();
 
-        disagree(card(supportingResult), true);
+        disagree(card(supportingCheck), true);
         newSender().send(workspace.getId(), feedbackId);
         assertThat(provider.physical).isEmpty();
 
@@ -795,20 +795,20 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.RETRACTED);
     }
 
-    /** The card also rests on a result of earlier work, as a card on the practice page does. */
+    /** The card also rests on a check of earlier work, as a card on the practice page does. */
     @Test
     void shouldLeaveTheCommentsOnOtherWorkThatTheCardAlsoRestsOn() {
         prepare(false);
         sender.send(workspace.getId(), feedbackId);
         long work = itemId;
         UUID review = reviewId;
-        Result elsewhere = laterResult(supportingResult, ResultOutcome.NOT_MET, AT);
+        ReviewCheck elsewhere = laterCheck(supportingCheck, CheckOutcome.NOT_MET, AT);
         var there = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
         bind(there, elsewhere);
         var comment = summary(there, FeedbackCopyState.POSTED);
         itemId = work;
         reviewId = review;
-        UUID card = card(supportingResult);
+        UUID card = card(supportingCheck);
         bind(feedback.findById(card).orElseThrow(), elsewhere);
 
         disagree(card, true);
@@ -823,8 +823,8 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     void shouldOfferTheRemovalOnlyOnACardWhoseCommentItCanRemove() {
         prepare(false);
         sender.send(workspace.getId(), feedbackId);
-        UUID about = card(supportingResult);
-        UUID another = card(negativeResult());
+        UUID about = card(supportingCheck);
+        UUID another = card(negativeCheck());
 
         assertThat(copyOf(about)).isEqualTo(new FeedbackCopySummaryDTO(FeedbackCardCopyState.POSTED, null, true));
         assertThat(copyOf(another)).isEqualTo(new FeedbackCopySummaryDTO(FeedbackCardCopyState.POSTED, null, false));
@@ -846,8 +846,8 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     void shouldDeleteARetractedCommentWhoseRemovalIsAskedWhileAnEditOfItFails() {
         prepare(false);
         sender.send(workspace.getId(), feedbackId);
-        UUID card = card(supportingResult);
-        mark(supportingResult.getId());
+        UUID card = card(supportingCheck);
+        mark(supportingCheck.getId());
         newSender().send(workspace.getId(), feedbackId);
         PostgreSQLTestContainer.ownerJdbc()
                 .update("UPDATE comment_placement SET readback = 'TRANSIENT' WHERE owner_id = ?", feedbackId);
@@ -867,8 +867,8 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     void shouldDeleteACommentWhoseRemovalIsAskedWhileAnEditOfItFails() {
         prepare(false);
         sender.send(workspace.getId(), feedbackId);
-        UUID card = card(supportingResult);
-        mark(supportingResult.getId());
+        UUID card = card(supportingCheck);
+        mark(supportingCheck.getId());
         provider.otherAccount = true;
         provider.duringWrite = () -> disagree(card, true);
         newSender().send(workspace.getId(), feedbackId);
@@ -883,10 +883,10 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     /** A later correction of the same feedback fails. It says nothing about the comment that is gone. */
     @Test
     void shouldKeepAConfirmedRemovalWhenAnotherCorrectionFails() {
-        Result other = negativeResult();
+        ReviewCheck other = negativeCheck();
         prepareSeparateSupport(other);
         sender.send(workspace.getId(), feedbackId);
-        disagree(card(supportingResult), true);
+        disagree(card(supportingCheck), true);
         newSender().send(workspace.getId(), feedbackId);
         assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.RETRACTED);
 
@@ -902,9 +902,9 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     /** Staff read the error of a correction. One on a note that nobody asked to remove would say that a removal runs. */
     @Test
     void shouldRecordAFailedRemovalOnlyOnTheCommentThatItIsAbout() {
-        prepareSeparateSupport(negativeResult());
+        prepareSeparateSupport(negativeCheck());
         sender.send(workspace.getId(), feedbackId);
-        disagree(card(supportingResult), true);
+        disagree(card(supportingCheck), true);
         provider.duringWrite = () -> {
             throw new IllegalStateException("The deletion lost its answer.");
         };
@@ -923,7 +923,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     void shouldRecordAFailedEditWhoseMarkWasRemovedMeanwhile() {
         prepare(false);
         sender.send(workspace.getId(), feedbackId);
-        UUID mark = mark(supportingResult.getId());
+        UUID mark = mark(supportingCheck.getId());
         provider.duringWrite = () -> {
             remove(mark);
             throw new IllegalStateException("The edit lost its answer.");
@@ -940,7 +940,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     void shouldNotOfferARemovalAgainThatEndedForGood() {
         prepare(false);
         sender.send(workspace.getId(), feedbackId);
-        UUID card = card(supportingResult);
+        UUID card = card(supportingCheck);
         disagree(card, true);
         provider.otherAccount = true;
         newSender().send(workspace.getId(), feedbackId);
@@ -957,7 +957,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     void shouldQueueNoFurtherSendWhenTheAccountOfTheDeveloperIsBlocked() {
         prepare(false);
         sender.send(workspace.getId(), feedbackId);
-        disagree(card(supportingResult), true);
+        disagree(card(supportingCheck), true);
         jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", developerId);
         jdbc.update(
                 "UPDATE agent_action SET attempts = max_attempts - 1 WHERE workspace_id = ? AND operation = 'RETRACT'",
@@ -978,7 +978,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         var tx = new TransactionTemplate(transactionManager);
         tx.executeWithoutResult(status -> copies.locate(copy, "comment", null, null, "marker", "key"));
         var attempt = claimSend(feedbackId);
-        disagree(card(supportingResult), true);
+        disagree(card(supportingCheck), true);
         assertThat(children().getFirst().needsRemoval()).isTrue();
         if (failed) ActionTestSupport.record(context, attempt, new ActionResult.Failed(ActionStopReason.REJECTED));
         else finishSend(feedbackId, attempt, false);
@@ -1002,7 +1002,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         copies.locate(copy, "comment", null, null, Objects.requireNonNull(copy.getWriteMarker()), "key");
         assertThat(copies.failUnstarted(ws, feedbackId, false)).isOne();
         assertThat(children().getFirst().getLastError()).isNotBlank();
-        mark(supportingResult.getId());
+        mark(supportingCheck.getId());
         assertThat(children().getFirst().needsRemoval()).isTrue();
         assertThat(children().getFirst().getLastError()).isNull();
 
@@ -1020,7 +1020,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     void shouldQueueNoFurtherSendWhenTheWorkCannotBeReached() {
         prepare(false);
         sender.send(workspace.getId(), feedbackId);
-        disagree(card(supportingResult), true);
+        disagree(card(supportingCheck), true);
         jdbc.update(
                 "UPDATE agent_action SET attempts = max_attempts - 1 WHERE workspace_id = ? AND operation = 'RETRACT'",
                 workspace.getId());
@@ -1032,14 +1032,13 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
     }
 
-    /** One result can have two problems, each in its own note. */
+    /** One check can have two problems, each in its own note. */
     @Test
-    void shouldLeaveTheNoteAboutAnotherProblemOfTheSameResult() {
-        UUID problem = sightings
-                .findSeen(workspace.getId(), List.of(supportingResult.getId()))
+    void shouldLeaveTheNoteAboutAnotherProblemOfTheSameCheck() {
+        UUID problem = findings.findSeen(workspace.getId(), List.of(supportingCheck.getId()))
                 .getFirst()
-                .getProblemId();
-        UUID other = ReviewIntegrationData.seeAnotherProblem(jdbc, supportingResult.getId(), problem);
+                .requireProblemId();
+        UUID other = ReviewIntegrationData.seeAnotherProblem(jdbc, supportingCheck.getId(), problem);
         prepare(
                 new FeedbackCompositionTrace(
                         List.of(
@@ -1049,8 +1048,8 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
                         List.of(),
                         null,
                         null),
-                negativeResult());
-        UUID card = card(supportingResult);
+                negativeCheck());
+        UUID card = card(supportingCheck);
         jdbc.update("UPDATE text_source SET problem_id = ? WHERE feedback_id = ?", problem, card);
 
         disagree(card, true);
@@ -1062,14 +1061,14 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
 
     private FeedbackCompositionTrace.CopySupport problemSupport(FeedbackCopyKind kind, int position, UUID problem) {
         return new FeedbackCompositionTrace.CopySupport(
-                kind, position, List.of(new FeedbackCompositionTrace.Support(supportingResult.getId(), problem)));
+                kind, position, List.of(new FeedbackCompositionTrace.Support(supportingCheck.getId(), problem)));
     }
 
     @Test
     void shouldTryAFailedRemovalAgainWhenTheDeveloperAsksAgain() {
         prepare(false);
         sender.send(workspace.getId(), feedbackId);
-        UUID card = card(supportingResult);
+        UUID card = card(supportingCheck);
         provider.deletion = CopyUpdateKind.TRANSIENT;
         disagree(card, true);
         jdbc.update(
@@ -1092,8 +1091,8 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         provider.retraction = CopyUpdateKind.EDITED;
         prepare(false);
         sender.send(workspace.getId(), feedbackId);
-        UUID card = card(supportingResult);
-        mark(supportingResult.getId());
+        UUID card = card(supportingCheck);
+        mark(supportingCheck.getId());
         provider.duringWrite = () -> disagree(card, true);
 
         newSender().send(workspace.getId(), feedbackId);
@@ -1115,7 +1114,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
                 .extracting(FeedbackCopy::getState)
                 .containsExactly(FeedbackCopyState.POSTED, FeedbackCopyState.WRITE_STARTED);
 
-        disagree(card(supportingResult), true);
+        disagree(card(supportingCheck), true);
         assertThat(sends.findById(feedbackId).orElseThrow().getAction()).isEqualTo(FeedbackSendAction.POST);
         due();
         newSender().send(workspace.getId(), feedbackId);
@@ -1148,7 +1147,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         sender.send(workspace.getId(), feedbackId);
         provider.otherAccount = otherAccount;
         providerRefuses(!otherAccount);
-        mark(supportingResult.getId());
+        mark(supportingCheck.getId());
         sendUntilItEnds();
         assertThat(provider.physical).doesNotContainValue("This feedback was withdrawn.");
         assertThat(staff.detail(workspace.getId(), feedbackId, QuoteAccess.CLOSED)
@@ -1187,7 +1186,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         String neverAsked = refusedRetry();
 
         providerRefuses(true);
-        disagree(card(supportingResult), true);
+        disagree(card(supportingCheck), true);
         String whileTheRemovalRuns = refusedRetry();
         sendUntilItEnds();
         String afterItEnded = refusedRetry();
@@ -1202,9 +1201,9 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     void shouldShowStaffAMarkedCommentTheSameWhetherOrNotTheDeveloperAskedToRemoveIt() {
         prepare(true);
         sender.send(workspace.getId(), feedbackId);
-        UUID card = card(supportingResult);
+        UUID card = card(supportingCheck);
         providerRefuses(true);
-        mark(supportingResult.getId());
+        mark(supportingCheck.getId());
         String whileTheEditRuns = detail();
         sendUntilItEnds();
         String neverAsked = detail();
@@ -1226,15 +1225,15 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         return mapper.writeValueAsString(staff.detail(workspace.getId(), feedbackId, QuoteAccess.CLOSED));
     }
 
-    /** The first note rests on a marked result. The developer asked to remove the second. Neither left the work. */
+    /** The first note rests on a marked check. The developer asked to remove the second. Neither left the work. */
     private UUID markedAndAskedNotesThatStayed() {
-        Result other = negativeResult();
+        ReviewCheck other = negativeCheck();
         prepareSeparateSupport(other);
         sender.send(workspace.getId(), feedbackId);
         UUID card = card(other);
         providerRefuses(true);
         disagree(card, true);
-        mark(supportingResult.getId());
+        mark(supportingCheck.getId());
         sendUntilItEnds();
         providerRefuses(false);
         provider.corrected.clear();
@@ -1316,7 +1315,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         provider.references.put(note.getId(), noteRef);
         provider.references.put(summary.getId(), summaryRef);
         sender.send(ws, feedbackId);
-        UUID about = card(supportingResult);
+        UUID about = card(supportingCheck);
         var tx = new TransactionTemplate(transactionManager);
         var event = EventContext.forSync(first, new RepositoryRef(place.id(), place.path(), "main"), type, AT);
         var marks = context.getBean(DeletedComments.class);
@@ -1397,7 +1396,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     void shouldFinishRemovingTheRemainingComment(boolean deletedFirst) {
         prepare(true);
         sender.send(workspace.getId(), feedbackId);
-        UUID about = card(supportingResult);
+        UUID about = card(supportingCheck);
         var summary = children().getFirst();
         var note = children().getLast();
         if (deletedFirst) deletedOnWork(note);
@@ -1418,7 +1417,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         long ws = workspace.getId();
         sender.send(ws, feedbackId);
         var copy = children().getFirst();
-        disagree(card(supportingResult), true);
+        disagree(card(supportingCheck), true);
         var owner = claimSend(feedbackId);
         deletedOnWork(copy);
 
@@ -1435,7 +1434,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         prepare(false);
         sender.send(workspace.getId(), feedbackId);
         deletedOnWork(children().getFirst());
-        mark(supportingResult.getId());
+        mark(supportingCheck.getId());
         assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
     }
 
@@ -1445,8 +1444,8 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         prepare(false);
         long ws = workspace.getId();
         sender.send(ws, feedbackId);
-        UUID about = card(supportingResult);
-        UUID markId = marked ? mark(supportingResult.getId()) : null;
+        UUID about = card(supportingCheck);
+        UUID markId = marked ? mark(supportingCheck.getId()) : null;
         if (marked) sendUntilItEnds();
         disagree(about, true);
         provider.otherAccount = true;
@@ -1480,7 +1479,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         prepare(false);
         sender.send(workspace.getId(), feedbackId);
         var copy = children().getFirst();
-        disagree(card(supportingResult), true);
+        disagree(card(supportingCheck), true);
         deletedOnWork(copy);
         new TransactionTemplate(transactionManager)
                 .executeWithoutResult(status -> copies.recordError(

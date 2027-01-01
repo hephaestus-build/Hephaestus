@@ -81,7 +81,7 @@ class CascadeTableTest extends BaseUnitTest {
 
     private static final String EXPORTS = "mentoring.runtime.ExportsOfAWorkspaceIntegrationTest#";
 
-    private static final String MENTOR_SLACK = "mentoring.integrations.slack.conversation.MentorSlackTest#";
+    private static final String MENTOR_SLACK = "mentoring.integrations.slack.conversation.SlackConversationTest#";
     private static final String SAME_PERSON_PROOF =
             MENTOR_SLACK + "shouldSendAnAnswerOnlyToTheSamePersonInTheirDirectMessage";
 
@@ -145,8 +145,8 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeDependent.SESSION_STORE,
                     Action.DELETE,
                     List.of(
-                            "mentoring.runtime.MentorOperationsTest#shouldTakeOnlyADeletionFromAPersonWhoLeft",
-                            "mentoring.integrations.slack.conversation.MentorSlackTest"
+                            "mentoring.runtime.PersonalSessionOperationsTest#shouldTakeOnlyADeletionFromAPersonWhoLeft",
+                            "mentoring.integrations.slack.conversation.SlackConversationTest"
                                     + "#shouldTakeADeletedMessageAndItsSentAnswerFromTheMentorThatHoldsThem"),
                     "The session removes the message with each answer and note that rests on it"
                             + " (runtime/test/session-door.ts)."),
@@ -159,14 +159,14 @@ class CascadeTableTest extends BaseUnitTest {
                             "mentoring.runtime.ToolDisconnectsTest"
                                     + "#shouldTellEachSessionTheTimeOfTheLooksAgainAfterARestore"),
                     "The erasure of a source that a tool shows stays open until each session confirms that it ended what"
-                            + " it wrote after a look at that time. The notes of a work session stay after its"
+                            + " it wrote after a look at that time. The notes of a shared session stay after its"
                             + " repository is removed, until the workspace is purged: a gap."),
             new Cell(
                     CascadeCause.ERASURE,
                     CascadeDependent.SESSION_STORE,
                     Action.DELETE,
                     List.of(
-                            "mentoring.runtime.MentorHistoryTest"
+                            "mentoring.runtime.ConversationHistoryTest"
                                     + "#shouldNameEachStoreBeforeItsRowIsGoneWhileTheRuntimeIsOffline",
                             "mentoring.runtime.SessionSubjectsTest#shouldStayOpenUntilTheSessionConfirmsOrIsErased"),
                     "The transaction that removes the rows stores the command to the runtime. The server repeats it"
@@ -207,7 +207,7 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeDependent.EXPORT,
                     Action.DELETE,
                     List.of(
-                            "mentoring.runtime.MentorOperationsTest"
+                            "mentoring.runtime.PersonalSessionOperationsTest"
                                     + "#shouldStoreTheFactOfADeletionBeforeTheWordsGoAndEndTheReadyExportAfter",
                             EXPORTS + "shouldEndTheDownloadsOfTheWorkspaceWhenAMessageWithoutAKnownSenderIsDeleted"),
                     "The ready exports of the person end. If nobody knows who wrote the message, the ready exports of"
@@ -232,17 +232,17 @@ class CascadeTableTest extends BaseUnitTest {
                     Action.KEEP,
                     List.of(),
                     "A narrowing changes no message."),
-            // PRACTICE_RESULT
+            // PRACTICE_CHECK
             new Cell(
                     CascadeCause.REMOVAL,
-                    CascadeDependent.PRACTICE_RESULT,
+                    CascadeDependent.PRACTICE_CHECK,
                     Action.KEEP,
                     List.of(),
                     "A practice result is about a provider item's work, such as a Slack thread, not about a"
                             + " conversation entry. Removing an entry changes no result."),
             new Cell(
                     CascadeCause.SOURCE_ERASURE,
-                    CascadeDependent.PRACTICE_RESULT,
+                    CascadeDependent.PRACTICE_CHECK,
                     Action.KEEP,
                     List.of(
                             "mentoring.integrations.slack.events.SlackIngestServiceTest#"
@@ -250,14 +250,14 @@ class CascadeTableTest extends BaseUnitTest {
                             DERIVED_RESULTS + "shouldEraseOnlyTheRowsOfTheEndedWorkUnlessItsToolDeletedIt",
                             DERIVED_RESULTS + "shouldEraseOnlyTheRowsOfTheWorkThatTheEndedConnectionBrought"),
                     "A Slack channel erasure, a Slack disconnect, an Outline disconnect and an SCM mirror erasure"
-                            + " delete the results about their work and the feedback based on them (DerivedResultEraser)."
+                            + " delete the results about their work and the feedback based on them (DerivedCheckEraser)."
                             + " An Outline collection removal"
                             + " does this for the documents whose rows it deletes. A document that Outline deleted and"
                             + " a repository removal keep the results about the work, which follow the feedback"
                             + " retention (personal-data map, practice proof)."),
             new Cell(
                     CascadeCause.ERASURE,
-                    CascadeDependent.PRACTICE_RESULT,
+                    CascadeDependent.PRACTICE_CHECK,
                     Action.ERASE,
                     List.of("accounts.privacy.AccountErasureIntegrationTest"
                             + "#shouldEraseNotMetResultsAndTheirProblemsWithoutTouchingAnotherPersonsResult"),
@@ -265,7 +265,7 @@ class CascadeTableTest extends BaseUnitTest {
                             + " Another person's result loses the proof that names the person."),
             new Cell(
                     CascadeCause.NARROWING,
-                    CascadeDependent.PRACTICE_RESULT,
+                    CascadeDependent.PRACTICE_CHECK,
                     Action.KEEP,
                     List.of(),
                     "A narrowing keeps the source, so the results about its work stay: a stopped repository keeps"
@@ -277,7 +277,7 @@ class CascadeTableTest extends BaseUnitTest {
      * keyed by the row's name, with the dependent kinds each holds.
      */
     static final Map<String, Set<CascadeDependent>> OUTSIDE_ROWS = Map.ofEntries(
-            Map.entry("PostgreSQL Mentor profile", EnumSet.noneOf(CascadeDependent.class)),
+            Map.entry("PostgreSQL Profile", EnumSet.noneOf(CascadeDependent.class)),
             // One column of the workspace row, which the inventory already decides for: no copy lives elsewhere.
             Map.entry("PostgreSQL workspace support resources", EnumSet.noneOf(CascadeDependent.class)),
             // A restore check records a provider target and times. It carries no words or account.
@@ -368,9 +368,9 @@ class CascadeTableTest extends BaseUnitTest {
     static final Map<String, Set<CascadeDependent>> DEPENDENT_STORES = Map.ofEntries(
             Map.entry("agent_action", EnumSet.of(CascadeDependent.WAITING_SLACK_MESSAGE)),
             Map.entry("account_export", EnumSet.of(CascadeDependent.EXPORT)),
-            Map.entry("result", EnumSet.of(CascadeDependent.PRACTICE_RESULT)),
-            Map.entry("feedback", EnumSet.of(CascadeDependent.PRACTICE_RESULT)),
-            Map.entry("review_item", EnumSet.of(CascadeDependent.PRACTICE_RESULT)));
+            Map.entry("review_check", EnumSet.of(CascadeDependent.PRACTICE_CHECK)),
+            Map.entry("feedback", EnumSet.of(CascadeDependent.PRACTICE_CHECK)),
+            Map.entry("review_item", EnumSet.of(CascadeDependent.PRACTICE_CHECK)));
 
     /**
      * The stores of the person-data map that hold no words of a conversation entry. A provider's own record of a Slack
@@ -465,13 +465,12 @@ class CascadeTableTest extends BaseUnitTest {
             "llm_usage_event",
             "mcp_client_grant",
             "membership",
-            "mentor_contact_settings",
+            "contact_settings",
             "mentoring_plan_person",
             "mentoring_plan_person_milestone",
             "feedback_plan",
             "send_intent",
             "item_news",
-            "feedback_plan_advice",
             "person_quiet",
             "send_pass",
             "session_item_read",
@@ -509,10 +508,9 @@ class CascadeTableTest extends BaseUnitTest {
             "provider_event_replay",
             "research_disclosure",
             "research_disclosure_subject",
-            "migrated_result_text",
-            "result_mark",
-            "result_mark_created_actor",
-            "result_mark_removed_actor",
+            "check_mark",
+            "check_mark_created_actor",
+            "check_mark_removed_actor",
             "review",
             "review_batch",
             "review_feedback",

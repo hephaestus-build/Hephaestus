@@ -3,7 +3,6 @@ import { test } from "node:test";
 
 import { parseJson } from "./lib/json.ts";
 
-import { stopEveryRoleEntries } from "./lib/migration-guide.ts";
 import { compareVersions, imageAliases, parseVersion } from "./lib/release-version.ts";
 import {
 	assertCurrentStableRelease,
@@ -61,7 +60,7 @@ await test("numbered candidates sort numerically before stable and never select 
 	assert.deepEqual(imageAliases("1.0.0"), ["1.0.0", "1.0", "latest"]);
 });
 
-await test("RC plans retain the stable upgrade seed and expose prerelease publication flags", () => {
+await test("RC plans name the previous stable release and expose prerelease publication flags", () => {
 	const plan = planRelease(sha, "1.0.0-rc.2", [stable], false);
 	assert.equal(plan.kind, "cut");
 	const outputs = releaseOutputs(plan);
@@ -179,20 +178,12 @@ await test("promotion preserves every image index, platform and source while cha
 	}
 });
 
-await test("candidate notes and stopped upgrades keep the full 1.0 cutover instructions", async () => {
+await test("candidate notes include the changes since the previous stable release", async () => {
 	const changelog =
 		"# hephaestus\n\n## 1.0.0-rc.2\n\nFix the candidate.\n\n## 1.0.0-rc.1\n\nRemove Compose.\n\n## 0.95.1\n\nStable.\n";
 	const notes = await renderReleaseNotes(changelog, "0.95.1", "1.0.0-rc.2");
 	assert.match(notes, /Fix the candidate[\s\S]*Remove Compose/u);
 	assert.doesNotMatch(notes, /Stable\./u);
-	const guide =
-		"### Next release\n\n### v1.0.0-rc.2\n\n#### 🔴 Stop every role for candidate correction\n\n### v1.0.0-rc.1\n\n#### 🔴 Stop every role for full cutover\n\n### v0.95.1\n\n";
-	assert.equal(stopEveryRoleEntries(guide, [], "0.95.1").length, 3);
-	assert.deepEqual(stopEveryRoleEntries(guide, [], "1.0.0-rc.1"), [
-		"each upgrade from a release before 1.0.0 is a stopped upgrade",
-		"#### 🔴 Stop every role for candidate correction",
-	]);
-	assert.deepEqual(stopEveryRoleEntries(guide, [], "1.0.0"), []);
 });
 
 await test("release channels accept numbered candidates and refuse candidate downgrades", async () => {

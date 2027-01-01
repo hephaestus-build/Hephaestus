@@ -89,7 +89,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Signed DMs through the real inbox. The HTTP cases run the application's own intake, whose route is the queue's. The
- * other cases run the real receiver and handoff with the mentor's port stubbed: what it is told, and what the inbox
+ * other cases run the real receiver and handoff with the personal's port stubbed: what it is told, and what the inbox
  * keeps.
  */
 class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationTest {
@@ -185,7 +185,7 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
 
     @BeforeEach
     void install() {
-        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("signed-mentor-ingress"));
+        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("signed-personal-ingress"));
         workspaceId = Objects.requireNonNull(workspace.getId());
         var connection = new Connection(
                 workspace.getId(), IntegrationKind.SLACK, new SlackConfig(TEAM, "UHEPHAESTUS", null, "Slack", null));
@@ -193,7 +193,7 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
         connectionId =
                 Objects.requireNonNull(connections.saveAndFlush(connection).getId());
 
-        var account = accounts.saveAndFlush(new Account("mentor-ingress-asker"));
+        var account = accounts.saveAndFlush(new Account("personal-ingress-asker"));
         accountId = Objects.requireNonNull(account.getId());
         link(ACTOR, accountId);
 
@@ -598,7 +598,7 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
         assertThat(deliveries("EvNeverDelete")).isZero();
     }
 
-    /** The mentor hears of the deleted question too: its own copy holds the same words. */
+    /** The personal hears of the deleted question too: its own copy holds the same words. */
     @Test
     void shouldTakeAndHandleOnlyTheDeletionsOfASuspendedWorkspaceWhoseTokenIsRefused() throws Exception {
         String ts = SlackTs.ofInstant(Instant.now());

@@ -94,7 +94,7 @@ class IdentityUniquenessLiquibaseTest {
 
     private static long insertGitProvider(Connection c, String type, String serverUrl) throws Exception {
         try (PreparedStatement ps = c.prepareStatement(
-                "INSERT INTO identity_provider (type, server_url) VALUES (?, ?) RETURNING" + " id")) {
+                "INSERT INTO integration_server (type, server_url) VALUES (?, ?) RETURNING" + " id")) {
             ps.setString(1, type);
             ps.setString(2, serverUrl);
             try (ResultSet rs = ps.executeQuery()) {

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
@@ -62,8 +62,8 @@ public final class BoardReviewRows {
                 .update();
     }
 
-    /** The written feedback of a board review on the board, resting on and citing {@code results}. */
-    public UUID boardFeedback(long workspaceId, long boardId, UUID review, String body, UUID... results) {
+    /** The written feedback of a board review on the board, resting on and citing {@code checks}. */
+    public UUID boardFeedback(long workspaceId, long boardId, UUID review, String body, UUID... checks) {
         UUID id = UUID.randomUUID();
         var owner = JdbcClient.create(PostgreSQLTestContainer.ownerJdbc());
         owner.sql("INSERT INTO board_feedback(id, workspace_id, board_id, review_id, request_id, body, created_at)"
@@ -74,24 +74,24 @@ public final class BoardReviewRows {
                 .param("review", review)
                 .param("body", body)
                 .update();
-        for (int ordinal = 0; ordinal < results.length; ordinal++)
-            owner.sql("INSERT INTO board_feedback_source(feedback_id, ordinal, workspace_id, result_id, cited)"
-                            + " VALUES (:id, :ordinal, :ws, :result, true)")
+        for (int ordinal = 0; ordinal < checks.length; ordinal++)
+            owner.sql("INSERT INTO board_feedback_source(feedback_id, ordinal, workspace_id, check_id, cited)"
+                            + " VALUES (:id, :ordinal, :ws, :check, true)")
                     .param("id", id)
                     .param("ordinal", ordinal)
                     .param("ws", workspaceId)
-                    .param("result", results[ordinal])
+                    .param("check", checks[ordinal])
                     .update();
         return id;
     }
 
     /**
      * Feedback of {@code review} to the developer of {@code basis}, which rests on it. A delivered row was delivered when
-     * the result was recorded; a withheld one needs {@code stopReason}.
+     * the check was recorded; a withheld one needs {@code stopReason}.
      */
     public UUID feedback(
             UUID review,
-            Result basis,
+            ReviewCheck basis,
             String destination,
             String state,
             @Nullable String stopReason,
@@ -101,7 +101,7 @@ public final class BoardReviewRows {
 
     UUID feedbackAt(
             UUID review,
-            Result basis,
+            ReviewCheck basis,
             String destination,
             String state,
             @Nullable String stopReason,
@@ -114,7 +114,7 @@ public final class BoardReviewRows {
 
     private UUID feedbackRow(
             UUID review,
-            Result basis,
+            ReviewCheck basis,
             String destination,
             String state,
             @Nullable String stopReason,
@@ -140,21 +140,21 @@ public final class BoardReviewRows {
         return id;
     }
 
-    private void basis(UUID feedback, Result basis) {
-        jdbc.sql("INSERT INTO text_source(id, workspace_id, feedback_id, result_id, person_account_id, ordinal,"
+    private void basis(UUID feedback, ReviewCheck basis) {
+        jdbc.sql("INSERT INTO text_source(id, workspace_id, feedback_id, check_id, person_account_id, ordinal,"
                         + " practice_id, review_id, review_audience)"
                         + " SELECT :id, :ws, :feedback, r.id, :developer, 0, r.practice_id, r.review_id, v.audience"
-                        + " FROM result r JOIN review v ON v.id = r.review_id WHERE r.id = :result")
+                        + " FROM review_check r JOIN review v ON v.id = r.review_id WHERE r.id = :check")
                 .param("id", UUID.randomUUID())
                 .param("ws", basis.getWorkspaceId())
                 .param("feedback", feedback)
-                .param("result", basis.getId())
+                .param("check", basis.getId())
                 .param("developer", Objects.requireNonNull(basis.getAboutAccountId()))
                 .update();
     }
 
     /** A summary copy of {@code feedback} that the provider confirmed. */
-    public void postedCopy(Result basis, UUID feedback) {
+    public void postedCopy(ReviewCheck basis, UUID feedback) {
         UUID id = UUID.randomUUID();
         var at = Timestamp.from(basis.getRecordedAt());
         JdbcClient.create(PostgreSQLTestContainer.ownerJdbc())

@@ -11,6 +11,7 @@ import java.util.Set;
 import org.springframework.modulith.NamedInterface;
 
 /** Native queries apply the access condition before paging. Discovery returns addresses, never snippets. */
+@NamedInterface(name = "spi", propagate = false)
 public interface ItemParts<A extends AccessParameters> {
     /** Fixed destination of a shared answer. Connections rechecks the audience on every read. */
     @NamedInterface(name = "integrations", propagate = false)

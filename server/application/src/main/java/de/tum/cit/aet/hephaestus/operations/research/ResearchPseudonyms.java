@@ -20,7 +20,7 @@ final class ResearchPseudonyms {
 
     enum Kind {
         PARTICIPANT("p"),
-        RESULT("r"),
+        CHECK("r"),
         PROBLEM("q"),
         REVIEW("v"),
         ITEM("i"),

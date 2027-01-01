@@ -57,7 +57,7 @@ class GitHubEmailOAuth2UserServiceTest extends BaseUnitTest {
                 .redirectUri("https://app.example/callback")
                 .authorizationUri("https://github.example/authorize")
                 .tokenUri("https://github.example/token")
-                .userInfoUri("https://github.example/user")
+                .userInfoUri("https://github.example/api/v3/user")
                 .userNameAttributeName("id")
                 .build();
         var request = new OAuth2UserRequest(
@@ -71,8 +71,11 @@ class GitHubEmailOAuth2UserServiceTest extends BaseUnitTest {
                         "id"));
         var response = new MockClientHttpResponse(body.getBytes(StandardCharsets.UTF_8), status);
         response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
-        var clients = RestClient.builder().requestInterceptor((outbound, bytes, execution) -> response);
-        return new GitHubEmailOAuth2UserService(clients, delegate).loadUser(request);
+        var clients = RestClient.builder().requestInterceptor((outbound, bytes, execution) -> {
+            assertThat(outbound.getURI().toString()).isEqualTo("https://github.example/api/v3/user/emails");
+            return response;
+        });
+        return new GitHubEmailOAuth2UserService(clients.build(), delegate).loadUser(request);
     }
 
     @Test

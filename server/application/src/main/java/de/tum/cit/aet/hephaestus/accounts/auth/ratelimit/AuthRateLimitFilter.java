@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketLimit;
 import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketResolver;
 import de.tum.cit.aet.hephaestus.platform.ratelimit.RateLimitResponse;
 import de.tum.cit.aet.hephaestus.platform.security.HostAddresses;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
 import de.tum.cit.aet.hephaestus.platform.web.RequestRoutes;
@@ -95,7 +96,10 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             return;
         }
 
-        String key = budget.bucket() + ":" + payer(budget.key(), request);
+        String scope = OrganizationContext.current()
+                .map(org -> "org:" + org.id() + ":")
+                .orElse("");
+        String key = scope + budget.bucket() + ":" + payer(budget.key(), request);
         ConsumptionProbe probe = bucketResolver.tryConsume(key, limitOf(budget).bucketConfiguration(), e -> {
             metrics.recordRateLimitBackendError();
             log.warn("Rate limit backend error: endpoint={}", budget, e);

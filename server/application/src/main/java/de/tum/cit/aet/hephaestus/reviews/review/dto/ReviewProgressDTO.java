@@ -12,7 +12,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 public record ReviewProgressDTO(
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "Practices that the review ended for each person, with a result or a recorded reason.")
+                description = "Practices that the review ended for each person, with a check or a recorded reason.")
         int practicesEnded,
 
         @Schema(

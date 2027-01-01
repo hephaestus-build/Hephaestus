@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,6 +18,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /** Work that outlives its request, such as an open stream, asks for the access again and finds what is stored now. */
 class StandingWorkspaceAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    @Autowired
+    private EmergencyAccessRepository grants;
 
     @Autowired
     private StandingWorkspaceAccess access;
@@ -41,7 +44,9 @@ class StandingWorkspaceAccessIntegrationTest extends AbstractWorkspaceIntegratio
         instanceAdmin = Objects.requireNonNull(
                 persistInstanceAdmin("Instance admin " + suffix).getId());
         assertThat(mayAdminister(admin)).isTrue();
-        assertThat(mayAdminister(instanceAdmin)).as("without a membership").isTrue();
+        assertThat(mayAdminister(instanceAdmin)).as("without a grant").isFalse();
+        grants.saveAndFlush(new EmergencyAccess(workspace, instanceAdmin, "Restore access", Instant.now()));
+        assertThat(mayAdminister(instanceAdmin)).as("with a grant").isTrue();
     }
 
     @ParameterizedTest
@@ -67,10 +72,12 @@ class StandingWorkspaceAccessIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     @Test
-    void shouldAdmitAnInstanceAdminWhoIsAPlainMember() {
+    void shouldStopEmergencyAccessAfterRevocationEvenForAMember() {
         workspaceMembershipService.createMembership(workspace, instanceAdmin, WorkspaceRole.MEMBER);
-
         assertThat(mayAdminister(instanceAdmin)).isTrue();
+        jdbc.update(
+                "UPDATE emergency_access SET ended_at = clock_timestamp() WHERE workspace_id = ?", workspace.getId());
+        assertThat(mayAdminister(instanceAdmin)).isFalse();
     }
 
     @ParameterizedTest

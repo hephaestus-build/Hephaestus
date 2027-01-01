@@ -2,11 +2,11 @@ package de.tum.cit.aet.hephaestus.reviews.reviewoutput;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -59,24 +59,24 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
     }
 
     @Autowired
-    ResultRepository results;
+    CheckRepository checks;
 
     @Autowired
     JdbcClient jdbc;
 
-    /** ADR 0125: no staff read names the developer of a result, and none selects a person. */
+    /** ADR 0125: no staff read names the developer of a check, and none selects a person. */
     @Test
     void adminsSeeNoDeveloperAndCannotSelectAPerson() {
-        var r = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var r = data.operationalCheck(scenario, CheckOutcome.NOT_MET, Instant.now());
 
-        get("/practices/reviews/results/" + r.getId())
+        get("/practices/reviews/checks/" + r.getId())
                 .expectStatus()
                 .isOk()
                 .expectBody()
                 .jsonPath("$.person")
                 .doesNotExist();
-        // A person filter does not exist, so a person who wrote none of the results still sees this one listed.
-        get("/practices/reviews/results?personId=" + (scenarioAccountId + 1_000_000))
+        // A person filter does not exist, so a person who wrote none of the checks still sees this one listed.
+        get("/practices/reviews/checks?personId=" + (scenarioAccountId + 1_000_000))
                 .expectStatus()
                 .isOk()
                 .expectBody()
@@ -84,7 +84,7 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
                 .isEqualTo(r.getId().toString())
                 .jsonPath("$.content[0].person")
                 .doesNotExist();
-        get("/practices/reviews/problems?resultId=" + r.getId() + "&openOnly=false")
+        get("/practices/reviews/problems?checkId=" + r.getId() + "&openOnly=false")
                 .expectStatus()
                 .isOk()
                 .expectBody()
@@ -102,8 +102,8 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
 
     @Test
     void adminSeesResultAndProblemLedger() {
-        var r = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.now());
-        get("/practices/reviews/results/" + r.getId())
+        var r = data.operationalCheck(scenario, CheckOutcome.NOT_MET, Instant.now());
+        get("/practices/reviews/checks/" + r.getId())
                 .expectStatus()
                 .isOk()
                 .expectBody()
@@ -117,7 +117,7 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
                 .isEqualTo("RECORD_MISSING")
                 .jsonPath("$.capturedAt")
                 .isEmpty();
-        get("/practices/reviews/problems?resultId=" + r.getId() + "&openOnly=false")
+        get("/practices/reviews/problems?checkId=" + r.getId() + "&openOnly=false")
                 .expectStatus()
                 .isOk()
                 .expectBody()
@@ -127,9 +127,9 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
 
     @Test
     void marksRecordActorWhileTheAcceptedResultStillHolds() {
-        var r = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var r = data.operationalCheck(scenario, CheckOutcome.NOT_MET, Instant.now());
         http.post()
-                .uri(root() + "/practices/reviews/results/" + r.getId() + "/marks")
+                .uri(root() + "/practices/reviews/checks/" + r.getId() + "/marks")
                 .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(Map.of("kind", "ACCEPTED", "reason", "Intentional tradeoff"))
@@ -141,9 +141,9 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
                 .isEqualTo("ACCEPTED")
                 .jsonPath("$.removedAt")
                 .isEmpty();
-        assertThat(results.findHolding(
+        assertThat(checks.findHolding(
                         r.getWorkspaceId(), r.getItemId(), r.getPracticeId(), r.getAboutAccountId(), r.getAboutRole()))
-                .extracting(Result::getId)
+                .extracting(ReviewCheck::getId)
                 .containsExactly(r.getId());
         get("/practices/reviews/problems?openOnly=true")
                 .expectStatus()
@@ -161,17 +161,17 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
 
     @Test
     void recordedProblemLedgerIncludesReplacedResultsWhileOpenProblemsExcludeThem() {
-        var result = data.operationalResult(
-                scenario, ResultOutcome.NOT_MET, Instant.now().minusSeconds(60));
-        data.operationalResult(scenario, ResultOutcome.MET, Instant.now());
+        var check = data.operationalCheck(
+                scenario, CheckOutcome.NOT_MET, Instant.now().minusSeconds(60));
+        data.operationalCheck(scenario, CheckOutcome.MET, Instant.now());
 
-        get("/practices/reviews/problems?openOnly=false&resultId=" + result.getId())
+        get("/practices/reviews/problems?openOnly=false&checkId=" + check.getId())
                 .expectStatus()
                 .isOk()
                 .expectBody()
                 .jsonPath("$.totalElements")
                 .isEqualTo(1);
-        get("/practices/reviews/problems?openOnly=true&resultId=" + result.getId())
+        get("/practices/reviews/problems?openOnly=true&checkId=" + check.getId())
                 .expectStatus()
                 .isOk()
                 .expectBody()
@@ -181,16 +181,16 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
 
     @Test
     void shouldListResultsAndProblemsOldestFirstWhenSortIsOldest() {
-        var older = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.parse("2026-10-12T00:00:00Z"));
-        var newer = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.parse("2026-10-14T00:00:00Z"));
+        var older = data.operationalCheck(scenario, CheckOutcome.NOT_MET, Instant.parse("2026-10-12T00:00:00Z"));
+        var newer = data.operationalCheck(scenario, CheckOutcome.NOT_MET, Instant.parse("2026-10-14T00:00:00Z"));
 
-        get("/practices/reviews/results")
+        get("/practices/reviews/checks")
                 .expectStatus()
                 .isOk()
                 .expectBody()
                 .jsonPath("$.content[0].id")
                 .isEqualTo(newer.getId().toString());
-        get("/practices/reviews/results?sort=OLDEST")
+        get("/practices/reviews/checks?sort=OLDEST")
                 .expectStatus()
                 .isOk()
                 .expectBody()
@@ -202,15 +202,15 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.content[0].resultId")
+                .jsonPath("$.content[0].checkId")
                 .isEqualTo(newer.getId().toString());
         get("/practices/reviews/problems?openOnly=false&sort=OLDEST")
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.content[0].resultId")
+                .jsonPath("$.content[0].checkId")
                 .isEqualTo(older.getId().toString())
-                .jsonPath("$.content[1].resultId")
+                .jsonPath("$.content[1].checkId")
                 .isEqualTo(newer.getId().toString());
     }
 
@@ -228,10 +228,10 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
                 .update();
         var work = new Scenario(scenario.workspace(), person, scenario.practice(), scenario.item());
         var at = Instant.now().minus(Duration.ofDays(days)).truncatedTo(ChronoUnit.MICROS);
-        var result = data.operationalResult(work, ResultOutcome.NOT_MET, at);
-        disagree(result, "Private explanation.", at);
-        String own = "/practices/results/" + result.getId();
-        String staff = "/practices/reviews/results/" + result.getId();
+        var check = data.operationalCheck(work, CheckOutcome.NOT_MET, at);
+        disagree(check, "Private explanation.", at);
+        String own = "/practices/checks/" + check.getId();
+        String staff = "/practices/reviews/checks/" + check.getId();
         getAs(author, own)
                 .expectStatus()
                 .isOk()
@@ -254,7 +254,7 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
                     .isOk()
                     .expectBody()
                     .jsonPath("$.id")
-                    .isEqualTo(result.getId().toString())
+                    .isEqualTo(check.getId().toString())
                     .jsonPath("$.disagreements")
                     .doesNotHaveJsonPath();
         }
@@ -262,29 +262,29 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
 
     @Test
     void shouldReturnTheSameResultsAndProblemsRegardlessOfTheFormerDisagreementFilter() {
-        var result = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.now());
-        disagree(result, "Private explanation.", Instant.now());
+        var check = data.operationalCheck(scenario, CheckOutcome.NOT_MET, Instant.now());
+        disagree(check, "Private explanation.", Instant.now());
         for (String filter : List.of("", "&disagreed=true", "&disagreed=false")) {
-            get("/practices/reviews/results?reviewId=" + result.getReviewId() + filter)
+            get("/practices/reviews/checks?reviewId=" + check.getReviewId() + filter)
                     .expectStatus()
                     .isOk()
                     .expectBody()
                     .jsonPath("$.content[0].id")
-                    .isEqualTo(result.getId().toString())
+                    .isEqualTo(check.getId().toString())
                     .jsonPath("$.content[0].disagreedAt")
                     .doesNotHaveJsonPath();
             // This fixture has no provider record, so its problem is in the ledger but not the open list.
-            get("/practices/reviews/problems?openOnly=false&resultId=" + result.getId() + filter)
+            get("/practices/reviews/problems?openOnly=false&checkId=" + check.getId() + filter)
                     .expectStatus()
                     .isOk()
                     .expectBody()
-                    .jsonPath("$.content[0].resultId")
-                    .isEqualTo(result.getId().toString())
+                    .jsonPath("$.content[0].checkId")
+                    .isEqualTo(check.getId().toString())
                     .jsonPath("$.content[0].disagreedAt")
                     .doesNotHaveJsonPath();
         }
-        var problem = jdbc.sql("SELECT problem_id FROM sighting WHERE workspace_id=? AND result_id=?")
-                .params(scenario.workspace().getId(), result.getId())
+        var problem = jdbc.sql("SELECT problem_id FROM finding WHERE workspace_id=? AND check_id=?")
+                .params(scenario.workspace().getId(), check.getId())
                 .query(UUID.class)
                 .single();
         get("/practices/reviews/problems/" + problem)
@@ -298,9 +298,9 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
     @Test
     void shouldShowAProblemOfTheLastReviewWhenAnEarlierReviewWasRecordedLater() {
         var now = Instant.now();
-        var last = data.operationalResult(scenario, ResultOutcome.NOT_MET, now.minusSeconds(30), now.minusSeconds(20));
-        data.operationalResult(scenario, ResultOutcome.NOT_MET, now.minusSeconds(60), now.minusSeconds(10));
-        var problem = jdbc.sql("SELECT problem_id FROM sighting WHERE workspace_id=? GROUP BY problem_id"
+        var last = data.operationalCheck(scenario, CheckOutcome.NOT_MET, now.minusSeconds(30), now.minusSeconds(20));
+        data.operationalCheck(scenario, CheckOutcome.NOT_MET, now.minusSeconds(60), now.minusSeconds(10));
+        var problem = jdbc.sql("SELECT problem_id FROM finding WHERE workspace_id=? GROUP BY problem_id"
                         + " HAVING count(*)=2")
                 .param(scenario.workspace().getId())
                 .query(UUID.class)
@@ -309,7 +309,7 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.resultId")
+                .jsonPath("$.checkId")
                 .isEqualTo(last.getId().toString());
     }
 
@@ -320,19 +320,19 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
     @Test
     void shouldReturnNoTraceOfAPrivateDisagreementOnAnyStaffRoute() {
         var now = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        // Staff read only operational findings, so an operational result is the case with a body to search.
-        var result = data.operationalResult(scenario, ResultOutcome.NOT_MET, now);
-        var old = data.operationalResult(data.onOtherWork(scenario), ResultOutcome.NOT_MET, now);
+        // Staff read only operational findings, so an operational check is the case with a body to search.
+        var check = data.operationalCheck(scenario, CheckOutcome.NOT_MET, now);
+        var old = data.operationalCheck(data.onOtherWork(scenario), CheckOutcome.NOT_MET, now);
         String explanation = "SENTINEL_PRIVATE_DISAGREEMENT_" + UUID.randomUUID();
-        disagree(result, explanation, now.minus(Duration.ofMinutes(1)));
+        disagree(check, explanation, now.minus(Duration.ofMinutes(1)));
         // Older than the 30 days in which staff once read the reason: then they read its time.
         disagree(old, explanation, now.minus(Duration.ofDays(31)));
 
-        for (var disagreed : List.of(result, old)) {
+        for (var disagreed : List.of(check, old)) {
             for (String path : List.of(
-                    "/practices/reviews/results/" + disagreed.getId(),
-                    "/practices/reviews/results?itemId=" + disagreed.getItemId(),
-                    "/practices/reviews/problems?openOnly=false&resultId=" + disagreed.getId())) {
+                    "/practices/reviews/checks/" + disagreed.getId(),
+                    "/practices/reviews/checks?itemId=" + disagreed.getItemId(),
+                    "/practices/reviews/problems?openOnly=false&checkId=" + disagreed.getId())) {
                 String body = get(path)
                         .expectStatus()
                         .isOk()
@@ -346,16 +346,16 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
                         .doesNotContainIgnoringCase("disagree");
             }
         }
-        // The filter is gone: a disagreed=false that still selected would leave this result out.
-        get("/practices/reviews/results?disagreed=false&itemId=" + result.getItemId())
+        // The filter is gone: a disagreed=false that still selected would leave this check out.
+        get("/practices/reviews/checks?disagreed=false&itemId=" + check.getItemId())
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.content[?(@.id == '%s')]".formatted(result.getId()))
+                .jsonPath("$.content[?(@.id == '%s')]".formatted(check.getId()))
                 .exists();
     }
 
-    private void disagree(Result result, String explanation, Instant at) {
+    private void disagree(ReviewCheck check, String explanation, Instant at) {
         var feedback = UUID.randomUUID();
         long ws = scenario.workspace().getId();
         jdbc.sql(
@@ -364,18 +364,18 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
                                 + "'Private page text.',:at,:at)")
                 .param("id", feedback)
                 .param("ws", ws)
-                .param("review", result.getReviewId())
-                .param("item", result.getItemId())
-                .param("developer", result.getAboutAccountId())
+                .param("review", check.getReviewId())
+                .param("item", check.getItemId())
+                .param("developer", check.getAboutAccountId())
                 .param("at", Timestamp.from(at))
                 .update();
-        jdbc.sql("INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
-                        + " VALUES(:id,:ws,:feedback,:result,:developer,0)")
+        jdbc.sql("INSERT INTO text_source(id,workspace_id,feedback_id,check_id,person_account_id,ordinal)"
+                        + " VALUES(:id,:ws,:feedback,:check,:developer,0)")
                 .param("id", UUID.randomUUID())
                 .param("ws", ws)
                 .param("feedback", feedback)
-                .param("result", result.getId())
-                .param("developer", result.getAboutAccountId())
+                .param("check", check.getId())
+                .param("developer", check.getAboutAccountId())
                 .update();
         jdbc.sql("INSERT INTO feedback_response(id,workspace_id,feedback_id,resolution,comment,created_at)"
                         + " VALUES(:id,:ws,:feedback,'DISAGREE',:comment,:at)")
@@ -389,8 +389,8 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
 
     @Test
     void foreignResultIsNotFound() {
-        var r = data.operationalResult(data.scenario(), ResultOutcome.MET, Instant.now());
-        get("/practices/reviews/results/" + r.getId())
+        var r = data.operationalCheck(data.scenario(), CheckOutcome.MET, Instant.now());
+        get("/practices/reviews/checks/" + r.getId())
                 .expectStatus()
                 .isNotFound()
                 .expectBody(Void.class);

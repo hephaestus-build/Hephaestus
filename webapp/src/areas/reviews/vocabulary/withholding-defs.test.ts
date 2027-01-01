@@ -56,7 +56,7 @@ describe("feedback withheld after a version check", () => {
 
 	it("attributes no change to the work or practice without a specific reason", () => {
 		expect(withholdingReasonSentence("REVIEWED_VERSION_CHANGED")).toBe(
-			"Hephaestus could not confirm that the result still applied, so it did not send this feedback.",
+			"Hephaestus could not confirm that the check still applied, so it did not send this feedback.",
 		);
 	});
 });

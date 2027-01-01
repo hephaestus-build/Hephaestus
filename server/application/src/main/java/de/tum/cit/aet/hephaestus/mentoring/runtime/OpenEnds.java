@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class OpenEnds {
-    private final MentorRuntime runtime;
+    private final PersonalSessionRuntime runtime;
     private final EventPublicationStore publications;
     private final CopyEnds copies;
 

@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
@@ -27,8 +28,6 @@ import java.util.TreeMap;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.context.event.ApplicationReadyEvent;
-import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -38,10 +37,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
-// Environment configuration seeds missing providers only; it must not overwrite later administrator changes.
+// Only the deployment controls the sign-in method that can grant instance authority.
 @ConditionalOnServerRole
 @Service
-@WorkspaceAgnostic("Login providers are instance-global, not workspace-scoped")
+@WorkspaceAgnostic("An organization controls its own sign-in methods")
 public class LoginProviderService implements SystemSecretOwner {
 
     static final String GITHUB_SCOPES = "read:user user:email";
@@ -65,6 +64,7 @@ public class LoginProviderService implements SystemSecretOwner {
     private static final Logger log = LoggerFactory.getLogger(LoginProviderService.class);
 
     private final LoginProviderRepository repository;
+    private final GitProviderRegistry servers;
     private final SignInProviders signInProviders;
     private final LoginProviderClientRegistrationRepository registrationCache;
     private final AuthProperties authProperties;
@@ -79,6 +79,7 @@ public class LoginProviderService implements SystemSecretOwner {
 
     public LoginProviderService(
             LoginProviderRepository repository,
+            GitProviderRegistry servers,
             SignInProviders signInProviders,
             LoginProviderClientRegistrationRepository registrationCache,
             AuthProperties authProperties,
@@ -92,6 +93,7 @@ public class LoginProviderService implements SystemSecretOwner {
             PrivacyJournal journal) {
         this.journal = journal;
         this.repository = repository;
+        this.servers = servers;
         this.signInProviders = signInProviders;
         this.oidcDiscovery = oidcDiscovery;
         this.transactions = new TransactionTemplate(transactionManager);
@@ -183,6 +185,7 @@ public class LoginProviderService implements SystemSecretOwner {
         String displayName = blankToNull(draft.displayName());
         provider.setDisplayName(displayName == null ? registrationId : displayName);
         provider.setBaseUrl(resolveBaseUrl(draft.type(), draft.baseUrl()));
+        provider.setServerId(servers.resolveProviderId(provider.getType().name(), provider.getBaseUrl()));
         provider.setClientId(requireValue(draft.clientId(), "clientId"));
         provider.replaceClientSecret(requireValue(draft.clientSecret(), "clientSecret"), secrets);
         provider.setScopes(resolveScopes(draft.type(), draft.scopes()));
@@ -205,6 +208,12 @@ public class LoginProviderService implements SystemSecretOwner {
                 .findByRegistrationIdForUpdate(registrationId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "The login provider was not found: " + registrationId));
+        if (provider.isSeededFromEnv() && provider.getType().signsIn())
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The installation controls this sign-in method.");
+        if (provider.getApp().getType() != null
+                && (patch.clientId() != null || patch.clientSecret() != null || patch.scopes() != null)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the instance admin can change this app.");
+        }
         if (provider.getType().operatorPinned()
                 && (patch.baseUrl() != null
                         || patch.scopes() != null
@@ -274,6 +283,8 @@ public class LoginProviderService implements SystemSecretOwner {
                 .findByRegistrationIdForUpdate(registrationId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "The login provider was not found: " + registrationId));
+        if (provider.isSeededFromEnv() && provider.getType().signsIn())
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The installation controls this sign-in method.");
         if (provider.isEnabled()) {
             requireNotLastEnabled(registrationId, "delete");
         }
@@ -325,13 +336,20 @@ public class LoginProviderService implements SystemSecretOwner {
                 .record();
     }
 
-    // Invalid optional providers must not abort startup; ApplicationReadyEvent listener errors propagate.
-    @EventListener(ApplicationReadyEvent.class)
     @Transactional
     public void seedFromEnvOnStartup() {
         // Sorted by registration id for deterministic seeding when two entries collide on (type,
         // baseUrl).
         Set<String> seededInstances = new HashSet<>();
+        long methods = authProperties.loginProviders().entrySet().stream()
+                .filter(entry -> entry.getValue() != null
+                        && entry.getValue().configured()
+                        && entry.getValue().type().signsIn()
+                        && entry.getValue().type().operatorPinned() == registrationCache.isPinnedSlot(entry.getKey()))
+                .count();
+        if (methods > 1)
+            throw new IllegalStateException(
+                    "Configure one sign-in method for the installation. Add the others in the organization.");
         new TreeMap<>(authProperties.loginProviders()).forEach((registrationId, seed) -> {
             if (seed == null) {
                 return;
@@ -449,6 +467,7 @@ public class LoginProviderService implements SystemSecretOwner {
         provider.setType(type);
         provider.setDisplayName(displayName);
         provider.setBaseUrl(baseUrl);
+        provider.setServerId(servers.resolveProviderId(provider.getType().name(), provider.getBaseUrl()));
         provider.setClientId(clientId);
         provider.replaceClientSecret(clientSecret, secrets);
         provider.setScopes(scopes);
@@ -469,11 +488,10 @@ public class LoginProviderService implements SystemSecretOwner {
         return saved;
     }
 
-    // GitHub login endpoints are fixed to github.com; self-hosted GitLab and Outline origins require SSRF validation.
     private String resolveBaseUrl(LoginProvider.ProviderType type, @Nullable String baseUrl) {
         // The operator app origin was validated at startup. No admin request may supply it.
         if (type.operatorPinned()) return Objects.requireNonNull(baseUrl);
-        if (type == LoginProvider.ProviderType.GITHUB) {
+        if (type == LoginProvider.ProviderType.GITHUB && (baseUrl == null || baseUrl.isBlank())) {
             return GITHUB_COM;
         }
         if (type == LoginProvider.ProviderType.OIDC) {
@@ -492,7 +510,8 @@ public class LoginProviderService implements SystemSecretOwner {
         }
         String value = baseUrl == null ? "" : baseUrl.trim();
         try {
-            if (type == LoginProvider.ProviderType.GITLAB) scmEndpoints.validate(value);
+            if (type == LoginProvider.ProviderType.GITLAB || type == LoginProvider.ProviderType.GITHUB)
+                scmEndpoints.validate(value);
             else ServerUrlValidator.validate(value);
         } catch (InvalidInputException e) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage(), e);
@@ -675,7 +694,7 @@ public class LoginProviderService implements SystemSecretOwner {
     @Transactional
     public int resealWithActiveKey(SystemSecrets secrets) {
         int resealed = 0;
-        for (var row : repository.lockAllForKeyRotation()) {
+        for (var row : repository.lockAppsForKeyRotation()) {
             if (row.resealWithActiveKey(secrets)) resealed++;
         }
         return resealed;

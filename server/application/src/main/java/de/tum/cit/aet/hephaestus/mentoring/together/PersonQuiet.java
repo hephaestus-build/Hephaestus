@@ -1,9 +1,13 @@
 package de.tum.cit.aet.hephaestus.mentoring.together;
 
+import de.tum.cit.aet.hephaestus.reviews.review.AgreedMoment;
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import java.io.Serializable;
 import java.time.Instant;
@@ -12,7 +16,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 /**
- * A person said "not now" to their Mentor. It holds for every item of the workspace until the time. The reason is
+ * A person said "not now" to Hephaestus. It holds for every item of the workspace until the time. The reason is
  * never stored.
  */
 @Entity
@@ -29,12 +33,17 @@ class PersonQuiet {
     @EmbeddedId
     private Id id;
 
-    @Column(name = "quiet_until", nullable = false)
-    private Instant until;
+    @OneToOne(cascade = CascadeType.ALL, optional = false, orphanRemoval = true)
+    @JoinColumn(name = "moment_id", nullable = false)
+    private AgreedMoment moment;
 
-    PersonQuiet(long workspaceId, long accountId, Instant until) {
+    Instant getUntil() {
+        return moment.getDueAt();
+    }
+
+    PersonQuiet(long workspaceId, long accountId, String cause, Instant until) {
         this.id = new Id(workspaceId, accountId);
-        this.until = until;
+        this.moment = new AgreedMoment(workspaceId, null, "session", cause, until);
     }
 
     long workspaceId() {
@@ -45,7 +54,7 @@ class PersonQuiet {
         return id.accountId();
     }
 
-    void until(Instant next) {
-        until = next;
+    void until(String cause, Instant next) {
+        moment.move(cause, next);
     }
 }

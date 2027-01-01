@@ -13,7 +13,7 @@ const opened = z.strictObject({ open: z.array(z.boolean()) });
 const goal = z.strictObject({
 	id,
 	words: z.string(),
-	startedBy: z.enum(["person", "mentor"]),
+	startedBy: z.enum(["person", "hephaestus"]),
 	practices: z.array(id).optional(),
 	state: z.enum(["active", "reached", "ended"]),
 });
@@ -69,18 +69,18 @@ export class Java {
 		const { kind, subject } = parts(address);
 		this.binding = {
 			workspace,
-			// A Mentor acts for its person. Every other session acts as Hephaestus.
+			// A personal session acts for its person. Every other session acts as Hephaestus.
 			principal:
-				kind === "mentor" ? `account:${subject.slice(subject.indexOf("/") + 1)}` : "system",
+				kind === "personal" ? `account:${subject.slice(subject.indexOf("/") + 1)}` : "system",
 			owner: `session:${address}`,
 			generation: 1,
-			audience: kind === "mentor" ? "PERSONAL" : "OPERATIONAL",
+			audience: kind === "personal" ? "PERSONAL" : "OPERATIONAL",
 		};
 	}
-	// The person of a Mentor. Every other session has none.
+	// The person of a personal session. Every other session has none.
 	get person() {
 		const { kind, subject } = parts(this.address);
-		return kind === "mentor" ? subject.slice(subject.indexOf("/") + 1) : undefined;
+		return kind === "personal" ? subject.slice(subject.indexOf("/") + 1) : undefined;
 	}
 	get owner() {
 		return { kind: "session" as const, address: this.address };
@@ -134,10 +134,10 @@ export class Java {
 	async profile() {
 		return this.call("profile", {}, profile);
 	}
-	async results(
+	async checks(
 		request: { op: "list"; since?: string; limit?: number } | { op: "one"; id: string },
 	) {
-		return this.call("results", { request }, observed);
+		return this.call("checks", { request }, observed);
 	}
 	async about(subject: Subject, key: string) {
 		return this.call("about", { subject }, subjectNow, key);

@@ -8,7 +8,7 @@ import type {
 	ConsentStatus,
 	IdentityView,
 	MentoringPlan,
-	MentorProfile,
+	Profile,
 	HostPairingRequest,
 	NotificationPreferences,
 	PasskeyStatus,
@@ -72,8 +72,8 @@ import {
 	practiceReviewTiming,
 	reviewFeedback,
 	reviewProblems,
-	reviewResults,
-	resultDetail,
+	reviewChecks,
+	checkDetail,
 	reviewDetail,
 	reviews,
 	withheldByReasonCounts,
@@ -791,7 +791,7 @@ const ownTrace = {
 	item: RUN_REVIEW.item,
 	live: RUN_REVIEW.live,
 	events: [],
-	results: [],
+	checks: [],
 	runs: [runSummary],
 	outcomes: [],
 };
@@ -879,7 +879,7 @@ function runtimeHandlers() {
 				],
 			}),
 		),
-		http.get(`*/workspaces/${WORKSPACE}/mentor/notes`, () =>
+		http.get(`*/workspaces/${WORKSPACE}/notes`, () =>
 			HttpResponse.json([
 				{ id: "n1", revision: 1, own: true, text: "I prefer short pull requests." },
 			]),
@@ -1101,8 +1101,8 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/:feedbackId", ({ params }) =>
 			HttpResponse.json(feedbackDetail(String(params.feedbackId))),
 		),
-		http.get("*/workspaces/:workspaceSlug/practices/reviews/results/:resultId", ({ params }) =>
-			HttpResponse.json(resultDetail(String(params.resultId))),
+		http.get("*/workspaces/:workspaceSlug/practices/reviews/checks/:checkId", ({ params }) =>
+			HttpResponse.json(checkDetail(String(params.checkId))),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback", () =>
 			HttpResponse.json(page(reviewFeedback)),
@@ -1116,8 +1116,8 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/queue", () =>
 			HttpResponse.json(idleReviewQueue),
 		),
-		http.get("*/workspaces/:workspaceSlug/practices/reviews/results", () =>
-			HttpResponse.json(page(reviewResults)),
+		http.get("*/workspaces/:workspaceSlug/practices/reviews/checks", () =>
+			HttpResponse.json(page(reviewChecks)),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/problems", () =>
 			HttpResponse.json(page(reviewProblems)),
@@ -1125,7 +1125,7 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/tab-counts", () =>
 			HttpResponse.json({
 				reviews: reviews.length,
-				results: reviewResults.length,
+				checks: reviewChecks.length,
 				problems: reviewProblems.length,
 				feedback: reviewFeedback.length,
 			}),
@@ -1198,7 +1198,7 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practice-profile/reviews/:reviewId", () =>
 			HttpResponse.json(openProfileReviewDetail),
 		),
-		http.get("*/workspaces/:workspaceSlug/practices/results/:resultId/evidence/HEADER", () =>
+		http.get("*/workspaces/:workspaceSlug/practices/checks/:checkId/evidence/HEADER", () =>
 			HttpResponse.json({ kind: "UNAVAILABLE" }),
 		),
 		...directoryHandlers,
@@ -1211,7 +1211,7 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practices/tiles", () =>
 			HttpResponse.json(ACROSS_WORKSPACE_TILES),
 		),
-		http.get("*/user/mentor-profile", () =>
+		http.get("*/user/profile", () =>
 			HttpResponse.json({
 				goals: [
 					{
@@ -1224,7 +1224,7 @@ export function workspaceHandlers() {
 				],
 				preferences: [{ id: "preference", words: "Ask me a question first" }],
 				note: { id: "note", revision: 1, text: "I am new to this language" },
-			} satisfies MentorProfile),
+			} satisfies Profile),
 		),
 	];
 }

@@ -23,6 +23,6 @@ export const removeOwnNote = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/user/mentor-profile/notes/{id}",
+		url: "/user/profile/notes/{id}",
 		...options,
 	});

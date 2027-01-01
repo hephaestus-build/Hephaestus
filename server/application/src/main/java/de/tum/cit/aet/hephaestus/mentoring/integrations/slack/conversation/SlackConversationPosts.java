@@ -82,7 +82,7 @@ public final class SlackConversationPosts {
     }
 
     /**
-     * A mentor answer as one Markdown block under the model link rule. A longer answer is cut before the rule applies,
+     * A personal answer as one Markdown block under the model link rule. A longer answer is cut before the rule applies,
      * because a cut through a code span would leave its address open. A line after the block then says where the whole
      * answer is, so an open code block cannot take it in.
      */

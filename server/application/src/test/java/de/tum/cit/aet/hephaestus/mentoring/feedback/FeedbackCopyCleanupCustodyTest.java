@@ -66,8 +66,8 @@ class FeedbackCopyCleanupCustodyTest {
         "0198c0de-0000-7000-8000-000000000002:RETRACT, UNCERTAIN",
         "0198c0de-0000-7000-8000-000000000002:READBACK, UNCERTAIN",
         "3:POST, UNCERTAIN",
-        "work:7:3:github:5:w2:POST, UNCERTAIN",
-        "work:7:3:github:5:w2:EDIT, UNCERTAIN",
+        "shared:7:3:github:5:w2:POST, UNCERTAIN",
+        "shared:7:3:github:5:w2:EDIT, UNCERTAIN",
     })
     void shouldKeepWaitingForEveryOtherSend(String key, ActionState state) {
         newest(key, state);
@@ -105,8 +105,8 @@ class FeedbackCopyCleanupCustodyTest {
         when(row.getItemId()).thenReturn(5L);
         when(feedback.findByWorkspaceIdAndIdIn(anyLong(), any())).thenReturn(List.of(row));
         when(work.items(WORKSPACE, Set.of(5L)))
-                .thenReturn(List.of(new WorkItems.Stored(5, "scm.pull_request", 50L, null, null)));
-        when(labels.labels(WORKSPACE, List.of(new ItemRef(WORKSPACE, 5, new ItemKind("scm.pull_request"), 50L, null))))
+                .thenReturn(List.of(new WorkItems.Stored(5, "scm.pull_request", null)));
+        when(labels.labels(WORKSPACE, List.of(new ItemRef(WORKSPACE, 5, new ItemKind("scm.pull_request"), null))))
                 .thenReturn(Map.of(
                         5L,
                         new ItemLabel(

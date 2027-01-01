@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.operations.research;
 
-import de.tum.cit.aet.hephaestus.mentoring.contract.MentorFigures.BasisRow;
-import de.tum.cit.aet.hephaestus.mentoring.contract.MentorFigures.FeedbackRow;
+import de.tum.cit.aet.hephaestus.mentoring.contract.FeedbackFigures.BasisRow;
+import de.tum.cit.aet.hephaestus.mentoring.contract.FeedbackFigures.FeedbackRow;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchPseudonyms.Kind;
 import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch.ShippedDefinition;
-import de.tum.cit.aet.hephaestus.reviews.contract.ResearchResults.ProblemRow;
-import de.tum.cit.aet.hephaestus.reviews.contract.ResearchResults.ResultRow;
+import de.tum.cit.aet.hephaestus.reviews.contract.ResearchChecks.CheckRow;
+import de.tum.cit.aet.hephaestus.reviews.contract.ResearchChecks.ProblemRow;
 import de.tum.cit.aet.hephaestus.reviews.contract.Reviews.ReviewPracticeRow;
 import de.tum.cit.aet.hephaestus.reviews.contract.Reviews.ReviewRow;
 import java.time.Instant;
@@ -59,7 +59,7 @@ final class ResearchDatasetAssembler {
      * left-out piece of feedback counts only when the person it is for is a participant, whose grant the release
      * re-checks.
      */
-    record ReceiptCounts(int participants, int results, int problems, int feedback, int feedbackExcluded) {}
+    record ReceiptCounts(int participants, int checks, int problems, int feedback, int feedbackExcluded) {}
 
     enum ReviewDisclosure {
         SAFE,
@@ -127,12 +127,12 @@ final class ResearchDatasetAssembler {
         ResearchRows rows = snapshot.rows();
         Map<String, ShippedDefinition> bundled = rows.bundle().shipped();
         Set<Long> authorised = snapshot.grants().keySet();
-        Set<UUID> resultIds = new HashSet<>();
-        for (ResultRow result : rows.results()) {
-            if (authorised.contains(result.developerId())) resultIds.add(result.id());
+        Set<UUID> checkIds = new HashSet<>();
+        for (CheckRow check : rows.checks()) {
+            if (authorised.contains(check.developerId())) checkIds.add(check.id());
         }
         Set<UUID> problemIds = rows.problems().stream()
-                .filter(problem -> resultIds.contains(problem.resultId()))
+                .filter(problem -> checkIds.contains(problem.checkId()))
                 .map(ProblemRow::id)
                 .collect(Collectors.toSet());
         Map<UUID, List<BasisRow>> basisByFeedback =
@@ -144,27 +144,27 @@ final class ResearchDatasetAssembler {
         for (FeedbackRow feedback : rows.feedback()) {
             if (!authorised.contains(feedback.developerId())) continue;
             boolean complete = basisByFeedback.getOrDefault(feedback.id(), List.of()).stream()
-                    .allMatch(basis -> resultIds.contains(basis.resultId())
+                    .allMatch(basis -> checkIds.contains(basis.checkId())
                             && (basis.problemId() == null || problemIds.contains(basis.problemId())));
             if (complete) keptFeedback.add(feedback);
             else excludedFor.add(feedback.developerId());
         }
         Set<UUID> feedbackIds = keptFeedback.stream().map(FeedbackRow::id).collect(Collectors.toSet());
 
-        List<ResultRow> keptResults = rows.results().stream()
-                .filter(result -> resultIds.contains(result.id()))
+        List<CheckRow> keptChecks = rows.checks().stream()
+                .filter(check -> checkIds.contains(check.id()))
                 .toList();
         Set<Long> participants = new HashSet<>();
         Set<UUID> reviews = new HashSet<>();
         Set<Long> items = new HashSet<>();
         Set<Long> practices = new HashSet<>();
         Set<Long> versions = new HashSet<>();
-        for (ResultRow result : keptResults) {
-            participants.add(result.developerId());
-            reviews.add(result.reviewId());
-            items.add(result.itemId());
-            practices.add(result.practiceId());
-            Long version = result.practiceVersionId();
+        for (CheckRow check : keptChecks) {
+            participants.add(check.developerId());
+            reviews.add(check.reviewId());
+            items.add(check.itemId());
+            practices.add(check.practiceId());
+            Long version = check.practiceVersionId();
             if (version != null) versions.add(version);
         }
         for (FeedbackRow feedback : keptFeedback) {
@@ -239,31 +239,30 @@ final class ResearchDatasetAssembler {
                                     .toList(),
                             run -> run.practice() + run.practiceVersion())));
         }
-        List<ResearchDataset.Result> resultRecords = keptResults.stream()
-                .map(result -> new ResearchDataset.Result(
-                        keys.key(Kind.RESULT, result.id()),
-                        participant(participantKeys, result.developerId()),
-                        keys.key(Kind.REVIEW, result.reviewId()),
-                        keys.key(Kind.ITEM, result.itemId()),
-                        keys.key(Kind.PRACTICE, result.practiceId()),
-                        keyOrNull(keys, Kind.PRACTICE_VERSION, result.practiceVersionId()),
-                        result.itemVersionRecorded(),
-                        result.outcome(),
-                        result.severity(),
-                        result.evidenceVersion(),
-                        proof(result),
-                        result.coverageRecorded() ? "PRESENT" : "NOT_RECORDED",
-                        result.endedAt() == null ? "OPEN" : "ENDED",
-                        day(result.recordedAt()),
-                        dayOrNull(result.endedAt()),
-                        result.endReason(),
-                        result.activeMark()))
+        List<ResearchDataset.Check> checkRecords = keptChecks.stream()
+                .map(check -> new ResearchDataset.Check(
+                        keys.key(Kind.CHECK, check.id()),
+                        participant(participantKeys, check.developerId()),
+                        keys.key(Kind.REVIEW, check.reviewId()),
+                        keys.key(Kind.ITEM, check.itemId()),
+                        keys.key(Kind.PRACTICE, check.practiceId()),
+                        keyOrNull(keys, Kind.PRACTICE_VERSION, check.practiceVersionId()),
+                        check.itemVersionRecorded(),
+                        check.outcome(),
+                        check.severity(),
+                        proof(check),
+                        check.coverageRecorded() ? "PRESENT" : "NOT_RECORDED",
+                        check.endedAt() == null ? "OPEN" : "ENDED",
+                        day(check.recordedAt()),
+                        dayOrNull(check.endedAt()),
+                        check.endReason(),
+                        check.activeMark()))
                 .toList();
         List<ResearchDataset.Problem> problemRecords = rows.problems().stream()
-                .filter(problem -> resultIds.contains(problem.resultId()))
+                .filter(problem -> checkIds.contains(problem.checkId()))
                 .map(problem -> new ResearchDataset.Problem(
                         keys.key(Kind.PROBLEM, problem.id()),
-                        keys.key(Kind.RESULT, problem.resultId()),
+                        keys.key(Kind.CHECK, problem.checkId()),
                         problem.position(),
                         problem.severity()))
                 .toList();
@@ -310,7 +309,7 @@ final class ResearchDatasetAssembler {
                         basisByFeedback.getOrDefault(feedback.id(), List.of()).stream()
                                 .sorted(Comparator.comparingInt(BasisRow::ordinal))
                                 .map(basis -> new ResearchDataset.Basis(
-                                        keys.key(Kind.RESULT, basis.resultId()),
+                                        keys.key(Kind.CHECK, basis.checkId()),
                                         keyOrNull(keys, Kind.PROBLEM, basis.problemId())))
                                 .toList(),
                         sortedBy(decisions.getOrDefault(feedback.id(), List.of()), d -> d.date() + d.action()),
@@ -341,19 +340,18 @@ final class ResearchDatasetAssembler {
                 sortedBy(versionRecords, ResearchDataset.PracticeVersion::key),
                 sortedBy(itemRecords, ResearchDataset.Item::key),
                 sortedBy(reviewRecords, ResearchDataset.Review::key),
-                sortedBy(resultRecords, ResearchDataset.Result::key),
-                sortedBy(problemRecords, problem -> problem.key() + " " + problem.result()),
+                sortedBy(checkRecords, ResearchDataset.Check::key),
+                sortedBy(problemRecords, problem -> problem.key() + " " + problem.check()),
                 sortedBy(feedbackRecords, ResearchDataset.Feedback::key));
         var receiptCounts = new ReceiptCounts(
-                participantKeys.size(), resultRecords.size(), problemRecords.size(), feedbackRecords.size(), (int)
+                participantKeys.size(), checkRecords.size(), problemRecords.size(), feedbackRecords.size(), (int)
                         excludedFor.stream().filter(participants::contains).count());
         return new Assembled(dataset, Map.copyOf(participantKeys), receiptCounts);
     }
 
     /** Derived from the identities actually recorded, not from the evidence-version number alone. */
-    static String proof(ResultRow result) {
-        if (result.legacyCapture()) return "LEGACY_CAPTURE_CONTRACT_NOT_ESTABLISHED";
-        return result.practiceVersionId() != null && result.itemVersionRecorded()
+    static String proof(CheckRow check) {
+        return check.practiceVersionId() != null && check.itemVersionRecorded()
                 ? "VERSION_IDENTITIES_RECORDED"
                 : "VERSION_IDENTITIES_INCOMPLETE";
     }

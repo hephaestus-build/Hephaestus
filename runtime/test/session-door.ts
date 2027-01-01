@@ -20,7 +20,7 @@ world.script = ({ asked }) => ({
 	arguments: { text: `You said: ${String(asked)}` },
 });
 await world.open();
-const maya = world.mentor("7");
+const maya = world.personal("7");
 const at = "2026-01-01T00:00:00Z";
 const denied = { ok: false, reason: "denied" };
 const conflict = { ok: false, reason: "conflict" };
@@ -56,11 +56,11 @@ const input = async (key: string, body: object) =>
 const timeline = async (section: string, options: object = {}) =>
 	world.inspect(maya, { op: "timeline", section, ...options }, "7");
 
-// The door. Only the person writes to their Mentor, in their own name and workspace.
+// The door. Only the person writes to Hephaestus, in their own name and workspace.
 {
 	const event = said("door", "Hello");
 	const wrong: Record<string, string>[] = [
-		{ "x-runtime-owner": "session:mentor:17/8" },
+		{ "x-runtime-owner": "session:personal:17/8" },
 		{ "x-runtime-workspace": "18" },
 		{ "x-runtime-generation": "2" },
 		{ "x-runtime-audience": "OPERATIONAL" },
@@ -93,7 +93,7 @@ const timeline = async (section: string, options: object = {}) =>
 		assert.deepEqual(await world.post(maya, op, op, body, "8"), denied);
 		assert.notDeepEqual(await world.post(maya, op, op, body, "7"), denied, op);
 	}
-	const work = "work:pr1" as const;
+	const work = "shared:pr1" as const;
 	const words = { ...event, to: work };
 	assert.deepEqual(await world.post(work, "event", "door", words, "7"), denied);
 	assert.equal(world.prompts.length, 0);
@@ -341,11 +341,11 @@ const count = async (n: number, conversation = side) =>
 	assert.match(looked.at(-1)?.[0] ?? "", /"about":\{"item":"46"\}/u);
 	assert.equal(again.includes(heading), false);
 
-	// The Mentor reads the observations of its person. An answer links only to one that this person may read.
+	// The personal session reads the checks of its person. An answer links only to one that this person may read.
 	const given: string[][] = [];
 	const steps = [
-		{ name: "results", arguments: { request: '{"op":"list"}' } },
-		{ name: "results", arguments: { request: '{"op":"one","id":"r1"}' } },
+		{ name: "checks", arguments: { request: '{"op":"list"}' } },
+		{ name: "checks", arguments: { request: '{"op":"one","id":"r1"}' } },
 		{
 			name: "reply",
 			arguments: { text: "It hides an error.", links: [{ id: "r9", text: "The retry" }] },
@@ -368,12 +368,12 @@ const count = async (n: number, conversation = side) =>
 	const [listed, one, refusedLink] = given.at(-1) ?? [];
 	assert.match(listed ?? "", /r1: .*NOT_MET/u);
 	assert.match(one ?? "", /Evidence: catch/u);
-	assert.match(refusedLink ?? "", /Not sent\. No observation has the id r9/u);
+	assert.match(refusedLink ?? "", /Not sent\. No check has the id r9/u);
 	const linked = z
 		.object({ content: z.array(z.object({ text: z.string(), links: z.array(z.unknown()) })) })
 		.parse(await timeline("page", { conversation: rest }))
 		.content.find((row) => row.text === "It hides an error.");
-	assert.deepEqual(linked?.links, [{ kind: "RESULT", id: "r1", text: "The retry" }]);
+	assert.deepEqual(linked?.links, [{ kind: "CHECK", id: "r1", text: "The retry" }]);
 }
 console.log("ok the web app");
 
@@ -480,10 +480,10 @@ console.log("ok a stopped answer holds up nothing");
 	} while (cursor !== undefined);
 	assert.match(exported, /And now\?/u);
 	assert.doesNotMatch(exported, /payment:|pending:|call:/u);
-	// An answer stays, with the id of its observation. The sentence about the observation does not go
+	// An answer stays, with the id of its check. The sentence about the check does not go
 	// out, because the person can have lost the right to read it.
 	assert.match(exported, /"text":"It hides an error\."/u);
-	assert.match(exported, /"links":\[\{"kind":"RESULT","id":"r1"\}\]/u);
+	assert.match(exported, /"links":\[\{"kind":"CHECK","id":"r1"\}\]/u);
 	assert.ok(world.stored().includes("The retry"));
 	assert.doesNotMatch(exported, /The retry/u);
 	await world.holds(["And now?"]);
@@ -496,7 +496,7 @@ console.log("ok a direct message, a closed history and erasure");
 // An answer in a direct message of a tool knows only what was said there. That tool keeps every
 // message, so nothing of the app gets into it. The app knows what was said in both.
 {
-	const noor = world.mentor("6");
+	const noor = world.personal("6");
 	const surface = { kind: "tool", connection: "T", channel: "D6" };
 	const write = async (nativeId: string, text: string, more: object = {}) =>
 		world.post(
@@ -554,7 +554,7 @@ console.log("ok a direct message, a closed history and erasure");
 	assert.equal(direct.length, 6);
 	for (const raw of direct) {
 		assert.match(raw, /"name":"practices","description"/u);
-		assert.doesNotMatch(raw, /"name":"(?:look|note|profile|take|read|results)","description"/u);
+		assert.doesNotMatch(raw, /"name":"(?:look|note|profile|take|read|checks)","description"/u);
 		assert.doesNotMatch(raw, /In the app|the audit|Goal of|payments work|Ask one question/u);
 	}
 	const [found, practices, ...refusals] = told.at(-1) ?? [];
@@ -644,7 +644,7 @@ console.log("ok a direct message knows only what was said there");
 // A tool is disconnected. What the person wrote there goes, with each answer that could have read
 // it. What they wrote in the app stays, and a later connection starts anew.
 {
-	const lena = world.mentor("9");
+	const lena = world.personal("9");
 	const surface = { kind: "tool", connection: "T", channel: "D9" };
 	const write = async (nativeId: string, text: string, more: object = {}) =>
 		world.post(
@@ -672,7 +672,7 @@ console.log("ok a direct message knows only what was said there");
 	assert.match(world.prompts.at(-1)?.raw ?? "", /See my file\\n\\nThe message had a file\./u);
 	await accepted(write("app-2", "And after that?"));
 	await answered(6);
-	// A message was deleted in the tool, and nobody can say who wrote it. Each Mentor hears it.
+	// A message was deleted in the tool, and nobody can say who wrote it. Each personal session hears it.
 	await accepted(write("ts-0", "Deleted by nobody", { surface }));
 	await answered(8);
 	const unsaid = async (to: typeof lena, person?: string) =>
@@ -690,7 +690,7 @@ console.log("ok a direct message knows only what was said there");
 		);
 	assert.deepEqual(await unsaid(lena, "9"), denied);
 	const others = await world.answers("6");
-	await accepted(unsaid(world.mentor("6")));
+	await accepted(unsaid(world.personal("6")));
 	assert.deepEqual(await world.answers("6"), others);
 	const unsent = await unsaid(lena);
 	assert.ok(unsent.ok);
@@ -729,7 +729,7 @@ console.log("ok a tool that is disconnected");
 
 // A source ended that a tool can have shown, such as a channel. Nothing says which answer copied it.
 {
-	const amir = world.mentor("5");
+	const amir = world.personal("5");
 	const { script } = world;
 	world.script = (view, owner) => {
 		if (view.asked !== "Look at pr1") {
@@ -819,7 +819,7 @@ console.log("ok a tool that is disconnected");
 		},
 	];
 	world.script = (view, owner) => steps[view.results.length] ?? script(view, owner);
-	world.during.set("results", async () => {
+	world.during.set("checks", async () => {
 		asks.resolve(undefined);
 		await goesOn.promise;
 	});

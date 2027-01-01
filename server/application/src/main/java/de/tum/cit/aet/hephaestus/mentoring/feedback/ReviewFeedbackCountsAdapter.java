@@ -49,8 +49,8 @@ class ReviewFeedbackCountsAdapter implements ReviewFeedbackCounts {
     }
 
     @Override
-    public Map<UUID, Counts> byResult(long workspaceId, Collection<UUID> resultIds) {
-        return tally(counts.ofResults(workspaceId, resultIds));
+    public Map<UUID, Counts> byCheck(long workspaceId, Collection<UUID> checkIds) {
+        return tally(counts.ofResults(workspaceId, checkIds));
     }
 
     private static Map<UUID, Counts> tally(List<ReviewFeedbackCountQuery.StateCount> rows) {

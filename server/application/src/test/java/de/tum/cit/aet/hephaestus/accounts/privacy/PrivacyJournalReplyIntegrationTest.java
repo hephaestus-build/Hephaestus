@@ -19,9 +19,9 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.FeedbackResponseRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -87,7 +87,7 @@ class PrivacyJournalReplyIntegrationTest extends AbstractWorkspaceIntegrationTes
     void shouldNotWaitForAnUnreachableBucketOnADisagreement() {
         when(bucket.store(any(), any())).thenReturn(false);
         var scenario = reviews.scenario();
-        var result = reviews.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var check = reviews.check(scenario, CheckOutcome.NOT_MET, Instant.now());
         // The response fence admits a developer with a provider identity.
         var developer = persistUser("journal-disagreer");
         ensureMembership(scenario.workspace(), developer, WorkspaceRole.MEMBER);
@@ -95,7 +95,7 @@ class PrivacyJournalReplyIntegrationTest extends AbstractWorkspaceIntegrationTes
         var delivered = feedback.saveAndFlush(Feedback.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(scenario.workspace().getId())
-                .reviewId(result.getReviewId())
+                .reviewId(check.getReviewId())
                 .itemKind(scenario.item().getKind().value())
                 .itemId(scenario.item().getId())
                 .developerId(developerId)
@@ -127,13 +127,13 @@ class PrivacyJournalReplyIntegrationTest extends AbstractWorkspaceIntegrationTes
     void shouldNotWaitForAnUnreachableBucketOnACorrection() {
         when(bucket.store(any(), any())).thenReturn(false);
         var scenario = reviews.scenario();
-        var result = reviews.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var check = reviews.operationalCheck(scenario, CheckOutcome.NOT_MET, Instant.now());
 
         client.post()
                 .uri(
-                        "/workspaces/{slug}/practices/reviews/results/{resultId}/marks",
+                        "/workspaces/{slug}/practices/reviews/checks/{checkId}/marks",
                         scenario.workspace().getWorkspaceSlug(),
-                        result.getId())
+                        check.getId())
                 .headers(headers -> headers.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(Map.of("kind", "INCORRECT", "reason", "The check read the wrong file"))

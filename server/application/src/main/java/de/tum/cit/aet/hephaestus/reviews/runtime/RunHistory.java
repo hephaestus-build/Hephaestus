@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDTO;
@@ -38,7 +38,7 @@ public class RunHistory {
     private final RunHistoryRepository history;
     private final McpWorkspaceDirectory memberships;
     private final StepDetails details;
-    private final ResultRepository results;
+    private final CheckRepository checks;
     private final EvidenceAuthorization authorization;
     private final RunReaders readers;
     private final UnreadEvidence unreadEvidence;
@@ -255,12 +255,12 @@ public class RunHistory {
             var state = readers.availability(reader, run, review);
             if (!state.equals("available")) return new RunDetailDTO(state, null);
             var closure = history.closure(reader.workspace(), run, target).orElseThrow(RunReaders::missing);
-            var resultId = closure.resultId();
-            if (resultId != null
-                    && results.findForStaff(resultId, reader.workspace())
-                            .filter(result -> result.getReviewId().equals(review.getId()))
-                            .filter(result -> authorization.permits(
-                                    reader.workspace(), result, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
+            var checkId = closure.checkId();
+            if (checkId != null
+                    && checks.findForStaff(checkId, reader.workspace())
+                            .filter(check -> check.getReviewId().equals(review.getId()))
+                            .filter(check -> authorization.permits(
+                                    reader.workspace(), check, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                             .isEmpty()) return unavailable();
             return new RunDetailDTO("available", closure.content());
         });

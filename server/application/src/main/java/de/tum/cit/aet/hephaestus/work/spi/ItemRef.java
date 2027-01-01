@@ -1,29 +1,17 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
-public record ItemRef(
-        long workspaceId,
-        long itemId,
-        ItemKind kind,
-        Long sourceId,
-        @Nullable Long parentId,
-        @Nullable Long connectionId,
-        @Nullable String sourceTool) {
-    /** Submissions and unbound history have no importing connection. */
-    public ItemRef(long workspaceId, long itemId, ItemKind kind, Long sourceId, @Nullable Long parentId) {
-        this(workspaceId, itemId, kind, sourceId, parentId, null, null);
+/** A workspace identity. When a copy is specified, no other connection may answer for it. */
+public record ItemRef(long workspaceId, long itemId, ItemKind kind, @Nullable Long connectionId) {
+    public ItemRef {
+        Objects.requireNonNull(kind);
+        if (workspaceId <= 0 || itemId <= 0 || (connectionId != null && (connectionId <= 0 || kind.isCapturedWork())))
+            throw new IllegalArgumentException("Invalid item reference");
     }
 
-    /** An item keeps its tool for good, also before its first connection. A connection always belongs to a tool. */
-    public ItemRef {
-        if (workspaceId <= 0
-                || itemId <= 0
-                || (connectionId != null && connectionId <= 0)
-                || (connectionId != null && sourceTool == null)
-                || (sourceTool != null && sourceTool.isBlank())
-                || sourceId <= 0
-                || (parentId != null && (parentId <= 0 || parentId == itemId)))
-            throw new IllegalArgumentException("Invalid item reference");
+    public @Nullable String sourceTool() {
+        return kind.sourceTool();
     }
 }

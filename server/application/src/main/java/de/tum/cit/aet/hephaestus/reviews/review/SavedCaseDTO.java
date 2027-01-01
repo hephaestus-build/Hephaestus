@@ -1,9 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -21,10 +18,7 @@ public record SavedCaseDTO(
         @NonNull Instant expiresAt,
         @NonNull List<String> limitations,
         @Nullable String note,
-        @Nullable Instant noteEditedAt,
-
-        @JsonInclude(JsonInclude.Include.ALWAYS) @JsonProperty(required = true) @Nullable
-        ExpectedAnswerDTO expected) {
+        @Nullable Instant noteEditedAt) {
     /** For an admin who cannot open the work now: the case stays usable, without the title and link of the work. */
     SavedCaseDTO withoutWork() {
         return new SavedCaseDTO(
@@ -36,14 +30,6 @@ public record SavedCaseDTO(
                 expiresAt,
                 limitations,
                 note,
-                noteEditedAt,
-                expected);
+                noteEditedAt);
     }
-
-    @JsonInclude(JsonInclude.Include.ALWAYS)
-    public record ExpectedAnswerDTO(
-            @NonNull ResultOutcome outcome,
-            @Nullable Long setByAccountId,
-            @NonNull Instant setAt,
-            @JsonProperty(required = true) @NonNull String expectationVersion) {}
 }

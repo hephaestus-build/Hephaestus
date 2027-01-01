@@ -17,7 +17,11 @@ import tools.jackson.databind.node.JsonNodeFactory;
 class RuntimeClientTest {
     /** The runtime takes what a session may read from the audience, so only a person's own Mentor is personal. */
     @ParameterizedTest
-    @CsvSource({"session:mentor:11/7, PERSONAL", "session:work:5, OPERATIONAL", "session:work:mentor:5, OPERATIONAL"})
+    @CsvSource({
+        "session:personal:11/7, PERSONAL",
+        "session:shared:5, OPERATIONAL",
+        "session:shared:personal:5, OPERATIONAL"
+    })
     void shouldCallAsPersonalOnlyForAMentor(String owner, String audience) throws Exception {
         var audiences = new LinkedBlockingQueue<String>();
         var server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);

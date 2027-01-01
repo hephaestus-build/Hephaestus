@@ -4,7 +4,9 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubCalls;
+import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHRepositoryPermission;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -34,8 +36,27 @@ public class GitHubAccessReader {
 
     private static final Set<String> TEAM_ROLES = Set.of("member", "maintainer");
 
-    /** The base repository roles; a custom role is read as the base role it extends, as GraphQL reports it. */
-    private static final Set<String> REPOSITORY_ROLES = Set.of("admin", "maintain", "write", "triage", "read");
+    /** An unknown role reads nothing. */
+    public static final Set<String> READ_PERMISSIONS = Set.of(
+            GHRepositoryPermission.READ.name(),
+            GHRepositoryPermission.TRIAGE.name(),
+            GHRepositoryPermission.MODERATE.name(),
+            "TRIAGE_PLUS",
+            GHRepositoryPermission.WRITE.name(),
+            GHRepositoryPermission.MAINTAIN.name(),
+            GHRepositoryPermission.ADMIN.name());
+
+    public static String permissionName(@Nullable GHRepositoryPermission permission) {
+        return permission == null ? "UNKNOWN" : permission.name();
+    }
+
+    public static String permissionName(String role) {
+        return switch (role) {
+            case "push" -> GHRepositoryPermission.WRITE.name();
+            case "pull" -> GHRepositoryPermission.READ.name();
+            default -> isBaseRole(role) ? role.toUpperCase(Locale.ROOT) : "UNKNOWN";
+        };
+    }
 
     private final GitHubCalls calls;
     private final GitHubSyncProperties syncProperties;
@@ -163,7 +184,7 @@ public class GitHubAccessReader {
     }
 
     private static boolean isBaseRole(@Nullable String role) {
-        return role != null && REPOSITORY_ROLES.contains(role);
+        return role != null && READ_PERMISSIONS.contains(role.toUpperCase(Locale.ROOT));
     }
 
     /** The highest base role among GitHub's permission flags, which name the base role a custom role extends. */
@@ -172,8 +193,10 @@ public class GitHubAccessReader {
         if (Boolean.TRUE.equals(flags.get("admin"))) return "admin";
         if (Boolean.TRUE.equals(flags.get("maintain"))) return "maintain";
         if (Boolean.TRUE.equals(flags.get("push"))) return "write";
+        if (Boolean.TRUE.equals(flags.get("moderate"))) return "moderate";
+        if (Boolean.TRUE.equals(flags.get("triage_plus"))) return "triage_plus";
         if (Boolean.TRUE.equals(flags.get("triage"))) return "triage";
-        return "read";
+        return Boolean.TRUE.equals(flags.get("pull")) ? "read" : "unknown";
     }
 
     /** The person's current login, or empty when the account no longer exists. */

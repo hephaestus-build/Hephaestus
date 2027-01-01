@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
@@ -107,22 +107,18 @@ public class SlackThreadEventScheduler {
                                         candidate.lastReviewedTs())
                                 < MIN_GROWTH) continue;
                 Boolean recorded = transactions.execute(status -> {
-                    // An erasure holds the channel, deletes the thread and then ends its item. So the item comes last
-                    // here too: under these locks the erasure finds it, or the thread is gone and no item is kept.
+                    // Resolve the item only after the erasure and channel locks exclude a concurrent withdrawal.
                     workspaces.holdForErasure(List.of(candidate.workspaceId()));
                     if (!connections.shareActive(candidate.workspaceId(), connectionId)
                             || channels.hold(candidate.workspaceId(), candidate.channelId())
                                     .isEmpty()) return false;
-                    var item = items.importRoot(
-                            new ItemRegistration(
-                                    candidate.workspaceId(), ThreadEvents.THREAD, candidate.threadId(), null),
-                            connectionId);
+                    var current = candidates.itemId(candidate.workspaceId(), candidate.threadId());
+                    if (current.isEmpty()) return false;
+                    var item = new ItemRef(candidate.workspaceId(), current.get(), ThreadEvents.THREAD, connectionId);
                     ItemSnapshot pinned;
                     try {
                         pinned = source.pin(item, null);
                     } catch (ItemCaptureException unavailable) {
-                        // A removed, withheld or unreadable thread offers no review; its code is the source's. It gets
-                        // no item.
                         status.setRollbackOnly();
                         return false;
                     }

@@ -13,11 +13,11 @@ import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackHistoryQuery;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckFactsQuery;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckHistoryEntry;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -52,8 +52,8 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
     private final FeedbackCopyRepository copies;
     private final FeedbackResponseRepository responses;
     private final FeedbackVisibilityService visibility;
-    private final ResultFactsQuery results;
-    private final ResultHistoryQuery history;
+    private final CheckFactsQuery checks;
+    private final CheckHistoryQuery history;
     private final FeedbackPublicHistory publicHistoryReader;
     private final AccountMembershipQuery memberships;
 
@@ -107,7 +107,7 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
 
     /**
      * The developer's own pieces as they may learn of them: in a state they may see, and not withdrawn, as their
-     * Practice profile reads them ({@code ResultPresentation.ownFeedback}).
+     * Practice profile reads them ({@code CheckPresentation.ownFeedback}).
      *
      * @param admitted the pieces of one page of rows that the caller may have, in their order
      */
@@ -143,7 +143,7 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
     /** One history row as {@code purpose} may see it, with the support it was judged on. */
     private record Facts(
             FeedbackHistoryEntry entry,
-            List<ResultFacts> support,
+            List<CheckFacts> support,
             List<FeedbackPublicHistory.AuthorizedSupport> authorized,
             boolean withdrawn) {}
 
@@ -154,10 +154,10 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
     private final class Page {
         private final long viewerAccountId;
         private final Map<UUID, List<FeedbackBasisRepository.ReadRow>> edges = new HashMap<>();
-        private final Map<UUID, ResultFacts> supportById = new HashMap<>();
-        private final Map<UUID, List<UUID>> problemsOfWholeResults = new HashMap<>();
+        private final Map<UUID, CheckFacts> supportById = new HashMap<>();
+        private final Map<UUID, List<UUID>> problemsOfWholeChecks = new HashMap<>();
         private final Map<UUID, FeedbackPublicHistory.AuthorizedSupport> publicSupport = new HashMap<>();
-        private final Map<UUID, ResultHistoryEntry> privateSupport = new HashMap<>();
+        private final Map<UUID, CheckHistoryEntry> privateSupport = new HashMap<>();
         private final Map<UUID, List<FeedbackCopy>> copiesOf = new HashMap<>();
         private final Map<UUID, List<PersonCopyIdentity>> copiedBy = new HashMap<>();
         private final Set<UUID> withdrawn = new HashSet<>();
@@ -185,19 +185,18 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
                     .forEach(edge -> edges.computeIfAbsent(edge.feedbackId(), ignored -> new ArrayList<>())
                             .add(edge));
             var supportIds = rows.stream()
-                    .flatMap(row -> resultIds(row.getId()).stream())
+                    .flatMap(row -> checkIds(row.getId()).stream())
                     .distinct()
                     .toList();
             for (var chunk : chunks(supportIds))
-                results.facts(workspaceId, chunk).forEach(result -> supportById.put(result.id(), result));
-            var wholeResults = rows.stream()
+                checks.facts(workspaceId, chunk).forEach(check -> supportById.put(check.id(), check));
+            var wholeChecks = rows.stream()
                     .flatMap(row -> this.edges.getOrDefault(row.getId(), List.of()).stream())
                     .filter(edge -> edge.problemId() == null)
-                    .map(FeedbackBasisRepository.ReadRow::resultId)
+                    .map(FeedbackBasisRepository.ReadRow::checkId)
                     .distinct()
                     .toList();
-            for (var chunk : chunks(wholeResults))
-                problemsOfWholeResults.putAll(results.problemIds(workspaceId, chunk));
+            for (var chunk : chunks(wholeChecks)) problemsOfWholeChecks.putAll(checks.problemIds(workspaceId, chunk));
             // The basis of a piece on the work is the support of its copies, so it names every problem a note cites.
             identities.putAll(publicHistoryReader.identities(
                     workspaceId,
@@ -213,7 +212,7 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
                     workspaceId,
                     rows.stream()
                             .filter(row -> row.getDestination() == FeedbackDestination.ON_WORK)
-                            .flatMap(row -> resultIds(row.getId()).stream())
+                            .flatMap(row -> checkIds(row.getId()).stream())
                             .distinct()
                             .map(supportById::get)
                             .filter(Objects::nonNull)
@@ -221,7 +220,7 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
                     purpose));
             var privateIds = rows.stream()
                     .filter(row -> row.getDestination() != FeedbackDestination.ON_WORK)
-                    .flatMap(row -> resultIds(row.getId()).stream())
+                    .flatMap(row -> checkIds(row.getId()).stream())
                     .distinct()
                     .toList();
             if (!privateIds.isEmpty())
@@ -274,15 +273,15 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
                         .ifPresent(copy -> shownWords.put(row.getId(), copy.getBody()));
         }
 
-        private List<UUID> resultIds(UUID feedbackId) {
+        private List<UUID> checkIds(UUID feedbackId) {
             return edges.getOrDefault(feedbackId, List.of()).stream()
-                    .map(FeedbackBasisRepository.ReadRow::resultId)
+                    .map(FeedbackBasisRepository.ReadRow::checkId)
                     .distinct()
                     .toList();
         }
 
-        private List<ResultFacts> support(UUID feedbackId) {
-            return resultIds(feedbackId).stream()
+        private List<CheckFacts> support(UUID feedbackId) {
+            return checkIds(feedbackId).stream()
                     .map(supportById::get)
                     .filter(Objects::nonNull)
                     .toList();
@@ -291,18 +290,18 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
         /** One history row as the page's purpose may see it, with the support it was judged on. */
         Facts facts(Feedback row) {
             var edges = this.edges.getOrDefault(row.getId(), List.of());
-            var ids = resultIds(row.getId());
+            var ids = checkIds(row.getId());
             var support = support(row.getId());
             var authorized = row.getDestination() == FeedbackDestination.ON_WORK
                     ? support.stream()
-                            .map(result -> publicSupport.get(result.id()))
+                            .map(check -> publicSupport.get(check.id()))
                             .filter(Objects::nonNull)
                             .toList()
                     : ids.stream()
                             .map(privateSupport::get)
                             .filter(Objects::nonNull)
                             .map(entry -> new FeedbackPublicHistory.AuthorizedSupport(
-                                    entry.resultId(),
+                                    entry.checkId(),
                                     entry.practiceSlug(),
                                     new HistoryCustody(
                                             entry.copyAuthorityComplete(),
@@ -315,7 +314,7 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
                     && support.size() == ids.size()
                     && authorized.size() == ids.size()
                     && authorized.stream()
-                            .map(FeedbackPublicHistory.AuthorizedSupport::resultId)
+                            .map(FeedbackPublicHistory.AuthorizedSupport::checkId)
                             .collect(Collectors.toSet())
                             .containsAll(ids)
                     && authorized.stream().allMatch(entry -> entry.custody().complete());
@@ -370,7 +369,7 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
                     ids,
                     edges.stream()
                             .flatMap(edge -> edge.problemId() == null
-                                    ? problemsOfWholeResults.getOrDefault(edge.resultId(), List.of()).stream()
+                                    ? problemsOfWholeChecks.getOrDefault(edge.checkId(), List.of()).stream()
                                     : Stream.of(edge.problemId()))
                             .distinct()
                             .toList(),

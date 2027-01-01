@@ -76,6 +76,17 @@ public class RuntimeClient {
                 body);
     }
 
+    public JsonNode event(
+            long workspace,
+            String owner,
+            String principal,
+            long generation,
+            String audience,
+            String key,
+            JsonNode body) {
+        return send("event", Long.toString(workspace), owner, principal, generation, audience, key, body);
+    }
+
     public JsonNode compile(long workspace, long account, String workflow, String source) {
         var body =
                 JsonNodeFactory.instance.objectNode().put("workflow", workflow).put("source", source);
@@ -96,7 +107,7 @@ public class RuntimeClient {
 
     /** A call to one session. A Mentor belongs to one person, and every other session works for the workspace. */
     public JsonNode post(String op, long workspace, String owner, String principal, String key, JsonNode body) {
-        String audience = owner.startsWith("session:mentor:") ? "PERSONAL" : "OPERATIONAL";
+        String audience = owner.startsWith("session:personal:") ? "PERSONAL" : "OPERATIONAL";
         return send(op, Long.toString(workspace), owner, principal, 1, audience, key, body);
     }
 

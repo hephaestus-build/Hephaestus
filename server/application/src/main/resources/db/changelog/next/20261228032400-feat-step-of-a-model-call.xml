@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
-    <changeSet id="1798368016440-1" author="hephaestus">
-        <comment>The usage record of a model call names the review step that made it. Previous calls have none.</comment>
-        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE public.llm_usage_event ADD COLUMN review_step_id uuid</sql>
-        <rollback><sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE public.llm_usage_event DROP COLUMN review_step_id</sql></rollback>
-    </changeSet>
-</databaseChangeLog>

@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.auth.web;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
-import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
+import de.tum.cit.aet.hephaestus.accounts.access.RequireOrganizationAdmin;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
@@ -49,13 +49,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/admin/login-providers")
 @Tag(name = "Admin")
-@RequireInstanceAdmin
+@RequireOrganizationAdmin
 public class LoginProviderAdminController {
 
     private final LoginProviderService loginProviderService;
     private final LoginProviderDependents dependents;
 
-    private final String callbackBase;
+    private final AuthProperties authProperties;
     private final PublicApiUrls publicApiUrls;
 
     public LoginProviderAdminController(
@@ -65,7 +65,7 @@ public class LoginProviderAdminController {
             PublicApiUrls publicApiUrls) {
         this.loginProviderService = loginProviderService;
         this.dependents = dependents;
-        this.callbackBase = authProperties.apiBaseUrl();
+        this.authProperties = authProperties;
         this.publicApiUrls = publicApiUrls;
     }
 
@@ -73,7 +73,7 @@ public class LoginProviderAdminController {
     @Operation(summary = "List login providers", operationId = "adminListLoginProviders")
     public ResponseEntity<List<LoginProviderViewDTO>> list() {
         return ResponseEntity.ok(loginProviderService.listAll().stream()
-                .map(p -> toView(p, callbackBase))
+                .map(p -> toView(p, authProperties.apiBaseUrl()))
                 .toList());
     }
 
@@ -93,7 +93,7 @@ public class LoginProviderAdminController {
                 body.clientSecret(),
                 body.scopes(),
                 body.identifierClaim()));
-        LoginProviderViewDTO view = toView(created, callbackBase);
+        LoginProviderViewDTO view = toView(created, authProperties.apiBaseUrl());
         URI location = publicApiUrls.uri("/admin/login-providers/{registrationId}", created.getRegistrationId());
         return ResponseEntity.created(location).body(view);
     }
@@ -114,7 +114,7 @@ public class LoginProviderAdminController {
                         body.scopes(),
                         body.enabled(),
                         body.identifierClaim()));
-        return ResponseEntity.ok(toView(updated, callbackBase));
+        return ResponseEntity.ok(toView(updated, authProperties.apiBaseUrl()));
     }
 
     @DeleteMapping("/{registrationId}")

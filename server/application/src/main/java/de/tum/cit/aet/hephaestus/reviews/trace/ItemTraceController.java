@@ -39,7 +39,7 @@ public class ItemTraceController {
     @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/{itemId}/own-trace")
     @PreAuthorize("@workspaceSecure.isMember()")
-    @Operation(operationId = "getOwnItemTrace", summary = "Trace your results from an item review")
+    @Operation(operationId = "getOwnItemTrace", summary = "Trace your checks from an item review")
     public FollowedItemTraceDTO own(WorkspaceContext ws, @PathVariable long itemId, @RequestParam UUID reviewId) {
         return own.followed(ws.id(), itemId, reviewId);
     }

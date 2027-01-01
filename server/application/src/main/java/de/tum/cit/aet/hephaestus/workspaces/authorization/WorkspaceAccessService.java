@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.workspaces.authorization;
 
-import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceAdmission;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -17,11 +16,6 @@ public class WorkspaceAccessService {
 
     private static final Logger log = LoggerFactory.getLogger(WorkspaceAccessService.class);
 
-    /**
-     * Requires a nonempty workspace context. Instance admins satisfy ADMIN checks, not OWNER
-     * checks; the workspace filter supplies an elevated context when they have no explicit
-     * membership.
-     */
     public boolean hasRole(WorkspaceRole requiredRole) {
         WorkspaceContext context = WorkspaceContextHolder.getContext();
         if (context == null) {
@@ -35,7 +29,7 @@ public class WorkspaceAccessService {
             return false;
         }
 
-        if (WorkspaceAdmission.grants(userRoles, SecurityUtils.isSuperAdmin(), requiredRole)) {
+        if (WorkspaceAdmission.grants(userRoles, requiredRole)) {
             return true;
         }
 
@@ -69,8 +63,7 @@ public class WorkspaceAccessService {
     }
 
     /**
-     * An admin or owner membership the caller holds in this workspace. Neither elevation nor the instance-admin
-     * fallback of {@link #hasRole} counts.
+     * An admin or owner membership the caller holds in this workspace. Emergency access does not count.
      */
     public boolean isAdminWithoutElevation() {
         WorkspaceContext context = WorkspaceContextHolder.getContext();

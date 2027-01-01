@@ -5,8 +5,8 @@ import {
 	type Person,
 	type Practice,
 	type Workflow,
-	type Result,
-	result,
+	type ReviewCheck,
+	reviewCheck,
 	work,
 	z,
 } from "@hephaestus/workflow";
@@ -22,7 +22,7 @@ const timeOf = (time?: string) => {
 	return parsed.success ? Date.parse(parsed.data) : Number.NaN;
 };
 
-async function check(practice: Practice, person: Person | null): Promise<Result> {
+async function check(practice: Practice, person: Person | null): Promise<ReviewCheck> {
 	const pr = work.as("scm.pull_request");
 	const { state, mergedAt, author } = pr.record;
 	if (state !== "MERGED") {
@@ -132,18 +132,18 @@ async function check(practice: Practice, person: Person | null): Promise<Result>
 		gates,
 		{
 			phase: "Judge the review state at merge",
-			schema: result,
+			schema: reviewCheck,
 			data,
 		},
 	);
-	const problems = answers.flatMap(({ verdict }) =>
-		verdict.outcome === "NOT_MET" ? verdict.problems : [],
+	const findings = answers.flatMap(({ verdict }) =>
+		verdict.outcome === "NOT_MET" ? verdict.findings : [],
 	);
-	if (problems.length > 0) {
+	if (findings.length > 0) {
 		return {
 			outcome: "NOT_MET",
 			reason: "The change merged while review gates still stood.",
-			problems,
+			findings,
 		};
 	}
 	const uncertain = answers.flatMap(({ verdict }) =>

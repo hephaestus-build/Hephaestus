@@ -13,12 +13,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RunningActions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.privacy.PersonBindings;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.privacy.PracticesPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCheckErasure;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyLocations;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackResultErasure;
 import de.tum.cit.aet.hephaestus.mentoring.together.ErasedPlanWords;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
-import de.tum.cit.aet.hephaestus.reviews.spi.MigratedProofText;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import java.util.List;
@@ -35,7 +34,7 @@ import tools.jackson.databind.json.JsonMapper;
 class ReviewOperationPrivacyDatabaseTest {
     @Test
     void shouldExportOperationMetadataAndEraseOnlyTheSelectedActorsReferences() {
-        var database = NativePracticeFixture.resultParent("prod");
+        var database = NativePracticeFixture.checkParent("prod");
         var source = new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password());
         var jdbc = new JdbcTemplate(source);
         jdbc.execute("""
@@ -47,9 +46,12 @@ class ReviewOperationPrivacyDatabaseTest {
             VALUES('00000000-0000-0000-0000-000000979201',978001,'scm.pull_request',now()-interval '1 day',now(),978003,979200),
                   ('00000000-0000-0000-0000-000000979202',978001,'scm.pull_request',now()-interval '1 day',now(),979200,978003),
                   ('00000000-0000-0000-0000-000000979203',978001,'scm.pull_request',now()-interval '1 day',now(),979200,979200);
-            INSERT INTO review_schedule(id,workspace_id,kind,lookback_days,next_run_at,created_by_account_id)
-            VALUES('00000000-0000-0000-0000-000000979204',978001,'scm.pull_request',1,now(),978003),
-                  ('00000000-0000-0000-0000-000000979205',978001,'scm.issue',1,now(),979200);
+            INSERT INTO agreed_moment(id,workspace_id,destination,cause_id,due_at,delivered)
+            VALUES ('00000000-0000-0000-0000-000000979204',978001,'review','schedule1',now(),false),
+                   ('00000000-0000-0000-0000-000000979205',978001,'review','schedule2',now(),false);
+            INSERT INTO review_schedule(id,workspace_id,kind,lookback_days,moment_id,created_by_account_id)
+            VALUES('00000000-0000-0000-0000-000000979204',978001,'scm.pull_request',1,'00000000-0000-0000-0000-000000979204',978003),
+                  ('00000000-0000-0000-0000-000000979205',978001,'scm.issue',1,'00000000-0000-0000-0000-000000979205',979200);
             """);
         var scope = new PersonScope(978003L, List.of(), List.of());
         var catalog = new PracticesPersonDataCatalog(
@@ -64,8 +66,7 @@ class ReviewOperationPrivacyDatabaseTest {
                         List.of(),
                         mock(BoardReviewRequesters.class),
                         mock(RecordedScmWork.class)),
-                mock(FeedbackResultErasure.class),
-                mock(MigratedProofText.class),
+                mock(FeedbackCheckErasure.class),
                 mock(RunningActions.class),
                 new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),
                 mock(ConversationContextLocks.class),
@@ -106,7 +107,7 @@ class ReviewOperationPrivacyDatabaseTest {
         jdbc.execute("""
             INSERT INTO review_person(workspace_id,review_id,account_id,role)
             VALUES(978001,'00000000-0000-0000-0000-000000978011',978003,'AUTHOR') ON CONFLICT DO NOTHING;
-            UPDATE review SET cause_source='SESSION',cause_id='work:5',question='Does the author handle this error?'
+            UPDATE review SET cause_source='SESSION',cause_id='shared:5',question='Does the author handle this error?'
             WHERE id='00000000-0000-0000-0000-000000978011';
             """);
         var reviews = stores.stream()

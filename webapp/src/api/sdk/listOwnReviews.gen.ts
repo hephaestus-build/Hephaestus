@@ -11,7 +11,7 @@ import type {
 } from "../types.gen.js";
 
 /**
- * List reviews with results about you
+ * List reviews with checks about you
  */
 export const listOwnReviews = <ThrowOnError extends boolean = false>(
 	options: Options<ListOwnReviewsData, ThrowOnError>,

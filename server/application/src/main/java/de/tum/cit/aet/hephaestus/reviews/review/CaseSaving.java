@@ -89,7 +89,7 @@ class CaseSaving {
                     new PinnedSources.Access(
                             capture.workspace(),
                             capture.account(),
-                            "calibration",
+                            "case",
                             capture.id().toString(),
                             1,
                             "OPERATIONAL"),

@@ -19,7 +19,7 @@ class ClaimBasisWireTest {
     private static final Map<String, ClaimBasis> BASES = Map.of(
             "introduced", new IntroducedBasis(3, "It adds the call."),
             "worsened", new WorsenedBasis(2, 3, "It adds a second call."),
-            "duty", new DutyBasis("Check the result.", 1, "It skips the check."),
+            "duty", new DutyBasis("Check the check.", 1, "It skips the check."),
             "state", new StateBasis("The file already has the call."));
 
     @Test

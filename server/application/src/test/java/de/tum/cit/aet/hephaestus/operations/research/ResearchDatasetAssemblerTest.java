@@ -4,10 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchParticipationQuery.ResearchQuestion;
-import de.tum.cit.aet.hephaestus.mentoring.contract.MentorFigures.BasisRow;
-import de.tum.cit.aet.hephaestus.mentoring.contract.MentorFigures.DecisionRow;
-import de.tum.cit.aet.hephaestus.mentoring.contract.MentorFigures.FeedbackRow;
-import de.tum.cit.aet.hephaestus.mentoring.contract.MentorFigures.ResponseRow;
+import de.tum.cit.aet.hephaestus.mentoring.contract.FeedbackFigures.BasisRow;
+import de.tum.cit.aet.hephaestus.mentoring.contract.FeedbackFigures.DecisionRow;
+import de.tum.cit.aet.hephaestus.mentoring.contract.FeedbackFigures.FeedbackRow;
+import de.tum.cit.aet.hephaestus.mentoring.contract.FeedbackFigures.ResponseRow;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchDatasetAssembler.ReviewDisclosure;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchDatasetAssembler.ReviewEvent;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchPseudonyms.Kind;
@@ -16,8 +16,8 @@ import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch;
 import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch.ResearchPractice;
 import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch.ResearchVersion;
 import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch.ShippedDefinition;
-import de.tum.cit.aet.hephaestus.reviews.contract.ResearchResults.ProblemRow;
-import de.tum.cit.aet.hephaestus.reviews.contract.ResearchResults.ResultRow;
+import de.tum.cit.aet.hephaestus.reviews.contract.ResearchChecks.CheckRow;
+import de.tum.cit.aet.hephaestus.reviews.contract.ResearchChecks.ProblemRow;
 import de.tum.cit.aet.hephaestus.reviews.contract.Reviews.ReviewPracticeRow;
 import de.tum.cit.aet.hephaestus.reviews.contract.Reviews.ReviewRow;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -59,14 +59,14 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
 
     private final UUID review = UUID.randomUUID();
     private final UUID mixedReview = UUID.randomUUID();
-    private final UUID legacyReview = UUID.randomUUID();
-    private final UUID legacy = UUID.randomUUID();
+    private final UUID endedReview = UUID.randomUUID();
+    private final UUID ended = UUID.randomUUID();
     private final UUID bound = UUID.randomUUID();
     private final UUID incomplete = UUID.randomUUID();
     private final UUID mixed = UUID.randomUUID();
     private final UUID outsideWindow = UUID.randomUUID();
     private final UUID outsiderResult = UUID.randomUUID();
-    private final UUID legacyProblem = UUID.randomUUID();
+    private final UUID endedProblem = UUID.randomUUID();
     private final UUID complete = UUID.randomUUID();
     private final UUID partial = UUID.randomUUID();
     private final UUID unsupported = UUID.randomUUID();
@@ -167,7 +167,7 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                         "practiceVersions",
                         "items",
                         "reviews",
-                        "results",
+                        "checks",
                         "problems",
                         "feedback");
         assertThat(assemble(key(1)).dataset().limitations())
@@ -205,7 +205,7 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                 List.of(
                         new ReviewEvent(review, PARTICIPANT, OUTSIDER, "MET", AT, ReviewDisclosure.SAFE),
                         new ReviewEvent(mixedReview, SECOND, OUTSIDER, "NOT_MET", AT, ReviewDisclosure.NAMES_BYSTANDER),
-                        new ReviewEvent(legacyReview, PARTICIPANT, null, "MET", AT, ReviewDisclosure.PRIVATE_CHECK)),
+                        new ReviewEvent(endedReview, PARTICIPANT, null, "MET", AT, ReviewDisclosure.PRIVATE_CHECK)),
                 Map.of(PARTICIPANT, 77_001L, SECOND, 77_003L),
                 RELEASE_PERIOD,
                 keys);
@@ -231,37 +231,30 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
 
     /** The fixture, with these responses to the complete piece in the order the person gave them. */
     private ResearchSnapshot snapshot(List<ResponseRow> responses, String withheldReason) {
-        return snapshot(responses, withheldReason, false);
-    }
-
-    private ResearchSnapshot snapshot(
-            List<ResponseRow> responses, String withheldReason, boolean legacyItemVersionRecorded) {
         return new ResearchSnapshot(
                 41L,
                 Instant.parse("2026-10-20T06:00:00Z"),
                 new ResearchQuestion("2026-10-04", "AET"),
                 Map.of(PARTICIPANT, 77_001L, SECOND, 77_003L),
                 ResearchRows.NONE
-                        .withResults(List.of(
+                        .withChecks(List.of(
                                 // Migrated: retains its practice version and an end marker, but no capture contract.
-                                new ResultRow(
-                                        legacy,
-                                        legacyReview,
+                                new CheckRow(
+                                        ended,
+                                        endedReview,
                                         11L,
                                         31L,
                                         21L,
                                         PARTICIPANT,
                                         "NOT_MET",
                                         "MAJOR",
-                                        0,
-                                        true,
-                                        legacyItemVersionRecorded,
+                                        false,
                                         false,
                                         AT,
                                         AT.plusSeconds(60),
                                         "WORK_CHANGED",
                                         null),
-                                new ResultRow(
+                                new CheckRow(
                                         bound,
                                         review,
                                         11L,
@@ -270,8 +263,6 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                                         PARTICIPANT,
                                         "MET",
                                         null,
-                                        1,
-                                        false,
                                         true,
                                         true,
                                         AT,
@@ -279,7 +270,7 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                                         null,
                                         "INCORRECT"),
                                 // A current-contract number without the identities it should carry.
-                                new ResultRow(
+                                new CheckRow(
                                         incomplete,
                                         review,
                                         12L,
@@ -288,15 +279,13 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                                         SECOND,
                                         "NOT_MET",
                                         "MINOR",
-                                        1,
-                                        false,
                                         false,
                                         false,
                                         AT,
                                         null,
                                         null,
                                         null),
-                                new ResultRow(
+                                new CheckRow(
                                         mixed,
                                         mixedReview,
                                         12L,
@@ -305,15 +294,13 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                                         PARTICIPANT,
                                         "MET",
                                         null,
-                                        1,
-                                        false,
                                         true,
                                         true,
                                         AT,
                                         null,
                                         null,
                                         null),
-                                new ResultRow(
+                                new CheckRow(
                                         outsiderResult,
                                         mixedReview,
                                         12L,
@@ -322,24 +309,22 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                                         OUTSIDER,
                                         "NOT_MET",
                                         "MINOR",
-                                        1,
-                                        false,
                                         true,
                                         false,
                                         AT,
                                         null,
                                         null,
                                         null)))
-                        .withProblems(List.of(new ProblemRow(legacyProblem, legacy, 0, "MAJOR")))
+                        .withProblems(List.of(new ProblemRow(endedProblem, ended, 0, "MAJOR")))
                         .withReviews(List.of(
                                 new ReviewRow(review, "ITEM", "EVENT", "COMPLETE", AT, AT),
                                 new ReviewRow(mixedReview, "ITEM", "SCHEDULE", "COMPLETE", AT, AT),
-                                new ReviewRow(legacyReview, "ITEM", "BACKFILL", "COMPLETE", AT, null)))
+                                new ReviewRow(endedReview, "ITEM", "BACKFILL", "COMPLETE", AT, null)))
                         .withReviewPractices(List.of(
                                 new ReviewPracticeRow(review, 11L, 31L, "DONE", null),
                                 new ReviewPracticeRow(mixedReview, 12L, 32L, "WITHHELD", "free text, not a code"),
                                 new ReviewPracticeRow(mixedReview, 11L, 31L, "WITHHELD", "ROLE_UNAVAILABLE"),
-                                new ReviewPracticeRow(legacyReview, 11L, 31L, "WITHHELD", "NO_RECORDED_RESULT")))
+                                new ReviewPracticeRow(endedReview, 11L, 31L, "WITHHELD", "NO_RECORDED_CHECK")))
                         .withItems(List.of(new ItemRow(21L, "scm.pull_request"), new ItemRow(22L, "scm.pull_request")))
                         .withBundle(new BundleMatch(
                                 List.of(
@@ -388,7 +373,7 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                                         null,
                                         null)))
                         .withBasis(List.of(
-                                new BasisRow(complete, legacy, legacyProblem, 0),
+                                new BasisRow(complete, ended, endedProblem, 0),
                                 new BasisRow(complete, bound, null, 1),
                                 new BasisRow(partial, bound, null, 0),
                                 // The second half of this piece's support lies outside the window.
@@ -456,49 +441,34 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldKeepLegacyResultsAndDeriveProofFromRecordedIdentitiesNotTheVersionNumber() {
+    void shouldDeriveProofFromRecordedIdentities() {
         var dataset = assemble(key(1)).dataset();
 
-        assertThat(dataset.results()).hasSize(4);
-        var legacyRecord = dataset.results().stream()
-                .filter(r -> r.evidenceVersion() == 0)
+        assertThat(dataset.checks()).hasSize(4);
+        var endedRecord = dataset.checks().stream()
+                .filter(r -> r.currentness().equals("ENDED"))
                 .findFirst()
                 .orElseThrow();
-        assertThat(legacyRecord.proof()).isEqualTo("LEGACY_CAPTURE_CONTRACT_NOT_ESTABLISHED");
-        assertThat(legacyRecord.practiceVersion())
+        assertThat(endedRecord.proof()).isEqualTo("VERSION_IDENTITIES_INCOMPLETE");
+        assertThat(endedRecord.practiceVersion())
                 .as("a retained version is kept")
                 .isNotNull();
-        assertThat(legacyRecord.currentness()).isEqualTo("ENDED");
-        assertThat(legacyRecord.endReason()).isEqualTo("WORK_CHANGED");
-        assertThat(legacyRecord.resultCoverageRecord()).isEqualTo("NOT_RECORDED");
+        assertThat(endedRecord.currentness()).isEqualTo("ENDED");
+        assertThat(endedRecord.endReason()).isEqualTo("WORK_CHANGED");
+        assertThat(endedRecord.checkCoverageRecord()).isEqualTo("NOT_RECORDED");
         assertThat(dataset.problems())
                 .singleElement()
-                .satisfies(p -> assertThat(p.result()).isEqualTo(legacyRecord.key()));
-        assertThat(dataset.results())
-                .filteredOn(r -> r.evidenceVersion() == 1)
-                .extracting(ResearchDataset.Result::proof)
+                .satisfies(p -> assertThat(p.check()).isEqualTo(endedRecord.key()));
+        assertThat(dataset.checks())
+                .filteredOn(r -> !r.currentness().equals("ENDED"))
+                .extracting(ResearchDataset.Check::proof)
                 .containsExactlyInAnyOrder(
                         "VERSION_IDENTITIES_RECORDED", "VERSION_IDENTITIES_INCOMPLETE", "VERSION_IDENTITIES_RECORDED");
         assertThat(dataset.limitations())
-                .contains("LEGACY_RESULTS_CAPTURE_CONTRACT_NOT_ESTABLISHED", "RESULT_COVERAGE_IS_PER_RESULT_MARKER")
+                .contains("CHECK_COVERAGE_IS_PER_CHECK_MARKER")
                 .doesNotContain("MODEL_USAGE_NOT_EXPORTED");
     }
 
-    @Test
-    void shouldKeepTheLegacyProofLabelWhenAMigratedResultHasBothVersionIdentities() {
-        var keys = key(1);
-        var dataset = assemble(keys, snapshot(List.of(), "NOTHING_NEW", true)).dataset();
-
-        assertThat(dataset.results())
-                .filteredOn(result -> result.key().equals(keys.key(Kind.RESULT, legacy)))
-                .singleElement()
-                .satisfies(result -> {
-                    assertThat(result.evidenceVersion()).isZero();
-                    assertThat(result.practiceVersion()).isNotNull();
-                    assertThat(result.itemVersionRecorded()).isTrue();
-                    assertThat(result.proof()).isEqualTo("LEGACY_CAPTURE_CONTRACT_NOT_ESTABLISHED");
-                });
-    }
 
     @Test
     void shouldExportFeedbackOnlyWithItsWholeSupport() {
@@ -603,7 +573,7 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
     void shouldExportOnlyRecordedCodes() {
         assertThat(assemble(key(1)).dataset().reviews().stream().flatMap(reviewRow -> reviewRow.practices().stream()))
                 .extracting(ResearchDataset.ReviewPractice::reason)
-                .containsExactlyInAnyOrder(null, "UNLISTED_CODE", "ROLE_UNAVAILABLE", "NO_RECORDED_RESULT");
+                .containsExactlyInAnyOrder(null, "UNLISTED_CODE", "ROLE_UNAVAILABLE", "NO_RECORDED_CHECK");
     }
 
     @Test
@@ -666,11 +636,11 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
 
         for (Object raw : List.of(
                 review,
-                legacy,
+                ended,
                 bound,
                 outsideWindow,
                 outsiderResult,
-                legacyProblem,
+                endedProblem,
                 complete,
                 partial,
                 unsupported,

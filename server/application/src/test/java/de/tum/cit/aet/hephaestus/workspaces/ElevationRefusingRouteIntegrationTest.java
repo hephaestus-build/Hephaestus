@@ -46,6 +46,8 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
  * passkey nor records an elevation (#6147).
  */
 class ElevationRefusingRouteIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    @Autowired
+    private EmergencyAccessRepository grants;
 
     /** No workspace has this slug, so its answer is the 404 that every non-member gets. */
     private static final String UNKNOWN_SLUG = "no-such-workspace";
@@ -79,6 +81,7 @@ class ElevationRefusingRouteIntegrationTest extends AbstractWorkspaceIntegration
         var workspace = WorkspaceTestFixtures.activeWorkspace("refusing-routes-" + passkeyRequired);
         workspace.setAdminPasskeyRequired(passkeyRequired);
         String slug = workspaces.saveAndFlush(workspace).getWorkspaceSlug();
+        grants.saveAndFlush(new EmergencyAccess(workspace, adminId, "Check access", Instant.now()));
         String csrf = TestAuthUtils.fetchCsrfToken(webTestClient);
 
         var answered = new ArrayList<String>();
@@ -118,6 +121,7 @@ class ElevationRefusingRouteIntegrationTest extends AbstractWorkspaceIntegration
         var workspace = WorkspaceTestFixtures.activeWorkspace("refusing-paths-" + passkeyRequired);
         workspace.setAdminPasskeyRequired(passkeyRequired);
         String slug = workspaces.saveAndFlush(workspace).getWorkspaceSlug();
+        grants.saveAndFlush(new EmergencyAccess(workspace, adminId, "Check access", Instant.now()));
         String csrf = TestAuthUtils.fetchCsrfToken(webTestClient);
 
         var answered = new ArrayList<String>();
@@ -160,9 +164,9 @@ class ElevationRefusingRouteIntegrationTest extends AbstractWorkspaceIntegration
     /** The same admin is still elevated on a route that accepts elevation, so the refusal above is the route's. */
     @Test
     void shouldStillElevateTheInstanceAdminOnARouteThatAcceptsElevation() {
-        String slug = workspaces
-                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("accepting-route"))
-                .getWorkspaceSlug();
+        var team = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("accepting-route"));
+        String slug = team.getWorkspaceSlug();
+        grants.saveAndFlush(new EmergencyAccess(team, adminId, "Check access", Instant.now()));
 
         var snapshot = webTestClient
                 .get()

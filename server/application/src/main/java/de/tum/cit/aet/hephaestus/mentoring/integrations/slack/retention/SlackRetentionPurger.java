@@ -36,7 +36,7 @@ public class SlackRetentionPurger {
     /**
      * Prune everything for {@code workspaceId} older than {@code cutoff}, in a fresh transaction that commits (or
      * rolls back) independently of any caller transaction and of the other workspaces in the sweep: erase the
-     * derived CONVERSATION feedback/results of the aged threads, delete the aged {@code slack.message} rows,
+     * derived CONVERSATION feedback/checks of the aged threads, delete the aged {@code slack.message} rows,
      * then drop the aged {@code slack.thread} aggregates.
      *
      * @return the number of {@code slack.message} rows deleted
@@ -60,7 +60,7 @@ public class SlackRetentionPurger {
 
         long messagesDeleted = slackMessageRepository.deleteByWorkspaceIdAndThreadIds(workspaceId, agedThreadIds);
 
-        threadRemoval.removeAged(workspaceId, agedThreadIds);
+        threadRemoval.remove(workspaceId, agedThreadIds);
         return messagesDeleted;
     }
 }

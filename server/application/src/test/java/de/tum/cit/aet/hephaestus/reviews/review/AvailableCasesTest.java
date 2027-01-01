@@ -41,7 +41,7 @@ class AvailableCasesTest extends BaseUnitTest {
 
     private static ProductReferenceQuery.ReferencedItem reference(long connection) {
         var kind = DocumentEvents.DOCUMENT;
-        var item = new ItemRef(7, 42, kind, 101L, null, connection, "QUILLROOM");
+        var item = new ItemRef(7, 42, kind, connection);
         var origin = new ProviderReference.Origin(Long.toString(connection), "QUILLROOM", "Quillroom", null);
         var source = new ProviderReference.Visible(
                 "AVAILABLE",
@@ -74,7 +74,6 @@ class AvailableCasesTest extends BaseUnitTest {
                 List.of());
         var saved = new CaseAccess.Capture(
                 UUID.randomUUID(), 7, 9, 42, "version", Instant.EPOCH, Instant.EPOCH.plusSeconds(60), "digest", deps);
-        return new CaseRows.Listed(
-                saved.id(), saved.capturedAt(), new SavedCaseRepository.Details(null, null, null, null), saved);
+        return new CaseRows.Listed(saved.id(), saved.capturedAt(), new SavedCaseRepository.Details(null, null), saved);
     }
 }

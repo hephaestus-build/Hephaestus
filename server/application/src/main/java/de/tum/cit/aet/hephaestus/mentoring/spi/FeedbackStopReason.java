@@ -50,7 +50,7 @@ public enum FeedbackStopReason {
     /** A copy on the work is turned off for this scope. Its Results and private feedback stay. */
     WORK_COPY_OFF,
     BACKFILL_QUIET,
-    RESULT_MARKED_INCORRECT,
+    CHECK_MARKED_INCORRECT,
     /** Hephaestus could not confirm that the result still applied. The reason can be a failed read. */
     REVIEWED_VERSION_CHANGED,
     WORK_CHANGED,

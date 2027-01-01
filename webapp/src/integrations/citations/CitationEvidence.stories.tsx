@@ -268,9 +268,9 @@ export const LongLines = meta.story({
 		citations: [
 			{
 				...citation,
-				path: "server/src/main/java/de/tum/cit/aet/hephaestus/practices/result/PracticeResultRepository.java",
+				path: "server/src/main/java/de/tum/cit/aet/hephaestus/practices/check/PracticeCheckRepository.java",
 				quote:
-					"SELECT r.review_id AS reviewId, MAX(r.recorded_at) AS reviewedAt FROM result r JOIN practice p ON p.id = r.practice_id JOIN practice_group g ON g.id = p.practice_group_id",
+					"SELECT r.review_id AS reviewId, MAX(r.recorded_at) AS reviewedAt FROM check r JOIN practice p ON p.id = r.practice_id JOIN practice_group g ON g.id = p.practice_group_id",
 			},
 		],
 	},
@@ -279,7 +279,7 @@ export const LongLines = meta.story({
 		await expectNoPageOverflow();
 		await userEvent.tab();
 		await expect(
-			canvas.getByRole("button", { name: "Copy passage from PracticeResultRepository.java" }),
+			canvas.getByRole("button", { name: "Copy passage from PracticeCheckRepository.java" }),
 		).toHaveFocus();
 		await userEvent.tab();
 		await expect(document.activeElement).toHaveTextContent("SELECT r.review_id");

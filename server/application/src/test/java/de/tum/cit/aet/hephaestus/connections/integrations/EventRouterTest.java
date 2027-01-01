@@ -21,10 +21,10 @@ class EventRouterTest {
     private static Observed event(Actor actor, Address address) {
         var event = new Observation(
                 Kind.MESSAGE_ADDED,
-                "note",
+                address == Address.DIRECT ? null : "note",
                 "open",
                 Optional.of("1"),
-                Optional.empty(),
+                address == Address.DIRECT ? Optional.of("channel") : Optional.empty(),
                 Optional.of("reply"),
                 Optional.of("parent"),
                 actor,
@@ -65,6 +65,13 @@ class EventRouterTest {
             assertThat(route.to()).isEqualTo(Destination.DIRECT);
             assertThat(route.account()).contains(5L);
         });
+    }
+
+    @Test
+    void shouldRememberALateQuestionWithoutStartingWork() {
+        var routes = EventRouter.decide(event(Actor.PERSON, Address.MENTION), facts(false, Set.of()), true);
+        assertThat(routes).extracting(EventRouter.Route::to).containsExactly(Destination.SHARED, Destination.PERSONAL);
+        assertThat(routes).allMatch(route -> route.effect() == Effect.NOTE && !route.acknowledge());
     }
 
     @Test

@@ -81,7 +81,7 @@ export function asShown(draft: PracticeDefinitionDraft): PracticeDefinitionDraft
 /**
  * The draft, with the saved value in each field that shows the same as the saved one. A control cannot show all of a
  * stored value, such as the code of a review limit or a line break at its end. Without this, a change that
- * is undone would still save a different definition and make earlier results old.
+ * is undone would still save a different definition and make earlier checks old.
  */
 export function restoreSaved(
 	draft: PracticeDefinitionDraft,

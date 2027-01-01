@@ -95,7 +95,7 @@ class FeedbackSendStateMachineTest {
         var projection = FeedbackSendStateMachine.project(
                 feedback(FeedbackState.READY, null), List.of(copy(0, FeedbackCopyState.WITHHELD, null)));
         assertThat(projection.state()).isEqualTo(FeedbackState.WITHHELD);
-        assertThat(projection.stopReason()).isEqualTo(FeedbackStopReason.RESULT_MARKED_INCORRECT);
+        assertThat(projection.stopReason()).isEqualTo(FeedbackStopReason.CHECK_MARKED_INCORRECT);
     }
 
     /** A mark holds back only its own copies, so the reason of the other copies is the reason of the feedback. */
@@ -143,7 +143,7 @@ class FeedbackSendStateMachineTest {
                 .state(state)
                 .writeKey(id.toString())
                 .writeStartedAt(state == FeedbackCopyState.WRITE_STARTED ? AT : null)
-                .stopReason(state == FeedbackCopyState.WITHHELD ? FeedbackStopReason.RESULT_MARKED_INCORRECT : null)
+                .stopReason(state == FeedbackCopyState.WITHHELD ? FeedbackStopReason.CHECK_MARKED_INCORRECT : null)
                 .createdAt(AT)
                 .postedAt(postedAt)
                 .build();

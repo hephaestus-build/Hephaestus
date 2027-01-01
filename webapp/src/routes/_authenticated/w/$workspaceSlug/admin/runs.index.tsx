@@ -73,7 +73,7 @@ function Runs() {
 							const review = item.kind === "review" || item.kind === "test";
 							let label = item.kind === "test" ? "Test" : "Review";
 							if (!review) {
-								label = item.kind === "mentor" ? "Mentor activity" : "Calibration";
+								label = item.kind === "mentor" ? "Hephaestus activity" : "Calibration";
 							}
 							return (
 								<TableRow key={item.run}>

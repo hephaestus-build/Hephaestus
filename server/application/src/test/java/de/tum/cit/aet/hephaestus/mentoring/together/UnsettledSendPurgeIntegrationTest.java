@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.mentoring.together;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans.Result;
+import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans.ProblemUpdate;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends.Send;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -57,14 +57,14 @@ class UnsettledSendPurgeIntegrationTest extends AbstractWorkspaceIntegrationTest
                 item,
                 "review-1",
                 "A",
-                List.of(new Result(
+                List.of(new ProblemUpdate(
                         entry.problem(), List.of(entry.person()), true, false, false, null, List.of("nightly"))));
         assertThat(sends.send(
                         ws,
                         item,
                         new Send(
                                 "w1",
-                                Sessions.work(item),
+                                Sessions.shared(item),
                                 Intent.Kind.TELL,
                                 List.of(entry),
                                 List.of(),

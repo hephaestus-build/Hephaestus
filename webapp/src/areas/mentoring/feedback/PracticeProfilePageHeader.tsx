@@ -27,10 +27,10 @@ import { asDate, formatDayTime } from "@/lib/dates";
 export interface PracticeProfilePageHeaderProps {
 	/**
 	 * The newest review of the reader's work, which the chip below the tabs describes and which
-	 * opens the reviews of their work. Absent until a review records an observation.
+	 * opens the reviews of their work. Absent until a review records a check.
 	 */
 	latestReview?: ProfileReviewRef;
-	/** A review of the reader's work with no observations to open. */
+	/** A review of the reader's work with no checks to open. */
 	attempt?: ProfileReviewRef;
 	/** How the reader stands in the practices, under the header. */
 	standing: ReactNode;
@@ -77,7 +77,7 @@ export function PracticeProfilePageHeader({
 
 const { RUNNING } = OWN_REVIEW_STATUS_DEFS;
 
-/** An attempt without a recorded observation has no review to open yet. */
+/** An attempt without a recorded check has no review to open yet. */
 function LatestReviewChip({
 	review,
 	attempt,

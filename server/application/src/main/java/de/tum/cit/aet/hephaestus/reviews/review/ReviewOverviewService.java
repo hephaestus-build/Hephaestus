@@ -6,12 +6,12 @@ import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.GroupRefDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewBucketDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewOverviewCheckCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewOverviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewOverviewFeedbackCountsDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewOverviewResultCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewStatusCountsDTO;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.TimeBucketSize;
 import java.time.Clock;
@@ -66,14 +66,14 @@ public class ReviewOverviewService {
         var buckets = TimeBuckets.of(requested.utcDays(), ZoneOffset.UTC);
         var range = buckets.range();
         var starts = buckets.epochSeconds();
-        // Run totals count a hidden review on its UTC day. Only staff results contribute to practice
-        // rows. Feedback totals also include readable pieces without a staff result.
+        // Run totals count a hidden review on its UTC day. Only staff checks contribute to practice
+        // rows. Feedback totals also include readable pieces without a staff check.
         var outcomes = counts.outcomes(ws, range.from(), range.to());
         var figures = feedbackCounts.overview(ws, range.from(), range.to(), starts);
         var feedback =
                 figures.states().stream().filter(row -> row.state() != null).toList();
         var incorrect = counts.incorrect(ws, range.from(), range.to());
-        int resultReviews = counts.resultReviews(ws, range.from(), range.to());
+        int checkReviews = counts.checkReviews(ws, range.from(), range.to());
         var status = counts.statuses(ws, range.from(), range.to()).stream()
                 .collect(Collectors.toMap(
                         ReviewOverviewRepository.StatusCount::getStatus,
@@ -99,7 +99,7 @@ public class ReviewOverviewService {
         boolean withheldReviewBucket =
                 groupedBuckets.values().stream().anyMatch(b -> ReviewFloor.withholds(b.getReviews()));
         boolean withheldResultBucket =
-                groupedBuckets.values().stream().anyMatch(b -> ReviewFloor.withholds(b.getResultReviews()));
+                groupedBuckets.values().stream().anyMatch(b -> ReviewFloor.withholds(b.getCheckReviews()));
         boolean withheldFeedbackBucket =
                 groupedBuckets.values().stream().anyMatch(b -> ReviewFloor.withholds(b.getFeedbackReviews()));
 
@@ -117,16 +117,16 @@ public class ReviewOverviewService {
                 .map(row -> Objects.requireNonNull(row.state()))
                 .collect(Collectors.toSet());
         boolean withheldMarked = incorrect.stream().anyMatch(row -> ReviewFloor.withholds(row.getReviews()));
-        // Marked observations are part of the outcome totals. Withhold the containing breakdowns
+        // Marked checks are part of the outcome totals. Withhold the containing breakdowns
         // and bucket totals so they cannot be used to calculate a small unmarked remainder.
-        var withheldObservationRemainders = incorrect.stream()
+        var withheldCheckRemainders = incorrect.stream()
                 .filter(row -> row.getCount() > 0 && ReviewFloor.withholds(row.getUnmarkedReviews()))
                 .map(ReviewOverviewRepository.MarkedCount::getPracticeId)
                 .collect(Collectors.toCollection(HashSet::new));
-        boolean withheldObservationTotals = !withheldObservationRemainders.isEmpty();
+        boolean withheldCheckTotals = !withheldCheckRemainders.isEmpty();
         var withheldBreakdowns = new WithheldBreakdowns(
                 withheldStatus,
-                !withheldOutcomes.isEmpty() || withheldMarked || withheldObservationTotals,
+                !withheldOutcomes.isEmpty() || withheldMarked || withheldCheckTotals,
                 !withheldStates.isEmpty());
         var timeline = IntStream.range(0, buckets.starts().size())
                 .mapToObj(i -> bucket(
@@ -145,12 +145,12 @@ public class ReviewOverviewService {
                             p.slug(),
                             Objects.requireNonNull(p.current().name()),
                             g == null ? null : new GroupRefDTO(g.slug(), g.name(), g.icon(), g.color()),
-                            withheldResultBucket || withheldObservationRemainders.contains(p.id())
+                            withheldResultBucket || withheldCheckRemainders.contains(p.id())
                                     ? null
                                     : outcomes(outcomes, p.id(), rowReviews, Set.of()),
                             withheldResultBucket ? null : marked(incorrect, p.id(), rowReviews),
                             withheldFeedbackBucket ? null : feedback(feedback, p.id(), rowReviews, Set.of()));
-                    boolean withheld = row.results() == null && row.feedback() == null;
+                    boolean withheld = row.checks() == null && row.feedback() == null;
                     return new RankedRow(row, withheld, withheld ? 0 : rowReviews);
                 })
                 .sorted(PRACTICE_ORDER)
@@ -165,10 +165,10 @@ public class ReviewOverviewService {
                 range.to(),
                 TimeBucketSize.valueOf(buckets.size().name()),
                 statuses(status, withheldReviewBucket),
-                withheldResultBucket || withheldObservationTotals
+                withheldResultBucket || withheldCheckTotals
                         ? null
-                        : outcomes(outcomes, null, resultReviews, withheldOutcomes),
-                withheldResultBucket || withheldMarked ? null : marked(incorrect, null, resultReviews),
+                        : outcomes(outcomes, null, checkReviews, withheldOutcomes),
+                withheldResultBucket || withheldMarked ? null : marked(incorrect, null, checkReviews),
                 withheldFeedbackBucket ? null : feedback(feedback, null, feedbackReviews, withheldStates),
                 timeline,
                 byPractice);
@@ -205,37 +205,37 @@ public class ReviewOverviewService {
         return new ReviewBucketDTO(
                 start,
                 bucketTotal(b.getReviews(), b.getReviews(), withheld.reviews()),
-                bucketTotal(b.getResults(), b.getResultReviews(), withheld.results()),
+                bucketTotal(b.getChecks(), b.getCheckReviews(), withheld.checks()),
                 bucketTotal(pieces, b.getFeedbackReviews(), withheld.feedback()));
     }
 
-    private record WithheldBreakdowns(boolean reviews, boolean results, boolean feedback) {}
+    private record WithheldBreakdowns(boolean reviews, boolean checks, boolean feedback) {}
 
     private static @Nullable Integer bucketTotal(int count, int reviews, boolean withheldPart) {
         return count != 0 && withheldPart ? null : ReviewFloor.shown(count, reviews);
     }
 
-    private static @Nullable ReviewOverviewResultCountsDTO outcomes(
+    private static @Nullable ReviewOverviewCheckCountsDTO outcomes(
             List<ReviewOverviewRepository.OutcomeCount> rows,
             @Nullable Long practice,
             int cellReviews,
-            Set<ResultOutcome> withheldOutcomes) {
+            Set<CheckOutcome> withheldOutcomes) {
         if (ReviewFloor.withholds(cellReviews)) {
             return null;
         }
         var c = rows.stream()
                 .filter(r -> Objects.equals(r.getPracticeId(), practice))
                 .collect(Collectors.toMap(ReviewOverviewRepository.OutcomeCount::getOutcome, r -> r));
-        Function<ResultOutcome, @Nullable Integer> shown = outcome -> {
+        Function<CheckOutcome, @Nullable Integer> shown = outcome -> {
             if (withheldOutcomes.contains(outcome)) return null;
             var row = c.get(outcome);
             return ReviewFloor.shown(row == null ? 0 : row.getCount(), row == null ? 0 : row.getReviews());
         };
-        return new ReviewOverviewResultCountsDTO(
-                shown.apply(ResultOutcome.MET),
-                shown.apply(ResultOutcome.NOT_MET),
-                shown.apply(ResultOutcome.DOES_NOT_APPLY),
-                shown.apply(ResultOutcome.COULD_NOT_DETERMINE));
+        return new ReviewOverviewCheckCountsDTO(
+                shown.apply(CheckOutcome.MET),
+                shown.apply(CheckOutcome.NOT_MET),
+                shown.apply(CheckOutcome.DOES_NOT_APPLY),
+                shown.apply(CheckOutcome.COULD_NOT_DETERMINE));
     }
 
     private static @Nullable ReviewOverviewFeedbackCountsDTO feedback(

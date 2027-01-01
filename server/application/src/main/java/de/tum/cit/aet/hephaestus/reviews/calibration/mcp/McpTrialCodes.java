@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.calibration.mcp;
 
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
@@ -29,9 +29,9 @@ final class McpTrialCodes {
 
     /** What the admin can do after a reason. No step names a person or a person's choice. */
     enum Step {
-        TRY_AGAIN("The trial ended without a result. This says nothing about the work. Start the trial again. If this"
+        TRY_AGAIN("The trial ended without a check. This says nothing about the work. Start the trial again. If this"
                 + " occurs again, read get_review_health"),
-        FIX_WORKFLOW("The practice's workflow has a fault. It did not start, threw an error, ended without a result or"
+        FIX_WORKFLOW("The practice's workflow has a fault. It did not start, threw an error, ended without a check or"
                 + " asked for a step that Hephaestus refused. This says nothing about the work. The same version can end"
                 + " the same way again. Correct the workflow and try the new version"),
         CANCELLED("A person cancelled the trial, or Hephaestus stopped it. This says nothing about the work. Start a"
@@ -58,10 +58,10 @@ final class McpTrialCodes {
                 "The practice names a model purpose that this version of Hephaestus does not know. This says"
                         + " nothing about the work. Change the practice"),
         VERSION_GONE("The version that the trial read is no longer available. Start the trial again"),
-        RESULT_REFUSED("The model's answer did not pass the checks of Hephaestus against the evidence, so no outcome"
+        CHECK_REFUSED("The model's answer did not pass the checks of Hephaestus against the evidence, so no outcome"
                 + " goes out. This says nothing about the work. Start the trial again. If this occurs again, check"
                 + " the criteria and the sources that the practice reads"),
-        WITHHELD("The result stays out of this answer. This says nothing about the work"),
+        WITHHELD("The check stays out of this answer. This says nothing about the work"),
         OTHER("Hephaestus has no next step for this reason");
 
         private final String text;
@@ -82,12 +82,10 @@ final class McpTrialCodes {
                     EXECUTION_FAILED,
                     PREPARATION_FAILED,
                     PROCESSING_FAILED,
-                    LEGACY_FAILURE,
                     EXECUTION_INCOMPLETE,
                     CALL_UNKNOWN,
                     DEADLINE,
                     MODEL_UNAVAILABLE,
-                    LEGACY_SCOPE_UNKNOWN,
                     NO_SANDBOX_ROOM,
                     COMPOSITION_UNCONFIRMED,
                     PROVIDER_UNAVAILABLE,
@@ -101,7 +99,7 @@ final class McpTrialCodes {
             case PRACTICES_DISABLED -> Step.PRACTICES_DISABLED;
             case PERSON_DATA_ERASED -> Step.NOT_PERMITTED;
             case PERSON_ATTRIBUTION_UNKNOWN, BOARD_REVIEWS_OFF -> Step.NOT_PERMITTED;
-            case RESULT_WITHHELD -> Step.WITHHELD;
+            case CHECK_WITHHELD -> Step.WITHHELD;
         };
     }
 
@@ -110,7 +108,7 @@ final class McpTrialCodes {
             case MALFORMED_CANDIDATE,
                     OUTCOME_PROBLEM_MISMATCH,
                     WARRANT_OUTCOME_MISMATCH,
-                    RESULT_CITATIONS_REQUIRED,
+                    CHECK_CITATIONS_REQUIRED,
                     MET_COVERAGE_INCOMPLETE,
                     COVERAGE_INCONSISTENT,
                     EXAMPLE_OUTCOME_MISMATCH,
@@ -131,17 +129,17 @@ final class McpTrialCodes {
                     UNFINISHED_RUN_CITED,
                     CITATION_ELEMENT_UNRESOLVED,
                     MET_ON_INCOMPLETE_CAPTURE,
-                    PROBLEM_UNCONFIRMED -> Step.RESULT_REFUSED;
+                    PROBLEM_UNCONFIRMED -> Step.CHECK_REFUSED;
         };
     }
 
     /** The meaning of each outcome, from the evidence requirement in practice-feedback-language.mdx § Outcome. */
-    static String meaning(ResultOutcome outcome) {
+    static String meaning(CheckOutcome outcome) {
         return switch (outcome) {
             case MET -> "the evidence shows that the work meets the practice, with complete relevant coverage";
             case NOT_MET -> "the evidence shows at least one problem against the practice";
             case DOES_NOT_APPLY ->
-                "a fact in the evidence excludes the practice from this work. This is a result, so do not start the"
+                "a fact in the evidence excludes the practice from this work. This is a check, so do not start the"
                         + " trial again for it. If you expected the practice to apply, check its Applies when condition";
             case COULD_NOT_DETERMINE ->
                 "the evidence cannot answer at least one question that matters. Check the criteria and the sources"
@@ -169,7 +167,7 @@ final class McpTrialCodes {
             case ReviewWithholdings.PRACTICE_STOPPED -> Step.PRACTICE_STOPPED;
             case ReviewWithholdings.MODEL_PURPOSE_UNKNOWN -> Step.UNKNOWN_MODEL_PURPOSE;
             case ReviewWithholdings.VERSION_UNAVAILABLE -> Step.VERSION_GONE;
-            case ReviewWithholdings.COPY_AUTHORITY_UNAVAILABLE, ReviewWithholdings.EARLIER_RESULT -> Step.TRY_AGAIN;
+            case ReviewWithholdings.COPY_AUTHORITY_UNAVAILABLE, ReviewWithholdings.EARLIER_CHECK -> Step.TRY_AGAIN;
             default -> Step.OTHER;
         };
     }
@@ -206,7 +204,7 @@ final class McpTrialCodes {
     }
 
     /** The sentence of an outcome, for the trial answer's {@code outcomeText}: its {@link #meaning}, as a sentence. */
-    static @Nullable String outcomeSentence(@Nullable ResultOutcome outcome) {
+    static @Nullable String outcomeSentence(@Nullable CheckOutcome outcome) {
         if (outcome == null) return null;
         var meaning = meaning(outcome);
         return Character.toUpperCase(meaning.charAt(0)) + meaning.substring(1) + ".";
@@ -239,7 +237,7 @@ final class McpTrialCodes {
     }
 
     static String outcomeText() {
-        return Arrays.stream(ResultOutcome.values())
+        return Arrays.stream(CheckOutcome.values())
                         .map(outcome -> outcome.name() + ": " + meaning(outcome) + ".")
                         .collect(Collectors.joining(" "))
                 + " null: no outcome yet, or none. Then read nextStep.";

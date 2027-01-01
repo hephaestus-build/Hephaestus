@@ -67,8 +67,8 @@ class ExportRunnerTest extends BaseUnitTest {
                         "passkeys",
                         "feedbackReceived",
                         "feedbackResponses",
-                        "mentorProfile",
-                        "mentorHistory",
+                        "profile",
+                        "conversationHistory",
                         "slackPersonalContext",
                         "capturedWork",
                         "boardReviewObservations",
@@ -79,7 +79,7 @@ class ExportRunnerTest extends BaseUnitTest {
     void shouldAskEveryOwnerOnceAndGiveItOnlyItsOwnKeys() {
         var result = render(new Frozen(scope, Map.of("WORK", new PersonDataSelection(List.of()))), Instant.EPOCH);
         assertThat(calls).containsExactlyElementsOf(ExportRunner.ORDER).containsExactlyInAnyOrder(Owner.values());
-        assertThat(calls.getFirst()).isEqualTo(Owner.MENTOR);
+        assertThat(calls.getFirst()).isEqualTo(Owner.MENTORING);
         assertThat(calls.getLast()).isEqualTo(Owner.ACCOUNTS);
         assertThat(result.path("stores").size()).isEqualTo(Owner.values().length);
         assertThat(result.path("deliveredAt").asString()).isEqualTo(Instant.EPOCH.toString());

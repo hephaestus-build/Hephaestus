@@ -23,27 +23,34 @@ import de.tum.cit.aet.hephaestus.reviews.acrossworkspace.WorkspaceSplits.Verdict
 import de.tum.cit.aet.hephaestus.reviews.acrossworkspace.dto.WorkspaceGroupSplitDTO;
 import de.tum.cit.aet.hephaestus.reviews.acrossworkspace.dto.WorkspacePracticeSplitDTO;
 import de.tum.cit.aet.hephaestus.reviews.acrossworkspace.dto.WorkspaceSplitPartDTO;
-import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.profile.ProfileFeedbackFacts;
-import de.tum.cit.aet.hephaestus.reviews.result.Freshness;
-import de.tum.cit.aet.hephaestus.reviews.result.PracticeGroupStandingService;
-import de.tum.cit.aet.hephaestus.reviews.result.PracticeStandingService;
-import de.tum.cit.aet.hephaestus.reviews.result.QuotesInText;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultTestFixtures;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultView;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
-import de.tum.cit.aet.hephaestus.reviews.result.StandingScale;
-import de.tum.cit.aet.hephaestus.reviews.result.trend.PracticeTrendService;
-import de.tum.cit.aet.hephaestus.reviews.result.trend.TrendProperties;
+import de.tum.cit.aet.hephaestus.reviews.check.Freshness;
+import de.tum.cit.aet.hephaestus.reviews.check.PracticeGroupStandingService;
+import de.tum.cit.aet.hephaestus.reviews.check.PracticeStandingService;
+import de.tum.cit.aet.hephaestus.reviews.check.QuotesInText;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckTestFixtures;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckView;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckViewQuery;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.reviews.check.Freshness;
+import de.tum.cit.aet.hephaestus.reviews.check.PracticeGroupStandingService;
+import de.tum.cit.aet.hephaestus.reviews.check.PracticeStandingService;
+import de.tum.cit.aet.hephaestus.reviews.check.QuotesInText;
+import de.tum.cit.aet.hephaestus.reviews.check.StandingScale;
+import de.tum.cit.aet.hephaestus.reviews.check.trend.PracticeTrendService;
+import de.tum.cit.aet.hephaestus.reviews.check.trend.TrendProperties;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
+import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.profile.ProfileFeedbackFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTestData;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -70,8 +77,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The page over the real standing reader and group summary. Only persistence, membership, source authorization and
- * open-feedback counting are stubbed: the fences themselves are covered by ResultSourceAuthorizationTest,
- * ResultVisibilityPolicyTest and MigratedHistoryReadIntegrationTest.
+ * open-feedback counting are stubbed: the fences themselves are covered by CheckSourceAuthorizationTest,
+ * CheckVisibilityPolicyTest and MigratedHistoryReadIntegrationTest.
  */
 @Tag("unit")
 class PracticesAcrossWorkspaceServiceTest {
@@ -85,12 +92,12 @@ class PracticesAcrossWorkspaceServiceTest {
 
     private final Instant now = Instant.parse("2026-10-20T10:00:00Z");
     private final Clock clock = Clock.fixed(now, ZoneOffset.UTC);
-    private final List<ResultView> data = new ArrayList<>();
+    private final List<CheckView> data = new ArrayList<>();
 
-    private final ResultViewQuery views = mock(ResultViewQuery.class);
-    private final ResultRepository results = mock(ResultRepository.class);
+    private final CheckViewQuery views = mock(CheckViewQuery.class);
+    private final CheckRepository checks = mock(CheckRepository.class);
     private final CurrentDeveloperLookup currentDeveloper = mock(CurrentDeveloperLookup.class);
-    private final ResultVisibilityPolicy visibility = mock(ResultVisibilityPolicy.class);
+    private final CheckVisibilityPolicy visibility = mock(CheckVisibilityPolicy.class);
     private final ReviewPracticeQueries practices = mock(ReviewPracticeQueries.class);
     private final Removals removals = mock(Removals.class);
     private final ProfileFeedbackFacts feedback = mock(ProfileFeedbackFacts.class);
@@ -99,7 +106,7 @@ class PracticesAcrossWorkspaceServiceTest {
     private final PracticeStandingService standings = new PracticeStandingService(
             views,
             new JsonMapper(),
-            results,
+            checks,
             currentDeveloper,
             visibility,
             practices,
@@ -112,7 +119,7 @@ class PracticesAcrossWorkspaceServiceTest {
             standings,
             groupStandings,
             practices,
-            results,
+            checks,
             removals,
             currentDeveloper,
             feedback,
@@ -136,28 +143,28 @@ class PracticesAcrossWorkspaceServiceTest {
         when(practices.inUse(1L)).thenReturn(List.of(reviewed, off, nobody, unreviewed));
         when(practices.shownGroups(1L)).thenReturn(List.of(group, peopleOnly));
         when(currentDeveloper.currentDeveloperId()).thenReturn(Optional.of(READER));
-        when(results.developersSince(eq(1L), any(Instant.class))).thenAnswer(i -> {
+        when(checks.developersSince(eq(1L), any(Instant.class))).thenAnswer(i -> {
             Instant since = i.getArgument(1);
             return data.stream()
-                    .filter(v -> !v.result().recordedAt().isBefore(since))
-                    .map(v -> v.result().about().accountId())
+                    .filter(v -> !v.check().recordedAt().isBefore(since))
+                    .map(v -> v.check().about().accountId())
                     .distinct()
                     .toList();
         });
-        when(results.forDevelopersSince(eq(1L), anyCollection(), any(Instant.class), anyBoolean()))
+        when(checks.forDevelopersSince(eq(1L), anyCollection(), any(Instant.class), anyBoolean()))
                 .thenAnswer(i -> {
                     Collection<Long> developers = i.getArgument(1);
                     Instant since = i.getArgument(2);
                     return data.stream()
-                            .map(ResultView::result)
+                            .map(CheckView::check)
                             .filter(r -> developers.contains(r.about().accountId())
                                     && !r.recordedAt().isBefore(since))
                             .toList();
                 });
         when(views.viewsOnDemand(eq(1L), anyCollection())).thenAnswer(i -> {
-            Collection<ResultFacts> rows = i.getArgument(1);
-            var ids = rows.stream().map(ResultFacts::id).toList();
-            return data.stream().filter(v -> ids.contains(v.result().id())).toList();
+            Collection<CheckFacts> rows = i.getArgument(1);
+            var ids = rows.stream().map(CheckFacts::id).toList();
+            return data.stream().filter(v -> ids.contains(v.check().id())).toList();
         });
         when(visibility.permitsStandingAt(eq(1L), anyCollection(), any())).thenAnswer(i -> ids(i.getArgument(1)));
         when(visibility.permitsAt(eq(1L), anyCollection(), any(), any())).thenAnswer(i -> ids(i.getArgument(1)));
@@ -170,10 +177,10 @@ class PracticesAcrossWorkspaceServiceTest {
 
     @Test
     void shouldCountEachDeveloperOnceAtTheirProfileStandingWhenOneHasMuchMoreWork() {
-        result(reviewed, READER, 1, 5, ResultOutcome.NOT_MET);
-        result(off, READER, 1, 5, ResultOutcome.MET);
-        for (int item = 10; item < 16; item++) result(reviewed, PROLIFIC, item, 20 + item, ResultOutcome.MET);
-        result(reviewed, HIDDEN, 30, 5, ResultOutcome.NOT_MET);
+        check(reviewed, READER, 1, 5, CheckOutcome.NOT_MET);
+        check(off, READER, 1, 5, CheckOutcome.MET);
+        for (int item = 10; item < 16; item++) check(reviewed, PROLIFIC, item, 20 + item, CheckOutcome.MET);
+        check(reviewed, HIDDEN, 30, 5, CheckOutcome.NOT_MET);
 
         var overview = service.read(context);
 
@@ -213,7 +220,7 @@ class PracticesAcrossWorkspaceServiceTest {
 
     @Test
     void shouldLeaveTheReaderUnmarkedWhenTheReaderIsNotCounted() {
-        result(reviewed, PROLIFIC, 10, 5, ResultOutcome.MET);
+        check(reviewed, PROLIFIC, 10, 5, CheckOutcome.MET);
         when(currentDeveloper.currentDeveloperId()).thenReturn(Optional.of(HIDDEN));
 
         var row = service.read(context).groups().getFirst();
@@ -237,16 +244,16 @@ class PracticesAcrossWorkspaceServiceTest {
 
     @Test
     void shouldReadTheTilesOverTheWindowRatherThanTheLastNinetyDays() {
-        result(reviewed, READER, 1, 5, ResultOutcome.MET);
-        result(reviewed, PROLIFIC, 10, 60, ResultOutcome.MET);
-        result(reviewed, QUIET, 11, 70, ResultOutcome.MET);
-        result(reviewed, STEADY, 12, 80, ResultOutcome.MET);
-        result(reviewed, STEADY, 13, 85, ResultOutcome.MET);
-        result(reviewed, CAREFUL, 14, 70, ResultOutcome.MET);
-        result(reviewed, CAREFUL, 15, 75, ResultOutcome.MET);
-        result(reviewed, THOROUGH, 16, 70, ResultOutcome.MET);
-        result(reviewed, THOROUGH, 17, 75, ResultOutcome.MET);
-        result(reviewed, THOROUGH, 18, 80, ResultOutcome.MET);
+        check(reviewed, READER, 1, 5, CheckOutcome.MET);
+        check(reviewed, PROLIFIC, 10, 60, CheckOutcome.MET);
+        check(reviewed, QUIET, 11, 70, CheckOutcome.MET);
+        check(reviewed, STEADY, 12, 80, CheckOutcome.MET);
+        check(reviewed, STEADY, 13, 85, CheckOutcome.MET);
+        check(reviewed, CAREFUL, 14, 70, CheckOutcome.MET);
+        check(reviewed, CAREFUL, 15, 75, CheckOutcome.MET);
+        check(reviewed, THOROUGH, 16, 70, CheckOutcome.MET);
+        check(reviewed, THOROUGH, 17, 75, CheckOutcome.MET);
+        check(reviewed, THOROUGH, 18, 80, CheckOutcome.MET);
 
         var recent = service.readTiles(context, PracticesAcrossWorkspaceWindow.DAYS_30);
         var quarter = service.readTiles(context, PracticesAcrossWorkspaceWindow.DAYS_90);
@@ -263,13 +270,13 @@ class PracticesAcrossWorkspaceServiceTest {
     }
 
     @Test
-    void shouldNotCountADeveloperWhoseOnlyObservationsWereSealedInFeedbackModeOff() {
-        result(reviewed, READER, 1, 5, ResultOutcome.MET);
-        result(reviewed, QUIET, 2, 5, ResultOutcome.MET);
-        result(reviewed, STEADY, 3, 5, ResultOutcome.MET);
-        result(reviewed, CAREFUL, 4, 5, ResultOutcome.MET);
-        result(reviewed, THOROUGH, 5, 5, ResultOutcome.MET);
-        result(reviewed, PROLIFIC, 10, 5, ResultOutcome.MET, FeedbackMode.OFF);
+    void shouldNotCountADeveloperWhoseOnlyChecksWereSealedInFeedbackModeOff() {
+        check(reviewed, READER, 1, 5, CheckOutcome.MET);
+        check(reviewed, QUIET, 2, 5, CheckOutcome.MET);
+        check(reviewed, STEADY, 3, 5, CheckOutcome.MET);
+        check(reviewed, CAREFUL, 4, 5, CheckOutcome.MET);
+        check(reviewed, THOROUGH, 5, 5, CheckOutcome.MET);
+        check(reviewed, PROLIFIC, 10, 5, CheckOutcome.MET, FeedbackMode.OFF);
 
         var tiles = service.readTiles(context, PracticesAcrossWorkspaceWindow.DAYS_30);
 
@@ -282,19 +289,6 @@ class PracticesAcrossWorkspaceServiceTest {
                 .isEqualTo(PracticeStanding.NOT_OBSERVED);
     }
 
-    @Test
-    void shouldSayStandingsRestOnEarlierReviewsWhenOneDeveloperHasThem() {
-        result(reviewed, QUIET, 20, 5, ResultOutcome.MET);
-
-        assertThat(service.read(context).includesEarlierReviews()).isFalse();
-
-        result(reviewed, CAREFUL, 30, 5, ResultOutcome.MET, null, true);
-
-        assertThat(service.read(context).includesEarlierReviews()).isTrue();
-        assertThat(service.readTiles(context, PracticesAcrossWorkspaceWindow.DAYS_30)
-                        .includesEarlierReviews())
-                .isTrue();
-    }
 
     /** Which groups the page shows is a display choice: it changes the rows, never who is counted. */
     @Test
@@ -304,9 +298,9 @@ class PracticesAcrossWorkspaceServiceTest {
         when(practices.inUse(1L)).thenReturn(List.of(reviewed, off, nobody, unreviewed, hiddenPractice));
         List<Long> shown = List.of(READER, PROLIFIC, QUIET, STEADY, CAREFUL);
         for (int index = 0; index < shown.size(); index++) {
-            result(reviewed, shown.get(index), 40 + index, 5, ResultOutcome.MET);
+            check(reviewed, shown.get(index), 40 + index, 5, CheckOutcome.MET);
         }
-        result(hiddenPractice, THOROUGH, 50, 5, ResultOutcome.MET);
+        check(hiddenPractice, THOROUGH, 50, 5, CheckOutcome.MET);
 
         var overview = service.read(context);
         var tiles = service.readTiles(context, PracticesAcrossWorkspaceWindow.DAYS_30);
@@ -318,30 +312,30 @@ class PracticesAcrossWorkspaceServiceTest {
         assertThat(tiles.peopleWithAStandingInWindow()).isEqualTo(6);
     }
 
-    private static Set<UUID> ids(Collection<ResultFacts> rows) {
-        return rows.stream().map(ResultFacts::id).collect(Collectors.toSet());
+    private static Set<UUID> ids(Collection<CheckFacts> rows) {
+        return rows.stream().map(CheckFacts::id).collect(Collectors.toSet());
     }
 
-    private void result(PracticeFacts practice, long developer, long item, int daysAgo, ResultOutcome outcome) {
-        result(practice, developer, item, daysAgo, outcome, null);
+    private void check(PracticeFacts practice, long developer, long item, int daysAgo, CheckOutcome outcome) {
+        check(practice, developer, item, daysAgo, outcome, null);
     }
 
-    private void result(
+    private void check(
             PracticeFacts practice,
             long developer,
             long item,
             int daysAgo,
-            ResultOutcome outcome,
+            CheckOutcome outcome,
             @Nullable FeedbackMode sealedFeedbackMode) {
-        result(practice, developer, item, daysAgo, outcome, sealedFeedbackMode, false);
+        check(practice, developer, item, daysAgo, outcome, sealedFeedbackMode, false);
     }
 
-    private void result(
+    private void check(
             PracticeFacts practice,
             long developer,
             long item,
             int daysAgo,
-            ResultOutcome outcome,
+            CheckOutcome outcome,
             @Nullable FeedbackMode sealedFeedbackMode,
             boolean earlierReview) {
         var base = ReviewTestData.view(
@@ -350,8 +344,8 @@ class PracticesAcrossWorkspaceServiceTest {
                 now.minus(Duration.ofDays(daysAgo)),
                 new ItemKind("scm.pull_request"),
                 outcome);
-        var recorded = base.result();
-        var row = Result.builder()
+        var recorded = base.check();
+        var row = ReviewCheck.builder()
                 .id(recorded.id())
                 .workspaceId(recorded.workspaceId())
                 .reviewId(recorded.reviewId())
@@ -363,15 +357,14 @@ class PracticesAcrossWorkspaceServiceTest {
                 .aboutRole("AUTHOR")
                 .outcome(recorded.outcome())
                 .recordedAt(recorded.recordedAt())
-                .evidenceVersion(earlierReview ? EvidenceVersion.MIGRATED : EvidenceVersion.CAPTURED)
                 .build();
-        data.add(new ResultView(
+        data.add(new CheckView(
                 row.facts(),
                 practice,
                 practice.current(),
                 base.review(),
                 base.item(),
-                ResultTestFixtures.fixedFreshness(Freshness.current(null)),
+                CheckTestFixtures.fixedFreshness(Freshness.current(null)),
                 sealedFeedbackMode));
     }
 

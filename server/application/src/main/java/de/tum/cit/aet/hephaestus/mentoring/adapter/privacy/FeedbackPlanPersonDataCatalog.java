@@ -24,9 +24,9 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * Where the feedback plan of an item names the person: as somebody to tell, and as the owner of the Mentor that wrote,
+ * Where the feedback plan of an item names the person: as somebody to tell, and as the owner of Hephaestus that wrote,
  * read or ended there. The plan names a person by their account ID, or by {@code tool:<account ID>} while they cannot
- * sign in, and a Mentor by its address. Such a text has no foreign key, so the deletion of the account does not take it.
+ * sign in, and a personal session by its address. Such a text has no foreign key, so the deletion of the account does not take it.
  *
  * <p>The rows open only to their workspace, and a request spans workspaces while its account is bound. So it reaches
  * them through {@code person_plan_rows} and {@code erase_person_plan_rows}, which compare the bound account. These
@@ -41,8 +41,8 @@ import tools.jackson.databind.node.ObjectNode;
     "feedback_plan",
     "send_intent",
     "item_news",
-    "feedback_plan_advice",
     "person_quiet",
+    "agreed_moment",
     "send_pass",
     "session_item_read",
     "feedback_plan_ended_session",
@@ -50,13 +50,13 @@ import tools.jackson.databind.node.ObjectNode;
 })
 @ErasesColumns({
     "feedback_plan.account_id",
-    "feedback_plan_advice.account_id",
     "person_quiet.account_id",
+    "agreed_moment.account_id",
     "send_intent.settled_by",
     "send_pass.sender",
     "session_person.subject"
 })
-public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.MentorStores {
+public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.ConversationStores {
     private static final String SESSION_PERSON = "session_person";
 
     private final NamedParameterJdbcTemplate jdbc;
@@ -74,8 +74,8 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.MentorSt
                                 + "reason,because"),
                 new Sends(),
                 new Rows("item_news", "item_id,n", "item_id,workspace_id,n,what"),
-                new Rows("feedback_plan_advice", "item_id,account_id", "item_id,workspace_id,kind,text,until"),
                 new Rows("person_quiet", "workspace_id,account_id", "workspace_id,quiet_until"),
+                new Rows("agreed_moment", "workspace_id,id", "workspace_id,item_id,destination,due_at,selector"),
                 new Rows("send_pass", "item_id,sender", "item_id,workspace_id,n"),
                 new Rows("session_item_read", "item_id,session", "item_id,workspace_id,n"),
                 new Rows("feedback_plan_ended_session", "item_id,session", "item_id,workspace_id"),
@@ -199,7 +199,7 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.MentorSt
     private void tell(JsonNode gone, PersonScope scope) {
         long workspaceId = gone.path("workspace_id").asLong();
         String session = gone.path("session").asString();
-        if (session.equals("mentor:" + workspaceId + "/" + scope.accountId())) return;
+        if (session.equals("personal:" + workspaceId + "/" + scope.accountId())) return;
         events.publishEvent(
                 SessionSubject.erased(workspaceId, session, gone.path("subject").asString()));
     }

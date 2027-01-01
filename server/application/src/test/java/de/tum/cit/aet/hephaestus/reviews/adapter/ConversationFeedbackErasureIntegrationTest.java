@@ -4,10 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.time.Instant;
 import java.util.List;
@@ -53,7 +53,7 @@ class ConversationFeedbackErasureIntegrationTest extends BaseIntegrationTest {
     ConversationFeedbackErasureAdapter erasure;
 
     @Autowired
-    ResultRepository results;
+    CheckRepository checks;
 
     @Autowired
     ConversationContextLocks context;
@@ -66,18 +66,18 @@ class ConversationFeedbackErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void developerSelectionRetainsOtherWorkKinds() {
-        var r = data.result(scenario, ResultOutcome.MET, Instant.now());
+        var r = data.check(scenario, CheckOutcome.MET, Instant.now());
         assertThat(underTheFence(
                         r.getWorkspaceId(),
                         () -> erasure.eraseConversationFeedbackAboutUser(r.getWorkspaceId(), scenarioAccountId, null)))
                 .isZero();
-        assertThat(results.findById(r.getId())).isPresent();
+        assertThat(checks.findById(r.getId())).isPresent();
     }
 
     /** A caller that took no context fence is refused before it locks a practices row. */
     @Test
     void shouldRefuseAWithdrawalWhoseCallerHoldsNoContextFence() {
-        var r = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var r = data.check(scenario, CheckOutcome.NOT_MET, Instant.now());
 
         assertThatThrownBy(
                         () -> erasure.eraseConversationFeedbackAboutUser(r.getWorkspaceId(), scenarioAccountId, null))
@@ -92,7 +92,7 @@ class ConversationFeedbackErasureIntegrationTest extends BaseIntegrationTest {
                     erasure.eraseConversationFeedbackAboutUser(r.getWorkspaceId(), scenarioAccountId, null);
                 }))
                 .isInstanceOf(IllegalStateException.class);
-        assertThat(results.findById(r.getId())).isPresent();
+        assertThat(checks.findById(r.getId())).isPresent();
     }
 
     /** Runs the erasure as its production callers do: in their transaction, after they take the context fence. */

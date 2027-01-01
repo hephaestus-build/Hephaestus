@@ -22,7 +22,7 @@ const LABEL =
 const RAIL = "relative col-start-1 row-start-1 row-end-3 sm:col-start-2";
 /**
  * The dot's box, one text line high (h-5), centered by flex on the middle of the card's head: the
- * white box with the observation's words and its work, 60 px high for one observation and about as
+ * white box with the check's words and its work, 60 px high for one check and about as
  * high for a review's own head, so its middle sits 31 px below the card's top. The label beside it
  * shares that middle (`LABEL`). Below `sm` the label stands over the card, and
  * the dot keeps to the label's first line.

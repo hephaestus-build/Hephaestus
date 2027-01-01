@@ -72,7 +72,9 @@ public class PasskeyAssurancePolicy implements AdminPasskeyAccess {
     private boolean needsProof(Account account, boolean instanceAdmin, boolean workspace, boolean workspaceRequired) {
         return account.isPasskeyProtectionEnabled()
                 || account.isPasskeyRecoveryRequired()
-                || ((instanceAdmin || account.getAppRole() == Account.AppRole.APP_ADMIN)
+                || ((instanceAdmin
+                                || account.isOrganizationAdmin()
+                                || account.getAppRole() == Account.AppRole.APP_ADMIN)
                         && properties.instanceAdminRequired())
                 || (workspace && (workspaceRequired || properties.workspaceAdminRequired()));
     }

@@ -36,7 +36,7 @@ export const WithoutThePracticeRecord = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const link = canvas.getByRole("link", { name: /Thin controllers/u });
 		await expect(listOpenedBy(link)).toEqual({
-			list: "results",
+			list: "checks",
 			search: { practiceSlug: "thin-controllers" },
 		});
 		await userEvent.hover(link);

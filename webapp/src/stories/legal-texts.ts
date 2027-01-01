@@ -20,7 +20,7 @@ Our data protection officer answers questions about this notice: [dpo@orbit.exam
 - **Sign-in:** the provider, your ID, your user name, your display name and the email address of each account that you connect.
 - **Your work:** pull requests, issues, reviews, comments and commit metadata of the connected repositories.
 - **Conversations:** what you write to Hephaestus and what it answers.
-- **Observations and feedback:** what a practice review noted about your work, and your answers to it.
+- **Checks and feedback:** what a practice review noted about your work, and your answers to it.
 - **Security events:** sign-ins with IP address and browser.
 
 We also process the work of people who contributed to a connected repository and never signed in here. We get this data from GitHub and GitLab.

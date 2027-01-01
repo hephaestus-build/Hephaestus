@@ -43,7 +43,7 @@ public class AdminPasskeyAuthorizationConfiguration {
             boolean sensitive = (!AnnotatedElementUtils.hasAnnotation(method, GetMapping.class)
                             && !AnnotatedElementUtils.hasAnnotation(method, EarlierPasskeyCheckSuffices.class))
                     || AnnotatedElementUtils.hasAnnotation(method, RequiresRecentSignIn.class);
-            if (scope == AdminAccess.Scope.INSTANCE) {
+            if (scope == AdminAccess.Scope.INSTANCE || scope == AdminAccess.Scope.ORGANIZATION) {
                 policy.getObject().requireInstanceAdmin(authentication.get(), sensitive);
             }
             if (scope == AdminAccess.Scope.WORKSPACE) {

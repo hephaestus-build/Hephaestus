@@ -7,8 +7,8 @@ import {
 	onePracticeQuery,
 	problemsQuery,
 	problemsSearchSchema,
-	resultsQuery,
-	resultsSearchSchema,
+	checksQuery,
+	checksSearchSchema,
 	reviewsQuery,
 	reviewsSearchSchema,
 } from "./review-search";
@@ -22,7 +22,7 @@ describe("practice review search", () => {
 			from: "not-a-date",
 			page: -4,
 		});
-		const results = resultsSearchSchema.parse({
+		const checks = checksSearchSchema.parse({
 			outcome: ["MET", "MET", "unknown"],
 			severity: "MAJOR",
 			from: "2026-08-10",
@@ -34,8 +34,8 @@ describe("practice review search", () => {
 		expect(feedback.from).toBeUndefined();
 		// The lists have no pages, so a `page` in the URL is dropped.
 		expect("page" in feedback).toBe(false);
-		expect(results).toMatchObject({ outcome: ["MET"], severity: ["MAJOR"] });
-		expect(results.to).toBeUndefined();
+		expect(checks).toMatchObject({ outcome: ["MET"], severity: ["MAJOR"] });
+		expect(checks.to).toBeUndefined();
 		expect(feedbackSearchSchema.parse({ to: "2026-07-03" }).to).toBeUndefined();
 	});
 
@@ -87,30 +87,30 @@ describe("practice review search", () => {
 	});
 
 	it("sends the chosen ordering as the parameter the endpoint names, and nothing when it is the default", () => {
-		const chosen = resultsSearchSchema.parse({ order: "ACTIONABILITY" });
-		const untouched = resultsSearchSchema.parse({});
+		const chosen = checksSearchSchema.parse({ order: "ACTIONABILITY" });
+		const untouched = checksSearchSchema.parse({});
 		// The word another route already owns: a `sort=name` arriving from anywhere else is not an
 		// ordering this list has, so it is dropped rather than sent on to the API.
-		const foreign = resultsSearchSchema.parse({ order: "name" });
+		const foreign = checksSearchSchema.parse({ order: "name" });
 
-		expect(resultsQuery(chosen, 25).sort).toBe("ACTIONABILITY");
-		expect(resultsQuery(untouched, 25).sort).toBeUndefined();
-		expect(resultsQuery(foreign, 25).sort).toBeUndefined();
+		expect(checksQuery(chosen, 25).sort).toBe("ACTIONABILITY");
+		expect(checksQuery(untouched, 25).sort).toBeUndefined();
+		expect(checksQuery(foreign, 25).sort).toBeUndefined();
 	});
 
 	it("sends the shared time order to every list's endpoint", () => {
 		const oldest = { order: "OLDEST" };
 
 		expect(reviewsQuery(reviewsSearchSchema.parse(oldest), 25).sort).toBe("OLDEST");
-		expect(resultsQuery(resultsSearchSchema.parse(oldest), 25).sort).toBe("OLDEST");
+		expect(checksQuery(checksSearchSchema.parse(oldest), 25).sort).toBe("OLDEST");
 		expect(problemsQuery(problemsSearchSchema.parse(oldest), 25).sort).toBe("OLDEST");
 		expect(feedbackQuery(feedbackSearchSchema.parse(oldest), 25).sort).toBe("OLDEST");
-		// Only the results list has an ordering of its own; every other list drops it.
+		// Only the checks list has an ordering of its own; every other list drops it.
 		expect(reviewsSearchSchema.parse({ order: "ACTIONABILITY" }).order).toBeUndefined();
 		expect(feedbackSearchSchema.parse({ order: "ACTIONABILITY" }).order).toBeUndefined();
 	});
 
-	it("carries the time order to the next tab, but not the results list's own ordering", () => {
+	it("carries the time order to the next tab, but not the checks list's own ordering", () => {
 		expect(carriedScope({ from: "2026-09-01", order: "OLDEST" })).toStrictEqual({
 			from: "2026-09-01",
 			order: "OLDEST",
@@ -133,37 +133,37 @@ describe("practice review search", () => {
 	});
 
 	it("sends a group only when the filter holds exactly one", () => {
-		expect(resultsQuery(resultsSearchSchema.parse({ groupSlug: ["core"] }), 25).groupSlug).toBe(
+		expect(checksQuery(checksSearchSchema.parse({ groupSlug: ["core"] }), 25).groupSlug).toBe(
 			"core",
 		);
 		expect(
-			resultsQuery(resultsSearchSchema.parse({ groupSlug: ["core", "docs"] }), 25).groupSlug,
+			checksQuery(checksSearchSchema.parse({ groupSlug: ["core", "docs"] }), 25).groupSlug,
 		).toBeUndefined();
 	});
 
 	it("reads only a valid item id and UUID record ids", () => {
 		const search = problemsSearchSchema.parse({
 			itemId: "0",
-			resultId: "not-a-uuid",
+			checkId: "not-a-uuid",
 			problemId: "0198f5a2-7c4e-7a10-8f3b-2d6c1e9a4b70",
 		});
 
 		expect(search.itemId).toBeUndefined();
-		expect(search.resultId).toBeUndefined();
+		expect(search.checkId).toBeUndefined();
 		expect(search.problemId).toBe("0198f5a2-7c4e-7a10-8f3b-2d6c1e9a4b70");
 	});
 
-	it("narrows the problems list to one result and its item", () => {
-		const resultId = "0198f5a2-7c4e-7a10-8f3b-2d6c1e9a4b70";
+	it("narrows the problems list to one check and its item", () => {
+		const checkId = "0198f5a2-7c4e-7a10-8f3b-2d6c1e9a4b70";
 		const query = problemsQuery(
-			problemsSearchSchema.parse({ resultId, itemId: "42", severity: ["CRITICAL"] }),
+			problemsSearchSchema.parse({ checkId, itemId: "42", severity: ["CRITICAL"] }),
 			25,
 		);
 
-		expect(query).toMatchObject({ resultId, itemId: "42", severity: ["CRITICAL"], size: 25 });
+		expect(query).toMatchObject({ checkId, itemId: "42", severity: ["CRITICAL"], size: 25 });
 	});
 
-	it("reads the recorded problem ledger when filtering accepted or stale results", () => {
+	it("reads the recorded problem ledger when filtering accepted or stale checks", () => {
 		for (const filter of [{ accepted: true }, { currentness: "STALE" }] as const) {
 			const query = problemsQuery(problemsSearchSchema.parse(filter), 25);
 
@@ -173,16 +173,16 @@ describe("practice review search", () => {
 	});
 });
 
-describe("result outcome filter", () => {
+describe("check outcome filter", () => {
 	it("sends all four outcomes through one filter", () => {
 		const outcome = ["MET", "NOT_MET", "DOES_NOT_APPLY", "COULD_NOT_DETERMINE"];
-		expect(resultsQuery(resultsSearchSchema.parse({ outcome }), 25).outcome).toStrictEqual(outcome);
+		expect(checksQuery(checksSearchSchema.parse({ outcome }), 25).outcome).toStrictEqual(outcome);
 	});
 });
 
 it("keeps a retired work kind removable and discards malformed kind filters", () => {
 	const itemKind = "tracker.ticket";
-	expect(resultsQuery(resultsSearchSchema.parse({ itemKind }), 25).itemKind).toBe(itemKind);
+	expect(checksQuery(checksSearchSchema.parse({ itemKind }), 25).itemKind).toBe(itemKind);
 	for (const invalid of [
 		undefined,
 		14,

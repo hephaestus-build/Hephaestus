@@ -34,7 +34,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackSen
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.preferences.SlackOptOutDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
@@ -110,7 +110,7 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
     private SlackThreadRepository threadRepository;
 
     @Autowired
-    private ResultRepository practiceResultRepository;
+    private CheckRepository practiceCheckRepository;
 
     @Autowired
     private FeedbackRepository feedbackRepository;
@@ -226,7 +226,7 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
     @Test
     @WithMentorUser
     void shouldNotLetAMemberPostTheReadersNotice() {
-        ensureMembership(workspace, persistUser("mentor"), WorkspaceRole.MEMBER);
+        ensureMembership(workspace, persistUser("personal"), WorkspaceRole.MEMBER);
 
         postReadersNotice(List.of("C1")).expectStatus().isForbidden();
     }
@@ -423,7 +423,7 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
     @Test
     @WithMentorUser
     void shouldNotTellAMemberWhoOptedOut() {
-        ensureMembership(workspace, persistUser("mentor"), WorkspaceRole.MEMBER);
+        ensureMembership(workspace, persistUser("personal"), WorkspaceRole.MEMBER);
 
         optOuts().expectStatus().isForbidden();
     }
@@ -673,8 +673,8 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
     @WithMentorUser
     @DisplayName("non-admin cannot activate a channel → 403, state unchanged")
     void activate_asNonAdmin_forbidden() {
-        User mentor = persistUser("mentor");
-        ensureMembership(workspace, mentor, WorkspaceRole.MEMBER);
+        User personal = persistUser("personal");
+        ensureMembership(workspace, personal, WorkspaceRole.MEMBER);
         seedChannel(workspace.getId(), "C1", ConsentState.PENDING, null);
 
         patchConsent("C1", ConsentState.ACTIVE, null)
@@ -717,9 +717,9 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
         // Raw content: one message + one thread aggregate.
         messageRepository.insertIfAbsent(workspace.getId(), "T1", "C1", "100.1", null, "U1", null, "hello");
         long threadId = seedThread(workspace.getId(), "C1", "100.1");
-        // Derived chat.thread result + feedback anchored to the thread id.
+        // Derived chat.thread check + feedback anchored to the thread id.
         SlackThreadTestSupport.BoundConversation conv = seedBoundConversation(threadId);
-        UUID practiceResultId = conv.resultId();
+        UUID practiceCheckId = conv.checkId();
         UUID feedbackId = conv.feedbackId();
 
         end("C1", "0.old").expectStatus().isEqualTo(409).expectBody(Void.class);
@@ -735,9 +735,9 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
         assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspace.getId(), "C1", "100.1"))
                 .isFalse();
         assertThat(threadRepository.findById(threadId)).isEmpty();
-        // … derived feedback + result gone.
+        // … derived feedback + check gone.
         assertThat(feedbackRepository.findById(feedbackId)).isEmpty();
-        assertThat(practiceResultRepository.findById(practiceResultId)).isEmpty();
+        assertThat(practiceCheckRepository.findById(practiceCheckId)).isEmpty();
 
         // … but the immutable accountability record of the erasure itself survives: the ACTIVE → REVOKED audit row is
         // NOT swept with the content (a future broad-purge that added slack.channel_consent_event to the erase set
@@ -877,17 +877,17 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
 
     private void refuse(String channelId) {
         include(channelId)
-                .jsonPath("$.results[0].channel")
+                .jsonPath("$.checks[0].channel")
                 .doesNotExist()
-                .jsonPath("$.results[0].refusal")
+                .jsonPath("$.checks[0].refusal")
                 .isNotEmpty();
     }
 
     private void register(String channelId) {
         include(channelId)
-                .jsonPath("$.results[0].channel.nativeId")
+                .jsonPath("$.checks[0].channel.nativeId")
                 .isEqualTo(channelId)
-                .jsonPath("$.results[0].channel.consent")
+                .jsonPath("$.checks[0].channel.consent")
                 .isEqualTo("pending");
     }
 
@@ -938,7 +938,7 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
                 assignments,
                 reviewItems,
                 items,
-                practiceResultRepository,
+                practiceCheckRepository,
                 feedbackRepository,
                 feedbackEvidenceRepository,
                 workspace.getId(),

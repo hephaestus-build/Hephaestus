@@ -1,0 +1,40 @@
+package de.tum.cit.aet.hephaestus.work.item;
+
+import jakarta.persistence.CheckConstraint;
+import jakarta.persistence.Column;
+import jakarta.persistence.Embeddable;
+import jakarta.persistence.EmbeddedId;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Index;
+import jakarta.persistence.Table;
+import org.jspecify.annotations.Nullable;
+
+@Entity
+@Table(
+        name = "item_connection",
+        check = @CheckConstraint(
+                name = "ck_item_connection_parent",
+                constraint = "parent_item_id IS NULL OR parent_item_id <> item_id"),
+        indexes = {
+            @Index(name = "idx_item_connection_item", columnList = "workspace_id,item_id,connection_id"),
+            @Index(name = "idx_item_connection_parent", columnList = "workspace_id,connection_id,parent_item_id")
+        })
+public class ItemConnection {
+    @Embeddable
+    public record Key(
+            @Column(name = "workspace_id") long workspaceId,
+            @Column(name = "connection_id") long connectionId,
+            @Column(name = "item_id") long itemId) {}
+
+    @EmbeddedId
+    private Key id;
+
+    @Column(name = "source_tool", length = 48, updatable = false)
+    private String sourceTool;
+
+    @Column(name = "server_id", updatable = false)
+    private long serverId;
+
+    @Column(name = "parent_item_id", updatable = false)
+    private @Nullable Long parentItemId;
+}

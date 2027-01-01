@@ -69,10 +69,10 @@ interface DeliveredWorkFeedbackRepository extends Repository<Feedback, UUID> {
         """, nativeQuery = true)
     List<DeliveredRow> delivered(long ws, long developer, long item);
 
-    /** Each result behind the pieces once, with the version of the practice that it was checked with. */
+    /** Each check behind the pieces once, with the version of the practice that it was checked with. */
     @Query(value = """
-        SELECT DISTINCT b.feedback_id AS feedbackId,b.result_id AS resultId,r.practice_version_id AS versionId
-        FROM text_source b JOIN result r ON r.id=b.result_id AND r.workspace_id=b.workspace_id
+        SELECT DISTINCT b.feedback_id AS feedbackId,b.check_id AS checkId,r.practice_version_id AS versionId
+        FROM text_source b JOIN review_check r ON r.id=b.check_id AND r.workspace_id=b.workspace_id
         WHERE b.workspace_id=:ws AND b.feedback_id IN (:feedback)
         """, nativeQuery = true)
     List<BasisRow> basis(long ws, Collection<UUID> feedback);
@@ -95,7 +95,7 @@ interface DeliveredWorkFeedbackRepository extends Repository<Feedback, UUID> {
     interface BasisRow {
         UUID getFeedbackId();
 
-        UUID getResultId();
+        UUID getCheckId();
 
         @Nullable
         Long getVersionId();

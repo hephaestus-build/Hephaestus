@@ -7,19 +7,18 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationRows;
 import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions.Source;
 import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionActions;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Location;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Finding;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
-import de.tum.cit.aet.hephaestus.connections.integrations.PartReads;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemLinks;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Cause;
@@ -31,7 +30,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.notebook.Note;
 import de.tum.cit.aet.hephaestus.connections.integrations.notebook.NotebookProvider;
 import de.tum.cit.aet.hephaestus.connections.integrations.notebook.NotebookProvider.Message;
 import de.tum.cit.aet.hephaestus.connections.integrations.notebook.NotebookProvider.Write;
-import de.tum.cit.aet.hephaestus.connections.integrations.notebook.NotebookTables;
 import java.net.URI;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -45,7 +43,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 @Tag("unit")
@@ -57,8 +54,7 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
     private static final Location COMMENT = new Location("comment", "paragraph");
     private static final Instant AT = Instant.parse("2026-01-01T00:00:00Z");
     private final ObjectMapper mapper = new ObjectMapper();
-    private final NotebookProvider provider = new NotebookProvider(
-            new HashMap<>(), new NotebookTables(new IntegrationRows(mock(NamedParameterJdbcTemplate.class), mapper)));
+    private final NotebookProvider provider = new NotebookProvider(new HashMap<>());
     private final Map<String, Location> remote = new HashMap<>();
     private final List<Object> events = new ArrayList<>();
     private final AgentActionRepository rows = mock(AgentActionRepository.class);
@@ -140,7 +136,7 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
                 new Cause(RECEIVER, Optional.empty(), event, AT), Optional.of(event), observation);
         var findings = observation
                 .parent()
-                .map(parent -> actions.findings(1, 2, "1", parent))
+                .map(parent -> actions.findings(1, 2, "7", parent))
                 .orElse(Set.of());
         return EventRouter.decide(
                         observed,
@@ -155,7 +151,7 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
                 new Cause(RECEIVER, Optional.empty(), action.equals("comment") ? "opened" : "objection", AT),
                 name(),
                 "turn1",
-                "1",
+                "7",
                 Optional.empty(),
                 SEEN,
                 action,
@@ -165,11 +161,40 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
     }
 
     private ActionResult send(Source source, boolean started) {
-        var raw = mapper.valueToTree(new IntegrationActions.Payload(
+        return send(
                 source,
-                mapper.valueToTree(
-                        new Message("comment", COMMENT, source.action().equals("react") ? "👀" : "text")),
-                source.action().equals("react")));
+                started,
+                new Message(
+                        "7",
+                        Optional.empty(),
+                        "comment",
+                        COMMENT,
+                        source.action().equals("react") ? "👀" : "text"));
+    }
+
+    @Test
+    void theDecisionAndTheTargetMustNameTheSameWorkAtEveryBoundary() {
+        var source = source("comment", false);
+        for (var wrong : List.of(
+                new Message("other", Optional.empty(), "comment", COMMENT, "text"),
+                new Message("7", Optional.of("another-thread"), "comment", COMMENT, "text"))) {
+            assertThatThrownBy(() -> actions.enqueue(
+                            source,
+                            new ActionInput.Comment(
+                                    new ActionInput.Address(wrong.item(), wrong.thread()), Optional.empty(), "text"),
+                            4L,
+                            null,
+                            AT.plusSeconds(60)))
+                    .isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> send(source, false, wrong)).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> send(source.withdrawal(), false, wrong)).isInstanceOf(SecurityException.class);
+        }
+        assertThat(writes).isZero();
+    }
+
+    private ActionResult send(Source source, boolean started, Message target) {
+        var raw = mapper.valueToTree(new IntegrationActions.Payload(
+                source, mapper.valueToTree(target), source.action().equals("react")));
         return actions.execute(new ActionAttempt(
                 UUID.randomUUID(),
                 1L,
@@ -187,7 +212,7 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
     }
 
     private void open() {
-        provider.stored().put("1", new Note("1", "book", "author", "words", AT, "v1", true));
+        provider.stored().put("7", new Note("7", "book", "author", "words", AT, "v1", true));
         when(egress.deliveryAllowed("integration")).thenReturn(true);
         for (var act : provider.integration().actions()) {
             when(permissions.permits(OWNER, act.operation(), false)).thenReturn(true);
@@ -206,16 +231,19 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
     @Test
     void shouldFollowTheCommentThroughObjectionCorrectionAndLossOfAccess() {
         open();
-        var links = new PartReads<>(provider.integration(), this, "read");
-        var target = new ItemContent.Target(new ItemParts.Address("note", "1", "body",
-                Optional.empty(), Optional.of("v1")), Optional.of("paragraph"));
-        var url = links.link(target).orElseThrow();
-        assertThat(links.resolve(url)).contains(target);
-        assertThat(links.resolve(URI.create("https://elsewhere.example/1?v1#paragraph"))).isEmpty();
-        assertThat(links.resolve(URI.create("https://notes.example/1?v1#gone"))).isEmpty();
+        var request = new AccessRule.Request("read", Set.of("body"));
+        var reads = new ItemReads<>(this, provider, provider);
+        var links = new ItemLinks(NotebookProvider.ORIGIN, provider, reads);
+        var target = new ItemContent.Target("7", Optional.of("v1"), Optional.of("paragraph"));
+        var url = links.link(request, target).orElseThrow();
+        assertThat(links.resolve(request, url)).contains(target);
+        assertThat(links.resolve(request, URI.create("https://elsewhere.example/7?v1#paragraph")))
+                .isEmpty();
+        assertThat(links.resolve(request, URI.create("https://notes.example/7?v1#gone")))
+                .isEmpty();
         assertThat(route("opened").effect()).isEqualTo(EventRouter.Effect.REVIEW);
         String comment = confirmed("comment");
-        when(rows.placements(1, 2, "1", "comment")).thenReturn(List.of(comment));
+        when(rows.placements(1, 2, "7", "comment")).thenReturn(List.of(comment));
         var objection = route("objection");
         assertThat(objection.finding()).contains(FINDING);
         assertThat(objection.effect()).isEqualTo(EventRouter.Effect.RECHECK);
@@ -232,7 +260,7 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
         assertThat(send(source("react", true), false)).isInstanceOf(ActionResult.Done.class);
         assertThat(remote).doesNotContainKey("react");
         readable = false;
-        assertThatThrownBy(() -> links.resolve(url)).isInstanceOf(SecurityException.class);
+        assertThat(links.resolve(request, url)).isEmpty();
         assertThat(send(source("comment", false), false)).isInstanceOf(ActionResult.Abandoned.class);
         assertThat(writes).isEqualTo(6);
         provider.stored().clear();
@@ -256,7 +284,12 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
     void shouldAdmitBothHalvesOfTheAcknowledgementInOrder() {
         var expires = AT.plusSeconds(60);
         var source = source("react", false);
-        actions.acknowledge(source, new Message("comment", COMMENT, "👀"), 4L, null, expires);
+        actions.acknowledge(
+                source,
+                new ActionInput.React(new ActionInput.Address("7", Optional.empty()), COMMENT, "👀"),
+                4L,
+                null,
+                expires);
         var requests = ArgumentCaptor.forClass(ActionRequest.class);
         verify(queue, times(2)).enqueue(requests.capture());
         var first = requests.getAllValues().getFirst();
@@ -270,10 +303,23 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
     }
 
     @Test
+    void rejectsAnotherOperationAndRemovalOfAnotherMessage() {
+        var source = source("comment", false);
+        var address = new ActionInput.Address(source.item(), source.thread());
+        assertThatThrownBy(() -> actions.enqueue(source, new ActionInput.React(address, COMMENT, "👀"), 4L, null, AT))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() ->
+                        actions.enqueue(source.withdrawal(), new ActionInput.Remove(address, "other"), 4L, null, AT))
+                .isInstanceOf(SecurityException.class);
+    }
+
+    @Test
     void shouldOfferOnlyEnabledDeclaredActionsOfThisConnection() {
         when(permissions.enabled(OWNER))
                 .thenReturn(Set.of(Integration.Operation.COMMENT, Integration.Operation.REOPEN));
-        assertThat(actions.available(client(OWNER))).containsExactly("comment");
+        assertThat(actions.available(client(OWNER)))
+                .containsExactly(new IntegrationActions.Offered(
+                        "comment", Integration.Operation.COMMENT, "Comment on one paragraph.", true));
         when(permissions.enabled(OWNER)).thenReturn(Set.of());
         assertThat(actions.available(client(OWNER))).isEmpty();
     }
@@ -283,12 +329,7 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
         var integration = provider.integration();
         var constructor = Integration.class.getConstructors()[0];
         assertThatThrownBy(() -> constructor.newInstance(
-                        integration.connect(),
-                        integration.read(),
-                        null,
-                        integration.listen(),
-                        integration.actions(),
-                        integration.personalData()))
+                        integration.connect(), integration.read(), null, integration.listen(), integration.actions()))
                 .hasRootCauseMessage("An integration must supply its access rule");
     }
 

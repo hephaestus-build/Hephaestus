@@ -1,0 +1,735 @@
+package de.tum.cit.aet.hephaestus.reviews.check;
+
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.ai.spi.HistoryCustody;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemCustody;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
+import de.tum.cit.aet.hephaestus.reviews.runtime.RunCheckCustody;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckProofAccess;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
+import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+/**
+ * Decides whether a stored check, and the feedback that rests on it, may be read for a purpose. The fences are the
+ * work item's source, erasure and suppression, the capture's copy custody, and the AI choice of the person the check
+ * is about.
+ *
+ * <p>An AI choice governs processing of a person's own work and the feedback about them (ADR 0178, amendment of
+ * 2026-12-10). The developer whom the check is about refuses it with <b>No AI</b>, for a read by or for AI, or while
+ * their account is blocked ({@link CheckWorkRefusals#developerPermits}). A person whom the capture only quotes has no
+ * such say: their later No AI choice or account block does not refuse another developer's check. A person who made the
+ * change that the check could read does. An erasure refuses for both: a copied person whose account is being erased or
+ * was erased, or whom a suppression covers, refuses it. The work item's
+ * source owner applies its own rules to the people on that item ({@link ItemSourceAccess}). A person who keeps a part of
+ * the work from AI refuses each check that could read that part ({@link CheckWorkRefusals#readsWithheldPart}).
+ */
+@Component
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+@NamedInterface(name = "check", propagate = false)
+public class CheckSourceAuthorization implements CheckProofAccess {
+    private final ProductItemQuery items;
+    private final ReviewItemRepository assignments;
+    private final CheckRepository checks;
+    private final ReviewItemCustody custodies;
+    private final Removals removals;
+    private final PersonIdentityResolver people;
+    private final People accounts;
+    private final EvidenceRepository evidence;
+    private final CheckWorkRefusals refusals;
+    private final RunCheckCustody runtime;
+
+    public HistoryCustody custody(CheckFacts check) {
+        return custody(check, lookups(check.workspaceId()));
+    }
+
+    /**
+     * The review item keeps whose words an earlier review copied. A check of a run names its accounts instead. A
+     * check with neither is not complete: only history reads it, and it names nobody.
+     */
+    private HistoryCustody custody(CheckFacts check, Lookups lookups) {
+        return lookups.recordedCustody(check)
+                .orElseGet(() -> new HistoryCustody(lookups.permitsRun(check), false, List.of(), List.of(), List.of()));
+    }
+
+    private static boolean produced(CheckFacts check, ReviewItem assignment) {
+        return assignment.getState() == ReviewItemState.JUDGED
+                && assignment.getWorkspaceId() == check.workspaceId()
+                && assignment.getReviewId().equals(check.reviewId())
+                && assignment.getItemId() == check.itemId()
+                && assignment.getPracticeId() == check.practiceId();
+    }
+
+    @Transactional(readOnly = true)
+    public boolean authorized(CheckFacts check, HistoryCustody facts, SourceUsePurpose purpose) {
+        return authorized(check, facts, purpose, SourceReadAudience.PROCESSING, lookups(check.workspaceId()));
+    }
+
+    private boolean authorized(
+            CheckFacts check,
+            HistoryCustody facts,
+            SourceUsePurpose purpose,
+            SourceReadAudience audience,
+            Lookups lookups) {
+        if (!facts.complete()) return false;
+        if (lookups.held(check.id())) return false;
+        if (!CheckWorkRefusals.developerPermits(check, audience, lookups)) return false;
+        if (!sourceAuthorized(check, facts, purpose, audience, lookups)) return false;
+        return custodyAuthorized(
+                check.workspaceId(), CheckWorkRefusals.developers(check), facts, purpose, audience, lookups);
+    }
+
+    /**
+     * The checks a person's standing may be read off: their own on the Practice profile, and everyone's as counts on
+     * Practices across the workspace. The tenant, source, erasure, suppression, account and custody fences are those
+     * of {@link #authorized} for {@link SourceUsePurpose#PRACTICE_FEEDBACK_DELIVERY}.
+     *
+     * <p>Only the AI choice does not apply. <b>No AI</b> refuses new AI processing of a person's work and new feedback
+     * about them; a standing read off reviews that already ran is neither (ADR 0093). Nothing this admits becomes
+     * quotable, deliverable or model context: it is not part of {@link CheckProofAccess}, which every AI and
+     * delivery reader uses, and those readers keep the full check.
+     */
+    @Transactional(readOnly = true)
+    public Set<UUID> permitsHumanStanding(long workspaceId, Collection<CheckFacts> rows) {
+        return admitted(
+                workspaceId,
+                rows,
+                SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY,
+                SourceReadAudience.HUMAN_RECORDED_STANDING);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<UUID> permitsAll(long workspaceId, Collection<CheckFacts> rows, SourceUsePurpose purpose) {
+        return admitted(workspaceId, rows, purpose, SourceReadAudience.PROCESSING);
+    }
+
+    /**
+     * Rows that share a work item, a source, a person or an account look each up once, and the rows'
+     * assignments and the quotes of their problems load in a bounded number of queries rather than one per row.
+     */
+    private Set<UUID> admitted(
+            long workspaceId,
+            Collection<CheckFacts> rows,
+            SourceUsePurpose purpose,
+            SourceReadAudience audience) {
+        var owned = rows.stream()
+                .filter(check -> check.workspaceId() == workspaceId)
+                .toList();
+        if (owned.isEmpty()) return Set.of();
+        var lookups = lookups(workspaceId);
+        var custody = prefetchedCustody(workspaceId, owned, lookups);
+        Set<UUID> permitted = new HashSet<>();
+        for (var check : owned) {
+            var facts = Objects.requireNonNull(custody.get(check.id()));
+                    boolean admitted = authorized(check, facts, purpose, audience, lookups);
+            if (admitted) permitted.add(check.id());
+        }
+        return permitted;
+    }
+
+    /** One row's {@link #custody}, and whether {@link #authorized} admits it. */
+    @NamedInterface(name = "check", propagate = false)
+    public record Check(HistoryCustody custody, boolean permitted) {}
+
+    /**
+     * {@link #custody} and {@link #authorized} of each of {@code rows} for {@code purpose}, decided as one read like
+     * {@link #permitsAll}: every row passes every fence, and the rows share only the lookups. Rows of another
+     * workspace are left out.
+     */
+    @Transactional(readOnly = true)
+    public Map<UUID, Check> checkAll(long workspaceId, Collection<CheckFacts> rows, SourceUsePurpose purpose) {
+        var owned = rows.stream()
+                .filter(check -> check.workspaceId() == workspaceId)
+                .toList();
+        if (owned.isEmpty()) return Map.of();
+        var lookups = lookups(workspaceId);
+        var custody = prefetchedCustody(workspaceId, owned, lookups);
+        Map<UUID, Check> checked = new HashMap<>();
+        for (var check : owned) {
+            var facts = Objects.requireNonNull(custody.get(check.id()));
+            checked.put(
+                    check.id(),
+                    new Check(facts, authorized(check, facts, purpose, SourceReadAudience.PROCESSING, lookups)));
+        }
+        return checked;
+    }
+
+    /** Each row's custody, read after the rows' assignments and problem quotes and before what its checks read. */
+    private Map<UUID, HistoryCustody> prefetchedCustody(long workspaceId, List<CheckFacts> owned, Lookups lookups) {
+        lookups.prefetch(workspaceId, owned);
+        lookups.readRunCustody(workspaceId, owned);
+        Map<UUID, HistoryCustody> custody = new HashMap<>();
+        for (var check : owned) custody.put(check.id(), custody(check, lookups));
+        lookups.prefetchChecks(workspaceId, owned);
+        return custody;
+    }
+
+    /** The read that {@link #asOneRead} opened on this thread, if any. */
+    private static final ThreadLocal<@Nullable OneRead> ACTIVE_READ = new ThreadLocal<>();
+
+    private record OneRead(CheckSourceAuthorization owner, long workspaceId, Lookups lookups) {}
+
+    /**
+     * Runs {@code read} as one read of the workspace: every check inside it shares its lookups, so a work item,
+     * source, person or account that several checks reach is looked up once. A read this instance already
+     * opened for the workspace on this thread is joined. The lookups are dropped when the outermost read returns, so no
+     * later read sees an answer of this one.
+     */
+    @Override
+    public <T> T asOneRead(long workspaceId, Supplier<T> read) {
+        var open = ACTIVE_READ.get();
+        if (joins(open, workspaceId)) return read.get();
+        ACTIVE_READ.set(new OneRead(this, workspaceId, new Lookups()));
+        try {
+            return read.get();
+        } finally {
+            if (open == null) ACTIVE_READ.remove();
+            else ACTIVE_READ.set(open);
+        }
+    }
+
+    private Lookups lookups(long workspaceId) {
+        var open = ACTIVE_READ.get();
+        return open != null && joins(open, workspaceId) ? open.lookups() : new Lookups();
+    }
+
+    // The holder is static, so a read joins only the scope this instance opened for the same workspace.
+    private boolean joins(@Nullable OneRead open, long workspaceId) {
+        return open != null && equals(open.owner()) && open.workspaceId() == workspaceId;
+    }
+
+    /**
+     * The lookups of one authorization read. The same row set asks the same questions many times: every check on a
+     * work item checks its source, every copy of a person resolves the same account. Each answer is read once per
+     * read and dropped with it, so no later read can see a stale answer.
+     */
+    private final class Lookups implements CheckWorkRefusals.Reads {
+        private final Map<Long, Long> parentIds = new HashMap<>();
+        private final Map<Long, Optional<ItemRef>> items = new HashMap<>();
+        private final Map<SourceKey, Boolean> sources = new HashMap<>();
+        // Suppression does not depend on the purpose or the audience, so every source check of an item shares it.
+        private final Map<Long, Boolean> suppressedSources = new HashMap<>();
+        private final Set<Long> suppressionOffered = new HashSet<>();
+        private final Map<SourceKey, BooleanSupplier> ownerChecks = new HashMap<>();
+        private final Set<SourceKey> ownerOffered = new HashSet<>();
+        private final Map<PartKey, Boolean> partlyWithheld = new HashMap<>();
+        private final Map<Long, Boolean> partlyErased = new HashMap<>();
+        private final Map<Long, Optional<People.AccountView>> accounts = new HashMap<>();
+        private final Map<Long, Boolean> suppressedAccounts = new HashMap<>();
+        private final Map<UUID, Boolean> heldChecks = new HashMap<>();
+        private final Map<PersonKey, Boolean> suppressedPeople = new HashMap<>();
+        private final Map<PersonKey, Optional<Optional<Long>>> owners = new HashMap<>();
+        private final Map<PersonKey, List<People.AccountView>> accountsElsewhere = new HashMap<>();
+        private final Map<UUID, Boolean> runCustody = new HashMap<>();
+        // The sources that each practice version declares; empty when its definition cannot be read.
+        private final Map<Long, Optional<Set<SourceKind>>> declaredSources = new HashMap<>();
+        // Registered by prefetchChecks and read in one batch, as the items below are.
+        private final Set<Long> pendingVersions = new LinkedHashSet<>();
+        private @Nullable List<PersonIdentityResolver.Provider> providers;
+        // Filled by prefetch for a read of many rows; a row it has not seen reads its own, as a single check does.
+        private final Set<UUID> prefetchedReviews = new HashSet<>();
+        private final Map<ReviewItem.Id, ReviewItem> producers = new HashMap<>();
+        private final Set<UUID> prefetchedChecks = new HashSet<>();
+        private final Map<ReviewItem.Id, Optional<HistoryCustody>> storedCustody = new HashMap<>();
+        private final Map<UUID, List<EvidenceRepository.ProblemQuote>> problemQuotes = new HashMap<>();
+        // Registered by prefetchChecks and read in one batch at the first check that asks for one of them, so a read
+        // whose checks never reach an item or a held check reads none.
+        private final Set<Long> pendingItems = new LinkedHashSet<>();
+        private final Set<UUID> pendingChecks = new LinkedHashSet<>();
+        private long pendingWorkspace;
+
+        /**
+         * Loads the assignments and problem quotes of the rows in {@code owned} this read has not seen, in chunked
+         * collection queries, so the checks below read them from memory.
+         */
+        void prefetch(long workspaceId, List<CheckFacts> owned) {
+            var reviews = owned.stream()
+                    .map(CheckFacts::reviewId)
+                    .distinct()
+                    .filter(prefetchedReviews::add)
+                    .toList();
+            for (var chunk : chunks(reviews))
+                assignments
+                        .findByWorkspaceIdAndReviewIdIn(workspaceId, chunk)
+                        .forEach(m ->
+                                producers.put(new ReviewItem.Id(m.getReviewId(), m.getPracticeId(), m.getItemId()), m));
+            var ids = owned.stream()
+                    .map(CheckFacts::id)
+                    .distinct()
+                    .filter(prefetchedChecks::add)
+                    .toList();
+            for (var chunk : chunks(owned.stream()
+                    .flatMap(check -> producingItem(check).stream())
+                    .filter(m -> !storedCustody.containsKey(ReviewItemCustody.id(m)))
+                    .distinct()
+                    .toList())) readCustody(workspaceId, chunk);
+            for (var chunk : chunks(ids)) {
+                // Every row may reach the quotes of its problems: a processing read checks their sources at any
+                // evidence version.
+                evidence.findProblemQuotes(workspaceId, chunk)
+                        .forEach(quote -> problemQuotes
+                                .computeIfAbsent(quote.checkId(), ignored -> new ArrayList<>())
+                                .add(quote));
+            }
+        }
+
+        /**
+         * Registers what the checks of {@code owned} may ask and this read has not seen: the
+         * rows' work items, those items' parents, and whether an active erasure holds each row. The first check that asks
+         * for one reads all of its kind in chunked collection queries. An item that a read does not return is kept as
+         * absent, as its single lookup finds it.
+         */
+        void prefetchChecks(long workspaceId, List<CheckFacts> owned) {
+            pendingWorkspace = workspaceId;
+            owned.stream()
+                    .map(CheckFacts::practiceVersionId)
+                    .filter(Objects::nonNull)
+                    .filter(id -> !declaredSources.containsKey(id))
+                    .forEach(pendingVersions::add);
+            owned.stream()
+                    .map(CheckFacts::itemId)
+                    .filter(id -> !items.containsKey(id))
+                    .forEach(pendingItems::add);
+            owned.stream()
+                    .map(CheckFacts::id)
+                    .filter(id -> !heldChecks.containsKey(id))
+                    .forEach(pendingChecks::add);
+        }
+
+        /** Reads the practice versions that prefetchChecks registered in the same batch as this one. */
+        @Override
+        public Optional<Set<SourceKind>> declaredSources(CheckFacts check) {
+            var version = check.practiceVersionId();
+            if (version == null) return Optional.empty();
+            if (!declaredSources.containsKey(version)) {
+                var unread = new LinkedHashSet<Long>();
+                unread.add(version);
+                if (check.workspaceId() == pendingWorkspace) unread.addAll(pendingVersions);
+                pendingVersions.removeAll(unread);
+                unread.forEach(id -> declaredSources.put(id, Optional.empty()));
+                for (var chunk : chunks(List.copyOf(unread)))
+                    declaredSources.putAll(refusals.declaredSources(check.workspaceId(), chunk));
+            }
+            return Objects.requireNonNull(declaredSources.get(version));
+        }
+
+        private void readPendingItems(long workspaceId) {
+            if (workspaceId != pendingWorkspace || pendingItems.isEmpty()) return;
+            var unread = List.copyOf(pendingItems);
+            pendingItems.clear();
+            var parents = new ArrayList<Long>();
+            for (var chunk : chunks(unread)) {
+                var found = CheckSourceAuthorization.this.items.findAll(workspaceId, chunk, parentIds);
+                for (var id : chunk) {
+                    var item = Optional.ofNullable(found.get(id));
+                    items.put(id, item);
+                    Optional.ofNullable(parentIds.get(id)).ifPresent(parents::add);
+                }
+            }
+            parents.stream().filter(id -> !items.containsKey(id)).forEach(pendingItems::add);
+        }
+
+        // A runtime capture records accounts and source dependencies instead of a sandbox job and provider copies.
+        // Never let an assignment without a matching, live receipt supply proof for a check.
+        void readRunCustody(long workspaceId, List<CheckFacts> rows) {
+            var ids = rows.stream()
+                    .filter(r -> !runCustody.containsKey(r.id()))
+                    .filter(r -> producer(r)
+                                    .filter(m -> produced(r, m) && m.getJobId() == null)
+                                    .isPresent()
+                            && recordedCustody(r).isEmpty())
+                    .map(CheckFacts::id)
+                    .distinct()
+                    .toList();
+            for (var chunk : chunks(ids)) {
+                var grants = runtime.accounts(workspaceId, chunk);
+                for (var id : chunk) {
+                    var copy = grants.get(id);
+                    runCustody.put(
+                            id,
+                            copy != null
+                                    && copy.stream()
+                                            .allMatch(person -> account(person)
+                                                            .filter(a -> !a.erased())
+                                                            .isPresent()
+                                                    && !accountSuppressed(person)));
+                }
+            }
+        }
+
+        boolean permitsRun(CheckFacts check) {
+            if (!runCustody.containsKey(check.id())) readRunCustody(check.workspaceId(), List.of(check));
+            return runCustody.getOrDefault(check.id(), false);
+        }
+
+        Optional<HistoryCustody> recordedCustody(CheckFacts check) {
+            return producingItem(check).flatMap(member -> {
+                if (!storedCustody.containsKey(ReviewItemCustody.id(member)))
+                    readCustody(check.workspaceId(), List.of(member));
+                return Objects.requireNonNull(storedCustody.get(ReviewItemCustody.id(member)));
+            });
+        }
+
+        /** Reads the custody of these members in one statement; a member without one records an empty value. */
+        private void readCustody(long workspaceId, List<ReviewItem> members) {
+            if (members.isEmpty()) return;
+            var read = custodies.custodies(workspaceId, members);
+            for (var m : members)
+                storedCustody.put(ReviewItemCustody.id(m), Optional.ofNullable(read.get(ReviewItemCustody.id(m))));
+        }
+
+        Optional<ReviewItem> producer(CheckFacts check) {
+            if (!prefetchedReviews.contains(check.reviewId()))
+                return assignments.findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
+                        check.workspaceId(), check.reviewId(), check.practiceId(), check.itemId());
+            return Optional.ofNullable(
+                    producers.get(new ReviewItem.Id(check.reviewId(), check.practiceId(), check.itemId())));
+        }
+
+        Optional<ReviewItem> producingItem(CheckFacts check) {
+            return producer(check).filter(m -> produced(check, m));
+        }
+
+        @Override
+        public List<EvidenceRepository.ProblemQuote> problemQuotes(CheckFacts check) {
+            if (!prefetchedChecks.contains(check.id()))
+                return evidence.findProblemQuotes(check.workspaceId(), List.of(check.id()));
+            return problemQuotes.getOrDefault(check.id(), List.of());
+        }
+
+        @Override
+        public Optional<ItemRef> item(long workspaceId, long itemId) {
+            if (!items.containsKey(itemId) && pendingItems.contains(itemId)) readPendingItems(workspaceId);
+            return items.computeIfAbsent(itemId, id -> Optional.ofNullable(CheckSourceAuthorization.this.items.findAll(workspaceId, Set.of(id), parentIds).get(id)));
+        }
+
+        @Override
+        public Optional<People.AccountView> account(long accountId) {
+            return accounts.computeIfAbsent(accountId, CheckSourceAuthorization.this.accounts::find);
+        }
+
+        boolean sourceSuppressed(ItemRef item) {
+            if (!suppressedSources.containsKey(item.itemId())) readSuppressedSources(item.workspaceId(), item.kind());
+            return suppressedSources.computeIfAbsent(
+                    item.itemId(),
+                    ignored -> !refusals.suppressedItems(item.workspaceId(), item.kind(), List.of(item))
+                            .isEmpty());
+        }
+
+        /**
+         * Whether the read's items of {@code kind} are suppressed, asked for all of them at once. Each item is offered
+         * once, so an item that a later check reaches joins the next such read.
+         */
+        private void readSuppressedSources(long workspaceId, ItemKind kind) {
+            var known = knownItems(workspaceId).stream()
+                    .filter(ref -> ref.kind().equals(kind))
+                    .filter(ref -> suppressionOffered.add(ref.itemId()))
+                    .toList();
+            if (known.isEmpty()) return;
+            var suppressed = refusals.suppressedItems(workspaceId, kind, known);
+            known.forEach(ref -> suppressedSources.put(ref.itemId(), suppressed.contains(ref.itemId())));
+        }
+
+        /** Prepare the owner's checks together and run only the one this check reaches. */
+        @Nullable
+        BooleanSupplier ownerCheck(
+                ItemSourceAccess owner, ItemRef item, SourceUsePurpose purpose, SourceReadAudience audience) {
+            var key = new SourceKey(item.itemId(), purpose, audience);
+            if (!ownerOffered.contains(key)) {
+                var known = knownItems(item.workspaceId()).stream()
+                        .filter(ref -> ItemSourceAccess.owns(owner, ref))
+                        .filter(ref -> ownerOffered.add(new SourceKey(ref.itemId(), purpose, audience)))
+                        .toList();
+                if (!known.isEmpty())
+                    owner.prepareChecks(known, purpose, audience)
+                            .forEach((ref, check) ->
+                                    ownerChecks.put(new SourceKey(ref.itemId(), purpose, audience), check));
+            }
+            return ownerChecks.get(key);
+        }
+
+        /** Asks the owner about all of its items of the read at once; {@code item} is one that this read looked up. */
+        @Override
+        public boolean partlyWithheld(ItemSourceAccess owner, ItemRef item, SourceReadAudience audience) {
+            var key = new PartKey(item.itemId(), audience);
+            if (!partlyWithheld.containsKey(key)) {
+                var unread = knownItems(item.workspaceId()).stream()
+                        .filter(ref -> ItemSourceAccess.owns(owner, ref))
+                        .filter(ref -> !partlyWithheld.containsKey(new PartKey(ref.itemId(), audience)))
+                        .toList();
+                var withheld = owner.partlyWithheld(unread, audience);
+                unread.forEach(ref -> partlyWithheld.put(new PartKey(ref.itemId(), audience), withheld.contains(ref)));
+            }
+            return Objects.requireNonNull(partlyWithheld.get(key));
+        }
+
+        /** Asked for all of the owner's items at once, as {@link #partlyWithheld} is. */
+        @Override
+        public boolean partlyErased(ItemSourceAccess owner, ItemRef item) {
+            if (!partlyErased.containsKey(item.itemId())) {
+                var unread = knownItems(item.workspaceId()).stream()
+                        .filter(ref -> ItemSourceAccess.owns(owner, ref))
+                        .filter(ref -> !partlyErased.containsKey(ref.itemId()))
+                        .toList();
+                var erased = owner.partlyErased(unread);
+                unread.forEach(ref -> partlyErased.put(ref.itemId(), erased.contains(ref)));
+            }
+            return Objects.requireNonNull(partlyErased.get(item.itemId()));
+        }
+
+        /** Every item the read has registered or looked up, and their parents, as stored in the workspace. */
+        private List<ItemRef> knownItems(long workspaceId) {
+            while (workspaceId == pendingWorkspace && !pendingItems.isEmpty()) readPendingItems(workspaceId);
+            return items.values().stream()
+                    .flatMap(Optional::stream)
+                    .filter(ref -> ref.workspaceId() == workspaceId)
+                    .toList();
+        }
+
+        @Override
+        public boolean accountSuppressed(long accountId) {
+            return suppressedAccounts.computeIfAbsent(
+                    accountId, key -> removals.removedAccounts(Set.of(key)).contains(key));
+        }
+
+        /**
+         * Whether an active erasure froze the check. It deletes the rows that name whose words the check copied before
+         * it deletes the check, so the check of those people alone would open the check in between (#5223).
+         */
+        boolean held(UUID check) {
+            if (!heldChecks.containsKey(check)) {
+                pendingChecks.add(check);
+                var unread = List.copyOf(pendingChecks);
+                pendingChecks.clear();
+                for (var chunk : chunks(unread)) {
+                    var held = removals.held(Removals.Held.CHECK, chunk);
+                    chunk.forEach(id -> heldChecks.put(id, held.contains(id)));
+                }
+            }
+            return Boolean.TRUE.equals(heldChecks.get(check));
+        }
+
+        boolean personSuppressed(PersonKey person) {
+            return suppressedPeople.computeIfAbsent(
+                    person, key -> removals.isRemoved(key.providerId(), key.subject(), key.teamId()));
+        }
+
+        /** Whom a copy names on this server; empty when no provider, or more than one, has the copy's origin. */
+        Optional<PersonKey> person(PersonCopyIdentity copy) {
+            var matches = providers().stream()
+                    .filter(p -> p.type().equals(copy.providerType())
+                            && p.serverUrl().equals(copy.providerOrigin()))
+                    .toList();
+            return matches.size() == 1
+                    ? Optional.of(new PersonKey(matches.getFirst().id(), copy.subject(), copy.teamId()))
+                    : Optional.empty();
+        }
+
+        @Override
+        public Optional<Optional<Long>> accountOf(PersonCopyIdentity copy) {
+            return person(copy).filter(person -> !personSuppressed(person)).flatMap(this::owner);
+        }
+
+        /** The person's account, none for an unlinked person, or empty when the resolver cannot attribute them. */
+        Optional<Optional<Long>> owner(PersonKey person) {
+            return owners.computeIfAbsent(person, key -> {
+                try {
+                    return Optional.of(
+                            people.accountFor(new PersonIdentity(key.providerId(), key.subject(), key.teamId())));
+                } catch (ResponseStatusException unattributable) {
+                    return Optional.empty();
+                }
+            });
+        }
+
+        /** The person's other accounts in the same team at another address: only their AI choice counts here. */
+        List<People.AccountView> accountsAtOtherAddresses(PersonKey person) {
+            return accountsElsewhere.computeIfAbsent(
+                    person,
+                    key -> people
+                            .accountsAtOtherAddresses(new PersonIdentity(key.providerId(), key.subject(), key.teamId()))
+                            .stream()
+                            .flatMap(id -> account(id).stream())
+                            .toList());
+        }
+
+        List<PersonIdentityResolver.Provider> providers() {
+            var known = providers;
+            if (known == null) {
+                known = people.providers();
+                providers = known;
+            }
+            return known;
+        }
+    }
+
+    /** A bounded number of ids per collection query, well below the driver's bind-parameter limit. */
+    private static final int PREFETCH_CHUNK = 1000;
+
+    static <T> List<List<T>> chunks(List<T> values) {
+        List<List<T>> chunks = new ArrayList<>();
+        for (int from = 0; from < values.size(); from += PREFETCH_CHUNK)
+            chunks.add(values.subList(from, Math.min(values.size(), from + PREFETCH_CHUNK)));
+        return chunks;
+    }
+
+    // The audience is part of the answer, so a human read never reuses a processing answer or the reverse.
+    private record SourceKey(long itemId, SourceUsePurpose purpose, SourceReadAudience audience) {}
+
+    private record PartKey(long itemId, SourceReadAudience audience) {}
+
+
+    private record PersonKey(
+            long providerId, String subject, @Nullable String teamId) {}
+
+    /** @param developers the people whom the reader's text is about */
+    private boolean custodyAuthorized(
+            long workspaceId,
+            Set<Long> developers,
+            HistoryCustody facts,
+            SourceUsePurpose purpose,
+            SourceReadAudience audience,
+            Lookups lookups) {
+        if (facts.refused()) return false;
+        for (var copy : facts.copiedIdentities()) {
+            var found = lookups.person(copy);
+            if (found.isEmpty()) return false;
+            var person = found.orElseThrow();
+            if (lookups.personSuppressed(person)) return false;
+            // Capture admits a contributor without an account, so only a linked owner adds controls.
+            // The exact closure includes disabled links, which the enabled-link query cannot see.
+            var owner = lookups.owner(person);
+            if (owner.isEmpty()) return false;
+            var accountId = owner.orElseThrow();
+            if (accountId.isPresent()) {
+                var account = lookups.account(accountId.orElseThrow());
+                if (account.isEmpty()) return false;
+                var copied = account.orElseThrow();
+                if (copied.status() == Account.Status.DELETING
+                        || copied.status() == Account.Status.DELETED
+                        || lookups.accountSuppressed(copied.id())) return false;
+                // The developer's own account is asked for every check. Only the identity in this copy leads to their
+                // account at another address of the team, and there only the AI choice counts.
+                if (developers.contains(copied.id())
+                        && lookups.accountsAtOtherAddresses(person).stream()
+                                .anyMatch(other -> CheckWorkRefusals.refusesAi(audience, other.aiChoice())))
+                    return false;
+            }
+        }
+        for (var repositoryId : facts.repositoryIds()) {
+            var repository = lookups.item(workspaceId, repositoryId)
+                    .filter(item -> item.kind().isRepository()).orElse(null);
+            if (repository == null || !source(repository, purpose, audience, lookups)) return false;
+        }
+        return true;
+    }
+
+    private boolean sourceAuthorized(
+            CheckFacts check,
+            HistoryCustody facts,
+            SourceUsePurpose purpose,
+            SourceReadAudience audience,
+            Lookups lookups) {
+        if (!visibleSource(check, purpose, audience, lookups)) return false;
+        // Null when a cited or consulted source is not named, which withholds the check.
+        var own = check.sourceKinds();
+        if (own == null || refusals.readsWithheldPart(check, own, facts, audience, lookups)) return false;
+        return refusals.permitsKinds(own, purpose)
+                && refusals.permitsKinds(
+                        lookups.problemQuotes(check).stream()
+                                .map(EvidenceRepository.ProblemQuote::source)
+                                .toList(),
+                        purpose);
+    }
+
+    private boolean visibleSource(
+            CheckFacts check, SourceUsePurpose purpose, SourceReadAudience audience, Lookups lookups) {
+        var item = lookups.item(check.workspaceId(), check.itemId());
+        return item.isPresent() && source(item.orElseThrow(), purpose, audience, lookups);
+    }
+
+    /**
+     * Whether {@code purpose} may use the work item's source, by the source fence of {@link #permitsAll}: for work
+     * that has no check yet, such as a review in flight, whose custody and citations nothing has recorded.
+     */
+    @Transactional(readOnly = true)
+    public boolean permitsItem(long workspaceId, long itemId, SourceUsePurpose purpose) {
+        var lookups = lookups(workspaceId);
+        var item = lookups.item(workspaceId, itemId);
+        return item.isPresent() && source(item.orElseThrow(), purpose, SourceReadAudience.PROCESSING, lookups);
+    }
+
+    @Transactional(readOnly = true)
+    public boolean permits(long workspaceId, UUID checkId, SourceUsePurpose purpose) {
+        var lookups = lookups(workspaceId);
+        return checks.findByIdAndWorkspaceId(checkId, workspaceId)
+                .map(ReviewCheck::facts)
+                .map(check ->
+                        authorized(check, custody(check, lookups), purpose, SourceReadAudience.PROCESSING, lookups))
+                .orElse(false);
+    }
+
+    private boolean source(ItemRef item, SourceUsePurpose purpose, SourceReadAudience audience, Lookups lookups) {
+        var key = new SourceKey(item.itemId(), purpose, audience);
+        var known = lookups.sources.get(key);
+        if (known != null) return known;
+        boolean permitted = sourcePermits(item, purpose, audience, lookups);
+        lookups.sources.put(key, permitted);
+        return permitted;
+    }
+
+    private boolean sourcePermits(
+            ItemRef item, SourceUsePurpose purpose, SourceReadAudience audience, Lookups lookups) {
+        if (lookups.sourceSuppressed(item)) return false;
+        var found = refusals.owner(item);
+        if (found.isEmpty()) return false;
+        var owner = found.orElseThrow();
+        if (!owner.checksParents() && item.kind().isRepositoryWork() && !item.kind().isRepository()) {
+            var parentId = lookups.parentIds.get(item.itemId());
+            if (parentId == null) return false;
+            var parent = lookups.item(item.workspaceId(), parentId);
+            if (parent.isEmpty() || !Objects.equals(item.connectionId(),parent.orElseThrow().connectionId()) || !source(parent.orElseThrow(), purpose, audience, lookups)) return false;
+        }
+        var batched = lookups.ownerCheck(owner, item, purpose, audience);
+        if (batched != null) return batched.getAsBoolean();
+        // Processing keeps the one check every AI reader uses; only the human read asks the typed one.
+        return audience == SourceReadAudience.PROCESSING
+                ? owner.permits(item, purpose)
+                : owner.permits(item, purpose, audience);
+    }
+}

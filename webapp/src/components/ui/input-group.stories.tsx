@@ -42,15 +42,11 @@ export const SearchWithClear = meta.story({
 	args: { variant: "soft" },
 	globals: { viewport: { value: "reflow" } },
 	render: ({ variant }) => (
-		<SearchInput
-			variant={variant}
-			aria-label="Search observations"
-			placeholder="Search observations"
-		/>
+		<SearchInput variant={variant} aria-label="Search checks" placeholder="Search checks" />
 	),
 	play: async ({ canvas, userEvent }) => {
 		const group = canvas.getByRole("group");
-		const search = canvas.getByRole("searchbox", { name: "Search observations" });
+		const search = canvas.getByRole("searchbox", { name: "Search checks" });
 		await expect(canvas.queryByRole("button")).toBeNull();
 		await userEvent.tab();
 		await expect(search).toHaveFocus();

@@ -14,8 +14,8 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.page.PracticePageFeedbackSer
 import de.tum.cit.aet.hephaestus.mentoring.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -69,7 +69,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
     CurrentDeveloperLookup currentDeveloper;
 
     @MockitoBean
-    ResultVisibilityPolicy resultVisibility;
+    CheckVisibilityPolicy checkVisibility;
 
     @TestBean(methodName = SpiedClock.SYSTEM_TIME)
     Clock clock;
@@ -78,11 +78,11 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
     @BeforeEach
     void readAsThePerson() {
         asThePerson();
-        when(resultVisibility.asOneRead(anyLong(), any()))
+        when(checkVisibility.asOneRead(anyLong(), any()))
                 .thenAnswer(call -> call.<Supplier<?>>getArgument(1).get());
-        when(resultVisibility.permitsShown(anyLong(), anyCollection(), any(SourceUsePurpose.class)))
-                .thenAnswer(call -> call.<Collection<ResultFacts>>getArgument(1).stream()
-                        .map(ResultFacts::id)
+        when(checkVisibility.permitsShown(anyLong(), anyCollection(), any(SourceUsePurpose.class)))
+                .thenAnswer(call -> call.<Collection<CheckFacts>>getArgument(1).stream()
+                        .map(CheckFacts::id)
                         .collect(Collectors.toSet()));
     }
 
@@ -845,7 +845,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
         jdbc.update(
                 "UPDATE practice SET feedback_mode = 'ON_REQUEST' WHERE workspace_id = ? AND id = ?",
                 workspace.getId(),
-                supportingResult.getPracticeId());
+                supportingCheck.getPracticeId());
     }
 
     /** The person closed the card longer ago than the page shows a closed card. */
@@ -889,9 +889,9 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
         replaceOpen(first, replacement);
     }
 
-    /** The card rests on the review's result, so the page has evidence to show it with. */
+    /** The card rests on the review's check, so the page has evidence to show it with. */
     private void withEvidence(UUID page) {
-        bind(feedback.findById(page).orElseThrow(), supportingResult);
+        bind(feedback.findById(page).orElseThrow(), supportingCheck);
     }
 
     /**

@@ -38,7 +38,8 @@ record SharedParts(ArtifactIndex index, EvidenceObjects objects, Clock clock) {
         if (!reserved || pin.has("ciphertext")) {
             var row = existing.or(() -> index.find(workspace, request)).orElseThrow(SecurityException::new);
             var prior = require(row, identity);
-            if (!prior.requestDigest().equals(digest) || !prior.dependencies().equals(dependencies)
+            if (!prior.requestDigest().equals(digest)
+                    || !prior.dependencies().equals(dependencies)
                     || !prior.accounts().equals(accounts)) throw new SecurityException();
             if (row.state().equals("ready")) return row;
             if (!row.state().equals("pending")) throw new SecurityException();
@@ -58,8 +59,9 @@ record SharedParts(ArtifactIndex index, EvidenceObjects objects, Clock clock) {
         if (!permitted.getAsBoolean()) throw new SecurityException();
         index.publish(workspace, id, version);
         var published = index.find(workspace, request).orElseThrow(SecurityException::new);
-        if (!id.equals(published.id()) || !version.equals(published.version()) || !published.state().equals("ready"))
-            throw new SecurityException();
+        if (!id.equals(published.id())
+                || !version.equals(published.version())
+                || !published.state().equals("ready")) throw new SecurityException();
         return published;
     }
 

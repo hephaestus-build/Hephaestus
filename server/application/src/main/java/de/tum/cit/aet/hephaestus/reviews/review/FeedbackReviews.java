@@ -11,7 +11,7 @@ import java.util.UUID;
 import org.springframework.modulith.NamedInterface;
 
 /**
- * The values of a review that the Mentor reads when it delivers feedback, and what it reports of that delivery. Each
+ * The values of a review that Hephaestus reads when it delivers feedback, and what it reports of that delivery. Each
  * read is empty for a missing review.
  */
 @NamedInterface(name = "review", propagate = false)

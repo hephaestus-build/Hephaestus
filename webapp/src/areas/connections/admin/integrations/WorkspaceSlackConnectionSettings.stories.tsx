@@ -41,7 +41,7 @@ const removed = {
 
 const connected = {
 	state: "connected",
-	scopeCheck: { status: "ready", missingScopes: [] },
+	scopeCheck: { status: "ready", accepted: true, missingScopes: [] },
 	onReconnect,
 	reconnectPending: false,
 	disconnectTarget: target,
@@ -295,12 +295,24 @@ export const CredentialRefused = meta.story({
 	},
 });
 
+/** Slack refuses the token in this check, before the server names it as a problem of the connection. */
+export const CheckRefusesToken = meta.story({
+	args: { ...connected, scopeCheck: { status: "ready", accepted: false, missingScopes: [] } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Token not confirmed")).toBeVisible();
+		await expect(canvas.queryByText("Connected")).not.toBeInTheDocument();
+	},
+});
+
 /**
  * A token from an authorization before Hephaestus asked for a scope lacks it until an admin reconnects,
  * so the card names the scope and makes Reconnect the main action.
  */
 export const MissingScopes = meta.story({
-	args: { ...connected, scopeCheck: { status: "ready", missingScopes: ["reactions:write"] } },
+	args: {
+		...connected,
+		scopeCheck: { status: "ready", accepted: true, missingScopes: ["reactions:write"] },
+	},
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByText("Permissions missing")).toBeVisible();
 		await expect(canvas.getByText("reactions:write")).toBeVisible();

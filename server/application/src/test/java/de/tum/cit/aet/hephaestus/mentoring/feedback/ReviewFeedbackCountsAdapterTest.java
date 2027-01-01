@@ -38,7 +38,7 @@ class ReviewFeedbackCountsAdapterTest extends BaseUnitTest {
                         new ReviewFeedbackCountQuery.StateCount(hiddenOnly, FeedbackState.REPLACED, 1)));
     }
 
-    private void resultRows() {
+    private void checkRows() {
         when(query.ofResults(WS, ids))
                 .thenReturn(List.of(
                         new ReviewFeedbackCountQuery.StateCount(mixed, FeedbackState.READY, 5),
@@ -59,9 +59,9 @@ class ReviewFeedbackCountsAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldCountEveryStateOfEachResult() {
-        resultRows();
+        checkRows();
 
-        assertThat(counts.byResult(WS, ids))
+        assertThat(counts.byCheck(WS, ids))
                 .containsExactlyInAnyOrderEntriesOf(Map.of(
                         mixed, new ReviewFeedbackCounts.Counts(5, 0, 1, 0, 0, 2, 0),
                         hiddenOnly, new ReviewFeedbackCounts.Counts(0, 0, 0, 3, 0, 0, 0)));

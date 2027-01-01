@@ -3,11 +3,11 @@ package de.tum.cit.aet.hephaestus.reviews.groupdetail;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeGroup;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeGroupRepository;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
-import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.time.Instant;
 import java.util.Collection;
@@ -36,10 +36,10 @@ class PracticeGroupReviewHistoryIntegrationTest extends BaseIntegrationTest {
                         ArgumentMatchers.anyLong(), ArgumentMatchers.anyCollection(), ArgumentMatchers.any()))
                 .thenAnswer(i -> {
                     long ws = i.getArgument(0);
-                    Collection<ResultFacts> rows = i.getArgument(1);
+                    Collection<CheckFacts> rows = i.getArgument(1);
                     return rows.stream()
                             .filter(r -> r.workspaceId() == ws)
-                            .map(ResultFacts::id)
+                            .map(CheckFacts::id)
                             .collect(Collectors.toSet());
                 });
     }
@@ -78,7 +78,7 @@ class PracticeGroupReviewHistoryIntegrationTest extends BaseIntegrationTest {
         groups.saveAndFlush(group);
         scenario.practice().setGroup(group);
         practices.saveAndFlush(scenario.practice());
-        var r = data.result(scenario, ResultOutcome.MET, Instant.now());
+        var r = data.check(scenario, CheckOutcome.MET, Instant.now());
         get("/practice-groups/testing/reviews")
                 .expectStatus()
                 .isOk()
@@ -97,7 +97,7 @@ class PracticeGroupReviewHistoryIntegrationTest extends BaseIntegrationTest {
         group.setSlug("foreign");
         group.setName("Foreign");
         groups.saveAndFlush(group);
-        data.result(other, ResultOutcome.MET, Instant.now());
+        data.check(other, CheckOutcome.MET, Instant.now());
         get("/practice-groups/foreign/reviews").expectStatus().isNotFound().expectBody(Void.class);
     }
 }

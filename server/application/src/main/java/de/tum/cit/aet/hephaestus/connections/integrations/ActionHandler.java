@@ -4,17 +4,26 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ActionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import org.springframework.modulith.NamedInterface;
 
 /** One handler per action. The executor supplies a read-only client for the search. */
-@NamedInterface(name = "integrations", propagate = false)
-public interface ActionHandler<T> {
+@NamedInterface(name = "spi", propagate = false)
+public interface ActionHandler<T extends ActionHandler.Target> {
+    /** Use this item and this thread for the request. They are checked against the decision before dispatch. */
+    @NamedInterface(name = "spi", propagate = false)
+    interface Target {
+        String item();
+
+        Optional<String> thread();
+    }
+
     PerformResult perform(Action<T, ActionClient> action);
 
     FindResult find(Action<T, ConnectionClient> action);
 
-    @NamedInterface(name = "integrations", propagate = false)
-    interface Reversible<T> extends ActionHandler<T> {
+    @NamedInterface(name = "spi", propagate = false)
+    interface Reversible<T extends Target> extends ActionHandler<T> {
         UndoResult undo(PerformedAction<T, ActionClient> action);
     }
 
@@ -25,7 +34,7 @@ public interface ActionHandler<T> {
     }
 
     @NamedInterface(name = "integrations", propagate = false)
-    sealed interface Binding<T> {
+    sealed interface Binding<T extends Target> {
         String name();
 
         Class<T> input();
@@ -36,15 +45,15 @@ public interface ActionHandler<T> {
     }
 
     @NamedInterface(name = "integrations", propagate = false)
-    record ReversibleAction<T>(String name, Class<T> input, Absence absence, Reversible<T> handler)
+    record ReversibleAction<T extends Target>(String name, Class<T> input, Absence absence, Reversible<T> handler)
             implements Binding<T> {}
 
     @NamedInterface(name = "integrations", propagate = false)
-    record Irreversible<T>(String name, Class<T> input, Absence absence, ActionHandler<T> handler)
+    record Irreversible<T extends Target>(String name, Class<T> input, Absence absence, ActionHandler<T> handler)
             implements Binding<T> {}
 
-    @NamedInterface(name = "integrations", propagate = false)
-    interface EditTarget {
+    @NamedInterface(name = "spi", propagate = false)
+    interface EditTarget extends Target {
         String originalKey();
 
         Location location();

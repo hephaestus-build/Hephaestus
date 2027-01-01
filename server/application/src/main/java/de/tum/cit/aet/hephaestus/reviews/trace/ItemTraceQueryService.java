@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
@@ -45,7 +45,7 @@ public class ItemTraceQueryService {
     private final ReviewSummaryQueryService reviewQuery;
     private final ReviewPracticeRepository assignments;
     private final ReviewItemRepository members;
-    private final ResultRepository results;
+    private final CheckRepository checks;
     private final ReviewPracticeQueries practices;
     private final FeedbackModeQuery feedbackModes;
     private final JsonMapper json;
@@ -54,7 +54,7 @@ public class ItemTraceQueryService {
     public ItemTraceDTO trace(long ws, long itemId) {
         var item = requireItem(ws, itemId);
         var history = reviewsForItem(ws, itemId);
-        var resultRows = results.findOfItemForStaff(ws, itemId);
+        var checkRows = checks.findOfItemForStaff(ws, itemId);
         var practiceRows = practices.inUseForKind(ws, new ItemKind(item.kind()));
         // Each review's assignments, the versions they pinned and each review's reference are read once for the trace.
         Map<UUID, Map<Long, ReviewPractice>> assignedByReview = new HashMap<>();
@@ -117,7 +117,7 @@ public class ItemTraceQueryService {
                                             .get(p.id()),
                             review == null || review.getAudience() == ReviewAudience.PERSONAL
                                     ? null
-                                    : resultRows.stream()
+                                    : checkRows.stream()
                                             .filter(r -> r.getPracticeId() == p.id()
                                                     && r.getReviewId().equals(review.getId()))
                                             .toList()));

@@ -42,8 +42,8 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackDat
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackPurgeContributor;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackRetentionPurger;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceDeliveryAuthorization;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckMarkService;
 import de.tum.cit.aet.hephaestus.reviews.context.CitedSourceAccess;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -186,7 +186,7 @@ class RuntimeRoleContextIntegrationTest {
             assertThat(application).hasSingleBean(SlackDataEraser.class);
             assertThat(application).hasSingleBean(SlackPurgeContributor.class);
             assertThat(application).hasSingleBean(ProviderEventReceiver.class);
-            assertThat(application).hasSingleBean(ResultMarkService.class);
+            assertThat(application).hasSingleBean(CheckMarkService.class);
             assertThat(application).hasSingleBean(CitedSourceAccess.class);
             assertThat(application).hasSingleBean(EvidenceDeliveryAuthorization.class);
             // A claim replaces a queued review through the review's own start service, with the real ledger.
@@ -244,11 +244,11 @@ class RuntimeRoleContextIntegrationTest {
             try (var observer =
                             DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
                     var statement = observer.createStatement();
-                    var result =
+                    var check =
                             statement.executeQuery("SELECT pid FROM pg_stat_activity WHERE datname=current_database()"
                                     + " AND backend_type='client backend' AND pid<>pg_backend_pid()")) {
-                while (result.next()) {
-                    sessions.add(result.getInt(1));
+                while (check.next()) {
+                    sessions.add(check.getInt(1));
                 }
             }
             assertThat(sessions).containsAll(pooled);
@@ -263,9 +263,9 @@ class RuntimeRoleContextIntegrationTest {
 
     private static int backendPid(java.sql.Connection connection) throws SQLException {
         try (var statement = connection.createStatement();
-                var result = statement.executeQuery("SELECT pg_backend_pid()")) {
-            assertThat(result.next()).isTrue();
-            return result.getInt(1);
+                var check = statement.executeQuery("SELECT pg_backend_pid()")) {
+            assertThat(check.next()).isTrue();
+            return check.getInt(1);
         }
     }
 

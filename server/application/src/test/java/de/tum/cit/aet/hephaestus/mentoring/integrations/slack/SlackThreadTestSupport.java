@@ -21,16 +21,16 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -151,8 +151,8 @@ public final class SlackThreadTestSupport {
                 text);
     }
 
-    /** A result on a Slack thread with active consent and a complete record of the evidence the review copied. */
-    public Result readableFeedbackSupport(
+    /** A check on a Slack thread with active consent and a complete record of the evidence the review copied. */
+    public ReviewCheck readableFeedbackSupport(
             PracticeModelTestFixtures practiceRows, Workspace workspace, String team, long account, String summary) {
         long workspaceId = workspace.getId();
         String channel = "CFEEDBACK";
@@ -173,17 +173,17 @@ public final class SlackThreadTestSupport {
                 threadId,
                 ReviewAudience.PERSONAL,
                 Objects.requireNonNull(connectionId));
-        var result = practiceRows.result(work, account, summary);
+        var check = practiceRows.check(work, account, summary);
         jdbc.update("""
             UPDATE review_item SET detail='{"custody":{"complete":true,"refused":false,"repositoryIds":[],"sourceJobIds":[]}}'
             WHERE workspace_id=? AND review_id=? AND practice_id=? AND item_id=?
-            """, workspaceId, result.getReviewId(), result.getPracticeId(), result.getItemId());
-        return result;
+            """, workspaceId, check.getReviewId(), check.getPracticeId(), check.getItemId());
+        return check;
     }
 
     private static final ObjectMapper OM = new ObjectMapper();
 
-    public record BoundConversation(UUID resultId, UUID feedbackId) {}
+    public record BoundConversation(UUID checkId, UUID feedbackId) {}
 
     public static Practice newPractice(PracticeVersionService versions, Workspace workspace, String slugPrefix) {
         PracticeDefinition definition = OM.treeToValue(OM.readTree("""
@@ -202,12 +202,12 @@ public final class SlackThreadTestSupport {
                 null));
     }
 
-    public static UUID seedResult(
+    public static UUID seedCheck(
             ReviewRepository reviews,
             ReviewPracticeRepository assignments,
             ReviewItemRepository reviewItems,
             JdbcTemplate jdbc,
-            ResultRepository results,
+            CheckRepository checks,
             long workspaceId,
             Practice practice,
             ItemKind kind,
@@ -220,16 +220,16 @@ public final class SlackThreadTestSupport {
                 kind.value(),
                 WorkspaceTestFixtures.toolOf(kind.value()),
                 sourceId));
-        var item = new ItemRef(workspaceId, itemId, kind, sourceId, null);
-        return seedResult(reviews, assignments, reviewItems, item, results, workspaceId, practice, developerId);
+        var item = new ItemRef(workspaceId, itemId, kind, null);
+        return seedCheck(reviews, assignments, reviewItems, item, checks, workspaceId, practice, developerId);
     }
 
-    private static UUID seedResult(
+    private static UUID seedCheck(
             ReviewRepository reviews,
             ReviewPracticeRepository assignments,
             ReviewItemRepository reviewItems,
             ItemRef item,
-            ResultRepository results,
+            CheckRepository checks,
             long workspaceId,
             Practice practice,
             long developerId) {
@@ -266,7 +266,7 @@ public final class SlackThreadTestSupport {
                 .itemVersion("test-version")
                 .state(ReviewItemState.LISTED)
                 .build());
-        var result = results.saveAndFlush(Result.builder()
+        var check = checks.saveAndFlush(ReviewCheck.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(workspaceId)
                 .reviewId(review.getId())
@@ -277,13 +277,13 @@ public final class SlackThreadTestSupport {
                 .revision("test-version")
                 .aboutAccountId(developerId)
                 .aboutRole("AUTHOR")
-                .outcome(ResultOutcome.MET)
+                .outcome(CheckOutcome.MET)
                 .facts(OM.valueToTree(WorkflowFacts.empty()))
                 .recordedAt(at)
                 .build());
         assignment.judge();
         reviewItems.saveAndFlush(assignment);
-        return result.getId();
+        return check.getId();
     }
 
     public static BoundConversation seedBoundConversation(
@@ -291,7 +291,7 @@ public final class SlackThreadTestSupport {
             ReviewPracticeRepository assignments,
             ReviewItemRepository reviewItems,
             ItemIndexService items,
-            ResultRepository results,
+            CheckRepository checks,
             FeedbackRepository feedbacks,
             FeedbackBasisRepository bases,
             long workspaceId,
@@ -300,7 +300,7 @@ public final class SlackThreadTestSupport {
             long developerId) {
         var item = items.upsert(new ItemRegistration(workspaceId, ThreadEvents.THREAD, threadId, null));
         return seedBoundConversation(
-                reviews, assignments, reviewItems, item, results, feedbacks, bases, workspaceId, practice, developerId);
+                reviews, assignments, reviewItems, item, checks, feedbacks, bases, workspaceId, practice, developerId);
     }
 
     public static BoundConversation seedBoundConversation(
@@ -308,21 +308,20 @@ public final class SlackThreadTestSupport {
             ReviewPracticeRepository assignments,
             ReviewItemRepository reviewItems,
             ItemRef item,
-            ResultRepository results,
+            CheckRepository checks,
             FeedbackRepository feedbacks,
             FeedbackBasisRepository bases,
             long workspaceId,
             Practice practice,
             long developerId) {
-        UUID resultId =
-                seedResult(reviews, assignments, reviewItems, item, results, workspaceId, practice, developerId);
-        var result = results.findById(resultId).orElseThrow();
+        UUID checkId = seedCheck(reviews, assignments, reviewItems, item, checks, workspaceId, practice, developerId);
+        var check = checks.findById(checkId).orElseThrow();
         var feedback = feedbacks.save(Feedback.builder()
                 .id(UUID.randomUUID())
-                .reviewId(result.getReviewId())
+                .reviewId(check.getReviewId())
                 .workspaceId(workspaceId)
                 .itemKind("slack.thread")
-                .itemId(result.getItemId())
+                .itemId(check.getItemId())
                 .developerId(developerId)
                 .destination(FeedbackDestination.CONVERSATION)
                 .state(FeedbackState.READY)
@@ -332,10 +331,10 @@ public final class SlackThreadTestSupport {
                 .id(UUID.randomUUID())
                 .workspaceId(workspaceId)
                 .feedbackId(feedback.getId())
-                .resultId(resultId)
+                .checkId(checkId)
                 .developerId(developerId)
                 .ordinal(0)
                 .build());
-        return new BoundConversation(resultId, feedback.getId());
+        return new BoundConversation(checkId, feedback.getId());
     }
 }

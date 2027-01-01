@@ -84,7 +84,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.MentorSlack;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackConversation;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelErasure;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackRetentionPurger;
@@ -93,7 +93,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
@@ -305,7 +305,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     private ItemIndexService items;
 
     @Autowired
-    private ResultRepository results;
+    private CheckRepository checks;
 
     @Autowired
     private FeedbackRepository feedbacks;
@@ -815,6 +815,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         provider.setType(LoginProvider.ProviderType.GITLAB);
         provider.setDisplayName("Recovery GitLab");
         provider.setBaseUrl("https://" + registrationId + ".example");
+        provider.setServerId(
+                providerRegistry.resolveProviderId(provider.getType().name(), provider.getBaseUrl()));
         provider.setClientId("client-of-" + registrationId);
         provider.replaceClientSecret("test-client-secret", systemSecrets);
         provider.setScopes("read_user");
@@ -970,7 +972,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldForgetAgainAMessageToHephaestusThatItsAuthorDeletedInSlack() throws Exception {
         String ts = "1700000004.000400";
-        String address = "mentor:" + workspace.getId() + "/" + ownerAccount;
+        String address = "personal:" + workspace.getId() + "/" + ownerAccount;
         PostgreSQLTestContainer.ownerJdbc()
                 .update(
                         "INSERT INTO session (address, workspace_id, account_id, state, created_at)"
@@ -991,8 +993,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 .when(beans.getBean(RuntimeClient.class))
                 .post(eq("event"), anyLong(), anyString(), anyString(), anyString(), any());
         var backup = Backup.of(jdbc, workspace.getId());
-        beans.getBean(MentorSlack.class)
-                .revise(workspace.getId(), new MentorSlack.Message("T-restore", "D-restore", ts), "", null, null);
+        beans.getBean(SlackConversation.class)
+                .revise(workspace.getId(), new SlackConversation.Message("T-restore", "D-restore", ts), "", null, null);
         assertThat(held).isEmpty();
         var fact = jdbc.queryForMap(
                 "SELECT entry_id, recorded_at, refs::text AS refs FROM privacy_journal"
@@ -1116,7 +1118,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     /** What the session of the owner is told, in order. */
     private List<String> tellTheOwnersSession() {
-        String address = "mentor:" + workspace.getId() + "/" + ownerAccount;
+        String address = "personal:" + workspace.getId() + "/" + ownerAccount;
         PostgreSQLTestContainer.ownerJdbc()
                 .update(
                         "INSERT INTO session (address, workspace_id, account_id, state, created_at)"
@@ -1440,7 +1442,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldKeepTheOtherTeamsRefusalWhenReplayingASlackIdentityErasureTwice() throws Exception {
         var administrator = persistAccount("Recovery administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         accounts.saveAndFlush(administrator);
         identityProviders.saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com"));
         long workspaceId = workspace.getId();
@@ -1484,7 +1486,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 assignments,
                 reviewItems,
                 items,
-                results,
+                checks,
                 feedbacks,
                 feedbackBases,
                 workspace.getId(),
@@ -1524,7 +1526,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(feedbacks.findById(conversation.feedbackId()))
                 .as("the feedback about the linked account is erased, as the live opt-out erases it")
                 .isEmpty();
-        assertThat(results.findById(conversation.resultId())).isEmpty();
+        assertThat(checks.findById(conversation.checkId())).isEmpty();
         assertThat(threadParticipants(thread))
                 .as("the thread no longer names the person")
                 .doesNotContain(linked);
@@ -1556,7 +1558,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     /**
      * Row 30 after a disconnect: the person disconnected Slack before the opt-out, so the link is disabled. The replayed
-     * opt-out still erases the conversation results about the account that holds the link. The fact has the shape that
+     * opt-out still erases the conversation checks about the account that holds the link. The fact has the shape that
      * an earlier release recorded, with one {@code slackUserId}.
      */
     @Test
@@ -1570,7 +1572,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 assignments,
                 reviewItems,
                 items,
-                results,
+                checks,
                 feedbacks,
                 feedbackBases,
                 workspace.getId(),
@@ -1580,13 +1582,13 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         String manifest = """
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"SLACK_PARTICIPANT_WITHDRAWN","refs":{"workspaceId":%d,"slackTeamId":"T-restore",
-                  "slackUserId":"U-disconnected","scope":"MONITORED_CHANNELS","decidedAt":"2026-01-02T00:00:00Z"}}]}
+                  "slackUserIds":["U-disconnected"],"scope":"MONITORED_CHANNELS","decidedAt":"2026-01-02T00:00:00Z"}}]}
                 """.formatted(workspace.getId());
 
         recover(manifest);
 
         assertThat(feedbacks.findById(conversation.feedbackId())).isEmpty();
-        assertThat(results.findById(conversation.resultId())).isEmpty();
+        assertThat(checks.findById(conversation.checkId())).isEmpty();
         assertThat(threadParticipants(thread)).doesNotContain(linked);
     }
 
@@ -1845,16 +1847,6 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         }
     }
 
-    /** A fact of an earlier release names no one who ended the membership: it replays as a departure only, as it did. */
-    @Test
-    void shouldLeaveAMembershipAloneWhenItsEndedFactNamesNoOneWhoEndedIt() throws Exception {
-        long member = member();
-
-        recover(membershipEnded(member, ""));
-
-        assertThat(membership(member)).extractingByKey("left_at").isNull();
-    }
-
     /** #7445: the choice from after the backup counts, although the restored account holds the earlier one. */
     @Test
     void shouldKeepTheNarrowerAiChoiceThatAPersonMadeAfterTheBackup(
@@ -2049,7 +2041,6 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
             "calibration_file",
             "calibration_session",
             "feedback_plan",
-            "feedback_plan_advice",
             "feedback_plan_ended_session",
             "feedback_plan_problem",
             "item_news",
@@ -2239,14 +2230,23 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long colleagueId = Objects.requireNonNull(colleague.getId());
         // Commits of both tools are in one table, so each tool has its own IDs.
         long ids = gitHub ? 971000L : 973000L;
+        var scope = gitHub ? workspace : gitLabWorkspace();
         var theirs = new PersonErasureAllStoresFixture(jdbc, ids + 100);
         indexPullRequest(
-                gitHub ? theirs.seedGitHub(developerId, provider, ids) : theirs.seedGitLab(developerId, provider, ids));
+                gitHub
+                        ? theirs.seedGitHub(developerId, provider, ids)
+                        : theirs.seedGitLab(
+                                developerId, provider, ids, scope.getId(), WorkspaceTestFixtures.connectionOf(scope)));
         var unrelated = new PersonErasureAllStoresFixture(jdbc, ids + 1100);
         indexPullRequest(
                 gitHub
                         ? unrelated.seedGitHub(colleagueId, provider, ids + 1000)
-                        : unrelated.seedGitLab(colleagueId, provider, ids + 1000));
+                        : unrelated.seedGitLab(
+                                colleagueId,
+                                provider,
+                                ids + 1000,
+                                scope.getId(),
+                                WorkspaceTestFixtures.connectionOf(scope)));
         var sessions = new SessionStores(beans.getBean(RuntimeClient.class), mapper);
         long elsewhere = createWorkspace(
                         "restore-elsewhere-" + System.nanoTime(),
@@ -2689,7 +2689,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(namespace(provider)).isPositive();
         // No restored account links the erased identity, so an administrator authorizes its erasure.
         var administrator = persistAccount("Recovery administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         accounts.saveAndFlush(administrator);
         long erased = above(JournalIdSequence.ACCOUNT);
         long back = erased + 1;
@@ -2725,7 +2725,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         var provider = loginProvider("erased-elsewhere-" + System.nanoTime());
         var identity = new PersonIdentity(namespace(provider), "119", null);
         var administrator = persistAccount("Recovery administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         accounts.saveAndFlush(administrator);
         long erased = above(JournalIdSequence.ACCOUNT);
         String identities = identitiesOf(provider, "119");
@@ -3111,9 +3111,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     void shouldGiveANewAccountAnIdAboveEveryAccountThatTheManifestNames() throws Exception {
         long named = above(JournalIdSequence.ACCOUNT);
 
-        recover(membershipEnded(named, ""));
+        recover(membershipEnded(named, "\"endedBy\":\"PROVIDER\","));
         // A later manifest that names a lower account does not move the sequence back.
-        recover(membershipEnded(named - 5 * RecoveryJournal.ID_MARGIN, ""));
+        recover(membershipEnded(named - 5 * RecoveryJournal.ID_MARGIN, "\"endedBy\":\"PROVIDER\","));
 
         assertThat(member()).isGreaterThan(named);
     }
@@ -3653,7 +3653,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
                 .orElseGet(() -> identityProviders.saveAndFlush(
                         new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com")));
-        // A member: the conversation's result names its developer through the workspace's membership.
+        // A member: the conversation's check names its developer through the workspace's membership.
         long member = member();
         var identity = new Identity();
         identity.setAccount(accounts.getReferenceById(member));
@@ -3723,7 +3723,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     private String markedFact(long account, Map<String, Long> marks) {
         return """
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
-                 {"kind":"MEMBERSHIP_ENDED","recordedAt":"%s","refs":{"workspaceId":%d,"accountId":%d},"idMarks":%s}]}
+                 {"kind":"MEMBERSHIP_ENDED","recordedAt":"%s","refs":{"workspaceId":%d,"accountId":%d,"endedBy":"PROVIDER"},"idMarks":%s}]}
                 """.formatted(
                         Instant.now().truncatedTo(ChronoUnit.MICROS),
                         workspace.getId(),
@@ -3759,7 +3759,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         jdbc.update("""
                 INSERT INTO research_disclosure (id, workspace_id, purpose, schema_name, schema_version, window_from,
                     window_to, cutoff_at, notice_version, research_organization, created_at, content_sha256,
-                    participant_count, result_count, problem_count, feedback_count, feedback_excluded_count, use_until)
+                    participant_count, check_count, problem_count, feedback_count, feedback_excluded_count, use_until)
                 VALUES (?, ?, 'RESEARCH_PARTICIPATION', 'hephaestus.research-dataset', 1,
                     TIMESTAMPTZ '2025-12-01T00:00:00Z', TIMESTAMPTZ '2025-12-31T00:00:00Z',
                     TIMESTAMPTZ '2025-12-31T00:00:00Z', 'v1', 'Research organization', TIMESTAMPTZ '2026-01-01T00:00:00Z',

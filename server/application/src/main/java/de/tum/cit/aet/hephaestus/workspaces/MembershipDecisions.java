@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceElevationContext;
 import de.tum.cit.aet.hephaestus.workspaces.exception.InsufficientWorkspacePermissionsException;
 import de.tum.cit.aet.hephaestus.workspaces.exception.LastOwnerRemovalException;
 import de.tum.cit.aet.hephaestus.workspaces.exception.OwnerRoleFollowsNoProviderException;
@@ -83,12 +84,19 @@ class MembershipDecisions {
         var accountId = CurrentAccount.idOrNull();
         if (context == null || !workspace.getId().equals(context.id()))
             return new MembershipRequest.Actor(accountId, Set.of());
-        boolean instanceAdmin = SecurityUtils.isSuperAdmin();
         var roles = Optional.ofNullable(accountId)
                 .flatMap(id -> memberships.findStandingRole(workspace.getId(), id))
                 .map(Set::of)
-                .orElseGet(() -> WorkspaceAdmission.elevatedRoles(workspace, instanceAdmin));
-        return new MembershipRequest.Actor(accountId, WorkspaceAdmission.managedRoles(roles, instanceAdmin));
+                .orElseGet(Set::of);
+        if (accountId != null
+                && !workspace.isPersonal()
+                && SecurityUtils.isSuperAdmin()
+                && WorkspaceElevationContext.isElevated(workspace.getId())
+                && accounts.activeInstanceAdmin(accountId).orElse(false)
+                && memberships.holdEmergencyAccess(workspace.getId(), accountId).isPresent()) {
+            roles = Set.of(Membership.WorkspaceRole.ADMIN);
+        }
+        return new MembershipRequest.Actor(accountId, WorkspaceAdmission.managedRoles(roles));
     }
 
     MembershipRequest.Owners owners(long workspaceId) {

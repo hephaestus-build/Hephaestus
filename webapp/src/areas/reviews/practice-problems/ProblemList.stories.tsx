@@ -2,15 +2,15 @@ import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { Problem, ProblemSummary } from "@/api/types.gen";
-import { reviewResultDetail } from "@/areas/reviews/admin/practice-reviews/fixtures";
-import { ResultEvidence } from "@/areas/reviews/vocabulary/ResultEvidence";
+import { reviewCheckDetail } from "@/areas/reviews/admin/practice-reviews/fixtures";
+import { CheckEvidence } from "@/areas/reviews/vocabulary/CheckEvidence";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { precedes } from "@/test/dom";
 
 import { ProblemList } from "./ProblemList";
 
-const { problems } = reviewResultDetail;
+const { problems } = reviewCheckDetail;
 const [first] = problems;
 if (first === undefined) {
 	throw new Error("The result fixture must record a problem");
@@ -48,7 +48,7 @@ const meta = preview.meta({
 	args: {
 		problems,
 		evidence: (problem: Problem, note) => (
-			<ResultEvidence citations={problem.citations}>{note}</ResultEvidence>
+			<CheckEvidence citations={problem.citations}>{note}</CheckEvidence>
 		),
 	},
 });
@@ -85,7 +85,7 @@ export const SummariesOnly = meta.story({
 export const EvidenceHidden = meta.story({
 	args: {
 		problems: hidden,
-		evidence: (problem: Problem) => <ResultEvidence citations={problem.citations} hidden />,
+		evidence: (problem: Problem) => <CheckEvidence citations={problem.citations} hidden />,
 	},
 	play: async ({ canvas }) => {
 		const items = problemItems(canvas);

@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckFreshness;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
@@ -31,7 +31,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Steps 1 to 3 of an item's readiness edge: of the practices that an event review's occasions select, those that the
- * review measures now, given the item's earlier reviews and the currentness of its newest results. A review with an
+ * review measures now, given the item's earlier reviews and the currentness of its newest checks. A review with an
  * open run is still in progress ({@code REVIEW_IN_PROGRESS}): it holds the edge for the practices that
  * it measures, and it does not close until that run ends.
  */
@@ -45,14 +45,14 @@ class ReviewReadinessEdge {
     private final Clock clock;
     private final ReviewWindows windows;
     private final ItemDescriptorRegistry itemOptions;
-    private final ResultRepository results;
-    private final ResultFreshness freshness;
+    private final CheckRepository checks;
+    private final CheckFreshness freshness;
     private final ReviewRuntimeQuery runtime;
     private final Practices meanings;
 
     /**
-     * The currentness of the item's newest results, for an event review whose occasions a
-     * continuing result can skip. A result that the locked step finds but this read did not judge is not current, so
+     * The currentness of the item's newest checks, for an event review whose occasions a
+     * continuing check can skip. A check that the locked step finds but this read did not judge is not current, so
      * its practice is measured.
      */
     Map<UUID, Currentness> currentness(ReviewRequest request, ItemSnapshot pinned) {
@@ -60,7 +60,7 @@ class ReviewReadinessEdge {
                 || request.occasions().stream()
                         .anyMatch(name -> itemOptions.occasion(pinned.item().kind(), name) == OccasionKind.MILESTONE))
             return Map.of();
-        var claims = results.findNewestOfItem(request.workspaceId(), request.itemId());
+        var claims = checks.findNewestOfItem(request.workspaceId(), request.itemId());
         return freshness.states(request.workspaceId(), claims);
     }
 
@@ -72,7 +72,7 @@ class ReviewReadinessEdge {
      * that review ends, so its occasions are never lost. An event review that never started holds a window of
      * occasions that join it whatever it lists. The window's edge has already replaced it if its sources moved
      * ({@link ReviewOccasionWorker}), so one that still holds measures current sources, and its claim replaces it if
-     * they move later. A continuing occasion leaves out every practice whose result is current; a milestone measures
+     * they move later. A continuing occasion leaves out every practice whose check is current; a milestone measures
      * them again.
      */
     List<PracticeFacts> pending(
@@ -121,15 +121,16 @@ class ReviewReadinessEdge {
                     ReviewRequestReason.FEEDBACK_MODE_OFF);
         if (occasions.stream().anyMatch(name -> itemOptions.occasion(kind, name) == OccasionKind.MILESTONE))
             return selected;
-        var current = results.findNewestOfItem(workspaceId, itemId).stream()
-                .filter(result ->
-                        currentness.get(result.getId()) == Currentness.CURRENT && result.getPracticeVersionId() != null)
+        var current = checks.findNewestOfItem(workspaceId, itemId).stream()
+                .filter(check ->
+                        currentness.get(check.getId()) == Currentness.CURRENT && check.getPracticeVersionId() != null)
                 .toList();
-        // A current result of a version with the same meaning key still answers the current version.
+        // A current check of a version with the same meaning key still answers the current version.
         var reviewed = meanings.meanings(
-                        workspaceId, current.stream().map(Result::getPracticeId).collect(Collectors.toSet()))
+                        workspaceId,
+                        current.stream().map(ReviewCheck::getPracticeId).collect(Collectors.toSet()))
                 .alike(current.stream()
-                        .map(result -> Objects.requireNonNull(result.getPracticeVersionId()))
+                        .map(check -> Objects.requireNonNull(check.getPracticeVersionId()))
                         .collect(Collectors.toSet()));
         var pending = selected.stream()
                 .filter(p -> !reviewed.contains(p.current().id()))

@@ -214,7 +214,7 @@ class ConnectionCatalogTest extends BaseUnitTest {
                         eraseAfter,
                         IntegrationNextAction.CONNECT,
                         // Slack removed the app itself, so an earlier erasure leaves nothing to do there.
-                        new DisconnectEffectsDTO(List.of(Erased.PRACTICE_RESULTS), List.of(Kept.WORKSPACE), List.of()));
+                        new DisconnectEffectsDTO(List.of(Erased.PRACTICE_CHECKS), List.of(Kept.WORKSPACE), List.of()));
     }
 
     /**
@@ -479,7 +479,7 @@ class ConnectionCatalogTest extends BaseUnitTest {
                     assertThat(entry.credentialsStored()).isFalse();
                     assertThat(entry.disconnectEffects())
                             .isEqualTo(new DisconnectEffectsDTO(
-                                    List.of(Erased.PRACTICE_RESULTS), List.of(Kept.WORKSPACE), List.of()));
+                                    List.of(Erased.PRACTICE_CHECKS), List.of(Kept.WORKSPACE), List.of()));
                 });
     }
 
@@ -497,7 +497,7 @@ class ConnectionCatalogTest extends BaseUnitTest {
                 .satisfies(entry -> {
                     assertThat(entry.disconnectEffects())
                             .isEqualTo(new DisconnectEffectsDTO(
-                                    List.of(Erased.PRACTICE_RESULTS), List.of(Kept.WORKSPACE), List.of()));
+                                    List.of(Erased.PRACTICE_CHECKS), List.of(Kept.WORKSPACE), List.of()));
                     assertThat(entry.connectionEtag()).isEqualTo("\"3-token-ends\"");
                 });
     }
@@ -669,7 +669,7 @@ class ConnectionCatalogTest extends BaseUnitTest {
         lenient()
                 .when(erasures.effects(eq(kind), anyBoolean(), anyBoolean(), anyBoolean()))
                 .thenAnswer(call -> Optional.of(new DisconnectEffects(
-                        List.of(Erased.PRACTICE_RESULTS),
+                        List.of(Erased.PRACTICE_CHECKS),
                         List.of(Kept.WORKSPACE),
                         call.<Boolean>getArgument(1) || call.<Boolean>getArgument(3)
                                 ? List.of()

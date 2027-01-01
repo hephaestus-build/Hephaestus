@@ -2,17 +2,20 @@ package de.tum.cit.aet.hephaestus.reviews.calibration.cases;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.AccountService;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
+import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -104,17 +107,14 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
                 workspace,
                 first,
                 work,
-                new Expectations.Answer(version, ResultOutcome.NOT_MET, "No reason given.", read));
+                new Expectations.Answer(version, CheckOutcome.NOT_MET, "No reason given.", read));
         var loser = expectations.write(
-                workspace,
-                second,
-                work,
-                new Expectations.Answer(version, ResultOutcome.MET, "The issue has it.", read));
+                workspace, second, work, new Expectations.Answer(version, CheckOutcome.MET, "The issue has it.", read));
 
         assertThat(winner.saved()).isTrue();
         assertThat(loser.saved()).isFalse();
         assertThat(loser.current()).isEqualTo(winner.current());
-        assertThat(Objects.requireNonNull(loser.current()).expected()).isEqualTo(ResultOutcome.NOT_MET);
+        assertThat(Objects.requireNonNull(loser.current()).expected()).isEqualTo(CheckOutcome.NOT_MET);
         assertThat(loser.current().changedBy()).isEqualTo(first);
 
         var again = expectations.write(
@@ -123,7 +123,7 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
                 work,
                 new Expectations.Answer(
                         version,
-                        ResultOutcome.MET,
+                        CheckOutcome.MET,
                         "The issue has it.",
                         loser.current().revision()));
         assertThat(again.saved()).isTrue();
@@ -134,9 +134,9 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheFirstRowWhenTwoAdminsBothSawNoExpectation() {
         var winner = expectations.write(
-                workspace, first, work, new Expectations.Answer(version, ResultOutcome.MET, "First.", 0));
+                workspace, first, work, new Expectations.Answer(version, CheckOutcome.MET, "First.", 0));
         var loser = expectations.write(
-                workspace, second, work, new Expectations.Answer(version, ResultOutcome.NOT_MET, "Second.", 0));
+                workspace, second, work, new Expectations.Answer(version, CheckOutcome.NOT_MET, "Second.", 0));
 
         assertThat(winner.saved()).isTrue();
         assertThat(loser.saved()).isFalse();
@@ -147,7 +147,7 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRaiseTheRevisionWhenAnAnswerIsOpenedAgain() {
         var decided = expectations.write(
-                workspace, first, work, new Expectations.Answer(version, ResultOutcome.MET, "First.", 0));
+                workspace, first, work, new Expectations.Answer(version, CheckOutcome.MET, "First.", 0));
         long read = Objects.requireNonNull(decided.current()).revision();
 
         var open = expectations.write(
@@ -156,7 +156,7 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
                 workspace,
                 second,
                 work,
-                new Expectations.Answer(version, ResultOutcome.MET, "From the old page.", read));
+                new Expectations.Answer(version, CheckOutcome.MET, "From the old page.", read));
 
         assertThat(Objects.requireNonNull(open.current()).expected()).isNull();
         assertThat(open.current().revision()).isGreaterThan(read);
@@ -166,7 +166,7 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldHideAndRefuseTheCaseOfAnotherWorkspaceWhenAnAdminOfThisWorkspaceAsks() {
-        expectations.write(workspace, first, work, new Expectations.Answer(version, ResultOutcome.MET, "Ours.", 0));
+        expectations.write(workspace, first, work, new Expectations.Answer(version, CheckOutcome.MET, "Ours.", 0));
         var other = data.scenario();
         long otherWorkspace = Objects.requireNonNull(other.workspace().getId());
         long otherAdmin = Objects.requireNonNull(other.account().getId());
@@ -178,21 +178,21 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
                         otherWorkspace,
                         otherAdmin,
                         theirs,
-                        new Expectations.Answer(versionOf(other), ResultOutcome.NOT_MET, "Theirs.", 0)))
+                        new Expectations.Answer(versionOf(other), CheckOutcome.NOT_MET, "Theirs.", 0)))
                 .isInstanceOf(DataIntegrityViolationException.class);
         assertThat(expectations
                         .write(
                                 otherWorkspace,
                                 otherAdmin,
                                 theirs,
-                                new Expectations.Answer(versionOf(other), ResultOutcome.NOT_MET, "Theirs.", 1))
+                                new Expectations.Answer(versionOf(other), CheckOutcome.NOT_MET, "Theirs.", 1))
                         .saved())
                 .isFalse();
         assertThatThrownBy(() -> expectations.write(
                         workspace,
                         otherAdmin,
                         work,
-                        new Expectations.Answer(version, ResultOutcome.NOT_MET, "Theirs.", 1)))
+                        new Expectations.Answer(version, CheckOutcome.NOT_MET, "Theirs.", 1)))
                 .isInstanceOf(EntityNotFoundException.class);
 
         assertThat(expectations.ofCases(workspace, List.of(work.caseId())).get(work.caseId()))
@@ -205,14 +205,14 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
         long member = Objects.requireNonNull(data.member(workspace).getId());
 
         assertThatThrownBy(() -> expectations.write(
-                        workspace, member, work, new Expectations.Answer(version, ResultOutcome.MET, "Mine.", 0)))
+                        workspace, member, work, new Expectations.Answer(version, CheckOutcome.MET, "Mine.", 0)))
                 .isInstanceOf(EntityNotFoundException.class);
         assertThat(stored()).isZero();
     }
 
     @Test
     void shouldRemoveTheExpectationsWithTheirTestCase() {
-        expectations.write(workspace, first, work, new Expectations.Answer(version, ResultOutcome.MET, "Ours.", 0));
+        expectations.write(workspace, first, work, new Expectations.Answer(version, CheckOutcome.MET, "Ours.", 0));
 
         owner.queryForObject(
                 "SELECT public.erase_calibration_captures(?,ARRAY[?]::uuid[])", Long.class, workspace, work.caseId());
@@ -240,9 +240,42 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
                 workspace,
                 first,
                 aboutSecond,
-                new Expectations.Answer(version, ResultOutcome.NOT_MET, "No reason given.", 0));
+                new Expectations.Answer(version, CheckOutcome.NOT_MET, "No reason given.", 0));
 
         assertThat(casesToEraseFor(second)).containsExactly(work.caseId());
         assertThat(casesToEraseFor(first)).containsExactly(work.caseId());
+    }
+
+    /** The person deletes their own account. The account row stays without a name, so no foreign key does this work. */
+    @Test
+    void shouldLeaveNothingOfAPersonInTestCasesWhenTheirAccountIsDeleted(@Autowired AccountService service) {
+        var account = accounts.findById(second).orElseThrow();
+        var answer = new Expectations.Answer(version, CheckOutcome.MET, "The issue has it.", 0);
+        var own = new Expectations.Key(
+                savedCase(new Scenario(scenario.workspace(), account, scenario.practice(), scenario.item())),
+                work.practiceId(),
+                null,
+                null);
+        var aboutThem = new Expectations.Key(savedCase(scenario), work.practiceId(), second, "AUTHOR");
+        expectations.write(workspace, second, own, answer);
+        expectations.write(workspace, first, aboutThem, answer);
+        expectations.write(workspace, first, work, answer);
+
+        service.softDelete(second);
+
+        await().atMost(Duration.ofSeconds(30))
+                .untilAsserted(
+                        () -> assertThat(accounts.findById(second).orElseThrow().getStatus())
+                                .isEqualTo(Account.Status.DELETED));
+        assertThat(owner.queryForList("SELECT id FROM calibration_capture WHERE workspace_id=?", UUID.class, workspace))
+                .containsExactly(work.caseId());
+        assertThat(expectations.ofCases(workspace, List.of(own.caseId(), aboutThem.caseId(), work.caseId())))
+                .containsOnlyKeys(work.caseId())
+                .hasEntrySatisfying(
+                        work.caseId(),
+                        kept -> assertThat(kept).singleElement().satisfies(row -> {
+                            assertThat(row.why()).isEqualTo("The issue has it.");
+                            assertThat(row.changedBy()).isEqualTo(first);
+                        }));
     }
 }

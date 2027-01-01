@@ -8,8 +8,8 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.quillroom.QuillroomConnection;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.WorkDoor;
+import de.tum.cit.aet.hephaestus.reviews.check.StoredChecks;
 import de.tum.cit.aet.hephaestus.reviews.handler.AgentHandlerTestDoubles;
-import de.tum.cit.aet.hephaestus.reviews.result.StoredResults;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
@@ -57,7 +57,7 @@ import tools.jackson.databind.ObjectMapper;
     ScriptedGitLabTransport.class,
     // Stateless review fixtures: one shared import keeps every test that uses them in this context.
     ReviewIntegrationData.class,
-    StoredResults.class,
+    StoredChecks.class,
     ReviewLookupData.class,
     ReviewAdmissionData.class,
     MonitoredPullRequestData.class,
@@ -70,7 +70,7 @@ import tools.jackson.databind.ObjectMapper;
     StampIntegration.class,
 })
 // Webhook tests observe the handoff from HTTP to the inbox. Tests of a trial say whether the admin can open the work.
-// Tests of the declared actions propose without a work session, so they answer for its owner.
+// Tests of the declared actions propose without a shared session, so they answer for its owner.
 // Spring resets the spies after each test.
 @MockitoSpyBean(
         types = {

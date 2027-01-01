@@ -24,7 +24,7 @@ class OpenWireEnumTest {
 
         assertThat(closedEnums(specification, OpenAPIConfiguration.readPublicOperations()))
                 .isEmpty();
-        assertThat(CLOSED_PUBLIC_ENUMS).containsExactlyInAnyOrder("ResultOutcome", "Severity");
+        assertThat(CLOSED_PUBLIC_ENUMS).containsExactlyInAnyOrder("CheckOutcome", "Severity");
         var schemas = specification.path("components").path("schemas");
         for (String name : CLOSED_PUBLIC_ENUMS) {
             assertThat(schemas.path(name).path("enum").size()).as(name).isPositive();

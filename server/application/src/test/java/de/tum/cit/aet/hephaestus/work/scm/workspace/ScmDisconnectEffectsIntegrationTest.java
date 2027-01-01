@@ -131,7 +131,7 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
         // The activity history is told from the work itself, so it goes with the work.
         tables.put(Erased.ACTIVITY, Set.of(github ? "github.pull_request" : "gitlab.merge_request"));
         var kept = DisconnectErasureCheck.keptEverywhere();
-        kept.put(Kept.OTHER_RESULTS, check.seedOtherReview(workspace, person, "chat.thread"));
+        kept.put(Kept.OTHER_CHECKS, check.seedOtherReview(workspace, person, "chat.thread"));
         kept.put(
                 Kept.SHARED_WORK,
                 "SELECT count(*) FROM %s.issue WHERE title = 'Shared issue'".formatted(github ? "github" : "gitlab"));
@@ -355,7 +355,15 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     /** @return the merge request, which a review of this test names */
     private long seedGitLab(Workspace workspace, IdentityProvider provider, long contributor) {
-        long group = row("gitlab.group", provider, "full_path", "acme");
+        long group = row(
+                "gitlab.group",
+                provider,
+                "workspace_id",
+                workspace.getId(),
+                "connection_id",
+                WorkspaceTestFixtures.sourceId(workspace.getId()),
+                "full_path",
+                "acme");
         WorkspaceTestFixtures.linkGroup(workspaces.findById(workspace.getId()).orElseThrow(), group);
         insert("gitlab.group_member", Map.of("group_id", group, "user_id", contributor, "origin", "DIRECT"));
         insert(

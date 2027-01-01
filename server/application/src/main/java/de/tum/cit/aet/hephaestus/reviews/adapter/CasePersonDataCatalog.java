@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.reviews.result.UnattributedResults;
+import de.tum.cit.aet.hephaestus.reviews.check.UnattributedChecks;
 import de.tum.cit.aet.hephaestus.reviews.review.CalibrationCleanup;
 import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import java.util.List;
@@ -47,14 +47,14 @@ public class CasePersonDataCatalog implements PersonDataCatalog {
     private final NamedParameterJdbcTemplate namedJdbc;
     private final ObjectMapper mapper;
     private final RecordedScmWork recordedWork;
-    private final ObjectProvider<UnattributedResults> unattributed;
+    private final ObjectProvider<UnattributedChecks> unattributed;
 
     public CasePersonDataCatalog(
             JdbcTemplate jdbc,
             NamedParameterJdbcTemplate namedJdbc,
             ObjectMapper mapper,
             RecordedScmWork recordedWork,
-            ObjectProvider<UnattributedResults> unattributed,
+            ObjectProvider<UnattributedChecks> unattributed,
             ObjectProvider<CalibrationCleanup> calibration) {
         this.calibration = calibration;
         this.jdbc = jdbc;
@@ -137,7 +137,7 @@ public class CasePersonDataCatalog implements PersonDataCatalog {
                     "calibration_capture",
                     "calibration_capture",
                     "t.account_id=:account",
-                    "id,workspace_id,item_id,item_version,captured_at,digest,note,note_edited_at,expected_outcome,expected_at",
+                    "id,workspace_id,item_id,item_version,captured_at,digest,note,note_edited_at",
                     "id,workspace_id",
                     "");
         }
@@ -217,7 +217,7 @@ public class CasePersonDataCatalog implements PersonDataCatalog {
     }
 
     /**
-     * The results of other developers that go with the person because they are about a change that the person wrote and
+     * The checks of other developers that go with the person because they are about a change that the person wrote and
      * nothing tells who made the change that they read. No copy record names anybody for them.
      */
     public Set<UUID> resultsWithoutMakers(PersonScope person) {

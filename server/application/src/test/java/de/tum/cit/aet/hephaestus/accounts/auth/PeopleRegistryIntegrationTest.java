@@ -16,7 +16,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -73,7 +73,7 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
     private MembershipRoster roster;
 
     @Autowired
-    private ResultRepository results;
+    private CheckRepository checks;
 
     @Autowired
     private PracticeModelTestFixtures fixtures;
@@ -88,17 +88,17 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
     void shouldKeepOneAccountWhenConcurrentRosterWritesAndClaimsUseTheSameIdentity() throws Exception {
         var identity = identity(null);
         var start = new CountDownLatch(1);
-        var rosterResults = new ArrayList<Future<Long>>();
+        var rosterChecks = new ArrayList<Future<Long>>();
         try (var executor = Executors.newFixedThreadPool(4)) {
             for (int i = 0; i < 4; i++)
-                rosterResults.add(executor.submit(() -> {
+                rosterChecks.add(executor.submit(() -> {
                     start.await();
                     return people.ensureHuman(identity, "Roster developer").requireAccountId();
                 }));
             start.countDown();
-            long accountId = rosterResults.getFirst().get(30, TimeUnit.SECONDS);
-            for (var result : rosterResults)
-                assertThat(result.get(30, TimeUnit.SECONDS)).isEqualTo(accountId);
+            long accountId = rosterChecks.getFirst().get(30, TimeUnit.SECONDS);
+            for (var check : rosterChecks)
+                assertThat(check.get(30, TimeUnit.SECONDS)).isEqualTo(accountId);
             var claim = executor.submit(() -> people.claim(identity));
             var roster = executor.submit(
                     () -> people.ensureHuman(identity, "Renamed developer").requireAccountId());
@@ -275,13 +275,13 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
         workspace = workspaces.saveAndFlush(workspace);
         var work =
                 fixtures.work(workspace, "merge-" + UUID.randomUUID().toString().substring(0, 8), "chat.thread", 1L);
-        var older = fixtures.result(work, targetId, "Older result");
-        var newer = fixtures.result(fixtures.forkReview(work), sourceId, "Newer result");
-        // The review of the newer result also judged the other account of the same person, in the same moment.
+        var older = fixtures.check(work, targetId, "Older check");
+        var newer = fixtures.check(fixtures.forkReview(work), sourceId, "Newer check");
+        // The review of the newer check also judged the other account of the same person, in the same moment.
         var twin = new UUID(0, newer.getId().getLeastSignificantBits());
         jdbc.update("""
-                INSERT INTO result SELECT (jsonb_populate_record(r, jsonb_build_object('id',?::text,'about_account_id',?))).*
-                FROM result r WHERE id=?
+                INSERT INTO review_check SELECT (jsonb_populate_record(r, jsonb_build_object('id',?::text,'about_account_id',?))).*
+                FROM review_check r WHERE id=?
                 """, twin.toString(), targetId, newer.getId());
         var feedback =
                 fixtures.feedback(newer, FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, "Confirmed copy words");
@@ -312,11 +312,12 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
             WHERE workspace_id = ? AND account_id = ? ORDER BY copy_lane
             """, Integer.class, workspace.getId(), targetId))
                 .containsExactly(12, 4);
-        assertThat(jdbc.queryForObject("SELECT about_account_id FROM result WHERE id=?", Long.class, newer.getId()))
+        assertThat(jdbc.queryForObject(
+                        "SELECT about_account_id FROM review_check WHERE id=?", Long.class, newer.getId()))
                 .isEqualTo(targetId);
-        assertThat(results.findReplacedIds(
+        assertThat(checks.findReplacedIds(
                         Objects.requireNonNull(workspace.getId()), new UUID[] {older.getId(), twin, newer.getId()}))
-                .as("both results of the review stay, and one of them holds")
+                .as("both checks of the review stay, and one of them holds")
                 .containsExactlyInAnyOrder(older.getId(), twin);
         assertThat(jdbc.queryForObject(
                         "SELECT person_account_id FROM feedback WHERE id=?", Long.class, feedback.getId()))

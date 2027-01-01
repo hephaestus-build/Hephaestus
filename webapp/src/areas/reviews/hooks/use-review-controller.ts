@@ -42,7 +42,7 @@ export interface ReviewController {
 	refreshFailure: RefreshFailure | undefined;
 	feedbackChecks: PanelState<{ checks: FeedbackCheck[] }>;
 	calls: PanelState<{ journal: ReviewCalls }>;
-	/** Absent where the review shows no observations, so there is nothing to add to its list. */
+	/** Absent where the review shows no checks, so there is nothing to add to its list. */
 	trace: PanelState<{ trace: ReviewTrace }> | undefined;
 	nothingPosted: string | undefined;
 	cancellation: ReviewActionsProps;
@@ -64,10 +64,10 @@ export function useReviewController(workspaceSlug: string, reviewId: string): Re
 	const checksOptions = listReviewFeedbackChecksOptions({ path: { workspaceSlug, reviewId } });
 	const checksQuery = useQuery({ ...checksOptions, retry: retryQuery });
 	const traceOptions = getReviewTraceOptions({ path: { workspaceSlug, reviewId } });
-	const hasObservations = reviewQuery.data !== undefined && reviewQuery.data.results !== null;
+	const hasChecks = reviewQuery.data !== undefined && reviewQuery.data.checks !== null;
 	const traceQuery = useQuery({
 		...traceOptions,
-		queryFn: hasObservations ? traceOptions.queryFn : skipToken,
+		queryFn: hasChecks ? traceOptions.queryFn : skipToken,
 		retry: retryQuery,
 	});
 	const callsOptions = listReviewCallsOptions({ path: { workspaceSlug, reviewId } });
@@ -89,7 +89,7 @@ export function useReviewController(workspaceSlug: string, reviewId: string): Re
 		retry: retryQuery,
 	});
 
-	// Read the other parts again when the review ends: their last state can predate the final results.
+	// Read the other parts again when the review ends: their last state can predate the final checks.
 	// The trace costs as much as the review itself, so no poll repeats it.
 	// The work's lists include the read of whether a review of it is still active.
 	const settled = reviewQuery.data !== undefined && !isActiveReview(reviewQuery.data.status);
@@ -149,7 +149,7 @@ export function useReviewController(workspaceSlug: string, reviewId: string): Re
 						: journal,
 			};
 		}),
-		trace: hasObservations
+		trace: hasChecks
 			? lastReadState(traceQuery, (trace) => ({ status: "ready" as const, trace }))
 			: undefined,
 		// The sentence speaks for all of the feedback, so a page that does not hold all of it says nothing.

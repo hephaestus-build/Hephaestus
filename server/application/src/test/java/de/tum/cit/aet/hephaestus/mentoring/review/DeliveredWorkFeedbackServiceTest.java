@@ -13,14 +13,14 @@ import de.tum.cit.aet.hephaestus.mentoring.review.DeliveredWorkFeedbackRepositor
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeContractFixtures;
-import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckFactsQuery;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.About;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
@@ -42,10 +42,10 @@ class DeliveredWorkFeedbackServiceTest extends BaseUnitTest {
     final DeliveredWorkFeedbackRepository ledger = mock(DeliveredWorkFeedbackRepository.class);
     final Practices practices = mock(Practices.class);
     final CurrentDeveloperLookup developer = mock(CurrentDeveloperLookup.class);
-    final ResultFactsQuery results = mock(ResultFactsQuery.class);
-    final ResultVisibilityPolicy visibility = mock(ResultVisibilityPolicy.class);
+    final CheckFactsQuery checks = mock(CheckFactsQuery.class);
+    final CheckVisibilityPolicy visibility = mock(CheckVisibilityPolicy.class);
     final DeliveredWorkFeedbackService service =
-            new DeliveredWorkFeedbackService(items, references, ledger, practices, developer, results, visibility);
+            new DeliveredWorkFeedbackService(items, references, ledger, practices, developer, checks, visibility);
 
     @Test
     void missingItemReturnsNullItemAndEmptyMetadata() {
@@ -58,7 +58,7 @@ class DeliveredWorkFeedbackServiceTest extends BaseUnitTest {
 
     @Test
     void missingCurrentAccountReturnsItemWithoutSomeoneElsesFeedback() {
-        var ref = new ItemRef(1, 7, new ItemKind("scm.pull_request"), 7L, null);
+        var ref = new ItemRef(1, 7, new ItemKind("scm.pull_request"), null);
         when(items.atUrl(1, "https://example.test/item")).thenReturn(Optional.of(ref));
         when(references.items(1, List.of(7L))).thenReturn(Map.of(7L, item()));
         when(developer.currentDeveloperId()).thenReturn(Optional.empty());
@@ -68,7 +68,7 @@ class DeliveredWorkFeedbackServiceTest extends BaseUnitTest {
 
     @Test
     void shouldNameThePracticesOfAPieceOnlyWhenEveryResultBehindItMayBeShown() {
-        var ref = new ItemRef(1, 7, new ItemKind("scm.pull_request"), 7L, null);
+        var ref = new ItemRef(1, 7, new ItemKind("scm.pull_request"), null);
         var shown = mock(DeliveredRow.class);
         var withheld = mock(DeliveredRow.class);
         var shownId = UUID.randomUUID();
@@ -81,7 +81,7 @@ class DeliveredWorkFeedbackServiceTest extends BaseUnitTest {
         var first = UUID.randomUUID();
         var second = UUID.randomUUID();
         var other = UUID.randomUUID();
-        // Rows as the database can give them: not in the order of the slugs, and one version behind two results.
+        // Rows as the database can give them: not in the order of the slugs, and one version behind two checks.
         var basis = List.of(
                 basis(shownId, first, 12L),
                 basis(shownId, second, 11L),
@@ -98,7 +98,7 @@ class DeliveredWorkFeedbackServiceTest extends BaseUnitTest {
         when(ledger.delivered(1, 3, 7)).thenReturn(pieces);
         when(ledger.basis(1, List.of(shownId, withheldId))).thenReturn(basis);
         var facts = List.of(facts(first), facts(second), facts(other));
-        when(results.facts(1, List.of(first, second, other))).thenReturn(facts);
+        when(checks.facts(1, List.of(first, second, other))).thenReturn(facts);
         when(visibility.permitsHistory(1, facts, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .thenReturn(Set.of(first, second));
         when(practices.versions(1, Set.of(11L, 12L, 13L))).thenReturn(bySlug);
@@ -114,16 +114,16 @@ class DeliveredWorkFeedbackServiceTest extends BaseUnitTest {
         return new DeliveredFeedbackPracticeDTO(version.practiceSlug(), Objects.requireNonNull(version.title()));
     }
 
-    private static BasisRow basis(UUID feedback, UUID result, long version) {
+    private static BasisRow basis(UUID feedback, UUID check, long version) {
         var row = mock(BasisRow.class);
         when(row.getFeedbackId()).thenReturn(feedback);
-        when(row.getResultId()).thenReturn(result);
+        when(row.getCheckId()).thenReturn(check);
         when(row.getVersionId()).thenReturn(version);
         return row;
     }
 
-    static ResultFacts facts(UUID id) {
-        return new ResultFacts(
+    static CheckFacts facts(UUID id) {
+        return new CheckFacts(
                 id,
                 1,
                 UUID.randomUUID(),
@@ -132,9 +132,8 @@ class DeliveredWorkFeedbackServiceTest extends BaseUnitTest {
                 7,
                 null,
                 About.account(3, "AUTHOR"),
-                ResultOutcome.NOT_MET,
+                CheckOutcome.NOT_MET,
                 null,
-                false,
                 Instant.EPOCH,
                 false,
                 null);

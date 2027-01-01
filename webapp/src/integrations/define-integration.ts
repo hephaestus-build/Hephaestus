@@ -141,7 +141,7 @@ export interface NativeActivity {
 
 export interface ItemLinks {
 	partLink?: (anchor: string) => ReactElement;
-	resultLink?: (id: string) => ReactElement;
+	checkLink?: (id: string) => ReactElement;
 	/** A piece of work by its id, with its type as the tools name it where the row knows it. */
 	itemLink?: (id: string, type?: string) => ReactElement;
 	personLink?: (key: string) => ReactElement;

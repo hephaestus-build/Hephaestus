@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.domain;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationOwned;
 import de.tum.cit.aet.hephaestus.platform.web.OpenWireCode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -38,7 +39,7 @@ import org.springframework.modulith.NamedInterface;
 @Getter
 @Setter
 @NoArgsConstructor
-public class Account {
+public class Account extends OrganizationOwned {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -60,6 +61,10 @@ public class Account {
     @Column(name = "app_role", nullable = false, length = 16)
     @ColumnDefault("'USER'")
     private AppRole appRole = AppRole.USER;
+
+    @Column(name = "organization_admin", nullable = false)
+    @ColumnDefault("false")
+    private boolean organizationAdmin;
 
     /** Changes only through the transition methods below. */
     @Enumerated(EnumType.STRING)

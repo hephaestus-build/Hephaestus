@@ -6,4 +6,4 @@ Hephaestus now confirms a person who reads a private GitLab project only through
 
 For a private repository, GitHub and GitLab both use the workspace's own list of readers. Internal repositories still use the list of collaborators. On GitHub, a listing that stops now hides a private repository at once, until the next complete list.
 
-After the upgrade, the mentor does not name other people's work of a private GitLab project until the first sync has listed its readers. With the default schedule, this takes about one hour. Activity hides these projects for the same time. No action is necessary.
+the mentor does not name other people's work of a private GitLab project until the first sync has listed its readers. With the default schedule, this takes about one hour. Activity hides these projects for the same time. No action is necessary.

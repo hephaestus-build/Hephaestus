@@ -13,7 +13,7 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ConversationFeedbackErasureAdapter implements ConversationFeedbackErasure {
-    private final DerivedResultEraser eraser;
+    private final DerivedCheckEraser eraser;
     private final ObjectMapper mapper;
 
     @Override

@@ -14,16 +14,16 @@ import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckFactsQuery;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
@@ -66,7 +66,7 @@ class DeliveredWorkFeedbackReadIntegrationTest extends BaseIntegrationTest {
     private PracticeVersionService versions;
 
     @Autowired
-    private ResultFactsQuery results;
+    private CheckFactsQuery checks;
 
     @Autowired
     private SqlReadMeasurement reads;
@@ -88,8 +88,8 @@ class DeliveredWorkFeedbackReadIntegrationTest extends BaseIntegrationTest {
     void shouldKeepTheCheckedTitlesInTheOrderOfTheSlugsWhenATitleChangesAfterTheReview() {
         // Its slug comes first and its ID comes last.
         var second = practice("a-first-slug");
-        var onScenario = data.result(scenario, ResultOutcome.NOT_MET, AT);
-        var onSecond = data.result(with(second), ResultOutcome.NOT_MET, AT.plusSeconds(1));
+        var onScenario = data.check(scenario, CheckOutcome.NOT_MET, AT);
+        var onSecond = data.check(with(second), CheckOutcome.NOT_MET, AT.plusSeconds(1));
         var piece = piece(0, onScenario, onSecond);
         var newer = piece(1, onScenario);
         long checkedId = Objects.requireNonNull(second.getCurrentVersion().getId());
@@ -112,7 +112,7 @@ class DeliveredWorkFeedbackReadIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldNameThePracticeByItsSlugWhenTheCheckedVersionHasNoName() {
-        piece(0, data.result(scenario, ResultOutcome.NOT_MET, AT));
+        piece(0, data.check(scenario, CheckOutcome.NOT_MET, AT));
         // Authoring refuses a definition without a name, but older stored versions have none.
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             jdbc.sql("SET LOCAL session_replication_role = replica").update();
@@ -131,13 +131,13 @@ class DeliveredWorkFeedbackReadIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReadFiftyPiecesWithTheStatementsOfOne() {
-        piece(0, data.result(scenario, ResultOutcome.NOT_MET, AT));
+        piece(0, data.check(scenario, CheckOutcome.NOT_MET, AT));
         var service = service();
         long workspaceId = scenario.workspace().getId();
         var one = reads.measure(() -> service.get(workspaceId, URL).feedback());
         // Each piece names another practice, so a statement for each practice shows too.
         for (int index = 1; index < 50; index++)
-            piece(index, data.result(with(practice("practice-" + index)), ResultOutcome.NOT_MET, AT));
+            piece(index, data.check(with(practice("practice-" + index)), CheckOutcome.NOT_MET, AT));
 
         var fifty = reads.measure(() -> service.get(workspaceId, URL).feedback());
 
@@ -173,31 +173,29 @@ class DeliveredWorkFeedbackReadIntegrationTest extends BaseIntegrationTest {
         return service().get(scenario.workspace().getId(), URL).feedback();
     }
 
-    // The address, the person and the evidence have their own tests. Here every result may be shown.
+    // The address, the person and the evidence have their own tests. Here every check may be shown.
     private DeliveredWorkFeedbackService service() {
         var items = mock(ProductItemQuery.class);
         when(items.atUrl(scenario.workspace().getId(), URL))
-                .thenReturn(Optional.of(new ItemRef(
-                        scenario.workspace().getId(),
+                .thenReturn(Optional.of(new ItemRef(scenario.workspace().getId(),
                         Objects.requireNonNull(scenario.item().getId()),
                         scenario.item().getKind(),
-                        scenario.item().getSourceId(),
                         null)));
         var references = mock(ProductReferenceQuery.class);
         when(references.items(anyLong(), anyCollection())).thenReturn(Map.of());
         var developer = mock(CurrentDeveloperLookup.class);
         when(developer.currentDeveloperId())
                 .thenReturn(Optional.ofNullable(scenario.account().getId()));
-        var policy = mock(ResultVisibilityPolicy.class);
+        var policy = mock(CheckVisibilityPolicy.class);
         when(policy.permitsHistory(anyLong(), anyCollection(), any())).thenAnswer(invocation -> {
-            Collection<ResultFacts> rows = invocation.getArgument(1);
-            return rows.stream().map(ResultFacts::id).collect(Collectors.toSet());
+            Collection<CheckFacts> rows = invocation.getArgument(1);
+            return rows.stream().map(CheckFacts::id).collect(Collectors.toSet());
         });
-        return new DeliveredWorkFeedbackService(items, references, ledger, practices, developer, results, policy);
+        return new DeliveredWorkFeedbackService(items, references, ledger, practices, developer, checks, policy);
     }
 
-    /** Delivered feedback on the work, with one posted copy, that rests on the results. */
-    private UUID piece(int index, Result... basis) {
+    /** Delivered feedback on the work, with one posted copy, that rests on the checks. */
+    private UUID piece(int index, ReviewCheck... basis) {
         var id = UUID.randomUUID();
         var at = Timestamp.from(AT.plusSeconds(100L + index));
         jdbc.sql("""
@@ -213,13 +211,13 @@ class DeliveredWorkFeedbackReadIntegrationTest extends BaseIntegrationTest {
                 .update();
         for (int ordinal = 0; ordinal < basis.length; ordinal++)
             jdbc.sql("""
-                INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)
-                VALUES(:id,:ws,:feedback,:result,:developer,:ordinal)
+                INSERT INTO text_source(id,workspace_id,feedback_id,check_id,person_account_id,ordinal)
+                VALUES(:id,:ws,:feedback,:check,:developer,:ordinal)
                 """)
                     .param("id", UUID.randomUUID())
                     .param("ws", scenario.workspace().getId())
                     .param("feedback", id)
-                    .param("result", basis[ordinal].getId())
+                    .param("check", basis[ordinal].getId())
                     .param("developer", scenario.account().getId())
                     .param("ordinal", ordinal)
                     .update();

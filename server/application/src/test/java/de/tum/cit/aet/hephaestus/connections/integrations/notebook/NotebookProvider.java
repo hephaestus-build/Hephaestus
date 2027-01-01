@@ -6,9 +6,11 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Absence;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Location;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Performed;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Act;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Usage;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Target;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
@@ -27,7 +29,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-public record NotebookProvider(Map<String, Note> stored, NotebookTables tables)
+public record NotebookProvider(Map<String, Note> stored)
         implements Integration.Connect,
                 Integration.Listen<String>,
                 Integration.Read<Note, List<Note>, Visibility>,
@@ -35,7 +37,29 @@ public record NotebookProvider(Map<String, Note> stored, NotebookTables tables)
                 AccessRule<Visibility> {
     public static final URI ORIGIN = URI.create("https://notes.example");
 
-    public record Message(String originalKey, Location location, String body) implements ActionHandler.EditTarget {}
+    public record Message(String item, Optional<String> thread, String originalKey, Location location, String body)
+            implements ActionHandler.EditTarget {}
+
+    private static Message message(ActionInput input, Integration.State seen) {
+        var address = input.address();
+        var place = new Location(address.item(), address.thread().orElse("note"));
+        return switch (input) {
+            case ActionInput.Comment c ->
+                new Message(
+                        address.item(),
+                        address.thread(),
+                        "",
+                        new Location(address.item(), c.place().orElse("note")),
+                        c.text());
+            case ActionInput.React r -> new Message(address.item(), address.thread(), "", r.message(), r.emoji());
+            case ActionInput.Reply r -> new Message(address.item(), address.thread(), "", place, r.text());
+            case ActionInput.Edit e ->
+                new Message(address.item(), address.thread(), e.originalKey(), e.message(), e.text());
+            case ActionInput.Resolve ignored -> new Message(address.item(), address.thread(), "", place, "");
+            case ActionInput.Remove r -> new Message(address.item(), address.thread(), r.originalKey(), place, "");
+            default -> throw new IllegalArgumentException("Unknown notebook action");
+        };
+    }
 
     public record Write(String key, Message message) {}
 
@@ -77,36 +101,40 @@ public record NotebookProvider(Map<String, Note> stored, NotebookTables tables)
                 this,
                 this,
                 List.of(
-                        new Act<>(Operation.COMMENT, comment, Set.of(COMMENT), Set.of(REMOVE), false),
+                        new Act<>(
+                                Operation.COMMENT,
+                                comment,
+                                Set.of(COMMENT),
+                                Set.of(REMOVE),
+                                new Usage<>("Comment on one paragraph.", NotebookProvider::message)),
                         new Act<>(
                                 Operation.REPLY,
                                 new ActionHandler.Irreversible<>(
                                         "reply", Message.class, Absence.INCONCLUSIVE, new Post(REPLY)),
                                 Set.of(REPLY),
                                 Set.of(),
-                                false),
+                                new Usage<>("Reply in this thread.", NotebookProvider::message)),
                         new Act<>(
                                 Operation.EDIT,
                                 new ActionHandler.Edit<>(
                                         "edit", Message.class, Absence.INCONCLUSIVE, new Post(EDIT), comment),
                                 Set.of(EDIT),
                                 Set.of(),
-                                false),
+                                new Usage<>("Correct your own comment.", NotebookProvider::message)),
                         new Act<>(
                                 Operation.RESOLVE,
                                 new ActionHandler.Irreversible<>(
                                         "resolve", Message.class, Absence.INCONCLUSIVE, new Post(RESOLVE)),
                                 Set.of(RESOLVE),
                                 Set.of(),
-                                false),
+                                new Usage<>("Resolve a thread after checking the note.", NotebookProvider::message)),
                         new Act<>(
                                 Operation.REACT,
                                 new ActionHandler.ReversibleAction<>(
                                         "react", Message.class, Absence.PROVES_NO_EFFECT, new Post(REACT)),
                                 Set.of(REACT),
                                 Set.of(REMOVE),
-                                false)),
-                tables);
+                                new Usage<>("React to one message.", NotebookProvider::message))));
     }
 
     @Override
@@ -140,7 +168,7 @@ public record NotebookProvider(Map<String, Note> stored, NotebookTables tables)
         if (!opened && !verified.equals("objection")) throw new IllegalArgumentException("Unknown notebook event");
         return List.of(new Observation(
                 opened ? Observation.Kind.OPENED : Observation.Kind.MESSAGE_ADDED,
-                "n",
+                "7",
                 "open",
                 Optional.of("v1"),
                 Optional.empty(),
@@ -260,7 +288,8 @@ public record NotebookProvider(Map<String, Note> stored, NotebookTables tables)
     @Override
     public Answer open(ItemAccess<Visibility> access, Address address) {
         var item = get(access, address.item()).orElseThrow();
-        var writer = new PersonIdentity(1, Objects.requireNonNull(stored.get(address.item())).author(), null);
+        var writer = new PersonIdentity(
+                1, Objects.requireNonNull(stored.get(address.item())).author(), null);
         return new Content(item, Set.of(writer), Optional.empty());
     }
 

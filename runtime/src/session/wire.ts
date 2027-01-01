@@ -14,8 +14,8 @@ export const person = z.string().regex(/^[1-9]\d{0,18}$/u);
 export const address = z.custom<Address>(
 	(value) =>
 		typeof value === "string" &&
-		(/^mentor:[1-9]\d{0,18}\/[1-9]\d{0,18}$/u.test(value) ||
-			/^work:[^\p{Cc}\s]{1,200}$/u.test(value)),
+		(/^personal:[1-9]\d{0,18}\/[1-9]\d{0,18}$/u.test(value) ||
+			/^shared:[^\p{Cc}\s]{1,200}$/u.test(value)),
 );
 export const owner = z.strictObject({ kind: z.literal("session"), address });
 const ref = z.strictObject({ kind: id, id });
@@ -150,7 +150,7 @@ export const control = z.strictObject({
 	cursor: id.optional(),
 });
 export type Inspection = z.infer<typeof inspect>["query"];
-// One person had two accounts. The Mentor of the one that stays takes the other's conversations.
+// One person had two accounts. The personal session of the one that stays takes the other's conversations.
 export const absorption = z.strictObject({
 	owner,
 	generation: z.literal(1),

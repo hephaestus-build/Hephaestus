@@ -77,7 +77,7 @@ public class ReviewDetailQueryService {
                 s.orderedAt(),
                 s.stopReason(),
                 s.practices(),
-                s.results(),
+                s.checks(),
                 s.feedback(),
                 s.feedbackAfterReview(),
                 s.jobCount(),

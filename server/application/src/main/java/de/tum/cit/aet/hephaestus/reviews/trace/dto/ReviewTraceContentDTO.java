@@ -54,14 +54,14 @@ public record ReviewTraceContentDTO(
         @Nullable
         ReviewUsageDTO usage,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewTraceResultsDTO results,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewTraceChecksDTO checks,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         FeedbackAfterReviewDTO feedbackAfterReview,
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "The feedback that rests on the results shown. It never says how a person reacted.")
+                description = "The feedback that rests on the checks shown. It never says how a person reacted.")
         ReviewTraceFeedbackDTO feedback) {
     public ReviewTraceContentDTO {
         practices = List.copyOf(practices);

@@ -53,7 +53,7 @@ class ActiveErasureRequestReadPlanIntegrationTest extends BaseIntegrationTest {
      * (#5223), a result whose text it clears, feedback (#5622) and a trial.
      */
     @ParameterizedTest
-    @CsvSource({"result, id, RESULT", "migrated_result_text, id, RESULT", "feedback, id, FEEDBACK", "trial, id, TRIAL"})
+    @CsvSource({"review_check, id, CHECK", "feedback, id, FEEDBACK", "trial, id, TRIAL"})
     void shouldHoldASelectedRowAsItsKindOnlyWhileItsErasureIsActive(String store, String column, Removals.Held kind) {
         for (var state : PersonDataRequest.State.values()) {
             UUID row = UUID.randomUUID();
@@ -96,15 +96,15 @@ class ActiveErasureRequestReadPlanIntegrationTest extends BaseIntegrationTest {
             meanwhile.executeWithoutResult(
                     ignored -> requests.findById(removal).orElseThrow().complete(Instant.now()));
 
-            assertThat(removals.heldInSnapshot(Removals.Held.RESULT, List.of(result)))
+            assertThat(removals.heldInSnapshot(Removals.Held.CHECK, List.of(result)))
                     .containsExactly(result);
-            assertThat(removals.held(Removals.Held.RESULT, List.of(result))).isEmpty();
+            assertThat(removals.held(Removals.Held.CHECK, List.of(result))).isEmpty();
         });
     }
 
     @Test
     void shouldAnswerFromTheCallersSnapshotOnlyInATransaction() {
-        assertThatThrownBy(() -> removals.heldInSnapshot(Removals.Held.RESULT, List.of(UUID.randomUUID())))
+        assertThatThrownBy(() -> removals.heldInSnapshot(Removals.Held.CHECK, List.of(UUID.randomUUID())))
                 .isInstanceOf(IllegalTransactionStateException.class);
     }
 
@@ -114,7 +114,7 @@ class ActiveErasureRequestReadPlanIntegrationTest extends BaseIntegrationTest {
 
         var interrupted = reads.measure(() -> requests.findInterruptedForPerson(1L, "[]"));
         var suppressedResults =
-                reads.measure(() -> removals.held(Removals.Held.RESULT, List.of(UUID.randomUUID(), UUID.randomUUID())));
+                reads.measure(() -> removals.held(Removals.Held.CHECK, List.of(UUID.randomUUID(), UUID.randomUUID())));
 
         assertThat(plans.fullScans(interrupted.sql())).isEmpty();
         assertThat(plans.fullScans(suppressedResults.sql())).isEmpty();

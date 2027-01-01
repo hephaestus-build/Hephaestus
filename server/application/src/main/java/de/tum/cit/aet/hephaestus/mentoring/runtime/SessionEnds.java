@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetLooks;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetMessage;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetTool;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionSubject;
-import de.tum.cit.aet.hephaestus.reviews.contract.ResultsErased;
+import de.tum.cit.aet.hephaestus.reviews.contract.ChecksErased;
 import de.tum.cit.aet.hephaestus.work.evidence.ItemsErased;
 import de.tum.cit.aet.hephaestus.work.evidence.PersonWorkErased;
 import java.time.Instant;
@@ -27,7 +27,7 @@ final class SessionEnds {
             ForgetMessage.class,
             ForgetLooks.class,
             DeleteAgain.class,
-            ResultsErased.class,
+            ChecksErased.class,
             PersonWorkErased.class,
             ItemsErased.class,
             SessionSubject.class);
@@ -40,13 +40,13 @@ final class SessionEnds {
     /** @param id names the input. A session takes a repeated one once. */
     record Input(String id, Instant at, ObjectNode body) {}
 
-    static void tell(MentorRuntime runtime, long workspace, String address, List<Input> inputs) {
+    static void tell(PersonalSessionRuntime runtime, long workspace, String address, List<Input> inputs) {
         for (var input : inputs) {
             try {
-                MentorOperations.tell(
+                PersonalSessionOperations.tell(
                         runtime.requireClient(), workspace, address, input.id(), input.at(), input.body());
             } catch (ResponseStatusException failure) {
-                if (!MentorOperations.erased(failure)) throw failure;
+                if (!PersonalSessionOperations.erased(failure)) throw failure;
             }
         }
     }
@@ -60,11 +60,11 @@ final class SessionEnds {
         return switch (event) {
             case ForgetTool one -> List.of(forget(one));
             case ForgetMessage one -> List.of(unsaid(one));
-            case DeleteAgain one -> one.mentor().equals(address) ? List.of(deleted(one)) : List.of();
+            case DeleteAgain one -> one.personal().equals(address) ? List.of(deleted(one)) : List.of();
             case ForgetLooks one -> uncopy(one.from(), Objects.requireNonNullElse(one.to(), until), one.items());
             case PersonWorkErased one -> uncopy(one.since(), until, null);
             case ItemsErased one -> uncopy(one.since(), Objects.requireNonNullElse(one.to(), until), one.items());
-            case ResultsErased one -> uncopy(one.since(), until, one.items());
+            case ChecksErased one -> uncopy(one.since(), until, one.items());
             case SessionSubject one -> one.session().equals(address) ? List.of(subject(one, until)) : List.of();
             default -> throw new IllegalArgumentException("No session hears of " + event.getClass());
         };

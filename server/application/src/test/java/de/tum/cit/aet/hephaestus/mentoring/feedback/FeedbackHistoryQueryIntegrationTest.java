@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
-import static de.tum.cit.aet.hephaestus.reviews.result.ResultTestFixtures.facts;
+import static de.tum.cit.aet.hephaestus.reviews.check.CheckTestFixtures.facts;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -18,15 +18,15 @@ import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckPresentation;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckSourceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.OwnFeedbackRefDTO;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultPresentation;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckHistoryEntry;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewContextResults;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewContextChecks;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -63,17 +63,17 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
     @Autowired
     FeedbackHistoryQueryService history;
 
-    @MockitoBean(extraInterfaces = ReviewContextResults.class)
-    ResultHistoryQuery permission;
+    @MockitoBean(extraInterfaces = ReviewContextChecks.class)
+    CheckHistoryQuery permission;
 
     @MockitoBean
-    ResultSourceAuthorization publicPermission;
+    CheckSourceAuthorization publicPermission;
 
     @MockitoBean
     FeedbackVisibilityService visibility;
 
     @Autowired
-    ResultPresentation presentation;
+    CheckPresentation presentation;
 
     /**
      * The history reads a page of pieces at once. Each batched read answers, for each row, what this test stubs for that
@@ -86,25 +86,25 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
             Collection<UUID> ids = call.getArgument(1);
             long viewerId = call.getArgument(2);
             SourceUsePurpose purpose = call.getArgument(3);
-            Map<UUID, ResultHistoryEntry> found = new HashMap<>();
+            Map<UUID, CheckHistoryEntry> found = new HashMap<>();
             if (ids != null)
                 ids.forEach(id ->
                         permission.find(workspaceId, id, viewerId, purpose).ifPresent(entry -> found.put(id, entry)));
             return found;
         });
         when(publicPermission.checkAll(anyLong(), any(), any())).thenAnswer(call -> {
-            Collection<ResultFacts> rows = call.getArgument(1);
+            Collection<CheckFacts> rows = call.getArgument(1);
             SourceUsePurpose purpose = call.getArgument(2);
-            Map<UUID, ResultSourceAuthorization.Check> checks = new HashMap<>();
+            Map<UUID, CheckSourceAuthorization.Check> checks = new HashMap<>();
             if (rows != null)
                 for (var row : rows) {
                     @Nullable HistoryCustody custody = publicPermission.custody(row);
                     checks.put(
                             row.id(),
                             custody == null
-                                    ? new ResultSourceAuthorization.Check(
+                                    ? new CheckSourceAuthorization.Check(
                                             new HistoryCustody(false, false, List.of(), List.of(), List.of()), false)
-                                    : new ResultSourceAuthorization.Check(
+                                    : new CheckSourceAuthorization.Check(
                                             custody, publicPermission.authorized(row, custody, purpose)));
                 }
             return checks;
@@ -125,7 +125,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
      */
     @Test
     void shouldListTheNewestPiecesInOrderAcrossThePageBoundary() {
-        var proof = negativeResult();
+        var proof = negativeCheck();
         authorize(proof);
         var rows = new ArrayList<Feedback>();
         for (var offset : List.of(3, 2, 2, 1)) {
@@ -253,7 +253,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
     @Test
     void shouldRedactUnavailableEvidenceWhileRetainingTheRecordedDeliveryState() {
         var row = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, AT);
-        var proof = result();
+        var proof = check();
         bind(row, proof);
         when(permission.find(workspace.getId(), proof.getId(), developerId, SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .thenReturn(Optional.empty());
@@ -277,7 +277,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
      */
     @Test
     void shouldShowHephaestusAndTheProfileOnlyTheFeedbackStatesTheDeveloperMayLearnOf() {
-        var proof = result();
+        var proof = check();
         authorize(proof);
         var visible = new ArrayList<UUID>();
         var hidden = new ArrayList<UUID>();
@@ -318,7 +318,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
     /** A withdrawn piece is gone for the developer: Hephaestus reads it as their Practice profile does. */
     @Test
     void shouldLeaveOutAWithdrawnPieceAsTheProfileDoes() {
-        var proof = result();
+        var proof = check();
         authorize(proof);
         var shown = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, AT);
         var withdrawn = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, AT);
@@ -353,7 +353,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
     @Test
     void shouldExposeAnAuthorizedReadyBriefWithoutInventingADelivery() {
         var row = piece(FeedbackDestination.CONVERSATION, FeedbackState.READY, null);
-        var proof = result();
+        var proof = check();
         bind(row, proof);
         authorize(proof);
         var entry = history.forDeveloper(workspace.getId(), developerId, AT.minusSeconds(1), 1)
@@ -368,7 +368,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
     @ParameterizedTest
     @EnumSource(names = {"ON_WORK", "CONVERSATION"})
     void shouldNameEveryProblemOfAResultThatThePieceNamesAsAWhole(FeedbackDestination destination) {
-        var proof = negativeResult();
+        var proof = negativeCheck();
         var row = destination == FeedbackDestination.ON_WORK
                 ? piece(destination, FeedbackState.DELIVERED, AT)
                 : piece(destination, FeedbackState.READY, null);
@@ -384,7 +384,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
     @Test
     void shouldReturnOnlyConfirmedWordsWhenASiblingRemainsUnknown() {
         var row = piece(FeedbackDestination.ON_WORK, FeedbackState.UNCONFIRMED, AT);
-        var proof = result();
+        var proof = check();
         bind(row, proof);
         authorize(proof);
         summary(row, FeedbackCopyState.WRITE_STARTED);
@@ -418,9 +418,9 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
     @Test
     void shouldCloseAPracticeInThePublicHistoryOnlyWhenEveryNoteOnItIsClosedAsFixed() {
         var row = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
-        var closed = result();
-        var summarized = result();
-        var mixed = result();
+        var closed = check();
+        var summarized = check();
+        var mixed = check();
         var proofs = List.of(closed, summarized, mixed);
         for (int ordinal = 0; ordinal < proofs.size(); ordinal++) {
             var proof = proofs.get(ordinal);
@@ -428,7 +428,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                     .id(FeedbackIds.basis(row.getId(), proof.getId(), null))
                     .workspaceId(workspace.getId())
                     .feedbackId(row.getId())
-                    .resultId(proof.getId())
+                    .checkId(proof.getId())
                     .developerId(developerId)
                     .ordinal(ordinal)
                     .build());
@@ -502,7 +502,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
     @Test
     void shouldWarnTheNextReviewAboutRepeatingADeletedNoteWithoutASummary() {
         var row = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
-        var proof = negativeResult();
+        var proof = negativeCheck();
         authorize(proof);
         var note = postedNote(row, proof, "https://github.com/acme/app/pull/7#discussion_r1", AT);
         PostgreSQLTestContainer.ownerJdbc()
@@ -519,8 +519,8 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
     @Test
     void shouldGiveEachNoteThePracticeAndIdentityOfTheProblemsItCites() {
         var row = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
-        var first = negativeResult();
-        var second = negativeResult();
+        var first = negativeCheck();
+        var second = negativeCheck();
         var proofs = List.of(first, second);
         for (int ordinal = 0; ordinal < proofs.size(); ordinal++) {
             var proof = proofs.get(ordinal);
@@ -529,7 +529,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                     .id(FeedbackIds.basis(row.getId(), proof.getId(), problemOf(proof)))
                     .workspaceId(workspace.getId())
                     .feedbackId(row.getId())
-                    .resultId(proof.getId())
+                    .checkId(proof.getId())
                     .problemId(problemOf(proof))
                     .developerId(developerId)
                     .ordinal(ordinal)
@@ -542,7 +542,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 FeedbackCopyKind.SUMMARY,
                 0,
                 List.of(new FeedbackCompositionTrace.Support(first.getId(), problemOf(first)))));
-        // Each note cites the problem of its own result.
+        // Each note cites the problem of its own check.
         for (int position = 1; position <= proofs.size(); position++) {
             var proof = proofs.get(position - 1);
             var copyId = FeedbackIds.copy(row.getId(), FeedbackCopyKind.LINE_NOTE, position);
@@ -609,12 +609,12 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
     @Test
     void shouldGiveEachNoteTheStateOfItsThreadAsTheMirrorOfTheProviderHoldsIt() {
         var row = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
-        var proof = result();
+        var proof = check();
         basis.saveAndFlush(TextSource.builder()
                 .id(FeedbackIds.basis(row.getId(), proof.getId(), null))
                 .workspaceId(workspace.getId())
                 .feedbackId(row.getId())
-                .resultId(proof.getId())
+                .checkId(proof.getId())
                 .developerId(developerId)
                 .ordinal(0)
                 .build());
@@ -671,14 +671,14 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 .isTrue();
     }
 
-    /** A posted line note at position 1 of the piece, resting on the result's problem, with its composition support. */
-    private FeedbackCopy postedNote(Feedback row, Result proof, String url, Instant postedAt) {
+    /** A posted line note at position 1 of the piece, resting on the check's problem, with its composition support. */
+    private FeedbackCopy postedNote(Feedback row, ReviewCheck proof, String url, Instant postedAt) {
         var problem = problemOf(proof);
         basis.saveAndFlush(TextSource.builder()
                 .id(FeedbackIds.basis(row.getId(), proof.getId(), problem))
                 .workspaceId(workspace.getId())
                 .feedbackId(row.getId())
-                .resultId(proof.getId())
+                .checkId(proof.getId())
                 .problemId(problem)
                 .developerId(developerId)
                 .ordinal(0)
@@ -718,37 +718,24 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         return note;
     }
 
-    private UUID problemOf(Result proof) {
+    private UUID problemOf(ReviewCheck proof) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT problem_id FROM sighting WHERE workspace_id = ? AND result_id = ?",
+                "SELECT problem_id FROM finding WHERE workspace_id = ? AND check_id = ?",
                 UUID.class,
                 workspace.getId(),
                 proof.getId()));
     }
 
-    private String slug(Result proof) {
+    private String slug(ReviewCheck proof) {
         return Objects.requireNonNull(
                 jdbc.queryForObject("SELECT slug FROM practice WHERE id = ?", String.class, proof.getPracticeId()));
     }
 
-    @Test
-    void shouldShowTheStoredWordsOfAReceiptThatThe10UpgradeBroughtFrom0x() {
-        var row = piece(FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, AT);
-        var proof = result();
-        bind(row, proof);
-        authorize(proof);
-        ChatReceipts.insert(jdbc, row, "Words that the upgrade kept on the receipt.", null);
-
-        var migrated = ownHistory(row);
-        assertThat(migrated.body())
-                .as("the copy is the only home of a migrated receipt's words")
-                .isEqualTo("Words that the upgrade kept on the receipt.");
-    }
 
     @Test
     void shouldShowNoWordsOfAReceiptOfThisReleaseWhoseAnswerWasDeleted() {
         var row = piece(FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, AT);
-        var proof = result();
+        var proof = check();
         bind(row, proof);
         authorize(proof);
         ChatReceipts.insert(jdbc, row, null, AT.minusSeconds(5));
@@ -768,7 +755,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
     @Test
     void shouldExposeConfirmedPublicCopyWordsWithoutReadingPrivateResultWords() {
         var row = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
-        var proof = result();
+        var proof = check();
         bind(row, proof);
         summary(row, FeedbackCopyState.POSTED);
         authorize(proof);
@@ -799,7 +786,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
     @Test
     void shouldUseConversationPermissionForPrivateFeedbackHistory() {
         var row = piece(FeedbackDestination.CONVERSATION, FeedbackState.READY, null);
-        var proof = result();
+        var proof = check();
         bind(row, proof);
         authorize(proof);
         when(permission.find(workspace.getId(), proof.getId(), developerId, SourceUsePurpose.CONVERSATIONAL_MENTORING))
@@ -809,7 +796,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         assertThat(entry.body()).isNull();
         assertThat(entry.state()).isEqualTo(FeedbackState.READY);
         assertThat(entry.practiceSlugs())
-                .as("an unauthorized result names no practice")
+                .as("an unauthorized check names no practice")
                 .isEmpty();
         verify(permission, never())
                 .find(workspace.getId(), proof.getId(), developerId, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW);
@@ -831,7 +818,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 .build());
     }
 
-    private void authorize(Result proof, UUID... sourceJobs) {
+    private void authorize(ReviewCheck proof, UUID... sourceJobs) {
         var custody = new HistoryCustody(true, false, List.of(), List.of(), List.of());
         when(publicPermission.custody(argThat(row -> row != null && row.id().equals(proof.getId()))))
                 .thenReturn(custody);
@@ -849,8 +836,8 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
     }
 
     /** {@code proof} as the developer may read it, from {@code sourceJobs}. */
-    private ResultHistoryEntry readable(Result proof, String practiceSlug, UUID... sourceJobs) {
-        return new ResultHistoryEntry(
+    private CheckHistoryEntry readable(ReviewCheck proof, String practiceSlug, UUID... sourceJobs) {
+        return new CheckHistoryEntry(
                 proof.getId(),
                 proof.getReviewId(),
                 proof.getPracticeId(),
@@ -867,19 +854,18 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 AT,
                 null,
                 null,
-                ResultHistoryEntry.StoredWorkVersion.UNKNOWN,
+                CheckHistoryEntry.StoredWorkVersion.UNKNOWN,
                 List.of(),
                 List.of(),
                 List.of(),
                 null,
-                new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), 42L, null, null, "GITHUB"),
+                new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), null),
                 ReviewOrigin.REQUEST,
                 null,
                 null,
                 null,
                 null,
                 null,
-                (short) 1,
                 List.of(sourceJobs),
                 List.of(),
                 List.of(),

@@ -165,8 +165,7 @@ public class HostBoardReviewController {
     @Operation(
             operationId = "getHostBoardReview",
             summary = "Read a review of a board",
-            description =
-                    "The review with its feedback and its observations. A review of another board is unknown here.")
+            description = "The review with its feedback and its checks. A review of another board is unknown here.")
     @ApiResponse(responseCode = "200", description = "The review", useReturnTypeSchema = true)
     @ApiResponse(
             responseCode = "401",
@@ -190,16 +189,16 @@ public class HostBoardReviewController {
     }
 
     @RateLimited(RateLimit.HOST_REVIEW_READ)
-    @GetMapping("/boards/{boardKey}/reviews/{reviewId}/results/{resultId}/evidence/{index}")
+    @GetMapping("/boards/{boardKey}/reviews/{reviewId}/checks/{checkId}/evidence/{index}")
     @Operation(operationId = "getBoardEvidence", summary = "Open a cited section of the board in the editor")
     public ResponseEntity<EvidencePiece> evidence(
             WorkspaceContext workspace,
             @PathVariable UUID boardKey,
             @PathVariable UUID reviewId,
-            @PathVariable UUID resultId,
+            @PathVariable UUID checkId,
             @PathVariable int index) {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
-                .body(reads.evidence(PersonAct.fromPrincipal(), workspace.id(), boardKey, reviewId, resultId, index));
+                .body(reads.evidence(PersonAct.fromPrincipal(), workspace.id(), boardKey, reviewId, checkId, index));
     }
 }

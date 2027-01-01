@@ -9,9 +9,9 @@ export { EvidenceReaderContext } from "@/integrations/citations/readers";
 
 /** Mount only inside an open disclosure on the developer’s own result. */
 export function OwnEvidenceReader({ workspaceSlug, reader, request, children }: OwnReaderProps) {
-	const { resultId, locator } = request;
+	const { checkId, locator } = request;
 	const { piece, ...query } = locator;
-	const options = getOwnEvidenceOptions({ path: { workspaceSlug, resultId, piece }, query });
+	const options = getOwnEvidenceOptions({ path: { workspaceSlug, checkId, piece }, query });
 	const read = useQuery({
 		...options,
 		queryKeyHashFn: (key) => hashKey([key, reader]),

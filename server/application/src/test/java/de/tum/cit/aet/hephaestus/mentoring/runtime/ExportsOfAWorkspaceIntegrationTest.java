@@ -94,7 +94,7 @@ class ExportsOfAWorkspaceIntegrationTest extends AbstractWorkspaceIntegrationTes
         var other = createWorkspace("other-space", "Other", "other-org", AccountType.ORG, persistUser("other-owner"));
         first = download(affected, "First");
         second = download(affected, "Second");
-        withoutMentor = ready(member(affected, "Without a Mentor"));
+        withoutMentor = ready(member(affected, "Without a personal session"));
         elsewhere = download(other, "Elsewhere");
         SlackThreadTestSupport.connect(connections, affected.getId(), TEAM);
         assertThat(isOffered(first)).isTrue();
@@ -105,7 +105,7 @@ class ExportsOfAWorkspaceIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .post(anyString(), eq(affected.getId()), anyString(), anyString(), anyString(), any());
     }
 
-    /** The message has no known sender, so it can be in the export of each person with a Mentor there. */
+    /** The message has no known sender, so it can be in the export of each person with a personal session there. */
     @Test
     void shouldEndTheDownloadsOfTheWorkspaceWhenAMessageWithoutAKnownSenderIsDeleted() {
         slack.handleDelete(TEAM, "D7", "", "1767225600.000001", EventSteps.untracked());
@@ -143,7 +143,7 @@ class ExportsOfAWorkspaceIntegrationTest extends AbstractWorkspaceIntegrationTes
                     .post(
                             eq("event"),
                             eq(affected.getId()),
-                            eq("session:" + Sessions.mentor(affected.getId(), download.account())),
+                            eq("session:" + Sessions.personal(affected.getId(), download.account())),
                             eq("system"),
                             anyString(),
                             argThat((JsonNode input) ->
@@ -168,7 +168,7 @@ class ExportsOfAWorkspaceIntegrationTest extends AbstractWorkspaceIntegrationTes
         long account = member(workspace, name);
         owner.update(
                 "INSERT INTO session(address,workspace_id,account_id) VALUES (?,?,?)",
-                Sessions.mentor(workspace.getId(), account),
+                Sessions.personal(workspace.getId(), account),
                 workspace.getId(),
                 account);
         return ready(account);

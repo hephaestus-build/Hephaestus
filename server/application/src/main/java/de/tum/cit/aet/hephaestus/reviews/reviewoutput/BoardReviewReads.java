@@ -3,11 +3,11 @@ package de.tum.cit.aet.hephaestus.reviews.reviewoutput;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewAvailability;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewResultDTO;
+import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewCheckDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackReads;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -40,8 +40,8 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class BoardReviewReads {
-    /** A board review has at most one result for each chosen practice. */
-    private static final int MAX_RESULTS = 100;
+    /** A board review has at most one check for each chosen practice. */
+    private static final int MAX_CHECKS = 100;
 
     private static final int MAX_REVIEWS = 20;
 
@@ -52,12 +52,12 @@ public class BoardReviewReads {
     private final BoardSectionReader sections;
     private final ItemIndexService items;
     private final BoardReviewOutputRepository output;
-    private final ReviewResultQueryService presentation;
+    private final ReviewCheckQueryService presentation;
     private final BoardFeedbackReads feedback;
     private final ItemOrigins.References references;
 
     /**
-     * @param open whether something can still come: the review runs, or the Mentor still writes
+     * @param open whether something can still come: the review runs, or Hephaestus still writes
      * @param feedback null while there is none
      */
     public record BoardReview(
@@ -68,11 +68,11 @@ public class BoardReviewReads {
             BoardFeedbackReads.@Nullable Written feedback,
             ProviderReference reference) {}
 
-    /** @param results newest first */
-    public record Detail(BoardReview review, List<BoardResult> results) {}
+    /** @param checks newest first */
+    public record Detail(BoardReview review, List<BoardCheck> checks) {}
 
-    /** @param citations the elements of the board that the result rests on, in citation order */
-    public record BoardResult(ReviewResultDTO result, List<Citation> citations) {}
+    /** @param citations the elements of the board that the check rests on, in citation order */
+    public record BoardCheck(ReviewCheckDTO check, List<Citation> citations) {}
 
     /** @param label what the reviewed version calls the element; null when it holds no such element */
     public record Citation(String elementId, @Nullable String label) {}
@@ -95,28 +95,28 @@ public class BoardReviewReads {
         if (board == null) return Optional.empty();
         var review = reviews.findOfBoard(workspaceId, board.itemId(), reviewId).orElse(null);
         if (review == null) return Optional.empty();
-        var results = results(workspaceId, review);
+        var checks = checks(workspaceId, review);
         // Asked after the rows: a version that ended during this read shows nothing, never a part.
         return present(workspaceId, board, List.of(review)).stream()
                 .findFirst()
-                .map(shown -> new Detail(shown, results));
+                .map(shown -> new Detail(shown, checks));
     }
 
     @Transactional(readOnly = true)
     public EvidencePiece evidence(
-            PersonAct act, long workspaceId, UUID boardKey, UUID reviewId, UUID resultId, int index) {
+            PersonAct act, long workspaceId, UUID boardKey, UUID reviewId, UUID checkId, int index) {
         var board = board(act, workspaceId, boardKey).orElse(null);
         if (board == null || index < 0) return EvidencePiece.UNAVAILABLE;
         var review = reviews.findOfBoard(workspaceId, board.itemId(), reviewId).orElse(null);
         if (review == null || review.getItemVersion() == null) return EvidencePiece.UNAVAILABLE;
-        var result = output.findByWorkspaceIdAndReviewIdAndId(workspaceId, reviewId, resultId)
+        var check = output.findByWorkspaceIdAndReviewIdAndId(workspaceId, reviewId, checkId)
                 .orElse(null);
-        if (result == null
-                || result.getItemId() != board.itemId()
-                || !review.getItemVersion().equals(result.getRevision())
-                || !presentation.readableOnBoard(workspaceId, Set.of(resultId)).contains(resultId))
+        if (check == null
+                || check.getItemId() != board.itemId()
+                || !review.getItemVersion().equals(check.getRevision())
+                || !presentation.readableOnBoard(workspaceId, Set.of(checkId)).contains(checkId))
             return EvidencePiece.UNAVAILABLE;
-        var elements = presentation.citedElements(workspaceId, List.of(result)).getOrDefault(resultId, List.of());
+        var elements = presentation.citedElements(workspaceId, List.of(check)).getOrDefault(checkId, List.of());
         if (index >= elements.size()) return EvidencePiece.UNAVAILABLE;
         UUID version;
         try {
@@ -130,7 +130,7 @@ public class BoardReviewReads {
 
     private Optional<Board> board(PersonAct act, long workspaceId, UUID boardKey) {
         return captures.boardWithKey(act, workspaceId, boardKey)
-                .flatMap(boardId -> items.findSource(workspaceId, ItemKind.CAPTURED_BOARD, boardId)
+                .flatMap(boardId -> items.findSubmission(workspaceId, ItemKind.CAPTURED_BOARD, boardId)
                         .map(item -> new Board(boardId, item.itemId())));
     }
 
@@ -163,25 +163,25 @@ public class BoardReviewReads {
                 .toList();
     }
 
-    private List<BoardResult> results(long workspaceId, Review review) {
+    private List<BoardCheck> checks(long workspaceId, Review review) {
         var version = review.getItemVersion();
         if (version == null) return List.of();
-        var found = output.findNewest(workspaceId, review.getId(), MAX_RESULTS);
-        var loaded = found.stream().collect(Collectors.toMap(Result::getId, Function.identity()));
-        var shown = presentation.boardResults(workspaceId, found);
+        var found = output.findNewest(workspaceId, review.getId(), MAX_CHECKS);
+        var loaded = found.stream().collect(Collectors.toMap(ReviewCheck::getId, Function.identity()));
+        var shown = presentation.boardChecks(workspaceId, found);
         var elements = presentation.citedElements(
                 workspaceId,
                 shown.stream()
-                        .filter(result -> !result.withheld())
-                        .flatMap(result -> Optional.ofNullable(loaded.get(result.id())).stream())
+                        .filter(check -> !check.withheld())
+                        .flatMap(check -> Optional.ofNullable(loaded.get(check.id())).stream())
                         .toList());
         var cited = new HashSet<String>();
         elements.values().forEach(cited::addAll);
         Map<String, String> labels = boards.labels(workspaceId, UUID.fromString(version), cited);
         return shown.stream()
-                .map(result -> new BoardResult(
-                        result,
-                        elements.getOrDefault(result.id(), List.of()).stream()
+                .map(check -> new BoardCheck(
+                        check,
+                        elements.getOrDefault(check.id(), List.of()).stream()
                                 .map(element -> new Citation(element, labels.get(element)))
                                 .toList()))
                 .toList();

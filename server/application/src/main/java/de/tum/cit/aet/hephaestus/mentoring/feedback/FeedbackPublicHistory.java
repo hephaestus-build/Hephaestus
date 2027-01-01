@@ -10,14 +10,14 @@ import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
-import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
-import de.tum.cit.aet.hephaestus.reviews.result.FeedbackViews;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckSourceAuthorization;
+import de.tum.cit.aet.hephaestus.reviews.check.FeedbackViews;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemIdentityQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.MirroredThreadStateQuery;
@@ -46,14 +46,14 @@ public class FeedbackPublicHistory {
     private final FeedbackViews views;
     private final FeedbackReviews reviews;
     private final ObjectMapper mapper;
-    private final ResultSourceAuthorization sourceAuthorization;
+    private final CheckSourceAuthorization sourceAuthorization;
     private final Practices practices;
     private final FeedbackCopyRepository copies;
     private final ProblemIdentityQuery problemIdentities;
     private final List<MirroredThreadStateQuery> mirroredThreads;
     private final FeedbackCopiedIdentities copied;
 
-    public record AuthorizedSupport(UUID resultId, String practiceSlug, HistoryCustody custody) {}
+    public record AuthorizedSupport(UUID checkId, String practiceSlug, HistoryCustody custody) {}
 
     /** The identity of each of {@code problemIds} that has one, read in one query for a page of the history. */
     public Map<UUID, String> identities(long workspaceId, Collection<UUID> problemIds) {
@@ -89,47 +89,48 @@ public class FeedbackPublicHistory {
     }
 
     /**
-     * The results of the workspace whose custody and source {@code purpose} may use, each with its practice's slug and
-     * keyed by its id. They are decided in one read; a refused result, or one whose practice is gone, is absent.
+     * The checks of the workspace whose custody and source {@code purpose} may use, each with its practice's slug and
+     * keyed by its id. They are decided in one read; a refused check, or one whose practice is gone, is absent.
      */
     public Map<UUID, AuthorizedSupport> authorizeAll(
-            long workspaceId, Collection<ResultFacts> results, SourceUsePurpose purpose) {
-        var checks = sourceAuthorization.checkAll(workspaceId, results, purpose);
-        var permitted = results.stream()
-                .filter(result -> {
-                    var check = checks.get(result.id());
-                    return check != null && check.permitted();
+            long workspaceId, Collection<CheckFacts> checks, SourceUsePurpose purpose) {
+        var permissions = sourceAuthorization.checkAll(workspaceId, checks, purpose);
+        var permitted = checks.stream()
+                .filter(check -> {
+                    var permission = permissions.get(check.id());
+                    return permission != null && permission.permitted();
                 })
                 .toList();
         if (permitted.isEmpty()) return Map.of();
         var present = practices.practices(
-                workspaceId, permitted.stream().map(ResultFacts::practiceId).collect(Collectors.toSet()));
+                workspaceId, permitted.stream().map(CheckFacts::practiceId).collect(Collectors.toSet()));
         Map<UUID, AuthorizedSupport> authorized = new HashMap<>();
-        for (var result : permitted) {
-            var practice = present.get(result.practiceId());
+        for (var check : permitted) {
+            var practice = present.get(check.practiceId());
             if (practice != null && practice.inUse())
                 authorized.put(
-                        result.id(),
+                        check.id(),
                         new AuthorizedSupport(
-                                result.id(),
+                                check.id(),
                                 practice.slug(),
-                                Objects.requireNonNull(checks.get(result.id())).custody()));
+                                Objects.requireNonNull(permissions.get(check.id()))
+                                        .custody()));
         }
         return authorized;
     }
 
     /**
-     * What a delivered piece on the work rests on: its results, those that the reader may use, and the identity of each
+     * What a delivered piece on the work rests on: its checks, those that the reader may use, and the identity of each
      * problem that its basis names. Identities and the mirrored state of each note's thread are read once for a page of
      * the history.
      */
     public record PublicSupport(
-            List<ResultFacts> results,
+            List<CheckFacts> checks,
             List<AuthorizedSupport> authorized,
             Map<UUID, String> identities,
             Map<String, NoteThreadState> threadStates) {
         public PublicSupport {
-            results = List.copyOf(results);
+            checks = List.copyOf(checks);
             authorized = List.copyOf(authorized);
             identities = Map.copyOf(identities);
             threadStates = Map.copyOf(threadStates);
@@ -139,8 +140,8 @@ public class FeedbackPublicHistory {
     /** One delivered piece on the work as the public history shows it. */
     public JsonNode render(
             Feedback row, PublicSupport support, List<FeedbackCopy> confirmed, boolean withdrawn, boolean textAllowed) {
-        Currentness freshness = currentness(row.getWorkspaceId(), support.results());
-        var byId = support.authorized().stream().collect(Collectors.toMap(AuthorizedSupport::resultId, entry -> entry));
+        Currentness freshness = currentness(row.getWorkspaceId(), support.checks());
+        var byId = support.authorized().stream().collect(Collectors.toMap(AuthorizedSupport::checkId, entry -> entry));
         var review = reviews.trace(row.getWorkspaceId(), row.getReviewId()).orElseThrow();
         var closed = confirmed.isEmpty()
                 ? Set.<UUID>of()
@@ -167,14 +168,14 @@ public class FeedbackPublicHistory {
                 freshness,
                 withdrawn,
                 closedPractices(trace, confirmed, closed, byId),
-                support.results().stream()
-                        .map(result -> new PublicBasis(
-                                result.id(),
-                                Objects.requireNonNull(byId.get(result.id())).practiceSlug(),
-                                result.practiceVersionId() == null
+                support.checks().stream()
+                        .map(check -> new PublicBasis(
+                                check.id(),
+                                Objects.requireNonNull(byId.get(check.id())).practiceSlug(),
+                                check.practiceVersionId() == null
                                         ? null
-                                        : result.practiceVersionId().toString(),
-                                result.outcome()))
+                                        : check.practiceVersionId().toString(),
+                                check.outcome()))
                         .toList(),
                 confirmed.stream()
                         .map(copy -> new PublicCopy(
@@ -199,8 +200,8 @@ public class FeedbackPublicHistory {
         return mapper.valueToTree(projection);
     }
 
-    /** Whether the claim a piece of feedback rests on still holds: its least current supporting result decides. */
-    public Currentness currentness(long workspaceId, List<ResultFacts> support) {
+    /** Whether the claim a piece of feedback rests on still holds: its least current supporting check decides. */
+    public Currentness currentness(long workspaceId, List<CheckFacts> support) {
         if (support.isEmpty()) return Currentness.UNVERIFIABLE;
         var currentness = views.currentness(workspaceId, support);
         return currentness.contains(Currentness.UNVERIFIABLE)
@@ -210,7 +211,7 @@ public class FeedbackPublicHistory {
 
     /**
      * The practices that this piece no longer advises on: it has a note that rests on the practice, and each such note
-     * is closed as fixed. A practice that only the summary rests on stays standing. A note rests on the results that
+     * is closed as fixed. A practice that only the summary rests on stays standing. A note rests on the checks that
      * its composition support names.
      */
     private List<String> closedPractices(
@@ -224,7 +225,7 @@ public class FeedbackPublicHistory {
         for (var copy : confirmed) {
             if (copy.getKind() == FeedbackCopyKind.SUMMARY) continue;
             var practices = NoteCitations.support(trace, copy).stream()
-                    .map(basis -> byId.get(basis.resultId()))
+                    .map(basis -> byId.get(basis.checkId()))
                     .filter(Objects::nonNull)
                     .map(AuthorizedSupport::practiceSlug)
                     .toList();
@@ -235,7 +236,7 @@ public class FeedbackPublicHistory {
     }
 
     /**
-     * The problems that each note cites, by practice and identity. A problem of a result that the read did not
+     * The problems that each note cites, by practice and identity. A problem of a check that the read did not
      * authorize is left out.
      */
     private static Map<UUID, List<NoteCitations.Cite>> cites(
@@ -245,7 +246,7 @@ public class FeedbackPublicHistory {
             Map<UUID, String> identities) {
         if (trace == null || identities.isEmpty()) return Map.of();
         var practices = new HashMap<UUID, String>();
-        byId.forEach((resultId, support) -> practices.put(resultId, support.practiceSlug()));
+        byId.forEach((checkId, support) -> practices.put(checkId, support.practiceSlug()));
         var cites = new HashMap<UUID, List<NoteCitations.Cite>>();
         for (var copy : confirmed)
             if (NoteCitations.note(copy))
@@ -276,7 +277,7 @@ public class FeedbackPublicHistory {
 
     @JsonInclude(JsonInclude.Include.ALWAYS)
     private record PublicBasis(
-            UUID resultId, String practiceSlug, @Nullable String practiceVersionId, ResultOutcome outcome) {}
+            UUID checkId, String practiceSlug, @Nullable String practiceVersionId, CheckOutcome outcome) {}
 
     @JsonInclude(JsonInclude.Include.ALWAYS)
     private record PublicCopy(

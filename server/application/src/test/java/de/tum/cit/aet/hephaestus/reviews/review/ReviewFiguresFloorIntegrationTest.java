@@ -5,10 +5,10 @@ import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -56,20 +56,20 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldWithholdZeroCountsAlongWithOtherCountsInAWithheldGroup() {
-        reviewWithFeedback(scenario, ResultOutcome.MET, DAY.plusSeconds(3600));
+        reviewWithFeedback(scenario, CheckOutcome.MET, DAY.plusSeconds(3600));
 
         var overview = body("/overview" + ONE_DAY);
 
         for (var figure : List.of(
                 "/reviews/complete",
                 "/reviews/failed",
-                "/results",
+                "/checks",
                 "/resultsMarkedIncorrect",
                 "/feedback",
                 "/buckets/0/reviews",
-                "/buckets/0/results",
+                "/buckets/0/checks",
                 "/buckets/0/feedback",
-                "/practices/0/results",
+                "/practices/0/checks",
                 "/practices/0/resultsMarkedIncorrect",
                 "/practices/0/feedback")) {
             assertThat(overview.at(figure).isNull()).as(figure).isTrue();
@@ -96,48 +96,48 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
     void shouldGiveTheOverviewFiguresForFiveReviewsInAPeriod() {
         IntStream.range(0, 5)
                 .forEach(i ->
-                        reviewWithFeedback(data.onOtherWork(scenario), ResultOutcome.MET, DAY.plusSeconds(3600L + i)));
+                        reviewWithFeedback(data.onOtherWork(scenario), CheckOutcome.MET, DAY.plusSeconds(3600L + i)));
 
         var overview = body("/overview" + ONE_DAY);
 
         assertThat(overview.at("/reviews/complete").asInt()).isEqualTo(5);
         assertThat(overview.at("/reviews/failed").isInt()).isTrue();
         assertThat(overview.at("/reviews/failed").asInt()).isZero();
-        assertThat(overview.at("/results/met").asInt()).isEqualTo(5);
-        assertThat(overview.at("/results/notMet").asInt()).isZero();
+        assertThat(overview.at("/checks/met").asInt()).isEqualTo(5);
+        assertThat(overview.at("/checks/notMet").asInt()).isZero();
         assertThat(overview.at("/resultsMarkedIncorrect").asInt()).isZero();
         assertThat(overview.at("/feedback/delivered").asInt()).isEqualTo(5);
         assertThat(overview.at("/buckets/0/reviews").asInt()).isEqualTo(5);
-        assertThat(overview.at("/buckets/0/results").asInt()).isEqualTo(5);
+        assertThat(overview.at("/buckets/0/checks").asInt()).isEqualTo(5);
         assertThat(overview.at("/buckets/0/feedback").asInt()).isEqualTo(5);
-        assertThat(overview.at("/practices/0/results/met").asInt()).isEqualTo(5);
+        assertThat(overview.at("/practices/0/checks/met").asInt()).isEqualTo(5);
         assertThat(overview.at("/practices/0/feedback/delivered").asInt()).isEqualTo(5);
     }
 
-    /** Two windows that differ by one review give its outcome away, so each counted observation is one staff can open. */
+    /** Two windows that differ by one review give its outcome away, so each counted check is one staff can open. */
     @Test
-    void shouldKeepAPersonalObservationOutOfEveryFigureThatCouldGiveItsOutcomeAway() {
+    void shouldKeepAPersonalCheckOutOfEveryFigureThatCouldGiveItsOutcomeAway() {
         IntStream.range(0, 5)
                 .forEach(i ->
-                        reviewWithFeedback(data.onOtherWork(scenario), ResultOutcome.MET, DAY.plusSeconds(3600L + i)));
+                        reviewWithFeedback(data.onOtherWork(scenario), CheckOutcome.MET, DAY.plusSeconds(3600L + i)));
         var before = body("/overview" + ONE_DAY);
 
         var at = DAY.plusSeconds(7200);
         IntStream.range(0, 5).forEach(i -> {
             var practice = i == 0 ? otherPractice("personal-only") : scenario;
-            var personal = createdAt(data.result(data.onOtherWork(practice), ResultOutcome.NOT_MET, at), at);
+            var personal = createdAt(data.check(data.onOtherWork(practice), CheckOutcome.NOT_MET, at), at);
             data.mark(
                     personal,
-                    ResultMarkKind.INCORRECT,
+                    CheckMarkKind.INCORRECT,
                     Objects.requireNonNull(scenario.account().getId()));
             new BoardReviewRows(jdbc)
                     .feedback(personal.getReviewId(), personal, "PRACTICE_PAGE", "DELIVERED", null, true);
         });
         var after = body("/overview" + ONE_DAY);
 
-        for (var figure : List.of("/results", "/resultsMarkedIncorrect", "/practices", "/buckets/0/results"))
+        for (var figure : List.of("/checks", "/resultsMarkedIncorrect", "/practices", "/buckets/0/checks"))
             assertThat(after.at(figure)).as(figure).isEqualTo(before.at(figure));
-        assertThat(after.at("/results/met").asInt()).isEqualTo(5);
+        assertThat(after.at("/checks/met").asInt()).isEqualTo(5);
         assertThat(after.at("/reviews/complete").asInt()).isEqualTo(10);
         assertThat(after.at("/feedback/delivered").asInt()).isEqualTo(10);
         assertThat(after.at("/buckets/0/feedback").asInt()).isEqualTo(10);
@@ -147,30 +147,29 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldNotLetPersonalReviewsLiftAPracticeRowOverItsFloor() {
         IntStream.range(0, 4)
-                .forEach(i -> review(data.onOtherWork(scenario), ResultOutcome.MET, DAY.plusSeconds(3600L + i)));
+                .forEach(i -> review(data.onOtherWork(scenario), CheckOutcome.MET, DAY.plusSeconds(3600L + i)));
         var at = DAY.plusSeconds(7200);
-        IntStream.range(0, 5)
-                .forEach(i -> createdAt(data.result(data.onOtherWork(scenario), ResultOutcome.MET, at), at));
+        IntStream.range(0, 5).forEach(i -> createdAt(data.check(data.onOtherWork(scenario), CheckOutcome.MET, at), at));
         var busy = otherPractice("busy-practice");
         IntStream.range(0, 5)
-                .forEach(i -> review(data.onOtherWork(busy), ResultOutcome.MET, DAY.plusSeconds(3700L + i)));
+                .forEach(i -> review(data.onOtherWork(busy), CheckOutcome.MET, DAY.plusSeconds(3700L + i)));
 
         var overview = body("/overview" + ONE_DAY);
 
         var practices = overview.get("practices");
         assertSoftly(softly -> {
             // The total minus the shown five would give the four away, so the total is withheld with the row.
-            softly.assertThat(overview.at("/results/met").isNull())
+            softly.assertThat(overview.at("/checks/met").isNull())
                     .as("total withheld")
                     .isTrue();
             softly.assertThat(slugs(practices))
                     .as("withheld row last")
                     .containsExactly(
                             busy.practice().getSlug(), scenario.practice().getSlug());
-            softly.assertThat(row(practices, busy).at("/results/met").asInt())
+            softly.assertThat(row(practices, busy).at("/checks/met").asInt())
                     .as("busy row")
                     .isEqualTo(5);
-            softly.assertThat(row(practices, scenario).path("results").isNull())
+            softly.assertThat(row(practices, scenario).path("checks").isNull())
                     .as("small row withheld")
                     .isTrue();
         });
@@ -179,25 +178,25 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldWithholdASingleCellReadFromFewerThanFiveReviewsInsideAShownGroup() {
         IntStream.range(0, 5)
-                .forEach(i -> review(data.onOtherWork(scenario), ResultOutcome.MET, DAY.plusSeconds(3600L + i)));
-        review(data.onOtherWork(scenario), ResultOutcome.NOT_MET, DAY.plusSeconds(7200));
+                .forEach(i -> review(data.onOtherWork(scenario), CheckOutcome.MET, DAY.plusSeconds(3600L + i)));
+        review(data.onOtherWork(scenario), CheckOutcome.NOT_MET, DAY.plusSeconds(7200));
 
         var overview = body("/overview" + ONE_DAY);
 
-        assertThat(overview.at("/results/met").asInt()).isEqualTo(5);
-        assertThat(overview.at("/results/notMet").isNull()).isTrue();
-        assertThat(overview.at("/results/doesNotApply").asInt()).isZero();
-        assertThat(overview.at("/buckets/0/results").isNull()).isTrue();
-        assertThat(overview.at("/practices/0/results/met").asInt()).isEqualTo(5);
-        assertThat(overview.at("/practices/0/results/notMet").isNull()).isTrue();
+        assertThat(overview.at("/checks/met").asInt()).isEqualTo(5);
+        assertThat(overview.at("/checks/notMet").isNull()).isTrue();
+        assertThat(overview.at("/checks/doesNotApply").asInt()).isZero();
+        assertThat(overview.at("/buckets/0/checks").isNull()).isTrue();
+        assertThat(overview.at("/practices/0/checks/met").asInt()).isEqualTo(5);
+        assertThat(overview.at("/practices/0/checks/notMet").isNull()).isTrue();
     }
 
     @Test
     void shouldCountResultsByTheReviewsBehindThemAndNotByTheirNumber() {
-        var result = review(scenario, ResultOutcome.MET, DAY.plusSeconds(3600));
+        var check = review(scenario, CheckOutcome.MET, DAY.plusSeconds(3600));
         var rows = new BoardReviewRows(jdbc);
         IntStream.range(0, 5)
-                .forEach(i -> rows.feedback(result.getReviewId(), result, "PRACTICE_PAGE", "DELIVERED", null, true));
+                .forEach(i -> rows.feedback(check.getReviewId(), check, "PRACTICE_PAGE", "DELIVERED", null, true));
 
         var overview = body("/overview" + ONE_DAY);
 
@@ -208,39 +207,39 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldSortWithheldPracticeRowsAfterTheShownRowsAsOneGroup() {
         // The scenario's own practice is created first and has one review, so its row would lead.
-        review(scenario, ResultOutcome.MET, DAY.plusSeconds(3600));
+        review(scenario, CheckOutcome.MET, DAY.plusSeconds(3600));
         var busy = otherPractice("zz-busy-practice");
         IntStream.range(0, 5)
-                .forEach(i -> review(data.onOtherWork(busy), ResultOutcome.MET, DAY.plusSeconds(3700L + i)));
+                .forEach(i -> review(data.onOtherWork(busy), CheckOutcome.MET, DAY.plusSeconds(3700L + i)));
 
         var practices = body("/overview" + ONE_DAY).get("practices");
 
         assertThat(slugs(practices))
                 .containsExactly(busy.practice().getSlug(), scenario.practice().getSlug());
-        assertThat(practices.get(1).get("results").isNull()).isTrue();
+        assertThat(practices.get(1).get("checks").isNull()).isTrue();
     }
 
     @Test
     void shouldWithholdOnlyThePracticeWithASmallUnmarkedRemainderAndItsContainingTotals() {
         long developer = Objects.requireNonNull(scenario.account().getId());
         IntStream.range(0, 5).forEach(i -> {
-            var result = review(data.onOtherWork(scenario), ResultOutcome.NOT_MET, DAY.plusSeconds(3600L + i));
-            data.mark(result, ResultMarkKind.INCORRECT, developer);
+            var check = review(data.onOtherWork(scenario), CheckOutcome.NOT_MET, DAY.plusSeconds(3600L + i));
+            data.mark(check, CheckMarkKind.INCORRECT, developer);
         });
-        review(scenario, ResultOutcome.NOT_MET, DAY.plusSeconds(3700));
+        review(scenario, CheckOutcome.NOT_MET, DAY.plusSeconds(3700));
         var other = otherPractice("independent-practice");
         IntStream.range(0, 20)
-                .forEach(i -> review(data.onOtherWork(other), ResultOutcome.MET, DAY.plusSeconds(3800L + i)));
+                .forEach(i -> review(data.onOtherWork(other), CheckOutcome.MET, DAY.plusSeconds(3800L + i)));
 
         var overview = body("/overview" + ONE_DAY);
 
-        assertThat(overview.get("results").isNull()).isTrue();
-        assertThat(overview.at("/buckets/0/results").isNull()).isTrue();
+        assertThat(overview.get("checks").isNull()).isTrue();
+        assertThat(overview.at("/buckets/0/checks").isNull()).isTrue();
         for (var practice : overview.get("practices")) {
             if (practice.path("practiceSlug").asString().equals(other.practice().getSlug())) {
-                assertThat(practice.at("/results/met").asInt()).isEqualTo(20);
+                assertThat(practice.at("/checks/met").asInt()).isEqualTo(20);
             } else {
-                assertThat(practice.path("results").isNull()).isTrue();
+                assertThat(practice.path("checks").isNull()).isTrue();
                 assertThat(practice.path("resultsMarkedIncorrect").asInt()).isEqualTo(5);
             }
         }
@@ -252,7 +251,7 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldSnapTheOverviewWindowToUtcDaysAndStartBucketsAtUtcMidnight() {
         IntStream.range(0, 5)
-                .forEach(i -> review(data.onOtherWork(scenario), ResultOutcome.MET, DAY.plusSeconds(3600L + i)));
+                .forEach(i -> review(data.onOtherWork(scenario), CheckOutcome.MET, DAY.plusSeconds(3600L + i)));
 
         var overview = body("/overview?from=2026-03-10T10:00:00Z&to=2026-03-10T11:00:00Z&zone=Pacific/Kiritimati");
 
@@ -352,25 +351,25 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
         assertThat(timing.get("finishedSharesUnavailable").isNull()).isTrue();
     }
 
-    private Result review(Scenario of, ResultOutcome outcome, Instant at) {
-        return createdAt(data.operationalResult(of, outcome, at), at);
+    private ReviewCheck review(Scenario of, CheckOutcome outcome, Instant at) {
+        return createdAt(data.operationalCheck(of, outcome, at), at);
     }
 
-    private Result createdAt(Result result, Instant at) {
+    private ReviewCheck createdAt(ReviewCheck check, Instant at) {
         jdbc.sql("UPDATE review SET created_at = :at, completed_at = :completed WHERE id = :id")
                 .param("at", Timestamp.from(at))
                 .param("completed", Timestamp.from(at.plusSeconds(600)))
-                .param("id", result.getReviewId())
+                .param("id", check.getReviewId())
                 .update();
-        return result;
+        return check;
     }
 
     /** A completed review whose one run waited thirty seconds and then started. */
     private void timed(Scenario of, Instant at) {
-        var result = review(of, ResultOutcome.MET, at);
+        var check = review(of, CheckOutcome.MET, at);
         data.run(
-                result.getWorkspaceId(),
-                result.getReviewId(),
+                check.getWorkspaceId(),
+                check.getReviewId(),
                 at.plusSeconds(30),
                 at.plusSeconds(60),
                 at.plusSeconds(600));
@@ -380,24 +379,24 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
         var at = DAY.plusSeconds(3600);
         var accepted = at.plusSeconds(150);
         var completed = accepted.plusSeconds(secondsPastAcceptance);
-        var result = data.result(of, ResultOutcome.MET, at, accepted);
-        data.run(result.getWorkspaceId(), result.getReviewId(), at.plusSeconds(30), at.plusSeconds(60), completed);
+        var check = data.check(of, CheckOutcome.MET, at, accepted);
+        data.run(check.getWorkspaceId(), check.getReviewId(), at.plusSeconds(30), at.plusSeconds(60), completed);
         jdbc.sql("UPDATE review SET completed_at = :completed WHERE id = :id")
                 .param("completed", Timestamp.from(completed))
-                .param("id", result.getReviewId())
+                .param("id", check.getReviewId())
                 .update();
         JdbcClient.create(PostgreSQLTestContainer.ownerJdbc())
                 .sql("UPDATE review SET work_feedback_at = :accepted WHERE id = :id")
                 .param("accepted", Timestamp.from(accepted))
-                .param("id", result.getReviewId())
+                .param("id", check.getReviewId())
                 .update();
         var rows = new BoardReviewRows(jdbc);
-        rows.postedCopy(result, rows.feedback(result.getReviewId(), result, "ON_WORK", "DELIVERED", null, true));
+        rows.postedCopy(check, rows.feedback(check.getReviewId(), check, "ON_WORK", "DELIVERED", null, true));
     }
 
-    private void reviewWithFeedback(Scenario of, ResultOutcome outcome, Instant at) {
-        var result = review(of, outcome, at);
-        new BoardReviewRows(jdbc).feedback(result.getReviewId(), result, "PRACTICE_PAGE", "DELIVERED", null, true);
+    private void reviewWithFeedback(Scenario of, CheckOutcome outcome, Instant at) {
+        var check = review(of, outcome, at);
+        new BoardReviewRows(jdbc).feedback(check.getReviewId(), check, "PRACTICE_PAGE", "DELIVERED", null, true);
     }
 
     private Scenario otherPractice(String slug) {

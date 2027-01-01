@@ -16,9 +16,9 @@ public enum SilenceReason {
     NEWER_REVIEW,
     /** The work changed before the review could use it. */
     WORK_CHANGED,
-    /** The review records observations and gives no feedback. */
-    OBSERVATIONS_ONLY,
-    /** The review recorded observations, but no permitted model could write personal feedback. */
+    /** The review records checks and gives no feedback. */
+    CHECKS_ONLY,
+    /** The review recorded checks, but no permitted model could write personal feedback. */
     MODEL_UNAVAILABLE,
     /** The review gives feedback only on the work, never to one person. */
     WORK_ONLY,
@@ -49,13 +49,8 @@ public enum SilenceReason {
         return switch (this) {
             case NOTHING_TO_SAY, NOT_ENABLED, NO_LINKED_AUTHOR, PERSON_NOT_ELIGIBLE, MODEL_UNAVAILABLE, NO_FEEDBACK ->
                 NO_FEEDBACK;
-            case REVIEW_NOT_FINISHED,
-                    NEWER_REVIEW,
-                    WORK_CHANGED,
-                    OBSERVATIONS_ONLY,
-                    WORK_ONLY,
-                    PERSON_ONLY,
-                    NOT_WRITTEN -> this;
+            case REVIEW_NOT_FINISHED, NEWER_REVIEW, WORK_CHANGED, CHECKS_ONLY, WORK_ONLY, PERSON_ONLY, NOT_WRITTEN ->
+                this;
         };
     }
 }

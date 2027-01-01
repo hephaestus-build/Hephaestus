@@ -18,6 +18,7 @@ public record ItemContent(String item, String version, List<Part> parts) {
             throw new IllegalArgumentException("Content needs an item, a version and distinct places");
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     public enum Kind {
         TEXT,
         CODE,
@@ -28,6 +29,7 @@ public record ItemContent(String item, String version, List<Part> parts) {
         UNREADABLE
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     public record Part(String place, Kind kind, String content, List<URI> links) {
         public Part {
             links = List.copyOf(links);
@@ -41,6 +43,7 @@ public record ItemContent(String item, String version, List<Part> parts) {
         }
     }
 
+    @NamedInterface(name = "spi", propagate = false)
     public interface Links<A extends AccessParameters> {
         /** The framework has matched the configured origin. Never fetch the URL. */
         Optional<Target> parse(ItemAccess<A> access, URI origin, URI link);

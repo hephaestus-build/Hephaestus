@@ -36,7 +36,7 @@ export function WorkspaceDeletePracticeGroupDialog({
 				<AlertDialogHeader>
 					<AlertDialogTitle>Delete group “{group?.name}”?</AlertDialogTitle>
 					<AlertDialogDescription>
-						Its practices stay in the workspace, unassigned, with their observations.
+						Its practices stay in the workspace, unassigned, with their checks.
 					</AlertDialogDescription>
 				</AlertDialogHeader>
 				<AlertDialogFooter>

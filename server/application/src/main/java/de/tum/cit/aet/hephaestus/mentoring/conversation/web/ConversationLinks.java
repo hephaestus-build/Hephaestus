@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.mentoring.conversation.web;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationLinkDTO;
-import de.tum.cit.aet.hephaestus.mentoring.runtime.MentorOperations;
+import de.tum.cit.aet.hephaestus.mentoring.runtime.PersonalSessionOperations;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
-import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort.Observation;
+import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort.Check;
 import de.tum.cit.aet.hephaestus.work.api.AdmittedWorkService;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -18,8 +18,8 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
 /**
- * The observations that an answer links to. The session stores the id and the sentence of Hephaestus, so each look
- * reads the observation again for the reader.
+ * The checks that an answer links to. The session stores the id and the sentence of Hephaestus, so each look
+ * reads the check again for the reader.
  */
 @Component
 @ConditionalOnServerRole
@@ -32,42 +32,42 @@ class ConversationLinks {
     /** Asks the tools of the work, so the caller holds no transaction. */
     List<ConversationLinkDTO> shown(long workspace, JsonNode links) {
         if (links.isEmpty()) return List.of();
-        long account = MentorOperations.account();
-        var read = new LinkedHashMap<JsonNode, Observation>();
+        long account = PersonalSessionOperations.account();
+        var read = new LinkedHashMap<JsonNode, Check>();
         for (var link : links)
             assessments
-                    .observation(
+                    .check(
                             workspace,
                             account,
                             UUID.fromString(link.required("id").asString()))
-                    .ifPresent(observation -> read.put(link, observation));
+                    .ifPresent(check -> read.put(link, check));
         // One call asks each tool once for all work of the message.
         var open = work.shown(
                 workspace,
                 PersonAct.fromPrincipal(),
                 read.values().stream()
-                        .map(Observation::itemId)
+                        .map(Check::itemId)
                         .filter(Objects::nonNull)
                         .distinct()
                         .toList());
         var shown = new ArrayList<ConversationLinkDTO>();
         for (var link : links) {
             var id = UUID.fromString(link.required("id").asString());
-            var kind = ConversationLinkDTO.Kind.RESULT;
-            var observation = read.get(link);
-            // An observation that is gone or no longer the reader's shows none of the words about it.
-            if (observation == null) {
+            var kind = ConversationLinkDTO.Kind.CHECK;
+            var check = read.get(link);
+            // A check that is gone or no longer the reader's shows none of the words about it.
+            if (check == null) {
                 shown.add(new ConversationLinkDTO(kind, id, false, null, null, null, null, false));
                 continue;
             }
-            var item = observation.itemId() == null ? null : open.get(observation.itemId());
+            var item = check.itemId() == null ? null : open.get(check.itemId());
             shown.add(new ConversationLinkDTO(
                     kind,
                     id,
                     true,
                     link.required("text").asString(),
-                    observation.practiceSlug(),
-                    item == null ? null : observation.itemId(),
+                    check.practiceSlug(),
+                    item == null ? null : check.itemId(),
                     item == null ? null : item.reference(),
                     item == null));
         }

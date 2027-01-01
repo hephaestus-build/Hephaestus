@@ -49,7 +49,7 @@ class PlanEntry {
     @Column(name = "state", nullable = false, length = 8)
     private Entry.State state;
 
-    /** The saved intent (work) or the token of the Mentor that took it (private). */
+    /** The saved intent (work) or the token of Hephaestus that took it (private). */
     @Column(name = "held", columnDefinition = "TEXT")
     private @Nullable String held;
 
@@ -117,7 +117,7 @@ class PlanEntry {
     }
 
     void closeElsewhere() {
-        close(id.place() == Place.WORK ? "told in private" : "told on the work");
+        close("told on the work");
         elsewhere = true;
     }
 

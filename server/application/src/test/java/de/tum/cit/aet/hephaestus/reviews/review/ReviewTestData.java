@@ -5,12 +5,12 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFac
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.Freshness;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultTestFixtures;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultView;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckTestFixtures;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckView;
+import de.tum.cit.aet.hephaestus.reviews.check.Freshness;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -61,7 +61,7 @@ public final class ReviewTestData {
                 Instant.EPOCH);
     }
 
-    public static ResultView view(long itemId, UUID reviewId, Instant at, ItemKind kind, ResultOutcome outcome) {
+    public static CheckView view(long itemId, UUID reviewId, Instant at, ItemKind kind, CheckOutcome outcome) {
         var practice = practice(1, 1, "test-practice");
         var version = practice.current();
         var review = Review.builder()
@@ -77,7 +77,7 @@ public final class ReviewTestData {
                 .createdAt(at)
                 .completedAt(at)
                 .build();
-        var result = Result.builder()
+        var check = ReviewCheck.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(1)
                 .reviewId(reviewId)
@@ -91,13 +91,13 @@ public final class ReviewTestData {
                 .recordedAt(at)
                 .build();
         var item = new ItemRefDTO(Long.toString(itemId), kind.value(), null, null, ProviderReference.UNAVAILABLE);
-        return new ResultView(
-                result.facts(),
+        return new CheckView(
+                check.facts(),
                 practice,
                 version,
                 review,
                 item,
-                ResultTestFixtures.fixedFreshness(Freshness.current(null)),
+                CheckTestFixtures.fixedFreshness(Freshness.current(null)),
                 null);
     }
 }

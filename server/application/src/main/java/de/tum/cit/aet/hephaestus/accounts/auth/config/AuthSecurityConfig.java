@@ -192,7 +192,8 @@ public class AuthSecurityConfig {
     public OAuth2UserService<OAuth2UserRequest, OAuth2User> oauthUserService() {
         var fallback = new DefaultOAuth2UserService();
         fallback.setRestOperations(guardedUserInfoClient());
-        var github = new GitHubEmailOAuth2UserService(restClients, fallback);
+        var github = new GitHubEmailOAuth2UserService(
+                restClients.clone().requestFactory(guardedRequestFactory()).build(), fallback);
         var outline = new OutlineAuthInfoUserService(webClients);
         return request -> {
             ClientRegistration registration = request.getClientRegistration();

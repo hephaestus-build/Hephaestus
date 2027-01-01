@@ -87,7 +87,7 @@ class ReviewGateIntegrationTest extends BaseIntegrationTest {
     PracticeRepository practices;
 
     @Test
-    void storedOffModeStillAllowsAResultReview() {
+    void storedOffModeStillAllowsACheckReview() {
         scenario.practice().setFeedbackMode(FeedbackMode.OFF);
         practices.saveAndFlush(scenario.practice());
         assertThat(gate.evaluate(
@@ -133,12 +133,7 @@ class ReviewGateIntegrationTest extends BaseIntegrationTest {
 
     ItemSnapshot snapshot() {
         return ItemFixtures.snapshot(
-                        new ItemRef(
-                                scenario.workspace().getId(),
-                                scenario.item().getId(),
-                                scenario.item().getKind(),
-                                scenario.item().getSourceId(),
-                                null),
+                        new ItemRef(scenario.workspace().getId(), scenario.item().getId(), scenario.item().getKind(), null),
                         Map.of())
                 .integration(new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1, "Test", 1L))
                 .label(ItemFixtures.label()

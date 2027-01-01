@@ -1,0 +1,71 @@
+package de.tum.cit.aet.hephaestus.reviews.check;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.FeedbackRetentionProperties;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
+import de.tum.cit.aet.hephaestus.work.evidence.Retention;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.transaction.PlatformTransactionManager;
+
+/**
+ * Retention chooses the checks it deletes only under FOR UPDATE. The JPA write lock (FOR NO KEY UPDATE) lets a new
+ * feedback citation in after that choice.
+ */
+class CheckRetentionLockOrderTest extends BaseUnitTest {
+    private static final long WORKSPACE = 7L;
+
+    @Test
+    void shouldLockTheCandidatesForUpdateBeforeChoosingTheSetThatItDeletes() {
+        var reviews = mock(ReviewRepository.class);
+        var checks = mock(CheckRepository.class);
+        var problems = mock(ProblemRepository.class);
+        var items = mock(ItemIndexService.class);
+        UUID candidate = UUID.randomUUID();
+        UUID review = UUID.randomUUID();
+        var check = mock(ReviewCheck.class);
+        when(check.getReviewId()).thenReturn(review);
+        when(check.getItemId()).thenReturn(11L);
+        when(checks.expiredUnreferencedIds(eq(WORKSPACE), any(), anyInt())).thenReturn(List.of(candidate));
+        when(checks.findByWorkspaceIdAndIdIn(WORKSPACE, List.of(candidate))).thenReturn(List.of(check));
+        when(reviews.lockByIdAndWorkspaceId(review, WORKSPACE)).thenReturn(Optional.of(mock(Review.class)));
+        when(checks.lockInIdOrder(eq(WORKSPACE), any())).thenReturn(List.of(candidate));
+        when(checks.withoutFeedbackBasis(eq(WORKSPACE), any())).thenReturn(List.of(candidate));
+        var service = new CheckRetentionService(
+                reviews,
+                checks,
+                problems,
+                items,
+                mock(FeedbackErasure.class),
+                new FeedbackRetentionProperties(Duration.ofDays(400)),
+                new Retention(24, 90),
+                mock(PlatformTransactionManager.class),
+                Clock.systemUTC());
+
+        service.purgeWorkspace(WORKSPACE, Instant.now());
+
+        var order = inOrder(reviews, items, checks);
+        order.verify(reviews).lockByIdAndWorkspaceId(review, WORKSPACE);
+        order.verify(items).lock(WORKSPACE, 11L);
+        order.verify(checks).lockInIdOrder(eq(WORKSPACE), any());
+        order.verify(checks).withoutFeedbackBasis(eq(WORKSPACE), any());
+        order.verify(checks).deleteWithoutFeedbackBasis(eq(WORKSPACE), any());
+    }
+}

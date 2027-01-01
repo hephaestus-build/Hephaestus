@@ -4,8 +4,8 @@ import preview from "#.storybook/preview";
 import type { EvidencePiece } from "@/api/types.gen";
 import { formatDate } from "@/lib/dates";
 import { expectNoPageOverflow } from "@/stories/reflow";
+import { ReviewedPassages } from "./CheckEvidence";
 import { EvidenceReaderContext, type EvidenceState } from "./readers";
-import { ReviewedPassages } from "./ResultEvidence";
 import {
 	priorId,
 	nextId,
@@ -29,12 +29,12 @@ function pair(a: EvidencePiece, b: EvidencePiece | EvidenceState) {
 }
 
 const earlier = {
-	request: { resultId: priorId, locator: { piece: "PROBLEM", problemId, index: 0 } },
+	request: { checkId: priorId, locator: { piece: "PROBLEM", problemId, index: 0 } },
 	version: first.version,
 	label: `${formatDate(first.observedAt)} · Not met`,
 } as const;
 const later = {
-	request: { resultId: nextId, locator: { piece: "CITATION", index: 0 } },
+	request: { checkId: nextId, locator: { piece: "CITATION", index: 0 } },
 	version: second.version,
 	label: `${formatDate(second.observedAt)} · Met`,
 } as const;
@@ -45,7 +45,7 @@ const meta = preview.meta({
 		docs: {
 			description: {
 				component:
-					"Two invented observations of the same problem supply their dates and outcomes. Opening the comparison reads each exact occurrence again. The later observation supplies Met independently of whether it lists a problem.",
+					"Two invented checks of the same problem supply their dates and outcomes. Opening the comparison reads each exact occurrence again. The later check supplies Met independently of whether it lists a problem.",
 			},
 		},
 	},

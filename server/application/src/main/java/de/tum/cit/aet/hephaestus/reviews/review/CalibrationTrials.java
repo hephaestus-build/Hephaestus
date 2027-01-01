@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.calibration.cases.Expectations;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.work.evidence.CaseEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
@@ -28,6 +29,7 @@ public class CalibrationTrials {
     private final ReviewRequestTransactions transactions;
     private final AvailableCases cases;
     private final CaseRows rows;
+    private final Expectations expectations;
     private final ComparisonPlanner planner;
     private final ReviewRequestAdmission admission;
     private final TrialComparisonsService comparisons;
@@ -54,26 +56,41 @@ public class CalibrationTrials {
         var c = cases.forTrial(ws, account, id);
         var pin = rows.material(c).orElseThrow(AvailableCases::unknown).pin();
         return transactions.writeOfWorkspace(ws, () -> {
-            var access = new PinnedSources.Access(ws, account, "calibration", id.toString(), 1, "OPERATIONAL");
+            var access = new PinnedSources.Access(ws, account, "case", id.toString(), 1, "OPERATIONAL");
             if (!evidence.permitsCase(access, id, pin)) throw AvailableCases.unknown();
             return pin;
         });
     }
 
+    public record Criterion(String practiceVersion, String outcome, Instant changedAt) {}
+
+    // Automatic adoption judges every target together. A contribution-specific answer cannot stand for them all.
+    private Optional<Criterion> criterion(long ws, UUID id) {
+        var answers = expectations.ofCases(ws, List.of(id)).getOrDefault(id, List.of());
+        if (answers.size() != 1) return Optional.empty();
+        var answer = answers.getFirst();
+        if (!answer.key().aboutWork() || answer.expected() == null) return Optional.empty();
+        return Optional.of(new Criterion(
+                Long.toString(answer.decidedAtVersionId()), answer.expected().name(), answer.changedAt()));
+    }
+
     @Transactional
-    public Optional<String> currentExpected(long ws, long account, UUID id) {
-        return rows.currentExpected(cases.forTrial(ws, account, id));
+    public Optional<String> currentExpected(long ws, long account, UUID id, String practiceVersion) {
+        cases.forTrial(ws, account, id);
+        return criterion(ws, id)
+                .filter(c -> c.practiceVersion().equals(practiceVersion))
+                .map(Criterion::outcome);
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public Optional<String> expected(long ws, long account, UUID id, Instant at) {
+    public Optional<Criterion> expected(long ws, long account, UUID id, Instant at) {
         var c = cases.forTrial(ws, account, id);
         var material = rows.material(c);
         if (material.isEmpty()) return Optional.empty();
         return transactions.writeOfWorkspace(ws, () -> {
-            var access = new PinnedSources.Access(ws, account, "calibration", id.toString(), 1, "OPERATIONAL");
+            var access = new PinnedSources.Access(ws, account, "case", id.toString(), 1, "OPERATIONAL");
             if (!evidence.permitsCase(access, id, material.orElseThrow().pin())) return Optional.empty();
-            return rows.expected(c, at);
+            return criterion(ws, id).filter(answer -> answer.changedAt().equals(at));
         });
     }
 }

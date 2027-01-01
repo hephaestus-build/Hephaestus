@@ -118,7 +118,7 @@ export async function runProgram(job: WorkflowJob, actions: ProgramActions): Pro
 	process.onClose((event) => {
 		closed.resolve({ signal: event });
 		if (!ended) {
-			bad(`The workflow exited without returning a result${event === null ? "" : ` (${event})`}.`);
+			bad(`The workflow exited without returning a check${event === null ? "" : ` (${event})`}.`);
 		}
 	});
 	process.onError(fail);
@@ -228,7 +228,7 @@ export async function runProgram(job: WorkflowJob, actions: ProgramActions): Pro
 					actions.log(message.text, message.failure);
 					break;
 				}
-				case "result": {
+				case "reviewCheck": {
 					if (active.size > 0) {
 						bad("The workflow returned before its requests ended.");
 						return;

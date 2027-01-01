@@ -21,8 +21,8 @@ import de.tum.cit.aet.hephaestus.reviews.review.SavedCaseDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedCases;
 import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -49,7 +49,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Starts and reads trials: a workspace admin runs one practice on one item through capture, the runner and admission,
- * and reads what it found, while no observation records it (ADR 0118 decisions 8 to 10).
+ * and reads what it found, while no check records it (ADR 0118 decisions 8 to 10).
  */
 @Service
 @ConditionalOnServerRole
@@ -234,14 +234,13 @@ public class PracticeTrialService {
         if (item == null) return false;
         if (item.kind().isDocument()) {
             if (sourceSuppressions.document(item).suppressed()) return false;
-        } else if (item.sourceId() != null
-                && sourceSuppressions.isSuppressed(workspaceId, item.kind().value(), item.sourceId())) return false;
+        } else if (sourceSuppressions.isSuppressed(workspaceId, item.kind().value(), item.itemId())) return false;
         var developers = Set.copyOf(trials.people(workspaceId, trialId));
         return removals.removedAccounts(developers).isEmpty();
     }
 
     private static TrialOutcomeDTO outcome(
-            ResultCandidate candidate, @Nullable JsonNode captured, boolean detailWithheld) {
+            CheckCandidate candidate, @Nullable JsonNode captured, boolean detailWithheld) {
         // The web contract requires strings and lists. Only the outcome code can leave the report.
         if (detailWithheld) return new TrialOutcomeDTO(candidate.outcome(), "", "", List.of(), List.of(), null);
         return new TrialOutcomeDTO(

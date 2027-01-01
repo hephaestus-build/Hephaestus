@@ -1,6 +1,6 @@
 /**
- * Mentoring module: the account-owned runtime of the personal mentor (ADR 0120): its callbacks,
- * tasks and effects. Transports and evidence adapters reach it only through {@code mentor.spi}.
+ * Mentoring module: the account-owned runtime of the personal (ADR 0120): its callbacks,
+ * tasks and effects. Transports and evidence adapters reach it only through {@code mentoring.spi}.
  *
  * <p>The target map of ADR 0188 has no dependency on AI Models, Connections and Practices. Remove these grants with
  * their last callers.
@@ -63,7 +63,7 @@
             "reviews::model",
             "reviews::problem",
             "reviews::profile",
-            "reviews::result",
+            "reviews::check",
             "reviews::review",
             "reviews::spi",
             "work::chat-item",

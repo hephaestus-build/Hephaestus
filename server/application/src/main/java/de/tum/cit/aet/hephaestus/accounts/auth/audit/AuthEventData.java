@@ -13,8 +13,6 @@ public record AuthEventData(
         AuthEvent.EventType type,
         AuthEvent.Result result,
         @Nullable Long accountId,
-        @Nullable Long viewedActorId,
-        @Nullable Long viewedAccountId,
         @Nullable Long actingAccountId,
         @Nullable String failureReason,
         @Nullable Long gitProviderId,

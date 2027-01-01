@@ -52,7 +52,6 @@ record EvidenceQuery(
                         || path.equals(file.path("oldPath").asString("")));
     }
 
-
     static EvidenceQuery parse(JsonNode query, String binding) {
         String op = text(query, "op");
         String scope = switch (op) {

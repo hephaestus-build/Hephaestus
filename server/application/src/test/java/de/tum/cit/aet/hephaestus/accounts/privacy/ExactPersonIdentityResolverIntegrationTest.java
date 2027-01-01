@@ -118,9 +118,9 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
             public <T extends @Nullable Object> List<T> query(
                     String sql, RowMapper<T> rowMapper, @Nullable Object @Nullable ... args) {
                 List<T> rows = super.query(sql, rowMapper, args);
-                if (sql.contains("FROM identity_provider WHERE type IN") && inserted.compareAndSet(false, true))
+                if (sql.contains("FROM integration_server WHERE type IN") && inserted.compareAndSet(false, true))
                     writer.executeWithoutResult(status -> jdbc.update(
-                            "INSERT INTO identity_provider(id,type,server_url) VALUES (?, 'GITHUB', ?)",
+                            "INSERT INTO integration_server(id,type,server_url) VALUES (?, 'GITHUB', ?)",
                             late,
                             "https://" + UUID.randomUUID() + ".example.com"));
                 return rows;
@@ -150,7 +150,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
             public <T extends @Nullable Object> List<T> query(
                     String sql, RowMapper<T> rowMapper, @Nullable Object @Nullable ... args) {
                 List<T> rows = super.query(sql, rowMapper, args);
-                if (sql.contains("FROM identity_provider WHERE type IN") && alias.getId() == null) {
+                if (sql.contains("FROM integration_server WHERE type IN") && alias.getId() == null) {
                     writer.executeWithoutResult(status -> providers.saveAndFlush(alias));
                 }
                 return rows;
@@ -172,7 +172,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         var provider = provider(IdentityProviderType.GITLAB);
         var user = user(provider, 42);
         Account administrator = new Account("Administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         var snapshot = personData.preview(administratorId, null, List.of(identity(provider, "42", null)));
@@ -438,7 +438,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                 995204L);
 
         Account administrator = new Account("Administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         var request = personData.preview(administratorId, null, List.of(identity(provider, "42", null)));
@@ -558,7 +558,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
 
         assertThat(read.value()).contains(Objects.requireNonNull(account.getId()));
         assertThat(read.sql())
-                .filteredOn(sql -> sql.contains("FROM identity_provider"))
+                .filteredOn(sql -> sql.contains("FROM integration_server"))
                 .hasSize(1);
         assertThat(read.sql())
                 .filteredOn(sql -> sql.contains("FROM identity WHERE provider_id"))
