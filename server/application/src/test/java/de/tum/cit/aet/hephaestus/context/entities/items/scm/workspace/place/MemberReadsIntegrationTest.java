@@ -47,22 +47,22 @@ class MemberReadsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @BeforeEach
     void twoWorkspaces() {
-        owner = persistUser("reads-owner");
+        owner = persistUserWithAccount("reads-owner");
         workspace = createWorkspace("reads-one", "One", "reads-one", AccountType.ORG, owner);
         connectActivitySource(workspace, ensureGitHubProvider());
-        member = persistUser("reads-member");
+        member = persistUserWithAccount("reads-member");
         ensureMembership(workspace, member, Membership.WorkspaceRole.MEMBER);
         second = persistUser("reads-member-second");
         second.setServerId(Objects.requireNonNull(ensureGitLabProvider().getId()));
         second = userRepository.saveAndFlush(second);
         link(accountId(member), second);
 
-        left = persistUser("reads-left");
+        left = persistUserWithAccount("reads-left");
         var ended = ensureMembership(workspace, left, Membership.WorkspaceRole.MEMBER);
         ended.setLeftAt(ended.getJoinedAt());
         workspaceMembershipRepository.saveAndFlush(ended);
 
-        elsewhere = persistUser("reads-elsewhere");
+        elsewhere = persistUserWithAccount("reads-elsewhere");
         var other = createWorkspace("reads-two", "Two", "reads-two", AccountType.ORG, persistUser("reads-other"));
         ensureMembership(other, elsewhere, Membership.WorkspaceRole.MEMBER);
 
