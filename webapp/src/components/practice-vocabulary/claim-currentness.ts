@@ -21,7 +21,7 @@ export interface CurrentnessCopy {
 	note: string;
 }
 
-const STALE_NOTE = "The practice or the reviewed work changed after this check.";
+const STALE_NOTE = "The practice or the reviewed work changed after this Check.";
 
 const STALE: CurrentnessCopy = {
 	badge: "Historical check",
@@ -34,8 +34,8 @@ const RECORD_MISSING: CurrentnessCopy = {
 	badge: "Unverified check",
 	badgeVariant: "outline",
 	description:
-		"The record of what this check was based on is missing, or it comes from an earlier version of the review. It cannot show whether the practice’s current standard is met.",
-	note: "We cannot verify what this check was based on.",
+		"The record of what this Check was based on is missing, or it comes from an earlier version of the review. It cannot show whether the practice’s current standard is met.",
+	note: "We cannot verify what this Check was based on.",
 };
 
 /** For a currentness that this client does not know: claim neither current nor a reason. */
@@ -43,8 +43,8 @@ export const UNKNOWN_CURRENTNESS: CurrentnessCopy = {
 	badge: "Status unknown",
 	badgeVariant: "outline",
 	description:
-		"This version of Hephaestus does not recognize how current this check is. Treat it as not verified.",
-	note: "This version of Hephaestus cannot tell whether this check is current.",
+		"This version of Hephaestus does not recognize how current this Check is. Treat it as not verified.",
+	note: "This version of Hephaestus cannot tell whether this Check is current.",
 };
 
 /** For a reason this client does not know: say only what every reason shares. */
@@ -52,12 +52,13 @@ const UNVERIFIED: CurrentnessCopy = {
 	badge: "Unverified check",
 	badgeVariant: "outline",
 	description:
-		"We cannot check this check against the current work. It is not shown as current until we can.",
-	note: "We cannot check this check against the current work.",
+		"We cannot tell whether this Check still describes the work. It is not shown as current until we can.",
+	note: "We cannot tell whether this Check still describes the work.",
 };
 
-const WORK_UNREADABLE_NOTE = "We could not read the current work to check this check.";
-const WORK_UNREADABLE_LIMIT = "It is not shown as current until we can check it again.";
+const WORK_UNREADABLE_NOTE = "We could not read the latest version of the work.";
+const WORK_UNREADABLE_LIMIT =
+	"We can show this Check as current once we verify it against the latest version.";
 
 /**
  * The record is there, but the current work could not be read on this server. The time is when the
