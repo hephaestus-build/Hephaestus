@@ -13,10 +13,12 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionCli
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.status.GitLabIntegrationSyncRunner;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncRun;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabNotes;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabWorkRequests;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSelection.Scope;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSelection.Work;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.net.URI;
 import java.util.List;
 import java.util.Locale;
@@ -60,7 +62,7 @@ class GitLabRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
 
     @Override
     public Optional<Integration.State> current(ConnectionClient client, String item, Optional<String> thread) {
-        if (!item.matches("[1-9][0-9]{0,18}") || thread.isPresent()) return Optional.empty();
+        if (!item.matches("[1-9][0-9]{0,18}")) return Optional.empty();
         var work = selection.current(client.receiver(), Long.parseLong(item)).orElse(null);
         if (work == null) return Optional.empty();
         var subject = work.subject();
@@ -68,9 +70,17 @@ class GitLabRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
         if (!revision.matches(subject, work.nativeId()) || revision.state() == null || revision.locked()
                 || revision.updated() == null) return Optional.empty();
         var state = revision.draft() ? "draft" : revision.state();
-        String updated = revision.updated().toString();
+        var conversation = new CanonicalDigest().add(revision.updated().toString());
+        if (thread.isPresent()) {
+            var discussion = client.send(GitLabNotes.DISCUSSIONS, subject).stream()
+                    .filter(d -> d.id().equals(thread.get()) && d.visible(work.nativeId())).findFirst().orElse(null);
+            if (discussion == null) return Optional.empty();
+            for (var note : discussion.notes()) {
+                conversation.add(Long.toString(note.id())).add(Long.toString(note.author().id())).addNullable(note.body());
+            }
+        }
         return revision.version(subject.mergeRequest()).map(version -> new Integration.State(version,
-                "gitlab:" + work.kind() + ":" + work.nativeId(), updated, state));
+                "gitlab:" + work.kind() + ":" + work.nativeId(), conversation.hex(), state));
     }
 
     private Optional<Work> selected(ItemAccess<Scope> access, Address address) {

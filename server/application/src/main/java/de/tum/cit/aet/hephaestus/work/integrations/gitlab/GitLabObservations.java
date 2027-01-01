@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Kind;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestProcessor.StoredVersion;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.dto.GitLabMergeRequestEventDTO;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -15,15 +16,26 @@ import org.springframework.stereotype.Component;
 
 @Component
 class GitLabObservations implements Integration.Listen<GitLabObservations.Change> {
-    record Change(long item, Actor actor, StoredVersion version, GitLabMergeRequestEventDTO payload) {}
+    sealed interface Change permits Merge, Message {}
+
+    record Merge(long item, Actor actor, StoredVersion version, GitLabMergeRequestEventDTO payload) implements Change {}
+
+    record Message(long item, Kind kind, String state, String version, String thread, String message,
+            Optional<String> parent, Actor actor, long author, Optional<Instant> at, Address address) implements Change {}
 
     @Override
     public Set<Kind> reports() {
-        return Set.of(Kind.OPENED, Kind.VERSION, Kind.STATE);
+        return Set.of(Kind.OPENED, Kind.VERSION, Kind.STATE, Kind.MESSAGE_ADDED, Kind.MESSAGE_EDITED);
     }
 
     @Override
-    public List<Observation> translate(Change change) {
+    public List<Observation> translate(Change verified) {
+        if (verified instanceof Message note) {
+            return List.of(new Observation(note.kind(), Long.toString(note.item()), note.state(), Optional.of(note.version()),
+                    Optional.of(note.thread()), Optional.of(note.message()), note.parent(), note.actor(),
+                    Optional.of(Long.toString(note.author())), note.at(), note.address()));
+        }
+        var change = (Merge) verified;
         var payload = change.payload();
         var attributes = payload.objectAttributes();
         var version = change.version();

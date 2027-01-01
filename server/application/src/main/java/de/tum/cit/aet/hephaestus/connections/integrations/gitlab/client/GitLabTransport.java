@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Read;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Transport;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabNotes;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabWorkRequests;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabWorkRequests.Diff;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabWorkRequests.Diffs;
@@ -81,12 +82,12 @@ class GitLabTransport implements ProviderTransport {
                             .variable("job", report.jobId()));
                     return (R) Objects.requireNonNull(query.execute().block(TIMEOUT));
                 }
-                throw new SecurityException("Unknown GitLab read");
+                return GitLabNotes.read(access, operation, request);
             }
 
             @Override
             public <Q, R> R change(Change<Q, R> operation, Q request) {
-                throw new SecurityException("Unknown GitLab action");
+                return GitLabNotes.change(access, operation, request, identity.account());
             }
         };
     }

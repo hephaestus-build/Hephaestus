@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabDeliveries;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler.Answer;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -93,7 +94,7 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
                 contextResolver,
                 userService,
                 eventPublisher,
-                new SimpleMeterRegistry());
+                new SimpleMeterRegistry(), mock(GitLabDeliveries.class));
         lenient().when(notes.storeDelivered(any(), any(), any(), any())).thenReturn(stored("Test note body"));
 
         lenient()

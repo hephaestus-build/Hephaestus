@@ -159,6 +159,20 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                 })).optional();
     }
 
+    Optional<Work> parent(Receiver receiver, long project, long nativeId, String kind, long note, long author) {
+        return rows(receiver, jdbc.sql(SUBJECTS + """
+                AND r.native_id=? AND w.native_id=? AND i.kind=? AND EXISTS (
+                    SELECT FROM gitlab.note n JOIN public."user" writer
+                        ON writer.id=n.author_id AND writer.provider_id=n.provider_id
+                    WHERE n.provider_id=w.provider_id AND n.native_id=? AND writer.native_id=?
+                      AND NOT n.authored_text_erased
+                      AND NOT public.person_identity_erased(writer.provider_id,CAST(writer.native_id AS text),'')
+                      AND ((i.kind='gitlab.merge_request' AND n.merge_request_id=w.id)
+                        OR (i.kind='gitlab.work_item' AND n.issue_id=w.id)))
+                """).params(receiver.workspaceId(), receiver.connectionId(), project, nativeId, kind, note, author))
+                .stream().findFirst();
+    }
+
     Optional<Work> current(Receiver receiver, long item) {
         return rows(receiver, jdbc.sql(SUBJECTS + " AND i.id=?")
                 .params(receiver.workspaceId(), receiver.connectionId(), item)).stream().findFirst();
