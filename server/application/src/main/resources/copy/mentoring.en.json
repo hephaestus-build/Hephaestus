@@ -325,6 +325,7 @@
   "review.change.waiting": "The review is waiting to start.",
   "review.change.start-unconfirmed": "Hephaestus tried five times to start a check. The runtime did not confirm that it started.",
   "review.change.unavailable": "Hephaestus could not read this version.",
+  "review.change.item-closed": "The work was closed, merged or archived before the review could start.",
   "review.change.withheld": "Hephaestus did not start a review for this change.",
   "review.refused.address-unknown": "No pull request, merge request or issue of this workspace has this address.",
   "review.refused.trial-kind-unreadable": "Hephaestus cannot try a practice on a board or on one file yet.",
