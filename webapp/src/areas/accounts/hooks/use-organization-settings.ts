@@ -35,6 +35,16 @@ type Editor =
 	| { mode: "checking"; organization: OrganizationView }
 	| { mode: "assign"; organization: OrganizationView; server: PendingFirstAdmin };
 
+function savedMessage(editor: Editor | undefined) {
+	if (editor?.mode === "create") {
+		return "Organization created.";
+	}
+	if (editor?.mode !== "change") {
+		return "First administrator changed.";
+	}
+	return editor.action === "EMERGENCY" ? "Emergency access started." : "Organization updated.";
+}
+
 export function useOrganizationSettings(
 	challenge: (required: StepUpChallenge) => void,
 ): OrganizationsCardProps {
@@ -100,15 +110,7 @@ export function useOrganizationSettings(
 		try {
 			await write();
 			close();
-			toast.success(
-				editor?.mode === "create"
-					? "Organization created."
-					: editor?.mode === "change"
-						? editor.action === "EMERGENCY"
-							? "Emergency access started."
-							: "Organization updated."
-						: "First administrator changed.",
-			);
+			toast.success(savedMessage(editor));
 			void client.invalidateQueries({ queryKey: options.queryKey });
 		} catch (error_) {
 			const required = stepUpChallengeOf(error_);
@@ -160,7 +162,7 @@ export function useOrganizationSettings(
 								});
 								void navigate({
 									to: "/w/$workspaceSlug/admin/settings",
-									params: { workspaceSlug: "~" + workspaceId },
+									params: { workspaceSlug: `~${workspaceId}` },
 								});
 							});
 						},

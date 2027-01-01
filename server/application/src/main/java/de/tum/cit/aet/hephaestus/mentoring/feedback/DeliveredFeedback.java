@@ -1,10 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
-import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.DeliveredWorkFeedbackCopyDTO;
-import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.reviews.feedback.dto.OwnFeedbackCopyRefDTO;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.DeliveredWorkFeedbackCopyDTO;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.PersonalSessionOperations;
 import de.tum.cit.aet.hephaestus.mentoring.together.CommentRemovals;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
@@ -14,6 +13,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.reviews.feedback.dto.OwnFeedbackCopyRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
@@ -100,7 +100,12 @@ public class DeliveredFeedback {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public List<Card> read(long workspace, long account) {
         if (developer.currentDeveloperIdElseThrow() != account) return List.of();
-        return read(workspace, account, plans.delivered(workspace, account));
+        return readCards(workspace, account, plans.delivered(workspace, account));
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Map<UUID, Instant> openPage(long workspace, long account, List<Card> shown) {
+        return plans.openPage(workspace, account, shown.stream().map(Card::delivery).collect(Collectors.toSet()));
     }
 
     /** The extension gets the provider's comment handle and the version that was checked, without the words. */
@@ -112,21 +117,30 @@ public class DeliveredFeedback {
         var points = plans.delivered(workspace, account).stream()
                 .filter(row -> row.item() == item && row.key().place() == Place.WORK)
                 .toList();
-        return read(workspace, account, points).stream()
+        return readCards(workspace, account, points).stream()
                 .limit(50)
                 .map(card -> {
                     var copy = card.copy();
-                    var location = Objects.requireNonNull(card.comment()).original().location();
+                    var location =
+                            Objects.requireNonNull(card.comment()).original().location();
                     return new OnWork(
                             card.id(),
                             Objects.requireNonNull(card.check().practiceVersionId()),
                             new DeliveredWorkFeedbackCopyDTO(
-                                    copy.id(), copy.kind(), location.object(), null, null, null, null, null, card.at()));
+                                    copy.id(),
+                                    copy.kind(),
+                                    location.object(),
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    card.at()));
                 })
                 .toList();
     }
 
-    private List<Card> read(long workspace, long account, List<Delivery> delivered) {
+    private List<Card> readCards(long workspace, long account, List<Delivery> delivered) {
         if (delivered.isEmpty()) return List.of();
         var work = delivered.stream().map(Delivery::item).distinct().toList();
         var open = items.items(workspace, work);

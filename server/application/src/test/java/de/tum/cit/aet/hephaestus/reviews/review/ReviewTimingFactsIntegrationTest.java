@@ -1,8 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.PlatformTransactionManager;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -28,6 +25,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
     @Autowired
@@ -174,11 +174,14 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
         var check = data.check(scenario, CheckOutcome.NOT_MET, at);
         data.commentAt(check, at.plusSeconds(10));
         assertThat(facts.timelines(check.getWorkspaceId(), List.of(check.getReviewId()))
-                        .getFirst().firstAutomaticPostedAt()).isNull();
+                        .getFirst()
+                        .firstAutomaticPostedAt())
+                .isNull();
     }
 
     @Test
-    void shouldKeepTheTimingSnapshotWhenFeedbackArrivesAfterTheReviewRead(@Autowired PlatformTransactionManager transactions) {
+    void shouldKeepTheTimingSnapshotWhenFeedbackArrivesAfterTheReviewRead(
+            @Autowired PlatformTransactionManager transactions) {
         var at = Instant.parse("2026-10-14T07:00:00Z");
         var check = data.operationalCheck(scenario, CheckOutcome.NOT_MET, at);
         long ws = check.getWorkspaceId();
@@ -201,5 +204,4 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
         });
         assertThat(facts.timelines(ws, ids).getFirst().firstAutomaticPostedAt()).isEqualTo(at);
     }
-
 }

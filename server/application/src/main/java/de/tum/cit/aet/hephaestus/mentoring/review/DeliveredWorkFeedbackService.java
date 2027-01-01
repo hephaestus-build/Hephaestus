@@ -1,11 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentoring.review;
 
-import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.DeliveredWorkFeedbackItemDTO;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.DeliveredFeedbackPracticeDTO;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.DeliveredFeedback;
-import org.springframework.transaction.annotation.Propagation;
-import org.jspecify.annotations.Nullable;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.DeliveredFeedbackPracticeDTO;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.DeliveredWorkFeedbackDTO;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.DeliveredWorkFeedbackItemDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
@@ -16,7 +14,9 @@ import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service

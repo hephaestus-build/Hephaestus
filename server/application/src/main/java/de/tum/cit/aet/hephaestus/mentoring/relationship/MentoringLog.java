@@ -34,23 +34,28 @@ public final class MentoringLog {
         write(log.atInfo(), event.eventName(), event.message(), fields);
     }
 
+    public void info(MentoringLogEvent event, Throwable failure, MentoringLogField... fields) {
+        failure(log.atInfo(), event, failure, fields);
+    }
+
     public void warn(MentoringLogEvent event, MentoringLogField... fields) {
         write(log.atWarn(), event.eventName(), event.message(), fields);
     }
 
     /** A retryable failure carries only its class, as for an error. */
     public void warn(MentoringLogEvent event, Throwable failure, MentoringLogField... fields) {
-        write(
-                log.atWarn().addKeyValue("error.type", failure.getClass().getName()),
-                event.eventName(),
-                event.message(),
-                fields);
+        failure(log.atWarn(), event, failure, fields);
     }
 
     /** A failure: its class is the field {@code error.type}, and neither its message nor its trace is recorded. */
     public void error(MentoringLogEvent event, Throwable failure, MentoringLogField... fields) {
+        failure(log.atError(), event, failure, fields);
+    }
+
+    private static void failure(
+            LoggingEventBuilder record, MentoringLogEvent event, Throwable failure, MentoringLogField[] fields) {
         write(
-                log.atError().addKeyValue("error.type", failure.getClass().getName()),
+                record.addKeyValue("error.type", failure.getClass().getName()),
                 event.eventName(),
                 event.message(),
                 fields);

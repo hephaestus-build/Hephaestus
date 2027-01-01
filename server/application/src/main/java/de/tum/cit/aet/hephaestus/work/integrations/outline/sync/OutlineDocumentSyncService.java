@@ -155,11 +155,16 @@ public class OutlineDocumentSyncService {
         long workspaceId = ctx.workspaceId();
         Instant now = collectionRepository.databaseNow();
         BooleanSupplier cancelled = OutlineCollectionSync.cancellationOf(handle);
-        Map<String, Entry> live = refreshCatalog(ctx, now, attempt);
+        var requested = mirroredCollections(ctx);
+        var registrations = enabledRegistrations(requested);
+        Map<String, Entry> live = refreshCatalog(ctx, now, attempt, requested);
         deletionSweep.clearDeletedCollections(ctx.grant(), ctx.mode(), live.keySet(), attempt);
-        List<OutlineCollection> collections =
-                collectionRepository.findForSync(workspaceId, ctx.connectionId(), MirrorState.ENABLED);
-        SyncPass pass = new SyncPass(properties.sync().exportBudget(), collections);
+        var enabled = collectionRepository.findForSync(workspaceId, ctx.connectionId(), MirrorState.ENABLED);
+        // A collection added during the catalog read has no proof yet. Its own pending job will check access.
+        var collections = enabled.stream()
+                .filter(row -> registrations.contains(row.getId()))
+                .toList();
+        SyncPass pass = new SyncPass(properties.sync().exportBudget(), enabled);
         Map<String, OutlineDocumentSnapshot> existing = loadExisting(ctx);
         int synced = OutlineCollectionSync.syncCollections(handle, collections, cancelled, collection -> {
             if (!visible(ctx, collection, live, handle, attempt)) return CollectionOutcome.INVISIBLE;
@@ -207,9 +212,8 @@ public class OutlineDocumentSyncService {
             // The connection's first scan can finish before the admin selects a collection. New and resumed
             // collections need a catalog proof before the first document can be marked as read.
             var steps = EventSteps.untracked();
+            var registrations = enabledRegistrations(pending);
             var live = refreshCatalog(ctx, now, steps, pending);
-            var registrations = new HashSet<Long>();
-            pending.forEach(row -> registrations.add(row.getId()));
             var selected = collectionRepository.findForSync(workspaceId, ctx.connectionId(), MirrorState.ENABLED);
             var waiting = selected.stream()
                     .filter(row -> registrations.contains(row.getId()) && row.getSyncStatus() == SyncStatus.PENDING)
@@ -476,11 +480,15 @@ public class OutlineDocumentSyncService {
             return;
         }
         // A collection event can close access. A failed read must reach the inbox for another attempt.
-        refreshCatalog(ctx, collectionRepository.databaseNow(), attempt);
+        refreshCatalog(ctx, collectionRepository.databaseNow(), attempt, mirroredCollections(ctx));
     }
 
-    private Map<String, Entry> refreshCatalog(SyncContext ctx, Instant requestedAt, EventSteps attempt) {
-        return refreshCatalog(ctx, requestedAt, attempt, mirroredCollections(ctx));
+    private static Set<Long> enabledRegistrations(List<OutlineCollection> rows) {
+        var registrations = new HashSet<Long>();
+        for (var row : rows) {
+            if (row.isEnabled()) registrations.add(row.getId());
+        }
+        return registrations;
     }
 
     private boolean visible(

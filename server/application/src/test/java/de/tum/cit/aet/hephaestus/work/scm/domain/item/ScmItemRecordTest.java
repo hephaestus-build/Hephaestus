@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCapturePreparation;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -74,7 +73,7 @@ class ScmItemRecordTest extends BaseUnitTest {
         var request = new CaptureRequest(
                 UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(RepositoryTreeContentSource.KIND), "2.0.0", 3);
 
-        assertThatThrownBy(() -> service.captureEach(pinned, List.of(request), ScmCapturePreparation.fromMirror()))
+        assertThatThrownBy(() -> service.capture(pinned, request))
                 .isExactlyInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Unsupported capture contract");
     }

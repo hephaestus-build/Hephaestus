@@ -95,12 +95,7 @@ public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
             }
         }
         return new ReviewTimingFacts(
-                asked,
-                askedReviews,
-                finishedAsked,
-                finishedAskedReviews,
-                afterMerge,
-                startedByMerge);
+                asked, askedReviews, finishedAsked, finishedAskedReviews, afterMerge, startedByMerge);
     }
 
     @Override

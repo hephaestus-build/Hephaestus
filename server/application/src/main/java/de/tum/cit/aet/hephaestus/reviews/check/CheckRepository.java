@@ -238,13 +238,6 @@ public interface CheckRepository extends JpaRepository<ReviewCheck, UUID>, Check
         SELECT r.* FROM review_check r WHERE r.workspace_id=:workspaceId AND r.id IN (:ids) AND\s""" + BoardAudience.CHECK, nativeQuery = true)
     List<ReviewCheck> findShownIn(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
 
-    /** The checks that a feedback rests on. */
-    @Query(value = """
-        SELECT r.* FROM review_check r WHERE r.workspace_id = :workspaceId AND r.id IN (
-          SELECT b.check_id FROM text_source b WHERE b.workspace_id = :workspaceId AND b.feedback_id = :feedbackId)
-        """, nativeQuery = true)
-    List<ReviewCheck> findBasisOfFeedback(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
-
     /**
      * The later checks that can close feedback on these practices: not replaced by a newer one
      * and from a review that the work itself occasioned. {@code OpportunityBundler.opportunities} drops every other check, and checking one

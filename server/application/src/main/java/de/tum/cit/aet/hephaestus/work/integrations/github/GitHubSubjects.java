@@ -22,8 +22,8 @@ public class GitHubSubjects {
                    w.state, w.created_at, w.closed_at, w.merged_at, w.merged_by_author,w.base_sha,
                    a.native_id AS author, c.connection_id, i.acting_connection_id=c.connection_id AS acting
             FROM item i JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
-            JOIN workspace_source_provider active ON active.workspace_id=c.workspace_id
-                AND active.connection_id=c.connection_id AND active.provider_id=i.server_id
+            JOIN active_connection active ON active.workspace_id=c.workspace_id
+                AND active.connection_id=c.connection_id AND active.provider_id=i.server_id AND active.kind='GITHUB'
             JOIN item root ON root.workspace_id=c.workspace_id AND root.id=c.parent_item_id
                 AND root.kind='github.repository' AND root.removed_at IS NULL
             JOIN github.repository r ON r.provider_id=root.server_id AND CAST(r.native_id AS text)=root.native_id

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.actions.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataRows;
 import de.tum.cit.aet.hephaestus.actions.notification.preferences.NotificationAccountErasureAdapter;
 import de.tum.cit.aet.hephaestus.actions.notification.preferences.NotificationPreferencesExportAdapter;
 import de.tum.cit.aet.hephaestus.actions.notification.preferences.adapter.NotificationPreferencesPersonDataCatalog;
@@ -22,13 +23,14 @@ final class DeliveryDataOwner implements DataOwner {
     private final NotificationPreferencesExportAdapter preferences;
 
     DeliveryDataOwner(
+            PersonDataRows operations,
             ObjectMapper mapper,
             ActionPersonDataCatalog action,
             NotificationPreferencesPersonDataCatalog notificationPreferences,
             SilentModePersonDataCatalog silentMode,
             NotificationPreferencesExportAdapter preferences,
             NotificationAccountErasureAdapter notifications) {
-        local = OwnedStores.of(action, notificationPreferences, silentMode);
+        local = OwnedStores.of(operations, action, notificationPreferences, silentMode);
         this.mapper = mapper;
         this.preferences = preferences;
         this.action = action;

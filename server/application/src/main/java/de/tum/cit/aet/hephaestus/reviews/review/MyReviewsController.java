@@ -35,6 +35,7 @@ public class MyReviewsController {
         return traces.followed(workspace.id(), reviewId);
     }
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/my-reviews")
     @PreAuthorize("@workspaceSecure.isMember()")
     @Operation(operationId = "listMyReviews", summary = "List reviews of your work, including reviews in progress")

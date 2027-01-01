@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -56,6 +58,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
+import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -79,6 +82,17 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
+
+    @Autowired
+    private OrganizationJobs organizations;
+
+    @Autowired
+    private Workspaces workspaces;
+
+    private int sweep(GitMirrorRetention retention) {
+        return CompletableFuture.supplyAsync(
+                () -> retention.removeUnretainedMirrors(organizations, workspaces)).join();
+    }
 
     @Autowired
     private ScmItemQueryRepository itemQueries;
@@ -183,8 +197,8 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
 
         for (Path root : roots) {
             var retention = retention(root);
-            assertThat(retention.removeUnretainedMirrors()).isEqualTo(1);
-            assertThat(retention.removeUnretainedMirrors())
+            assertThat(sweep(retention)).isEqualTo(1);
+            assertThat(sweep(retention))
                     .as("a retry finds nothing left")
                     .isZero();
             assertThat(root.resolve(departing)).doesNotExist();
@@ -207,13 +221,13 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         clearMonitors(workspaceId);
         var retention = retention(mirrorRoot);
 
-        assertThat(retention.removeUnretainedMirrors()).isZero();
+        assertThat(sweep(retention)).isZero();
         assertThat(mirror).isDirectory();
 
         assertThat(WorkFixtures.withdraw(
                         workspaceId, Objects.requireNonNull(tenantA.getMembershipConnectionId()), item))
                 .isTrue();
-        assertThat(retention.removeUnretainedMirrors()).isEqualTo(1);
+        assertThat(sweep(retention)).isEqualTo(1);
         assertThat(mirror).doesNotExist();
     }
 
@@ -233,7 +247,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         Path late = mirrorRoot.resolve(localMirror(workspaceId, repositoryId));
         Files.createDirectories(late);
 
-        assertThat(retention(mirrorRoot).removeUnretainedMirrors()).isEqualTo(1);
+        assertThat(sweep(retention(mirrorRoot))).isEqualTo(1);
         assertThat(late).doesNotExist();
     }
 

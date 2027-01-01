@@ -19,7 +19,7 @@ export const Route = createFileRoute("/_authenticated")({
 				search: { returnTo: location.href },
 			});
 		}
-		if (user.organizationSuspended) {
+		if (user.organizationSuspended === true) {
 			throw redirect({ to: "/", replace: true });
 		}
 		if (await consentIsPending(context.queryClient)) {

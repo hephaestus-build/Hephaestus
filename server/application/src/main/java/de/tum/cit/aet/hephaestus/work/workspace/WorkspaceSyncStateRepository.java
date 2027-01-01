@@ -30,9 +30,10 @@ interface WorkspaceSyncStateRepository extends JpaRepository<WorkspaceSyncState,
 
     @Query(value = """
             SELECT s.issue_types_synced_at, s.issue_dependencies_synced_at, s.sub_issues_synced_at
-            FROM workspace_source_provider src
+            FROM active_connection src
             LEFT JOIN workspace_sync_state s USING (workspace_id, connection_id)
             WHERE src.workspace_id = :workspaceId AND src.connection_id = :connectionId
+              AND src.kind IN ('GITHUB','GITLAB')
             """, nativeQuery = true)
     Optional<Times> findTimes(@Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
 
@@ -54,8 +55,9 @@ interface WorkspaceSyncStateRepository extends JpaRepository<WorkspaceSyncState,
             INSERT INTO workspace_sync_state AS stored (
                 workspace_id, connection_id, teams_synced_at, issue_types_synced_at, issue_dependencies_synced_at, sub_issues_synced_at)
             SELECT :workspaceId, src.connection_id, CAST(:teams AS timestamptz), CAST(:issueTypes AS timestamptz),
-                CAST(:issueDependencies AS timestamptz), CAST(:subIssues AS timestamptz) FROM workspace_source_provider src
+                CAST(:issueDependencies AS timestamptz), CAST(:subIssues AS timestamptz) FROM active_connection src
             WHERE src.workspace_id = :workspaceId AND src.connection_id = :connectionId
+              AND src.kind IN ('GITHUB','GITLAB')
             ON CONFLICT (workspace_id, connection_id) DO UPDATE SET
                 teams_synced_at = GREATEST(EXCLUDED.teams_synced_at, stored.teams_synced_at),
                 issue_types_synced_at = GREATEST(EXCLUDED.issue_types_synced_at, stored.issue_types_synced_at),

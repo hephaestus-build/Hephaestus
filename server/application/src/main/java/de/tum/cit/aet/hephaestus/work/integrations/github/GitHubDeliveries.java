@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationEvents;
@@ -38,6 +39,7 @@ public class GitHubDeliveries {
     private final GitHubDiscussion discussion;
     private final Integration<?, ?, Change, ?> integration;
     private final EventRouter.Routing routing;
+    private final ConnectionClients clients;
     private final TransactionTemplate transactions;
 
     public void pull(Event event, GitHubPullRequestEventDTO payload, EventSteps steps) {
@@ -70,7 +72,7 @@ public class GitHubDeliveries {
                 null,
                 Address.SHARED,
                 Optional.empty());
-        IntegrationEvents.deliver(integration, fact, event, steps, transactions, routing);
+        IntegrationEvents.deliver(integration, fact, event, steps, transactions, routing, clients::open);
     }
 
     public void issue(Event event, GitHubIssueCommentEventDTO payload, EventSteps steps) {
@@ -137,7 +139,7 @@ public class GitHubDeliveries {
                         && !ItemKind.GITHUB_PULL_REQUEST.equals(subject.kind().value()))) return;
         var receiver =
                 new Receiver(Objects.requireNonNull(event.workspaceId()), Objects.requireNonNull(event.connectionId()));
-        var client = routing.client(receiver);
+        var client = clients.open(receiver);
         var conversation = new Conversation(subject.nameWithOwner(), number, review, Optional.empty());
         var message = conversation.prefix() + id;
         var thread = review ? Long.toString(parent == null ? id : parent) : message;
@@ -179,6 +181,6 @@ public class GitHubDeliveries {
                 replyTo,
                 address,
                 pin);
-        IntegrationEvents.deliver(integration, change, event, steps, transactions, routing);
+        IntegrationEvents.deliver(integration, change, event, steps, transactions, routing, clients::open);
     }
 }

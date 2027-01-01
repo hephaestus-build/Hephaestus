@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
+import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import jakarta.servlet.Filter;
 import java.io.IOException;
@@ -134,7 +136,8 @@ final class ApplicationCourse {
         }
     }
 
-    void run(int server, Path directory, Map<String, String> extra) throws IOException, InterruptedException {
+    void assertCourseCompletes(int server, Path directory, Map<String, String> extra)
+            throws IOException, InterruptedException {
         var root = Path.of(System.getProperty("basedir", "."), "../..").normalize();
         var command = new ProcessBuilder("node", "scripts/" + name + "-course.ts")
                 .directory(root.toFile())
@@ -149,12 +152,15 @@ final class ApplicationCourse {
         env.put("HEPHAESTUS_E2E_RUNTIME_STATE", directory.toString());
         env.put("HEPHAESTUS_EVIDENCE_ENDPOINT", LOCAL + bucket);
         env.put("HEPHAESTUS_EVIDENCE_BUCKET", BUCKET);
-        try {
+        try (var events = new LogCapture(ProviderEventConsumer.class)) {
             var test = command.start();
             try {
                 assertThat(test.waitFor(5, TimeUnit.MINUTES))
                         .as("The %s course finished", name)
                         .isTrue();
+                assertThat(events.events("integration.event.attempt_failed"))
+                        .as("Provider event handlers must succeed without a failed attempt in the %s course", name)
+                        .isEmpty();
                 assertThat(test.exitValue()).isZero();
             } finally {
                 if (test.isAlive()) {

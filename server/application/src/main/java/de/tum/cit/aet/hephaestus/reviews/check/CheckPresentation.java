@@ -1,10 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.check;
 
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.check.dto.CheckDetailDTO;
 import de.tum.cit.aet.hephaestus.reviews.check.dto.CheckEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.check.dto.CheckExampleDTO;
@@ -28,6 +27,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ClaimBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import java.time.Instant;
@@ -354,7 +354,11 @@ public class CheckPresentation {
         owners.keepWorkspaceJob(r.getWorkspaceId());
         return communication.boundFeedback(r.getWorkspaceId(), List.of(r.getId())).stream()
                 .map(row -> new ReviewBoundFeedbackDTO(
-                        row.getId(), FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, row.getDeliveredAt(), row.getWithdrawn()))
+                        row.getId(),
+                        FeedbackDestination.ON_WORK,
+                        FeedbackState.DELIVERED,
+                        row.getDeliveredAt(),
+                        row.getWithdrawn()))
                 .toList();
     }
 

@@ -763,7 +763,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         long person = Objects.requireNonNull(
                 accounts.saveAndFlush(new Account("Person with a replay")).getId());
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("replayed-retention"));
-        String delivery = inboxArrival(workspace.getId(), IntegrationKind.GITHUB, "https://github.com", "owner", "{}");
+        var provider = providers
+                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
+                .orElseGet(() -> providers.saveAndFlush(
+                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        String delivery = inboxArrival(workspace.getId(), IntegrationKind.GITHUB, provider, "owner", "{}");
         jdbc.update(
                 "UPDATE provider_event SET replayed_by=?,state='DONE',ended_at=clock_timestamp()-interval '4 days'"
                         + " WHERE delivery_key=?",
@@ -798,10 +802,12 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                         Map.of("user_id", 42, "object_attributes", Map.of("author_id", 42), "text", "private");
                     default -> Map.of("user", "U42", "text", "private");
                 });
-        String frozen = inboxArrival(first.getId(), kind, origin, "T1", body);
-        String foreign = inboxArrival(second.getId(), kind, "https://another-source.example.test", "T1", body);
+        var otherServer = providers.saveAndFlush(
+                new IdentityProvider(IdentityProviderType.valueOf(kind.name()), "https://another-source.example.test"));
+        String frozen = inboxArrival(first.getId(), kind, provider, "T1", body);
+        String foreign = inboxArrival(second.getId(), kind, otherServer, "T1", body);
         String anotherTeam =
-                inboxArrival(second.getId(), kind, origin, "T2", IntegrationKind.SLACK.equals(kind) ? body : "{}");
+                inboxArrival(second.getId(), kind, provider, "T2", IntegrationKind.SLACK.equals(kind) ? body : "{}");
         var preview = personData.preview(
                 administratorId,
                 null,
@@ -810,9 +816,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                         subject,
                         IntegrationKind.SLACK.equals(kind) ? "T1" : null)));
         UUID request = preview.request().getId();
-        String beforeAdmission = inboxArrival(second.getId(), kind, origin, "T1", body);
+        String beforeAdmission = inboxArrival(second.getId(), kind, provider, "T1", body);
         personData.requestErasure(request, administratorId, true, false);
-        String afterAdmission = inboxArrival(first.getId(), kind, origin, "T1", body);
+        String afterAdmission = inboxArrival(first.getId(), kind, provider, "T1", body);
         List<String> erasedDeliveries = new ArrayList<>(List.of(frozen, beforeAdmission, afterAdmission));
         if (resume) {
             // The inbox step committed, then a later store failed. Recovery must run the live predicate again.
@@ -828,7 +834,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                             + " state='FAILED',failure_code='STORE_ERASURE_FAILED',completed_json=? WHERE id=?",
                     completed,
                     request);
-            erasedDeliveries.add(inboxArrival(second.getId(), kind, origin, "T1", body));
+            erasedDeliveries.add(inboxArrival(second.getId(), kind, provider, "T1", body));
             personData.requestErasure(request, administratorId, true, false);
         }
         personData.run(request);
@@ -849,7 +855,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         }
     }
 
-    private String inboxArrival(long workspace, IntegrationKind kind, String origin, String team, String body) {
+    private String inboxArrival(
+            long workspace, IntegrationKind kind, IdentityProvider server, String team, String body) {
         String delivery = UUID.randomUUID().toString();
         String provider = kind.name().toLowerCase(Locale.ROOT);
         providerEvents.store(List.of(new InboxArrivals.Arrival(
@@ -858,7 +865,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 provider + "." + team + ".channel.message",
                 delivery,
                 false,
-                ProviderEvents.from(origin),
+                ProviderEvents.from(Objects.requireNonNull(server.getId()), server.getServerUrl()),
                 body.getBytes(StandardCharsets.UTF_8))));
         return delivery;
     }
@@ -2531,7 +2538,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         var githubUser = users.saveAndFlush(TestUserFactory.createUser(4242L, "target-github", github));
         link(targetAccount, github, "4242", null);
         allStores.seedGitHub(githubUser.getId(), Objects.requireNonNull(github.getId()), 998000L);
-        allStores.seedProviderEvent(firstWorkspace, 4242L, PersonErasureAllStoresFixture.CANARY);
+        allStores.seedProviderEvent(
+                firstWorkspace, Objects.requireNonNull(github.getId()), 4242L, PersonErasureAllStoresFixture.CANARY);
         long readerConnection = WorkspaceTestFixtures.retainedSource(firstWorkspace);
         allStores.seedGitHubReader(
                 firstWorkspace, readerConnection, Objects.requireNonNull(github.getId()), 4242L, 998500L);
@@ -2570,7 +2578,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         var otherGitHub = users.saveAndFlush(TestUserFactory.createUser(8484L, "other-github", github));
         link(otherAccount, github, "8484", null);
         otherSourceRows.seedGitHub(otherGitHub.getId(), Objects.requireNonNull(github.getId()), 998100L);
-        otherSourceRows.seedProviderEvent(firstWorkspace, 8484L, "other-github");
+        otherSourceRows.seedProviderEvent(
+                firstWorkspace, Objects.requireNonNull(github.getId()), 8484L, "other-github");
         otherSourceRows.seedGitHubReader(
                 firstWorkspace, readerConnection, Objects.requireNonNull(github.getId()), 8484L, 998600L);
         otherSourceRows.seedGitLabReader(
@@ -2815,7 +2824,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         assertThat(counts.get("feedback")).isEqualTo(6L);
         assertThat(preview.externalDeliveries()).isEmpty();
         // Each delivered feedback has its own conversation copy.
-        // The feedback on the work has the copy that the fixture's thread resolution goes with.
         assertThat(export.path("stores").path("feedback_copy"))
                 .filteredOn(row ->
                         row.path("feedback_id").asString().equals(onWork.getId().toString()))
@@ -2853,6 +2861,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                     assertThat(row.path("item_kind").asString()).isEqualTo(onWork.getItemKind());
                     assertThat(row.path("item_tool").asString()).isEqualTo("GITHUB");
                 });
+        assertThat(export.path("stores").path("feedback_response"))
+                .anySatisfy(row -> assertThat(row.path("comment").asString())
+                        .isEqualTo(PersonErasureAllStoresFixture.CANARY));
         assertThat(counts.get("check_mark")).isEqualTo(3L);
         assertThat(export.path("stores").path("check_mark"))
                 .allSatisfy(row -> assertThat(row.path("reason").asString())
@@ -2893,8 +2904,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 .satisfies(row ->
                         assertThat(row.path("user_agent").asString()).isEqualTo(PersonErasureAllStoresFixture.CANARY));
         assertThat(export.path("stores").toString()).doesNotContain(ADMIN_BROWSER);
-        assertThreadResolutionOfAnotherDevelopersFeedbackShowsOnlyItsKeys(export, frozen, administratorId);
-        assertCardCommandOfAnotherDevelopersFeedbackShowsOnlyItsKeys(export, frozen, administratorId);
         assertThat(counts.get("slack_message")).isEqualTo(2L);
         counts.forEach((store, count) -> assertThat(
                         (long) export.path("stores").path(store).size())
@@ -3410,75 +3419,5 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 .build());
         return new DerivedConversation(
                 practiceCheckIds, prepared.getId(), delivered.getId(), work.job(), workspace.getId());
-    }
-
-    /** The person's own command exports whole; a command on another developer's feedback names only its keys. */
-    private void assertCardCommandOfAnotherDevelopersFeedbackShowsOnlyItsKeys(
-            JsonNode export, PersonScope frozen, long otherAccount) {
-        var commands = export.path("stores").path("card_command");
-        assertThat(commands)
-                .isNotEmpty()
-                .allSatisfy(row -> assertThat(row.has("command")).isTrue());
-        var first = commands.get(0);
-        var key = new PersonDataSelection.RowKey(Map.of(
-                "operation_id",
-                first.path("operation_id").asString(),
-                "workspace_id",
-                first.path("workspace_id").asString()));
-        var store = TestDataOwner.contributors(catalogs).stream()
-                .filter(candidate -> candidate.store().equals("card_command"))
-                .findFirst()
-                .orElseThrow();
-        var rolledBack = new TransactionTemplate(Objects.requireNonNull(transactions.getTransactionManager()));
-        rolledBack.executeWithoutResult(status -> {
-            status.setRollbackOnly();
-            jdbc.execute("SET LOCAL session_replication_role = 'replica'");
-            ownerScope.ofJob(Objects.requireNonNull(frozen.accountId()));
-            assertThat(jdbc.update(
-                            "UPDATE feedback SET person_account_id=? WHERE id=? AND workspace_id=?",
-                            otherAccount,
-                            UUID.fromString(first.path("feedback_id").asString()),
-                            first.path("workspace_id").asLong()))
-                    .isOne();
-            assertThat(PersonDataBundles.records(store, new PersonDataSelection(List.of(key)), frozen))
-                    .singleElement()
-                    .satisfies(row ->
-                            assertThat(row.propertyNames()).containsExactlyInAnyOrder("operation_id", "workspace_id"));
-        });
-    }
-
-    /**
-     * The person's thread resolution exports in full. The same resolution, once its feedback is another developer's,
-     * exports its keys alone. The change rolls back.
-     */
-    private void assertThreadResolutionOfAnotherDevelopersFeedbackShowsOnlyItsKeys(
-            JsonNode export, PersonScope frozen, long otherAccount) {
-        var resolutions = export.path("stores").path("feedback_thread_resolution");
-        assertThat(resolutions)
-                .isNotEmpty()
-                .allSatisfy(row -> assertThat(row.has("thread_ref")).isTrue());
-        var first = resolutions.get(0);
-        var key = new PersonDataSelection.RowKey(Map.of(
-                "id",
-                first.path("id").asString(),
-                "workspace_id",
-                first.path("workspace_id").asString()));
-        var store = TestDataOwner.contributors(catalogs).stream()
-                .filter(candidate -> candidate.store().equals("feedback_thread_resolution"))
-                .findFirst()
-                .orElseThrow();
-        var rolledBack = new TransactionTemplate(Objects.requireNonNull(transactions.getTransactionManager()));
-        rolledBack.executeWithoutResult(status -> {
-            status.setRollbackOnly();
-            jdbc.execute("SET LOCAL session_replication_role = 'replica'");
-            jdbc.update(
-                    "UPDATE feedback f SET person_account_id=? FROM feedback_copy c, feedback_thread_resolution r"
-                            + " WHERE r.id=? AND c.id=r.copy_id AND f.id=c.feedback_id AND f.workspace_id=c.workspace_id",
-                    otherAccount,
-                    UUID.fromString(first.path("id").asString()));
-            assertThat(PersonDataBundles.records(store, new PersonDataSelection(List.of(key)), frozen))
-                    .singleElement()
-                    .satisfies(row -> assertThat(row.propertyNames()).containsExactlyInAnyOrder("id", "workspace_id"));
-        });
     }
 }

@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContextDTO;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
@@ -34,6 +36,7 @@ public class ReviewContextController {
 
     private final ReviewContextService reviewContextService;
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping
     @PreAuthorize("@workspaceSecure.isMember()")
     @Operation(

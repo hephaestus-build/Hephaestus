@@ -1,18 +1,18 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import java.util.stream.Collectors;
-import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /** The feedback counts that the review pages show. */
 @NamedInterface(name = "review", propagate = false)
@@ -44,7 +44,8 @@ public class ReviewFeedbackCounts {
 
     /** A null practice is the whole range. A null state counts distinct reviews across all states. */
     @NamedInterface(name = "review", propagate = false)
-    public record StateCount(@Nullable Long practiceId, @Nullable String state, int pieces, int reviews) {}
+    public record StateCount(
+            @Nullable Long practiceId, @Nullable String state, int pieces, int reviews) {}
 
     @NamedInterface(name = "review", propagate = false)
     public record PracticeCount(long practiceId, int reviews) {}
@@ -59,7 +60,8 @@ public class ReviewFeedbackCounts {
     public record Tally(UUID owner, int delivered) {}
 
     @NamedInterface(name = "review", propagate = false)
-    public record Counts(int ready, int delivered, int unconfirmed, int withheld, int rejected, int replaced, int failed) {}
+    public record Counts(
+            int ready, int delivered, int unconfirmed, int withheld, int rejected, int replaced, int failed) {}
 
     public Map<UUID, Counts> byReview(long ws, Collection<UUID> ids) {
         if (ids.isEmpty()) return Map.of();
@@ -74,6 +76,7 @@ public class ReviewFeedbackCounts {
     }
 
     private static Map<UUID, Counts> tally(List<Tally> rows) {
-        return rows.stream().collect(Collectors.toMap(Tally::owner, row -> new Counts(0, row.delivered(), 0, 0, 0, 0, 0)));
+        return rows.stream()
+                .collect(Collectors.toMap(Tally::owner, row -> new Counts(0, row.delivered(), 0, 0, 0, 0, 0)));
     }
 }

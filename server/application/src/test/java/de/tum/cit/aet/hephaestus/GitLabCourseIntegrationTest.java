@@ -65,6 +65,6 @@ class GitLabCourseIntegrationTest {
     @Test
     void reviewsTheFailedTestOfTheMergeResultAndCorrectsItsAnswer()
             throws IOException, InterruptedException {
-        COURSE.run(server, directory, Map.of("COURSE_GIT_HEAD", git.head, "COURSE_GIT_BASE", git.base));
+        COURSE.assertCourseCompletes(server, directory, Map.of("COURSE_GIT_HEAD", git.head, "COURSE_GIT_BASE", git.base));
     }
 }

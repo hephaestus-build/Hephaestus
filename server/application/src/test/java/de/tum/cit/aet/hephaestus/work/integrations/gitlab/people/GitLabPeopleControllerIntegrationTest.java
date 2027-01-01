@@ -88,7 +88,12 @@ class GitLabPeopleControllerIntegrationTest extends AbstractWorkspaceIntegration
         rows.gitLabMember(space, subgroup, developer, "DEVELOPER", "INHERITED", group);
         var guest = onGitLab("guest");
         rows.gitLabMember(
-                space, subgroup, guest, "GUEST", "INVITED", rows.gitLabGroup(space, connection, server, null, "unseen"));
+                space,
+                subgroup,
+                guest,
+                "GUEST",
+                "INVITED",
+                rows.gitLabGroup(space, connection, server, null, "unseen"));
         var unsaid = onGitLab("unsaid");
         rows.gitLabMember(space, subgroup, unsaid, "REPORTER", "UNKNOWN", null);
         var admin = TestAuthUtils.withCurrentUser();

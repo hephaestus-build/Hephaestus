@@ -67,10 +67,6 @@ public class ScmItemService implements RetainedOccasions, ModelItemLabels {
     private final ScmItemAccess items;
     private final ScmRepositoryAccess repositories;
     private final ScmWorkLookup workLookup;
-    /**
-     * The pinned snapshot of an issue, a pull request or a review, once per read-only snapshot: a fingerprint read pins
-     * the work, and its capture checks the pin again. In one snapshot both read the same rows.
-     */
     private final SnapshotMemo<ItemRef, ItemSnapshot> observed = new SnapshotMemo<>(ItemSnapshot.class);
 
     private final IssueEvidenceVersion issueVersions;
@@ -355,6 +351,9 @@ public class ScmItemService implements RetainedOccasions, ModelItemLabels {
      */
     @Override
     public CaptureContribution capture(ItemSnapshot pinned, CaptureRequest request) {
+        if (!request.sourceContractVersion().equals(SourceContractVersion.VERSION) || request.scriptContractVersion() != 3)
+            throw new IllegalArgumentException("Unsupported capture contract");
+        var eventId = request.eventId();
         var item = pinned.item();
         var preparation = new ScmCapturePreparation();
         if (workCapture.readsClone(item.kind(), request)) {
@@ -366,7 +365,17 @@ public class ScmItemService implements RetainedOccasions, ModelItemLabels {
         if (workCapture.readsDiscussion(item.kind(), request)) {
             readMissingDiscussion(pinned);
         }
-        return captureEach(pinned, List.of(request), preparation).getFirst();
+        return workCapture.capture(pinned, request, preparation, transactions, () -> {
+            // An event review captures its retained occasion, checked against current access again.
+            var occasion = eventId == null || !ScmWorkCapture.retains(item.kind())
+                    ? null
+                    : occasion(item, pinned.version(), eventId);
+            ScmWorkCapture.requireUnchanged(
+                    pinned, occasion != null ? occasion.snapshot() : pinItem(item, pinned.version()));
+            return occasion == null
+                    ? new ScmWorkCapture.VerifiedWork(workLookup.current(item), null)
+                    : new ScmWorkCapture.VerifiedWork(occasion.work(), occasion.evidence());
+        });
     }
 
     private boolean readMissingDiscussion(ItemSnapshot pinned) {
@@ -440,39 +449,6 @@ public class ScmItemService implements RetainedOccasions, ModelItemLabels {
         } catch (ItemCaptureException | GitOperationException unavailable) {
             return Optional.empty();
         }
-    }
-
-    /**
-     * Each request's capture, in one read-only snapshot that checks the pin, its occasion and the work once for all of
-     * them. {@link ScmWorkCapture#captureEach} says what it prepares before that snapshot.
-     * {@link ScmCapturePreparation#fromMirror} uses the local mirror without a provider fetch.
-     *
-     * @param requests requests that read the same occasion, or none
-     */
-    List<CaptureContribution> captureEach(
-            ItemSnapshot pinned, List<CaptureRequest> requests, ScmCapturePreparation preparation) {
-        if (requests.isEmpty()) return List.of();
-        var eventId = requests.getFirst().eventId();
-        if (requests.stream().anyMatch(request -> !Objects.equals(request.eventId(), eventId)))
-            throw new IllegalArgumentException("One capture reads one occasion");
-        if (requests.stream()
-                .anyMatch(request -> !request.sourceContractVersion().equals(SourceContractVersion.VERSION)
-                        || request.scriptContractVersion() != 3))
-            // Each request is built in this process from this build's contract, and none is stored or sent, so a
-            // queued job or a rolling deploy cannot reach this. A mismatch is a defect, not a record of the work.
-            throw new IllegalArgumentException("Unsupported capture contract");
-        var item = pinned.item();
-        return workCapture.captureEach(pinned, requests, preparation, transactions, () -> {
-            // An event review captures its retained occasion, checked against current access again.
-            var occasion = eventId == null || !ScmWorkCapture.retains(item.kind())
-                    ? null
-                    : occasion(item, pinned.version(), eventId);
-            ScmWorkCapture.requireUnchanged(
-                    pinned, occasion != null ? occasion.snapshot() : pinItem(item, pinned.version()));
-            return occasion == null
-                    ? new ScmWorkCapture.VerifiedWork(workLookup.current(item), null)
-                    : new ScmWorkCapture.VerifiedWork(occasion.work(), occasion.evidence());
-        });
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)

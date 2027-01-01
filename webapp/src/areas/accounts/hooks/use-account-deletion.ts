@@ -50,7 +50,10 @@ export function useAccountDeletion({
 	// Deleting an account cannot be undone, so the server asks for a recent sign-in instead of deleting.
 	const [challenge, setChallenge] = useState<StepUpChallenge>();
 	const confirmAccess = useConfirmAccess(challenge !== undefined, signInReturnTo);
-	const workspaces = useQuery({ ...listWorkspacesOptions(), enabled: !organizationSuspended });
+	const workspaces = useQuery({
+		...listWorkspacesOptions(),
+		enabled: organizationSuspended !== true,
+	});
 	const deleteAccount = useMutation({
 		mutationFn: deleteOwnAccount,
 		onSuccess: async () => {
@@ -68,18 +71,19 @@ export function useAccountDeletion({
 	return {
 		available: hasText(accountId),
 		deleting: deleteAccount.isPending,
-		solelyOwned: organizationSuspended
-			? { status: "suspended" }
-			: panelState(workspaces, (listed) => ({
-					status: "ready" as const,
-					items: listed
-						.filter((workspace) => workspace.onlyOwner)
-						.map((workspace) => ({
-							slug: workspace.workspaceSlug,
-							name: workspace.displayName,
-							membersOpen: workspace.status === "ACTIVE",
-						})),
-				})),
+		solelyOwned:
+			organizationSuspended === true
+				? { status: "suspended" }
+				: panelState(workspaces, (listed) => ({
+						status: "ready" as const,
+						items: listed
+							.filter((workspace) => workspace.onlyOwner)
+							.map((workspace) => ({
+								slug: workspace.workspaceSlug,
+								name: workspace.displayName,
+								membersOpen: workspace.status === "ACTIVE",
+							})),
+					})),
 		onDelete: () => {
 			if (hasText(accountId)) {
 				deleteAccount.mutate(accountId);

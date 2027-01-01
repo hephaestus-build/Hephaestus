@@ -77,6 +77,9 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
     @Mock
     private GitLabDiscussionSyncService discussionSyncService;
 
+    @Mock
+    private GitLabDeliveries deliveries;
+
     private TransactionTemplate transactionTemplate;
     private GitLabMergeRequestEventHandler handler;
 
@@ -105,7 +108,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
                 readinessReader,
                 discussionSyncService,
                 transactionTemplate,
-                mock(GitLabDeliveries.class));
+                deliveries);
 
         var originalRead = new GitLabProjectAdmission.ProjectRead(
                 new GitLabProjectAdmission.ConnectionRead(
@@ -214,6 +217,19 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
             handle(handler, event);
 
             verify(closingIssueClient, never()).closesIssues(any(), anyLong(), anyInt());
+        }
+
+        @Test
+        void capturesTheOpeningHeadAfterItsDiffBaseIsStored() {
+            var event = createEvent("open", "opened", false);
+            var facts = facts();
+            when(readinessReader.read(eq(1L), anyString(), eq(5))).thenReturn(facts);
+
+            handle(handler, event);
+
+            var order = inOrder(readiness, deliveries);
+            order.verify(readiness).applyReadiness(any(), eq(5), eq(facts), any(), any());
+            order.verify(deliveries).merge(any(), eq(event), any(), any());
         }
 
         @Test

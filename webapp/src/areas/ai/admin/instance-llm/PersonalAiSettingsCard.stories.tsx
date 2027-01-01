@@ -79,7 +79,7 @@ const meta = preview.meta({
 /** Saving sends all four values and the version that they started from. */
 export const Default = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/The installation limit also applies/)).toBeVisible();
+		await expect(canvas.getByText(/The installation limit also applies/u)).toBeVisible();
 		const save = canvas.getByRole("button", { name: "Save settings" });
 		await expect(canvas.getByText(`Setup is complete. ${NEXT_STEPS}`)).toBeVisible();
 		await expect(save).toHaveAttribute("aria-disabled", "true");

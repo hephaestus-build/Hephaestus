@@ -13,16 +13,24 @@ export interface PersonalUseControlProps {
 
 function description(readiness: PersonalAiState) {
 	switch (readiness) {
-		case "PERSONAL_LIMIT":
+		case "PERSONAL_LIMIT": {
 			return "Questions are paused because you reached your monthly limit. An organization administrator can change it.";
-		case "ORGANIZATION_LIMIT":
+		}
+		case "ORGANIZATION_LIMIT": {
 			return "Questions are paused because your organization’s monthly limit applies. An organization administrator can check the budget or change the limit.";
-		case "INSTALLATION_LIMIT":
+		}
+		case "INSTALLATION_LIMIT": {
 			return "Questions are paused because the installation’s monthly limit applies. An instance administrator can check the budget or change the limit.";
-		case "CONFIRM_SCOPE":
+		}
+		case "CONFIRM_SCOPE": {
 			return "Your AI choice covers your work in workspaces. It can also cover the questions you ask outside a workspace.";
-		default:
+		}
+		case "AI_OFF":
+		case "READY":
+		case "NOT_SET_UP":
+		case "CHOOSE_AI": {
 			return "Your AI choice also covers the questions you ask outside a workspace.";
+		}
 	}
 }
 

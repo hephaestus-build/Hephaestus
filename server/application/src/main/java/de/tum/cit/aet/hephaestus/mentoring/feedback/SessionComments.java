@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 import de.tum.cit.aet.hephaestus.actions.spi.IntegrationActions;
 import de.tum.cit.aet.hephaestus.actions.spi.IntegrationActions.Offered;
 import de.tum.cit.aet.hephaestus.actions.text.FeedbackTextPolicy;
@@ -44,6 +42,8 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Component
 @ConditionalOnServerRole

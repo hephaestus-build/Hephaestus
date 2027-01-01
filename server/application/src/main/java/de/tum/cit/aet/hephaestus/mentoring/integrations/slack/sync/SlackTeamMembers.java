@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.sync;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageGrant;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageRequests;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackParticipantConsentGate;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunWriteCheck;
@@ -9,16 +10,17 @@ import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
-@Component
+@Repository
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 @RequiredArgsConstructor
 @OwnerScope.StoredOwnerOperation
 @Transactional
 class SlackTeamMembers {
+    private final MessageRequests connections;
     private final OwnerScope owners;
     private final JdbcTemplate jdbc;
     private final SlackMemberLists.LinkedPeople people;
@@ -26,17 +28,16 @@ class SlackTeamMembers {
     private final SyncRunWriteCheck writes;
 
     public void invalidate(MessageGrant grant) {
-        writes.checkWithConnection();
+        check(grant);
         owners.ofWorkspaceJob(grant.workspaceId());
-        complete(grant, false);
         jdbc.update("""
-            UPDATE slack.channel SET members_complete=false, is_public=false
+            UPDATE slack.channel SET team_members_complete=false, members_complete=false, is_public=false
             WHERE workspace_id=? AND connection_id=? AND slack_team_id=?
             """, grant.workspaceId(), grant.connectionId(), grant.teamId());
     }
 
     public void replace(MessageGrant grant, Map<String, Boolean> users) {
-        writes.checkWithConnection();
+        check(grant);
         people.hold(grant.teamId(), users.keySet());
         var admitted = users.entrySet().stream()
                 .sorted(Map.Entry.comparingByKey())
@@ -61,20 +62,14 @@ class SlackTeamMembers {
                                 member.getValue()
                             })
                             .toList());
-        complete(grant, true);
+        jdbc.update("""
+            UPDATE slack.channel SET team_members_complete=true
+            WHERE workspace_id=? AND connection_id=? AND slack_team_id=?
+            """, grant.workspaceId(), grant.connectionId(), grant.teamId());
     }
 
-    private void complete(MessageGrant grant, boolean complete) {
-        if (jdbc.update(
-                        """
-          UPDATE connection SET slack_team_members_complete=?
-          WHERE workspace_id=? AND id=? AND kind='SLACK' AND state='ACTIVE' AND provider_team_id=? AND lifecycle_generation=?
-          """,
-                        complete,
-                        grant.workspaceId(),
-                        grant.connectionId(),
-                        grant.teamId(),
-                        grant.lifecycleGeneration())
-                != 1) throw new SlackSyncWrites.Changed();
+    private void check(MessageGrant grant) {
+        writes.checkWithConnection();
+        if (connections.find(grant.workspaceId()).filter(grant::equals).isEmpty()) throw new SlackSyncWrites.Changed();
     }
 }

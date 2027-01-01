@@ -27,7 +27,7 @@ export const EmergencyAccess = meta.story({
 		const start = canvas.getByRole("button", { name: "Start emergency access" });
 		await expect(start).toBeDisabled();
 		await userEvent.click(canvas.getByRole("combobox"));
-		await userEvent.click(await screen.findByRole("option", { name: /Research/ }));
+		await userEvent.click(await screen.findByRole("option", { name: /Research/u }));
 		await expect(start).toBeDisabled();
 		await userEvent.type(canvas.getByLabelText("Reason for access"), "Restore the team owner");
 		await userEvent.click(start);

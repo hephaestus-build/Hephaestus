@@ -17,5 +17,4 @@ interface ReviewLineageRepository extends Repository<ReviewCheck, UUID> {
         """, nativeQuery = true)
     List<UUID> findChecksOfReview(
             @Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId, @Param("limit") int limit);
-
 }

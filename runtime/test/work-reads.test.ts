@@ -133,3 +133,18 @@ void test("people can cite a named item and passage while the next read keeps th
 	}
 	assert.ok(!compile(readResults.open).check({ ...result, title: [] }));
 });
+
+void test("find names the text the provider could not search even when it found no items", () => {
+	const { check } = compile(readResults.find);
+	const notSearched = ["Figma comments", "Text inside Figma frames"];
+	for (const result of [
+		{ state: "gap", reason: "incomplete", notSearched },
+		{ state: "candidates", items: [], gap: "incomplete", notSearched },
+	] as const) {
+		assert.ok(check(result));
+		assert.deepEqual(JSON.parse(readText(result)), result);
+		assert.ok(!check({ ...result, notSearched: [42] }));
+		assert.ok(!check({ ...result, notSearched: [" "] }));
+		assert.ok(!check({ ...result, notSearched: ["x".repeat(1025)] }));
+	}
+});

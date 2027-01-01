@@ -29,6 +29,7 @@ public class ItemTraceController {
     private final ItemTraceQueryService query;
     private final OwnItemTraceQueryService own;
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/{itemId}/trace")
     @RequireWorkspaceAdminMembership
     @Operation(operationId = "getItemTrace", summary = "Trace reviews of an item")

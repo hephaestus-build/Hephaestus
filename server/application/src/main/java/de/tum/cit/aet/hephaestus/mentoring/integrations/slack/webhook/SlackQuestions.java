@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationEvents;
@@ -24,6 +25,7 @@ import tools.jackson.databind.JsonNode;
 class SlackQuestions {
     private final Integration<Void, Void, SlackMessageEvents.Delivery, SlackAccess.Scope> integration;
     private final EventRouter.Routing routing;
+    private final ConnectionClients clients;
     private final TransactionTemplate transactions;
     private final SlackAccess access;
 
@@ -40,7 +42,7 @@ class SlackQuestions {
                 ? event.path("deleted_ts").asString("")
                 : source.path("ts").asString("");
         String root = source.path("thread_ts").asString(stamp);
-        var client = routing.client(new Receiver(workspace, connection));
+        var client = clients.open(new Receiver(workspace, connection));
         var principal = client.principal();
         if (!principal.team().equals(SlackEventHandler.teamId(envelope))) return;
         var selected = access.addressed(principal, 0, channel, root).orElse(null);
@@ -66,6 +68,7 @@ class SlackQuestions {
                 delivery,
                 steps,
                 transactions,
-                routing);
+                routing,
+                clients::open);
     }
 }

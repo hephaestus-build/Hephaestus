@@ -151,25 +151,27 @@ function RootLayout() {
 		<>
 			<HeadContent />
 			<SkipToContent />
-			{organizationSuspended ? (
+			{organizationSuspended === true && (
 				<main ref={keepFocusInMain} id="main-content" tabIndex={-1}>
 					<Suspense fallback={null}>
 						<PrivacyOnly />
 					</Suspense>
 				</main>
-			) : surface === "auth" || surface === "setup" ? (
-				<main ref={keepFocusInMain} id="main-content" tabIndex={-1}>
-					{surface === "setup" ? (
-						<StandardPageSurface>
-							<Outlet />
-						</StandardPageSurface>
-					) : (
-						<Outlet />
-					)}
-				</main>
-			) : (
-				<AppLayout surface={surface} pathname={pathname} mainRef={keepFocusInMain} />
 			)}
+			{organizationSuspended !== true &&
+				(surface === "auth" || surface === "setup" ? (
+					<main ref={keepFocusInMain} id="main-content" tabIndex={-1}>
+						{surface === "setup" ? (
+							<StandardPageSurface>
+								<Outlet />
+							</StandardPageSurface>
+						) : (
+							<Outlet />
+						)}
+					</main>
+				) : (
+					<AppLayout surface={surface} pathname={pathname} mainRef={keepFocusInMain} />
+				))}
 			<ToastHost />
 		</>
 	);

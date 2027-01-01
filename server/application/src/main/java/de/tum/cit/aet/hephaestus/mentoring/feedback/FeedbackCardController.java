@@ -61,6 +61,7 @@ public class FeedbackCardController {
                 ? List.<FeedbackCardDTO.CardProblemDTO>of()
                 : List.of(
                         new FeedbackCardDTO.CardProblemDTO(card.delivery().key().problem(), summary));
-        return ResponseEntity.ok(new FeedbackCardDTO.Posted(card.item(), card.at(), List.of(card.copy()), null, problems));
+        return ResponseEntity.ok(
+                new FeedbackCardDTO.Posted(card.item(), card.at(), List.of(card.copy()), null, problems));
     }
 }

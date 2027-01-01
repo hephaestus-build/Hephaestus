@@ -30,7 +30,7 @@ CREATE FUNCTION github.any_workspace_awaits_team_sync(workspaces bigint[], since
     AS $$
     SELECT EXISTS (
         SELECT FROM unnest(workspaces) AS asked(id)
-        LEFT JOIN public.workspace_source_provider src ON src.workspace_id=asked.id AND src.provider_id=provider
+        LEFT JOIN public.active_connection src ON src.workspace_id=asked.id AND src.provider_id=provider AND src.kind='GITHUB'
         LEFT JOIN github.workspace_organization link ON link.workspace_id=asked.id AND link.connection_id=src.connection_id
         LEFT JOIN github.organization org ON org.id=link.organization_id AND org.provider_id=provider
         LEFT JOIN public.workspace_sync_state s ON s.workspace_id=asked.id AND s.connection_id=src.connection_id
@@ -1475,34 +1475,6 @@ $_$;
 
 ALTER FUNCTION public.captured_version_facts(workspace bigint, works bigint[], versions uuid[], row_lock text) OWNER TO hephaestus_owner;
 
-CREATE FUNCTION public.card_command_export(command_keys jsonb) RETURNS SETOF jsonb
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO 'pg_catalog', 'pg_temp'
-    AS $$
-        SELECT jsonb_build_object('operation_id', c.operation_id, 'workspace_id', c.workspace_id)
-            || CASE WHEN f.person_account_id = public.current_owner_account() THEN jsonb_build_object(
-                'feedback_id', c.feedback_id, 'copy_feedback_id', c.copy_feedback_id,
-                'command', c.command, 'state', c.state, 'reason', c.reason,
-                'confirmed_at', c.confirmed_at, 'settled_at', c.settled_at)
-               ELSE '{}'::jsonb END
-        FROM jsonb_to_recordset(command_keys) AS k(operation_id uuid, workspace_id bigint)
-        JOIN public.card_command c USING (operation_id, workspace_id)
-        JOIN public.feedback f ON f.workspace_id=c.workspace_id AND f.id=c.feedback_id
-        ORDER BY c.operation_id
-    $$;
-
-ALTER FUNCTION public.card_command_export(command_keys jsonb) OWNER TO hephaestus_owner;
-
-CREATE FUNCTION public.card_command_keys(feedback_ids uuid[]) RETURNS TABLE(operation_id uuid, workspace_id bigint)
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO 'pg_catalog', 'pg_temp'
-    AS $$
-        SELECT c.operation_id, c.workspace_id FROM public.card_command c
-        WHERE c.feedback_id = ANY(feedback_ids) OR c.copy_feedback_id = ANY(feedback_ids)
-    $$;
-
-ALTER FUNCTION public.card_command_keys(feedback_ids uuid[]) OWNER TO hephaestus_owner;
-
 CREATE FUNCTION public.require_complete_check() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
@@ -2312,7 +2284,7 @@ BEGIN
      AND NOT (OLD.kind = 'FILE_ISSUE' AND OLD.wanted = 'GONE')
      AND ROW(NEW.id,NEW.workspace_id,NEW.kind,NEW.idempotency_key,NEW.lease_epoch,NEW.seen)
          IS NOT DISTINCT FROM ROW(OLD.id,OLD.workspace_id,OLD.kind,OLD.idempotency_key,OLD.lease_epoch,OLD.seen)
-     AND OLD.kind NOT IN ('WORK_COMMENT','WORK_THREAD')
+     AND OLD.kind <> 'WORK_COMMENT'
      AND NOT (OLD.kind = 'EMAIL' AND OLD.seen = 'UNKNOWN') THEN
    RETURN NEW;
   END IF;
@@ -4122,7 +4094,6 @@ $$;
 CREATE TABLE public.connection (
     repository_selection_generation bigint NOT NULL DEFAULT 0,
     app_id uuid,
-    slack_team_members_complete boolean NOT NULL DEFAULT false,
     CONSTRAINT ck_slack_app CHECK (kind <> 'SLACK' OR state <> 'ACTIVE' OR app_id IS NOT NULL),
     CONSTRAINT uk_connection_team UNIQUE (workspace_id, id, provider_team_id),
     server_id bigint,
@@ -4337,27 +4308,6 @@ BEGIN
 END $$;
 
 ALTER FUNCTION public.take_sessions(rule text, subject_id bigint, other_id bigint) OWNER TO hephaestus_owner;
-
-CREATE TABLE public.thread_message (
-    workspace_id bigint NOT NULL,
-    id uuid NOT NULL,
-    generation integer NOT NULL,
-    wanted boolean,
-    seen boolean,
-    actor text,
-    provider character varying(16),
-    resolve_written boolean NOT NULL,
-    CONSTRAINT ck_thread_message_seen CHECK (((seen IS NULL) OR (wanted IS NOT NULL))),
-    CONSTRAINT ck_thread_message_written CHECK ((((actor IS NULL) OR (provider IS NOT NULL)) AND ((NOT resolve_written) OR (provider IS NOT NULL)))),
-    CONSTRAINT thread_message_generation_check CHECK ((generation > 0)),
-    CONSTRAINT thread_message_provider_check CHECK (((provider)::text = ANY ((ARRAY['FIGMA'::character varying, 'GITHUB'::character varying, 'GITLAB'::character varying, 'OUTLINE'::character varying, 'SLACK'::character varying])::text[])))
-);
-
-CREATE FUNCTION public.thread_receipt(w bigint, request_id uuid) RETURNS SETOF public.thread_message
-    LANGUAGE sql STABLE
-    AS $$
- SELECT m.* FROM public.thread_message m WHERE m.workspace_id=w AND m.id=request_id
-$$;
 
 CREATE FUNCTION public.unfinished_review_occasions(workspace_ids bigint[], lapse interval, enabled boolean) RETURNS TABLE(id uuid, state character varying, due_at timestamp with time zone)
     LANGUAGE sql STABLE SECURITY DEFINER
@@ -4847,18 +4797,24 @@ CREATE TABLE public.integration_server (
     CONSTRAINT ck_outline_identity_origin CHECK ((((type)::text <> 'OUTLINE'::text) OR (outline_origin IS NOT NULL)))
 );
 
-CREATE VIEW public.workspace_source_provider WITH (security_invoker='true') AS
+CREATE VIEW public.active_connection WITH (security_invoker='true') AS
  SELECT c.workspace_id,
     p.id AS provider_id,
     c.id AS connection_id,
+    c.kind,
+    c.app_id,
+    c.provider_team_id,
+    c.lifecycle_generation,
+    c.credentials_generation,
     c.repository_access_generation,
     c.repository_access_changed_at,
     public.repository_sync_problem((c.kind)::text, c.problems) AS sync_problem
    FROM (public.connection c
      JOIN public.integration_server p ON (p.id = c.server_id AND p.type = c.kind))
-  WHERE (((c.kind)::text = ANY ((ARRAY['GITHUB'::character varying, 'GITLAB'::character varying])::text[])) AND ((c.state)::text = 'ACTIVE'::text));
+  WHERE ((c.state)::text = 'ACTIVE'::text);
 
-COMMENT ON VIEW public.workspace_source_provider IS 'The identity provider that a workspace reads its repositories from now, and the access that it reads them with: the connection, the number and time of the last change of that access, and the problem that stops its sync. Connections owns it. Statements of other modules read it instead of the table connection. Compare the number to decide if something is still from this access. The time only orders an event that carries no number.';
+COMMENT ON VIEW public.active_connection IS 'Active connections visible to the caller. Compare generations to check access. The access time orders events that carry no generation. Only a repository sync refusal code is public to callers.';
+GRANT SELECT ON TABLE public.active_connection TO hephaestus_app;
 
 CREATE VIEW github.repository_proof WITH (security_invoker='true') AS
  SELECT m.id AS monitor_id,
@@ -4883,7 +4839,7 @@ CREATE VIEW github.repository_proof WITH (security_invoker='true') AS
             ELSE GREATEST(m.proof_changed_at, source.repository_access_changed_at)
         END AS proof_changed_at
    FROM ((((github.connected_repository m
-     LEFT JOIN public.workspace_source_provider source ON (((source.workspace_id = m.workspace_id) AND (source.connection_id = m.connection_id) AND (source.provider_id = m.provider_id))))
+     LEFT JOIN public.active_connection source ON (((source.workspace_id = m.workspace_id) AND (source.connection_id = m.connection_id) AND (source.provider_id = m.provider_id))))
      CROSS JOIN LATERAL ( SELECT COALESCE(((source.connection_id = m.proof_connection_id) AND (source.repository_access_generation = m.proof_access_generation) AND (source.sync_problem IS NULL)), false) AS is_current) k)
      CROSS JOIN LATERAL ( SELECT (k.is_current OR ((source.sync_problem IS NULL) AND (m.unavailable_since IS NULL) AND ((m.visibility_class)::text = 'UNPROVEN'::text) AND ((m.proof_reason)::text <> ALL ((ARRAY['CREDENTIAL_REVOKED'::character varying, 'PROVIDER_SUSPENDED'::character varying])::text[])))) AS as_stored) s)
      CROSS JOIN LATERAL ( SELECT
@@ -4937,18 +4893,6 @@ CREATE TABLE github.review_thread (
     CONSTRAINT ck_review_thread_side CHECK (((side)::text = ANY (ARRAY[('LEFT'::character varying)::text, ('RIGHT'::character varying)::text, ('UNKNOWN'::character varying)::text]))),
     CONSTRAINT ck_review_thread_start_side CHECK (((start_side)::text = ANY (ARRAY[('LEFT'::character varying)::text, ('RIGHT'::character varying)::text, ('UNKNOWN'::character varying)::text]))),
     CONSTRAINT ck_review_thread_state CHECK (((state)::text = ANY (ARRAY[('RESOLVED'::character varying)::text, ('UNRESOLVED'::character varying)::text])))
-);
-
-CREATE TABLE github.stopped_repository (
-    workspace_id bigint NOT NULL,
-    provider_id bigint NOT NULL,
-    native_id bigint NOT NULL,
-    receipt uuid,
-    id bigint DEFAULT nextval('public.tool_row_id_seq'::regclass) NOT NULL,
-    connection_id bigint,
-    included boolean DEFAULT false NOT NULL,
-    CONSTRAINT ck_stopped_repository_inclusion CHECK (((NOT included) OR ((connection_id IS NOT NULL) AND (receipt IS NULL)))),
-    CONSTRAINT ck_stopped_repository_native_id CHECK ((native_id > 0))
 );
 
 CREATE TABLE github.team (
@@ -5372,7 +5316,7 @@ CREATE VIEW gitlab.project_proof WITH (security_invoker='true') AS
             ELSE GREATEST(m.proof_changed_at, source.repository_access_changed_at)
         END AS proof_changed_at
    FROM ((((gitlab.connected_project m
-     LEFT JOIN public.workspace_source_provider source ON (((source.workspace_id = m.workspace_id) AND (source.connection_id = m.connection_id) AND (source.provider_id = m.provider_id))))
+     LEFT JOIN public.active_connection source ON (((source.workspace_id = m.workspace_id) AND (source.connection_id = m.connection_id) AND (source.provider_id = m.provider_id))))
      CROSS JOIN LATERAL ( SELECT COALESCE(((source.connection_id = m.proof_connection_id) AND (source.repository_access_generation = m.proof_access_generation) AND (source.sync_problem IS NULL)), false) AS is_current) k)
      CROSS JOIN LATERAL ( SELECT (k.is_current OR ((source.sync_problem IS NULL) AND (m.unavailable_since IS NULL) AND ((m.visibility_class)::text = 'UNPROVEN'::text) AND ((m.proof_reason)::text <> ALL (ARRAY[('CREDENTIAL_REVOKED'::character varying)::text, ('PROVIDER_SUSPENDED'::character varying)::text])))) AS as_stored) s)
      CROSS JOIN LATERAL ( SELECT
@@ -5840,22 +5784,6 @@ CREATE SEQUENCE public.captured_work_id_seq
 
 ALTER SEQUENCE public.captured_work_id_seq OWNED BY public.captured_work.id;
 
-CREATE TABLE public.card_command (
-    operation_id uuid NOT NULL,
-    workspace_id bigint NOT NULL,
-    feedback_id uuid NOT NULL,
-    copy_feedback_id uuid NOT NULL,
-    command character varying(16) NOT NULL,
-    state character varying(8) NOT NULL,
-    reason character varying(16),
-    confirmed_at timestamp(6) with time zone NOT NULL,
-    settled_at timestamp(6) with time zone,
-    CONSTRAINT ck_card_command_command CHECK (((command)::text = ANY (ARRAY[('WITHDRAW'::character varying)::text, ('POST_EXACT'::character varying)::text, ('REQUEST_NEW_COPY'::character varying)::text, ('EXCLUDE_PROBLEM'::character varying)::text, ('INCLUDE_PROBLEM'::character varying)::text]))),
-    CONSTRAINT ck_card_command_reason CHECK (((reason IS NULL) OR ((reason)::text = ANY (ARRAY[('ATTEMPT_LIMIT'::character varying)::text, ('DEADLINE'::character varying)::text, ('WORK_MOVED_ON'::character varying)::text, ('RESTORED'::character varying)::text])))),
-    CONSTRAINT ck_card_command_settled CHECK (((((state)::text = 'PENDING'::text) = (settled_at IS NULL)) AND (((state)::text = 'REFUSED'::text) = (reason IS NOT NULL)))),
-    CONSTRAINT ck_card_command_state CHECK (((state)::text = ANY ((ARRAY['DONE'::character varying, 'REFUSED'::character varying, 'ENDED'::character varying])::text[])))
-);
-
 CREATE TABLE public.case_expectation (
     id uuid NOT NULL,
     workspace_id bigint NOT NULL,
@@ -6321,6 +6249,7 @@ CREATE TABLE public.feedback_decision (
 );
 
 CREATE TABLE public.feedback_plan (
+    page_read_at timestamptz,
     delivered_at timestamptz,
     item_id bigint NOT NULL,
     workspace_id bigint NOT NULL,
@@ -6401,17 +6330,6 @@ CREATE TABLE public.feedback_settings (
     delivery_status character varying(16) DEFAULT 'ACTIVE'::character varying NOT NULL,
     pause_count bigint DEFAULT 0 NOT NULL,
     CONSTRAINT ck_feedback_settings_delivery_status CHECK (((delivery_status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'PAUSED'::character varying])::text[])))
-);
-
-CREATE TABLE public.feedback_thread_resolution (
-    id uuid NOT NULL,
-    changed_at timestamp(6) with time zone NOT NULL,
-    copy_id uuid NOT NULL,
-    item_id bigint NOT NULL,
-    stop_reason character varying(32),
-    thread_ref text NOT NULL,
-    workspace_id bigint NOT NULL,
-    CONSTRAINT ck_feedback_thread_resolution_stop_reason CHECK (((stop_reason)::text = ANY ((ARRAY['FAILED'::character varying, 'GONE'::character varying, 'HUMAN_CONTROLLED'::character varying, 'NOT_PERMITTED'::character varying, 'PERSON_SUPPRESSED'::character varying, 'REPLIED'::character varying, 'UNAVAILABLE'::character varying, 'UNSUPPORTED'::character varying, 'WITHDRAWN'::character varying, 'WRITTEN_BY_ANOTHER_ACCOUNT'::character varying])::text[])))
 );
 
 CREATE TABLE public.fx_rate (
@@ -7463,6 +7381,7 @@ CREATE TABLE public.provider_event (
     handler_key character varying(550),
     lock_wait_started_at timestamp with time zone,
     credential_wait_started_at timestamp with time zone,
+    server_id bigint,
     source_server_url character varying(2048),
     sender jsonb,
     about text[] DEFAULT '{}'::text[] NOT NULL,
@@ -8146,19 +8065,6 @@ END)),
     CONSTRAINT ck_text_source_via CHECK (((via)::text = ANY ((ARRAY['ARCHIVE'::character varying, 'FETCH'::character varying, 'LOAD'::character varying, 'SITUATION'::character varying])::text[])))
 );
 
-CREATE VIEW public.thread_actor_receipt WITH (security_invoker='true') AS
- SELECT id,
-    workspace_id,
-    actor,
-    provider,
-    ( SELECT t.item_id
-           FROM public.feedback_thread_resolution t
-          WHERE ((t.workspace_id = m.workspace_id) AND (t.id = m.id))) AS item_id,
-    ( SELECT t.thread_ref
-           FROM public.feedback_thread_resolution t
-          WHERE ((t.workspace_id = m.workspace_id) AND (t.id = m.id))) AS thread_ref
-   FROM public.thread_message m;
-
 CREATE TABLE public.tool_action (
     workspace_id bigint NOT NULL,
     action_key character varying(200) NOT NULL,
@@ -8477,6 +8383,7 @@ ALTER TABLE public.workspace_sync_state ALTER COLUMN id ADD GENERATED BY DEFAULT
 );
 
 CREATE TABLE slack.channel (
+    team_members_complete boolean NOT NULL DEFAULT false,
     members_complete boolean NOT NULL DEFAULT false,
     is_public boolean NOT NULL DEFAULT false,
     id bigint CONSTRAINT slack_monitored_channel_id_not_null NOT NULL,
@@ -8734,9 +8641,6 @@ ALTER TABLE ONLY github.review
 ALTER TABLE ONLY github.review_thread
     ADD CONSTRAINT review_thread_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY github.stopped_repository
-    ADD CONSTRAINT stopped_repository_pkey PRIMARY KEY (id);
-
 ALTER TABLE ONLY github.team_member
     ADD CONSTRAINT team_member_pkey PRIMARY KEY (team_id, user_id);
 
@@ -8986,9 +8890,6 @@ ALTER TABLE ONLY public.captured_version
 ALTER TABLE ONLY public.captured_work
     ADD CONSTRAINT captured_work_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY public.card_command
-    ADD CONSTRAINT "card_commandPK" PRIMARY KEY (operation_id);
-
 ALTER TABLE ONLY public.case_expectation
     ADD CONSTRAINT case_expectation_pkey PRIMARY KEY (id);
 
@@ -9063,9 +8964,6 @@ ALTER TABLE ONLY public.feedback_response
 
 ALTER TABLE ONLY public.feedback_settings
     ADD CONSTRAINT "feedback_settingsPK" PRIMARY KEY (workspace_id);
-
-ALTER TABLE ONLY public.feedback_thread_resolution
-    ADD CONSTRAINT "feedback_thread_resolutionPK" PRIMARY KEY (id);
 
 ALTER TABLE ONLY public.git_repository
     ADD CONSTRAINT git_repository_pkey PRIMARY KEY (id);
@@ -9400,9 +9298,6 @@ ALTER TABLE ONLY public.system_secret
 ALTER TABLE ONLY public.text_source
     ADD CONSTRAINT text_source_pkey PRIMARY KEY (id);
 
-ALTER TABLE ONLY public.thread_message
-    ADD CONSTRAINT thread_message_pkey PRIMARY KEY (workspace_id, id);
-
 ALTER TABLE ONLY public.account
     ADD CONSTRAINT uc_accountpasskey_user_handle_col UNIQUE (passkey_user_handle);
 
@@ -9480,9 +9375,6 @@ ALTER TABLE ONLY public.feedback
 
 ALTER TABLE ONLY public.feedback_response
     ADD CONSTRAINT uk_feedback_response_workspace_id UNIQUE (id, workspace_id);
-
-ALTER TABLE ONLY public.feedback_thread_resolution
-    ADD CONSTRAINT uk_feedback_thread_resolution_thread UNIQUE (workspace_id, item_id, thread_ref);
 
 ALTER TABLE ONLY public.feedback
     ADD CONSTRAINT uk_feedback_workspace_id UNIQUE (id, workspace_id);
@@ -9913,8 +9805,6 @@ CREATE INDEX idx_review_thread_pull_request ON github.review_thread USING btree 
 
 CREATE INDEX idx_review_thread_resolved_by ON github.review_thread USING btree (resolved_by_id);
 
-CREATE INDEX idx_stopped_repository_provider ON github.stopped_repository USING btree (provider_id);
-
 CREATE INDEX idx_team_member_user_id ON github.team_member USING btree (user_id);
 
 CREATE INDEX idx_team_repository_team ON github.team_repository USING btree (team_id);
@@ -9924,8 +9814,6 @@ CREATE INDEX idx_workspace_team_workspace ON github.workspace_team USING btree (
 CREATE UNIQUE INDEX uk_connected_repository_chosen ON github.connected_repository USING btree (workspace_id, provider_id, native_id) WHERE chosen_to_act;
 
 CREATE UNIQUE INDEX uk_connected_repository_path ON github.connected_repository USING btree (workspace_id, connection_id, lower((name_with_owner)::text));
-
-CREATE UNIQUE INDEX uk_stopped_repository_connection ON github.stopped_repository USING btree (workspace_id, connection_id, provider_id, native_id) NULLS NOT DISTINCT;
 
 CREATE UNIQUE INDEX uk_workspace_organization_connection ON github.workspace_organization USING btree (workspace_id, connection_id) NULLS NOT DISTINCT;
 
@@ -10091,12 +9979,6 @@ CREATE INDEX idx_captured_version_expiry ON public.captured_version USING btree 
 
 CREATE INDEX idx_captured_version_work ON public.captured_version USING btree (work_id, workspace_id);
 
-CREATE INDEX idx_card_command_copy_feedback ON public.card_command USING btree (copy_feedback_id, workspace_id);
-
-CREATE INDEX idx_card_command_feedback ON public.card_command USING btree (feedback_id, workspace_id);
-
-CREATE INDEX idx_card_command_workspace ON public.card_command USING btree (workspace_id);
-
 CREATE INDEX idx_case_expectation_about ON public.case_expectation USING btree (about_account_id);
 
 CREATE INDEX idx_case_expectation_changed_by ON public.case_expectation USING btree (changed_by);
@@ -10168,8 +10050,6 @@ CREATE INDEX idx_feedback_replaces ON public.feedback USING btree (replaces_id) 
 CREATE INDEX idx_feedback_response_latest ON public.feedback_response USING btree (feedback_id, created_at DESC, id DESC);
 
 CREATE INDEX idx_feedback_review ON public.feedback USING btree (workspace_id, review_id, destination, person_account_id);
-
-CREATE INDEX idx_feedback_thread_resolution_copy ON public.feedback_thread_resolution USING btree (copy_id, workspace_id);
 
 CREATE INDEX idx_git_commit_author_address ON public.git_commit USING btree (lower((author_email)::text), author_id) WHERE (author_id IS NOT NULL);
 
@@ -11286,15 +11166,6 @@ ALTER TABLE ONLY github.review
 ALTER TABLE ONLY github.review_thread
     ADD CONSTRAINT sfk_review_thread_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
 
-ALTER TABLE ONLY github.stopped_repository
-    ADD CONSTRAINT sfk_stopped_repository_connection FOREIGN KEY (connection_id, workspace_id) REFERENCES public.connection(id, workspace_id);
-
-ALTER TABLE ONLY github.stopped_repository
-    ADD CONSTRAINT sfk_stopped_repository_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY github.stopped_repository
-    ADD CONSTRAINT sfk_stopped_repository_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE CASCADE;
-
 ALTER TABLE ONLY github.team
     ADD CONSTRAINT sfk_team_provider FOREIGN KEY (provider_id) REFERENCES public.integration_server(id);
 
@@ -11664,15 +11535,6 @@ ALTER TABLE ONLY public.captured_version
 ALTER TABLE ONLY public.captured_work
     ADD CONSTRAINT sfk_captured_work_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE CASCADE;
 
-ALTER TABLE ONLY public.card_command
-    ADD CONSTRAINT sfk_card_command_copy_feedback FOREIGN KEY (copy_feedback_id, workspace_id) REFERENCES public.feedback(id, workspace_id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.card_command
-    ADD CONSTRAINT sfk_card_command_feedback FOREIGN KEY (feedback_id, workspace_id) REFERENCES public.feedback(id, workspace_id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.card_command
-    ADD CONSTRAINT sfk_card_command_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE CASCADE;
-
 ALTER TABLE ONLY public.case_expectation
     ADD CONSTRAINT sfk_case_expectation_about FOREIGN KEY (about_account_id) REFERENCES public.account(id) ON DELETE CASCADE;
 
@@ -11803,9 +11665,6 @@ ALTER TABLE ONLY public.feedback
 
 ALTER TABLE ONLY public.feedback_settings
     ADD CONSTRAINT sfk_feedback_settings_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.feedback_thread_resolution
-    ADD CONSTRAINT sfk_feedback_thread_resolution_copy FOREIGN KEY (copy_id, workspace_id) REFERENCES public.feedback_copy(id, workspace_id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.feedback
     ADD CONSTRAINT sfk_feedback_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE RESTRICT;
@@ -12249,9 +12108,6 @@ ALTER TABLE ONLY public.text_source
 ALTER TABLE ONLY public.text_source
     ADD CONSTRAINT sfk_text_source_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE RESTRICT;
 
-ALTER TABLE ONLY public.thread_message
-    ADD CONSTRAINT sfk_thread_message_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id);
-
 ALTER TABLE ONLY public.tool_action
     ADD CONSTRAINT sfk_tool_action_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE RESTRICT;
 
@@ -12362,10 +12218,6 @@ ALTER TABLE github.repository_access ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY resource_reader_owner ON github.repository_access TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
-ALTER TABLE github.stopped_repository ENABLE ROW LEVEL SECURITY;
-
-CREATE POLICY stopped_repository_owner ON github.stopped_repository TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
-
 ALTER TABLE github.workspace_organization ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE gitlab.connected_project ENABLE ROW LEVEL SECURITY;
@@ -12429,10 +12281,6 @@ CREATE POLICY captured_version_owner ON public.captured_version TO hephaestus_ap
 ALTER TABLE public.captured_work ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY captured_work_owner ON public.captured_work TO hephaestus_app USING ((workspace_id = COALESCE(public.current_owner_workspace(), workspace_id))) WITH CHECK ((workspace_id = COALESCE(public.current_owner_workspace(), workspace_id)));
-
-ALTER TABLE public.card_command ENABLE ROW LEVEL SECURITY;
-
-CREATE POLICY card_command_owner ON public.card_command TO hephaestus_app USING ((workspace_id = public.required_workspace())) WITH CHECK ((workspace_id = public.required_workspace()));
 
 ALTER TABLE public.case_expectation ENABLE ROW LEVEL SECURITY;
 
@@ -12602,10 +12450,6 @@ ALTER TABLE public.finding ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY finding_owner ON public.finding TO hephaestus_app USING ((workspace_id = COALESCE(public.current_owner_workspace(), workspace_id))) WITH CHECK ((workspace_id = COALESCE(public.current_owner_workspace(), workspace_id)));
 
-ALTER TABLE public.thread_message ENABLE ROW LEVEL SECURITY;
-
-CREATE POLICY thread_message_owner ON public.thread_message TO hephaestus_app USING ((workspace_id = COALESCE(public.current_owner_workspace(), workspace_id))) WITH CHECK ((workspace_id = COALESCE(public.current_owner_workspace(), workspace_id)));
-
 ALTER TABLE public.tool_action ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY tool_action_owner ON public.tool_action TO hephaestus_app USING ((workspace_id = COALESCE(public.current_owner_workspace(), workspace_id))) WITH CHECK ((workspace_id = COALESCE(public.current_owner_workspace(), workspace_id)));
@@ -12657,9 +12501,9 @@ BEGIN
         WHERE workspace_id=OLD.workspace_id AND connection_id=OLD.connection_id AND slack_team_id=OLD.slack_team_id
             AND slack_channel_id=OLD.slack_channel_id AND members_complete;
     ELSE
-        UPDATE public.connection SET slack_team_members_complete=false
-        WHERE workspace_id=OLD.workspace_id AND id=OLD.connection_id AND provider_team_id=OLD.slack_team_id
-            AND slack_team_members_complete;
+        UPDATE slack.channel SET team_members_complete=false
+        WHERE workspace_id=OLD.workspace_id AND connection_id=OLD.connection_id AND slack_team_id=OLD.slack_team_id
+            AND team_members_complete;
     END IF;
     RETURN NULL;
 END $$;
@@ -12860,10 +12704,6 @@ REVOKE ALL ON FUNCTION public.calibration_reviews(captures uuid[]) FROM PUBLIC;
 
 REVOKE ALL ON FUNCTION public.captured_version_facts(workspace bigint, works bigint[], versions uuid[], row_lock text) FROM PUBLIC;
 
-REVOKE ALL ON FUNCTION public.card_command_export(command_keys jsonb) FROM PUBLIC;
-
-REVOKE ALL ON FUNCTION public.card_command_keys(feedback_ids uuid[]) FROM PUBLIC;
-
 REVOKE ALL ON FUNCTION public.claim_person_plan_rows(p_unclaimed bigint, p_claimed bigint) FROM PUBLIC;
 
 REVOKE ALL ON FUNCTION public.comment_receipts(p_workspace bigint, copies uuid[]) FROM PUBLIC;
@@ -12954,8 +12794,6 @@ REVOKE ALL ON FUNCTION public.settled_review_occasions(ws bigint, work_id bigint
 
 REVOKE ALL ON FUNCTION public.take_sessions(rule text, subject_id bigint, other_id bigint) FROM PUBLIC;
 
-REVOKE ALL ON FUNCTION public.thread_receipt(w bigint, request_id uuid) FROM PUBLIC;
-
 REVOKE ALL ON FUNCTION public.unfinished_review_occasions(workspace_ids bigint[], lapse interval, enabled boolean) FROM PUBLIC;
 
 REVOKE ALL ON FUNCTION public.workspace_action_choice(p_workspace bigint, p_tool text, p_action text) FROM PUBLIC;
@@ -13017,8 +12855,6 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.repository_proof TO hephaestus
 GRANT ALL ON SEQUENCE github.resource_reader_id_seq TO hephaestus_app;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.review_thread TO hephaestus_app;
-
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.stopped_repository TO hephaestus_app;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.team TO hephaestus_app;
 
@@ -13290,7 +13126,7 @@ END $$;
 CREATE TRIGGER app_server BEFORE INSERT OR UPDATE ON public.integration_app
     FOR EACH ROW EXECUTE FUNCTION public.check_app_server();
 
-CREATE TRIGGER server_installation_app BEFORE INSERT OR UPDATE OF installation_app_id,workspace_id,type,server_url
+CREATE TRIGGER server_installation_app AFTER INSERT OR UPDATE OF installation_app_id,workspace_id,type,server_url
     ON public.integration_server FOR EACH ROW EXECUTE FUNCTION public.check_app_server();
 
 ALTER TABLE public.connection ADD CONSTRAINT fk_connection_app FOREIGN KEY (app_id) REFERENCES public.integration_app(id);
@@ -13499,6 +13335,12 @@ ALTER TABLE public.account ADD CONSTRAINT fk_account_organization FOREIGN KEY (o
 ALTER TABLE public.membership ADD CONSTRAINT fk_membership_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id);
 
 ALTER TABLE public.identity ADD CONSTRAINT fk_identity_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id);
+
+ALTER TABLE public.provider_event ADD CONSTRAINT fk_provider_event_server
+    FOREIGN KEY (organization_id,server_id) REFERENCES public.integration_server(organization_id,id);
+ALTER TABLE public.provider_event ADD CONSTRAINT ck_provider_event_server
+    CHECK (organization_id IS NOT NULL OR server_id IS NULL);
+CREATE INDEX idx_provider_event_server ON public.provider_event(organization_id,server_id) WHERE server_id IS NOT NULL;
 
 ALTER TABLE public.provider_event ADD CONSTRAINT fk_provider_event_organization
     FOREIGN KEY (organization_id) REFERENCES public.organization(id) ON DELETE CASCADE;
@@ -13933,6 +13775,9 @@ BEGIN
     END IF;
     RETURN NEW;
 END $$;
+
+CREATE TRIGGER provider_event_server_owner AFTER INSERT OR UPDATE OF workspace_id,server_id ON public.provider_event
+    FOR EACH ROW WHEN (NEW.workspace_id IS NOT NULL) EXECUTE FUNCTION public.check_workspace_server();
 
 CREATE TRIGGER connection_server_owner AFTER INSERT OR UPDATE OF workspace_id,server_id ON public.connection
     FOR EACH ROW EXECUTE FUNCTION public.check_workspace_server();

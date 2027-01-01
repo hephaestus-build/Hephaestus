@@ -110,19 +110,20 @@ public final class ToolRows {
 
     public long gitLabGroup(
             long workspace, long connection, long provider, @Nullable Long parent, String path, long nativeId) {
-        return OrganizationJobs.workspace(workspace).call(() -> insert(
-                """
+        return OrganizationJobs.workspace(workspace)
+                .call(() -> insert(
+                        """
                 INSERT INTO gitlab."group" (workspace_id, connection_id, provider_id, native_id, parent_group_id, full_path, name, web_url)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
                 """,
-                workspace,
-                connection,
-                provider,
-                nativeId,
-                parent,
-                path,
-                last(path),
-                "https://gitlab.com/" + path));
+                        workspace,
+                        connection,
+                        provider,
+                        nativeId,
+                        parent,
+                        path,
+                        last(path),
+                        "https://gitlab.com/" + path));
     }
 
     /**
@@ -184,7 +185,7 @@ public final class ToolRows {
                 SELECT s.workspace_id, s.connection_id, r.provider_id, r.native_id, r.%2$s, 'RESTRICTED', 'PROVEN',
                     'READERS_LISTED', statement_timestamp(), s.connection_id, s.repository_access_generation,
                     CAST('[]' AS jsonb)
-                FROM %3$s r JOIN workspace_source_provider s ON s.provider_id = r.provider_id
+                FROM %3$s r JOIN active_connection s ON s.provider_id = r.provider_id
                 WHERE r.id = ? AND s.workspace_id = ? AND s.connection_id = ? RETURNING id
                 """.formatted(tool.connected, tool.path, tool.repository), repository, workspace, connection);
         WorkspaceTestFixtures.inWorkspace(jdbc, workspace, bound -> {

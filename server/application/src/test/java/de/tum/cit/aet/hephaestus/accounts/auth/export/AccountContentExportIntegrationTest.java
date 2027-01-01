@@ -56,7 +56,6 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
     @Autowired
     private PersonalMessageData messageData;
 
-
     @Autowired
     private ObjectMapper mapper;
 
@@ -310,7 +309,6 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
                 .toList();
         assertThat(node.propertyNames()).containsExactlyElementsOf(expected);
     }
-
 
     private void response(UUID feedback, long workspace, String resolution, String comment) {
         jdbc.sql("""

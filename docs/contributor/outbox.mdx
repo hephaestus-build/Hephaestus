@@ -42,7 +42,7 @@ If no read finds the reply, the action ends `UNCERTAIN` at its last attempt.
 The exception is a [restore check](#the-restore-barrier) that ends `ABSENT`: if the action has no write marker then, the reply is posted.
 GitLab replies stay in the original discussion.
 
-The answer of a Mentor in a direct message uses `SLACK_NOTICE`, as refusal and account-link notices do.
+The answer from Hephaestus in a direct message uses `SLACK_NOTICE`, as refusal and account-link notices do.
 A `SLACK_POST` takes an answer out of Slack. An earlier release also posted its answers with this kind. The upgrade starts only after all of them ended.
 Channel joins use `SLACK_JOIN`, and consent announcements use `SLACK_CONSENT`.
 If the author of a question deletes it, a `SLACK_POST` takes its answer back if Slack posted the answer less than 24 hours before the delete.
@@ -176,7 +176,7 @@ Each adapter answers `whileInactive` for its action. The executor asks before th
 | Answer | Actions | What happens |
 | --- | --- | --- |
 | `WITHHELD` | A Slack post or notice, feedback on the work and its edit, and the reply to a review command | With a write marker, the adapter decides whether it can read back the result. Without a marker, a Slack answer with an unconfirmed first post ends `UNCERTAIN` with `WRITE_UNCONFIRMED`, including when the second post is reserved. Other due actions end `CANCELLED` with `WORKSPACE_INACTIVE`. A later resume does not send them. |
-| `WAITS` | A channel join, a consent announcement, the removal of feedback from the work, a declared action that the server takes back, and the resolution of a thread | The action waits for the resume and spends no attempt. If its write may have started, it keeps its fence, and it reads back after the resume. This also holds when a readback found the write. |
+| `WAITS` | A channel join, a consent announcement, the removal of feedback from the work and a declared action that the server takes back | The action waits for the resume and spends no attempt. If its write may have started, it keeps its fence, and it reads back after the resume. This also holds when a readback found the write. |
 | `ADAPTER_DECIDES` | A deletion for an erasure or for a deleted question, an effect of a conversation, an email, and a private report | The action runs. |
 
 A `WITHHELD` action without a write marker also ends when silent mode was on after the action was queued.
@@ -201,7 +201,7 @@ Until then, this stops an attempt that would start a write:
 
 | Actions | What stops the write |
 | --- | --- |
-| Feedback on the work, a thread, a channel, an effect of a conversation, a reply to a question | The row that the action serves is gone, or the purge holds it and the attempt waits |
+| Feedback on the work, a channel, an effect of a conversation, a reply to a question | The row that the action serves is gone, or the purge holds it and the attempt waits |
 | A Slack notice, the reply to a review command | The workspace is closed before its purge starts (`WITHHELD`) |
 | An email | Nothing. It names its own recipients, and an email that was sent a moment earlier is the same |
 | The deletion of a reply in Slack | Nothing. It only takes back what Hephaestus posted |
@@ -268,9 +268,8 @@ So a change of the domain that holds its row can cancel, repeat or delete an act
 | `REVIEW_COMMAND_REPLY` | the Mentor still wants the reply (`MessageOwner`): the workspace monitors the work. The connection that the reply was queued under is active (locks the connection) |
 | `EMAIL` | the notice still sends to the address of the composed email (the proof of the write, no lock) |
 | `SLACK_JOIN`, `SLACK_CONSENT` | the channel setup or its activation is still the current one (locks the channel) |
-| `SLACK_NOTICE` | Silent Mode is off; for the answer of a Mentor, also the connection, the person and their direct message are the same (locks the connection) |
+| `SLACK_NOTICE` | Silent Mode is off; for the answer from Hephaestus, also the connection, the person and their direct message are the same (locks the connection) |
 | `WORK_COMMENT` | its own proof holds, which the adapter passes to `beginWrite` |
-| `WORK_THREAD` | the Mentor permits this change and Delivery still wants this generation. The actor and the write marker commit together |
 | `SLACK_POST` that removes the reply to a deleted question | the Slack connection did not become active after the question was erased, because a disconnect also erases questions |
 | `SLACK_POST` that removes a reply for a person's erasure, `FILE_ISSUE` that removes an issue or moves it to private | no check: nothing takes the erasure or the move to private back |
 
@@ -506,8 +505,6 @@ Only a part with this feedback's own post key for that generation counts as deli
 Hephaestus keeps the other locations for removal and erasure. It leaves out a comment that another feedback already records.
 A removal request can take back a comment at a saved location. An incorrect mark takes back only the words it applies to.
 If an unclaimed account is claimed between the restore and the check, a later post can still carry the earlier account's key.
-A thread resolution checks the state of its provider thread.
-If a newer request replaced it, or its note is gone, its check ends `ABSENT` without a read. The attempt after the lift looks for work again and writes only what the request still asks.
 
 An action of an unknown kind stays in its lane and is counted as `NOT_DECODED` when the barrier is raised.
 The lift counts include these actions. To identify a row, query `agent_action` for `restore_outcome = 'NOT_DECODED'` and the barrier's `restore_barrier_at`.
@@ -522,7 +519,7 @@ If the reaper expires an action with a restore outcome, it records `RESTORE_HELD
 
 ### Slack restore checks
 
-For each live Slack notice, answer of a Mentor, or consent announcement, the restore barrier reads the action's
+For each live Slack notice, answer from Hephaestus, or consent announcement, the restore barrier reads the action's
 channel or thread for its delivery key.
 The check reads at most 20 pages. The source time is the time of the question, the message or edit that triggered a notice, or the first activation request for the channel setup.
 The history window can start earlier to include a previous notice or to allow for different clocks.

@@ -50,17 +50,30 @@ class FeedbackReviewControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     private WebTestClient.ResponseSpec get(String path, String token) {
-        return client.get().uri(path).headers(headers -> headers.setBearerAuth(token)).exchange();
+        return client.get()
+                .uri(path)
+                .headers(headers -> headers.setBearerAuth(token))
+                .exchange();
     }
 
     private UUID post(Scenario target, Instant at) {
         var check = data.operationalCheck(target, CheckOutcome.NOT_MET, at);
         data.commentAt(check, at);
-        return findings.findSeen(check.getWorkspaceId(), List.of(check.getId())).getFirst().getId();
+        return findings.findSeen(check.getWorkspaceId(), List.of(check.getId()))
+                .getFirst()
+                .getId();
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"?state=PREPARED", "?state=INVALID", "?size=101", "?size=0", "?page=-1", "?page=30000000&size=100"})
+    @ValueSource(
+            strings = {
+                "?state=PREPARED",
+                "?state=INVALID",
+                "?size=101",
+                "?size=0",
+                "?page=-1",
+                "?page=30000000&size=100"
+            })
     void shouldRejectUnknownStatesAndInvalidPageBounds(String query) {
         get(route + query, owner).expectStatus().isBadRequest();
     }
@@ -75,12 +88,18 @@ class FeedbackReviewControllerIntegrationTest extends BaseIntegrationTest {
             get(path, token).expectStatus().isForbidden();
         }
         for (String role : List.of("ADMIN", "MEMBER")) {
-            assertThat(jdbc.update("UPDATE membership SET role=? WHERE workspace_id=? AND account_id=?",
-                    role, ws, member.getId())).isOne();
+            assertThat(jdbc.update(
+                            "UPDATE membership SET role=? WHERE workspace_id=? AND account_id=?",
+                            role,
+                            ws,
+                            member.getId()))
+                    .isOne();
             get(route + "/" + id, token).expectStatus().isEqualTo(role.equals("ADMIN") ? 200 : 403);
         }
         var other = data.inAnotherWorkspace(scenario);
-        get(route(other) + "/" + id, ReviewIntegrationData.memberToken(other)).expectStatus().isNotFound();
+        get(route(other) + "/" + id, ReviewIntegrationData.memberToken(other))
+                .expectStatus()
+                .isNotFound();
         get(route + "/" + UUID.randomUUID(), owner).expectStatus().isNotFound();
     }
 
@@ -92,15 +111,34 @@ class FeedbackReviewControllerIntegrationTest extends BaseIntegrationTest {
         post(data.onOtherWork(scenario), at.plusSeconds(5));
         post(data.onOtherWork(scenario), at.plusSeconds(10));
         var filter = "?from=" + at + "&to=" + at.plusSeconds(10) + "&state=DELIVERED&location=GITHUB";
-        get(route + filter + "&size=1&page=1", owner).expectStatus().isOk().expectBody()
-                .jsonPath("$.totalElements").isEqualTo(2)
-                .jsonPath("$.content[0].id").isEqualTo(first.toString())
-                .jsonPath("$.content[0].bodyPreview").isEmpty();
-        get(route + "/locations" + filter, owner).expectStatus().isOk().expectBody()
-                .jsonPath("$[0].count").isEqualTo(2);
-        for (String query : List.of("location=GITLAB", "destination=CONVERSATION", "partlyDelivered=true",
-                "state=WITHHELD", "withdrawn=true")) {
-            get(route + "?" + query, owner).expectStatus().isOk().expectBody().jsonPath("$.totalElements").isEqualTo(0);
+        get(route + filter + "&size=1&page=1", owner)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.totalElements")
+                .isEqualTo(2)
+                .jsonPath("$.content[0].id")
+                .isEqualTo(first.toString())
+                .jsonPath("$.content[0].bodyPreview")
+                .isEmpty();
+        get(route + "/locations" + filter, owner)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$[0].count")
+                .isEqualTo(2);
+        for (String query : List.of(
+                "location=GITLAB",
+                "destination=CONVERSATION",
+                "partlyDelivered=true",
+                "state=WITHHELD",
+                "withdrawn=true")) {
+            get(route + "?" + query, owner)
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.totalElements")
+                    .isEqualTo(0);
         }
     }
 
@@ -109,7 +147,12 @@ class FeedbackReviewControllerIntegrationTest extends BaseIntegrationTest {
         var at = Instant.now();
         var id = post(scenario, at);
         var path = route + "/" + id;
-        var before = get(path, owner).expectStatus().isOk().expectBody(String.class).returnResult().getResponseBody();
+        var before = get(path, owner)
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .returnResult()
+                .getResponseBody();
         long ws = scenario.workspace().getId();
         jdbc.update("""
             INSERT INTO feedback_response (id,workspace_id,feedback_id,resolution,comment,admins_may_read,created_at)
@@ -117,8 +160,19 @@ class FeedbackReviewControllerIntegrationTest extends BaseIntegrationTest {
             """, UUID.randomUUID(), ws, id);
         var personal = data.check(data.onOtherWork(scenario), CheckOutcome.NOT_MET, at);
         data.commentAt(personal, at);
-        get(route, owner).expectStatus().isOk().expectBody().jsonPath("$.totalElements").isEqualTo(1);
-        assertThat(get(path, owner).expectStatus().isOk().expectBody(String.class).returnResult().getResponseBody())
-                .isNotNull().isEqualTo(before);
+        get(route, owner)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.totalElements")
+                .isEqualTo(1);
+        assertThat(get(path, owner)
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(String.class)
+                        .returnResult()
+                        .getResponseBody())
+                .isNotNull()
+                .isEqualTo(before);
     }
 }

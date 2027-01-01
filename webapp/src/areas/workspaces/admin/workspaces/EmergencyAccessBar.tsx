@@ -31,7 +31,7 @@ export function EmergencyAccessBar({
 					Emergency access until{" "}
 					<time dateTime={expiresAt.toISOString()}>{formatTime(expiresAt)}</time>
 				</p>
-				{error && (
+				{error !== undefined && error.length > 0 && (
 					<p role="alert" className="text-destructive">
 						{error}
 					</p>

@@ -256,10 +256,15 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
 
         var author = ScmReviewFixtures.author(context, gitProvider);
         testIssue.setAuthor(author);
-        var place = new StoredWorkFixtures.Place(true, testRepository.getId(), gitProviderId(),
-                testRepository.getNativeId(), testRepository.getNameWithOwner(), testRepository.getHtmlUrl());
-        StoredWorkFixtures.connect(PostgreSQLTestContainer.ownerJdbc(), workspaceId,
-                WorkspaceTestFixtures.sourceId(workspaceId), place);
+        var place = new StoredWorkFixtures.Place(
+                true,
+                testRepository.getId(),
+                gitProviderId(),
+                testRepository.getNativeId(),
+                testRepository.getNameWithOwner(),
+                testRepository.getHtmlUrl());
+        StoredWorkFixtures.connect(
+                PostgreSQLTestContainer.ownerJdbc(), workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), place);
         var shared = ScmReviewFixtures.deliveredToBoth(
                 context,
                 workspaceId,
@@ -278,7 +283,8 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
         shared.assertTakenBack(true, true);
         assertThat(events.inRepository(ScmDomainEvent.CommentDeleted.class, testRepository.getId()))
                 .extracting(ScmDomainEvent.CommentDeleted::providerCommentId)
-                .containsExactly(deleteEvent.comment().nodeId(), deleteEvent.comment().nodeId());
+                .containsExactly(
+                        deleteEvent.comment().nodeId(), deleteEvent.comment().nodeId());
 
         assertThat(commentRepository.findByNativeIdAndProviderId(
                         required(deleteEvent.comment().id()), gitProviderId()))

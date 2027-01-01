@@ -36,8 +36,6 @@ public interface IntegrationActions {
 
         boolean hold(Source source);
 
-        ConnectionClient client(Principal owner);
-
         /** False once a turn has ended, including cancellation, refusal, expiry and loss of its lease. */
         boolean answering(Source source);
     }

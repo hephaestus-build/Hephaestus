@@ -1,6 +1,7 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { addHours } from "date-fns";
 import { HttpResponse, http, type JsonBodyType } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { exampleWireReference } from "@/stories/integrations/test-data";
@@ -954,7 +955,7 @@ describe("instance administrator workspace settings", () => {
 						grantId: 14,
 						organizationId: 7,
 						organizationName: "North College",
-						expiresAt: new Date(Date.now() + 3600000).toISOString(),
+						expiresAt: addHours(new Date(), 1).toISOString(),
 					},
 				}),
 			),
@@ -966,10 +967,9 @@ describe("instance administrator workspace settings", () => {
 		);
 		renderRouteAtWithRouter("/w/~52/admin/settings");
 		const bar = await screen.findByRole("region", { name: "Emergency access" }, ROUTE_RENDER_WAIT);
-		expect(within(bar).getByText("North College · Tutors")).toBeTruthy();
-		expect(
-			(await screen.findByRole("link", { name: /Review settings/u })).getAttribute("href"),
-		).toBe("/w/~52/admin/practices/review");
+		within(bar).getByText("North College · Tutors");
+		const review = await screen.findByRole("link", { name: /Review settings/u });
+		expect(review.getAttribute("href")).toBe("/w/~52/admin/practices/review");
 		await user.click(within(bar).getByRole("button", { name: "End emergency access" }));
 		await within(bar).findByRole("alert");
 		expect(stops).toHaveLength(1);

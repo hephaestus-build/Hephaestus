@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.graphql.model.GLTestCa
 import java.io.Serial;
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -70,9 +71,13 @@ class GitLabChecks {
             log.debug("Stopped reading a GitLab test report: reason={}", stop.gap);
             return stop.gap;
         } catch (RuntimeException failure) {
-            log.debug(
-                    "Could not read the GitLab test report: error={}",
-                    failure.getClass().getSimpleName());
+            // The provider may put confidential report content in an exception message.
+            var site = Arrays.stream(failure.getStackTrace())
+                    .filter(frame -> frame.getClassName().startsWith("de.tum.cit.aet.hephaestus."))
+                    .findFirst()
+                    .map(frame -> frame.getClassName() + "." + frame.getMethodName() + ":" + frame.getLineNumber())
+                    .orElse("unknown");
+            log.debug("Could not read the GitLab test report: error={}, site={}", failure.getClass().getSimpleName(), site);
             return ProviderReadFailure.gap(failure);
         }
     }

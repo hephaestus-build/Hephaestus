@@ -92,7 +92,8 @@ class GitLabChanges {
     }
 
     /** @param source the row of an issue that the caller has admitted for this purpose */
-    Optional<IssueDetails.Read> issue(long workspaceId, long source, IdentityProviderLookup.Provider provider, SourceUsePurpose purpose) {
+    Optional<IssueDetails.Read> issue(
+            long workspaceId, long source, IdentityProviderLookup.Provider provider, SourceUsePurpose purpose) {
         return stored.issue(source).map(issue -> issueDetails.read(workspaceId, issue, provider, purpose));
     }
 

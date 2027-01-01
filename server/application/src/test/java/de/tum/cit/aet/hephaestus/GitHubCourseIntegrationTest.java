@@ -74,6 +74,6 @@ class GitHubCourseIntegrationTest {
     @Test
     void followsAnObjectionFromInstallationToTheAuthorsPrivatePage()
             throws IOException, InterruptedException {
-        COURSE.run(server, directory, Map.of("GITHUB_RECORDING_SECRET", SECRET, "COURSE_GIT_HEAD", git.head, "COURSE_GIT_BASE", git.base));
+        COURSE.assertCourseCompletes(server, directory, Map.of("GITHUB_RECORDING_SECRET", SECRET, "COURSE_GIT_HEAD", git.head, "COURSE_GIT_BASE", git.base));
     }
 }

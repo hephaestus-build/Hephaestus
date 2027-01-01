@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.LiveJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
@@ -36,9 +35,12 @@ public class ProviderEventPersonDataCatalog implements PersonDataCatalog.Connect
                 // lists the deliveries, not their payloads.
                 eventStore(
                         "provider_event",
-                        "EXISTS (SELECT 1 FROM (" + JdbcPersonDataStore.identitiesWithOrigins()
-                                + ") i WHERE i.provider = t.provider AND i.origin = t.source_server_url AND "
-                                + namedInDelivery() + ")",
+                        """
+                        EXISTS (SELECT 1 FROM jsonb_to_recordset(CAST(:identities AS jsonb))
+                            AS i("providerId" bigint,subject text,"teamId" text)
+                            JOIN integration_server p ON p.id=i."providerId"
+                            WHERE p.id=t.server_id AND lower(p.type)=t.provider AND
+                        """ + namedInDelivery() + ")",
                         "id,workspace_id,provider,state,error_class,received_at,ended_at",
                         ""),
                 // The account that replayed a failed event. The event stays; only the attribution goes.

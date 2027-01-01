@@ -115,7 +115,7 @@ it("opens only the privacy settings when the organization is suspended", async (
 	);
 	renderRouteAtWithRouter("/w/acme/admin/settings");
 	await screen.findByRole("heading", { name: "This organization is suspended" }, ROUTE_RENDER_WAIT);
-	expect(screen.getByRole("button", { name: "Export data" })).toBeTruthy();
-	expect(screen.getByRole("button", { name: "Delete account" })).toBeTruthy();
+	screen.getByRole("button", { name: "Export data" });
+	screen.getByRole("button", { name: "Delete account" });
 	expect(workspaces).toHaveLength(0);
 });

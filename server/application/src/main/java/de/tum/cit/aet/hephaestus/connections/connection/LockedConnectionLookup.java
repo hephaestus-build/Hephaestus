@@ -97,13 +97,14 @@ class LockedConnectionLookup implements ConnectionLookup {
                 refusals.add("connection-missing");
             } else if (!active(connection, kind)) {
                 refusals.add("connection-not-active");
-            } else if (!matches(connection, sender)) {
+            } else if (connection.getServerId() == null || !matches(connection, sender)) {
                 refusals.add("connection-route-mismatch");
             } else {
                 active.add(new Recipient(
                         candidate.workspaceId(),
                         candidate.connectionId(),
                         serverUrl(connection, sender),
+                        Objects.requireNonNull(connection.getServerId()),
                         connection.getLifecycleGeneration()));
             }
         }
