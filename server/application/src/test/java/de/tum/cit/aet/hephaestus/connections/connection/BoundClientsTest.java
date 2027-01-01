@@ -21,8 +21,10 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Transport;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncRun;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.notebook.NotebookProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -156,6 +158,26 @@ class BoundClientsTest {
         assertThat(client.send(NotebookProvider.FIND, "first")).isEmpty();
         when(rows.shareGrant(1, 2, "NOTEBOOK", 0, 0)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> client.send(NotebookProvider.FIND, "second")).isInstanceOf(SecurityException.class);
+        verify(transport, never()).read(NotebookProvider.FIND, "second");
+    }
+
+    @Test
+    void firstSyncCanBindWhileTheTokenCheckReportsItsResult() {
+        var group = new GitLabConfig("https://gitlab.example.test", 42L, null);
+        var checked = group.withTokenMetadata(new ConnectionConfig.TokenMetadata(null, Instant.EPOCH, true));
+        when(row.getConfig()).thenReturn(group);
+        when(rows.shareGrant(1, 2, "NOTEBOOK", 0, 0)).thenAnswer(call -> {
+            when(row.getConfig()).thenReturn(checked);
+            return Optional.of(8L);
+        });
+        var sync = clients.sync(receiver, SyncRun.Pass.FULL, mock(), ignored -> mock());
+        when(transport.read(NotebookProvider.FIND, "first")).thenReturn(Optional.empty());
+        assertThat(sync.client().send(NotebookProvider.FIND, "first")).isEmpty();
+
+        when(rows.shareGrant(1, 2, "NOTEBOOK", 0, 0)).thenReturn(Optional.of(9L));
+        when(row.getConfig()).thenReturn(checked.withGitlabGroupId(43L));
+        assertThatThrownBy(() -> sync.client().send(NotebookProvider.FIND, "second"))
+                .isInstanceOf(SecurityException.class);
         verify(transport, never()).read(NotebookProvider.FIND, "second");
     }
 

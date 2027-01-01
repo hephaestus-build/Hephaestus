@@ -123,10 +123,16 @@ class BoundClients implements ConnectionClients {
                 && connections
                         .findByIdAndWorkspaceId(receiver.connectionId(), receiver.workspaceId())
                         .filter(row -> Objects.equals(row.getServerId(), grant.server())
-                                && Objects.equals(row.getConfig(), grant.config())
+                                && sameSettings(grant.config(), row.getConfig())
                                 && grant.team().equals(Objects.requireNonNullElse(row.getProviderAccountId(), ""))
                                 && grant.origin().toString().equals(row.getOrigin()))
                         .isPresent();
+    }
+
+    // The first token check can finish during sync. Its result changes the row version, not the credential.
+    private static boolean sameSettings(ConnectionConfig original, ConnectionConfig current) {
+        return original.equals(current)
+                || (original.renewsToken() && original.withTokenMetadata(null).equals(current.withTokenMetadata(null)));
     }
 
     private void check(Grant grant, boolean syncing) {
@@ -175,11 +181,7 @@ class BoundClients implements ConnectionClients {
                 || !next.team().equals(grant.team())
                 || !next.kind().equals(grant.kind())
                 || !next.origin().equals(grant.origin())
-                || !(next.config().equals(grant.config())
-                        || (grant.config().renewsToken()
-                                && next.config()
-                                        .withNewToken()
-                                        .equals(grant.config().withNewToken())))
+                || !sameSettings(grant.config(), next.config())
                 || !next.operations().equals(grant.operations()))
             throw new SecurityException("The connection grant changed");
         return next;
