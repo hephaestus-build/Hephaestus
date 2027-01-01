@@ -411,20 +411,26 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
     void traceExpiryKeepsOnlyTheInputsOfTheFinding(
             @Autowired ReviewIntegrationData data,
             @Autowired ReviewAdmissionData admissions,
-            @Autowired PersonDataCopyFence fence) {
-        var scenario = data.scenario();
-        long workspace = scenario.workspace().getId();
-        var pending =
-                admissions.pending(scenario, Instant.now(), scenario.account().getId());
-        admissions.running(pending);
-        var check = admissions
-                .admit(pending, admissions.candidate(pending, CheckOutcome.NOT_MET))
-                .getFirst();
+            @Autowired PersonDataCopyFence fence,
+            @Autowired FixtureSql fixture) {
+        record Accepted(long workspace, UUID review, UUID check) {}
+        var accepted = fixture.first().bind().call(() -> {
+            var scenario = data.scenario();
+            var pending = admissions.pending(
+                    scenario, Instant.now(), scenario.account().getId());
+            admissions.running(pending);
+            var check = admissions
+                    .admit(pending, admissions.candidate(pending, CheckOutcome.NOT_MET))
+                    .getFirst();
+            return new Accepted(scenario.workspace().getId(), pending.review().getId(), check);
+        });
+        long workspace = accepted.workspace();
+        var check = accepted.check();
         var finding = records.inWorkspace(
                 workspace,
                 () -> Objects.requireNonNull(jdbc.queryForObject(
                         "SELECT id FROM finding WHERE workspace_id=? AND check_id=?", UUID.class, workspace, check)));
-        var review = pending.review().getId();
+        var review = accepted.review();
         var turn = UUID.randomUUID();
         var store = new InMemoryEvidenceObjects();
         var manifest = retained(workspace, store, review, "manifest");
