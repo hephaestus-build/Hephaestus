@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowVersionService;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
@@ -35,8 +36,9 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import org.jspecify.annotations.Nullable;
@@ -101,7 +103,13 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
     @Autowired
     private OwnerScope owners;
 
-    private final ExecutorService threads = Executors.newFixedThreadPool(3);
+    /** Each writer runs in the organization of the test, as a request of it does. */
+    private final ExecutorService threads = new ThreadPoolExecutor(3, 3, 0, SECONDS, new LinkedBlockingQueue<>()) {
+        @Override
+        public void execute(Runnable task) {
+            super.execute(OrganizationJobs.capture(task));
+        }
+    };
 
     @AfterEach
     void stopThreads() {
@@ -894,17 +902,22 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
 
     /** Runs {@code first} in a transaction that commits only after {@code second} waits on its lock; returns its failure. */
     private Future<Throwable> whileFirstWriterHoldsItsTransaction(Runnable first, Runnable second) throws Exception {
-        CountDownLatch written = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        AtomicInteger firstBackend = new AtomicInteger();
-        Future<?> firstWriter = threads.submit(() -> transactions.executeWithoutResult(status -> {
-            first.run();
-            firstBackend.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
-            written.countDown();
-            await(release);
-        }));
+        CompletableFuture<Integer> written = new CompletableFuture<>();
+        Future<?> firstWriter = threads.submit(() -> {
+            try {
+                transactions.executeWithoutResult(status -> {
+                    first.run();
+                    written.complete(backend());
+                    await(release);
+                });
+            } catch (RuntimeException | AssertionError failure) {
+                written.completeExceptionally(failure);
+                throw failure;
+            }
+        });
         try {
-            assertThat(written.await(30, SECONDS)).isTrue();
+            int firstBackend = written.get(30, SECONDS);
             Callable<Throwable> secondWriter = () -> {
                 try {
                     second.run();
@@ -914,7 +927,7 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
                 }
             };
             Future<Throwable> outcome = threads.submit(secondWriter);
-            awaitASessionBlockedBy(firstBackend.get(), outcome);
+            awaitASessionBlockedBy(firstBackend, outcome);
             release.countDown();
             firstWriter.get(30, SECONDS);
             return outcome;
