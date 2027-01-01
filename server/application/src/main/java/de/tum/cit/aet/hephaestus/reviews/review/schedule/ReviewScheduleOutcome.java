@@ -4,6 +4,7 @@ public enum ReviewScheduleOutcome {
     OPENED,
 
     SKIPPED_DISABLED,
+    SKIPPED_NOT_DUE,
 
     SKIPPED_WORKSPACE_UNAVAILABLE,
 

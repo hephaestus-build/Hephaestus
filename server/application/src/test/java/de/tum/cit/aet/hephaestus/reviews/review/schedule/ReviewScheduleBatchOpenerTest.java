@@ -51,10 +51,10 @@ class ReviewScheduleBatchOpenerTest extends BaseUnitTest {
                 .kind("scm.pull_request")
                 .cadence(ReviewCadence.DAILY)
                 .lookbackDays(1)
-                .nextRunAt(now)
                 .createdAt(now)
                 .updatedAt(now)
                 .build();
+        schedule.setNextRunAt(now);
         when(schedules.findById(schedule.getId())).thenReturn(Optional.of(schedule));
         var ws = new Workspace();
         ws.setId(1L);

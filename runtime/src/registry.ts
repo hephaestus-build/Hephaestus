@@ -1,14 +1,12 @@
+import { z } from "zod";
 import type { Pin } from "#src/contract/kit.ts";
 import { Erasable } from "./erasable.ts";
-import { due, nextMoment } from "./moments.ts";
 import { start, equal, type ReviewStart, type TextStart } from "./schema.ts";
 import { matches, type Signal, type Subscription } from "./signals.ts";
-import { sha, type Env, type Binding } from "./transport.ts";
+import { javaRequest, sha, type Env, type Binding } from "./transport.ts";
 
 export const refused = (reason: string) => ({ ok: false, reason });
-/** Java deletes the evidence of a review 30 days after its capture. No copy in the engine outlives it. */
-const KEPT_MS = 30 * 86_400_000;
-const limitOf = (pin?: Pin) => (pin ? Date.parse(pin.asOf) : Date.now()) + KEPT_MS;
+const AFTER_END = 7 * 86_400_000;
 const status = (state: string) => ({ ok: true, value: { state } });
 interface Registration {
 	binding: Binding;
@@ -55,26 +53,45 @@ export class Run extends Erasable<Env> {
 					return s.event;
 				}
 			}
-			await this.ctx.storage.put(`moment:${w.step}`, w);
-			await this.schedule(saved.pin);
+			const { binding } = saved;
+			const registered = await javaRequest(
+				this.env,
+				{ ...binding, owner: "run:" + binding.run },
+				"watch",
+				w.step,
+				{
+					owner: { kind: "run", id: binding.run },
+					step: w.step,
+					cause: w.cause,
+					until: new Date(w.until).toISOString(),
+					selector: await sha(JSON.stringify([w.thread, w.author])),
+				},
+			);
+			if (!registered.ok) throw new Error(registered.reason);
+			z.strictObject({ registered: z.literal(true) }).parse(registered.value);
 			return null;
 		});
 	}
-	private moments() {
-		return this.ctx.storage.list<Subscription>({ prefix: "moment:" });
-	}
-	private async schedule(pin: Pin) {
-		const moments = await this.moments();
-		await this.ctx.storage.setAlarm(nextMoment(moments.values(), limitOf(pin)));
-	}
-	private async deliver(
-		instance: string,
-		w: Subscription,
-		payload: Signal["event"] | { kind: "timeout" },
-	) {
-		const handle = await this.env.FLOW.get(instance);
-		await handle.sendEvent({ type: w.step, payload });
-		await this.ctx.storage.delete(`moment:${w.step}`);
+
+	async reached(instance: string, auth: Binding, step: string) {
+		return this.ctx.blockConcurrencyWhile(async () => {
+			const saved = await this.ctx.storage.get<Registration>("registration");
+			if (
+				!saved ||
+				!equal(saved.binding, auth) ||
+				saved.stopped ||
+				!saved.pin ||
+				saved.terminal !== undefined
+			)
+				return refused("gone");
+			const receipt = "reached:" + step;
+			if (!(await this.ctx.storage.get<boolean>(receipt))) {
+				const handle = await this.env.FLOW.get(instance);
+				await handle.sendEvent({ type: step, payload: { kind: "timeout" } });
+				await this.ctx.storage.put(receipt, true);
+			}
+			return { ok: true, value: { position: 0 } };
+		});
 	}
 	async signal(instance: string, auth: Binding, s: Signal) {
 		return this.ctx.blockConcurrencyWhile(async () => {
@@ -113,12 +130,34 @@ export class Run extends Erasable<Env> {
 					[`event:${String(position).padStart(6, "0")}`]: { ...s, receivedAt },
 				});
 			}
-			const watchers = await this.moments();
-			for (const w of watchers.values()) {
-				if (!matches(s, w) || receivedAt > w.until) {
-					continue;
+			if (s.event.kind !== "checks") {
+				const selector =
+					s.event.kind === "revision"
+						? "revision"
+						: await sha(JSON.stringify([s.thread, s.author]));
+				const reached = await javaRequest(
+					this.env,
+					{ ...auth, owner: "run:" + auth.run },
+					"reach",
+					identity,
+					{
+						owner: { kind: "run", id: auth.run },
+						id: identity,
+						at: s.cause.at,
+						selector,
+					},
+				);
+				if (!reached.ok) return refused(reached.reason);
+				const { steps } = z
+					.strictObject({ steps: z.array(z.string().regex(/^[0-9a-f]{64}$/u)) })
+					.parse(reached.value);
+				for (const step of steps) {
+					const receipt = "reached:" + step;
+					if (await storage.get<boolean>(receipt)) continue;
+					const handle = await this.env.FLOW.get(instance);
+					await handle.sendEvent({ type: step, payload: s.event });
+					await storage.put(receipt, true);
 				}
-				await this.deliver(instance, w, s.event);
 			}
 			return { ok: true, value: { position } };
 		});
@@ -130,7 +169,8 @@ export class Run extends Erasable<Env> {
 
 	async finish(terminal: string) {
 		const saved = await this.ctx.storage.get<Registration>("registration");
-		if (saved) {
+		if (saved && !saved.terminal) {
+			await this.ctx.storage.setAlarm(Date.now() + AFTER_END);
 			await this.ctx.storage.put("registration", { ...saved, terminal });
 		}
 	}
@@ -184,7 +224,7 @@ export class Run extends Erasable<Env> {
 		await this.drop(instance);
 		await this.clear("erased");
 	}
-	/** One alarm wakes the next step or erases this execution at its retention limit. */
+	/** The alarm erases this execution at its retention limit. Java delivers workflow deadlines. */
 	override async alarm() {
 		if (await this.erased()) {
 			return;
@@ -198,27 +238,9 @@ export class Run extends Erasable<Env> {
 			}
 			// The engine gives up an alarm that fails several times.
 			await storage.setAlarm(Date.now() + 3_600_000);
-			const at = Date.now();
-			if (saved.pin && at < limitOf(saved.pin)) {
-				if (!saved.stopped && saved.terminal === undefined) {
-					const moments = await this.moments();
-					const signals = await storage.list<Arrival>({ prefix: "event:" });
-					for (const moment of due(moments.values(), at)) {
-						const signal = Array.from(signals.values()).find(
-							(candidate) => candidate.receivedAt <= moment.until && matches(candidate, moment),
-						);
-						await this.deliver(instance, moment, signal?.event ?? { kind: "timeout" });
-					}
-					await this.schedule(saved.pin);
-				} else {
-					await storage.setAlarm(limitOf(saved.pin));
-				}
-				return false;
-			}
 			const { value } = await this.current(instance, saved);
-			const terminal = ["queued", "running", "waiting"].includes(value.state)
-				? "canceled"
-				: value.state;
+			if (["queued", "running", "waiting"].includes(value.state)) return false;
+			const terminal = value.state;
 			await this.drop(instance);
 			await this.clear("registration", { ...saved, stopped: true, terminal, expired: true });
 			return true;
@@ -256,7 +278,6 @@ export class Run extends Erasable<Env> {
 						stopped: false,
 						started: false,
 					});
-					await storage.setAlarm(limitOf(pin));
 				}
 
 				try {
@@ -281,6 +302,7 @@ export class Run extends Erasable<Env> {
 				}
 				return status("absent");
 			} else if (op !== "status") {
+				if (!existing.stopped && !existing.terminal) await storage.setAlarm(Date.now() + AFTER_END);
 				await storage.put("registration", { ...existing, stopped: true });
 				if (op === "erase") {
 					await this.erase(instance);
