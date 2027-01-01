@@ -10536,19 +10536,15 @@ export const GitLabWorkPageSchema = {
 	required: ["detail", "history", "work"],
 } as const;
 
-export const GrantSlackPersonalContextRequestSchema = {
+export const GrantSlackDirectMessageRequestSchema = {
 	type: "object",
-	description: "The retention and export terms that the person read before they granted.",
 	properties: {
 		bindingRevision: {
 			type: "string",
-		},
-		termsVersion: {
-			type: "integer",
-			format: "int32",
+			pattern: "[a-f0-9]{64}",
 		},
 	},
-	required: ["termsVersion"],
+	required: ["bindingRevision"],
 } as const;
 
 export const GroupDefinitionSchema = {
@@ -12049,7 +12045,7 @@ export const ItemFactsSchema = {
 
 export const ItemPartsGapSchema = {
 	type: "string",
-	enum: ["UNAVAILABLE", "REFUSED", "TOO_LARGE", "UNSUPPORTED", "INCOMPLETE"],
+	enum: ["UNAVAILABLE", "UNRESOLVED", "REFUSED", "TOO_LARGE", "UNSUPPORTED", "INCOMPLETE"],
 } as const;
 
 export const ItemRefSchema = {
@@ -25948,29 +25944,6 @@ export const SlackOptOutSchema = {
 	required: ["name", "optedOutAt", "slackUserId"],
 } as const;
 
-export const SlackPersonalContextSchema = {
-	type: "object",
-	description:
-		"The owner's grant to use their personal context in the DMs of this workspace's Slack app.",
-	properties: {
-		granted: {
-			type: "boolean",
-			description: "whether a grant under the current terms is active",
-		},
-		grantedAt: {
-			type: "string",
-			format: "date-time",
-			description: "when the active grant was given",
-		},
-		termsVersion: {
-			type: "integer",
-			format: "int32",
-			description: "the current retention and export terms",
-		},
-	},
-	required: ["granted", "termsVersion"],
-} as const;
-
 export const SlackReadersNoticeSchema = {
 	type: "object",
 	description: "The notice that tells a channel who can read it in Hephaestus",
@@ -31612,13 +31585,13 @@ export const WorkspaceSlackPreferencesSchema = {
 		bindingRevision: {
 			type: "string",
 			description:
-				"Send this value when you allow channel messages or grant personal context. Reload if it changes.",
+				"Send this value when you allow channel messages or let Hephaestus message you first. Reload if it changes.",
 		},
 		channelMessagesAllowed: {
 			type: "boolean",
 		},
-		personalContext: {
-			$ref: "#/components/schemas/SlackPersonalContext",
+		directMessagesAllowed: {
+			type: "boolean",
 		},
 		removed: {
 			type: "boolean",
@@ -31644,7 +31617,7 @@ export const WorkspaceSlackPreferencesSchema = {
 		},
 	},
 	required: [
-		"personalContext",
+		"directMessagesAllowed",
 		"removed",
 		"slackAccountConnected",
 		"slackTeamId",

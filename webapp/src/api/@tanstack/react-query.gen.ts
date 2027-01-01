@@ -249,6 +249,7 @@ export { adoptGroupMutation } from "./react-query/adoptGroup.gen";
 export { adoptPracticeMutation } from "./react-query/adoptPractice.gen";
 export { allowInstallationAppMutation } from "./react-query/allowInstallationApp.gen";
 export { allowMyProductFeedbackPublicMutation } from "./react-query/allowMyProductFeedbackPublic.gen";
+export { allowSlackDirectMessagesMutation } from "./react-query/allowSlackDirectMessages.gen";
 export { appointWorkspaceOwnerMutation } from "./react-query/appointWorkspaceOwner.gen";
 export { approveHostPairingMutation } from "./react-query/approveHostPairing.gen";
 export { approveMcpConsentRequestMutation } from "./react-query/approveMcpConsentRequest.gen";
@@ -748,7 +749,6 @@ export {
 	getWorkspaceSupportResourcesOptions,
 	getWorkspaceSupportResourcesQueryKey,
 } from "./react-query/getWorkspaceSupportResources.gen";
-export { grantSlackPersonalContextMutation } from "./react-query/grantSlackPersonalContext.gen";
 export { includeConnectionChannelsMutation } from "./react-query/includeConnectionChannels.gen";
 export { includeConnectionCollectionsMutation } from "./react-query/includeConnectionCollections.gen";
 export { includeConnectionProjectsMutation } from "./react-query/includeConnectionProjects.gen";
@@ -1362,7 +1362,6 @@ export { revokeFigmaAccessMutation } from "./react-query/revokeFigmaAccess.gen";
 export { revokeMcpClientGrantMutation } from "./react-query/revokeMcpClientGrant.gen";
 export { revokeOtherSessionsMutation } from "./react-query/revokeOtherSessions.gen";
 export { revokeSessionMutation } from "./react-query/revokeSession.gen";
-export { revokeSlackPersonalContextMutation } from "./react-query/revokeSlackPersonalContext.gen";
 export { revokeWorkspaceJoinLinkMutation } from "./react-query/revokeWorkspaceJoinLink.gen";
 export { runWorkflowTestsMutation } from "./react-query/runWorkflowTests.gen";
 export { saveFeedbackPreferenceMutation } from "./react-query/saveFeedbackPreference.gen";
@@ -1403,6 +1402,7 @@ export { startFigmaAccessMutation } from "./react-query/startFigmaAccess.gen";
 export { startPracticeComparisonMutation } from "./react-query/startPracticeComparison.gen";
 export { startPracticeTrialMutation } from "./react-query/startPracticeTrial.gen";
 export { stopMyReviewMutation } from "./react-query/stopMyReview.gen";
+export { stopSlackDirectMessagesMutation } from "./react-query/stopSlackDirectMessages.gen";
 export { submitConversationTurnMutation } from "./react-query/submitConversationTurn.gen";
 export { submitHostCaptureMutation } from "./react-query/submitHostCapture.gen";
 export { submitInstanceProductFeedbackMutation } from "./react-query/submitInstanceProductFeedback.gen";

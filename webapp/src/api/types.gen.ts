@@ -5310,12 +5310,8 @@ export type GitLabWorkPage = {
 	work: WorkItemPage;
 };
 
-/**
- * The retention and export terms that the person read before they granted.
- */
-export type GrantSlackPersonalContextRequest = {
-	bindingRevision?: string;
-	termsVersion: number;
+export type GrantSlackDirectMessageRequest = {
+	bindingRevision: string;
 };
 
 export type GroupDefinition = {
@@ -6096,7 +6092,13 @@ export type ItemFacts = {
 	item: ItemRef;
 };
 
-export type ItemPartsGap = "UNAVAILABLE" | "REFUSED" | "TOO_LARGE" | "UNSUPPORTED" | "INCOMPLETE";
+export type ItemPartsGap =
+	| "UNAVAILABLE"
+	| "UNRESOLVED"
+	| "REFUSED"
+	| "TOO_LARGE"
+	| "UNSUPPORTED"
+	| "INCOMPLETE";
 
 export type ItemRef = {
 	id: string;
@@ -11999,24 +12001,6 @@ export type SlackOptOut = {
 };
 
 /**
- * The owner's grant to use their personal context in the DMs of this workspace's Slack app.
- */
-export type SlackPersonalContext = {
-	/**
-	 * whether a grant under the current terms is active
-	 */
-	granted: boolean;
-	/**
-	 * when the active grant was given
-	 */
-	grantedAt?: Date;
-	/**
-	 * the current retention and export terms
-	 */
-	termsVersion: number;
-};
-
-/**
  * The notice that tells a channel who can read it in Hephaestus
  */
 export type SlackReadersNotice = {
@@ -15068,11 +15052,11 @@ export type WorkspaceSetup = {
 export type WorkspaceSlackPreferences = {
 	activeMonitoredChannelCount?: number;
 	/**
-	 * Send this value when you allow channel messages or grant personal context. Reload if it changes.
+	 * Send this value when you allow channel messages or let Hephaestus message you first. Reload if it changes.
 	 */
 	bindingRevision?: string;
 	channelMessagesAllowed?: boolean;
-	personalContext: SlackPersonalContext;
+	directMessagesAllowed: boolean;
 	/**
 	 * whether the Slack connection ended and its data is not erased yet; the person can still turn off the
 	 * use of their channel messages, which erases them now, but cannot allow it
@@ -36104,7 +36088,7 @@ export type GetWorkspaceSetupResponses = {
 export type GetWorkspaceSetupResponse =
 	GetWorkspaceSetupResponses[keyof GetWorkspaceSetupResponses];
 
-export type RevokeSlackPersonalContextData = {
+export type StopSlackDirectMessagesData = {
 	body?: never;
 	path: {
 		/**
@@ -36113,10 +36097,10 @@ export type RevokeSlackPersonalContextData = {
 		workspaceSlug: string;
 	};
 	query?: never;
-	url: "/workspaces/{workspaceSlug}/slack/me/personal-context";
+	url: "/workspaces/{workspaceSlug}/slack/me/direct-messages";
 };
 
-export type RevokeSlackPersonalContextErrors = {
+export type StopSlackDirectMessagesErrors = {
 	/**
 	 * The request does not come from the person in the web app
 	 */
@@ -36135,21 +36119,21 @@ export type RevokeSlackPersonalContextErrors = {
 	"5XX": ProblemDetail;
 };
 
-export type RevokeSlackPersonalContextError =
-	RevokeSlackPersonalContextErrors[keyof RevokeSlackPersonalContextErrors];
+export type StopSlackDirectMessagesError =
+	StopSlackDirectMessagesErrors[keyof StopSlackDirectMessagesErrors];
 
-export type RevokeSlackPersonalContextResponses = {
+export type StopSlackDirectMessagesResponses = {
 	/**
 	 * Revoked, or there was no grant to revoke
 	 */
 	204: void;
 };
 
-export type RevokeSlackPersonalContextResponse =
-	RevokeSlackPersonalContextResponses[keyof RevokeSlackPersonalContextResponses];
+export type StopSlackDirectMessagesResponse =
+	StopSlackDirectMessagesResponses[keyof StopSlackDirectMessagesResponses];
 
-export type GrantSlackPersonalContextData = {
-	body: GrantSlackPersonalContextRequest;
+export type AllowSlackDirectMessagesData = {
+	body: GrantSlackDirectMessageRequest;
 	path: {
 		/**
 		 * Workspace slug
@@ -36157,12 +36141,12 @@ export type GrantSlackPersonalContextData = {
 		workspaceSlug: string;
 	};
 	query?: never;
-	url: "/workspaces/{workspaceSlug}/slack/me/personal-context";
+	url: "/workspaces/{workspaceSlug}/slack/me/direct-messages";
 };
 
-export type GrantSlackPersonalContextErrors = {
+export type AllowSlackDirectMessagesErrors = {
 	/**
-	 * The version of the terms is absent or not valid
+	 * The binding revision is absent or invalid
 	 */
 	400: ProblemDetail;
 	/**
@@ -36174,7 +36158,7 @@ export type GrantSlackPersonalContextErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * Reload if the terms, Slack connection or account changed
+	 * Reload if the Slack connection or account changed
 	 */
 	409: ProblemDetail;
 	/**
@@ -36187,18 +36171,18 @@ export type GrantSlackPersonalContextErrors = {
 	"5XX": ProblemDetail;
 };
 
-export type GrantSlackPersonalContextError =
-	GrantSlackPersonalContextErrors[keyof GrantSlackPersonalContextErrors];
+export type AllowSlackDirectMessagesError =
+	AllowSlackDirectMessagesErrors[keyof AllowSlackDirectMessagesErrors];
 
-export type GrantSlackPersonalContextResponses = {
+export type AllowSlackDirectMessagesResponses = {
 	/**
 	 * Granted
 	 */
 	200: WorkspaceSlackPreferences;
 };
 
-export type GrantSlackPersonalContextResponse =
-	GrantSlackPersonalContextResponses[keyof GrantSlackPersonalContextResponses];
+export type AllowSlackDirectMessagesResponse =
+	AllowSlackDirectMessagesResponses[keyof AllowSlackDirectMessagesResponses];
 
 export type UpdateSlackUserPreferencesData = {
 	body: UpdateSlackUserPreferencesRequest;

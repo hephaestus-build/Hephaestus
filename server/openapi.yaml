@@ -25380,9 +25380,9 @@ paths:
       summary: Whether the workspace's own setup is still open
       tags:
       - Workspace Setup
-  /workspaces/{workspaceSlug}/slack/me/personal-context:
+  /workspaces/{workspaceSlug}/slack/me/direct-messages:
     delete:
-      operationId: revokeSlackPersonalContext
+      operationId: stopSlackDirectMessages
       parameters:
       - description: Workspace slug
         in: path
@@ -25420,11 +25420,11 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: Stop using your personal context in this workspace's Slack direct messages
+      summary: Stop Hephaestus from messaging you first in Slack
       tags:
       - Slack User Preferences
     put:
-      operationId: grantSlackPersonalContext
+      operationId: allowSlackDirectMessages
       parameters:
       - description: Workspace slug
         in: path
@@ -25439,7 +25439,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/GrantSlackPersonalContextRequest"
+              $ref: "#/components/schemas/GrantSlackDirectMessageRequest"
         required: true
       responses:
         "200":
@@ -25453,7 +25453,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: The version of the terms is absent or not valid
+          description: The binding revision is absent or invalid
         "403":
           content:
             application/problem+json:
@@ -25472,7 +25472,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "Reload if the terms, Slack connection or account changed"
+          description: Reload if the Slack connection or account changed
         "4XX":
           content:
             application/problem+json:
@@ -25485,7 +25485,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: Use your personal context in this workspace's Slack direct messages
+      summary: Let Hephaestus message you first in Slack
       tags:
       - Slack User Preferences
   /workspaces/{workspaceSlug}/slack/me/preferences:
@@ -38513,18 +38513,14 @@ components:
       - detail
       - history
       - work
-    GrantSlackPersonalContextRequest:
+    GrantSlackDirectMessageRequest:
       type: object
-      description: The retention and export terms that the person read before they
-        granted.
       properties:
         bindingRevision:
           type: string
-        termsVersion:
-          type: integer
-          format: int32
+          pattern: "[a-f0-9]{64}"
       required:
-      - termsVersion
+      - bindingRevision
     GroupDefinition:
       type: object
       properties:
@@ -39816,6 +39812,7 @@ components:
       type: string
       enum:
       - UNAVAILABLE
+      - UNRESOLVED
       - REFUSED
       - TOO_LARGE
       - UNSUPPORTED
@@ -51204,25 +51201,6 @@ components:
       - name
       - optedOutAt
       - slackUserId
-    SlackPersonalContext:
-      type: object
-      description: The owner's grant to use their personal context in the DMs of this
-        workspace's Slack app.
-      properties:
-        granted:
-          type: boolean
-          description: whether a grant under the current terms is active
-        grantedAt:
-          type: string
-          format: date-time
-          description: when the active grant was given
-        termsVersion:
-          type: integer
-          format: int32
-          description: the current retention and export terms
-      required:
-      - granted
-      - termsVersion
     SlackReadersNotice:
       type: object
       description: The notice that tells a channel who can read it in Hephaestus
@@ -55979,12 +55957,12 @@ components:
           format: int64
         bindingRevision:
           type: string
-          description: Send this value when you allow channel messages or grant personal
-            context. Reload if it changes.
+          description: Send this value when you allow channel messages or let Hephaestus
+            message you first. Reload if it changes.
         channelMessagesAllowed:
           type: boolean
-        personalContext:
-          $ref: "#/components/schemas/SlackPersonalContext"
+        directMessagesAllowed:
+          type: boolean
         removed:
           type: boolean
           description: |-
@@ -56004,7 +55982,7 @@ components:
         workspaceSlug:
           type: string
       required:
-      - personalContext
+      - directMessagesAllowed
       - removed
       - slackAccountConnected
       - slackTeamId

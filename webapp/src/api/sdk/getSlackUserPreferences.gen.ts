@@ -3,7 +3,6 @@
 import type { RequestResult } from "../client";
 import { client } from "../client.gen";
 import type { Options } from "../sdk.gen";
-import { getSlackUserPreferencesResponseTransformer } from "../transformers.gen";
 import type {
 	GetSlackUserPreferencesData,
 	GetSlackUserPreferencesErrors,
@@ -21,7 +20,6 @@ export const getSlackUserPreferences = <ThrowOnError extends boolean = false>(
 		GetSlackUserPreferencesErrors,
 		ThrowOnError
 	>({
-		responseTransformer: getSlackUserPreferencesResponseTransformer,
 		security: [
 			{
 				key: "bearerAuth",
