@@ -1240,6 +1240,21 @@ BEGIN
     RETURN NEW;
 END $$;
 
+CREATE FUNCTION public.account_export_erasure_admitted() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    -- The selection names the account that each check is about, so this reads no table of Reviews.
+    PERFORM public.person_row_sweep('EXPORT_SOURCES_CHANGED', owner.account_id, NULL, NULL)
+    FROM (SELECT DISTINCT CAST(frozen.row -> 'columns' ->> 'about_account_id' AS bigint)
+          FROM jsonb_array_elements(COALESCE(CAST(NEW.selections_json AS jsonb) -> 'review_check' -> 'rows', '[]'::jsonb))
+              frozen(row)
+          WHERE frozen.row -> 'columns' ->> 'about_account_id' IS NOT NULL ORDER BY 1) owner(account_id);
+    RETURN NULL;
+END
+$$;
+
 CREATE FUNCTION public.account_export_expire_at_commit() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'pg_temp'
@@ -10942,6 +10957,12 @@ ALTER TABLE public.item_event ENABLE ALWAYS TRIGGER trg_item_event_actor_skips_e
 CREATE TRIGGER trg_learning_goal_export_changed AFTER INSERT OR DELETE OR UPDATE ON public.learning_goal FOR EACH ROW EXECUTE FUNCTION public.profile_export_changed();
 
 CREATE TRIGGER trg_own_note_export_changed AFTER INSERT OR DELETE OR UPDATE ON public.own_note FOR EACH ROW EXECUTE FUNCTION public.profile_export_changed();
+
+CREATE TRIGGER trg_person_data_request_admitted_exports AFTER UPDATE OF state ON public.person_data_request FOR EACH ROW WHEN ((((new.state)::text = 'ERASING'::text) AND ((old.state)::text IS DISTINCT FROM 'ERASING'::text) AND (new.selections_json IS NOT NULL))) EXECUTE FUNCTION public.account_export_erasure_admitted();
+
+CREATE TRIGGER trg_person_data_request_inserted_exports AFTER INSERT ON public.person_data_request FOR EACH ROW WHEN ((((new.state)::text = 'ERASING'::text) AND (new.selections_json IS NOT NULL))) EXECUTE FUNCTION public.account_export_erasure_admitted();
+
+CREATE TRIGGER trg_person_data_request_reselected_exports AFTER UPDATE OF selections_json ON public.person_data_request FOR EACH ROW WHEN ((((new.state)::text = ANY (ARRAY[('ERASING'::character varying)::text, ('FAILED'::character varying)::text])) AND (((old.state)::text = 'ERASING'::text) OR ((new.state)::text = 'FAILED'::text)) AND (new.selections_json IS NOT NULL) AND (new.selections_json IS DISTINCT FROM old.selections_json))) EXECUTE FUNCTION public.account_export_erasure_admitted();
 
 CREATE TRIGGER trg_privacy_journal_backup_horizon_write BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON public.privacy_journal_backup_horizon FOR EACH STATEMENT EXECUTE FUNCTION public.privacy_journal_backup_horizon_write_fence();
 

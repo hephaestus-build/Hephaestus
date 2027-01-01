@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.mentoring.together.ErasedPlanWords;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemHistory;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -413,6 +414,39 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog.Conversatio
                                 "id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,revision,about_account_id,about_role,outcome,summary,explanation,warrants,example_note,facts,recorded_at,replaced_at",
                                 "id,workspace_id",
                                 "") {
+                            /**
+                             * Each row also names the account that the check is about. The admission of an erasure
+                             * expires the ready exports of these accounts: account_export_erasure_admitted() reads
+                             * them from the frozen selection.
+                             */
+                            @Override
+                            public PersonDataSelection select(PersonScope scope) {
+                                var selected = super.select(scope);
+                                if (selected.rows().isEmpty()) return selected;
+                                var accounts = new HashMap<String, String>();
+                                jdbc.query(
+                                        "SELECT id,about_account_id FROM review_check WHERE id=ANY(:checks)"
+                                                + " AND about_account_id IS NOT NULL",
+                                        Map.of(
+                                                "checks",
+                                                byWorkspace(selected).values().stream()
+                                                        .flatMap(Set::stream)
+                                                        .toArray(UUID[]::new)),
+                                        row -> {
+                                            accounts.put(row.getString(1), row.getString(2));
+                                        });
+                                return new PersonDataSelection(selected.rows().stream()
+                                        .map(row -> {
+                                            var account =
+                                                    accounts.get(row.columns().get("id"));
+                                            if (account == null) return row;
+                                            var columns = new HashMap<>(row.columns());
+                                            columns.put("about_account_id", account);
+                                            return new PersonDataSelection.RowKey(columns);
+                                        })
+                                        .toList());
+                            }
+
                             // The problems and the quotes of a check belong to its record. They go with its row.
                             @Override
                             public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {

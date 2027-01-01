@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.FeedbackExportAdapter;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.testconfig.EmptyConversationHistory;
@@ -281,12 +282,13 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
             return file;
         });
 
-        var generation = CompletableFuture.runAsync(() -> worker(pausing).generate(exportId, teammate));
+        var generation = CompletableFuture.runAsync(
+                OrganizationJobs.capture(() -> worker(pausing).generate(exportId, teammate)));
         CompletableFuture<Void> admission;
         try {
             int workerPid = read.get(30, TimeUnit.SECONDS);
-            admission =
-                    CompletableFuture.runAsync(() -> personData.requestErasure(request, administrator, true, false));
+            admission = CompletableFuture.runAsync(
+                    OrganizationJobs.capture(() -> personData.requestErasure(request, administrator, true, false)));
             awaitBlockedBy(workerPid, admission);
             assertThat(admission).isNotDone();
         } finally {
@@ -308,7 +310,8 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
             entities.flush();
         });
         long exportId = seedExport(teammate);
-        var generation = CompletableFuture.runAsync(() -> worker.generate(exportId, teammate));
+        var generation =
+                CompletableFuture.runAsync(OrganizationJobs.capture(() -> worker.generate(exportId, teammate)));
         admission.commitAfter(generation, () -> assertThat(generation).isNotDone());
         generation.get(30, TimeUnit.SECONDS);
 

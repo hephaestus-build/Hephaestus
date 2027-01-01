@@ -49,6 +49,10 @@ class StoredTransitionQualificationTest {
 
     private static final String CHECK = "00000000-0000-0000-0000-000000978021";
 
+    /** The selection of an erasure that froze a check about account 978003. */
+    private static final String SELECTED_CHECK = """
+            {"review_check":{"rows":[{"columns":{"id":"%s","about_account_id":"978003"}}]}}""".formatted(CHECK);
+
     private static final String BROWSER_TOKEN = """
             INSERT INTO account(id,display_name) VALUES(997121,'Browser owner'),(997122,'Other account');
             INSERT INTO issued_jwt(jti,account_id,issued_at,expires_at)
@@ -287,6 +291,19 @@ class StoredTransitionQualificationTest {
                     SELECT browser_session_id = jti
                     FROM issued_jwt WHERE jti = '00000000-0000-4000-8000-000000997122'"""),
             new StoredTransition(
+                    "a stopped erasure that selects more expires the ready export of a person whom it now names",
+                    stoppedErasure("{}"),
+                    "UPDATE person_data_request SET selections_json = '" + SELECTED_CHECK
+                            + "' WHERE id = '00000000-0000-0000-0000-000000978091'",
+                    exportsAre("978003:EXPIRED,997123:READY")),
+            new StoredTransition(
+                    "a stopped erasure that writes the same selection expires no export",
+                    stoppedErasure(SELECTED_CHECK),
+                    """
+                    UPDATE person_data_request SET selections_json = selections_json
+                    WHERE id = '00000000-0000-0000-0000-000000978091'""",
+                    exportsAre("978003:READY,997123:READY")),
+            new StoredTransition(
                     "a deleted check expires the ready export of its account and of no other",
                     readyExports(),
                     "DELETE FROM review_check WHERE id = '" + CHECK + "'",
@@ -384,6 +401,16 @@ class StoredTransitionQualificationTest {
                     SELECT t.root_comment_id IS NULL AND c.id = 997127 AND c.in_reply_to_id IS NULL
                     FROM github.review_thread t JOIN github.review_comment c ON c.thread_id = t.id
                     WHERE t.id = 997126"""));
+
+    /** A stopped erasure with this selection, and then the exports. */
+    private static String stoppedErasure(String selections) {
+        return """
+            INSERT INTO person_data_request(id,completed_json,counts_json,created_at,expires_at,state,version,scope_json,
+                    selections_json)
+                VALUES('00000000-0000-0000-0000-000000978091','{}','{}',now(),now() + interval '1 day','FAILED',0,
+                    '{"identities":[]}','%s');
+            """.formatted(selections) + readyExports();
+    }
 
     /** A ready export of the account of {@link #CHECK} and of another, each published under its fence as the worker does. */
     private static String readyExports() {
