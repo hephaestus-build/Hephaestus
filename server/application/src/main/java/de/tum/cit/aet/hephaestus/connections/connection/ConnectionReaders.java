@@ -63,12 +63,13 @@ class ConnectionReaders implements ItemReaders {
 
     static Shared sharing(PartReads<?> origin, Address destination, ItemReaders readers) {
         return (connection, address, projection, workspace, members) -> {
+            if (connection == origin.connectionId() && destination.kind().equals(address.kind())
+                    && destination.item().equals(address.item()) && destination.version().isPresent()
+                    && destination.version().equals(address.version())
+                    && origin.visibleToItemReaders(destination,address,projection)) return true;
             if (workspace && origin.visibility(destination).isPresent()) return true;
             var audience = origin.audience(destination);
             if (audience.isEmpty()) return false;
-            if (connection == origin.connectionId() && destination.kind().equals(address.kind())
-                    && destination.item().equals(address.item()) && destination.part().equals(address.part())
-                    && destination.member().equals(address.member())) return true;
             if (!(workspace || members)) return false;
             for (long account : audience.get()) {
                 var member = readers.bind(origin.workspaceId(), connection, account, Purpose.VIEW);

@@ -97,6 +97,17 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
         return shared;
     }
 
+    /** The caller has matched the item and version. Check the destination and the exact projection again. */
+    public boolean visibleToItemReaders(Address destination, Address target, String projection) {
+        if (accountId() != 0 || !purpose.equals("SHARED") || !declared(destination) || !declared(target)) return false;
+        var fields = Set.copyOf(List.of(destination.part(),target.part()));
+        return reads.read(new Request(purpose,fields), access ->
+                access.permitted().map(ids -> ids.contains(destination.item())).orElse(true)
+                        && source.visibility(access, destination).filter(value -> !value.isBlank()).isPresent()
+                        && source.visibility(access, target).equals(Optional.of(projection))
+                        && !source.restricted(access,target));
+    }
+
     /** Ask the connection that owns the destination. A channel can have readers outside its members. */
     public Optional<Set<Long>> audience(Address destination) {
         if (!declared(destination) || accountId() != 0) return Optional.empty();
@@ -137,7 +148,7 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
         var parts = new HashMap<String, String>();
         kind.parts().forEach((part, description) -> {
             var root = part.equals(address.part()) ? address
-                    : new Address(address.kind(), address.item(), part, Optional.empty(), Optional.empty());
+                    : new Address(address.kind(), address.item(), part, Optional.empty(), address.version());
             if (visibility(root).isPresent()) parts.put(part, description);
         });
         if (parts.isEmpty() || !before.equals(visibility(address))) return Optional.empty();
