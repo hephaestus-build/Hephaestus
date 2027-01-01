@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.platform.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.testconfig.NativeOrganization;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import java.util.List;
@@ -47,7 +48,7 @@ class WorkspaceSettingsDatabaseTest {
     private static TestDatabase bound(TestDatabase owner, String options) {
         var application = PostgreSQLTestContainer.asApplication(owner);
         return new TestDatabase(
-                application.jdbcUrl() + (options.isEmpty() ? "" : "?options=" + options),
+                application.jdbcUrl() + (options.isEmpty() ? "" : "%20" + options),
                 application.username(),
                 application.password());
     }
@@ -117,8 +118,10 @@ class WorkspaceSettingsDatabaseTest {
         var name = "settings_" + UUID.randomUUID().toString().replace("-", "");
         var database = PostgreSQLTestContainer.createDatabase(name);
         PostgreSQLTestContainer.applyDatabaseRoles(name);
-        var owner = PostgreSQLTestContainer.asOwner(database);
-        PostgreSQLTestContainer.migrateDatabase(owner, "prod");
+        var migrated = PostgreSQLTestContainer.asOwner(database);
+        PostgreSQLTestContainer.migrateDatabase(migrated, "prod");
+        NativeOrganization.seed(migrated);
+        var owner = NativeOrganization.bind(migrated);
         PracticeDatabase.execute(owner, """
                 INSERT INTO workspace(id, slug, display_name, account_login, account_type, status)
                 SELECT id, 'settings-' || id, 'Settings', 'settings', 'ORG', 'ACTIVE'

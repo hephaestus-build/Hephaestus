@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.workspaces.validation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.testconfig.NativeOrganization;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import java.sql.Connection;
@@ -23,6 +24,7 @@ class WorkspaceSubdomainDatabaseTest {
     @BeforeAll
     static void migrate() {
         PostgreSQLTestContainer.migrateDatabase(DATABASE, "prod");
+        NativeOrganization.seed(DATABASE);
     }
 
     @Test
@@ -87,6 +89,6 @@ class WorkspaceSubdomainDatabaseTest {
     }
 
     private static Connection connect() throws SQLException {
-        return DriverManager.getConnection(DATABASE.jdbcUrl(), DATABASE.username(), DATABASE.password());
+        return DriverManager.getConnection(NativeOrganization.jdbcUrl(DATABASE), DATABASE.username(), DATABASE.password());
     }
 }

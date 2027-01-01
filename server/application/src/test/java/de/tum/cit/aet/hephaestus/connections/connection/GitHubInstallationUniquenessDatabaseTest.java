@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.testconfig.NativeOrganization;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import java.sql.Connection;
@@ -38,6 +39,7 @@ class GitHubInstallationUniquenessDatabaseTest {
     @BeforeAll
     static void migrateAndSeed() throws Exception {
         PostgreSQLTestContainer.migrateDatabase(DATABASE, "prod");
+        NativeOrganization.seed(DATABASE);
         try (Connection connection = connect(DATABASE);
                 var statement = connection.createStatement()) {
             statement.execute(SEED);
@@ -96,6 +98,6 @@ class GitHubInstallationUniquenessDatabaseTest {
     }
 
     private static Connection connect(TestDatabase database) throws SQLException {
-        return DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
+        return DriverManager.getConnection(NativeOrganization.jdbcUrl(database), database.username(), database.password());
     }
 }
