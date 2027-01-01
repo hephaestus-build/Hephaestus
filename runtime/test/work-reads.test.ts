@@ -12,6 +12,7 @@ import {
 	type ReadResult,
 } from "#src/contract/work.ts";
 import { readText } from "#src/reads.ts";
+import { workTools } from "#src/session/reads.ts";
 
 void test("the server and all callers use the same generated input schemas", () => {
 	const file = new URL(
@@ -147,4 +148,37 @@ void test("find names the text the provider could not search even when it found 
 		assert.ok(!check({ ...result, notSearched: [" "] }));
 		assert.ok(!check({ ...result, notSearched: ["x".repeat(1025)] }));
 	}
+});
+
+void test("the mentor receives only the displayed byline on a work read", () => {
+	const open = workTools(async () => assert.fail()).find((tool) => tool.name === "open");
+	assert.ok(open);
+	assert.deepEqual(open.callers, ["model"]);
+	assert.equal(open.structuredOutputSchema, undefined);
+	const displayed = { time: "2026-01-01T10:00:00Z", version: "first" };
+	const byline = {
+		...displayed,
+		serverId: "private-server",
+		subject: "native-user",
+		teamId: "private-team",
+		accountId: "own-account",
+	};
+	const result = {
+		state: "opened",
+		...part,
+		member: "03",
+		version: "v1",
+		kind: "meeting",
+		common: "meeting",
+		instructions: "",
+		filterHelp: "",
+		parts: {},
+		relations: {},
+		evidence: "receipt",
+		content: [{ place: "03:body", kind: "text", content: "Opening remarks", byline }],
+	} satisfies ReadResult<"open">;
+	assert.deepEqual(JSON.parse(readText(result)), {
+		...result,
+		content: [{ ...result.content[0], byline: displayed }],
+	});
 });

@@ -1,7 +1,6 @@
 import { defineTool, type ToolExecutionApi } from "@earendil-works/pi-durable";
-import { z } from "zod";
 import type { Cause } from "#src/contract/review.ts";
-import { readSchemas, readResults, type ReadName, type ReadResult } from "#src/contract/work.ts";
+import { readSchemas, type ReadName, type ReadResult } from "#src/contract/work.ts";
 import { readResult } from "#src/schema.ts";
 import { sha } from "#src/transport.ts";
 import type { Java } from "./java.ts";
@@ -35,14 +34,12 @@ export function workTools(
 			name: op,
 			description: descriptions[op],
 			parameters,
-			callers: ["model", "tools"],
+			callers: ["model"],
 			replay: "safe",
-			structuredOutputSchema: readResults[op],
 			execute: async (input, api) => {
 				const result = results[op].parse(await call(op, input, api));
 				const text = readText(result);
 				return {
-					structuredOutput: z.json().parse(result),
 					output: [
 						{
 							type: "text",
