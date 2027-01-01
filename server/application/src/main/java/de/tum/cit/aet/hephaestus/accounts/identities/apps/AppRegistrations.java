@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.accounts.clients.spi;
+package de.tum.cit.aet.hephaestus.accounts.identities.apps;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;

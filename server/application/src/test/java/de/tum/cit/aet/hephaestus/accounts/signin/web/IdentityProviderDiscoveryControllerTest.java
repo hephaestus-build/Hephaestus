@@ -1,17 +1,18 @@
-package de.tum.cit.aet.hephaestus.accounts.identities.web;
+package de.tum.cit.aet.hephaestus.accounts.signin.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identities.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderCatalog;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identities.web.IdentityProviderDiscoveryController.IdentityProviderViewDTO;
+import de.tum.cit.aet.hephaestus.accounts.identities.web.IdentityProviderUse;
 import de.tum.cit.aet.hephaestus.accounts.signin.dev.DevLoginService;
-import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProviderService;
+import de.tum.cit.aet.hephaestus.accounts.signin.web.IdentityProviderDiscoveryController.IdentityProviderViewDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;

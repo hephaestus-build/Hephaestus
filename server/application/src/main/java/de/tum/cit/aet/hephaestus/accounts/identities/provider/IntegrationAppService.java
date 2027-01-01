@@ -1,11 +1,11 @@
-package de.tum.cit.aet.hephaestus.accounts.signin.provider;
+package de.tum.cit.aet.hephaestus.accounts.identities.provider;
 
 import de.tum.cit.aet.hephaestus.accounts.account.principal.CurrentAccount;
-import de.tum.cit.aet.hephaestus.accounts.clients.spi.AppConnections;
-import de.tum.cit.aet.hephaestus.accounts.clients.spi.AppRegistration;
-import de.tum.cit.aet.hephaestus.accounts.clients.spi.AppRegistrations;
-import de.tum.cit.aet.hephaestus.accounts.signin.provider.IntegrationAppRepository.Registered;
-import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProvider.ProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identities.apps.AppConnections;
+import de.tum.cit.aet.hephaestus.accounts.identities.apps.AppRegistration;
+import de.tum.cit.aet.hephaestus.accounts.identities.apps.AppRegistrations;
+import de.tum.cit.aet.hephaestus.accounts.identities.provider.IntegrationAppRepository.Registered;
+import de.tum.cit.aet.hephaestus.accounts.identities.provider.LoginProvider.ProviderType;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEvent;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;

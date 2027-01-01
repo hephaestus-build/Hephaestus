@@ -9,7 +9,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthPropertiesFixture;
+import de.tum.cit.aet.hephaestus.accounts.sessions.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Clock;

@@ -7,7 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthPropertiesFixture;
+import de.tum.cit.aet.hephaestus.accounts.sessions.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.context.connections.connection.PublicAddressRepository.ProviderChanges;
 import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;

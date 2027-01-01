@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.accounts.signin.provider;
+package de.tum.cit.aet.hephaestus.accounts.identities.provider;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;

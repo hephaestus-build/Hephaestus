@@ -2,11 +2,11 @@ package de.tum.cit.aet.hephaestus.accounts.signin.dev;
 
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.sessions.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.ClientSessionService;
 import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.InstalledClient;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.TokenConstraints;
-import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;

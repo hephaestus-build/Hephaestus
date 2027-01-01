@@ -5,10 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.sessions.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.TokenConstraints;
-import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.ai.models.WorkspaceLlmConnection;
 import de.tum.cit.aet.hephaestus.ai.models.WorkspaceLlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;

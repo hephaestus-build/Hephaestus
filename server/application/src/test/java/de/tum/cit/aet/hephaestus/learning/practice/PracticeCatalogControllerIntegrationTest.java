@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.learning.practice;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
-import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.accounts.sessions.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;

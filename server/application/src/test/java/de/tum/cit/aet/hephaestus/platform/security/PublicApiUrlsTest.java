@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.platform.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthPropertiesFixture;
+import de.tum.cit.aet.hephaestus.accounts.sessions.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.net.URI;
 import org.jspecify.annotations.Nullable;

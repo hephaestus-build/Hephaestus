@@ -5,7 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.account.access.SecurityUtils;
-import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthPropertiesFixture;
+import de.tum.cit.aet.hephaestus.accounts.sessions.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceProperties;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceQueryService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.adapter.NewWorkspacesAdapter;

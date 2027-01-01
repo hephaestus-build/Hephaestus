@@ -9,8 +9,6 @@ import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.IssuedJwt.RevokedReason;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.TokenConstraints;
-import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties;
-import de.tum.cit.aet.hephaestus.accounts.signin.metrics.AuthMetrics;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEvent;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;

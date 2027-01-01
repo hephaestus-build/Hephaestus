@@ -1,6 +1,6 @@
-package de.tum.cit.aet.hephaestus.accounts.signin.provider;
+package de.tum.cit.aet.hephaestus.accounts.identities.provider;
 
-import de.tum.cit.aet.hephaestus.accounts.clients.spi.WebhookRegistrations;
+import de.tum.cit.aet.hephaestus.accounts.identities.apps.WebhookRegistrations;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import java.util.Objects;

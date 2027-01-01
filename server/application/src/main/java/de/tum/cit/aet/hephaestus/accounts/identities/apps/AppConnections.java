@@ -1,6 +1,6 @@
-package de.tum.cit.aet.hephaestus.accounts.clients.spi;
+package de.tum.cit.aet.hephaestus.accounts.identities.apps;
 
-import de.tum.cit.aet.hephaestus.accounts.clients.spi.AppRegistrations.AppConnectionDTO;
+import de.tum.cit.aet.hephaestus.accounts.identities.apps.AppRegistrations.AppConnectionDTO;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;

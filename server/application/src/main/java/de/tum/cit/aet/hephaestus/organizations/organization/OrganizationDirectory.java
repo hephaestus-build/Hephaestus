@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.organizations.organization;
 
-import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.accounts.sessions.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProviderService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationJob;

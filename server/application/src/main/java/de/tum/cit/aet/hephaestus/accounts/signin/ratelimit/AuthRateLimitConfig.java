@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.signin.ratelimit;
 
-import de.tum.cit.aet.hephaestus.accounts.signin.metrics.AuthMetrics;
+import de.tum.cit.aet.hephaestus.accounts.sessions.auth.AuthMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.RequestRoutes;
 import de.tum.cit.aet.hephaestus.platform.web.ratelimit.BucketResolver;

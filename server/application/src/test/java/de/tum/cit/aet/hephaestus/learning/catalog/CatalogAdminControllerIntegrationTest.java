@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.learning.catalog;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
-import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.accounts.sessions.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.learning.catalog.dto.AcceptCatalogPracticeReleaseRequestDTO;
 import de.tum.cit.aet.hephaestus.learning.catalog.dto.CatalogGroupInputDTO;
 import de.tum.cit.aet.hephaestus.learning.catalog.dto.CatalogGroupUpdateDTO;

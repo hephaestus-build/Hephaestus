@@ -10,7 +10,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.clients.spi.WorkspaceApps;
+import de.tum.cit.aet.hephaestus.accounts.identities.apps.WorkspaceApps;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
@@ -21,9 +21,9 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionReposi
 import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectedRepositories;
 import de.tum.cit.aet.hephaestus.context.connections.contract.ConnectionProgress;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.DisconnectEffects;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.DisconnectEffects.Kept;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.DisconnectEffects;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;

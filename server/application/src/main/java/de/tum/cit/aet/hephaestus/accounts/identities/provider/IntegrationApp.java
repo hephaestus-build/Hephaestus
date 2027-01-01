@@ -1,6 +1,6 @@
-package de.tum.cit.aet.hephaestus.accounts.signin.provider;
+package de.tum.cit.aet.hephaestus.accounts.identities.provider;
 
-import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProvider.ProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identities.provider.LoginProvider.ProviderType;
 import de.tum.cit.aet.hephaestus.platform.security.SecretBinding;
 import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
@@ -149,7 +149,7 @@ public class IntegrationApp {
         signingSecretSetAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
     }
 
-    boolean resealWithActiveKey(SystemSecrets secrets) {
+    public boolean resealWithActiveKey(SystemSecrets secrets) {
         boolean changed = false;
         if (!secrets.isSealedWithActiveKey(sealedClientSecret)) {
             sealedClientSecret = secrets.sealText(clientSecret(secrets), secretBinding(id));

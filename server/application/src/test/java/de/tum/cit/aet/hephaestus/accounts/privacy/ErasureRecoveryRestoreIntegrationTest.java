@@ -27,6 +27,8 @@ import de.tum.cit.aet.hephaestus.accounts.identities.auth.AccountReferenceServic
 import de.tum.cit.aet.hephaestus.accounts.identities.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.accounts.identities.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.provider.LoginProvider;
+import de.tum.cit.aet.hephaestus.accounts.identities.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
@@ -38,8 +40,6 @@ import de.tum.cit.aet.hephaestus.accounts.signin.auth.AccountService;
 import de.tum.cit.aet.hephaestus.accounts.signin.oauth.AccountProvisioningService;
 import de.tum.cit.aet.hephaestus.accounts.signin.oauth.ProviderBinding;
 import de.tum.cit.aet.hephaestus.accounts.signin.oauth.ProviderBoundToken;
-import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProvider;
-import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProviderService;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionErasures;

@@ -1,13 +1,13 @@
-package de.tum.cit.aet.hephaestus.accounts.signin.provider;
+package de.tum.cit.aet.hephaestus.accounts.identities.provider;
 
-import static de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProvider.ProviderType.GITHUB;
-import static de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProvider.ProviderType.GITLAB;
+import static de.tum.cit.aet.hephaestus.accounts.identities.provider.LoginProvider.ProviderType.GITHUB;
+import static de.tum.cit.aet.hephaestus.accounts.identities.provider.LoginProvider.ProviderType.GITLAB;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.clients.spi.AppRegistrations.RegisterAppDTO;
-import de.tum.cit.aet.hephaestus.accounts.clients.spi.AppRegistrations.UpdateAppDTO;
-import de.tum.cit.aet.hephaestus.accounts.clients.spi.WebhookRegistrations;
+import de.tum.cit.aet.hephaestus.accounts.identities.apps.AppRegistrations.RegisterAppDTO;
+import de.tum.cit.aet.hephaestus.accounts.identities.apps.AppRegistrations.UpdateAppDTO;
+import de.tum.cit.aet.hephaestus.accounts.identities.apps.WebhookRegistrations;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.testconfig.TestSystemSecrets;
 import org.junit.jupiter.api.Tag;

@@ -1,15 +1,15 @@
 package de.tum.cit.aet.hephaestus.context.connections.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.clients.spi.AppConnections;
-import de.tum.cit.aet.hephaestus.accounts.clients.spi.AppRegistrations.AppConnectionDTO;
+import de.tum.cit.aet.hephaestus.accounts.identities.apps.AppConnections;
+import de.tum.cit.aet.hephaestus.accounts.identities.apps.AppRegistrations.AppConnectionDTO;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection.ReportedProblem;
 import de.tum.cit.aet.hephaestus.context.connections.connection.RecordedConnections.EndedConnection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.StoredConnectionQuery.ConnectionView;
 import de.tum.cit.aet.hephaestus.context.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.context.connections.contract.RepositorySources;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig.CredentialUse;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.context.connections.rules.Upkeep.Waiting;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;

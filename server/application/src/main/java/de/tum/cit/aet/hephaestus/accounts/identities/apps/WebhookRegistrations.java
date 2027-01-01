@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.accounts.clients.spi;
+package de.tum.cit.aet.hephaestus.accounts.identities.apps;
 
 import java.util.Optional;
 import java.util.UUID;

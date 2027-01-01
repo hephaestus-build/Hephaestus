@@ -2,12 +2,12 @@ package de.tum.cit.aet.hephaestus.accounts.clients.web;
 
 import de.tum.cit.aet.hephaestus.accounts.account.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RequiresRecentSignIn;
-import de.tum.cit.aet.hephaestus.accounts.clients.spi.AppRegistrations.AppRegistrationsDTO;
-import de.tum.cit.aet.hephaestus.accounts.clients.spi.AppRegistrations.IntegrationAppDTO;
-import de.tum.cit.aet.hephaestus.accounts.clients.spi.AppRegistrations.RegisterAppDTO;
-import de.tum.cit.aet.hephaestus.accounts.clients.spi.AppRegistrations.UpdateAppDTO;
-import de.tum.cit.aet.hephaestus.accounts.signin.provider.IntegrationAppService.Administration;
-import de.tum.cit.aet.hephaestus.accounts.signin.provider.IntegrationAppService;
+import de.tum.cit.aet.hephaestus.accounts.identities.apps.AppRegistrations.AppRegistrationsDTO;
+import de.tum.cit.aet.hephaestus.accounts.identities.apps.AppRegistrations.IntegrationAppDTO;
+import de.tum.cit.aet.hephaestus.accounts.identities.apps.AppRegistrations.RegisterAppDTO;
+import de.tum.cit.aet.hephaestus.accounts.identities.apps.AppRegistrations.UpdateAppDTO;
+import de.tum.cit.aet.hephaestus.accounts.identities.provider.IntegrationAppService.Administration;
+import de.tum.cit.aet.hephaestus.accounts.identities.provider.IntegrationAppService;
 import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
 import de.tum.cit.aet.hephaestus.platform.audit.Audited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.signin.stepup;
 
-import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties;
-import de.tum.cit.aet.hephaestus.accounts.signin.metrics.AuthMetrics;
+import de.tum.cit.aet.hephaestus.accounts.sessions.auth.AuthMetrics;
+import de.tum.cit.aet.hephaestus.accounts.sessions.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEvent;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;

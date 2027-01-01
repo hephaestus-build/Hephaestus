@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.accounts.signin.auth;
+package de.tum.cit.aet.hephaestus.accounts.sessions.auth;
 
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import org.springframework.http.HttpMethod;

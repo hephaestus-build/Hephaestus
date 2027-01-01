@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.organizations.organization;
 
-import de.tum.cit.aet.hephaestus.accounts.signin.auth.PasskeySignInPaths;
+import de.tum.cit.aet.hephaestus.accounts.sessions.auth.PasskeySignInPaths;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;

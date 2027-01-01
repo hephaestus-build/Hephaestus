@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.accounts.signin.provider;
+package de.tum.cit.aet.hephaestus.accounts.identities.provider;
 
 import static de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind.FIGMA;
 import static de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind.GITHUB;
@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
-import de.tum.cit.aet.hephaestus.accounts.clients.spi.WorkspaceApps.Registration;
+import de.tum.cit.aet.hephaestus.accounts.identities.apps.WorkspaceApps.Registration;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.adapter.WorkspaceAppLookup;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.NativeOrganization;

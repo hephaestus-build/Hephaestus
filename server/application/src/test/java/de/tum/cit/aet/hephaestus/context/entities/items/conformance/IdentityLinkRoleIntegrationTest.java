@@ -7,6 +7,8 @@ import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.accounts.account.spi.HumanAccount;
 import de.tum.cit.aet.hephaestus.accounts.identities.LinkedIntegrationRows;
+import de.tum.cit.aet.hephaestus.accounts.identities.provider.LoginProvider;
+import de.tum.cit.aet.hephaestus.accounts.identities.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
@@ -20,8 +22,6 @@ import de.tum.cit.aet.hephaestus.accounts.signin.oauth.LinkedAccountPrincipal;
 import de.tum.cit.aet.hephaestus.accounts.signin.oauth.ProviderBinding;
 import de.tum.cit.aet.hephaestus.accounts.signin.oauth.ProviderBoundToken;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.FigmaApp;
-import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProvider;
-import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.context.connections.contract.Connections;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;

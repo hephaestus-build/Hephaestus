@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.accounts.signin.auth;
+package de.tum.cit.aet.hephaestus.accounts.sessions.auth;
 
 import java.net.URI;
 import java.time.Duration;

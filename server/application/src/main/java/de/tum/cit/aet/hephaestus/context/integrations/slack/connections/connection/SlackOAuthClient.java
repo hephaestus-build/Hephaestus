@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.context.integrations.slack.connections.connect
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.slack.api.methods.SlackApiException;
-import de.tum.cit.aet.hephaestus.accounts.clients.spi.WorkspaceApps.Registration;
+import de.tum.cit.aet.hephaestus.accounts.identities.apps.WorkspaceApps.Registration;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackCalls.Call;

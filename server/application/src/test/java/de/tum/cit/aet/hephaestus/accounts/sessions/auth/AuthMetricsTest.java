@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.accounts.signin.metrics;
+package de.tum.cit.aet.hephaestus.accounts.sessions.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

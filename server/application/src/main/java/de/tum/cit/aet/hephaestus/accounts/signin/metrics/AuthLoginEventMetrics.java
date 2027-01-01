@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.signin.metrics;
 
+import de.tum.cit.aet.hephaestus.accounts.sessions.auth.AuthMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import org.springframework.context.event.EventListener;
 import org.springframework.security.authentication.event.AbstractAuthenticationFailureEvent;

@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.accounts.signin.metrics;
+package de.tum.cit.aet.hephaestus.accounts.sessions.auth;
 
 import de.tum.cit.aet.hephaestus.accounts.account.metrics.AccountsMetrics;
 import de.tum.cit.aet.hephaestus.accounts.account.principal.InstalledClientKind;

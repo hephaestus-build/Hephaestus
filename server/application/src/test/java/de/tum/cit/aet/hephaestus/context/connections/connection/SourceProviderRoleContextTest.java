@@ -3,11 +3,11 @@ package de.tum.cit.aet.hephaestus.context.connections.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.accounts.clients.spi.WorkspaceApps;
 import de.tum.cit.aet.hephaestus.accounts.identities.AccountProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderQuery;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRegistration;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.apps.WorkspaceApps;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ScmIdentityLookup;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyFence;

@@ -5,13 +5,13 @@ import static org.assertj.core.api.Assertions.fail;
 
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpOfferedScopes;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpScope;
+import de.tum.cit.aet.hephaestus.accounts.sessions.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.sessions.auth.SessionRevocation;
 import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.ClientSessionService;
 import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.Pkce;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.TokenConstraints;
-import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipRepository;

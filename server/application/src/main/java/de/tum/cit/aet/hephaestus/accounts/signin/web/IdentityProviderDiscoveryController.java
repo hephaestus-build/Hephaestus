@@ -1,10 +1,11 @@
-package de.tum.cit.aet.hephaestus.accounts.identities.web;
+package de.tum.cit.aet.hephaestus.accounts.signin.web;
 
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited;
+import de.tum.cit.aet.hephaestus.accounts.identities.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderCatalog;
+import de.tum.cit.aet.hephaestus.accounts.identities.web.IdentityProviderUse;
 import de.tum.cit.aet.hephaestus.accounts.signin.dev.DevLoginService;
-import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProviderService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;

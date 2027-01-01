@@ -1,6 +1,6 @@
-package de.tum.cit.aet.hephaestus.accounts.signin.auth;
+package de.tum.cit.aet.hephaestus.accounts.sessions.auth;
 
-import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProvider;
+import de.tum.cit.aet.hephaestus.accounts.identities.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.testmode.EvaluationCredentials;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;

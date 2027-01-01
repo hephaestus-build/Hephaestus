@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.accounts.clients.spi;
+package de.tum.cit.aet.hephaestus.accounts.identities.apps;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.security.ServerAddress;
