@@ -449,7 +449,9 @@ async function course() {
 			const initial = asArray(jobs.content, "jobs")
 				.map((job) => asRecord(job, "job"))
 				.find((job) => job.type === "INITIAL");
-			if (initial?.finishedAt == null) return;
+			if (initial?.finishedAt == null) {
+				return;
+			}
 			assert.equal(initial.status, "SUCCEEDED", JSON.stringify(initial));
 			return true;
 		},
