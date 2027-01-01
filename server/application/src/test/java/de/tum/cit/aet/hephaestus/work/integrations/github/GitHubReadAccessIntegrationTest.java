@@ -146,8 +146,9 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
         assertThat(candidates.items()).hasSize(1);
         var description = candidates.items().getFirst();
         assertThat(view.find(body).items()).containsExactly(description);
-        transactions.executeWithoutResult(status -> text.clear(change, "description"));
+        StoredWorkFixtures.change(fixtureRows, pull, Map.of("body", "A different route."));
         assertThat(view.find(body).items()).isEmpty();
+        StoredWorkFixtures.change(fixtureRows, pull, Map.of("body", "Read the route from the URL."));
         transactions.executeWithoutResult(
                 status -> text.stored(change, "description", MERGED.toString(), List.of(), places));
         assertThat(view.find(body).items()).containsExactly(description);
@@ -177,6 +178,12 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
         assertThat(view.open(description)).isEqualTo(ItemParts.Gap.REFUSED);
         assertThat(view.search(search).gap()).contains(ItemParts.Gap.REFUSED);
         assertThat(relations.follow(view, follow).gap()).contains(ItemParts.Gap.REFUSED);
+        StoredWorkFixtures.change(fixtureRows, pull, Map.of("authored_text_erased", true));
+        assertThat(fixtureRows.queryForObject(
+                        "SELECT words IS NULL AND link_keys IS NULL FROM item_connection"
+                                + " WHERE workspace_id=? AND connection_id=? AND item_id=?",
+                        Boolean.class, space, source, change.itemId()))
+                .isTrue();
     }
 
     @Test
