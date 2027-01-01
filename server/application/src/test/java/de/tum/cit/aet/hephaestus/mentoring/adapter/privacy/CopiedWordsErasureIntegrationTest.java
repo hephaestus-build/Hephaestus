@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -558,6 +559,11 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @MethodSource("writersOfAQuote")
     void shouldEndAQuoteThatThePersonWroteWithSomebodyElseInAResultAboutAnotherDeveloper(PersonScope person) {
+        jdbc.update(
+                "INSERT INTO account(id,organization_id,display_name)"
+                        + " SELECT ?,organization_id,'Writer' FROM workspace WHERE id=?",
+                WRITER_ACCOUNT,
+                check.getWorkspaceId());
         var elsewhere = data.check(
                 data.inAnotherWorkspace(scenario),
                 CheckOutcome.NOT_MET,
@@ -768,8 +774,19 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     /** The person took part in the work of {@link #check}, or in other work of its workspace. */
     private PersonScope sourcesOf(PersonScope person, boolean tookPart) {
         var work = tookPart ? scenario : data.onOtherWork(scenario);
-        return person.withSources(
-                List.of(), List.of(), List.of(Objects.requireNonNull(work.item().getId())));
+        return person.withSources(List.of(), List.of(), List.of(mirrorOf(work)));
+    }
+
+    /** The stored pull request of the work. The sources of a person name this row, and not the item of a workspace. */
+    private long mirrorOf(ReviewIntegrationData.Scenario work) {
+        var server = providers
+                .findById(Objects.requireNonNull(work.item().getServerId()))
+                .orElseThrow();
+        long nativeId = Long.parseLong(Objects.requireNonNull(work.item().getNativeId()));
+        var place = StoredWorkFixtures.place(jdbc, server, "team/work-" + nativeId, nativeId, "PRIVATE");
+        var pull = StoredWorkFixtures.work(jdbc, place, true, 1, "Ask the maintainer", null);
+        jdbc.update("UPDATE " + pull.table() + " SET native_id=? WHERE id=?", nativeId, pull.id());
+        return pull.id();
     }
 
     @Test

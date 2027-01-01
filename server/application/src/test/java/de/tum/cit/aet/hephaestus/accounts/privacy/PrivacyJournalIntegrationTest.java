@@ -120,7 +120,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
         var reporter = HeldTransaction.holdIn(transactions, jdbc, () -> fixtureRows.execute("""
             SELECT pg_advisory_xact_lock(hashtext('hephaestus'), hashtext('privacy-journal-backup-horizon'))
             """));
-        var sweep = CompletableFuture.supplyAsync(() -> maintenance.prune(now));
+        var sweep = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(() -> maintenance.prune(now)));
         reporter.commitAfter(sweep);
 
         assertThat(sweep.get(20, TimeUnit.SECONDS)).isZero();
@@ -138,7 +138,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 () -> fixtureRows.queryForObject(
                         "SELECT id FROM privacy_journal WHERE entry_id = ? FOR UPDATE", Long.class, old));
-        var sweep = CompletableFuture.supplyAsync(() -> maintenance.prune(now));
+        var sweep = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(() -> maintenance.prune(now)));
         row.commitAfter(
                 sweep,
                 () -> assertThat(fixtureRows.queryForObject("""
@@ -284,15 +284,17 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
         var releaseId = UUID.randomUUID();
         var someoneElse = UUID.randomUUID();
         var now = Instant.now();
+        long account = Objects.requireNonNull(fixtureRows.queryForObject(
+                "INSERT INTO account(display_name) VALUES ('Member') RETURNING id", Long.class));
         transactions.executeWithoutResult(status -> {
             journal.record(
                     entryId,
                     PrivacyJournalKind.MEMBERSHIP_ENDED,
-                    Map.of("workspaceId", 357L, "accountId", 659L, "endedBy", "ADMIN"));
+                    Map.of("workspaceId", 357L, "accountId", account, "endedBy", "ADMIN"));
             journal.record(
                     someoneElse,
                     PrivacyJournalKind.MEMBERSHIP_ENDED,
-                    Map.of("workspaceId", 357L, "accountId", 660L, "endedBy", "ADMIN"));
+                    Map.of("workspaceId", 357L, "accountId", account + 1, "endedBy", "ADMIN"));
             journal.record(
                     releaseId,
                     PrivacyJournalKind.RESEARCH_DATASET_RELEASED,
@@ -308,14 +310,14 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
                             "useUntil",
                             now.plusSeconds(3600),
                             "subjectLinks",
-                            List.of(new ResearchSubjectReference(659L, "released-row", 17L))));
+                            List.of(new ResearchSubjectReference(account, "released-row", 17L))));
         });
         var store = TestDataOwner.contributors(personDataCatalogs).stream()
                 .map(personDataSteps::of)
                 .filter(s -> s.store().equals(CorePrivacyPersonDataCatalog.PRIVACY_JOURNAL))
                 .findFirst()
                 .orElseThrow();
-        var scope = new PersonScope(659L, List.of(), List.of());
+        var scope = new PersonScope(account, List.of(), List.of());
         var selected = store.select(scope);
 
         var fixtureIds = List.of(entryId.toString(), releaseId.toString(), someoneElse.toString());

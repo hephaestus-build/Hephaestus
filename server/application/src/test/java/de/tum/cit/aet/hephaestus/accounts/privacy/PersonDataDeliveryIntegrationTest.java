@@ -9,8 +9,10 @@ import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataDeliveryController.PersonDataDeliveryDTO;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -396,11 +398,12 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
     void shouldLeaveOutARowWhenItCommitsAfterThePreview() throws Exception {
         var inserted = new CountDownLatch(1);
         var previewed = new CountDownLatch(1);
-        CompletableFuture<Void> late = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
-            slackMessage("1795680000.000004", "Committed after the preview");
-            inserted.countDown();
-            await(previewed);
-        }));
+        CompletableFuture<Void> late =
+                CompletableFuture.runAsync(OrganizationJobs.capture(() -> transactions.executeWithoutResult(status -> {
+                    slackMessage("1795680000.000004", "Committed after the preview");
+                    inserted.countDown();
+                    await(previewed);
+                })));
         assertThat(inserted.await(30, TimeUnit.SECONDS)).isTrue();
         UUID request = previewPerson();
         previewed.countDown();
@@ -553,20 +556,26 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
         UUID release = UUID.randomUUID();
         transactions.executeWithoutResult(status -> {
             jdbc.execute("SET LOCAL session_replication_role = 'replica'");
-            var rows = new SchemaRowSeeder(jdbc);
             // The replica role skips foreign keys, not CHECK constraints: a linked subject needs a grant and a key.
-            rows.insert(
-                    "research_disclosure_subject",
-                    Map.of(
-                            "disclosure_id",
-                            release,
-                            "account_id",
-                            person,
-                            "grant_decision_id",
-                            ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
-                            "participant_key",
-                            "p_" + "a".repeat(26)));
-            rows.insert("privacy_journal", Map.of("entry_id", release, "kind", "RESEARCH_DATASET_RELEASED"));
+            WorkspaceTestFixtures.inWorkspace(
+                    jdbc,
+                    workspace.getId(),
+                    bound -> new SchemaRowSeeder(bound)
+                            .insert(
+                                    "research_disclosure_subject",
+                                    Map.of(
+                                            "workspace_id",
+                                            workspace.getId(),
+                                            "disclosure_id",
+                                            release,
+                                            "account_id",
+                                            person,
+                                            "grant_decision_id",
+                                            ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
+                                            "participant_key",
+                                            "p_" + "a".repeat(26))));
+            new SchemaRowSeeder(jdbc)
+                    .insert("privacy_journal", Map.of("entry_id", release, "kind", "RESEARCH_DATASET_RELEASED"));
         });
         UUID request = previewPerson();
         deliver(request).isOk().expectBody(Void.class);
@@ -578,7 +587,12 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         transactions.executeWithoutResult(status -> {
             jdbc.execute("SET LOCAL session_replication_role = 'replica'");
-            jdbc.update("DELETE FROM research_disclosure_subject WHERE disclosure_id=?", release);
+            WorkspaceTestFixtures.inWorkspace(
+                    jdbc,
+                    workspace.getId(),
+                    bound -> assertThat(bound.update(
+                                    "DELETE FROM research_disclosure_subject WHERE disclosure_id=?", release))
+                            .isOne());
         });
 
         assertThat(download(person, request)

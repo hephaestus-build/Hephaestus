@@ -302,7 +302,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         jdbcTemplate.update("UPDATE mcp_client_grant SET client_session_id = ? WHERE workspace_id = ?", session, ws);
         assertThat(grants.findActiveBySession(session)).isPresent();
         jdbcTemplate.update("""
-                INSERT INTO auth_event(workspace_id, account_id, event_type, check)
+                INSERT INTO auth_event(workspace_id, account_id, event_type, result)
                 VALUES (?, ?, 'MCP_CLIENT_APPROVED', 'SUCCESS')
                 """, ws, accountId);
         UUID usage = UUID.randomUUID();
@@ -493,13 +493,20 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private boolean stopProject(Workspace workspace) {
-        return gitLabStops.stop(
-                workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), 7001L, UUID.randomUUID());
+        return OrganizationJobs.workspace(workspace.getId())
+                .call(() -> gitLabStops.stop(
+                        workspace.getId(),
+                        WorkspaceTestFixtures.sourceId(workspace.getId()),
+                        7001L,
+                        UUID.randomUUID()));
     }
 
     /** Discovery shares the connection, reads what is stopped, and follows a project that is new. */
     private boolean followAsASyncDoes(Workspace workspace) {
-        long workspaceId = workspace.getId();
+        return OrganizationJobs.workspace(workspace.getId()).call(() -> follow(workspace.getId()));
+    }
+
+    private boolean follow(long workspaceId) {
         return Boolean.TRUE.equals(new TransactionTemplate(transactionManager).execute(status -> {
             var source = sourceConnections.findActive(workspaceId, IntegrationKind.GITLAB);
             if (source.isEmpty()
@@ -1023,7 +1030,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             // cover — that the
             // sweep loop enumerates workspaces independently, so A's expired data cannot affect B's
             // recent data.
-            // Both connections use the default 30-day retention period.
+            // Both connections keep the messages for 30 days. Without a period of its own, a connection keeps
+            // them for the history period of the workspace.
             Instant now = Instant.now();
             Workspace a = createBareWorkspace("slack-retain-a");
             Workspace b = createBareWorkspace("slack-retain-b");
@@ -1031,6 +1039,10 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             String bRecent = slackTs(now);
             insertThread(a.getId(), "C1", aExpired, aExpired);
             insertThread(b.getId(), "C1", bRecent, bRecent);
+            for (var workspace : List.of(a, b))
+                jdbcTemplate.update(
+                        "UPDATE connection SET config = config || '{\"retentionDays\":30}' WHERE workspace_id = ? AND kind = 'SLACK'",
+                        workspace.getId());
             insertMessage(a.getId(), aExpired, aExpired, now.minus(Duration.ofDays(40)));
             insertMessage(b.getId(), bRecent, bRecent, now);
 
