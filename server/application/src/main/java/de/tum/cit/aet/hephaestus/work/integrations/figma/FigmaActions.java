@@ -79,7 +79,7 @@ final class FigmaActions implements ActionHandler.Reversible<FigmaActions.Destin
                         thread,
                         seen.version().value(),
                         FigmaApi.key(react.message().object()),
-                        react.emoji());
+                        react.emoji().equals("eyes") ? FigmaFileComments.ACKNOWLEDGEMENT : react.emoji());
             case ActionInput.Remove ignored ->
                 new Destination(item, thread, seen.version().value(), "", "");
             default -> throw new IllegalArgumentException("Expected a Figma frame or comment");
@@ -100,7 +100,7 @@ final class FigmaActions implements ActionHandler.Reversible<FigmaActions.Destin
                 if (!"FRAME".equals(required(node, "type"))
                         || !node.path("visible").asBoolean(true)) return Failure.REFUSED;
             } else {
-                var thread = FigmaFileComments.read(client, key)
+                var thread = FigmaFileComments.includingAcknowledgements(client, key)
                         .thread(target.thread().orElseThrow());
                 var message = thread.get(target.place());
                 if (message.isEmpty()) return Failure.REFUSED;

@@ -35,6 +35,8 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.core.io.buffer.DefaultDataBufferFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -337,7 +339,36 @@ class FigmaCourseTest {
     }
 
     @Test
-    void shouldWithdrawOnlyTheRecordedReactionOnTheOriginalMessage() {
+    void shouldPreserveTheQuestionWhileOnlyOurAcknowledgementChanges() {
+        var client = connected();
+        String conversation = "{\"comments\":[" + ROOT + "," + QUESTION.replace("\"message\":", "\"reactions\":[],\"message\":") + "]}";
+        String reaction = """
+                [{"user":{"id":"writer"},"emoji":":eyes:"}]
+                """;
+        answer(conversation);
+        var original = FigmaFileComments.read(client, "abc123").discussion("9", "101");
+        answer(conversation.replace("[]", reaction));
+        var acknowledged = FigmaFileComments.read(client, "abc123").discussion("9", "101");
+        assertThat(acknowledged).isEqualTo(original);
+        answer(conversation.replace("[]", reaction.replace("writer", "other")));
+        var other = FigmaFileComments.read(client, "abc123").discussion("9", "101");
+        assertThat(other.value().version()).isNotEqualTo(original.value().version());
+        assertThat(other.value().parts().getFirst().content()).contains(":eyes:");
+        assertThat(other.writers()).extracting(writer -> writer.subject()).contains("other");
+
+        var dispatcher = new ActionDispatcher(FigmaActions.declarations((owner, item) -> Optional.of("abc123")), key -> Optional.empty());
+        var address = new ActionInput.Address("9", Optional.of("100"));
+        var react = action(dispatcher, client, "react",
+                new ActionInput.React(address, new ActionHandler.Location("101", "100"), "eyes"));
+        answer(conversation.replace("[]", reaction));
+        var writes = new ArrayList<String>();
+        assertThat(dispatcher.perform(react, client, writes::add)).isEqualTo(ActionHandler.Failure.REFUSED);
+        assertThat(writes).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"eyes,:eyes:", ":+1::skin-tone-2:,:+1::skin-tone-2:"})
+    void shouldWithdrawOnlyTheRecordedReactionOnTheOriginalMessage(String emoji, String expected) {
         var client = connected();
         var actions =
                 FigmaActions.declarations((owner, item) -> Optional.of("abc123").filter(key -> item.equals("9")));
@@ -348,14 +379,14 @@ class FigmaCourseTest {
                 dispatcher,
                 client,
                 "react",
-                new ActionInput.React(address, new ActionHandler.Location("101", "100"), ":+1::skin-tone-2:"));
+                new ActionInput.React(address, new ActionHandler.Location("101", "100"), emoji));
         var writes = new ArrayList<String>();
         answer("{\"comments\":[" + ROOT + "," + QUESTION + "]}");
         answer("{}");
         var result = dispatcher.perform(react, client, writes::add);
         assertThat(result).isInstanceOf(ActionHandler.Performed.class);
         assertThat(calls.getLast().url().getPath()).isEqualTo("/v1/files/abc123/comments/101/reactions");
-        assertThat(body(calls.getLast()).path("emoji").asString()).isEqualTo(":+1::skin-tone-2:");
+        assertThat(body(calls.getLast()).path("emoji").asString()).isEqualTo(expected);
         receipt.set(new ActionDispatcher.Recorded(
                 client.principal(), react.kind(), react.deliveryId(), "9", address.thread(), (ActionHandler.Performed)
                         result));
@@ -365,8 +396,8 @@ class FigmaCourseTest {
         var deletion = calls.getLast();
         assertThat(deletion.method().name()).isEqualTo("DELETE");
         assertThat(deletion.url().getPath()).isEqualTo("/v1/files/abc123/comments/101/reactions");
-        assertThat(deletion.url().getRawQuery()).contains("%2B");
-        assertThat(deletion.url().getQuery()).isEqualTo("emoji=:+1::skin-tone-2:");
+        if (expected.contains("+")) assertThat(deletion.url().getRawQuery()).contains("%2B");
+        assertThat(deletion.url().getQuery()).isEqualTo("emoji=" + expected);
         assertThat(writes).containsExactly("figma.react", "figma.remove_reaction");
     }
 

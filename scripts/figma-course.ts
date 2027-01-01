@@ -45,6 +45,7 @@ const example = {
 const restricted = "onlyMe";
 const hooks = new Map<string, Record<string, unknown>>();
 const comments: Record<string, unknown>[] = [];
+const acknowledgements: string[] = [];
 let version = "41";
 let touched = new Date(Date.now() - 60_000).toISOString();
 let failed = false;
@@ -133,6 +134,23 @@ function recordedFile(method: string, url: URL, raw: string) {
 				{ id: version, user: author, created_at: touched, label: "Checkout", description: null },
 			],
 		};
+	}
+	if (path === `${key}/comments/101/reactions`) {
+		const question = comments.find((comment) => comment.id === "101");
+		assert.ok(question);
+		const emoji = ":eyes:";
+		if (method === "POST") {
+			assert.deepEqual(parseJson(raw), { emoji });
+			assert.deepEqual(question.reactions, []);
+			question.reactions = [{ user: writer, emoji, created_at: new Date().toISOString() }];
+		} else {
+			assert.equal(method, "DELETE");
+			assert.equal(url.searchParams.get("emoji"), emoji);
+			assert.equal(asArray(question.reactions, "reactions").length, 1);
+			question.reactions = [];
+		}
+		acknowledgements.push(method);
+		return {};
 	}
 	if (path === `${key}/comments`) {
 		if (method === "GET") {
@@ -304,6 +322,10 @@ async function course() {
 	assert.equal(corrected.parent_id, root.id);
 	assert.ok(asString(corrected.message, "correction").includes(example.correction));
 	await checkPrivateReviews(owner, place, reviewId);
+	await eventually("withdraw the reaction", async () =>
+		acknowledgements.includes("DELETE") ? true : undefined,
+	);
+	assert.deepEqual(acknowledgements, ["POST", "DELETE"]);
 	assert.equal(comments.length, 3);
 	await owner.json("POST", `${setup}/selections`, {
 		scope: `file:${restricted}`,

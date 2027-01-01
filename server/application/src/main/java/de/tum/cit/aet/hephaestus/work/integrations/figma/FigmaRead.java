@@ -257,7 +257,9 @@ record FigmaRead(FigmaFileRepository files, ConnectionClients clients, FigmaSync
                             address.part().equals("image"));
                 }
                 case "comments" -> {
-                    var all = FigmaFileComments.read(client, file.key());
+                    var all = access.parameters().request().purpose().equals("VIEW")
+                            ? FigmaFileComments.includingAcknowledgements(client, file.key())
+                            : FigmaFileComments.read(client, file.key());
                     yield address.member()
                             .map(member -> all.discussion(file.item(), member))
                             .orElseGet(() -> all.content(file.item()));

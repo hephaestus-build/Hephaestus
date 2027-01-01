@@ -19,10 +19,28 @@ import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
 
 /** Figma replies point to a root comment and inherit its pin. A file version does not identify a conversation. */
 record FigmaFileComments(long server, List<JsonNode> messages) {
+    static final String ACKNOWLEDGEMENT = ":eyes:";
+
     static FigmaFileComments read(ReadClient client, String key) {
+        var comments = includingAcknowledgements(client, key);
+        // Adding and withdrawing our temporary reaction cannot change the question we are answering.
+        for (var message : comments.messages()) {
+            if (message.path("reactions") instanceof ArrayNode reactions) {
+                for (int i = reactions.size() - 1; i >= 0; i--) {
+                    var reaction = reactions.path(i);
+                    if (ACKNOWLEDGEMENT.equals(text(reaction, "emoji"))
+                            && client.principal().account().equals(text(reaction.path("user"), "id"))) reactions.remove(i);
+                }
+            }
+        }
+        return comments;
+    }
+
+    static FigmaFileComments includingAcknowledgements(ReadClient client, String key) {
         var comments = client.send(FigmaApi.COMMENTS, key).path("comments");
         if (!comments.isArray()) throw new Failure(FigmaApi.Reason.UNAVAILABLE);
         var ids = new HashSet<String>();
