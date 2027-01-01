@@ -151,6 +151,7 @@ function graph(raw: string) {
 		webUrl: group.web_url,
 		groupMembers: list(),
 		descendantGroups: list(),
+		milestones: list(),
 	};
 	const repo = {
 		id: "gid://gitlab/Project/35",
@@ -168,6 +169,7 @@ function graph(raw: string) {
 		projectMembers: list(),
 		mergeRequests: list(),
 		issues: list(),
+		workItems: list(),
 		milestones: list(),
 		labels: list(),
 	};
@@ -219,7 +221,13 @@ function graph(raw: string) {
 		});
 	}
 	return {
-		data: { project: repo, group: { ...namespace, projects: list([repo]) }, currentUser: user },
+		data: {
+			project: repo,
+			projects: list([repo]),
+			groups: list([namespace]),
+			group: { ...namespace, projects: list([repo]) },
+			currentUser: user,
+		},
 	};
 }
 
@@ -282,6 +290,9 @@ function reply(method: string, path: string, raw: string, login: boolean) {
 function discussion(method: string, path: string, raw: string) {
 	if (path === mr) {
 		return merge;
+	}
+	if (path === `${mr}/closes_issues`) {
+		return [];
 	}
 	if (path === `${mr}/diffs`) {
 		return [file];
