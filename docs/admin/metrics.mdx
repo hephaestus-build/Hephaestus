@@ -36,9 +36,9 @@ This query reads all workspaces, and the results of each workspace stay apart:
 SELECT r.workspace_id, p.slug, r.outcome,
        count(*) AS results,
        count(m.id) AS marked_incorrect
-FROM result r
+FROM review_check r
 JOIN practice p ON p.workspace_id = r.workspace_id AND p.id = r.practice_id
-LEFT JOIN result_mark m ON m.workspace_id = r.workspace_id AND m.result_id = r.id
+LEFT JOIN check_mark m ON m.workspace_id = r.workspace_id AND m.check_id = r.id
   AND m.kind = 'INCORRECT' AND m.removed_at IS NULL
 WHERE r.recorded_at > now() - interval '7 days'
 GROUP BY r.workspace_id, p.slug, r.outcome
@@ -52,17 +52,17 @@ The query groups each workspace separately.
 
 ```sql
 WITH changes AS (
-  SELECT workspace_id, result_id, kind, 'set' AS change
-  FROM result_mark
+  SELECT workspace_id, check_id, kind, 'set' AS change
+  FROM check_mark
   WHERE created_at > now() - interval '7 days'
   UNION ALL
-  SELECT workspace_id, result_id, kind, 'removed' AS change
-  FROM result_mark
+  SELECT workspace_id, check_id, kind, 'removed' AS change
+  FROM check_mark
   WHERE removed_at > now() - interval '7 days'
 )
 SELECT c.workspace_id, p.slug, c.kind, c.change, count(*) AS changes
 FROM changes c
-JOIN result r ON r.workspace_id = c.workspace_id AND r.id = c.result_id
+JOIN review_check r ON r.workspace_id = c.workspace_id AND r.id = c.check_id
 JOIN practice p ON p.workspace_id = r.workspace_id AND p.id = r.practice_id
 GROUP BY c.workspace_id, p.slug, c.kind, c.change
 ORDER BY c.workspace_id, p.slug, c.kind, c.change;
