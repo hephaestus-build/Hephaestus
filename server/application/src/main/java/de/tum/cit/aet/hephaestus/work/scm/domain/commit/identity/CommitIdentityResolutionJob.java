@@ -43,9 +43,12 @@ import lombok.extern.slf4j.Slf4j;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.annotation.Profile;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Corrects commit links from the provider's own answer. Each run skips paused credentials and processes one batch that the
@@ -127,7 +130,13 @@ public class CommitIdentityResolutionJob {
         this.pending = meterRegistry.gauge(ScmMetrics.COMMIT_IDENTITY_PENDING, new AtomicLong());
         this.waitingForConnection =
                 meterRegistry.gauge(ScmMetrics.COMMIT_IDENTITY_WAITING_FOR_CONNECTION, new AtomicLong());
-        // Before the first scrape, so that a restart does not look like a queue that grew.
+    }
+
+    /** Measure before the first scrape, after the organization directory is available. */
+    @EventListener(ApplicationReadyEvent.class)
+    @OrganizationJob
+    @Transactional(readOnly = true)
+    public void measureAtStartup() {
         var queue = resolutions.findPendingRepositories();
         measure(withoutConnection(queue, monitoringScopes(queue)));
     }
