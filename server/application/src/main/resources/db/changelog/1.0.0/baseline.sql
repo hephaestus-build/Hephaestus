@@ -4237,6 +4237,7 @@ CREATE TABLE public.session (
     account_id bigint,
     state text DEFAULT 'OPEN'::text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    model_wait uuid,
     copies_gone_from timestamp with time zone,
     copies_gone_to timestamp with time zone,
     copies_gone_items bigint[],
