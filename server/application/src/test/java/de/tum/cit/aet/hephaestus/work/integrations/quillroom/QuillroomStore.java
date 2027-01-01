@@ -69,9 +69,7 @@ public class QuillroomStore implements ConnectionDataErasure {
     static boolean owns(ItemRef item) {
         return QuillroomWork.KIND.name().equals(item.sourceTool())
                 && item.connectionId() != null
-                && item.kind().equals(DocumentEvents.DOCUMENT)
-                && item.sourceId() != null
-                && item.parentId() == null;
+                && item.kind().equals(QuillroomWork.DOCUMENT);
     }
 
     public void select(ItemRef item) {

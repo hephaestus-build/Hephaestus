@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.Node;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.Reader;
@@ -163,6 +165,6 @@ public class ScmItemRows {
     }
 
     private static boolean isRepository(Node node) {
-        return new de.tum.cit.aet.hephaestus.work.spi.ItemKind(node.getKind()).isRepository();
+        return new ItemKind(node.getKind()).isRepository();
     }
 }

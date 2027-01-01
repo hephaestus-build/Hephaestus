@@ -1852,8 +1852,8 @@ await test("board history checks reference availability, identity and the shallo
 
 await test("a review request and a review read check what the server answers", async () => {
 	const issue = { problemId: "p-1", severity: "FUTURE_SEVERITY", severityText: "Important" };
-	const observation = {
-		observationId: "o-1",
+	const check = {
+		checkId: "o-1",
 		practiceName: "Cup return",
 		recordedAt: "2026-12-01T10:00:00Z",
 		outcome: "FUTURE_OUTCOME",
@@ -1871,20 +1871,20 @@ await test("a review request and a review read check what the server answers", a
 			feedbackId: "f-1",
 			text: "Return the cup.",
 			writtenAt: "2026-12-01T10:01:00Z",
-			observationIds: ["o-1"],
+			checkIds: ["o-1"],
 		},
 	};
-	const review = { review: summary, observations: [observation] };
+	const review = { review: summary, checks: [check] };
 	const answers = [
 		{ reviewId },
 		{},
 		review,
-		{ ...review, observations: [{ ...observation, outcome: 1 }] },
-		{ ...review, observations: [{ ...observation, notReadText: 1 }] },
-		{ ...review, observations: [{ ...observation, problems: [{ ...issue, severity: false }] }] },
+		{ ...review, checks: [{ ...check, outcome: 1 }] },
+		{ ...review, checks: [{ ...check, notReadText: 1 }] },
+		{ ...review, checks: [{ ...check, problems: [{ ...issue, severity: false }] }] },
 		{ ...review, review: { ...summary, closed: undefined } },
-		{ ...review, review: { ...summary, feedback: { ...summary.feedback, observationIds: [1] } } },
-		{ ...review, observationsText: 7 },
+		{ ...review, review: { ...summary, feedback: { ...summary.feedback, checkIds: [1] } } },
+		{ ...review, checksText: 7 },
 	];
 	const { session, pair, requests } = harness(() => Response.json(answers.shift()));
 	await pair();

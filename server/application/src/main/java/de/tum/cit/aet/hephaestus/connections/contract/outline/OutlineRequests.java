@@ -40,6 +40,7 @@ public final class OutlineRequests {
             String text,
             @Nullable String anchorText,
             boolean resolved,
+            boolean mentioned,
             Map<String, Set<String>> reactions) {
         @Override
         public String toString() {

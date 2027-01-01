@@ -46,7 +46,9 @@ public class WorkspaceScopedTables {
             "user",
             // Synced upstream identity (workspace linked separately via FK)
             "github.organization",
-            "identity_provider",
+            "integration_server",
+            "integration_app",
+            "organization",
             "github.issue_type",
             // accounts.auth (ADR 0017) — identity is user/system-scoped, not workspace-scoped.
             // Account ↔ Workspace association lives on membership, not these tables.
@@ -187,7 +189,6 @@ public class WorkspaceScopedTables {
             "gitlab.approval",
             "gitlab.deleted_item",
             "gitlab.discussion",
-            "gitlab.group",
             "gitlab.group_member",
             "gitlab.issue",
             "gitlab.issue_assignee",

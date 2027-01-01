@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.scm;
 
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
+
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
@@ -45,7 +47,7 @@ import org.springframework.stereotype.Component;
 public class ChangeDiscussion {
     private final StoredWorkReader stored;
     private final DeliveredPullRequestCommentLookup deliveries;
-    private final de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository selected;
+    private final ScmItemQueryRepository selected;
     private final ScmItemSourceAccess access;
     private final ScmCaptureConsent consent;
     private final ClasspathSourceCatalogRegistry catalog;

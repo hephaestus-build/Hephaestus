@@ -13,7 +13,7 @@ import java.util.Set;
 import java.util.stream.Stream;
 import tools.jackson.databind.JsonNode;
 
-public final class OutlineWebhookEvents implements Integration.Listen<OutlineWebhookEvents.Delivery> {
+public final class OutlineWebhookEvents implements Integration.Listen<OutlineWebhookEvents.Payload> {
     private static final List<String> DOCUMENTS = List.of(
             "documents.create",
             "documents.publish",
@@ -56,8 +56,15 @@ public final class OutlineWebhookEvents implements Integration.Listen<OutlineWeb
         return ACCESS.contains(event);
     }
 
+    public sealed interface Payload permits Notice, Delivery {
+        JsonNode event();
+    }
+
+    public record Notice(JsonNode event) implements Payload {}
+
     /** The verified inbox keeps no author or comment body. Resolve the writer and parent on the selected document. */
-    public record Delivery(JsonNode event, long itemId, Actor actor, Optional<String> subject, boolean replyToUs) {
+    public record Delivery(JsonNode event, long itemId, Actor actor, Optional<String> subject, Address address)
+            implements Payload {
         public Delivery {
             if (itemId < 1) throw new IllegalArgumentException("Expected a Work item");
         }
@@ -70,7 +77,9 @@ public final class OutlineWebhookEvents implements Integration.Listen<OutlineWeb
     }
 
     @Override
-    public List<Observation> translate(Delivery delivery) {
+    public List<Observation> translate(Payload payloadEvent) {
+        if (!(payloadEvent instanceof Delivery delivery))
+            throw new IllegalArgumentException("Refresh the delivery first");
         var root = delivery.event();
         String event = root.path("event").asString("");
         var payload = root.path("payload");
@@ -107,7 +116,7 @@ public final class OutlineWebhookEvents implements Integration.Listen<OutlineWeb
                 delivery.actor(),
                 delivery.subject(),
                 time(root.path("createdAt")),
-                parent.isPresent() && delivery.replyToUs() ? Address.REPLY_TO_US : Address.SHARED));
+                delivery.address()));
     }
 
     private static Optional<String> reference(JsonNode value) {

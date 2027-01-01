@@ -60,6 +60,8 @@ import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection.MirrorState;
@@ -1048,6 +1050,13 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         document.setConnectionId(owner.getId());
         document.setCollectionId(COLLECTION);
         document.setDocumentId(DOCUMENT);
+        document.setItemId(WorkFixtures.supply(
+                        document.getWorkspaceId(),
+                        document.getConnectionId(),
+                        DocumentEvents.DOCUMENT,
+                        document.getDocumentId(),
+                        null)
+                .itemId());
         document.setTitle("Old");
         document.setBodyMarkdown("# Old address");
         databaseTestUtils.saveInWorkspace(owner.getWorkspaceId(), documentRepository, document);

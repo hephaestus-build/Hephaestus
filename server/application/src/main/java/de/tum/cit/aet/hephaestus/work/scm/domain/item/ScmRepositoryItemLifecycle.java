@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
+import de.tum.cit.aet.hephaestus.work.api.ItemImports;
+
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.contract.ScmMirrorErasedEvent;
@@ -34,7 +36,7 @@ public class ScmRepositoryItemLifecycle {
     private final ScmWorkItemIndex work;
     private final RepositoryStops stops;
     private final ScmItemQueryRepository selections;
-    private final de.tum.cit.aet.hephaestus.work.api.ItemImports imports;
+    private final ItemImports imports;
 
     @EventListener
     @Transactional
