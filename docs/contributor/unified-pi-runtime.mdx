@@ -203,13 +203,16 @@ What Hephaestus said stays. The model is told that the source can be gone.
 
 **When the comparison takes too long.** The session must not wait for a slow tool, and it must not answer from old words.
 
-- A turn compares only what it uses (`Conversations.uncompared`). The items that its own conversation was told come first. A turn that reads notes also compares the items under these notes.
+- A turn compares only what it uses (`Conversations.uncompared`). The item where somebody asked comes first, then the other items that this conversation was told. A turn that reads notes also compares the items under these notes.
 - Work that the server knows to be removed needs no question to the tool. A missing comment in the stored copy proves nothing, because the sync can be late.
 - One call reads eight items at the same time and ends after six seconds. The session makes two calls at most. The second call asks only for what the first one did not finish.
 - What is compared stays so for this turn for one minute. So another try does not start again from the beginning.
 - If an item of this conversation is still not compared, the session drops the transcripts and hears the news again. A note is only left out of this turn.
-- If the tool of this conversation gives no answer, no turn starts. The question stays stored.
-- The session then asks again after one second, and waits twice as long each time, up to five minutes. If the tool names a later time, the session waits for that time.
+- If a tool gives no answer, the session drops what that tool showed and starts the turn at once. It waits only for the tool where somebody asked.
+- It waits for that tool for ten minutes at most, and the question stays stored. It asks again after one second, and waits twice as long each time. If the tool names a later time, the session waits for that time. After ten minutes, it drops the words and starts the turn.
+- The model hears which items its conversation lost (`Conversations.lost`), until it reads them again or one hour is over. If its answer needs such an item and the tool still gives no answer, it says so. If not, it does not mention it.
+
+A question comes as an address, and the session reads its words from the server. The server can need the tool for that. Without these words there is nothing to answer, so the question waits until the tool answers.
 
 **People without a name.** GitHub and GitLab give the server an ID and no name for the writer of a comment.
 The session gives such a person a number, such as "Person 2" (`Conversations.named`).
@@ -217,7 +220,9 @@ It stores the number, and each conversation of the place uses it. Nobody else ge
 
 The server names the person by their account (`PlacePeople`) and records that the account appears in the session.
 So the erasure of the person deletes the number too.
-If the server knows no account, the number goes with the last message of this person that the session was told.
+If the server knows no account, the number goes when the session learns that the last message of this person is gone.
+If the session dropped its transcripts before that, the number can stay until the session is erased. The name of the number is then a digest, and no account.
+A person who gets an account later gets a second number.
 
 **Events.** GitHub, Outline and Slack can send an event for a deletion. The session then drops its transcripts at once, also those of a turn that runs.
 A question that still waits is asked again, after the session checks that its answer was not sent.
