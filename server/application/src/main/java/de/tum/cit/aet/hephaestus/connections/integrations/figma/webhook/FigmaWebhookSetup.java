@@ -1,9 +1,11 @@
 package de.tum.cit.aet.hephaestus.connections.integrations.figma.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookRegistrar;
+import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.client.FigmaWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.OAuthToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.InstanceWebhooks;
@@ -37,7 +39,7 @@ import org.springframework.stereotype.Component;
 class FigmaWebhookSetup implements WebhookSetup {
     private final FigmaScopes scopes;
     private final FigmaDeliveries deliveries;
-    private final ConnectionService connections;
+    private final StoredCredentials credentials;
     private final FigmaWebhookClient client;
     private final PublicApiUrls urls;
     private final InstanceWebhooks instance;
@@ -93,16 +95,16 @@ class FigmaWebhookSetup implements WebhookSetup {
     private Optional<OAuthToken> token(Binding binding) {
         var ref = binding.ref();
         if (!(binding.config() instanceof FigmaConfig config)) return Optional.empty();
-        var current = connections.findInWorkspace(ref.workspaceId(), ref.connectionId());
-        var grant = connections.findAccessToken(ref.workspaceId(), ref.connectionId());
-        return current.filter(c -> c.getState() == ConnectionState.ACTIVE
-                        && c.getKind().equals(kind())
-                        && c.getLifecycleGeneration() == binding.lifecycleGeneration()
-                        && c.getCredentialsGeneration() == binding.credentialsGeneration())
-                .flatMap(c -> grant)
-                .filter(OAuthToken.class::isInstance)
-                .map(OAuthToken.class::cast)
-                .filter(t -> config.oauthAppId().equals(t.appId()));
+        var expected = new ConnectionFencingToken(
+                ref.connectionId(), ref.kind(), binding.lifecycleGeneration(), binding.credentialsGeneration());
+        try {
+            var stored = credentials.require(ref.workspaceId(), expected, IntegrationKind.FIGMA, ConnectionPurpose.WORK);
+            return stored.token() instanceof OAuthToken grant && config.oauthAppId().equals(grant.appId())
+                    ? Optional.of(grant)
+                    : Optional.empty();
+        } catch (ConnectionEndedException ended) {
+            return Optional.empty();
+        }
     }
 
     @Override

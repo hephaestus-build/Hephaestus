@@ -27,8 +27,8 @@ class FigmaGrantRepository {
 
     Optional<Binding> binding(long workspace, long connection) {
         return jdbc.sql("""
-                SELECT server_id,lifecycle_generation,app_id FROM active_connection
-                 WHERE workspace_id=? AND id=? AND kind='FIGMA' AND server_id IS NOT NULL AND app_id IS NOT NULL
+                SELECT provider_id,lifecycle_generation,app_id FROM active_connection
+                 WHERE workspace_id=? AND connection_id=? AND kind='FIGMA' AND app_id IS NOT NULL
                 """)
                 .params(workspace, connection)
                 .query((row, index) -> new Binding(row.getLong(1), row.getLong(2), row.getObject(3, UUID.class)))

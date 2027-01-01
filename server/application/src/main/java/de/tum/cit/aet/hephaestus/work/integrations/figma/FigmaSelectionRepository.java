@@ -215,7 +215,7 @@ class FigmaSelectionRepository {
 
     ConnectionVersion version(long workspace, long connectionId) {
         return jdbc.sql(
-                        "SELECT lifecycle_generation,credentials_generation FROM active_connection WHERE workspace_id=? AND id=? AND kind='FIGMA'")
+                        "SELECT lifecycle_generation,credentials_generation FROM active_connection WHERE workspace_id=? AND connection_id=? AND kind='FIGMA'")
                 .params(workspace, connectionId)
                 .query((row, index) -> new ConnectionVersion(row.getLong(1), row.getLong(2)))
                 .optional()
