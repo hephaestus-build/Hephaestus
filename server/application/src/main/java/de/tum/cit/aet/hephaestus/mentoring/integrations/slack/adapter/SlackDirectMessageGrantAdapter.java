@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.event.AccountSecurityChangedEvent;
 import de.tum.cit.aet.hephaestus.accounts.event.RoleChangedEvent;
@@ -26,6 +27,7 @@ class SlackDirectMessageGrantAdapter implements DirectMessagePermission {
     private final SlackDirectMessageGrants grants;
     private final AccountIdentityQuery identities;
     private final MessageTeams teams;
+    private final AccountMembershipQuery members;
     private final EndedConnections endedConnections;
     private final GitProviderRegistry providers;
 
@@ -33,10 +35,13 @@ class SlackDirectMessageGrantAdapter implements DirectMessagePermission {
     @Transactional
     public boolean allows(Principal owner, long accountId, String subject) {
         return owner.integration().equals("slack")
+                && !owner.account().equals(subject)
                 && teams.findUse(owner.workspace(), owner.connection())
                         .allowed()
-                        .filter(team -> team.teamId().equals(owner.team()))
+                        .filter(team -> team.teamId().equals(owner.team())
+                                && owner.account().equals(team.botUserId()))
                         .isPresent()
+                && members.isActiveMember(owner.workspace(), accountId)
                 && identities
                         .resolveActiveAccountId(owner.server(), subject, owner.team())
                         .filter(account -> account == accountId)
