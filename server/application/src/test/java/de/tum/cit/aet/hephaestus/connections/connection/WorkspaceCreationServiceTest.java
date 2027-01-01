@@ -11,7 +11,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRoleHold;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRoleHold.HeldRole;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.AccountPrincipal;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
@@ -93,7 +92,7 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
     void shouldCreateForTheCallerWithoutAskingATool(WorkspaceProperties.CreationPolicy policy) {
         when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         when(removals.holdForAccount(3L, Removals.AccountWrite.RECORD)).thenReturn(true);
-        lenient().when(roles.hold(3L)).thenReturn(HeldRole.INSTANCE_ADMIN);
+        lenient().when(roles.holdOrganizationAdmin(3L)).thenReturn(true);
         when(workspaces.createForAccount("design", "Design", null, null, 3L))
                 .thenReturn(TestEntities.workspace(11L, "design"));
 
@@ -122,10 +121,10 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldCreateNothingWhenTheInstanceAdminLosesTheRole() {
+    void shouldCreateNothingWhenTheOrganizationAdminLosesTheRole() {
         when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         when(removals.holdForAccount(3L, Removals.AccountWrite.RECORD)).thenReturn(true);
-        when(roles.hold(3L)).thenReturn(HeldRole.USER);
+        when(roles.holdOrganizationAdmin(3L)).thenReturn(false);
 
         assertThatThrownBy(() ->
                         service(WorkspaceProperties.CreationPolicy.ADMIN_ONLY).create(REQUEST))
