@@ -356,6 +356,16 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
             """, nativeQuery = true)
     int complete(@Param("id") long id, @Param("epoch") int epoch, @Param("unanswered") @Nullable String unanswered);
 
+    /** The subject of the event, if this call stored the reason. Retention can have deleted the event. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Query(value = """
+            UPDATE provider_event SET unanswered = :reason
+            WHERE workspace_id = :workspaceId AND id = :id AND state = 'DONE' AND unanswered IS NULL
+            RETURNING subject
+            """, nativeQuery = true)
+    Optional<String> recordUnanswered(
+            @Param("workspaceId") long workspaceId, @Param("id") long id, @Param("reason") String reason);
+
     @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("The event id and its lease epoch identify the claimed row")
     @Modifying

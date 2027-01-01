@@ -268,6 +268,7 @@ The meter `integration_event_unanswered_total` counts these messages by `kind` a
 | `NOT_AVAILABLE` | Hephaestus does not follow the place of the message, or cannot open it. |
 | `BEFORE_CONNECTION` | The person wrote the message before the current connection to the tool. |
 | `INSULT` | The message contains an insult. |
+| `TOOL_UNREACHABLE` | The question could not be read, because its tool gave no answer for 24 hours. The pauses of the session do not count. |
 
 If Hephaestus wrote an answer and then did not send it, the reason is in the column `stop_reason` of `agent_action`.
 

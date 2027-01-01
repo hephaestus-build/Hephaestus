@@ -126,10 +126,10 @@ public class ProviderEventMetrics {
     }
 
     /** A message to Hephaestus that got no answer. */
-    void unanswered(ProviderEvent event, Unanswered reason) {
+    void unanswered(String subject, Unanswered reason) {
         Counter.builder(InboxMetricNames.EVENT_UNANSWERED)
                 .description("Messages to Hephaestus that got no answer")
-                .tag("kind", subjects.kindTag(event.subject()))
+                .tag("kind", subjects.kindTag(subject))
                 .tag("reason", reason.name().toLowerCase(Locale.ROOT))
                 .register(registry)
                 .increment();

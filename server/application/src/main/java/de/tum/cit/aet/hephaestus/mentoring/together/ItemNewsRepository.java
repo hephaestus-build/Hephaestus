@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.together;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -96,6 +97,28 @@ interface ItemNewsRepository extends Repository<ItemNews, ItemNews.Id> {
             @Param("thread") String thread,
             @Param("version") String version);
 
+    @NativeQuery("""
+            SELECT CAST(n.delivery AS text) FROM item_news n
+            WHERE n.workspace_id=:workspace AND n.item_id=:item AND n.delivery_id=:id
+            """)
+    Optional<String> delivery(@Param("workspace") long workspace, @Param("item") long item, @Param("id") UUID id);
+
+    @NativeQuery("""
+            SELECT CAST(n.delivery AS text) FROM item_news n
+            WHERE n.workspace_id=:workspace AND n.item_id=:item AND n.delivery_id=:id
+            AND NOT EXISTS (SELECT FROM item_news prior
+                WHERE prior.workspace_id=n.workspace_id AND prior.item_id=n.item_id AND prior.n<n.n
+                    AND prior.delivery->>'connection'=n.delivery->>'connection'
+                    AND prior.delivery->>'thread'=n.delivery->>'thread'
+                    AND prior.delivery->>'message'=n.delivery->>'message'
+                    AND prior.delivery->>'effect' IN ('TURN','CLARIFY','RECHECK'))
+            """)
+    Optional<String> firstQuestion(@Param("workspace") long workspace, @Param("item") long item, @Param("id") UUID id);
+
+    @WorkspaceAgnostic("The monitor reads the time of the oldest open question across all workspaces.")
+    @NativeQuery("SELECT public.oldest_open_question()")
+    Optional<Instant> oldestQuestion();
+
     @Transactional(propagation = Propagation.MANDATORY)
     @NativeQuery("""
             SELECT n.news_id FROM item_news n JOIN item i ON i.workspace_id=n.workspace_id AND i.id=n.item_id
@@ -126,8 +149,8 @@ interface ItemNewsRepository extends Repository<ItemNews, ItemNews.Id> {
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
-            UPDATE item_news SET decided_at=coalesce(decided_at,:at)
-            WHERE workspace_id=:workspace AND item_id=:item AND delivery_id=:id
+            UPDATE item_news SET decided_at=:at
+            WHERE workspace_id=:workspace AND item_id=:item AND delivery_id=:id AND decided_at IS NULL
             """)
     int decide(
             @Param("at") Instant at,

@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.within;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.TestTool;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.contract.Unanswered;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals.Arrival;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.Claimed;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
@@ -53,6 +54,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
@@ -83,6 +85,9 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WorkspaceRepository workspaces;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     @BeforeEach
     void clean() {
@@ -121,6 +126,46 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
         assertThat(store.failedEvents(workspaceId, 0, 1))
                 .extracting(ProviderEventStore.FailedEvent::provider)
                 .containsExactly(kind);
+    }
+
+    /** The session learns later than the inbox that a message gets no answer. The first reason stays. */
+    @Test
+    void shouldAddALaterReasonOnlyToAHandledEventWithoutOne() {
+        long workspaceId = Objects.requireNonNull(workspaces
+                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("later-reason"))
+                .getId());
+        String subject = "github.acme.repo.issue_comment";
+        for (var delivery : List.of("handled", "linked", "waiting"))
+            store.store(List.of(arrival(workspaceId, subject, delivery)));
+        fixtureRows.update("""
+                UPDATE provider_event SET state = 'DONE', ended_at = now(),
+                  unanswered = CASE delivery_key WHEN 'linked' THEN 'NOT_LINKED' END
+                WHERE workspace_id = ? AND delivery_key <> 'waiting'
+                """, workspaceId);
+        var ids = fixtureRows.queryForList(
+                "SELECT id FROM provider_event WHERE workspace_id = ? ORDER BY delivery_key", Long.class, workspaceId);
+        var counted = new SimpleMeterRegistry();
+        var messages = new StoredUnanswered(
+                events, new ProviderEventMetrics(counted, Clock.systemUTC(), EventTraceContexts.subjects()));
+        var caller = fixtureSql.asCaller(transactions);
+
+        for (var id : ids) {
+            long event = Objects.requireNonNull(id);
+            for (int repeat = 0; repeat < 2; repeat++)
+                caller.executeWithoutResult(_ -> messages.record(workspaceId, event, Unanswered.TOOL_UNREACHABLE));
+        }
+
+        assertThat(fixtureRows.queryForList(
+                        "SELECT unanswered FROM provider_event WHERE workspace_id = ? ORDER BY delivery_key",
+                        String.class,
+                        workspaceId))
+                .containsExactly("TOOL_UNREACHABLE", "NOT_LINKED", null);
+        assertThat(counted.get(InboxMetricNames.EVENT_UNANSWERED).counters())
+                .singleElement()
+                .satisfies(counter -> {
+                    assertThat(counter.getId().getTag("reason")).isEqualTo("tool_unreachable");
+                    assertThat(counter.count()).isOne();
+                });
     }
 
     @Test

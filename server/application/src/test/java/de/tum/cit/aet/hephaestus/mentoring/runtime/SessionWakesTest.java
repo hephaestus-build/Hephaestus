@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.QuestionMeters;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionDeliveries;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionDeliveryFixtures;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionWoken;
@@ -56,6 +57,7 @@ class SessionWakesTest {
     private final WorkspaceLocks workspaces = mock(WorkspaceLocks.class);
     private final SessionDeliveries deliveries = spy(SessionDeliveryFixtures.deliveries(json));
     private final AnotherLook reviews = mock();
+    private final QuestionMeters meters = mock();
     private final SessionWakes wakes = new SessionWakes(
             runtime,
             absorption,
@@ -67,7 +69,8 @@ class SessionWakesTest {
             new TransactionTemplate(mock(PlatformTransactionManager.class)),
             Clock.systemUTC(),
             deliveries,
-            reviews);
+            reviews,
+            meters);
 
     @BeforeEach
     void open() {
@@ -124,6 +127,7 @@ class SessionWakesTest {
         });
         wakes.wake(wake);
         verify(deliveries).decided(eq(11L), eq(4L), eq(wake.id()), any());
+        verify(meters).ended(QuestionMeters.Outcome.REVIEW, null);
         verifyNoInteractions(runtime);
     }
 

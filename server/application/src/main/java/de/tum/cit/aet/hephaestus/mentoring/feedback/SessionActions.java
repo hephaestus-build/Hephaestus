@@ -28,6 +28,7 @@ class SessionActions implements IntegrationActions.Authority {
     private final Members members;
     private final ObservedItems items;
     private final FeedbackDecisions decisions;
+    private final QuestionMeters questions;
 
     @Override
     public String name() {
@@ -99,7 +100,10 @@ class SessionActions implements IntegrationActions.Authority {
         if (saved == null) return;
         long item = saved.itemId();
         switch (event.state()) {
-            case DONE -> sends.receipt(ws, item, key, event.nativeId().orElse(key), List.of());
+            case DONE -> {
+                sends.receipt(ws, item, key, event.nativeId().orElse(key), List.of());
+                questions.sent(ws, item, key);
+            }
             case FAILED -> sends.failed(ws, item, key, event.reason().name());
             case CANCELLED -> sends.notAttempted(ws, item, key, event.reason().name());
             case UNCERTAIN -> sends.uncertain(ws, item, key);

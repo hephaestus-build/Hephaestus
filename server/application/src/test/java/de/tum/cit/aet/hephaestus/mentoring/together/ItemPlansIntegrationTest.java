@@ -115,7 +115,9 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     null,
                     List.of(),
                     false,
-                    false);
+                    false,
+                    null,
+                    null);
             lock.lock(ws, item).observed(wake, input, "question", List.of(), Stops.ONCE);
         });
         for (String call : List.of("first", "first", "next")) {
@@ -128,6 +130,52 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 if (question.refusedCall().isEmpty()) deliveries.refused(ws, item, wake.id(), call);
             });
         }
+    }
+
+    /** An edit asks again, but the person waited for the first answer only once. */
+    @Test
+    void shouldTimeAQuestionFromItsArrivalUntilItsFirstEnd() {
+        fixtureSql.write(jdbc -> jdbc.update("UPDATE workspace SET practices_enabled = true WHERE id = ?", ws));
+        long connection = WorkFixtures.active(ws, new ItemKind(ItemKind.GITHUB_PULL_REQUEST));
+        var asked = Instant.now().minus(1, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MILLIS);
+        var edited = asked.plus(1, ChronoUnit.MINUTES);
+        var first = ask("inbox:1", connection, 41, asked);
+        var second = ask("inbox:2", connection, 42, edited);
+
+        transactions.executeWithoutResult(_ -> {
+            owners.ofWorkspaceJob(ws);
+            assertThat(deliveries.eventOf(ws, item, second)).contains(42L);
+            assertThat(deliveries.askedAt(ws, item, first)).contains(asked);
+            assertThat(deliveries.askedAt(ws, item, second)).isEmpty();
+            assertThat(deliveries.oldestQuestion()).contains(asked);
+            assertThat(deliveries.decided(ws, item, first, Instant.now())).isTrue();
+            assertThat(deliveries.decided(ws, item, first, Instant.now())).isFalse();
+            assertThat(deliveries.oldestQuestion()).contains(edited);
+            assertThat(deliveries.decided(ws, item, second, Instant.now())).isTrue();
+            assertThat(deliveries.oldestQuestion()).isEmpty();
+        });
+    }
+
+    private UUID ask(String cause, long connection, long event, Instant at) {
+        var wake = SessionWoken.from(ws, work, cause, at, item);
+        transactions.executeWithoutResult(_ -> {
+            owners.ofWorkspaceJob(ws);
+            var input = new SessionDeliveries.Input(
+                    connection,
+                    new ProviderVersion("rev"),
+                    Effect.TURN,
+                    new MessageId("m"),
+                    null,
+                    "t",
+                    null,
+                    List.of(),
+                    false,
+                    false,
+                    event,
+                    at);
+            lock.lock(ws, item).observed(wake, input, "question", List.of(), Stops.ONCE);
+        });
+        return wake.id();
     }
 
     @Test

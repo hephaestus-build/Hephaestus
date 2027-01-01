@@ -1091,6 +1091,35 @@ groups:
         annotations:
           summary: More than a fifth of the session turns of the last hour failed or used all their steps
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # A question without an end: the runtime is down, its tool is unreachable, or the budget of the workspace is used.
+      - alert: HephaestusQuestionsWaiting
+        expr: max(mentoring_question_oldest_open_seconds{job="hephaestus"}) > 1800
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: A question on the work has waited more than 30 minutes for its answer
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # Silence, a refusal and a stop are decisions, so they do not count here.
+      - alert: HephaestusQuestionsFailing
+        expr: sum(increase(mentoring_question_ended_total{job="hephaestus",outcome=~"failed|unread"}[6h])) >= 3
+        labels:
+          severity: warning
+        annotations:
+          summary: At least three questions on the work ended in six hours because the model, the server or a tool failed
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # The objective is 90 % within 10 minutes. More than 30 % late spends its budget three times as fast.
+      - alert: HephaestusFirstAnswerSlow
+        expr: >-
+          1 - sum(increase(mentoring_question_first_answer_seconds_bucket{job="hephaestus",le="600.0"}[6h]))
+            / sum(increase(mentoring_question_first_answer_seconds_count{job="hephaestus"}[6h])) > 0.3
+          and sum(increase(mentoring_question_first_answer_seconds_count{job="hephaestus"}[6h])) >= 4
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: More than 30 % of the first answers of the last six hours came later than 10 minutes after the question
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusPageExperiencePoor
         expr: >-
           sum(rate(web_vital_duration_seconds_bucket{job="hephaestus",vital="lcp",le="2.5"}[6h]))

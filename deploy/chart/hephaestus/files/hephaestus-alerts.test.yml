@@ -3504,6 +3504,86 @@ tests:
         alertname: HephaestusSessionTurnsFailing
         exp_alerts: []
 
+  - name: a question that waits more than 30 minutes fires, one that gets its end does not
+    interval: 1m
+    input_series:
+      - series: 'mentoring_question_oldest_open_seconds{job="hephaestus",instance="server-a:9090"}'
+        values: "0+60x45 0x30"
+    alert_rule_test:
+      - eval_time: 39m
+        alertname: HephaestusQuestionsWaiting
+        exp_alerts: []
+      - eval_time: 42m
+        alertname: HephaestusQuestionsWaiting
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: A question on the work has waited more than 30 minutes for its answer
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 50m
+        alertname: HephaestusQuestionsWaiting
+        exp_alerts: []
+
+  - name: questions that fail or stay unread fire, decisions do not
+    interval: 1m
+    input_series:
+      - series: 'mentoring_question_ended_total{job="hephaestus",instance="server-a:9090",outcome="failed",reason="none"}'
+        values: "0x10 1x10 2x40"
+      - series: 'mentoring_question_ended_total{job="hephaestus",instance="server-a:9090",outcome="unread",reason="none"}'
+        values: "0x30 1x30"
+      - series: 'mentoring_question_ended_total{job="hephaestus",instance="server-a:9090",outcome="silent",reason="none"}'
+        values: "0+1x60"
+      - series: 'mentoring_question_ended_total{job="hephaestus",instance="server-a:9090",outcome="refused",reason="stale"}'
+        values: "0+1x60"
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: HephaestusQuestionsFailing
+        exp_alerts: []
+      - eval_time: 45m
+        alertname: HephaestusQuestionsFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: At least three questions on the work ended in six hours because the model, the server or a tool failed
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: first answers that mostly came after 10 minutes fire
+    interval: 1m
+    input_series:
+      - series: 'mentoring_question_first_answer_seconds_bucket{job="hephaestus",instance="server-a:9090",le="600.0"}'
+        values: "0 1 2 3x60"
+      - series: 'mentoring_question_first_answer_seconds_count{job="hephaestus",instance="server-a:9090"}'
+        values: "0 1 2 3 4 5x60"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HephaestusFirstAnswerSlow
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: HephaestusFirstAnswerSlow
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: More than 30 % of the first answers of the last six hours came later than 10 minutes after the question
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: timely first answers and too few late ones do not fire
+    interval: 1m
+    input_series:
+      - series: 'mentoring_question_first_answer_seconds_bucket{job="hephaestus",instance="server-a:9090",le="600.0"}'
+        values: "0x49 1 2 3 4 5 6 7 8 9 10 11x30"
+      - series: 'mentoring_question_first_answer_seconds_count{job="hephaestus",instance="server-a:9090"}'
+        values: "0 1 2 3x46 4 5 6 7 8 9 10 11 12 13 14x30"
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: HephaestusFirstAnswerSlow
+        exp_alerts: []
+      - eval_time: 95m
+        alertname: HephaestusFirstAnswerSlow
+        exp_alerts: []
+
   - name: one failed session turn in a quiet hour does not fire
     interval: 1m
     input_series:
@@ -4444,6 +4524,9 @@ tests:
         values: "600 960 1020 1080 1140 1200 1260 1320 1380 1440 1500 1560 1620"
       - series: 'action_oldest_due_seconds{job="hephaestus",instance="server-b:9090",kind="EMAIL"}'
         values: "0x12"
+      # A session sends its answers and comments as this kind.
+      - series: 'action_oldest_due_seconds{job="hephaestus",instance="server-a:9090",kind="INTEGRATION"}'
+        values: "600 960 1020 1080 1140 1200 1260 1320 1380 1440 1500 1560 1620"
     alert_rule_test:
       - eval_time: 5m
         alertname: HephaestusOutboxStalled
@@ -4454,6 +4537,12 @@ tests:
           - exp_labels:
               severity: warning
               kind: EMAIL
+            exp_annotations:
+              summary: An outbox action has waited for more than 15 minutes since it became due
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+          - exp_labels:
+              severity: warning
+              kind: INTEGRATION
             exp_annotations:
               summary: An outbox action has waited for more than 15 minutes since it became due
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response

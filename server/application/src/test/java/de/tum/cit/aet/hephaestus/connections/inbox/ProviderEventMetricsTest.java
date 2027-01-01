@@ -52,7 +52,7 @@ class ProviderEventMetricsTest extends BaseUnitTest {
 
     @Test
     void shouldCountAMessageWithoutAnAnswerByItsReason() {
-        metrics.unanswered(stored(Duration.ZERO), Unanswered.TOO_LATE);
+        metrics.unanswered(stored(Duration.ZERO).subject(), Unanswered.TOO_LATE);
 
         assertThat(registry.get(InboxMetricNames.EVENT_UNANSWERED)
                         .tags("kind", "github", "reason", "too_late")

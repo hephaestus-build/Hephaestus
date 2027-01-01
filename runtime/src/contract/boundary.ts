@@ -2,6 +2,7 @@ import type { Together } from "#src/together/contract.ts";
 import type { Readers } from "#src/together/forms.ts";
 import type { Edit, Finding, Saved, Steering, Trial } from "./calibration.ts";
 import type { RunEvent } from "./graph.ts";
+import type { QuestionEnd } from "./question.ts";
 import type {
 	Assignment,
 	Cause,
@@ -173,7 +174,10 @@ export interface Java extends WorkCalls {
 		{ owner: Durable; item?: string; key: string },
 		{ state: "missing" | "pending" | "confirmed" | "unconfirmed" | "stopped"; nativeId?: string }
 	>;
-	decided: Pair<{ owner: Durable; item?: string; id: string; turn: string }, { recorded: boolean }>;
+	decided: Pair<
+		{ owner: Durable; item?: string; id: string; turn: string } & QuestionEnd,
+		{ recorded: boolean }
+	>;
 	// What the conversation of this thread has not heard of its place since `since`.
 	news: Pair<
 		{ owner: Durable; item: string; thread: string; message: string; since?: string },

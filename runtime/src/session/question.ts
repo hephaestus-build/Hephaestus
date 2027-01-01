@@ -21,6 +21,7 @@ import {
 } from "@earendil-works/pi-durable";
 import { obj, str } from "@earendil-works/pi-schema";
 import { z } from "zod";
+import { questionEnd, type QuestionEnd } from "#src/contract/question.ts";
 import type { Envelope, PlaceNews } from "#src/contract/session.ts";
 import { readText } from "#src/reads.ts";
 import { cause as source } from "#src/schema.ts";
@@ -75,7 +76,8 @@ interface Question {
 	seen: number;
 	// A comment on the item itself. All of these are one conversation.
 	onItem?: true;
-	stopped?: true;
+	// How it ended, if only the server does not know that yet.
+	end?: QuestionEnd;
 	// Asked again after the transcripts went. The answer can be on its way already.
 	again?: true;
 	// How long its tool was away before the transcripts went.
@@ -97,7 +99,7 @@ const asking = z.object({
 	version: z.string(),
 	seen: z.number(),
 	onItem: z.literal(true).optional(),
-	stopped: z.literal(true).optional(),
+	end: questionEnd.optional(),
 	again: z.literal(true).optional(),
 	unread: unreadShape.optional(),
 }) satisfies z.ZodType<Question>;
@@ -230,24 +232,29 @@ async function reply(
 		action: { name, input: { text, message, ...to } },
 	});
 	if (!result.ok) {
-		return result.why === undefined ? result.reason : `${result.reason}. ${result.why}`;
+		const { reason, why } = result;
+		return { reason, why: why === undefined ? reason : `${reason}. ${why}` };
 	}
 }
 const running = z.looseObject({
 	phase: z.string(),
 	refused: z.unknown().optional(),
 	unread: unreadShape.optional(),
+	end: questionEnd.optional(),
 });
-const confirms = (checkpoint: unknown) => running.parse(checkpoint).phase === "confirm";
+const confirms = (checkpoint: unknown) => running.parse(checkpoint).end;
 // Why the answer did not go out, and what the news of the question said about its place.
-type Refused = Pick<z.infer<typeof told>, "fromTop" | "spoke"> & { why: string };
-// Unread: nobody could read the question in time, because its tool gave no answer.
-type Outcome = "admitted" | "refused" | "unanswered" | "unread";
+type Refused = Pick<z.infer<typeof told>, "fromTop" | "spoke"> & { reason: string; why: string };
+// A question that was refused once ends as refused, for that reason, unless its second answer goes out.
+const ended = (
+	outcome: Exclude<QuestionEnd["outcome"], "refused">,
+	refusal?: string,
+): QuestionEnd => (refusal === undefined ? { outcome } : { outcome: "refused", reason: refusal });
 type Phase =
 	| { phase: "submit"; refused?: Refused; tries?: number; unread?: Unread | undefined }
-	| { phase: "confirm"; outcome: Outcome }
-	| { phase: "settle"; action: string; signal: "end" | "repair" }
-	| { phase: "reply"; action: string; answer: EntryId; question: EntryId; repair: boolean };
+	| { phase: "confirm"; end: QuestionEnd }
+	| { phase: "settle"; action: string; refusal?: string }
+	| { phase: "reply"; action: string; answer: EntryId; question: EntryId; refusal?: string };
 type Submit = Extract<Phase, { phase: "submit" }>;
 // When a question is tried again, or nothing after the whole time without its tool.
 function later(
@@ -276,17 +283,18 @@ const open = async (session: Harness) => {
 	const { tasks } = await session.inspect(cx);
 	return tasks
 		.filter(({ record }) => record.kind === "session.question")
-		.map(({ record }) => ({
-			id: record.id,
-			room: record.conversationId,
-			input: asking.parse(record.input),
-			done: "checkpoint" in record.state && confirms(record.state.checkpoint),
-			// A task that has not started has it in its input.
-			unread:
-				"checkpoint" in record.state
-					? running.parse(record.state.checkpoint).unread
-					: asking.parse(record.input).unread,
-		}));
+		.map(({ record }) => {
+			const input = asking.parse(record.input);
+			// A task that has not started has both in its input.
+			const state = "checkpoint" in record.state ? running.parse(record.state.checkpoint) : input;
+			return {
+				id: record.id,
+				room: record.conversationId,
+				input,
+				end: input.end ?? state.end,
+				unread: state.unread,
+			};
+		});
 };
 export function questions(
 	java: Java,
@@ -295,11 +303,11 @@ export function questions(
 	fresh: (question: { turn: string; room: string; item: string }) => Promise<boolean>,
 	wordsLimit: number,
 ) {
-	async function decided({ cause: { id }, item, turn }: Pick<Question, "cause" | "item" | "turn">) {
+	async function decided({ cause: { id }, item, turn }: Question, end: QuestionEnd) {
 		try {
 			await java
 				.on(item)
-				.call("decided", { id, turn }, z.strictObject({ recorded: z.boolean() }), id);
+				.call("decided", { id, turn, ...end }, z.strictObject({ recorded: z.boolean() }), id);
 		} catch (error) {
 			// A withdrawn delivery has no row to update.
 			if (!(error instanceof RefusedError)) {
@@ -307,11 +315,11 @@ export function questions(
 			}
 		}
 	}
-	const confirm = defineTask<Question, Phase, Outcome>({
+	const confirm = defineTask<Question, Phase, QuestionEnd["outcome"]>({
 		name: "session.question",
 		version: 1,
-		initial: ({ stopped, unread }) =>
-			stopped === true ? { phase: "confirm", outcome: "unanswered" } : { phase: "submit", unread },
+		initial: ({ end, unread }) =>
+			end === undefined ? { phase: "submit", unread } : { phase: "confirm", end },
 		phases: {
 			async submit(task, runtime, ctx) {
 				const room = await runtime.conversation(runtime.conversationId, ctx);
@@ -328,6 +336,7 @@ export function questions(
 				const since = before?.rooms[key]?.read;
 				let opened: Awaited<ReturnType<typeof question>>;
 				let heard: PlaceNews | undefined;
+				let missing: "withdrawn" | "failed" = "withdrawn";
 				const words = { read: false };
 				try {
 					if (task.input.again === true) {
@@ -336,7 +345,7 @@ export function questions(
 							await runtime.commit(
 								() => ({
 									status: "running",
-									checkpoint: { phase: "confirm", outcome: "admitted" },
+									checkpoint: { phase: "confirm", end: ended("answered") },
 								}),
 								ctx,
 							);
@@ -371,7 +380,9 @@ export function questions(
 						},
 					);
 				} catch (error) {
-					if (!(error instanceof RefusedError || error instanceof z.ZodError)) {
+					if (error instanceof z.ZodError) {
+						missing = "failed";
+					} else if (!(error instanceof RefusedError)) {
 						const next = later(error, task.state.checkpoint, words.read, {
 							id: cause.id,
 							now: runtime.now(),
@@ -381,7 +392,7 @@ export function questions(
 							? runtime.commit(
 									() => ({
 										status: "running",
-										checkpoint: { phase: "confirm", outcome: repair ? "refused" : "unread" },
+										checkpoint: { phase: "confirm", end: ended("unread", refused?.reason) },
 									}),
 									ctx,
 								)
@@ -392,7 +403,7 @@ export function questions(
 					return runtime.commit(
 						() => ({
 							status: "running",
-							checkpoint: { phase: "confirm", outcome: repair ? "refused" : "unanswered" },
+							checkpoint: { phase: "confirm", end: ended(missing, refused?.reason) },
 						}),
 						ctx,
 					);
@@ -457,12 +468,17 @@ export function questions(
 					return {
 						status: "sleeping",
 						signals: [SubmissionSettled.key(signal)],
-						checkpoint: { phase: "settle", signal, action: opened.action },
+						checkpoint: {
+							phase: "settle",
+							action: opened.action,
+							...(refused === undefined ? {} : { refusal: refused.reason }),
+						},
 					};
 				}, ctx);
 			},
 			async settle(task, runtime, ctx) {
-				const { signal: key, action } = task.state.checkpoint;
+				const { refusal, action } = task.state.checkpoint;
+				const key = refusal === undefined ? "end" : "repair";
 				const signal = await runtime.readSignal(SubmissionSettled, key, ctx);
 				if (signal?.kind !== "value") {
 					throw new Error("Missing settlement");
@@ -478,15 +494,16 @@ export function questions(
 										answer: end.answer,
 										question: end.entry,
 										action,
-										repair: key === "repair",
+										...(refusal === undefined ? {} : { refusal }),
 									}
-								: { phase: "confirm", outcome: key === "repair" ? "refused" : "unanswered" },
+								: { phase: "confirm", end: ended("failed", refusal) },
 					}),
 					ctx,
 				);
 			},
 			async reply(task, runtime, ctx) {
-				const { repair, action } = task.state.checkpoint;
+				const { refusal: earlier, action } = task.state.checkpoint;
+				const repair = earlier !== undefined;
 				const entry = await runtime.entry(task.state.checkpoint.answer, ctx);
 				const asked = questionEntry.parse(
 					await runtime.entry(task.state.checkpoint.question, ctx),
@@ -496,7 +513,7 @@ export function questions(
 					{ ...asked.told, thread: asked.thread },
 				);
 				if (message) {
-					let refusal: string | undefined;
+					let refusal: { reason: string; why: string } | undefined;
 					try {
 						refusal = await reply(
 							java.on(task.input.item),
@@ -510,37 +527,37 @@ export function questions(
 						if (!(error instanceof RefusedError)) {
 							return runtime.sleepUntil(runtime.now() + 1000, task.state.checkpoint, ctx);
 						}
-						refusal = error.reason;
+						refusal = { reason: error.reason, why: error.reason };
 					}
 					let checkpoint: Phase;
 					if (refusal === undefined) {
-						checkpoint = { phase: "confirm", outcome: "admitted" };
+						checkpoint = { phase: "confirm", end: ended("answered") };
 					} else if (repair) {
-						checkpoint = { phase: "confirm", outcome: "refused" };
+						checkpoint = { phase: "confirm", end: { outcome: "refused", reason: refusal.reason } };
 					} else {
 						const { fromTop, spoke } = asked.told;
-						checkpoint = { phase: "submit", refused: { why: refusal, fromTop, spoke } };
+						checkpoint = { phase: "submit", refused: { ...refusal, fromTop, spoke } };
 					}
 					return runtime.commit(() => ({ status: "running", checkpoint }), ctx);
 				}
 				await runtime.commit(
 					() => ({
 						status: "running",
-						checkpoint: { phase: "confirm", outcome: repair ? "refused" : "unanswered" },
+						checkpoint: { phase: "confirm", end: ended("silent", earlier) },
 					}),
 					ctx,
 				);
 			},
 			async confirm(task, runtime, ctx) {
 				try {
-					await decided(task.input);
+					await decided(task.input, task.state.checkpoint.end);
 				} catch {
 					return runtime.sleepUntil(runtime.now() + 1000, task.state.checkpoint, ctx);
 				}
 				await runtime.commit(
 					() => ({
 						status: "terminal",
-						outcome: { status: "completed", result: task.state.checkpoint.outcome },
+						outcome: { status: "completed", result: task.state.checkpoint.end.outcome },
 					}),
 					ctx,
 				);
@@ -549,9 +566,10 @@ export function questions(
 		abort: async (task, runtime, ctx) =>
 			runtime.commit(async (tx) => {
 				// Stop the answer, but still clear the acknowledgment if Java is down.
+				const end = confirms(task.state.checkpoint) ?? ended("stopped");
 				await tx.createTask(
 					confirm,
-					{ ...task.input, stopped: true },
+					{ ...task.input, end },
 					{
 						ownership: { kind: "conversation" },
 						background: true,
@@ -768,12 +786,12 @@ export function questions(
 			const stored = await session.snapshot(admissions, cx);
 			const receipts = { ...stored?.requests };
 			const waiting: Waiting[] = [];
-			const decidedOnly: Question[] = [];
-			for (const { id, input, done, unread } of await open(session)) {
+			const decidedOnly: { input: Question; end: QuestionEnd }[] = [];
+			for (const { id, input, end, unread } of await open(session)) {
 				const index = Object.keys(receipts).find((key) => receipts[key]?.position === id);
 				const admitted = index === undefined ? undefined : receipts[index];
-				if (done || input.stopped === true) {
-					decidedOnly.push(input);
+				if (end !== undefined) {
+					decidedOnly.push({ input, end });
 				} else if (index === undefined || !admitted) {
 					// Both come in one commit. Closing now would lose a question that nobody answered.
 					throw new Error("A question has no receipt");
@@ -790,8 +808,8 @@ export function questions(
 				receipts,
 				waiting,
 				async confirm() {
-					for (const input of decidedOnly) {
-						await decided(input);
+					for (const { input, end } of decidedOnly) {
+						await decided(input, end);
 					}
 				},
 			};

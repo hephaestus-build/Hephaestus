@@ -39,8 +39,13 @@ public class SessionDeliveries {
             @Nullable Address messageAddress,
             List<Finding> findings,
             boolean removed,
-            boolean onItem) {
-        /** @param onItem whether the thread of the message is a comment on the item itself */
+            boolean onItem,
+            @Nullable Long event,
+            @Nullable Instant at) {
+        /**
+         * @param onItem whether the thread of the message is a comment on the item itself. The record also keeps the
+         *     stored event and the time when it arrived.
+         */
         static Input of(Route route, boolean onItem) {
             var event = route.source().event();
             return new Input(
@@ -57,7 +62,12 @@ public class SessionDeliveries {
                                     .thenComparing(finding -> finding.version().value()))
                             .toList(),
                     event.kind() == Observation.Kind.MESSAGE_REMOVED,
-                    onItem);
+                    onItem,
+                    route.source()
+                            .delivery()
+                            .map(delivery -> Long.valueOf(delivery.value()))
+                            .orElse(null),
+                    route.source().cause().at());
         }
     }
 
@@ -128,7 +138,25 @@ public class SessionDeliveries {
         return news.answering(workspace, item, delivery, cause, connection);
     }
 
+    /** True if this call decided it. A repeated call changes nothing. */
     public boolean decided(long workspace, long item, UUID id, Instant at) {
         return news.decide(at, workspace, item, id) == 1;
+    }
+
+    /** The stored event that brought the question, if it was one. */
+    public Optional<Long> eventOf(long workspace, long item, UUID id) {
+        return news.delivery(workspace, item, id)
+                .map(input -> json.readValue(input, Input.class).event());
+    }
+
+    /** When the question arrived. Empty for a later edit of it: its first answer counts once. */
+    public Optional<Instant> askedAt(long workspace, long item, UUID id) {
+        return news.firstQuestion(workspace, item, id)
+                .map(input -> json.readValue(input, Input.class).at());
+    }
+
+    /** When the oldest question arrived that Hephaestus can answer and that has no end yet. */
+    public Optional<Instant> oldestQuestion() {
+        return news.oldestQuestion();
     }
 }

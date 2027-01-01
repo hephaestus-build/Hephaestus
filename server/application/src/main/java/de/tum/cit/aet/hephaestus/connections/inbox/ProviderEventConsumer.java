@@ -273,7 +273,7 @@ public class ProviderEventConsumer {
             return;
         }
         var unanswered = result.unanswered();
-        if (unanswered != null) metrics.unanswered(event, unanswered);
+        if (unanswered != null) metrics.unanswered(event.subject(), unanswered);
         if (!result.handled()) {
             metrics.handled(event, ProviderEventMetrics.Outcome.SKIPPED, System.nanoTime() - start);
             return;

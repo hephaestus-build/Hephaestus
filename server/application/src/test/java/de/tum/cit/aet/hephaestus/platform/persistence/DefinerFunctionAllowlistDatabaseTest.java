@@ -66,6 +66,7 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.record_review_feedback(p_workspace bigint, p_review uuid, p_audience character varying,"
                     + " p_account bigint, p_state character varying, p_reason character varying, may_create boolean)",
             "public.settled_review_occasions(ws bigint, work_id bigint, event_keys uuid[])",
+            "public.oldest_open_question()",
             "public.oldest_review_wake()",
             "public.unfinished_review_occasions(workspace_ids bigint[], lapse interval, enabled boolean)",
             "public.recorded_review_occasions(event_keys uuid[])",

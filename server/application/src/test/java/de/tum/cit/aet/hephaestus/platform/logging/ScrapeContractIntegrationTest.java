@@ -85,6 +85,9 @@ class ScrapeContractIntegrationTest extends BaseIntegrationTest {
             Map.entry(
                     "mentoring_events_total",
                     "a server with the agent runtime registers it, and this context has none"),
+            Map.entry(
+                    "mentoring_question_oldest_open_seconds",
+                    "a server with the agent runtime registers it, and this context has none"),
             Map.entry("integration_inbox_retry_total", "the first retry creates it, with its kind"),
             Map.entry("integration_event_lag_seconds_bucket", "the first event creates it, with its kind"),
             Map.entry("integration_event_lag_seconds_count", "the first event creates it, with its kind"),

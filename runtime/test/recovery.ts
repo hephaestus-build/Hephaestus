@@ -6,6 +6,7 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { build } from "esbuild";
 import { z } from "zod";
+import { questionEnd, type QuestionEnd } from "#src/contract/question.ts";
 import { questionRequests } from "#src/session/question.ts";
 import { png } from "./png.ts";
 import { Workers, answered } from "./workers.ts";
@@ -87,6 +88,9 @@ async function wait(kind: keyof z.infer<typeof state>, count: number) {
 	}
 	assert.fail(`Missing ${kind} attempt ${count}`);
 }
+// What the server hears about the end of the last question.
+const endOf = ({ done }: z.infer<typeof state>) =>
+	z.object({ end: questionEnd }).parse(JSON.parse(done.at(-1)?.details ?? "null")).end;
 const id = crypto.randomUUID();
 const at = "2026-04-04T12:00:00Z";
 const cause = { source: "event", id, at, root: "event" };
@@ -174,7 +178,10 @@ assert.deepEqual(final.reply, [
 ]);
 assert.deepEqual(
 	final.done,
-	Array.from({ length: 2 }, () => ({ key: id, details: JSON.stringify({ id, turn }) })),
+	Array.from({ length: 2 }, () => ({
+		key: id,
+		details: JSON.stringify({ id, turn, end: { outcome: "answered" } }),
+	})),
 );
 assert.equal(await request(question), first);
 assert.equal(
@@ -300,6 +307,18 @@ const places: Record<
 	unasked: { text: "It is open.", thread: "9", requests: 2 },
 	everybody: { text: "Said top.", thread: "9", reach: "TOP", requests: 1 },
 };
+// The others are answered, or the question is not there.
+const ends: Record<string, QuestionEnd> = {
+	stopping: { outcome: "stopped" },
+	"stop-send": { outcome: "stopped" },
+	empty: { outcome: "silent" },
+	repeated: { outcome: "silent" },
+	stale: { outcome: "refused", reason: "stale" },
+	silent: { outcome: "silent" },
+	// The reply was still offered when the model was about to answer. So the model request fails.
+	revoked: { outcome: "failed" },
+	unavailable: { outcome: "failed" },
+};
 for (const version of [
 	"stopping",
 	"stop-send",
@@ -421,6 +440,12 @@ for (const version of [
 		.object({ turn: z.uuid() })
 		.parse(JSON.parse(after.question.at(-1)?.details ?? "null"));
 	assert.notEqual(last.turn, turn);
+	const answeredIt = after.reply.length > previous.reply.length;
+	assert.deepEqual(
+		endOf(after),
+		ends[version] ?? { outcome: answeredIt ? "answered" : "withdrawn" },
+		version,
+	);
 	if (version === "stopping") {
 		assert.deepEqual(
 			after.stopConfirm.map((row) => row.key),
@@ -642,6 +667,7 @@ const downFrom = Date.now();
 const unread = await ask("beside");
 const atEnd = await wait("done", beforeUnread.done.length + 1);
 assert.equal(atEnd.done.at(-1)?.key, unread);
+assert.deepEqual(endOf(atEnd), { outcome: "unread" });
 assert.ok(Date.now() - downFrom >= 10_000, "it waits for the whole limit");
 assert.ok(atEnd.question.length <= beforeUnread.question.length + 6, "the pauses grow");
 for (const kind of ["told", "news", "provider", "reply"] as const) {

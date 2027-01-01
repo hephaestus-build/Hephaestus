@@ -4,6 +4,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.ai.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks;
+import de.tum.cit.aet.hephaestus.connections.contract.Unanswered;
+import de.tum.cit.aet.hephaestus.connections.contract.UnansweredMessages;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.QuestionMeters;
 import de.tum.cit.aet.hephaestus.mentoring.together.OnWork;
 import de.tum.cit.aet.hephaestus.mentoring.together.PlaceNews;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionDeliveries;
@@ -18,6 +21,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -61,6 +65,8 @@ class WorkCallbacks implements SessionCallbacks {
     private final ObservedItems items;
     private final PlacePeople people;
     private final TransactionTemplate transactions;
+    private final UnansweredMessages unanswered;
+    private final QuestionMeters meters;
 
     @Override
     public String kind() {
@@ -140,10 +146,19 @@ class WorkCallbacks implements SessionCallbacks {
         }
         if (op.equals("decided")) {
             var id = UUID.fromString(body.required("id").asString());
+            var outcome = QuestionMeters.Outcome.valueOf(
+                    body.required("outcome").asString().toUpperCase(Locale.ROOT));
             boolean recorded = Boolean.TRUE.equals(transactions.execute(status -> {
                 hold(workspace, session);
                 calls.endTrace(workspace, session, body);
-                return deliveries.decided(workspace, item(session), id, clock.instant());
+                long item = item(session);
+                if (outcome == QuestionMeters.Outcome.UNREAD)
+                    deliveries
+                            .eventOf(workspace, item, id)
+                            .ifPresent(event -> unanswered.record(workspace, event, Unanswered.TOOL_UNREACHABLE));
+                if (!deliveries.decided(workspace, item, id, clock.instant())) return false;
+                meters.ended(outcome, body.path("reason").asString(null));
+                return true;
             }));
             return JsonNodeFactory.instance.objectNode().put("recorded", recorded);
         }

@@ -3214,6 +3214,24 @@ BEGIN
 END
 $$;
 
+-- The session of a question can be gone, and then the question never gets an end. So a question counts for 24 hours.
+CREATE FUNCTION public.oldest_open_question() RETURNS timestamp with time zone
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+    SELECT min(asked.at) FROM (
+        SELECT (n.delivery->>'at')::timestamptz AS at FROM public.item_news n
+        JOIN public.workspace w ON w.id=n.workspace_id AND w.organization_id=public.current_organization()
+            AND w.status='ACTIVE' AND w.practices_enabled
+        JOIN public.item i ON i.workspace_id=n.workspace_id AND i.id=n.item_id AND i.removed_at IS NULL
+            AND i.acting_connection_id=(n.delivery->>'connection')::bigint
+        WHERE n.decided_at IS NULL AND n.delivery->>'message' IS NOT NULL
+            AND n.delivery->>'effect' IN ('TURN','CLARIFY','RECHECK')) asked
+    WHERE asked.at > now() - interval '24 hours'
+$$;
+
+ALTER FUNCTION public.oldest_open_question() OWNER TO hephaestus_owner;
+
 CREATE FUNCTION public.oldest_review_wake() RETURNS timestamp with time zone
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
@@ -7463,7 +7481,7 @@ CREATE TABLE public.provider_event (
     trace_context jsonb,
     connection_id bigint,
     unanswered character varying(32),
-    CONSTRAINT ck_provider_event_unanswered CHECK (unanswered IS NULL OR (state = 'DONE' AND unanswered IN ('TOO_LATE', 'OLD_VERSION', 'NOT_LINKED', 'NOT_AVAILABLE', 'BEFORE_CONNECTION', 'INSULT'))),
+    CONSTRAINT ck_provider_event_unanswered CHECK (unanswered IS NULL OR (state = 'DONE' AND unanswered IN ('TOO_LATE', 'OLD_VERSION', 'NOT_LINKED', 'NOT_AVAILABLE', 'BEFORE_CONNECTION', 'INSULT', 'TOOL_UNREACHABLE'))),
     CONSTRAINT ck_provider_event_counts CHECK (((attempt >= 0) AND (failures >= 0) AND (lease_epoch >= 0))),
     CONSTRAINT ck_provider_event_dead CHECK ((((state)::text = 'DEAD'::text) = (error_class IS NOT NULL))),
     CONSTRAINT ck_provider_event_ended CHECK ((((state)::text = ANY (ARRAY[('DONE'::character varying)::text, ('DEAD'::character varying)::text])) = (ended_at IS NOT NULL))),
@@ -10124,6 +10142,8 @@ CREATE INDEX idx_item_event_trace ON public.item_event USING btree (workspace_id
 
 CREATE INDEX idx_item_news_head_workspace ON public.item_news_head USING btree (workspace_id);
 
+CREATE INDEX idx_item_news_open_question ON public.item_news USING btree (workspace_id) WHERE decided_at IS NULL AND delivery->>'message' IS NOT NULL AND delivery->>'effect' IN ('TURN','CLARIFY','RECHECK');
+
 CREATE INDEX idx_item_news_workspace ON public.item_news USING btree (item_id, workspace_id);
 
 CREATE INDEX idx_item_workspace_active ON public.item USING btree (workspace_id, id) WHERE (removed_at IS NULL);
@@ -12774,6 +12794,8 @@ REVOKE ALL ON FUNCTION public.llm_workspace_budgets(p_workspace bigint, lock_pur
 REVOKE ALL ON FUNCTION public.maintain_auth_event_partitions() FROM PUBLIC;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.milestone TO hephaestus_app;
+
+REVOKE ALL ON FUNCTION public.oldest_open_question() FROM PUBLIC;
 
 REVOKE ALL ON FUNCTION public.oldest_review_wake() FROM PUBLIC;
 

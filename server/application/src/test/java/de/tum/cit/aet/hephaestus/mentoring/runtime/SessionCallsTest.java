@@ -84,7 +84,9 @@ class SessionCallsTest {
             mock(),
             mock(),
             mock(),
-            new TransactionTemplate(mock(PlatformTransactionManager.class)));
+            new TransactionTemplate(mock(PlatformTransactionManager.class)),
+            mock(),
+            mock());
 
     @Test
     void shouldBindReadsToOneTurnOfTheSharedItemAndRecheckAccess() {

@@ -218,6 +218,28 @@ count by (runtime_role, version) (application_build_info{job="hephaestus"})
 | `conversation_context_fence_hold_seconds`  | Histogram | none      | How long an erasure held a workspace's context fence, from its first lock to its commit or rollback. Meanwhile, the workspace's answers wait to write and to call their model. They retry for about two minutes, so a hold over 30 seconds is logged. `_bucket` series at 1, 10, 30 and 60 seconds. `HephaestusConversationContextHeldLong` fires above 60 |
 
 The alert `HephaestusSessionTurnsFailing` reports failed turns of the Mentor and of shared sessions.
+
+A person can ask Hephaestus a question on the work: in a comment or in a Slack channel.
+
+| Prometheus name | Type | Labels | Meaning |
+| --- | --- | --- | --- |
+| `mentoring_question_ended_total` | Counter | `outcome`, `reason` | Each question, once, when the session ends it |
+| `mentoring_question_first_answer_seconds` | Histogram | none | From the arrival of a question to its first posted answer. An edited question and a corrected answer do not count again |
+| `mentoring_question_oldest_open_seconds` | Gauge | none | How long the oldest question without an end waits. `0` if none waits. It leaves out a question after 24 hours, because its session can be gone |
+
+`outcome` is one of these values:
+
+- `answered`: the answer is in the outbox. The [outbox metrics](#outbox-metrics) of the kind `INTEGRATION` count whether it was sent, refused, failed or uncertain.
+- `silent`: the model decided to say nothing.
+- `withdrawn`: the question is gone, or Hephaestus may no longer read or answer it there.
+- `stopped`: a person or an admin stopped the answer.
+- `review`: a review looks at the objection of the person.
+- `refused`: the server refused the last answer of the session. `reason` says why, for example `stale` or `not_allowed`.
+- `unread`: nobody could read the question, because its tool gave no answer for 24 hours.
+- `failed`: the model or the server failed for good.
+
+`reason` is `none` for each other outcome.
+
 Slack delivery uses the [outbox metrics](#outbox-metrics). The kinds are `SLACK_REMOVE` to delete a reply for an erasure, `SLACK_NOTICE` for fixed notices, `SLACK_JOIN` for channel joins, and `SLACK_CONSENT` for consent announcements.
 [Slack replies](/contributor/unified-pi-runtime#slack-replies) describes its metadata readback and unknown outcomes.
 

@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.QuestionMeters;
 import de.tum.cit.aet.hephaestus.mentoring.relationship.MentoringLog;
 import de.tum.cit.aet.hephaestus.mentoring.relationship.MentoringLogEvent;
 import de.tum.cit.aet.hephaestus.mentoring.relationship.MentoringLogField;
@@ -50,6 +51,7 @@ public class SessionWakes {
     private final Clock clock;
     private final SessionDeliveries deliveries;
     private final AnotherLook reviews;
+    private final QuestionMeters meters;
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void wake(SessionWoken woken) {
@@ -148,7 +150,8 @@ public class SessionWakes {
         }
         transactions.executeWithoutResult(status -> {
             owners.ofWorkspaceJob(wake.workspaceId());
-            deliveries.decided(wake.workspaceId(), item, wake.id(), clock.instant());
+            if (deliveries.decided(wake.workspaceId(), item, wake.id(), clock.instant()))
+                meters.ended(QuestionMeters.Outcome.REVIEW, null);
         });
         return true;
     }

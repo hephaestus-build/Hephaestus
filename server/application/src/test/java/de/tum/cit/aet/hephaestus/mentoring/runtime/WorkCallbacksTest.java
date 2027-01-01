@@ -4,20 +4,27 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.ai.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.ai.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks.Binding;
+import de.tum.cit.aet.hephaestus.connections.contract.Unanswered;
+import de.tum.cit.aet.hephaestus.connections.contract.UnansweredMessages;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Told;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.QuestionMeters;
 import de.tum.cit.aet.hephaestus.mentoring.together.Intent;
 import de.tum.cit.aet.hephaestus.mentoring.together.OnWork;
 import de.tum.cit.aet.hephaestus.mentoring.together.PlaceNews;
+import de.tum.cit.aet.hephaestus.mentoring.together.SessionDeliveries;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook.Answer;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook.Look;
@@ -68,6 +75,9 @@ class WorkCallbacksTest {
     private final OnWork work = mock(OnWork.class);
     private final ObservedItems items = mock(ObservedItems.class);
     private final PlacePeople people = mock(PlacePeople.class);
+    private final SessionDeliveries deliveries = mock(SessionDeliveries.class);
+    private final UnansweredMessages unanswered = mock(UnansweredMessages.class);
+    private final QuestionMeters meters = mock(QuestionMeters.class);
     private final WorkCallbacks callbacks = new WorkCallbacks(
             members,
             workspaces,
@@ -78,10 +88,12 @@ class WorkCallbacksTest {
             questions,
             boards,
             work,
-            mock(),
+            deliveries,
             items,
             people,
-            new TransactionTemplate(mock(PlatformTransactionManager.class)));
+            new TransactionTemplate(mock(PlatformTransactionManager.class)),
+            unanswered,
+            meters);
 
     private final BooleanSupplier stands = mock(BooleanSupplier.class);
 
@@ -243,6 +255,30 @@ class WorkCallbacksTest {
                         callbacks.invoke(SESSION, "answer", json.readTree("{\"id\":\"asked:GITHUB:44\",\"say\":true}")))
                 .isInstanceOf(IllegalStateException.class);
         verifyNoInteractions(work);
+    }
+
+    /** The session repeats the call until the server answers. */
+    @Test
+    void shouldCountTheEndOfAQuestionOnceAndRecordThatItsToolWasAway() {
+        when(workspaces.holdActive(11)).thenReturn(true);
+        var unread = UUID.randomUUID();
+        when(deliveries.eventOf(11, 42, unread)).thenReturn(Optional.of(7L));
+        when(deliveries.decided(eq(11L), eq(42L), eq(unread), any())).thenReturn(true, false);
+        for (boolean first : List.of(true, false))
+            assertThat(decided(unread, "\"unread\"")).isEqualTo(json.readTree("{\"recorded\":" + first + "}"));
+        verify(unanswered, atLeastOnce()).record(11, 7, Unanswered.TOOL_UNREACHABLE);
+        verify(meters).ended(QuestionMeters.Outcome.UNREAD, null);
+
+        var refused = UUID.randomUUID();
+        when(deliveries.decided(eq(11L), eq(42L), eq(refused), any())).thenReturn(true);
+        decided(refused, "\"refused\",\"reason\":\"notAllowed\"");
+        verify(meters).ended(QuestionMeters.Outcome.REFUSED, "notAllowed");
+        verifyNoMoreInteractions(meters, unanswered);
+    }
+
+    private JsonNode decided(UUID question, String outcome) {
+        return callbacks.invoke(
+                SESSION, "decided", json.readTree("{\"id\":\"" + question + "\",\"outcome\":" + outcome + "}"));
     }
 
     @Test

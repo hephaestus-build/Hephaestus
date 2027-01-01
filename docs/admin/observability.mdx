@@ -56,6 +56,7 @@ The alert or the objective tells the operator when the answer needs work.
 | Which route is slow at the 95th percentile? | `http_server_requests_seconds_bucket`, by `uri` | The Activity objective |
 | Does the database pool make requests wait? | `hikaricp_connections_acquire_seconds`, `hikaricp_connections_timeout_total` | `HephaestusDatabasePoolSlow`, `HephaestusDatabaseConnectionTimeouts` |
 | Do pages show their content fast enough? | `web_vital_duration_seconds` | `HephaestusPageExperiencePoor`, `HephaestusPageExperiencePoorWeekly` |
+| How does each question on the work end, and how long does a person wait? | `mentoring_question_ended_total`, by `outcome` and `reason`, `mentoring_question_oldest_open_seconds`, `mentoring_question_first_answer_seconds` | `HephaestusQuestionsWaiting`, `HephaestusQuestionsFailing`, `HephaestusFirstAnswerSlow` |
 | Do the turns of the Mentor and of shared sessions fail? | `mentoring_events_total` | `HephaestusSessionTurnsFailing` |
 | Does GitHub limit the requests of Hephaestus? | `github_limits_received_total` counts each limit that GitHub sent. A call that waits for an earlier limit does not count | None. The connection page shows the wait |
 | Do provider events arrive and get processed? | `webhook_publish_total`, `integration_inbox_*` | The webhook and provider event alerts |
@@ -90,7 +91,7 @@ The samples are small.
 
 ## Service level objectives
 
-The group `hephaestus-slos` holds six objectives.
+The group `hephaestus-slos` holds these objectives.
 The two API objectives and the Activity objective each have an error budget for 30 days, and burn-rate alerts on that budget.
 A fast burn spends 2 % of that budget in one hour, and a slow burn spends 5 % in six hours.
 Each of these alerts checks a long window and a short window, so it ends soon after the cause ends ([Google SRE workbook](https://sre.google/workbook/alerting-on-slos/)).
@@ -114,6 +115,7 @@ Thus, one failure on an idle instance does not page.
 | 75 % of page loads show their main content within 2.5 seconds (`HephaestusPageExperiencePoor`, `HephaestusPageExperiencePoorWeekly`) | `web_vital_duration_seconds_bucket` for `lcp` with `le="2.5"`, over six hours, and over seven days | The Core Web Vitals threshold for a good Largest Contentful Paint ([web.dev](https://web.dev/articles/lcp)). It needs [page experience metrics](./metrics#page-experience-metrics) on. The six-hour alert needs 50 loads in six hours, which a small instance seldom has. The weekly alert needs 50 loads in seven days |
 | 95 % of item reviews end complete (`HephaestusReviewsIncomplete`) | `practice_review_ended_total`, over six hours | A review that is not complete gives a developer no feedback on part of its practices. The alert fires when more than 25 % end incomplete, which spends the 5 % budget five times as fast. Readiness waits and budget stops are policy decisions with their own signals, so they count on neither side. Team work that no team AI rule permits counts on neither side either. Cancellations do not count. The alert needs four reviews in six hours |
 | 90 % of reviews post their first feedback within 30 minutes of their push or request (`HephaestusFeedbackDeliverySlow`) | `practice_review_first_delivery_seconds` with `trigger` `event` or `request`, over six hours | A developer waits for this feedback. The alert fires when more than 30 % come later than 30 minutes, which spends the 10 % budget three times as fast. Scheduled and backfill reviews count on neither side. The alert needs four reviews in six hours. Feedback that never arrives has no observation, so `HephaestusFeedbackDeliveryStalled` covers it: feedback on the work that waited more than two hours for its first copy |
+| 90 % of questions on the work get their first answer within 10 minutes (`HephaestusFirstAnswerSlow`) | `mentoring_question_first_answer_seconds`, over six hours | The person waits for this answer. The time starts when the question arrives and ends when the tool has the answer. The alert fires when more than 30 % come later, which spends the 10 % budget three times as fast. It needs four answers in six hours. A question that gets no answer has no time here, so `HephaestusQuestionsWaiting` covers it |
 
 ## Health probes
 

@@ -16,5 +16,7 @@ public enum Unanswered {
     /** The message was written before the current connection. */
     BEFORE_CONNECTION,
     /** The message is an insult. */
-    INSULT
+    INSULT,
+    /** The tool gave no answer for so long that Hephaestus stopped trying to read the message. */
+    TOOL_UNREACHABLE
 }

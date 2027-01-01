@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { questionEnd } from "#src/contract/question.ts";
 import { questionRequests } from "#src/session/question.ts";
 import { Session } from "#src/session/session.ts";
 import { envelope } from "#src/session/wire.ts";
@@ -92,6 +93,8 @@ const call = z.object({
 		request: z.unknown().optional(),
 		cause: z.unknown().optional(),
 		turn: z.uuid().optional(),
+		outcome: z.string().optional(),
+		reason: z.string().optional(),
 		input: z.unknown().optional(),
 		op: z.enum(["say", "look"]).optional(),
 		told: z
@@ -727,7 +730,11 @@ async function java(env: Env, { op, key, body }: z.infer<typeof call>) {
 		if (state.stopping?.some((row) => row.key === key) === true) {
 			await record(env, "stopConfirm", key, body.id);
 		}
-		await record(env, "done", key, { id: body.id, turn: z.uuid().parse(body.turn) });
+		await record(env, "done", key, {
+			id: body.id,
+			turn: z.uuid().parse(body.turn),
+			end: questionEnd.parse({ outcome: body.outcome, reason: body.reason }),
+		});
 		return ok({ recorded: true });
 	}
 	return say(env, key, body.request);
