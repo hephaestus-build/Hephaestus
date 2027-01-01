@@ -13760,14 +13760,6 @@ CREATE POLICY change_app ON public.integration_app AS RESTRICTIVE FOR UPDATE TO 
 CREATE POLICY remove_app ON public.integration_app AS RESTRICTIVE FOR DELETE TO hephaestus_app
     USING (organization_id IS NOT NULL OR public.first_host());
 
-CREATE FUNCTION public.app_connection_count(p_app uuid) RETURNS bigint
-    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-    SELECT count(*) FROM public.connection c JOIN public.integration_app a ON a.id=c.app_id
-    WHERE a.id=p_app AND a.organization_id IS NULL AND c.state='ACTIVE' AND public.first_host()
-$$;
-REVOKE ALL ON FUNCTION public.app_connection_count(uuid) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.app_connection_count(uuid) TO hephaestus_app;
-
 -- All organizations share the unresolved removals, and each sees only its own owners of them. Without this one bit, the
 -- removal of another organization looks like one whose owner is gone.
 CREATE FUNCTION public.provider_resource_has_owner(p_operation uuid) RETURNS boolean
@@ -14161,7 +14153,7 @@ CREATE TABLE figma.member_grant (
     workspace_id bigint NOT NULL,
     connection_id bigint NOT NULL,
     identity_id bigint NOT NULL REFERENCES public.identity(id) ON DELETE CASCADE,
-    app_id uuid NOT NULL REFERENCES public.integration_app(id),
+    app_id uuid NOT NULL REFERENCES public.integration_app(id) ON DELETE CASCADE,
     lifecycle bigint NOT NULL,
     revision bigint NOT NULL,
     state_hash varchar(64),
@@ -14206,6 +14198,21 @@ DO $$ DECLARE t text; BEGIN
     END LOOP;
 END $$;
 SELECT public.install_tool_person_policies('figma','FIGMA');
+
+-- Every organization can depend on an installation app. Only the owner of an app can count what depends on it.
+CREATE FUNCTION public.app_dependents(p_app uuid) RETURNS TABLE (connections bigint, sign_ins bigint, linked_accounts bigint)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT (SELECT count(*) FROM public.connection c WHERE c.app_id=a.id AND c.state='ACTIVE'),
+           (SELECT count(*) FROM public.login_provider p WHERE p.app_id=a.id),
+           (SELECT count(DISTINCT i.account_id) FROM public.identity i WHERE i.disabled_at IS NULL AND
+                (i.server_id IN (SELECT p.server_id FROM public.login_provider p WHERE p.app_id=a.id)
+                 OR i.id IN (SELECT g.identity_id FROM figma.member_grant g WHERE g.app_id=a.id)))
+      FROM public.integration_app a
+     WHERE a.id=p_app AND (a.organization_id=public.current_organization()
+                           OR (a.organization_id IS NULL AND public.first_host()))
+$$;
+REVOKE ALL ON FUNCTION public.app_dependents(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.app_dependents(uuid) TO hephaestus_app;
 
 ALTER TABLE public.consent_decision ADD CONSTRAINT fk_consent_decision_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id) ON DELETE CASCADE;
 

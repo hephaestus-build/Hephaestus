@@ -40,13 +40,13 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.silence_organizations(stop_reason text, stopped_at timestamp with time zone, actor bigint, renew boolean)",
             "public.record_stop_after_restore()",
             "public.restore_stop_events(p_actor bigint)",
-            "public.app_connection_count(p_app uuid)",
             "public.provider_resource_has_owner(p_operation uuid)",
+            "public.app_dependents(p_app uuid)",
             "public.audit_first_admin(p_created boolean)",
             "public.emergency_actors(p_workspace bigint)",
             "public.emergency_route(p_workspace bigint, p_actor bigint)",
             "public.finish_organization_erasure()",
-"public.forget_passkeys(p_organization bigint)",
+            "public.forget_passkeys(p_organization bigint)",
             "public.runtime_workspace_organization(p_workspace bigint)",
             "public.runtime_report_organization(p_feedback uuid)",
             "public.matching_items(ws bigint, source bigint, terms text)",
@@ -203,8 +203,7 @@ class DefinerFunctionAllowlistDatabaseTest {
                                 "where c.organization_id=p_organization and o.id=c.organization_id"
                                         + " and not o.first_organization and public.first_host()");
                     // Installation totals are available only on the first host.
-                    case "public.app_connection_count", "public.llm_organization_totals" ->
-                        guard.contains("public.first_host()");
+                    case "public.llm_organization_totals" -> guard.contains("public.first_host()");
                     // A first admin appointment or an emergency grant names both the home and target organizations.
                     case "public.audit_first_admin" ->
                         guard.contains(

@@ -51,11 +51,6 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long>, A
             """)
     List<AppConnectionDTO> activeForApp(UUID app, @Nullable Long workspace);
 
-    @Override
-    @WorkspaceAgnostic("The first host can count active connections for an instance app without listing them")
-    @NativeQuery("SELECT public.app_connection_count(:app)")
-    long instanceAppCount(UUID app);
-
     static <T> Optional<T> unique(List<T> matches) {
         return matches.size() == 1 ? Optional.of(matches.getFirst()) : Optional.empty();
     }

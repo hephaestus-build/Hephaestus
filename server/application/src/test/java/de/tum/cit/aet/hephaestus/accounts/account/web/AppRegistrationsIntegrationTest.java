@@ -37,6 +37,13 @@ class AppRegistrationsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .exchange();
     }
 
+    private WebTestClient.ResponseSpec remove(String path) {
+        return http.delete()
+                .uri(path)
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange();
+    }
+
     private static Map<String, String> registration() {
         return Map.of(
                 "kind",
@@ -145,6 +152,9 @@ class AppRegistrationsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .returnResult()
                 .getResponseBody();
         assertThat(outside).doesNotContain(app.id().toString());
+        remove(other + "/" + app.id()).expectStatus().isNotFound();
+        remove(path).expectStatus().isNoContent();
+        remove(path).expectStatus().isNotFound();
     }
 
     @Test

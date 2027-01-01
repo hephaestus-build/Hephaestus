@@ -18,6 +18,7 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -57,5 +58,17 @@ public class InstanceAppController {
             summary = "Change credentials, disable or enable an app for this instance")
     public ResponseEntity<IntegrationAppDTO> update(@PathVariable UUID id, @Valid @RequestBody UpdateAppDTO body) {
         return ResponseEntity.ok(apps.update(Administration.INSTANCE, id, body));
+    }
+
+    @DeleteMapping("/{id}")
+    @RequiresRecentSignIn
+    @Audited(ledger = AuditLedger.AUTH_EVENT, type = "INTEGRATION_APP_CHANGED")
+    @Operation(
+            operationId = "removeInstanceApp",
+            summary = "Remove an app from this instance",
+            description = "Refused while a connection or a sign-in method uses the app.")
+    public ResponseEntity<Void> remove(@PathVariable UUID id) {
+        apps.remove(Administration.INSTANCE, id);
+        return ResponseEntity.noContent().build();
     }
 }

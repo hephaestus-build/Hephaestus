@@ -33,7 +33,15 @@ public interface AppRegistrations {
             @Nullable Instant signingSecretSetAt,
             @NonNull Boolean enabled,
             @NonNull Long version,
-            @NonNull Long connectionCount,
+            @NonNull @Schema(description = "Active connections that use the app. The app cannot be removed while one does.")
+            Long connectionCount,
+
+            @NonNull @Schema(description = "Sign-in methods that use the app. The app cannot be removed while one does.")
+            Long signInCount,
+
+            @NonNull @Schema(description = "People whose linked account depends on the app.")
+            Long linkedAccountCount,
+
             @NonNull List<AppConnectionDTO> connections,
             @NonNull List<String> scopes) {}
 
@@ -88,6 +96,8 @@ public interface AppRegistrations {
     IntegrationAppDTO create(long workspaceId, RegisterAppDTO request);
 
     IntegrationAppDTO update(long workspaceId, UUID id, UpdateAppDTO request);
+
+    void remove(long workspaceId, UUID id);
 
     /** Deletes the apps that the workspace registered, with their secrets. Its ended connections then name no app. */
     void eraseWorkspace(long workspaceId);

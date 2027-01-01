@@ -36,7 +36,8 @@ const scopeText = {
 };
 export type AppChange =
 	| { mode: "register"; body: RegisterAppWritable }
-	| { mode: "update"; id: string; body: UpdateAppWritable };
+	| { mode: "update"; id: string; body: UpdateAppWritable }
+	| { mode: "remove"; id: string };
 export interface IntegrationAppsCardProps {
 	scope: keyof typeof scopeText;
 	state: PanelState<AppRegistrations>;
@@ -242,6 +243,29 @@ function AppForm({
 	);
 }
 
+function count(number: number, one: string, many: string) {
+	return number === 1 ? `1 ${one}` : `${number} ${many}`;
+}
+
+function uses(app: IntegrationApp) {
+	return [
+		count(app.connectionCount, "connection", "connections"),
+		app.signInCount > 0 && count(app.signInCount, "sign-in method", "sign-in methods"),
+		app.linkedAccountCount > 0 && count(app.linkedAccountCount, "linked account", "linked accounts"),
+	]
+		.filter((part) => part !== false)
+		.join(" · ");
+}
+
+function relinking(app: IntegrationApp) {
+	if (app.linkedAccountCount === 0) {
+		return "";
+	}
+	return app.linkedAccountCount === 1
+		? " One person must link their account again."
+		: ` ${app.linkedAccountCount} people must link their accounts again.`;
+}
+
 function impact(app: IntegrationApp) {
 	if (app.connectionCount === 0) {
 		return "No connections use this app.";
@@ -261,6 +285,7 @@ export function IntegrationAppsCard({
 }: IntegrationAppsCardProps) {
 	const [editor, setEditor] = useState<{ provider: AppProvider; app?: IntegrationApp }>();
 	const [disable, setDisable] = useState<IntegrationApp | null>(null);
+	const [removal, setRemoval] = useState<IntegrationApp | null>(null);
 	function close() {
 		setEditor(undefined);
 		onDismissError();
@@ -293,6 +318,7 @@ export function IntegrationAppsCard({
 									<ul className="divide-y">
 										{state.apps.map((app) => {
 											const provider = state.providers.find((option) => option.kind === app.kind);
+											const inUse = app.connectionCount > 0 || app.signInCount > 0;
 											return (
 												<li
 													key={app.id}
@@ -307,13 +333,14 @@ export function IntegrationAppsCard({
 														<p className="break-all text-muted-foreground">
 															Client ID {app.clientId}
 														</p>
-														<p className="text-muted-foreground">
-															{app.connectionCount === 1
-																? "1 connection"
-																: `${app.connectionCount} connections`}
-														</p>
+														<p className="text-muted-foreground">{uses(app)}</p>
+														{inUse && (
+															<p className="text-muted-foreground">
+																You can remove this app when no connection or sign-in method uses it.
+															</p>
+														)}
 													</div>
-													<div className="flex gap-2">
+													<div className="flex flex-wrap gap-2">
 														{provider && (
 															<Button
 																size="sm"
@@ -335,6 +362,16 @@ export function IntegrationAppsCard({
 														>
 															{app.enabled ? "Disable" : "Enable"}
 														</Button>
+														{!inUse && (
+															<Button
+																size="sm"
+																variant="outline"
+																disabled={pending}
+																onClick={() => setRemoval(app)}
+															>
+																Remove
+															</Button>
+														)}
 													</div>
 												</li>
 											);
@@ -386,6 +423,17 @@ export function IntegrationAppsCard({
 							confirmLabel="Disable app"
 							onConfirm={toggle}
 							onClose={() => setDisable(null)}
+							agentHidden
+						/>
+						<ConfirmDialog
+							subject={removal}
+							title={(app) => `Remove the ${providerName(app.kind)} app?`}
+							description={(app) =>
+								`${app.serverUrl} · ${app.clientId}. Hephaestus deletes its credentials.${relinking(app)} To use the app again, register it again.`
+							}
+							confirmLabel="Remove app"
+							onConfirm={(app) => void onSave({ mode: "remove", id: app.id })}
+							onClose={() => setRemoval(null)}
 							agentHidden
 						/>
 					</>

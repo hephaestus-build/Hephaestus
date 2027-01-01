@@ -23,6 +23,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -98,5 +99,17 @@ public class WorkspaceAppController {
     public ResponseEntity<IntegrationAppDTO> update(
             WorkspaceContext workspace, @PathVariable UUID id, @Valid @RequestBody UpdateAppDTO body) {
         return ResponseEntity.ok(apps.update(workspace.id(), id, body));
+    }
+
+    @DeleteMapping("/{id}")
+    @RequiresRecentSignIn
+    @Audited(ledger = AuditLedger.AUTH_EVENT, type = "INTEGRATION_APP_CHANGED")
+    @Operation(
+            operationId = "removeWorkspaceApp",
+            summary = "Remove an app from this workspace",
+            description = "Refused while a connection or a sign-in method uses the app.")
+    public ResponseEntity<Void> remove(WorkspaceContext workspace, @PathVariable UUID id) {
+        apps.remove(workspace.id(), id);
+        return ResponseEntity.noContent().build();
     }
 }

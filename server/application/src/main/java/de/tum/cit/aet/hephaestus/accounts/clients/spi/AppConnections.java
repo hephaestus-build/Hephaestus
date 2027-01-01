@@ -7,6 +7,4 @@ import org.jspecify.annotations.Nullable;
 
 public interface AppConnections {
     List<AppConnectionDTO> activeForApp(UUID app, @Nullable Long workspace);
-
-    long instanceAppCount(UUID app);
 }
