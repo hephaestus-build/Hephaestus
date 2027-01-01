@@ -41,6 +41,7 @@ class RecoveryJournal {
     private final OrganizationErasure erasure;
 
     /** Check all owners and identities before any erasure. Even a backup with the receipt can still hold the organization. */
+    @SuppressWarnings("PMD.PreserveStackTrace") // A refusal has no cause, because its text can quote an identity.
     void replay(RecoveryManifest manifest, BiFunction<OrganizationContext, List<Replay>, Runnable> prepare) {
         var hosts = organizations.all();
         var restored = hosts.stream().map(OrganizationContext::id).collect(Collectors.toSet());

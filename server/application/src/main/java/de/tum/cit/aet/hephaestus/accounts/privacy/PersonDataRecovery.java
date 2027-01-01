@@ -195,6 +195,7 @@ final class PersonDataRecovery implements SmartLifecycle {
         }
     }
 
+    @SuppressWarnings("PMD.PreserveStackTrace") // A refusal has no cause, because its text can quote an identity.
     private Runnable prepare(RecoveryManifest manifest, long organizationId, List<Replay> declared) {
         FailureReason reason = FailureReason.MANIFEST_INVALID;
         try {

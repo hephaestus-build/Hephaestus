@@ -306,14 +306,16 @@ class ItemEvidence implements WorkReads {
     private record Occurrence(long connectionId, Address address) {}
 
     @Override
-    public Matches follow(Read read, Follow query) {
+    public Matches follow(Read read, Follow asked) {
         var reader = read.reader();
+        // A caller says "links" for the mentions that each tool records.
+        var query = asked.relation().equals("links")
+                ? new Follow(asked.root(), "mentions", asked.incoming(), asked.page())
+                : asked;
         var kind = reader.kinds().get(query.root().kind());
         if (kind == null)
             return new Matches(List.of(), Optional.of(Gap.UNSUPPORTED), Optional.empty(), Optional.empty());
 
-        if (query.relation().equals("links"))
-            query = new Follow(query.root(), "mentions", query.incoming(), query.page());
         if (!query.relation().equals("mentions") && !kind.relations().containsKey(query.relation()))
             return new Matches(List.of(), Optional.of(Gap.UNSUPPORTED), Optional.empty(), Optional.empty());
         if (read.saved()) {
