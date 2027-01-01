@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Clock;
@@ -29,9 +30,7 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * Passwordless dev/test sign-in. Resolves (or just-in-time creates) a local {@link Account} and mints
  * the <em>same</em> cookie-JWT the OAuth success path does ({@link HephaestusJwtIssuer#issue}, so the token is {@code issued_jwt}-backed and revocable like any
- * real session), letting local dev and live E2E authenticate without an OAuth IdP. The account has no
- * SCM identity; workspace access for a dev {@code APP_ADMIN} comes from the super-admin elevation in
- * {@code WorkspaceContextFilter}.
+ * real session), letting local dev and live E2E authenticate without an OAuth IdP. Workspace access requires an explicit membership.
  *
  * <h2>Fail-closed in production</h2>
  * Gated by {@code hephaestus.auth.dev-login-enabled} (default {@code false} → the endpoint 404s, invisible).
@@ -93,7 +92,7 @@ public class DevLoginService {
      *
      * @param username    stable key for the dev account (synthetic email {@code <username>@dev.invalid})
      * @param displayName optional human label; defaults to {@code username}
-     * @param admin       when {@code true}, create/promote the account to {@code APP_ADMIN} (promote-only)
+     * @param admin       when {@code true}, grant organization administration and, on the first host, instance administration
      * @param request     the inbound request, for issuer audit (IP / user-agent)
      * @return the minted cookie-JWT the caller sets via {@code AuthSessionService.setCookie}
      * @throws ResponseStatusException 404 when the dev sign-in is disabled (invisible)
@@ -136,11 +135,15 @@ public class DevLoginService {
         Account account = accountRepository.findByPrimaryEmail(email).orElseGet(() -> {
             Account fresh = new Account(displayName != null && !displayName.isBlank() ? displayName : username);
             fresh.setPrimaryEmail(email);
-            fresh.setAppRole(admin ? Account.AppRole.APP_ADMIN : Account.AppRole.USER);
-            return accountRepository.save(fresh);
+            return fresh;
         });
-        if (admin && account.getAppRole() != Account.AppRole.APP_ADMIN) {
-            account.setAppRole(Account.AppRole.APP_ADMIN);
+        if (admin) {
+            account.setOrganizationAdmin(true);
+            if (OrganizationContext.current().orElseThrow().first()) {
+                account.setAppRole(Account.AppRole.APP_ADMIN);
+            }
+        }
+        if (account.getId() == null || admin) {
             account = accountRepository.save(account);
         }
         log.info("auth.dev-login: signed in dev account id={} admin={}", account.getId(), admin);
