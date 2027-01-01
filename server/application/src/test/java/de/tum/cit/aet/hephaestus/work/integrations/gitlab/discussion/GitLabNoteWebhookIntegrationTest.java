@@ -435,7 +435,8 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
     }
 
     private void assertNoReview() {
-        assertThat(events.inRepository(ScmDomainEvent.ReviewSubmitted.class, project.getId())).isEmpty();
+        assertThat(events.inRepository(ScmDomainEvent.ReviewSubmitted.class, project.getId()))
+                .isEmpty();
     }
 
     private List<BotCommandReceivedEvent> commands() {

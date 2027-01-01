@@ -7,9 +7,9 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads;
-import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabNotes;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabNotes.Author;
@@ -30,8 +30,27 @@ import tools.jackson.databind.json.JsonMapper;
 
 class GitLabReadTest extends BaseUnitTest {
     private static final Requests.Receiver OWNER = new Requests.Receiver(1, 2);
-    private static final GitLabSelection.Work WORK = new GitLabSelection.Work(OWNER, "4", "gitlab.merge_request",
-            44, 33, "org/repo", 12, 88, 77, "head", "now", "Fix", "", Set.of(), "OPEN", Instant.EPOCH, null, null, null, "base");
+    private static final GitLabSelection.Work WORK = new GitLabSelection.Work(
+            OWNER,
+            "4",
+            "gitlab.merge_request",
+            44,
+            33,
+            "org/repo",
+            12,
+            88,
+            77,
+            "head",
+            "now",
+            "Fix",
+            "",
+            Set.of(),
+            "OPEN",
+            Instant.EPOCH,
+            null,
+            null,
+            null,
+            "base");
     private final Requests.Transport transport = mock();
     private final GitLabSelection selection = mock();
     private final GitLabRead read = new GitLabRead(mock(), mock(), selection, mock(), mock(), mock(), mock());
@@ -43,8 +62,13 @@ class GitLabReadTest extends BaseUnitTest {
     }
 
     private Optional<Integration.State> current(Optional<String> thread) {
-        var integration = new GitLabIntegration().gitLabWork(read, selection, new GitLabObservations(), new GitLabActions(selection));
-        return integration.current(new Requests.ConnectionClient(OWNER, transport, integration.connect().reads()), "4", thread);
+        var integration = new GitLabIntegration()
+                .gitLabWork(read, selection, new GitLabObservations(), new GitLabActions(selection));
+        return integration.current(
+                new Requests.ConnectionClient(
+                        OWNER, transport, integration.connect().reads()),
+                "4",
+                thread);
     }
 
     @Test
@@ -110,18 +134,21 @@ class GitLabReadTest extends BaseUnitTest {
         when(selection.one(access, WORK.id(), false)).thenReturn(Optional.of(WORK));
         when(selection.times(WORK)).thenReturn(Map.of());
         var description = (ItemParts.Content) provider.open(access, WORK.address());
-        assertThat(description.value().parts()).extracting(part -> part.place())
+        assertThat(description.value().parts())
+                .extracting(part -> part.place())
                 .containsExactly("title", "body", "state", "createdAt");
         assertThat(provider.open(access, WORK.address().at("before"))).isEqualTo(ItemParts.Gap.UNAVAILABLE);
         when(transport.read(GitLabWorkRequests.REVISION, WORK.subject())).thenReturn(revision(44, false));
         var author = new Author(8, false);
         var reply = new Note(6, author, "It is in the description.", false, false, 44, Instant.EPOCH);
         var hidden = new Note(7, author, "Private", true, false, 44, Instant.EPOCH);
-        when(transport.read(GitLabNotes.DISCUSSIONS, WORK.subject())).thenReturn(List.of(
-                new Discussion("thread", List.of(reply)), new Discussion("internal", List.of(hidden))));
+        when(transport.read(GitLabNotes.DISCUSSIONS, WORK.subject()))
+                .thenReturn(
+                        List.of(new Discussion("thread", List.of(reply)), new Discussion("internal", List.of(hidden))));
         var root = new ItemParts.Address(WORK.kind(), WORK.id(), "discussion", Optional.empty(), Optional.empty());
         var whole = (ItemParts.Content) provider.open(access, root);
-        assertThat(whole.value().parts()).extracting(part -> part.place())
+        assertThat(whole.value().parts())
+                .extracting(part -> part.place())
                 .containsExactly("note:6:thread", "note:6:author", "note:6:createdAt", "note:6:body");
         assertThat(whole.value().parts()).allMatch(field -> field.byline() != null);
         assertThat(whole.gap()).isEmpty();
@@ -131,23 +158,29 @@ class GitLabReadTest extends BaseUnitTest {
         var member = matches.items().getFirst();
         assertThat(member.member()).contains("note:6");
         var thread = new Discussion("thread", List.of(reply));
-        when(selection.times(WORK)).thenReturn(Map.of("note:6", new GitLabSelection.Times(Instant.EPOCH.plusSeconds(1), null)));
+        when(selection.times(WORK))
+                .thenReturn(Map.of("note:6", new GitLabSelection.Times(Instant.EPOCH.plusSeconds(1), null)));
         assertThat(discussions.pin(WORK, 3, thread, reply)).contains(member);
         var undated = new Note(6, author, reply.body(), false, false, 44, null);
         when(selection.times(WORK)).thenReturn(Map.of("note:6", new GitLabSelection.Times(Instant.EPOCH, null)));
-        assertThat(discussions.pin(WORK, 3, new Discussion("thread", List.of(undated)), undated)).contains(member);
+        assertThat(discussions.pin(WORK, 3, new Discussion("thread", List.of(undated)), undated))
+                .contains(member);
         assertThat(discussions.pin(WORK, 3, new Discussion("thread", List.of(reply, hidden)), reply))
                 .isEmpty();
         var changed = new Note(6, author, "Edited.", false, false, 44, Instant.EPOCH);
-        assertThat(discussions.pin(WORK, 3, new Discussion("thread", List.of(changed)), changed)
-                        .orElseThrow().version())
+        assertThat(discussions
+                        .pin(WORK, 3, new Discussion("thread", List.of(changed)), changed)
+                        .orElseThrow()
+                        .version())
                 .isNotEqualTo(member.version());
         var content = (ItemParts.Content) provider.open(access, member);
         assertThat(content.writers()).containsExactly(new PersonIdentity(3, "8", null));
-        assertThat(content.value().parts()).extracting(part -> part.place()).containsExactly("thread", "author", "createdAt", "body");
+        assertThat(content.value().parts())
+                .extracting(part -> part.place())
+                .containsExactly("thread", "author", "createdAt", "body");
         assertThat(content.value().parts().getLast().content()).isEqualTo(reply.body());
-        when(transport.read(GitLabNotes.DISCUSSIONS, WORK.subject())).thenReturn(List.of(
-                new Discussion("thread", List.of(reply)), new Discussion("missing", List.of())));
+        when(transport.read(GitLabNotes.DISCUSSIONS, WORK.subject()))
+                .thenReturn(List.of(new Discussion("thread", List.of(reply)), new Discussion("missing", List.of())));
         var partial = (ItemParts.Content) provider.open(access, root);
         assertThat(partial.gap()).contains(ItemParts.Gap.INCOMPLETE);
         assertThat(partial.value().parts()).isEqualTo(whole.value().parts());

@@ -36,8 +36,8 @@ import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Objects;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import mockwebserver3.MockResponse;
@@ -133,8 +133,7 @@ class SlackClientTest extends BaseUnitTest {
         assertThatThrownBy(() -> dispatcher.perform(other, client, guard::add)).isInstanceOf(SecurityException.class);
         api.enqueue(answer("{\"ok\":true}"));
         assertThat(dispatcher.undo(reply, client, guard::add)).isEqualTo(ActionHandler.UndoResult.UNDONE);
-        assertThat(Objects.requireNonNull(api.takeRequest().getBody()).utf8())
-                .contains("ts=" + stamp, "channel=C1");
+        assertThat(Objects.requireNonNull(api.takeRequest().getBody()).utf8()).contains("ts=" + stamp, "channel=C1");
         assertThat(guard).containsExactly("chat.postMessage", "chat.update", "chat.delete");
     }
 

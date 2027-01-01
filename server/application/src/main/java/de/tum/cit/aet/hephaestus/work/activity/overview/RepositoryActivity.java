@@ -73,9 +73,11 @@ public class RepositoryActivity {
                 .param("workspaceId", workspaceId)
                 .param("from", Timestamp.from(from))
                 .param("to", Timestamp.from(to));
-        ReadableItems.Grants.of(features).numbers().forEach((name, values) ->
-                statement.param(name, new SqlArrayValue("bigint", (Object[]) values)));
-        var found = statement.query((row, number) -> new Act(
+        ReadableItems.Grants.of(features)
+                .numbers()
+                .forEach((name, values) -> statement.param(name, new SqlArrayValue("bigint", (Object[]) values)));
+        var found = statement
+                .query((row, number) -> new Act(
                         row.getLong("item_id"),
                         row.getString("item_kind"),
                         row.getLong("connection_id"),

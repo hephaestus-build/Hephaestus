@@ -33,9 +33,10 @@ class ScmRestrictedIdentitySweepTest extends BaseUnitTest {
         var readers = new LinkedBlockingQueue<Long>();
         var release = new CountDownLatch(1);
         when(requests.erasedWithoutTeam()).thenAnswer(call -> {
-            readers.add(TransactionSynchronizationManager.isActualTransactionActive()
-                    ? OrganizationJobs.requireCurrent().id()
-                    : 0L);
+            readers.add(
+                    TransactionSynchronizationManager.isActualTransactionActive()
+                            ? OrganizationJobs.requireCurrent().id()
+                            : 0L);
             release.await();
             return List.of();
         });

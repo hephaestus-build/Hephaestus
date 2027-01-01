@@ -79,8 +79,7 @@ public class GitHubPullRequestEventHandler extends WorkEventHandling<GitHubPullR
         if (context != null && context.repository() != null && prDto != null && refreshesAfter(event.actionType())) {
             syncService.refreshPullRequest(context.scopeId(), context.repository(), prDto.number(), attempt);
         }
-        if (context != null && context.repository() != null)
-            deliveries.pull(delivery, event, attempt);
+        if (context != null && context.repository() != null) deliveries.pull(delivery, event, attempt);
     }
 
     /** The actions after which the closing references, the rollup or the decision may have moved. */

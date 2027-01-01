@@ -57,9 +57,8 @@ class ItemEvidence implements WorkReads {
         this.index = index;
         this.fence = fence;
         parts = objects == null ? null : new SharedParts(index, objects, clock);
-        changesIndex = objects == null
-                ? null
-                : new ChangeInventory(this, new SharedParts(index, objects, clock, "inventory"));
+        changesIndex =
+                objects == null ? null : new ChangeInventory(this, new SharedParts(index, objects, clock, "inventory"));
     }
 
     @Override
