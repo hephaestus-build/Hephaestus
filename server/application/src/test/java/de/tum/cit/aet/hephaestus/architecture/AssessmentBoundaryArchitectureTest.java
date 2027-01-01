@@ -586,7 +586,7 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
         }
 
         @Override
-        default Candidates query(ItemAccess<AccessParameters> access, Query query) {
+        default Candidates query(ItemAccess<AccessParameters> access, ItemParts.Query query) {
             throw new UnsupportedOperationException();
         }
 

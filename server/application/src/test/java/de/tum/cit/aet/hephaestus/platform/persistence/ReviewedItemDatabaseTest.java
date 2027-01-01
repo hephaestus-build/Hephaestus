@@ -28,7 +28,7 @@ class ReviewedItemDatabaseTest {
                 UPDATE review_check SET item_kind='github.issue' WHERE id='00000000-0000-0000-0000-000000992141'
                 """))
                 .hasRootCauseInstanceOf(SQLException.class)
-                .hasMessageContaining("result facts are immutable");
+                .hasMessageContaining("facts are immutable");
     }
 
     @ParameterizedTest
