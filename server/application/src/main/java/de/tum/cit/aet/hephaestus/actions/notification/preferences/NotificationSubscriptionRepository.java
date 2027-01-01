@@ -9,9 +9,12 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @WorkspaceAgnostic(
         "Email subscriptions belong to native accounts across workspaces; query keys are account, kind or opaque unsubscribe token")
+@Transactional(readOnly = true)
 interface NotificationSubscriptionRepository extends JpaRepository<NotificationSubscription, UUID> {
     List<NotificationSubscription> findAllByAccountIdOrderByKind(long accountId);
 
@@ -27,6 +30,7 @@ interface NotificationSubscriptionRepository extends JpaRepository<NotificationS
     @Query("SELECT s.accountId FROM NotificationSubscription s WHERE s.kind = :kind AND s.enabled = true")
     List<Long> subscribedAccountIds(NotificationSubscriptionKind kind);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
             INSERT INTO notification_subscription
@@ -37,5 +41,6 @@ interface NotificationSubscriptionRepository extends JpaRepository<NotificationS
             """, nativeQuery = true)
     void insertEnabled(long accountId, String kind);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     void deleteAllByAccountId(long accountId);
 }

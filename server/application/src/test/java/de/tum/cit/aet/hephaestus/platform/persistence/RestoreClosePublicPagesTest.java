@@ -25,12 +25,13 @@ class RestoreClosePublicPagesTest {
 
     private static void choose(TestDatabase database, String allowed) {
         PracticeDatabase.execute(database, """
-                    INSERT INTO %1$s (id, public_usage_allowed, version) VALUES (1, %2$s, 7)
-                    ON CONFLICT (id) DO UPDATE SET public_usage_allowed = %2$s, version = 7""".formatted(TABLE, allowed));
+                    INSERT INTO organization (id, host, name) VALUES (9, 'example.test', 'Example');
+                    INSERT INTO %1$s (organization_id, public_usage_allowed, version) VALUES (9, %2$s, 7)
+                    ON CONFLICT (organization_id) DO UPDATE SET public_usage_allowed = %2$s, version = 7""".formatted(TABLE, allowed));
     }
 
     private static List<@Nullable String> choice(TestDatabase database) {
-        return read(database, "SELECT public_usage_allowed || ':' || version FROM %s WHERE id = 1".formatted(TABLE));
+        return read(database, "SELECT public_usage_allowed || ':' || version FROM %s ORDER BY organization_id".formatted(TABLE));
     }
 
     @Test
@@ -60,19 +61,19 @@ class RestoreClosePublicPagesTest {
     }
 
     @Test
-    void shouldStoreAClosedChoiceWhenTheInstanceHasNoRow() throws Exception {
+    void shouldCloseOrganizationsWithAndWithoutAChoice() throws Exception {
         var database = NativePracticeFixture.database("prod");
-        PracticeDatabase.execute(database, "DELETE FROM " + TABLE);
+        choose(database, "TRUE");
+        PracticeDatabase.execute(database, """
+                INSERT INTO organization (id, host, name) VALUES (10, 'other.test', 'Other')""");
 
         close(database);
 
         assertThat(choice(database))
                 .as("a page that an admin loaded without a row names version 0")
-                .hasSize(1)
-                .allSatisfy(choice -> assertThat(choice).startsWith("false:").isNotEqualTo("false:0"));
+                .containsExactly("false:8", "false:1");
     }
 
-    /** An older release still serves the page of each workspace that publishes one. */
     @ParameterizedTest
     @CsvSource({
         "public_usage_policy, restore did not close the Statistics page",
@@ -93,8 +94,8 @@ class RestoreClosePublicPagesTest {
     private static void openEverything(TestDatabase database) {
         choose(database, "TRUE");
         PracticeDatabase.execute(database, """
-                INSERT INTO account (id, display_name, public_activity_visible, version)
-                VALUES (11, 'Shown', TRUE, 3), (12, 'Said no', FALSE, 3)""");
+                INSERT INTO account (organization_id, id, display_name, public_activity_visible, version)
+                VALUES (9, 11, 'Shown', TRUE, 3), (9, 12, 'Said no', FALSE, 3)""");
     }
 
     private static void keepRows(TestDatabase database, String table) {

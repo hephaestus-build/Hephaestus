@@ -8,10 +8,13 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /** The discussions of one GitLab server. A caller proves its connection before it asks. */
 @WorkspaceAgnostic(
         "Discussions are shared by the workspaces of one GitLab server; a caller proves its connection first")
+@Transactional(readOnly = true)
 public interface DiscussionRepository extends JpaRepository<Discussion, Long> {
     /** An issue and a merge request never have the same row id, so one id names the work. */
     @WorkspaceAgnostic(
@@ -38,6 +41,7 @@ public interface DiscussionRepository extends JpaRepository<Discussion, Long> {
     @Query("SELECT d.id FROM Discussion d WHERE d.mergeRequest.id = :workId OR d.issue.id = :workId")
     List<Long> findIds(@Param("workId") long workId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic(
             "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Modifying(flushAutomatically = true)

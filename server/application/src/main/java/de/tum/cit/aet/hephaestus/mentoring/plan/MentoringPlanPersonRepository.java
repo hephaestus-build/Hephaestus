@@ -7,8 +7,11 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Each call needs the workspace bound ({@code OwnerScope.ofWorkspaceJob}). Without it, the tables show no row. */
+@Transactional(readOnly = true)
 interface MentoringPlanPersonRepository extends JpaRepository<MentoringPlanPerson, MentoringPlanPerson.Id> {
     record Named(UUID planId, MentoringPlanPerson.Role role, long accountId) {}
 
@@ -20,6 +23,7 @@ interface MentoringPlanPersonRepository extends JpaRepository<MentoringPlanPerso
         """)
     List<Named> findOfPlan(@Param("workspaceId") long workspaceId, @Param("planId") UUID planId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         INSERT INTO mentoring_plan_person(plan_id, role, account_id, workspace_id, created_at)
@@ -34,6 +38,7 @@ interface MentoringPlanPersonRepository extends JpaRepository<MentoringPlanPerso
             @Param("accountIds") Long[] accountIds,
             @Param("now") Instant now);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         DELETE FROM mentoring_plan_person WHERE workspace_id = :workspaceId AND plan_id = :planId AND role = :role
@@ -45,6 +50,7 @@ interface MentoringPlanPersonRepository extends JpaRepository<MentoringPlanPerso
             @Param("role") String role,
             @Param("kept") Long[] kept);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("""
         DELETE FROM MentoringPlanPerson n

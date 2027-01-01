@@ -7,8 +7,10 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 /** The feedback rows of one research export. */
+@Transactional(readOnly = true)
 interface ResearchFeedbackRepository extends Repository<Feedback, UUID> {
 
     /** At most {@code limit} pieces of feedback for the participants in the window. */

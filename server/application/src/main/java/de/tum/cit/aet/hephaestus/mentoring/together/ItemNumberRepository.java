@@ -9,10 +9,14 @@ import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /** The item's number. Each read of its plan after {@link #lock} sees a state that no other step changes. */
+@Transactional(readOnly = true)
 interface ItemNumberRepository extends Repository<ItemNumber, Long> {
     /** The item's number starts at zero with its first step. The caller has checked that the workspace has the item. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
             INSERT INTO item_news_head(item_id, workspace_id, n, revision)
@@ -42,6 +46,7 @@ interface ItemNumberRepository extends Repository<ItemNumber, Long> {
 
     record Head(long n, String revision) {}
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("DELETE FROM ItemNumber x WHERE x.workspaceId = :workspaceId")
     void deleteOf(@Param("workspaceId") long workspaceId);

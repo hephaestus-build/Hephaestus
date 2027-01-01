@@ -14,7 +14,10 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 interface ReviewFeedbackRepository extends Repository<ReviewFeedback, UUID> {
 
     @Query(value = """
@@ -23,6 +26,7 @@ interface ReviewFeedbackRepository extends Repository<ReviewFeedback, UUID> {
         """, nativeQuery = true)
     boolean boardWasWithheld(long workspaceId, UUID reviewId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         UPDATE review_feedback SET state='SILENT', reason='NOT_WRITTEN', changed_at=clock_timestamp()
@@ -154,6 +158,7 @@ interface ReviewFeedbackRepository extends Repository<ReviewFeedback, UUID> {
      * Deletes the people's records whose last change passed {@code cutoff} and whose feedback is gone. The records of
      * the work and of a board name nobody and go with their review. The caller binds the workspace.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         DELETE FROM review_feedback f WHERE f.workspace_id = :workspaceId

@@ -21,8 +21,10 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+@Transactional(readOnly = true)
 public interface MembershipRepository extends JpaRepository<Membership, Membership.Id> {
     String CURRENT_GRANT = """
             SELECT id FROM emergency_access
@@ -31,7 +33,6 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
             """;
 
     @Query(value = "SELECT EXISTS (" + CURRENT_GRANT + ")", nativeQuery = true)
-    @Transactional(readOnly = true)
     boolean hasEmergencyAccess(long workspaceId, long accountId);
 
     /** A concurrent revocation waits for the effect, or commits first and this read returns no grant. */
@@ -121,7 +122,6 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
           AND m.role = 'OWNER' AND a.status = 'ACTIVE'
         ORDER BY m.joined_at, m.account_id
         """, nativeQuery = true)
-    @Transactional(readOnly = true)
     List<Long> findOwnerAccountIds(@Param("workspaceId") long workspaceId);
 
     record WorkspaceOwner(Long workspaceId, Long accountId) {}
@@ -197,6 +197,7 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
      *
      * @param source {@code PERSON} or {@code PROVIDER}; an {@code OWNER} keeps {@code PERSON} whatever it names
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         UPDATE membership SET left_at = GREATEST(:at, joined_at), joined_directly = false,
@@ -258,6 +259,7 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
             @Param("withoutSources") boolean withoutSources,
             @Param("providerIds") Collection<Long> providerIds);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @WorkspaceAgnostic("Account absorption spans workspaces")
     @Query(value = """
@@ -289,7 +291,6 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
         """, nativeQuery = true)
     int absorbAccount(@Param("target") long target, @Param("source") long source);
 
-    @Transactional(readOnly = true)
     Optional<Membership> findByWorkspace_IdAndId_AccountId(Long workspaceId, Long accountId);
 
     /** The membership, locked so that an erasure cannot delete it while it changes. */
@@ -330,6 +331,7 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
      *
      * @return 0 if the account is no current member
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         UPDATE membership SET get_started_hidden_at = CASE WHEN :hidden THEN COALESCE(get_started_hidden_at, now()) END
@@ -341,6 +343,7 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
             @Param("hidden") boolean hidden);
 
     /** @return 0 if the account is no current member */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         UPDATE membership SET onboarding_seen_revision = :revision
@@ -449,6 +452,7 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
      * A new membership of an account that joins by its own act through a workspace join link. A membership row that
      * exists stays as it is.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         INSERT INTO membership (workspace_id, account_id, role, role_source, hidden, review_selected,
@@ -463,6 +467,7 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
             @Param("source") String source);
 
     /** An ended membership that comes back by the account's own act. A current one stays as it is. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         UPDATE membership SET left_at = NULL, role = :role, role_source = :source, joined_directly = true,
@@ -476,6 +481,7 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
             @Param("source") String source);
 
     /** The invitation now holds a membership that a connection made, so it stays when that connection gives it no more. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         UPDATE membership SET joined_directly = true
@@ -512,6 +518,7 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
     @Query("DELETE FROM Membership wm WHERE wm.workspace.id = :workspaceId")
     void deleteAllByWorkspaceId(@Param("workspaceId") Long workspaceId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @WorkspaceAgnostic("Account erasure or verified absorption removes memberships across workspaces")
     @Query("DELETE FROM Membership m WHERE m.id.accountId = :accountId")

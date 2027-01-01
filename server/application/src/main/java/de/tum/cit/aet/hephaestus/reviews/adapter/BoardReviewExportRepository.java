@@ -10,8 +10,10 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 /** The checks of the board reviews that one account asked for. */
+@Transactional(readOnly = true)
 interface BoardReviewExportRepository extends Repository<ReviewCheck, UUID> {
 
     @WorkspaceAgnostic("The self-service export reads the board reviews that the account asked for in every workspace")

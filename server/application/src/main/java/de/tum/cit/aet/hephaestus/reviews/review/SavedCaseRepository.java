@@ -10,8 +10,11 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Saved cases. All reads bind the caller and workspace in addition to the account policy. */
+@Transactional(readOnly = true)
 interface SavedCaseRepository extends Repository<CalibrationCapture, UUID> {
     /** The columns of {@link CaptureRow}, in its order. */
     String CAPTURE = """
@@ -63,6 +66,7 @@ interface SavedCaseRepository extends Repository<CalibrationCapture, UUID> {
     @NativeQuery("SELECT workspace_id,account_id FROM public.calibration_owners()")
     List<Owner> findOwners();
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
             INSERT INTO calibration_capture(id,workspace_id,account_id,item_id,item_version,captured_at,digest,dependencies,note,note_edited_at)
@@ -72,6 +76,7 @@ interface SavedCaseRepository extends Repository<CalibrationCapture, UUID> {
             """)
     int insertCapture(@Param("row") CaptureRow row, @Param("note") @Nullable String note);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
             UPDATE calibration_capture SET note=CAST(:note AS varchar),note_edited_at=clock_timestamp()
@@ -83,6 +88,7 @@ interface SavedCaseRepository extends Repository<CalibrationCapture, UUID> {
             @Param("id") UUID id,
             @Param("note") @Nullable String note);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery(
             "UPDATE calibration_capture SET runtime_case=CAST(:data AS jsonb) WHERE workspace_id=:workspaceId AND account_id=:accountId AND id=:id AND runtime_case IS NULL")
@@ -125,6 +131,7 @@ interface SavedCaseRepository extends Repository<CalibrationCapture, UUID> {
             @Param("accountId") long accountId,
             @Param("captureId") UUID captureId);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
             DELETE FROM calibration_capture WHERE workspace_id=:workspaceId AND account_id=:accountId AND id=:id

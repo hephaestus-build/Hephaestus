@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** The deadline of the latest credential that a provider throttled on each connection. */
 @Repository
+@Transactional(readOnly = true)
 public interface ProviderCredentialPauseRepository extends JpaRepository<ProviderCredentialPause, Long> {
 
     /** The deadline of this credential generation, while it lasts. */

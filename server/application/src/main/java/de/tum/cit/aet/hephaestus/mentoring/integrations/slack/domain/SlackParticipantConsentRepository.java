@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -13,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
  * {@code StatementInspector} requires; the upsert is an {@code INSERT … ON CONFLICT} (INSERTs are exempt — creating a
  * row that already names its workspace cannot leak across tenants).
  */
+@Transactional(readOnly = true)
 public interface SlackParticipantConsentRepository
         extends JpaRepository<SlackParticipantConsent, SlackParticipantConsent.Id> {
     String DECISION = """
@@ -83,5 +85,6 @@ public interface SlackParticipantConsentRepository
             @Param("decidedAt") Instant decidedAt);
 
     /** Workspace purge: delete every consent row for one workspace. */
+    @Transactional(propagation = Propagation.MANDATORY)
     long deleteByWorkspaceId(Long workspaceId);
 }

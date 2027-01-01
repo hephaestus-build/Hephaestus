@@ -5,9 +5,11 @@ import java.util.List;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Whom a connected group makes a member of the workspace. {@link GroupWorkspaceMembers} applies it and {@link GroupRoster} shows it. */
 @WorkspaceAgnostic("The caller holds the connection that owns the group tree")
+@Transactional(readOnly = true)
 interface GroupRosterQueries extends Repository<Group, Long> {
 
     /**

@@ -6,12 +6,14 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The reads of a connection that only an App installation needs. Only a GitHub connection has a value in the column of
  * the installation ({@code ck_connection_provider_ids}), so no query names the kind.
  */
 @org.springframework.stereotype.Repository
+@Transactional(readOnly = true)
 interface InstallationConnectionRepository extends Repository<Connection, Long> {
     @Query(
             "SELECT c.repositorySelectionGeneration FROM Connection c WHERE c.workspaceId=:workspaceId AND c.id=:connectionId")

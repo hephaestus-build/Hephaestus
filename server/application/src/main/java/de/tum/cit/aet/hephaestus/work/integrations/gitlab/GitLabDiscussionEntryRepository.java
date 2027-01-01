@@ -8,8 +8,10 @@ import java.util.Set;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Which entries of one item's discussion GitLab's tables still have. */
+@Transactional(readOnly = true)
 interface GitLabDiscussionEntryRepository extends Repository<Note, Long> {
     /** The kind is the name of a {@code DiscussionEntries.Kind}. */
     record Row(String kind, long id) {}

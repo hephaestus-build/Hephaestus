@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** The projects of one GitLab server. {@link ProjectObservationStore} writes them. A caller proves its connection first. */
 @WorkspaceAgnostic("Projects are shared by the workspaces of one GitLab server; a caller proves its connection first")
+@Transactional(readOnly = true)
 public interface ProjectRepository extends JpaRepository<Project, Long> {
     /** What the adapter checks before a workspace connects a project. */
     record Candidate(long id, long nativeId, long providerId, String path) {}
@@ -43,6 +44,7 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
     @Query(value = "SELECT p.id FROM gitlab.project p WHERE p.id = :id FOR UPDATE NOWAIT", nativeQuery = true)
     Optional<Long> claimForDeletion(@Param("id") long id);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = "DELETE FROM gitlab.project WHERE id = :id", nativeQuery = true)
     void deleteClaimed(@Param("id") long id);

@@ -9,9 +9,12 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 @WorkspaceAgnostic("Instance-owned provider capacity, shared across workspaces.")
+@Transactional(readOnly = true)
 public interface LlmCallPoolRepository extends JpaRepository<LlmCallPool, Long> {
 
     /** What a permit is decided on, read under the pool row lock, with the cooldown left on the database clock. */
@@ -67,6 +70,7 @@ public interface LlmCallPoolRepository extends JpaRepository<LlmCallPool, Long> 
     Optional<Admission> lockAdmission(@Param("id") long id);
 
     /** A waiting run retries every two seconds. Its place is a hint, never a grant or a charge. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         WITH renewed AS (
@@ -82,6 +86,7 @@ public interface LlmCallPoolRepository extends JpaRepository<LlmCallPool, Long> 
         """, nativeQuery = true)
     void waitForTurn(long pool, long workspace, UUID run);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         DELETE FROM llm_call_permit WHERE (CAST(:pool AS bigint) IS NULL OR pool_id=:pool) AND worker_id='runtime'
@@ -89,6 +94,7 @@ public interface LlmCallPoolRepository extends JpaRepository<LlmCallPool, Long> 
         """, nativeQuery = true)
     void leaveQueue(@Nullable Long pool, long workspace, UUID run);
 
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(value = """
         DELETE FROM llm_call_permit WHERE worker_id='runtime' AND state='WAITING'
@@ -97,6 +103,7 @@ public interface LlmCallPoolRepository extends JpaRepository<LlmCallPool, Long> 
     void expireWaiters();
 
     /** Extends the pool's cooldown to at least {@code millis} from now; a later cooldown stays. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(
             value = "UPDATE llm_call_pool SET updated_at = clock_timestamp(), no_call_before = GREATEST(no_call_before,"
@@ -105,6 +112,7 @@ public interface LlmCallPoolRepository extends JpaRepository<LlmCallPool, Long> 
     int coolDown(@Param("id") long id, @Param("millis") long millis);
 
     /** Writes what the provider taught; the caller holds the pool row lock. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(
             value =
@@ -114,6 +122,7 @@ public interface LlmCallPoolRepository extends JpaRepository<LlmCallPool, Long> 
     int learned(@Param("id") long id, @Param("limit") int limit, @Param("credit") int credit);
 
     /** Lowers the limit and starts a new mark; the caller holds the pool row lock. */
+    @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query(
             value = "UPDATE llm_call_pool SET updated_at = clock_timestamp(), learned_limit = :limit, limit_credit = 0,"
