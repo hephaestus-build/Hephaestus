@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineWebhookEvents;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
+import de.tum.cit.aet.hephaestus.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
@@ -144,8 +145,8 @@ class OutlineSubjectKeyDeriverTest extends BaseUnitTest {
                         event,
                         Optional.of("4"),
                         Optional.of("p"),
-                        Optional.of("c"),
-                        Optional.of("p"),
+                        Optional.of(new MessageId("c")),
+                        Optional.of(new MessageId("p")),
                         Observation.Actor.PERSON,
                         Optional.of("writer"),
                         Optional.empty(),

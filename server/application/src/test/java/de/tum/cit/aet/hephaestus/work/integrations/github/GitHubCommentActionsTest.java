@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ActionDispatcher;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests;
 import de.tum.cit.aet.hephaestus.connections.integrations.UnconfirmedAction;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubCalls;
@@ -40,9 +41,11 @@ class GitHubCommentActionsTest implements Requests.Transport {
             new ActionDispatcher(new GitHubActions(subjects).actions(), key -> Optional.ofNullable(receipts.get(key)));
     private final Requests.ConnectionClient client =
             new Requests.ConnectionClient(new Requests.Receiver(1, 2), this, requests.reads());
-    private final Integration.State current = new Integration.State("head", "readers", "review:7", "open");
+    private final Integration.State current =
+            new Integration.State(new ProviderVersion("head"), "readers", "review:7", "open");
     private final ActionInput.Address thread = new ActionInput.Address("4", Optional.of("7"));
-    private final List<Message> messages = new ArrayList<>(List.of(new Message(7, new Author(11), "Why?", null, null, Instant.EPOCH)));
+    private final List<Message> messages =
+            new ArrayList<>(List.of(new Message(7, new Author(11), "Why?", null, null, Instant.EPOCH)));
     private final GitHubCalls.Access github = mock(GitHubCalls.Access.class, call -> {
         if (call.getMethod().getName().equals("read")) {
             assertThat(call.getArgument(2, String.class))

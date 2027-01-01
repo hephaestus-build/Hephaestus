@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Kind;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncRun;
@@ -233,7 +234,7 @@ class FigmaCourseTest {
 
     private UnconfirmedAction<?> action(
             ActionDispatcher dispatcher, ConnectionClient client, String name, ActionInput input) {
-        var state = new Integration.State("41", "workspace", "", "");
+        var state = new Integration.State(new ProviderVersion("41"), "workspace", "", "");
         return new UnconfirmedAction<>(
                 client.principal(),
                 name,

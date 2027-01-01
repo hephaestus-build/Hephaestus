@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Finding;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
+import de.tum.cit.aet.hephaestus.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Cause;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
@@ -268,11 +269,11 @@ public class IntegrationActions implements ActionAdapter {
     }
 
     @Transactional(readOnly = true)
-    public Set<Finding> findings(long workspaceId, long connectionId, String item, String message) {
-        return rows.placements(workspaceId, connectionId, item, message).stream()
+    public Set<Finding> findings(long workspaceId, long connectionId, String item, MessageId message) {
+        return rows.placements(workspaceId, connectionId, item, message.value()).stream()
                 .map(row -> mapper.readValue(row, Receipt.class))
                 .flatMap(receipt -> receipt.parts().stream())
-                .filter(part -> part.location().object().equals(message))
+                .filter(part -> part.location().object().equals(message.value()))
                 .flatMap(part -> part.findings().stream())
                 .collect(Collectors.toUnmodifiableSet());
     }

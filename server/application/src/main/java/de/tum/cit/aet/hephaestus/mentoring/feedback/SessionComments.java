@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Finding;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
+import de.tum.cit.aet.hephaestus.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Cause;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.mentoring.provenance.ProvenanceRecord;
@@ -24,6 +25,7 @@ import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.work.api.ObservedItems;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -245,7 +247,9 @@ class SessionComments {
                         || said.findingId() == null
                         || target.itemId() != item
                         || target.itemVersion() == null
-                        || !current.seen().version().equals(descriptor.readRevision(target.itemVersion())))
+                        || !current.seen()
+                                .version()
+                                .equals(descriptor.providerVersion(new ItemVersion(target.itemVersion(), null))))
                     return refuse(ws, item, send);
                 pins.put(entry, said.findingId());
                 findings.add(new Finding(
@@ -300,7 +304,7 @@ class SessionComments {
                     item,
                     current.owner().connection(),
                     event,
-                    Objects.requireNonNull(inputs.get("message")),
+                    new MessageId(Objects.requireNonNull(inputs.get("message"))),
                     current.thread().orElseThrow(),
                     current.seen().version());
             if (question.isEmpty()) return refuse(ws, item, send);

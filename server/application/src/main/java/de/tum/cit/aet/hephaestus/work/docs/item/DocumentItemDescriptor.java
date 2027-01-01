@@ -1,11 +1,13 @@
 package de.tum.cit.aet.hephaestus.work.docs.item;
 
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.work.evidence.ReviewPart;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersionScheme;
 import de.tum.cit.aet.hephaestus.work.spi.OccasionKind;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewCapabilities;
@@ -25,8 +27,8 @@ public class DocumentItemDescriptor implements ItemDescriptor {
     }
 
     @Override
-    public String readRevision(String reviewVersion) {
-        return DocumentEvents.readRevision(reviewVersion);
+    public ProviderVersion providerVersion(ItemVersion revision) {
+        return new ProviderVersion(DocumentEvents.readRevision(revision.value()));
     }
 
     @Override

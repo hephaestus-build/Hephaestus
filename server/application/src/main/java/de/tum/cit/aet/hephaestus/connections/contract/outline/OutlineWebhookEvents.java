@@ -2,10 +2,12 @@ package de.tum.cit.aet.hephaestus.connections.contract.outline;
 
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
+import de.tum.cit.aet.hephaestus.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Actor;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Kind;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.List;
@@ -113,10 +115,10 @@ public final class OutlineWebhookEvents implements Integration.Listen<OutlineWeb
                 kind,
                 Long.toString(delivery.itemId()),
                 event,
-                Optional.of(Long.toString(delivery.revision())),
+                Optional.of(new ProviderVersion(Long.toString(delivery.revision()))),
                 parent.or(() -> message),
-                message,
-                parent,
+                message.map(MessageId::new),
+                parent.map(MessageId::new),
                 delivery.actor(),
                 delivery.subject(),
                 switch (kind) {

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentoring.runtime;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionDeliveries;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionWoken;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -99,7 +100,8 @@ public class SessionWakes {
                 item,
                 wake.session(),
                 wake.id().toString(),
-                input.path("version").asString(),
+                new AnotherLook.Revision.Observed(
+                        new ProviderVersion(input.path("version").asString())),
                 question,
                 wake.cause());
         var answer = reviews.request(look, () -> deliveries.holdsObjection(wake, item));

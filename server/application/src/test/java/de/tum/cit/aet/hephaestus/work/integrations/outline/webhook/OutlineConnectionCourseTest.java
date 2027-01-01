@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.PartReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply.ThrottleException;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.UnconfirmedAction;
@@ -117,7 +118,7 @@ class OutlineConnectionCourseTest extends BaseUnitTest {
 
     private UnconfirmedAction<?> action(String name, String key, ActionInput input) {
         var act = dispatcher.declaration("outline." + name);
-        var target = act.target(input, new State("1", "team", "question", "open"));
+        var target = act.target(input, new State(new ProviderVersion("1"), "team", "question", "open"));
         return new UnconfirmedAction<>(client.principal(), act.binding().name(), key, key, target);
     }
 
@@ -148,7 +149,7 @@ class OutlineConnectionCourseTest extends BaseUnitTest {
         when(documents.matchesCurrent(1, 5, DOCUMENT, "collection", 3)).thenReturn(true);
         assertThat(integration.connect().inspect(client).subject()).isEqualTo(BOT);
         var original = integration.current(client, "17", Optional.of(QUESTION)).orElseThrow();
-        assertThat(original.version()).isEqualTo("3");
+        assertThat(original.version()).isEqualTo(new ProviderVersion("3"));
         assertThat(original.threadState()).isEqualTo("open");
         assertThat(wiki.writes).isEmpty();
         send(reply());
@@ -243,7 +244,7 @@ class OutlineConnectionCourseTest extends BaseUnitTest {
         assertThat(route.effect()).isEqualTo(EventRouter.Effect.TURN);
         assertThat(route.to()).isEqualTo(EventRouter.Destination.SHARED);
         assertThat(route.source().event().thread()).contains(QUESTION);
-        assertThat(route.source().event().version()).contains("3");
+        assertThat(route.source().event().version()).contains(new ProviderVersion("3"));
         assertThat(route.source().event().messageAddress()).contains(address.at("discussion"));
         assertThat(wiki.writes).isEmpty();
     }
