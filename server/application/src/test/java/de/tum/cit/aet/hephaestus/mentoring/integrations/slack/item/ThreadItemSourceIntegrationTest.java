@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -885,7 +886,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
             practices.create(new PracticeVersionService.NewPractice(
                     item.workspaceId(),
                     "state-the-decision",
-                    item.kind(),
+                    PracticeKind.of(item.kind()),
                     new PracticeDefinition(
                             definition.name(),
                             definition.reviewOn(),

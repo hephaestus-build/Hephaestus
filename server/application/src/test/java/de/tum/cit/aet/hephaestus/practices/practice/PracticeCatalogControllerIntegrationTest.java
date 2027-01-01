@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.practice;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
@@ -29,7 +30,6 @@ import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -242,7 +242,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "wire-definition",
-                new ItemKind("scm.pull_request"),
+                new PracticeKind("change"),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,
@@ -268,7 +268,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "mode-definition",
-                new ItemKind("scm.pull_request"),
+                new PracticeKind("change"),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,
@@ -311,7 +311,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "copy-definition",
-                new ItemKind("scm.pull_request"),
+                new PracticeKind("change"),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,
@@ -505,7 +505,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
         return versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 slug,
-                new ItemKind("scm.pull_request"),
+                new PracticeKind("change"),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,
@@ -568,7 +568,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
         versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "slug-in-use",
-                new ItemKind("scm.pull_request"),
+                new PracticeKind("change"),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,
@@ -600,7 +600,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "stale-definition",
-                new ItemKind("scm.pull_request"),
+                new PracticeKind("change"),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,
@@ -649,7 +649,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "practice-save",
-                new ItemKind("scm.pull_request"),
+                new PracticeKind("change"),
                 definition,
                 originalGroup.getId(),
                 3,
@@ -740,7 +740,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 local.getId(),
                 "local-practice",
-                new ItemKind("scm.pull_request"),
+                new PracticeKind("change"),
                 definition,
                 localGroup.getId(),
                 3,
@@ -748,7 +748,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
         versions.create(new PracticeVersionService.NewPractice(
                 foreign.getId(),
                 "foreign-practice",
-                new ItemKind("scm.pull_request"),
+                new PracticeKind("change"),
                 definition,
                 foreignGroup.getId(),
                 0,
@@ -814,7 +814,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
         versions.create(new PracticeVersionService.NewPractice(
                 foreign.getId(),
                 "foreign-practice",
-                new ItemKind("scm.pull_request"),
+                new PracticeKind("change"),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,
@@ -843,7 +843,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "invalid-definition",
-                new ItemKind("scm.pull_request"),
+                new PracticeKind("change"),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,
@@ -871,7 +871,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "stored-guidance",
-                new ItemKind("scm.pull_request"),
+                new PracticeKind("change"),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,

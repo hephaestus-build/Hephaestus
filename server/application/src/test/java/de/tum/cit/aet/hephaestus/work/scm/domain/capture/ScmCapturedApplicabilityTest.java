@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.practices.version.AppliesWhen;
@@ -387,7 +388,7 @@ class ScmCapturedApplicabilityTest extends BaseUnitTest {
                             .toList());
             assertThat(BUNDLED_GATES.values())
                     .extracting(CatalogPracticeDocument::kind)
-                    .containsOnly(new ItemKind("scm.pull_request"));
+                    .containsOnly(new PracticeKind("change"));
         }
 
         @Test

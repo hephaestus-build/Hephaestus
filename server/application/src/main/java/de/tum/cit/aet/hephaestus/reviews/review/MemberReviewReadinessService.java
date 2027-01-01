@@ -7,18 +7,11 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.MemberReviewReadinessDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewReadinessBlocker;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
-import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
 import java.util.List;
-import java.util.Map;
-import java.util.function.Function;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -49,7 +42,6 @@ public class MemberReviewReadinessService {
         var reviewing = reviewingPractices(workspaceId);
         var events = reviewing.stream()
                 .flatMap(practice -> practice.reviewOn().events().stream())
-                .map(ItemEventName::value)
                 .distinct()
                 .sorted()
                 .toList();
@@ -88,15 +80,10 @@ public class MemberReviewReadinessService {
      * reviews nothing.
      */
     private List<PracticeDefinition> reviewingPractices(long workspaceId) {
-        Map<ItemKind, ItemDescriptor> descriptors =
-                items.all().stream().collect(Collectors.toMap(ItemDescriptor::kind, Function.identity()));
         return practices.inUse(workspaceId).stream()
-                .flatMap(practice -> {
-                    var descriptor = descriptors.get(practice.kind());
-                    if (descriptor == null) return Stream.empty();
-                    return gate.selectable(practice, descriptor).stream()
-                            .filter(definition -> definition.about() != null);
-                })
+                .flatMap(practice -> practice.kind().descriptors(items.all()).stream()
+                            .flatMap(descriptor -> gate.selectable(practice, descriptor).stream())
+                            .filter(definition -> definition.about() != null))
                 .toList();
     }
 }

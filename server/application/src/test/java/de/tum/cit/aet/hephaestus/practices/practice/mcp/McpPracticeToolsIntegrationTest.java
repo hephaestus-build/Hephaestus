@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.practice.mcp;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
@@ -8,7 +9,6 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
@@ -120,7 +120,7 @@ class McpPracticeToolsIntegrationTest extends RealAuthIntegrationTest {
         versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 "mcp-listed",
-                new ItemKind("scm.pull_request"),
+                new PracticeKind("change"),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,

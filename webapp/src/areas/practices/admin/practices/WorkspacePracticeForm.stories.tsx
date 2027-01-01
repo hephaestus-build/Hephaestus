@@ -218,7 +218,7 @@ export const CreateSends = meta.story({
 		await expect(createSubmit).toHaveBeenCalledOnce();
 		await expect(createSubmit.mock.lastCall?.[0]).toMatchObject({
 			slug: "clear-review-context",
-			kind: "scm.pull_request",
+			kind: "change",
 			position: null,
 			definition: {
 				name: "Clear review context",

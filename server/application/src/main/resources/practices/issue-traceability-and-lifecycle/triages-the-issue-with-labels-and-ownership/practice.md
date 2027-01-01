@@ -1,12 +1,12 @@
 ---
 format: hephaestus.practice/1
 name: Classify the issue the way the project classifies issues
-kind: scm.issue
+kind: issue
 group: issue-traceability-and-lifecycle
 reviewOn:
   events:
-    - scm.issue.opened
-    - scm.issue.updated
+    - opened
+    - new_version
   state: {}
 about: AUTHOR
 reads:

@@ -53,6 +53,7 @@ class OffPracticeMilestones {
         var moments = itemOptions.require(kind).events().stream()
                 .filter(event -> event.occasion() != OccasionKind.CONTINUING)
                 .map(ItemEventDefinition::name)
+                .map(ItemEventName::common)
                 .collect(Collectors.toSet());
         return practices.stream()
                 .filter(practice -> modes.getOrDefault(practice.id(), FeedbackMode.OFF) == FeedbackMode.OFF)

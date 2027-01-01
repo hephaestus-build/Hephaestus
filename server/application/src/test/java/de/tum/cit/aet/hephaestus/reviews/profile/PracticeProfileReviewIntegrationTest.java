@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.profile;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
@@ -24,7 +25,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
-import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.time.Duration;
@@ -195,13 +195,13 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
             definition = DefinitionTestFixtures.withAbout(
                     DefinitionTestFixtures.withReviewOn(
                             definition,
-                            new ReviewOn(List.of(new ItemEventName("scm.pull_request_review.submitted")), Map.of())),
+                            new ReviewOn(List.of("submitted"), Map.of())),
                     AboutRole.REVIEWER);
         }
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 scenario.workspace().getId(),
                 "history-" + UUID.randomUUID(),
-                item.getKind(),
+                PracticeKind.of(item.getKind()),
                 definition,
                 null,
                 0,

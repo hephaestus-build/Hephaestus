@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.catalog;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -163,7 +164,7 @@ class CatalogEntryServiceIntegrationTest extends AbstractWorkspaceIntegrationTes
         String slug = "removed-" + UUID.randomUUID();
         var original = DefinitionTestFixtures.definition();
         var retained = DefinitionTestFixtures.rename(original, "Retained definition");
-        var document = new CatalogPracticeDocument(new ItemKind("scm.pull_request"), null, original);
+        var document = new CatalogPracticeDocument(new PracticeKind("change"), null, original);
         var row = new CatalogEntry(CatalogEntryType.PRACTICE, slug);
         row.setKind(document.kind());
         row.setDefinition(mapper.valueToTree(new CatalogPracticeDocument(document.kind(), null, retained).content()));
@@ -334,8 +335,8 @@ class CatalogEntryServiceIntegrationTest extends AbstractWorkspaceIntegrationTes
         var kind = new ItemKind("scm.issue");
         var local = DefinitionTestFixtures.definition(kind, "Local issue practice", "Issue criteria", null);
         var row = new CatalogEntry(CatalogEntryType.PRACTICE, original.slug());
-        row.setKind(kind);
-        row.setDefinition(mapper.valueToTree(new CatalogPracticeDocument(kind, null, local).content()));
+        row.setKind(PracticeKind.of(kind));
+        row.setDefinition(mapper.valueToTree(new CatalogPracticeDocument(PracticeKind.of(kind), null, local).content()));
         row.setBase(mapper.valueToTree(original.shipped()));
         entries.saveAndFlush(row);
         var current = catalog.practice(original.slug());

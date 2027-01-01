@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeFilters.MAX_CANDIDATE_PINS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -123,7 +124,7 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 ws,
                 "other-" + UUID.randomUUID().toString().substring(0, 8),
-                scenario.item().getKind(),
+                PracticeKind.of(scenario.item().getKind()),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,
@@ -194,7 +195,7 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
         var other = versions.create(new PracticeVersionService.NewPractice(
                 ws,
                 "personal-only",
-                scenario.item().getKind(),
+                PracticeKind.of(scenario.item().getKind()),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,

@@ -78,9 +78,14 @@ public class PracticeItemEventCoverage {
     }
 
     public Set<ItemEventName> eventsOf(PracticeFacts practice) {
-        return new LinkedHashSet<>(json.convertValue(practice.current().definition(), PracticeDefinition.class)
-                .reviewOn()
-                .events());
+        var selected = json.convertValue(practice.current().definition(), PracticeDefinition.class)
+                .reviewOn().events();
+        Set<ItemEventName> events = new LinkedHashSet<>();
+        for (var descriptor : practice.kind().descriptors(eventOptions.all())) {
+            descriptor.events().stream().map(ItemEventDefinition::name)
+                    .filter(name -> selected.contains(name.common())).forEach(events::add);
+        }
+        return events;
     }
 
     private Set<ItemEventName> offeredEvents() {

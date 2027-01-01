@@ -16,7 +16,7 @@ export const meta = {
 };
 
 export default (async ({ practices }) => {
-	const issue = work.as("scm.issue");
+	const issue = work.as("issue");
 	const { state } = issue.record;
 	if (state === "OPEN") {
 		return perPerson(practices, async () => ({

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static de.tum.cit.aet.hephaestus.reviews.check.CheckTestFixtures.facts;
 import static de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.change;
 import static de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.message;
@@ -2205,7 +2206,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         if (item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW))
             definition = DefinitionTestFixtures.withAbout(
                     DefinitionTestFixtures.withReviewOn(
-                            definition, new ReviewOn(List.of(ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED), Map.of())),
+                            definition, new ReviewOn(List.of(ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED.common()), Map.of())),
                     AboutRole.REVIEWER);
         return scenario(fixture, item, definition);
     }
@@ -2215,7 +2216,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var practice = practiceVersions.create(new PracticeVersionService.NewPractice(
                 fixture.workspace().getId(),
                 "progress-" + UUID.randomUUID(),
-                item.kind(),
+                PracticeKind.of(item.kind()),
                 definition,
                 null,
                 0,

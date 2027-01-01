@@ -15,7 +15,7 @@ async function defaultReview(
 ) {
 	bindWorkflow({
 		work: {
-			kind: "scm.pull_request_review",
+			kind: "review",
 			name: "Invoice review",
 			parts: async () => parts,
 			as: () => {

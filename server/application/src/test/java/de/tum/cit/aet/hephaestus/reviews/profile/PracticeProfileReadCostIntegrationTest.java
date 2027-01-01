@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.profile;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
@@ -819,7 +820,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
         return practiceVersions.create(new PracticeVersionService.NewPractice(
                 scenario.workspace().getId(),
                 slug,
-                scenario.item().getKind(),
+                PracticeKind.of(scenario.item().getKind()),
                 definition,
                 null,
                 1,

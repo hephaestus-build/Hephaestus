@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -178,7 +179,7 @@ class DisabledIntegrationHistoryIntegrationTest extends AbstractSlackAndOutlineO
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 scenario.workspace().getId(),
                 "history-" + ref.itemId(),
-                ref.kind(),
+                PracticeKind.of(ref.kind()),
                 DefinitionTestFixtures.definition(ref.kind(), "Describe the work", "Explain the purpose.", null),
                 null,
                 0,
