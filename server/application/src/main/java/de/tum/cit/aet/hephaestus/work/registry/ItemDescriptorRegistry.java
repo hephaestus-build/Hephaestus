@@ -82,8 +82,10 @@ public class ItemDescriptorRegistry {
     public Optional<SourceKind> openedSource(String nativeKind, String part) {
         var kinds = all().stream()
                 .filter(item -> item.kind().value().equals(nativeKind) && item.reviewable())
-                .flatMap(item -> item.reviewParts().stream())
-                .filter(source -> source.followFrom().isEmpty() && source.part().equals(part))
+                .flatMap(item -> item.reviewParts().stream()
+                        .filter(source -> source.followFrom().isEmpty())
+                        .filter(source -> source.part().equals(part)
+                                || part.equals(item.rest().get(source.kind()))))
                 .map(ReviewPart::kind)
                 .distinct()
                 .limit(2)
