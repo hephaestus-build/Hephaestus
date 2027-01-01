@@ -70,6 +70,13 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
             List.of(provider.integration()),
             List.of(this));
     private boolean readable = true;
+    private boolean answering = true;
+
+    @Override
+    public boolean answering(Source source) {
+        return answering;
+    }
+
     private boolean loseAnswer;
     private int writes;
 
@@ -160,8 +167,11 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
     }
 
     private ActionResult send(Source source, boolean started) {
-        var raw = mapper.valueToTree(
-                new IntegrationActions.Payload(source, mapper.valueToTree(new Message("comment", COMMENT, "text"))));
+        var raw = mapper.valueToTree(new IntegrationActions.Payload(
+                source,
+                mapper.valueToTree(
+                        new Message("comment", COMMENT, source.action().equals("react") ? "👀" : "text")),
+                source.action().equals("react")));
         return actions.execute(new ActionAttempt(
                 UUID.randomUUID(),
                 1L,
@@ -220,6 +230,8 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
         confirmed("edit");
         when(permissions.permits(OWNER, Integration.Operation.REPLY, false)).thenReturn(false);
         assertThat(send(source("reply", false), false)).isInstanceOf(ActionResult.Abandoned.class);
+        assertThat(send(source("react", true), false)).isInstanceOf(ActionResult.Defer.class);
+        answering = false;
         when(permissions.permits(OWNER, Integration.Operation.REACT, true)).thenReturn(true);
         when(egress.deliveryAllowed("remove")).thenReturn(true);
         assertThat(send(source("react", true), false)).isInstanceOf(ActionResult.Done.class);

@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.ActionHandler.Location;
 import de.tum.cit.aet.hephaestus.connections.contract.ActionHandler.Performed;
 import de.tum.cit.aet.hephaestus.connections.contract.EventRouter.Finding;
 import de.tum.cit.aet.hephaestus.connections.contract.Integration;
+import de.tum.cit.aet.hephaestus.connections.contract.Integration.Operation;
 import de.tum.cit.aet.hephaestus.connections.contract.Observation.Cause;
 import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.contract.Requests.ConnectionClient;
@@ -55,6 +56,9 @@ public class IntegrationActions implements ActionAdapter {
         boolean hold(Source source);
 
         ConnectionClient client(Principal owner);
+
+        /** False once a turn has ended, including cancellation, refusal, expiry and loss of its lease. */
+        boolean answering(Source source);
     }
 
     public record Source(
@@ -79,6 +83,10 @@ public class IntegrationActions implements ActionAdapter {
                 throw new IllegalArgumentException("A delivery needs a decision, an item and at least one part");
         }
 
+        Source withdrawal() {
+            return new Source(owner, cause, authority, decision, item, thread, seen, action, key, true, findings);
+        }
+
         String id(boolean removal) {
             return id(removal, key);
         }
@@ -89,7 +97,7 @@ public class IntegrationActions implements ActionAdapter {
         }
     }
 
-    record Payload(Source source, JsonNode target) {}
+    record Payload(Source source, JsonNode target, boolean acknowledgement) {}
 
     record Part(Location location, Set<Finding> findings) {}
 
@@ -149,7 +157,36 @@ public class IntegrationActions implements ActionAdapter {
             @Nullable Long account,
             @Nullable PersonIdentity recipient,
             Instant expiresAt) {
+        return queue(source, target, account, recipient, expiresAt, false);
+    }
+
+    /** Both rows commit together. The withdrawal waits in the same lane even if the answering process exits. */
+    @Transactional
+    public void acknowledge(
+            Source source,
+            Object reaction,
+            @Nullable Long account,
+            @Nullable PersonIdentity recipient,
+            Instant expiresAt) {
+        var declaration = dispatcher(source).declaration(source.action());
+        if (source.undo()
+                || declaration.operation() != Operation.REACT
+                || declaration.undo().isEmpty())
+            throw new IllegalArgumentException("Only a reaction that can be removed can acknowledge a question");
+        queue(source, reaction, account, recipient, expiresAt, true);
+        queue(source.withdrawal(), reaction, account, recipient, null, true);
+    }
+
+    private UUID queue(
+            Source source,
+            Object target,
+            @Nullable Long account,
+            @Nullable PersonIdentity recipient,
+            @Nullable Instant expiresAt,
+            boolean acknowledgement) {
         var binding = dispatcher(source).declaration(source.action()).binding();
+        if (source.undo() && !(binding instanceof ActionHandler.ReversibleAction<?>))
+            throw new IllegalArgumentException("This action cannot be undone");
         if (!binding.input().isInstance(target))
             throw new IllegalArgumentException("Wrong input for " + source.action());
         var request = ActionRequest.keyedByIdempotency(
@@ -157,7 +194,7 @@ public class IntegrationActions implements ActionAdapter {
                 source.owner().workspace(),
                 source.id(false),
                 source.id(source.undo()),
-                mapper.valueToTree(new Payload(source, mapper.valueToTree(target))),
+                mapper.valueToTree(new Payload(source, mapper.valueToTree(target), acknowledgement)),
                 new ActionRequest.Options(
                         account,
                         6,
@@ -181,7 +218,9 @@ public class IntegrationActions implements ActionAdapter {
 
     @Override
     public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode raw, boolean writeStarted) {
-        var source = payload(workspaceId, raw).source();
+        var payload = payload(workspaceId, raw);
+        var source = payload.source();
+        if (payload.acknowledgement() && !source.undo() && !authority(source).answering(source)) return false;
         var operation = dispatcher(source).declaration(source.action()).operation();
         return authority(source).hold(source) && permissions.permits(source.owner(), operation, source.undo());
     }
@@ -219,11 +258,18 @@ public class IntegrationActions implements ActionAdapter {
         var source = payload.source();
         var dispatcher = dispatcher(source);
         var action = action(payload, dispatcher);
+        if (payload.acknowledgement() && source.undo() && !attempt.writeStarted()) {
+            if (rows.confirmed(source.owner().workspace(), source.id(false)).isEmpty())
+                return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
+            if (authority(source).answering(source)) return new ActionResult.Defer(Duration.ofSeconds(2));
+        }
         var client = authority(source).client(source.owner());
         if (attempt.writeStarted() || attempt.lookFirst()) {
             var result = dispatcher.find(action, client);
             if (result instanceof Resolution.Confirmed confirmed && !source.undo())
-                return new ActionResult.Done(receipt(source, confirmed.result()), null);
+                return new ActionResult.Done(
+                        receipt(source, confirmed.result()),
+                        confirmed.result().locations().getFirst().object());
             if (result instanceof Resolution.Absent && source.undo()) return new ActionResult.Done(null);
             if (attempt.writeStarted() && !(source.undo() && result instanceof Resolution.Confirmed))
                 return result instanceof Resolution.Absent
@@ -253,7 +299,9 @@ public class IntegrationActions implements ActionAdapter {
                     case UNKNOWN -> new ActionResult.Reread(RETRY);
                 };
             return switch (dispatcher.perform(action, client, guard)) {
-                case Performed done -> new ActionResult.Done(receipt(source, done), null);
+                case Performed done ->
+                    new ActionResult.Done(
+                            receipt(source, done), done.locations().getFirst().object());
                 case ActionHandler.Failure.REFUSED -> new ActionResult.Failed(ActionStopReason.REJECTED);
                 case ActionHandler.Failure.UNKNOWN -> new ActionResult.Reread(RETRY);
             };
