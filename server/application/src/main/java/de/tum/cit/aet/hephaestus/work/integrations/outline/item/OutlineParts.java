@@ -1,0 +1,309 @@
+package de.tum.cit.aet.hephaestus.work.integrations.outline.item;
+
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Target;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.ItemAccess;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineDocumentPermission;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineReaders;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository.Entry;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineAccess.Access;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineIntegration.Scope;
+import java.net.URI;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Stream;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+
+@Component
+@ConditionalOnServerRole
+@ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true")
+@RequiredArgsConstructor
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+class OutlineParts implements ItemParts<Scope> {
+    private static final String DOCUMENT = DocumentEvents.DOCUMENT.value();
+    private static final Map<String, Kind> KINDS = Map.of(
+            DOCUMENT,
+            new Kind(
+                    "document",
+                    "An Outline collection contains documents. Read the current text and check the discussion before answering. A revision records a saved change.",
+                    "Filter by words in the title or collection name. Leave the filter empty to list documents.",
+                    Map.of(
+                            "body",
+                            "Read the title and Markdown text at this revision.",
+                            "collection",
+                            "Read the collection name when the reader can open the collection.",
+                            "comments",
+                            "Read comments and replies. The anchorText is the passage the author chose.",
+                            "revisions",
+                            "List saved revisions by ID and time.",
+                            "attachments",
+                            "List image and file references without downloading them."),
+                    Map.of(
+                            "links",
+                            "Follow document links. In the other direction, find documents that link here.",
+                            "children",
+                            "Find child documents, or the parent in the other direction.")));
+
+    private final OutlineAccess reading;
+    private final OutlineWorkRepository documents;
+    private final OutlineReaders viewers;
+    private final OutlineDocumentPermission permissions;
+    private final GitProviderRegistry providers;
+
+    @Override
+    public Map<String, Kind> kinds() {
+        return KINDS;
+    }
+
+    @Override
+    public boolean shareWithMembers() {
+        return true;
+    }
+
+    private Optional<Access> grant(ItemAccess<Scope> access) {
+        var reader = access.parameters().reader();
+        return reading.of(reader.workspaceId(), reader.accountId(), Long.toString(reader.connectionId())).stream()
+                .filter(a -> reader.origin().equals(a.server().origin())
+                        && reader.version().lifecycle() == a.reader().lifecycle()
+                        && reader.version().credential() == a.reader().credential()
+                        && reader.subjects().containsAll(a.reader().subjects()))
+                .findFirst();
+    }
+
+    private List<Entry> entries(
+            ItemAccess<Scope> access, Access grant, long item, @Nullable String slug, @Nullable String backlink) {
+        if (item != 0
+                && access.permitted()
+                        .filter(ids -> !ids.contains(Long.toString(item)))
+                        .isPresent()) return List.of();
+        var server = grant.server();
+        var allowed = viewers.permittedSubjects(
+                server, documents.subjects(server.workspaceId(), server, grant.reader(), item));
+        return documents
+                .entries(
+                        server.workspaceId(),
+                        server,
+                        grant.reader(),
+                        item,
+                        allowed.toArray(String[]::new),
+                        slug,
+                        backlink)
+                .stream()
+                .filter(e -> access.permitted()
+                        .map(ids -> ids.contains(Long.toString(e.item())))
+                        .orElse(true))
+                .toList();
+    }
+
+    private Optional<Entry> one(ItemAccess<Scope> access, Access grant, Address address) {
+        if (!DOCUMENT.equals(address.kind())) return Optional.empty();
+        var rows = entries(access, grant, Long.parseLong(address.item()), null, null);
+        return rows.size() == 1 ? Optional.of(rows.getFirst()) : Optional.empty();
+    }
+
+    private static Address body(long item) {
+        return new Address(DOCUMENT, Long.toString(item), "body", Optional.empty(), Optional.empty());
+    }
+
+    Optional<Target> parse(ItemAccess<Scope> access, OutlineLinks.Destination destination) {
+        return grant(access).flatMap(grant -> {
+            var rows = entries(access, grant, 0, destination.slug(), null);
+            return rows.size() == 1
+                    ? Optional.of(
+                            destination.target(Long.toString(rows.getFirst().item())))
+                    : Optional.empty();
+        });
+    }
+
+    Optional<String> slug(ItemAccess<Scope> access, Address address) {
+        return grant(access).flatMap(g -> one(access, g, address)).map(Entry::slug);
+    }
+
+    @Override
+    public Optional<String> visibility(ItemAccess<Scope> access, Address address) {
+        if (!(open(access, address) instanceof Content result)) return Optional.empty();
+        var digest =
+                new CanonicalDigest().add(address.part()).add(result.value().version());
+        for (var part : result.value().parts())
+            digest.add(part.place()).add(part.kind().name()).add(part.content());
+        return Optional.of(digest.hex());
+    }
+
+    @Override
+    public Answer open(ItemAccess<Scope> access, Address address) {
+        var grant = grant(access).orElse(null);
+        if (grant == null) return Gap.REFUSED;
+        var entry = one(access, grant, address).orElse(null);
+        if (entry == null) return Gap.REFUSED;
+        var server = grant.server();
+        var rows = reading.rows(grant, entry.item(), 1);
+        if (rows.isEmpty()) return Gap.UNAVAILABLE;
+        var first = rows.getFirst();
+        if (first.documentId() != entry.id() || first.revision() != entry.revision()) return Gap.UNAVAILABLE;
+        var provider = providers.findProviderId("OUTLINE", Objects.requireNonNull(server.serverUrl()));
+        if (provider.isEmpty()) return Gap.REFUSED;
+        var writers = permissions.identities(server.workspaceId(), entry.id());
+        var page = new OutlinePage(
+                address.item(),
+                Long.toString(entry.revision()),
+                Set.copyOf(writers),
+                provider.get(),
+                server.providerTeamId());
+        return switch (address.part()) {
+            case "collection" -> page.collection(address, entry.collection());
+            case "comments" -> page.comments(address, reading.comments(grant, first));
+            case "revisions" -> page.revisions(address, rows);
+            case "body", "attachments" ->
+                documents
+                        .content(server.workspaceId(), server, grant.reader(), entry.item(), first)
+                        .map(c -> page.body(
+                                address, URI.create(access.parameters().reader().origin()), entry.title(), c.body()))
+                        .orElse(Gap.UNAVAILABLE);
+            default -> Gap.UNSUPPORTED;
+        };
+    }
+
+    Optional<ItemContent> document(ItemAccess<Scope> access, String id) {
+        var address = new Address(DOCUMENT, id, "body", Optional.empty(), Optional.empty());
+        return open(access, address) instanceof Content content ? Optional.of(content.value()) : Optional.empty();
+    }
+
+    List<ItemContent> list(ItemAccess<Scope> access, int offset, int limit) {
+        return matches(access, "")
+                .skip(offset)
+                .limit(limit)
+                .flatMap(row -> document(access, row.address().item()).stream())
+                .toList();
+    }
+
+    long count(ItemAccess<Scope> access) {
+        return matches(access, "").count();
+    }
+
+    private Stream<Located> matches(ItemAccess<Scope> access, String filter) {
+        var text = filter.toLowerCase(Locale.ROOT);
+        return grant(access).stream()
+                .flatMap(g -> entries(access, g, 0, null, null).stream())
+                .filter(e -> contains(e.title(), text) || contains(e.collection(), text))
+                .map(e -> new Located(
+                        access.parameters().connectionId(),
+                        body(e.item()).at(Long.toString(e.revision())),
+                        Optional.empty()));
+    }
+
+    private static boolean contains(@Nullable String value, String text) {
+        return text.isEmpty()
+                || (value != null && value.toLowerCase(Locale.ROOT).contains(text));
+    }
+
+    @Override
+    public Matches find(List<ItemAccess<Scope>> imports, Find find) {
+        var items = new LinkedHashMap<String, Located>();
+        imports.stream()
+                .sorted(Comparator.comparingLong(a -> a.parameters().connectionId()))
+                .flatMap(a -> matches(a, find.filter()))
+                .forEach(located -> items.putIfAbsent(located.address().item(), located));
+        var page = find.page();
+        var rows =
+                items.values().stream().skip(page.offset()).limit(page.limit()).toList();
+        return new Matches(rows, Optional.of(Gap.INCOMPLETE), next(items.size(), page), Optional.empty());
+    }
+
+    private static Optional<Page> next(int size, Page page) {
+        int offset = page.offset() + page.limit();
+        return offset < size ? Optional.of(new Page(offset, page.limit())) : Optional.empty();
+    }
+
+    @Override
+    public Candidates query(ItemAccess<Scope> access, Query query) {
+        var page = query.page();
+        if (query instanceof Find find) {
+            var result = find(List.of(access), find);
+            return new Candidates(
+                    result.items().stream().map(Located::address).toList(),
+                    result.gap(),
+                    result.next(),
+                    result.completeAt());
+        }
+        var root = query instanceof Search search ? search.root() : ((Follow) query).root();
+        if (!(open(access, root) instanceof Content content)) return gap(Gap.REFUSED);
+        List<Address> items;
+        if (query instanceof Search search) {
+            var value = content.value();
+            var text = search.text().toLowerCase(Locale.ROOT);
+            items = value.parts().stream()
+                    .filter(p -> contains(p.content(), text))
+                    .map(p -> new Address(
+                            DOCUMENT, root.item(), root.part(), Optional.of(p.place()), Optional.of(value.version())))
+                    .toList();
+            if (content.gap().isEmpty() && page.offset() == 0 && items.size() <= page.limit())
+                return new Candidates(items, Optional.empty(), Optional.empty(), Optional.of(value.version()));
+        } else {
+            items = follow(access, (Follow) query, content.value());
+        }
+        return new Candidates(
+                items.stream().skip(page.offset()).limit(page.limit()).toList(),
+                Optional.of(Gap.INCOMPLETE),
+                next(items.size(), page),
+                Optional.empty());
+    }
+
+    private static Candidates gap(Gap reason) {
+        return new Candidates(List.of(), Optional.of(reason), Optional.empty(), Optional.empty());
+    }
+
+    private List<Address> follow(ItemAccess<Scope> access, Follow follow, ItemContent value) {
+        var root = follow.root();
+        var scope = access.parameters();
+        long item = Long.parseLong(root.item());
+        if (follow.relation().equals("children")) {
+            return documents.relatives(scope.workspaceId(), List.of(item)).stream()
+                    .filter(r -> r.connection() == scope.connectionId() && r.parent() == follow.incoming())
+                    .map(r -> body(r.targetItem()))
+                    .filter(a -> visibility(access, a).isPresent())
+                    .toList();
+        }
+        if (!follow.relation().equals("links")) return List.of();
+        if (!follow.incoming())
+            return links(access, value)
+                    .distinct()
+                    .filter(a -> visibility(access, a).isPresent())
+                    .toList();
+        var slug = slug(access, root);
+        var grant = grant(access);
+        if (slug.isEmpty() || grant.isEmpty()) return List.of();
+        var results = new ArrayList<Address>();
+        for (var entry : entries(access, grant.get(), 0, null, slug.get())) {
+            var address = body(entry.item()).at(Long.toString(entry.revision()));
+            if (open(access, address) instanceof Content document
+                    && links(access, document.value()).anyMatch(a -> a.item().equals(root.item())))
+                results.add(address);
+        }
+        return results;
+    }
+
+    private Stream<Address> links(ItemAccess<Scope> access, ItemContent value) {
+        return value.parts().stream()
+                .flatMap(p -> p.links().stream())
+                .flatMap(uri -> OutlineLinks.parse(uri).flatMap(destination -> parse(access, destination)).stream())
+                .map(Target::address);
+    }
+}
