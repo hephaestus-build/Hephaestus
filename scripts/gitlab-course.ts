@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { text } from "node:stream/consumers";
+import { CourseModel } from "../runtime/test/course-model.ts";
 import { startCourseRuntime } from "../runtime/test/course-runtime.ts";
 import {
 	courseModelProbe,
@@ -101,6 +102,17 @@ const file = {
 	diff: "@@ -0,0 +1 @@\n+const limit = input || 10;\n",
 };
 const pages = new Set<string>();
+const courseModel = new CourseModel({
+	title: "limits.ts",
+	passage: failure,
+	place: "limits.ts#L1",
+	explanation,
+	comment,
+	objection,
+	correction,
+	discussion: "discussion",
+});
+const diffReads: string[] = [];
 const reads = new Set<string>();
 const notes: Record<string, unknown>[] = [];
 const edits: string[] = [];
@@ -359,6 +371,16 @@ function registration(method: string, path: string, raw: string) {
 	return null;
 }
 
+function diffs() {
+	reads.add("diffs");
+	// GitLab can announce one file before it returns the diff. Repeat the fault after judgment.
+	const first = diffReads.length === 0;
+	const afterJudgment =
+		courseModel.stage !== "review" && diffReads.every((stage) => stage === "review");
+	diffReads.push(courseModel.stage);
+	return first || afterJudgment ? [] : [file];
+}
+
 function discussion(method: string, path: string, raw: string) {
 	if (path === awards && method === "GET") {
 		return acknowledged ? [eyes] : [];
@@ -381,8 +403,7 @@ function discussion(method: string, path: string, raw: string) {
 		return [];
 	}
 	if (path === `${mr}/diffs`) {
-		reads.add("diffs");
-		return [file];
+		return diffs();
 	}
 	if (path === `${mr}/discussions`) {
 		reads.add("discussions");
@@ -562,6 +583,18 @@ async function course() {
 		},
 		{ seconds: 75, pause: 750 },
 	);
+	assert.deepEqual(
+		diffReads.filter((stage) => stage === "review"),
+		["review", "review"],
+	);
+	assert.ok(
+		!diffReads.includes("comment") && !diffReads.includes("edit"),
+		"Close verifies stored files",
+	);
+	assert.ok(
+		diffReads.filter((stage) => stage === "recheck").length >= 2,
+		"Verify the inline position at delivery",
+	);
 	assert.equal(notes.length, 2, "One comment and one objection");
 	assert.equal(edits.length, 1, "One correction despite the repeated delivery");
 }
@@ -594,16 +627,7 @@ const server = createServer((request, response) => {
 server.listen(port, "127.0.0.1");
 await once(server, "listening");
 try {
-	await using runtime = await startCourseRuntime({
-		title: "limits.ts",
-		passage: failure,
-		place: "limits.ts#L1",
-		explanation,
-		comment,
-		objection,
-		correction,
-		discussion: "discussion",
-	});
+	await using runtime = await startCourseRuntime(courseModel);
 	try {
 		await course();
 		runtime.verify();
