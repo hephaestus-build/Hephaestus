@@ -118,7 +118,7 @@ export async function javaRequest(
 	};
 	const signal = AbortSignal.timeout(15_000);
 	const payload = JSON.stringify({ op, key, body, workspace });
-	const send =  async () =>
+	const send = async () =>
 		env.JAVA.fetch(`http://java/internal/runtime/${op}`, {
 			method: "POST",
 			headers,
