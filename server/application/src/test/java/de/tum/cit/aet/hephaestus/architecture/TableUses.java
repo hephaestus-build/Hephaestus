@@ -170,6 +170,8 @@ final class TableUses {
      * both have the name of a table.
      */
     private static final Set<String> SCHEMAS = Set.of("public", "lifecycle_private");
+    /** The schemas of a module. Each other schema with a name belongs to a tool. {@link TableOwners} names their owners. */
+    private static final Set<String> MODULE_SCHEMAS = Set.of("reviews");
     /** Row locks, conflict clauses and trigger events name the word but update no table that follows. */
     private static final Pattern NO_UPDATE =
             Pattern.compile("\\b(?:for|no key|do|before|after|or|on) $", Pattern.CASE_INSENSITIVE);
@@ -478,6 +480,7 @@ final class TableUses {
             int point = use.used().indexOf('.');
             if (point < 0) continue;
             String tool = use.used().substring(0, point);
+            if (MODULE_SCHEMAS.contains(tool)) continue;
             if (!use.user().startsWith(tool + ".") && !use.user().contains(".integrations." + tool + "."))
                 outside.add(use);
         }

@@ -222,6 +222,9 @@ class TableUsesTest {
         uses.add(new Borders.Use(name("context.integrations.gitlab.entities.items.IssueSync"), "gitlab.issue"));
         uses.add(new Borders.Use("gitlab.note", "gitlab.issue"));
         uses.add(new Borders.Use("gitlab.issue", "account"));
+        // The schema of a module is no tool. Its owner comes from TableOwners, as for a table of public.
+        uses.add(new Borders.Use(name("mentoring.Mentor"), "reviews.dispute"));
+        uses.add(new Borders.Use("feedback", "reviews.finding"));
 
         assertThat(TableUses.outsideItsTool(uses)).containsExactlyInAnyOrderElementsOf(refused);
     }
