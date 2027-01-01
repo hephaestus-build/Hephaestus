@@ -75,6 +75,8 @@ class ClusterLockIntegrationTest extends BaseIntegrationTest {
         }
         assertThat(locks.call(name, Duration.ZERO, () -> "ran")).isEmpty();
         dying.abort(Runnable::run);
+        // The pool counts the connection as used until it is closed.
+        dying.close();
         assertThat(locks.call(name, Duration.ofSeconds(5), () -> "ran")).contains("ran");
     }
 
