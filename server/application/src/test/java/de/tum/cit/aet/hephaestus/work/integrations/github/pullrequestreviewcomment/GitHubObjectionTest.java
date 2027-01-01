@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -75,7 +76,7 @@ class GitHubObjectionTest {
         when(steps.claimEvent()).thenReturn(true, false);
         // The reply is missing from the first live read. The second matches, and the third is a replay.
         TestEventAttempt.handleIn(1L, 2L, handler, payload, steps);
-        org.mockito.Mockito.verify(steps, org.mockito.Mockito.never()).claimEvent();
+        verify(steps, never()).claimEvent();
         TestEventAttempt.handleIn(1L, 2L, handler, payload, steps);
         TestEventAttempt.handleIn(1L, 2L, handler, payload, steps);
         var route = ArgumentCaptor.forClass(EventRouter.Route.class);
