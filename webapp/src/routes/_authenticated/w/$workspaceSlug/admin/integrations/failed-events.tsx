@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 
-import { FailedEvents } from "@/areas/connections/admin/integrations/FailedEvents";
+import { WorkspaceFailedEvents } from "@/areas/connections/admin/integrations/WorkspaceFailedEvents";
 import { useWorkspaceFailedEvents } from "@/areas/connections/hooks/use-failed-events";
 import { PageBack, workspaceIntegrationsBackParent } from "@/components/patterns/details/PageBack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
@@ -26,7 +26,7 @@ function WorkspaceFailedEventsPage() {
 				title={PAGE_LABELS["failed-events"]}
 				description="The workspace may be missing changes from these events. Give the event number and time to your instance operator so they can check the server log."
 			/>
-			<FailedEvents {...useWorkspaceFailedEvents(workspaceSlug)} />
+			<WorkspaceFailedEvents {...useWorkspaceFailedEvents(workspaceSlug)} />
 		</PageLayout>
 	);
 }

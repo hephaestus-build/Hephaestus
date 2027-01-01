@@ -87,10 +87,6 @@ export const INSTANCE_ROUTES = {
 		heading: "Practice catalog",
 		mustReach: ["Include Keep changes small for workspaces", "Include Retired work for workspaces"],
 	},
-	"/_authenticated/admin/failed-events": {
-		url: "/admin/failed-events",
-		heading: "Workspaces",
-	},
 	"/_authenticated/admin/feedback": { url: "/admin/feedback", heading: "Product feedback" },
 	"/_authenticated/admin/github-installations": {
 		url: "/admin/github-installations",

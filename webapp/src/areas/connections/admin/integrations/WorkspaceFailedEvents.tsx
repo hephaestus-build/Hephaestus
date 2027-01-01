@@ -57,7 +57,7 @@ function statusOf({ failedAt, replayedAt }: FailedEvent): keyof typeof STATUS_DE
 
 const SKELETON_COLUMNS = ["w-28", "w-40", "w-24", "w-24", "w-28", "w-20"];
 
-export interface FailedEventsProps {
+export interface WorkspaceFailedEventsProps {
 	/** The failed events, and the events replayed on this page. */
 	state: PanelState<{ events: FailedEvent[] } & MorePages>;
 	/** The events whose replay request has no answer yet. */
@@ -66,7 +66,7 @@ export interface FailedEventsProps {
 }
 
 /** The events from connected tools that Hephaestus stopped trying to handle, each with its replay. */
-export function FailedEvents({ state, replaying, onReplay }: FailedEventsProps) {
+export function WorkspaceFailedEvents({ state, replaying, onReplay }: WorkspaceFailedEventsProps) {
 	if (state.status === "error") {
 		return (
 			<QueryErrorAlert

@@ -92,7 +92,6 @@ export const handlers = [
 	http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/feedback-plan", () =>
 		HttpResponse.json({ n: 0, entries: [], canDecide: false } satisfies FeedbackPlan),
 	),
-	http.get("*/admin/failed-events", () => HttpResponse.json({ content: [] })),
 	http.get("*/workspaces/:workspaceSlug/notices", () => HttpResponse.json([])),
 	http.get("*/workspaces/:workspaceSlug/failed-events", () => HttpResponse.json({ content: [] })),
 	http.get("*/admin/provider-resource-cleanup", () =>

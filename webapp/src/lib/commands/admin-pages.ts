@@ -157,12 +157,6 @@ export function instanceEntries(chromeWorkspace?: string): NavigationEntry[] {
 					tab: installations.tab,
 					link: installations.link(chromeWorkspace),
 				},
-				{
-					id: "instance-failed-events",
-					tab: "Failed events",
-					link: linkOptions({ to: "/admin/failed-events", search }),
-					keywords: ["replay", "webhook", "event"],
-				},
 			],
 		},
 		{

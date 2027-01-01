@@ -137,7 +137,6 @@ describe("commandList", () => {
 		expect(idsIn(commands, "Instance administration")).toStrictEqual([
 			"instance-administration",
 			"github-installations",
-			"instance-failed-events",
 			"practice-catalog",
 			"instance-ai-models",
 			"instance-ai-usage",

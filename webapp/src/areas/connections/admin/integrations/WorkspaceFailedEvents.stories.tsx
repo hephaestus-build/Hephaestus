@@ -4,7 +4,7 @@ import preview from "#.storybook/preview";
 import type { FailedEvent } from "@/api/types.gen";
 import { hoursBefore, minutesAfter } from "@/stories/story-clock";
 
-import { FailedEvents } from "./FailedEvents";
+import { WorkspaceFailedEvents } from "./WorkspaceFailedEvents";
 
 const failed: FailedEvent = {
 	id: 4821,
@@ -38,7 +38,7 @@ const replayed: FailedEvent = {
 const paging = { hasMore: false, isLoadingMore: false, onLoadMore: fn() };
 
 const meta = preview.meta({
-	component: FailedEvents,
+	component: WorkspaceFailedEvents,
 	parameters: { layout: "padded" },
 	args: {
 		state: { status: "ready", events: [failed, failedAgain, replayed], ...paging },

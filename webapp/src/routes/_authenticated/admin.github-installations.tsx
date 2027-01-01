@@ -94,7 +94,7 @@ function AdminGitHubInstallationsPage() {
 	return (
 		<PageLayout>
 			<PageHeader
-				title={PAGE_LABELS["github-installations"]}
+				title={PAGE_LABELS["instance-workspaces"]}
 				description={
 					creationPolicy === undefined
 						? "Review pending GitHub App installations and previous decisions."

@@ -60,7 +60,6 @@ const WORKSPACE_DESTINATIONS: Destination[] = [
 const INSTANCE_DESTINATIONS: Destination[] = [
 	["/admin", "Overview"],
 	["/admin/github-installations", "Workspaces"],
-	["/admin/failed-events", "Workspaces"],
 	["/admin/catalog", "Practice catalog"],
 	["/admin/models", "AI models"],
 	["/admin/usage", "AI models"],

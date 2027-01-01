@@ -34,7 +34,6 @@ import { Route as JoinWorkspaceSlugRouteImport } from './routes/join.$workspaceS
 import { Route as AuthenticatedAdminIndexRouteImport } from './routes/_authenticated/admin.index'
 import { Route as AuthenticatedAdminAuditRouteImport } from './routes/_authenticated/admin.audit'
 import { Route as AuthenticatedAdminCatalogRouteImport } from './routes/_authenticated/admin.catalog'
-import { Route as AuthenticatedAdminFailedEventsRouteImport } from './routes/_authenticated/admin.failed-events'
 import { Route as AuthenticatedAdminFeedbackRouteImport } from './routes/_authenticated/admin.feedback'
 import { Route as AuthenticatedAdminGithubInstallationsRouteImport } from './routes/_authenticated/admin.github-installations'
 import { Route as AuthenticatedAdminIntegrationAppsRouteImport } from './routes/_authenticated/admin.integration-apps'
@@ -231,12 +230,6 @@ const AuthenticatedAdminCatalogRoute =
   AuthenticatedAdminCatalogRouteImport.update({
     id: '/catalog',
     path: '/catalog',
-    getParentRoute: () => AuthenticatedAdminRoute,
-  } as any)
-const AuthenticatedAdminFailedEventsRoute =
-  AuthenticatedAdminFailedEventsRouteImport.update({
-    id: '/failed-events',
-    path: '/failed-events',
     getParentRoute: () => AuthenticatedAdminRoute,
   } as any)
 const AuthenticatedAdminFeedbackRoute =
@@ -676,7 +669,6 @@ export interface FileRoutesByFullPath {
   '/w/$workspaceSlug': typeof AuthenticatedWWorkspaceSlugRouteRouteWithChildren
   '/admin/audit': typeof AuthenticatedAdminAuditRoute
   '/admin/catalog': typeof AuthenticatedAdminCatalogRouteWithChildren
-  '/admin/failed-events': typeof AuthenticatedAdminFailedEventsRoute
   '/admin/feedback': typeof AuthenticatedAdminFeedbackRoute
   '/admin/github-installations': typeof AuthenticatedAdminGithubInstallationsRoute
   '/admin/integration-apps': typeof AuthenticatedAdminIntegrationAppsRoute
@@ -768,7 +760,6 @@ export interface FileRoutesByTo {
   '/auth/error': typeof AuthErrorRoute
   '/join/$workspaceSlug': typeof JoinWorkspaceSlugRoute
   '/admin/audit': typeof AuthenticatedAdminAuditRoute
-  '/admin/failed-events': typeof AuthenticatedAdminFailedEventsRoute
   '/admin/feedback': typeof AuthenticatedAdminFeedbackRoute
   '/admin/github-installations': typeof AuthenticatedAdminGithubInstallationsRoute
   '/admin/integration-apps': typeof AuthenticatedAdminIntegrationAppsRoute
@@ -862,7 +853,6 @@ export interface FileRoutesById {
   '/_authenticated/w/$workspaceSlug': typeof AuthenticatedWWorkspaceSlugRouteRouteWithChildren
   '/_authenticated/admin/audit': typeof AuthenticatedAdminAuditRoute
   '/_authenticated/admin/catalog': typeof AuthenticatedAdminCatalogRouteWithChildren
-  '/_authenticated/admin/failed-events': typeof AuthenticatedAdminFailedEventsRoute
   '/_authenticated/admin/feedback': typeof AuthenticatedAdminFeedbackRoute
   '/_authenticated/admin/github-installations': typeof AuthenticatedAdminGithubInstallationsRoute
   '/_authenticated/admin/integration-apps': typeof AuthenticatedAdminIntegrationAppsRoute
@@ -960,7 +950,6 @@ export interface FileRouteTypes {
     | '/w/$workspaceSlug'
     | '/admin/audit'
     | '/admin/catalog'
-    | '/admin/failed-events'
     | '/admin/feedback'
     | '/admin/github-installations'
     | '/admin/integration-apps'
@@ -1052,7 +1041,6 @@ export interface FileRouteTypes {
     | '/auth/error'
     | '/join/$workspaceSlug'
     | '/admin/audit'
-    | '/admin/failed-events'
     | '/admin/feedback'
     | '/admin/github-installations'
     | '/admin/integration-apps'
@@ -1145,7 +1133,6 @@ export interface FileRouteTypes {
     | '/_authenticated/w/$workspaceSlug'
     | '/_authenticated/admin/audit'
     | '/_authenticated/admin/catalog'
-    | '/_authenticated/admin/failed-events'
     | '/_authenticated/admin/feedback'
     | '/_authenticated/admin/github-installations'
     | '/_authenticated/admin/integration-apps'
@@ -1412,13 +1399,6 @@ declare module '@tanstack/react-router' {
       path: '/catalog'
       fullPath: '/admin/catalog'
       preLoaderRoute: typeof AuthenticatedAdminCatalogRouteImport
-      parentRoute: typeof AuthenticatedAdminRoute
-    }
-    '/_authenticated/admin/failed-events': {
-      id: '/_authenticated/admin/failed-events'
-      path: '/failed-events'
-      fullPath: '/admin/failed-events'
-      preLoaderRoute: typeof AuthenticatedAdminFailedEventsRouteImport
       parentRoute: typeof AuthenticatedAdminRoute
     }
     '/_authenticated/admin/feedback': {
@@ -1924,7 +1904,6 @@ const AuthenticatedAdminCatalogRouteWithChildren =
 interface AuthenticatedAdminRouteChildren {
   AuthenticatedAdminAuditRoute: typeof AuthenticatedAdminAuditRoute
   AuthenticatedAdminCatalogRoute: typeof AuthenticatedAdminCatalogRouteWithChildren
-  AuthenticatedAdminFailedEventsRoute: typeof AuthenticatedAdminFailedEventsRoute
   AuthenticatedAdminFeedbackRoute: typeof AuthenticatedAdminFeedbackRoute
   AuthenticatedAdminGithubInstallationsRoute: typeof AuthenticatedAdminGithubInstallationsRoute
   AuthenticatedAdminIntegrationAppsRoute: typeof AuthenticatedAdminIntegrationAppsRoute
@@ -1944,7 +1923,6 @@ interface AuthenticatedAdminRouteChildren {
 const AuthenticatedAdminRouteChildren: AuthenticatedAdminRouteChildren = {
   AuthenticatedAdminAuditRoute: AuthenticatedAdminAuditRoute,
   AuthenticatedAdminCatalogRoute: AuthenticatedAdminCatalogRouteWithChildren,
-  AuthenticatedAdminFailedEventsRoute: AuthenticatedAdminFailedEventsRoute,
   AuthenticatedAdminFeedbackRoute: AuthenticatedAdminFeedbackRoute,
   AuthenticatedAdminGithubInstallationsRoute:
     AuthenticatedAdminGithubInstallationsRoute,

@@ -51,7 +51,6 @@ export const PAGE_LABELS = {
 	"instance-overview": "Overview",
 	"instance-workspaces": workspaces,
 	[installations.id]: `${workspaces}: ${installations.tab}`,
-	"instance-failed-events": `${workspaces}: Failed events`,
 	users: people,
 	"person-data": `${people}: Data requests`,
 	"practice-catalog": "Practice catalog",
