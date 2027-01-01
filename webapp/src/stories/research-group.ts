@@ -3,9 +3,9 @@ import type {
 	DirectoryEntry,
 } from "@/areas/organizations/membership/people/PeopleDirectory";
 import type { LibraryAdapter } from "@/domain/integrations/contract/define-integration";
-import type { Structure, StructureMembership } from "@/domain/people/structure";
-import { structureView } from "@/domain/integrations/structure-tree";
 import { byProvider } from "@/domain/integrations/registry";
+import { structureView } from "@/domain/integrations/structure-tree";
+import type { Structure, StructureMembership } from "@/domain/people/structure";
 import { storyAvatar } from "@/stories/people-story-data";
 
 const names = [

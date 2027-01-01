@@ -1,6 +1,6 @@
 import type { SlackMessage } from "@/api/types.gen";
-import { address } from "@/lib/external-address";
 import { isAvailableReference } from "@/domain/items/item-reference";
+import { address } from "@/lib/external-address";
 import { firstNonBlank } from "@/lib/text";
 import type { Person } from "./Person";
 

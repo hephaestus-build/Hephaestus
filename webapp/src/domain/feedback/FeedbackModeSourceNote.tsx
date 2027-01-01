@@ -1,7 +1,10 @@
 import { CornerDownRight, Pin } from "lucide-react";
 
 import { cn } from "cn";
-import { type FeedbackModeSource, feedbackModeSourceSentence } from "@/domain/learning/practice-feedback-mode";
+import {
+	type FeedbackModeSource,
+	feedbackModeSourceSentence,
+} from "@/domain/learning/practice-feedback-mode";
 
 export interface FeedbackModeSourceNoteProps {
 	source: FeedbackModeSource;

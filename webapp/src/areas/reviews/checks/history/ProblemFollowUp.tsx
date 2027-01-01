@@ -3,12 +3,12 @@ import type { ReactNode } from "react";
 import type { Problem, CheckDetail, ItemRef } from "@/api/types.gen";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
+import { ReviewedPassages } from "@/domain/evidence/CheckEvidence";
+import { isAvailableReference, refKey } from "@/domain/items/item-reference";
 import { currentnessCopy } from "@/domain/learning/claim-currentness";
 import { NotReadNote } from "@/domain/learning/NotReadNote";
 import { OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
-import { ReviewedPassages } from "@/domain/evidence/CheckEvidence";
 import { asDate, formatDate, formatTime } from "@/lib/dates";
-import { isAvailableReference, refKey } from "@/domain/items/item-reference";
 import { hasText } from "@/lib/text";
 
 export interface ProblemFollowUpProps {

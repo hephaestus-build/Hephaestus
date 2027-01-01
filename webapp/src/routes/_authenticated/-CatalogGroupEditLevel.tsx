@@ -18,8 +18,8 @@ import { CatalogGroupForm } from "@/areas/learning/catalog/admin/CatalogGroupFor
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { LevelCancel } from "@/components/patterns/details/drawer/LevelCancel";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { PracticeDefinitionSkeleton } from "@/domain/learning/PracticeDefinitionSkeleton";
 import { DrawerBody } from "@/components/ui/drawer";
+import { PracticeDefinitionSkeleton } from "@/domain/learning/PracticeDefinitionSkeleton";
 import { problemIsRetryable, problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 

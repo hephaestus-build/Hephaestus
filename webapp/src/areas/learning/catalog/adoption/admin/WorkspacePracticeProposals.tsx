@@ -34,11 +34,11 @@ import {
 import { CopyButton } from "@/components/ui/copy-button";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import { PracticeTestResult } from "@/domain/evidence/PracticeTestResult";
+import { PRACTICE_DEFINITION_FIELDS } from "@/domain/learning/practice-definition";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
-import { PRACTICE_DEFINITION_FIELDS } from "@/domain/learning/practice-definition";
 import { WorkspacePracticeWorkflow, type WorkflowSetup } from "./WorkspacePracticeWorkflow";
 
 type TrialState = PanelState<{

@@ -1,5 +1,9 @@
 import { cn } from "cn";
-import type { Availability, Piece, Section } from "@/domain/integrations/contract/define-integration";
+import type {
+	Availability,
+	Piece,
+	Section,
+} from "@/domain/integrations/contract/define-integration";
 import { GitHubAlert } from "@/integrations/github/components/Alert";
 import { GitHubBanner } from "@/integrations/github/components/Banner";
 import { GitHubBlankslate } from "@/integrations/github/components/Blankslate";

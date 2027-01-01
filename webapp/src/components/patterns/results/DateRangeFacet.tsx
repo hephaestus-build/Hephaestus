@@ -13,8 +13,8 @@ import {
 	PopoverTrigger,
 } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
-import { useNow } from "@/lib/hooks/use-now";
 import { type DateRange, fromDayParam, toDayParam } from "@/lib/date-range-search";
+import { useNow } from "@/lib/hooks/use-now";
 
 export interface DateRangeFacetProps {
 	/** Name the filtered date explicitly; Recorded and Composed select different facts. */

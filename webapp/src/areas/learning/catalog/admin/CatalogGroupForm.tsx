@@ -8,6 +8,7 @@ import { GroupVisualPicker } from "@/areas/learning/material/admin/GroupVisualPi
 import { ConfirmDialogContent } from "@/components/patterns/forms/ConfirmDialog";
 import { focusFormError, type FormError } from "@/components/patterns/forms/form-error";
 import { FormErrorSummary } from "@/components/patterns/forms/FormErrorSummary";
+import { useUnsavedChanges } from "@/components/patterns/forms/use-unsaved-changes";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
@@ -16,7 +17,6 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/c
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { useUnsavedChanges } from "@/components/patterns/forms/use-unsaved-changes";
 import { equalDraftValues } from "@/lib/equal-draft-values";
 
 import { type CatalogWrite, canUseHephaestusVersion } from "./catalog-entry-state";

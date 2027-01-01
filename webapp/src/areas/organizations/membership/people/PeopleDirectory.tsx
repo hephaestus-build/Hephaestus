@@ -7,6 +7,7 @@ import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-
 import { FilterToolbar } from "@/components/patterns/results/FilterToolbar";
 import { LoadMore, LOADING_MORE_ROWS } from "@/components/patterns/results/LoadMore";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { LevelLoading } from "@/components/patterns/status/LevelStates";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { PersonAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -31,19 +32,18 @@ import {
 	TableSkeleton,
 } from "@/components/ui/table";
 import type { LibraryAdapter } from "@/domain/integrations/contract/define-integration";
+import { structureView } from "@/domain/integrations/structure-tree";
 import { personLevel, structureLevel } from "@/domain/items/levels/level-kinds";
-import { LevelLoading } from "@/components/patterns/status/LevelStates";
-import { PersonRow } from "@/domain/people/PersonRow";
-import { StructurePicture } from "@/domain/people/StructurePicture";
-import { StructureRow } from "@/domain/people/StructureRow";
 import { useWorkTrail } from "@/domain/items/levels/work-trail";
 import { WorkLevelLink } from "@/domain/items/levels/WorkLevelLink";
 import { WorkLevelStack } from "@/domain/items/levels/WorkLevelStack";
+import { PersonRow } from "@/domain/people/PersonRow";
 import { allStructures, type Structure } from "@/domain/people/structure";
-import { structureView } from "@/domain/integrations/structure-tree";
+import { StructurePicture } from "@/domain/people/StructurePicture";
+import { StructureRow } from "@/domain/people/StructureRow";
+import { WORKSPACE_ROLE_LABELS, type WorkspaceRole } from "@/domain/workspaces/workspace-roles";
 import type { LoadState } from "@/lib/panel-state";
 import { andList } from "@/lib/text";
-import { WORKSPACE_ROLE_LABELS, type WorkspaceRole } from "@/domain/workspaces/workspace-roles";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
 import { ActivityVisibility } from "./ActivityVisibility";
 import { MembersNotVisible, membershipDetails } from "./membership-details";

@@ -10,9 +10,9 @@ import { GitHubIcon } from "@/stories/tool-marks";
 
 import { structureLevel } from "@/domain/items/levels/level-kinds";
 import { LevelActions } from "@/domain/items/levels/LevelActions";
+import { WorkLevelLink } from "@/domain/items/levels/WorkLevelLink";
 import type { PersonIdentity } from "./person-header-parts";
 import { PersonPageHeader } from "./PersonPageHeader";
-import { WorkLevelLink } from "@/domain/items/levels/WorkLevelLink";
 
 const GITHUB = { name: "GitHub", mark: GitHubIcon };
 

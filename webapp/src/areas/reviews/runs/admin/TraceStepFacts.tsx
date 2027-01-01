@@ -5,13 +5,13 @@ import { DescriptionList, DescriptionListRow } from "@/components/ui/description
 import { Sentence } from "@/domain/items/sentence";
 
 import type { ItemRef, ReviewDetail, ReviewLineage } from "@/api/types.gen";
+import { feedbackLocationSentence } from "@/domain/feedback/feedback-location-defs";
+import { ItemReference } from "@/domain/items/ItemReference";
 import { claimCurrentnessNote } from "@/domain/learning/claim-currentness";
 import { OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
 import { SEVERITY_DEFS } from "@/domain/reviews/severity-defs";
-import { useNow } from "@/lib/hooks/use-now";
-import { feedbackLocationSentence } from "@/domain/feedback/feedback-location-defs";
-import { ItemReference } from "@/domain/items/ItemReference";
 import { formatDayTime } from "@/lib/dates";
+import { useNow } from "@/lib/hooks/use-now";
 import { hasText, countOf } from "@/lib/text";
 
 import {

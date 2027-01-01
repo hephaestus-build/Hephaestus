@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
+import { isAvailableReference } from "@/domain/items/item-reference";
 import { ItemScope } from "@/domain/items/ItemReference";
 import { describeText, referenceScope } from "@/domain/items/ladder";
-import { isAvailableReference } from "@/domain/items/item-reference";
 import { ReviewListRefresh, ReviewListRows } from "./ReviewListRefresh";
 
 import type { ItemRef, ReviewSummary } from "@/api/types.gen";

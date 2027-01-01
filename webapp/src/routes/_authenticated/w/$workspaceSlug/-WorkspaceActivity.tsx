@@ -23,12 +23,12 @@ import { overviewFromReads } from "@/areas/context/items/overview/overview-reads
 import { WorkCharts } from "@/areas/context/items/overview/WorkCharts";
 import { narrowsTool, queryOf } from "@/areas/context/items/work-pages";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
-import { useNow } from "@/lib/hooks/use-now";
 import { listLevel } from "@/domain/items/levels/level-kinds";
 import { WorkLevelLink } from "@/domain/items/levels/WorkLevelLink";
 import { entryLabel, PAGE_LABELS } from "@/domain/navigation/navigation-labels";
-import { combineReadFailures } from "@/lib/panel-state";
 import { useWorkspaceTools } from "@/domain/workspaces/workspace-tools";
+import { useNow } from "@/lib/hooks/use-now";
+import { combineReadFailures } from "@/lib/panel-state";
 
 import { ToolWork, toolPageOf } from "./-ToolWork";
 import { useWorkConnections } from "./-use-work-connections";

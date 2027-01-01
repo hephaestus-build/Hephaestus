@@ -1,13 +1,8 @@
 import { CommentIcon, FileCodeIcon, QuestionIcon, TagIcon } from "@primer/octicons-react";
 import { cn } from "cn";
-import type { CitationViews } from "@/domain/integrations/contract/views";
 import type { Register } from "@/domain/integrations/contract/define-integration";
-import { adapter } from "@/integrations/github/artwork";
-import { metrics } from "@/integrations/github/foundations/metrics";
-import { GitHubPreviewTitle } from "@/integrations/github/items/pull-request/Work";
 import type { NativeProps } from "@/domain/integrations/contract/native";
-import { formatDateTime } from "@/lib/dates";
-import { address } from "@/lib/external-address";
+import type { CitationViews } from "@/domain/integrations/contract/views";
 import {
 	isAvailableReference,
 	isRemovedReference,
@@ -15,6 +10,11 @@ import {
 	type ProviderReference,
 	type Visible,
 } from "@/domain/items/item-reference";
+import { adapter } from "@/integrations/github/artwork";
+import { metrics } from "@/integrations/github/foundations/metrics";
+import { GitHubPreviewTitle } from "@/integrations/github/items/pull-request/Work";
+import { formatDateTime } from "@/lib/dates";
+import { address } from "@/lib/external-address";
 import { firstNonBlank, hasText } from "@/lib/text";
 import { GitHubComment } from "./Comment";
 import { GitHubDiff, GitHubLog } from "./Diff";

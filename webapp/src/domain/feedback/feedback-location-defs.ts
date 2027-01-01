@@ -1,10 +1,10 @@
 import { FeedbackLocationSchema } from "@/api/schemas.gen";
 import type { ReviewFeedback, ItemRef } from "@/api/types.gen";
 import type { StatusDefs } from "@/components/patterns/status/status-def";
-import { providerGrammar } from "@/domain/items/grammar";
-import { mention, sentence } from "@/domain/items/phrasing";
 import { byProvider } from "@/domain/integrations/registry";
+import { providerGrammar } from "@/domain/items/grammar";
 import { isVisibleReference } from "@/domain/items/item-reference";
+import { mention, sentence } from "@/domain/items/phrasing";
 
 import { FEEDBACK_DESTINATION_DEFS } from "@/domain/feedback/feedback-destination-defs";
 

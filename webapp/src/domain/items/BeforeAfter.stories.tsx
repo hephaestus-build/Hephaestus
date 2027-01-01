@@ -1,8 +1,8 @@
 import preview from "#.storybook/preview";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { getInitials } from "@/domain/people/avatar";
 import { workNames } from "@/domain/items/item-kinds";
+import { getInitials } from "@/domain/people/avatar";
 import { capitalise } from "@/lib/text";
 import { exampleReference as ref } from "@/stories/integrations/test-data";
 import { ReviewFrame } from "@/stories/ReviewFrame";

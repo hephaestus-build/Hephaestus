@@ -1,17 +1,17 @@
 import type { ReactNode } from "react";
 import type { EvidenceCitation, Place, ProviderReference, TrialCitation } from "@/api/types.gen";
 import {
-	codeCitationLocator,
-	DIFF_SIDE_LABELS,
-	evidenceSourceDef,
-} from "@/domain/evidence/evidence-source-defs";
-import {
 	CodeBlock,
 	CodeBlockHeader,
 	CodeBlockContent,
 	CodeBlockLine,
 } from "@/components/ui/code-block";
 import { CopyButton } from "@/components/ui/copy-button";
+import {
+	codeCitationLocator,
+	DIFF_SIDE_LABELS,
+	evidenceSourceDef,
+} from "@/domain/evidence/evidence-source-defs";
 import { evidenceArtwork, useWorkGlyph } from "@/domain/integrations/artwork";
 import { byProvider } from "@/domain/integrations/registry";
 import { rendersContent } from "@/lib/react-node";

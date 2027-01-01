@@ -14,12 +14,12 @@ import {
 	TableBody,
 	TableCell,
 } from "@/components/ui/table";
-import { useIsMobile } from "@/lib/hooks/use-mobile";
 import type { ItemLinks } from "@/domain/integrations/contract/define-integration";
+import { workType } from "@/domain/integrations/registry";
 import { ItemScope } from "@/domain/items/ItemReference";
 import { workColumns, WorkCell } from "@/domain/items/WorkCell";
 import { WorkRow } from "@/domain/items/WorkRow";
-import { workType } from "@/domain/integrations/registry";
+import { useIsMobile } from "@/lib/hooks/use-mobile";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
 import { andList } from "@/lib/text";

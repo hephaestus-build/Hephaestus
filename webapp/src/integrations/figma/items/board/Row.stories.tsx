@@ -1,7 +1,7 @@
 import preview from "#.storybook/preview";
+import { ItemReference } from "@/domain/items/ItemReference";
 import { caption } from "@/integrations/figma/foundations/caption";
 import { boardReference } from "@/integrations/figma/foundations/reference-fixtures";
-import { ItemReference } from "@/domain/items/ItemReference";
 
 const meta = preview.meta({
 	component: ItemReference,

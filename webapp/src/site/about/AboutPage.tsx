@@ -2,9 +2,6 @@ import { Link } from "@tanstack/react-router";
 import { ClockIcon, ServerIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { InstitutionalAttribution } from "@/site/landing/InstitutionalAttribution";
-import type { SiteReader } from "@/site/OperatorText";
-import { SiteDocument } from "@/site/SiteDocument";
 import { HephaestusFlame } from "@/components/brand/HephaestusFlame";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { DocLink } from "@/components/patterns/details/DocLink";
@@ -15,19 +12,6 @@ import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/ca
 import { CopyButton } from "@/components/ui/copy-button";
 import { InlineLink, OutboundMark } from "@/components/ui/inline-link";
 import {
-	BugIcon,
-	GitBranchIcon,
-	GitCommitHorizontalIcon,
-	GitPullRequestIcon,
-	LightbulbIcon,
-	MessagesSquareIcon,
-	TagIcon,
-} from "@/integrations/github/project-icons";
-import { tool as github } from "@/integrations/github/tool";
-import { SourceLabel } from "@/domain/items/SourceLabel";
-import { docUrl } from "@/lib/docs-url";
-import { buildText, type RunningBuild } from "@/lib/running-build";
-import {
 	branchPullRequestUrl,
 	BUG_REPORT_URL,
 	commitUrl,
@@ -37,7 +21,23 @@ import {
 	REPOSITORY_URL,
 	SUPPORT_URL,
 } from "@/domain/items/source-links";
+import { SourceLabel } from "@/domain/items/SourceLabel";
+import {
+	BugIcon,
+	GitBranchIcon,
+	GitCommitHorizontalIcon,
+	GitPullRequestIcon,
+	LightbulbIcon,
+	MessagesSquareIcon,
+	TagIcon,
+} from "@/integrations/github/project-icons";
+import { tool as github } from "@/integrations/github/tool";
+import { docUrl } from "@/lib/docs-url";
+import { buildText, type RunningBuild } from "@/lib/running-build";
 import { hasText } from "@/lib/text";
+import { InstitutionalAttribution } from "@/site/landing/InstitutionalAttribution";
+import type { SiteReader } from "@/site/OperatorText";
+import { SiteDocument } from "@/site/SiteDocument";
 
 import { type AboutPeopleProps, Contributors, Leads } from "./AboutPeople";
 

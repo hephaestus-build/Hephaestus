@@ -8,7 +8,7 @@ import type { ReviewEntry } from "../src/stories/review-pages.ts";
 import { primitiveGroups, patternGroup } from "../src/stories/story-groups.ts";
 import { startCase } from "./component-name.ts";
 
-// Checks compare behavior across components. They appear under Design system.
+// Checks compare behavior across components. They appear under Foundations.
 const checks = [
 	"story-viewport",
 	"design-system-axes",
@@ -27,25 +27,14 @@ const providerNames = new Map([
 	["figma", "Figma"],
 ]);
 
-const itemPages = ["WorkPage", "ThreadPage"];
-
 function storyFiles(prefix: string, stems: string[]) {
-	if (prefix.startsWith("integrations/")) {
-		// Item pages live beside the tool components, but belong to Work in the sidebar.
-		return `!(${itemPages.join("|")}).stories.@(ts|tsx)`;
-	}
-	return prefix.startsWith("patterns/")
+	return /^(?:patterns|integrations|domain|site|app)(?:\/|$)/u.test(prefix)
 		? "*.stories.@(ts|tsx)"
 		: `@(${stems.join("|")}).stories.@(ts|tsx)`;
 }
 
-function integrationGroup(relative: string, stem: string) {
+function integrationGroup(relative: string) {
 	const parts = relative.split("/").slice(0, -1);
-	const [tool = ""] = parts;
-	if (providerNames.has(tool) && itemPages.includes(stem)) {
-		// The folder of the tool, so the item page stands with the tool's parts of the Work page.
-		return `product/context/queries/${tool}`;
-	}
 	const labels = new Map([
 		...providerNames,
 		["pull-request", parts[0] === "gitlab" ? "Merge request" : "Pull request"],
@@ -65,11 +54,11 @@ export function sharedStories() {
 		primitiveGroups.flatMap(({ prefix, files }) => files.map((file) => [file, prefix] as const)),
 	);
 	for (const check of checks) {
-		assigned.set(check, "design-system/Checks");
+		assigned.set(check, "foundations/Checks");
 	}
-	assigned.set("FeatureFlagDevTools", "design-system/Tools");
+	assigned.set("FeatureFlagDevTools", "foundations/Tools");
 	assigned.set("RouteError", patternGroup("status"));
-	for (const root of ["components", "runtime", "integrations"]) {
+	for (const root of ["components", "runtime", "integrations", "domain", "app", "site"]) {
 		const paths = readdirSync(path.resolve(import.meta.dirname, "../src", root), {
 			recursive: true,
 			encoding: "utf8",
@@ -89,9 +78,9 @@ export function sharedStories() {
 			if (tree === "patterns") {
 				prefix = patternGroup(task ?? "");
 			} else if (root === "integrations") {
-				prefix = integrationGroup(relative, stem);
-			} else if (tree === "practice-vocabulary") {
-				prefix = patternGroup(tree);
+				prefix = integrationGroup(relative);
+			} else if (root === "domain" || root === "app" || root === "site") {
+				prefix = folder;
 			} else {
 				assigned.delete(stem);
 			}
@@ -104,7 +93,7 @@ export function sharedStories() {
 			stems.push(stem);
 			folders.set(folder, stems);
 			groups.set(prefix, folders);
-			if (!prefix.startsWith("design-system/")) {
+			if (!prefix.startsWith("foundations/")) {
 				titles.set(`${folder}/${stem}`, `${prefix}/${stem}`);
 			}
 		}
@@ -144,7 +133,7 @@ function storyTitles(shared: ReadonlyMap<string, string>) {
 	for (const file of readdirSync(path.join(src, "areas"), { recursive: true, encoding: "utf8" })) {
 		if (/\.stories\.tsx?$/u.test(file)) {
 			const stem = file.replaceAll("\\", "/").replace(/\.stories\.tsx?$/u, "");
-			titles.set(`areas/${stem}`, `product/${stem}`);
+			titles.set(`areas/${stem}`, `areas/${stem}`);
 		}
 	}
 	return titles;
@@ -191,9 +180,7 @@ export function reviewIndex(shared: ReadonlyMap<string, string>) {
 			title,
 			name: [
 				// A tool page has the name of each other tool page, so the tool comes first.
-				...(file.startsWith("integrations/")
-					? [`${startCase(title.split("/").at(-2) ?? "")}:`]
-					: []),
+				...(file.startsWith("integrations/") ? [`${title.split("/")[1] ?? ""}:`] : []),
 				startCase(path.posix.basename(title)),
 			].join(" "),
 			docs: toId(title, "docs"),

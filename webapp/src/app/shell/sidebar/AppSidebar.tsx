@@ -24,11 +24,11 @@ import {
 	problemStatusOf,
 } from "@/lib/problem-detail";
 
-import { OPENS_WORKSPACE } from "@/lib/agent-confirm";
 import { workspaceAdminEntries } from "@/app/shell/commands/admin-pages";
 import { memberEntries, nonMemberEntries } from "@/app/shell/commands/member-pages";
 import type { NavigationEntry } from "@/domain/navigation/navigation-entry";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { OPENS_WORKSPACE } from "@/lib/agent-confirm";
 import { hasText } from "@/lib/text";
 
 import { NavContextHeader } from "./NavContextHeader";

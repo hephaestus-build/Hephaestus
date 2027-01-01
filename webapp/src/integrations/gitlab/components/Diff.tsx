@@ -4,10 +4,10 @@ import type { EvidenceLine } from "@/api/types.gen";
 import { InlineLink } from "@/components/ui/inline-link";
 import { diffLine, linkedGutter } from "@/domain/evidence/diff-line";
 import type { Register, ItemLinks } from "@/domain/integrations/contract/define-integration";
-import { DocCode } from "@/integrations/gitlab/foundations/glyphs";
 import { pathWithBreaks } from "@/domain/items/path-text";
 import { ProviderLink } from "@/domain/items/ProviderLink";
 import type { LineNotes } from "@/domain/items/scm-conversation";
+import { DocCode } from "@/integrations/gitlab/foundations/glyphs";
 import { GitLabLineRange, validRange, type Selection } from "./LineRange";
 import css from "@/integrations/gitlab/foundations/Colors.module.css";
 

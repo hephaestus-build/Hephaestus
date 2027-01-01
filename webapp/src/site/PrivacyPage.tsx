@@ -22,8 +22,8 @@ import {
 	SectionIndexCurrent,
 	SectionIndexLink,
 } from "@/components/ui/section-index";
-import { settingsAddress, settingsLink } from "@/domain/navigation/settings-pages";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { settingsAddress, settingsLink } from "@/domain/navigation/settings-pages";
 
 import {
 	type DocumentOutline,

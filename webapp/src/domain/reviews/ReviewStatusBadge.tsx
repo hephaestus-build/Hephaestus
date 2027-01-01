@@ -1,8 +1,8 @@
 import type { StatusDef } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 
-import { COMPLETED_WITHOUT_TEXT } from "./review-status-defs";
 import { StatusTooltip } from "@/domain/learning/StatusTooltip";
+import { COMPLETED_WITHOUT_TEXT } from "./review-status-defs";
 
 export interface ReviewStatusBadgeProps {
 	/** The review status's registry entry: the workspace admin's or the developer's own wording. */

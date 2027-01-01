@@ -1,11 +1,11 @@
 import { type LinkOptions, linkOptions } from "@tanstack/react-router";
 import type { ReactElement } from "react";
+import type { Command } from "@/app/shell/commands/command-list";
 import {
 	type DetailStackEntry,
 	detailSearch,
 } from "@/components/patterns/details/drawer/detail-stack";
 import { OPENS_PRACTICE_PROFILE } from "@/lib/agent-confirm";
-import type { Command } from "@/app/shell/commands/command-list";
 
 /**
  * The headings of the pages that workspace data names, in this order, after the command list's own.

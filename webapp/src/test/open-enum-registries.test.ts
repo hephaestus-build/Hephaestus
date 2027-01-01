@@ -36,14 +36,12 @@ import { ASSESSED_NOTHING } from "@/areas/reviews/runs/admin/lineage-story";
 import { REVIEW_COUNT } from "@/areas/reviews/runs/admin/review-outcomes";
 import { READY_FOR } from "@/areas/reviews/runs/admin/trace-verdict";
 import { ACCOUNT_STATUS_LABELS } from "@/components/patterns/access/account-status";
-import { CURRENTNESS_VALUES } from "@/domain/learning/claim-currentness";
-import {
-	FEEDBACK_COPY_KIND_DEFS,
-	KIND_NOUNS,
-} from "@/domain/feedback/feedback-copy-defs";
+import { FEEDBACK_COPY_KIND_DEFS, KIND_NOUNS } from "@/domain/feedback/feedback-copy-defs";
 import { FEEDBACK_DESTINATION_DEFS } from "@/domain/feedback/feedback-destination-defs";
 import { FEEDBACK_RESOLUTION_DEFS } from "@/domain/feedback/feedback-resolution-defs";
 import { FEEDBACK_USEFULNESS_DEFS } from "@/domain/feedback/feedback-usefulness-defs";
+import { adapters } from "@/domain/integrations/registry";
+import { CURRENTNESS_VALUES } from "@/domain/learning/claim-currentness";
 import { ITEM_EVENT_REASON_SENTENCES } from "@/domain/learning/item-event-defs";
 import { REVIEW_ORIGIN_DEFS } from "@/domain/reviews/review-origin-defs";
 import {
@@ -52,7 +50,6 @@ import {
 	REVIEW_STATUS_DEFS,
 	REVIEW_STOP_REASON_SENTENCES,
 } from "@/domain/reviews/review-status-defs";
-import { adapters } from "@/domain/integrations/registry";
 
 /**
  * The API types an open enum as a plain string, so the compiler no longer holds a registry to every

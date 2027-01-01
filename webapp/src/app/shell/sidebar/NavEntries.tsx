@@ -11,7 +11,11 @@ import {
 	SidebarMenuButton,
 	SidebarMenuItem,
 } from "@/components/ui/sidebar";
-import { currentEntry, entryConfirm, type NavigationEntry } from "@/domain/navigation/navigation-entry";
+import {
+	currentEntry,
+	entryConfirm,
+	type NavigationEntry,
+} from "@/domain/navigation/navigation-entry";
 import { entryLabel, type PageId } from "@/domain/navigation/navigation-labels";
 
 /** What waits behind an entry: a count beside its name, or a dot on its icon. */

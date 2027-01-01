@@ -3,7 +3,6 @@ import type { PracticeFileCheckRequest } from "@/api/types.gen";
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { PracticeDefinitionSkeleton } from "@/domain/learning/PracticeDefinitionSkeleton";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -11,6 +10,7 @@ import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/component
 import { Field, FieldLabel, FieldContent, FieldDescription } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { WorkTypeLabel } from "@/domain/items/WorkTypeLabel";
+import { PracticeDefinitionSkeleton } from "@/domain/learning/PracticeDefinitionSkeleton";
 import type { PanelState } from "@/lib/panel-state";
 import { PracticeChange } from "./PracticeChange";
 import { testStatus, versionStatus } from "./workflow-status";

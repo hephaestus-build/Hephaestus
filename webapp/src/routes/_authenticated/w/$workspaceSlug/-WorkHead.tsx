@@ -5,8 +5,8 @@ import { WorkScopeControl } from "@/areas/context/items/WorkScopeControl";
 import { PageSectionContext } from "@/components/patterns/page/page-section";
 import { Button } from "@/components/ui/button";
 import type { PageView } from "@/domain/navigation/navigation-entry";
-import { rememberPageView } from "@/domain/navigation/page-view";
 import { entryLabel } from "@/domain/navigation/navigation-labels";
+import { rememberPageView } from "@/domain/navigation/page-view";
 
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
 

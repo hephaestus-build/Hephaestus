@@ -8,15 +8,15 @@ import {
 import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { SidebarProvider } from "@/components/ui/sidebar";
-import { OPENS_CONVERSATION, OPENS_FEEDBACK, OPENS_PRACTICE_PROFILE } from "@/lib/agent-confirm";
 import {
 	organizationEntries,
 	instanceEntries,
 	workspaceAdminEntries,
 } from "@/app/shell/commands/admin-pages";
 import { memberEntries } from "@/app/shell/commands/member-pages";
+import { SidebarProvider } from "@/components/ui/sidebar";
 import type { NavigationEntry } from "@/domain/navigation/navigation-entry";
+import { OPENS_CONVERSATION, OPENS_FEEDBACK, OPENS_PRACTICE_PROFILE } from "@/lib/agent-confirm";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 
 import { type EntryMark, NavEntries } from "./NavEntries";

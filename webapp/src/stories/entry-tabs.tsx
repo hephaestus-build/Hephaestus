@@ -1,9 +1,9 @@
 import type { Decorator } from "@storybook/react-vite";
 import { Link } from "@tanstack/react-router";
 
+import { mentoringEntry } from "@/app/shell/commands/member-pages";
 import { LineTabsRail, PageTabLink } from "@/components/patterns/details/LineTabsRail";
 import { PageSectionContext } from "@/components/patterns/page/page-section";
-import { mentoringEntry } from "@/app/shell/commands/member-pages";
 import type { NavigationEntry } from "@/domain/navigation/navigation-entry";
 import { entryLabel } from "@/domain/navigation/navigation-labels";
 

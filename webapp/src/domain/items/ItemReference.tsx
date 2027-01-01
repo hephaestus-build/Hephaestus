@@ -9,16 +9,16 @@ import { FOCUS_RING } from "@/components/ui/focus";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { InlineLink } from "@/components/ui/inline-link";
 import { PopoverTitle } from "@/components/ui/popover";
-import { useMediaQuery } from "@/lib/hooks/use-media-query";
 import { typeOfReference } from "@/domain/integrations/registry";
-import { getInitials } from "@/domain/people/avatar";
-import { address } from "@/lib/external-address";
 import {
 	isAvailableReference,
 	isVisibleReference,
 	type ProviderReference,
 	refKey,
 } from "@/domain/items/item-reference";
+import { getInitials } from "@/domain/people/avatar";
+import { address } from "@/lib/external-address";
+import { useMediaQuery } from "@/lib/hooks/use-media-query";
 import { capitalise, hasText } from "@/lib/text";
 import { useTextLevel } from "@/lib/text-level";
 import type { PreviewCardProps } from "./ItemPreview";

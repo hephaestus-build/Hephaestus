@@ -26,12 +26,12 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { itemKindLabel, itemKindNoun } from "@/domain/items/item-kinds";
+import { useWorkOptions } from "@/domain/items/work-options";
 import { WorkTypeLabel } from "@/domain/items/WorkTypeLabel";
 import { asDate } from "@/lib/dates";
-import { itemKindLabel, itemKindNoun } from "@/domain/items/item-kinds";
 import { combinePanelStates, type LoadState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
-import { useWorkOptions } from "@/domain/items/work-options";
 import { reviewTargets } from "./review/review-targets";
 
 export interface WorkspacePracticeReviewScheduleProps {

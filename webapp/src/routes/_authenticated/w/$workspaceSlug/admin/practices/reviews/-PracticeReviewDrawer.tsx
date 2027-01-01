@@ -27,6 +27,7 @@ import type {
 	ReviewRequestOutcome,
 	WorkAction,
 } from "@/api/types.gen";
+import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
 import { eventLabel } from "@/areas/learning/material/admin/review-events";
 import { useCheckController } from "@/areas/reviews/hooks/use-check-controller";
 import { useFeedbackController } from "@/areas/reviews/hooks/use-feedback-controller";
@@ -64,9 +65,8 @@ import { TraceRefusalAlert } from "@/areas/reviews/runs/trace/TraceRefusalAlert"
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { levelPathAt } from "@/components/patterns/details/drawer/level-path";
-import { isActiveReview } from "@/domain/reviews/review-status-defs";
 import { AlertRegion } from "@/components/ui/alert";
-import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
+import { isActiveReview } from "@/domain/reviews/review-status-defs";
 import { combineReadFailures, keepsLastRead, panelState } from "@/lib/panel-state";
 import { problemStatusOf } from "@/lib/problem-detail";
 import { firstNonBlank } from "@/lib/text";

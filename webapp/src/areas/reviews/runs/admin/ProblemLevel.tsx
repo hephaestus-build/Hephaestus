@@ -14,9 +14,9 @@ import { Section } from "@/components/patterns/page/Section";
 import { SectionStack } from "@/components/patterns/page/SectionStack";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { SEVERITY_DEFS } from "@/domain/reviews/severity-defs";
-import { WrittenByHephaestusNote } from "@/domain/learning/WrittenByHephaestusNote";
 import { DrawerBody } from "@/components/ui/drawer";
+import { WrittenByHephaestusNote } from "@/domain/learning/WrittenByHephaestusNote";
+import { SEVERITY_DEFS } from "@/domain/reviews/severity-defs";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 

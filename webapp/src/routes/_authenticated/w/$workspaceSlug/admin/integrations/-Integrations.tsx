@@ -19,14 +19,14 @@ import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStac
 import { levelPathAt } from "@/components/patterns/details/drawer/level-path";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
+import { LevelLoading } from "@/components/patterns/status/LevelStates";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { DrawerBody } from "@/components/ui/drawer";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
-import { LevelLoading } from "@/components/patterns/status/LevelStates";
 import { setupByProvider } from "@/domain/integrations/setup";
 import { toolSource } from "@/domain/integrations/tools";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import { useSearchState } from "@/lib/search-params";
 import { retainedRead, retainedReadFailure } from "@/runtime/tanstack-query/retained-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";

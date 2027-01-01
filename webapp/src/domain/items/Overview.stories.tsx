@@ -28,7 +28,7 @@ function Compare() {
 		<main className="mx-auto grid max-w-[94rem] grid-cols-1 gap-6 p-4 sm:p-8">
 			<InlineLink
 				target="_top"
-				href="./?path=/story/integrations-overview--start-here"
+				href="./?path=/story/domain-integrations-overview--start-here"
 				tone="prose"
 			>
 				Providers

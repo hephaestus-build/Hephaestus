@@ -1,8 +1,8 @@
 import { CheckCircle2Icon, ChevronDownIcon, UserSearchIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { LoadingRegion } from "@/components/ui/loading-region";
-import { AccountRef } from "@/domain/items/AccountRef";
 import { loginProvider } from "@/domain/integrations/login";
+import { AccountRef } from "@/domain/items/AccountRef";
 
 import type { PersonDataProvider, PersonDataRequest } from "@/api/types.gen";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";

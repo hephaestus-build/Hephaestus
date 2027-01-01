@@ -9,17 +9,17 @@ import {
 
 import { isKnownValue, UNKNOWN_STATUS_DEF } from "@/components/patterns/status/status-def";
 
-import type { WorkOption } from "@/domain/items/work-options";
-import { claimCurrentnessNote, currentnessCopy, UNKNOWN_CURRENTNESS } from "./claim-currentness";
 import { evidenceSourceDef } from "@/domain/evidence/evidence-source-defs";
 import { copyKindsPhrase } from "@/domain/feedback/feedback-copy-defs";
-import { itemEventReasonSentence } from "./item-event-defs";
+import type { WorkOption } from "@/domain/items/work-options";
 import {
 	partialReviewScope,
 	REVIEW_STATUS_DEFS,
 	reviewStopReasonSentence,
 	shownReviewStatusDef,
 } from "@/domain/reviews/review-status-defs";
+import { claimCurrentnessNote, currentnessCopy, UNKNOWN_CURRENTNESS } from "./claim-currentness";
+import { itemEventReasonSentence } from "./item-event-defs";
 
 // Provider vocabularies can reach the client before labels do; unknown values must not become misleading copy.
 describe("a value this build has no words for", () => {

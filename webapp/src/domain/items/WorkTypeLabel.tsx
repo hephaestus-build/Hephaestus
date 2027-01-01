@@ -3,8 +3,8 @@ import type { ItemEventOption } from "@/api/types.gen";
 import { useWorkGlyph } from "@/domain/integrations/artwork";
 import { toolByProvider } from "@/domain/integrations/tools";
 import { itemKindLabel } from "@/domain/items/item-kinds";
-import { andList } from "@/lib/text";
 import { useWorkOptions } from "@/domain/items/work-options";
+import { andList } from "@/lib/text";
 
 export interface WorkTypeLabelProps {
 	itemKind: string | undefined;

@@ -1,8 +1,8 @@
 import type { WorkNoun, ProviderOrigin } from "@/api/types.gen";
 import { isVisibleReference, refKey, type ProviderReference } from "@/domain/items/item-reference";
+import { count, countable } from "@/domain/items/work-nouns";
 import { formatNumber } from "@/lib/numbers";
 import { andList } from "@/lib/text";
-import { count, countable } from "@/domain/items/work-nouns";
 import {
 	describeText,
 	isNumbered,

@@ -3,8 +3,8 @@ import type { ReactNode } from "react";
 
 import { SettingGroup, SettingSkeleton } from "@/components/patterns/forms/SettingGroup";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { ConversationSwitch } from "@/domain/feedback/ConversationSwitch";
 import { InlineLink } from "@/components/ui/inline-link";
+import { ConversationSwitch } from "@/domain/feedback/ConversationSwitch";
 import type { PanelState } from "@/lib/panel-state";
 
 type Audience = "shared" | "private";

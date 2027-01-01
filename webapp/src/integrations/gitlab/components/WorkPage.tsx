@@ -10,13 +10,14 @@ import type {
 import { CopyButton } from "@/components/ui/copy-button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { ItemParts } from "@/domain/integrations/contract/define-integration";
-import { adapter, suppliedState } from "@/integrations/gitlab/artwork";
-import { Milestone } from "@/integrations/gitlab/foundations/glyphs";
-import { glSize } from "@/integrations/gitlab/foundations/scale";
-import { GitLabReviewers } from "@/integrations/gitlab/items/pull-request/GitLabReviewers";
 import { AccountRef } from "@/domain/items/AccountRef";
 import { ArrivalTarget } from "@/domain/items/ArrivalTarget";
 import { filePart } from "@/domain/items/file-part";
+import {
+	isAvailableReference,
+	isVisibleReference,
+	type Visible,
+} from "@/domain/items/item-reference";
 import { placeName } from "@/domain/items/ladder";
 import { ProviderLink } from "@/domain/items/ProviderLink";
 import {
@@ -25,8 +26,11 @@ import {
 	type LineFinding,
 	type LineNotes,
 } from "@/domain/items/scm-conversation";
+import { adapter, suppliedState } from "@/integrations/gitlab/artwork";
+import { Milestone } from "@/integrations/gitlab/foundations/glyphs";
+import { glSize } from "@/integrations/gitlab/foundations/scale";
+import { GitLabReviewers } from "@/integrations/gitlab/items/pull-request/GitLabReviewers";
 import { formatCalendarDate } from "@/lib/dates";
-import { isAvailableReference, isVisibleReference, type Visible } from "@/domain/items/item-reference";
 import { formatNumber } from "@/lib/numbers";
 import { capitalise, firstNonBlank, hasText } from "@/lib/text";
 import { userActor } from "./actor";
@@ -48,8 +52,8 @@ import { ChangedFile, ChangesPanel } from "./WorkChanges";
 import { CommitsPanel } from "./WorkCommits";
 import { hasPipeline, PipelinePanel, PipelineWidget } from "./WorkPipeline";
 import page from "./WorkPage.module.css";
-import css from "@/integrations/gitlab/foundations/Colors.module.css";
 import layout from "@/domain/items/item-page.module.css";
+import css from "@/integrations/gitlab/foundations/Colors.module.css";
 
 export interface WorkPageProps extends ItemParts {
 	detail: GitLabDetail;

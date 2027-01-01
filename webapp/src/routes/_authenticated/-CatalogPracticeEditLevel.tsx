@@ -17,16 +17,16 @@ import {
 	updateCatalogPracticeMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { CatalogGroup, CatalogPractice, PracticeDefinitionOptions } from "@/api/types.gen";
-import type { ReleaseDecision } from "@/areas/learning/catalog/adoption/admin/PracticeReleaseReview";
-import { PracticeReleaseSkeleton } from "@/areas/learning/catalog/adoption/admin/PracticeSkeletons";
 import { CatalogFormLevel } from "@/areas/learning/catalog/admin/CatalogFormLevel";
 import { CatalogPracticeForm } from "@/areas/learning/catalog/admin/CatalogPracticeForm";
+import type { ReleaseDecision } from "@/areas/learning/catalog/adoption/admin/PracticeReleaseReview";
+import { PracticeReleaseSkeleton } from "@/areas/learning/catalog/adoption/admin/PracticeSkeletons";
 import { UnsavedPracticeDraft } from "@/areas/learning/material/admin/unsaved-practice-draft";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { LevelCancel } from "@/components/patterns/details/drawer/LevelCancel";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { PracticeDefinitionSkeleton } from "@/domain/learning/PracticeDefinitionSkeleton";
 import { DrawerBody } from "@/components/ui/drawer";
+import { PracticeDefinitionSkeleton } from "@/domain/learning/PracticeDefinitionSkeleton";
 import { problemIsRetryable, problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 

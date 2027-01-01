@@ -5,6 +5,9 @@ import { OwnCheckDetail, checkLinkSearch } from "./-OwnCheckDetail";
 
 import { getOwnCheckOptions } from "@/api/@tanstack/react-query.gen";
 import type { GroupRef, CheckDetail } from "@/api/types.gen";
+import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
+import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
+import { useWorkspaceFeatures } from "@/app/access/use-workspace-features";
 import { offersGuide, PracticeGuidance } from "@/areas/learning/material/guidance/PracticeGuidance";
 import { PracticeGuidanceOnly } from "@/areas/learning/material/guidance/PracticeGuidanceOnly";
 import {
@@ -82,18 +85,15 @@ import { parseDetailStack } from "@/components/patterns/details/drawer/detail-st
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { InlineLink } from "@/components/ui/inline-link";
+import type { WorkCheck } from "@/domain/feedback/PracticeFeedbackCard";
 import {
 	PRACTICE_PROFILE_LEVEL_KINDS,
 	openLevelId,
 	practiceGroupLevel,
 	practiceLevel,
 } from "@/domain/navigation/practice-profile-address";
-import { InlineLink } from "@/components/ui/inline-link";
-import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
 import { useNow } from "@/lib/hooks/use-now";
-import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
-import { useWorkspaceFeatures } from "@/app/access/use-workspace-features";
-import type { WorkCheck } from "@/domain/feedback/PracticeFeedbackCard";
 import { combinePanelStates, panelState, queryLoadState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";

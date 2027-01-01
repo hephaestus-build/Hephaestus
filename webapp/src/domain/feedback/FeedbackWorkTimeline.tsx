@@ -15,9 +15,9 @@ import { ItemReference, ItemScope, isNumbered } from "@/domain/items/ItemReferen
 import { refText } from "@/domain/items/ladder";
 import { formatDay, formatShortDay } from "@/lib/dates";
 
-import { OUTCOME_DEFS, type Outcome } from "@/domain/reviews/outcome-defs";
 import type { TimelinePiece } from "@/domain/feedback/practice-feedback-timeline";
 import type { WorkCheck } from "@/domain/feedback/PracticeFeedbackCard";
+import { OUTCOME_DEFS, type Outcome } from "@/domain/reviews/outcome-defs";
 
 /**
  * The newest work is what matters, so a line wider than its box opens at its end and stays there when

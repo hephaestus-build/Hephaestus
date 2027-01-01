@@ -4,7 +4,6 @@ import { DescriptionList, DescriptionListRow } from "@/components/ui/description
 
 import { cn } from "cn";
 import type { PracticeReadSource, ReadSourceOption } from "@/api/types.gen";
-import { evidenceSourceDef } from "@/domain/evidence/evidence-source-defs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -18,6 +17,7 @@ import {
 	FieldSet,
 } from "@/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { evidenceSourceDef } from "@/domain/evidence/evidence-source-defs";
 import { readSourceContent } from "./read-source-content";
 
 import { canReadComplete, groupReadSources } from "./reads-presentation";

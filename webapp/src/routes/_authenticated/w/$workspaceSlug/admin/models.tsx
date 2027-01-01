@@ -39,6 +39,7 @@ import type {
 	WorkspaceLlmConnection,
 	WorkspaceLlmModel,
 } from "@/api/types.gen";
+import { useConfirmAccess } from "@/app/access/use-confirm-access";
 import {
 	ModelAssignmentsPage,
 	type BindingTarget,
@@ -66,10 +67,13 @@ import {
 	DATA_HANDLING_TIERS,
 	type DataHandlingTier,
 } from "@/domain/learning/data-handling-defs";
-import { useConfirmAccess } from "@/app/access/use-confirm-access";
-import { filedUnder, pathNumber, usePendingMutationIds } from "@/lib/hooks/use-pending-mutation-ids";
-import { isRecord } from "@/lib/is-record";
 import { workspaceAdminHead } from "@/domain/navigation/page-title";
+import {
+	filedUnder,
+	pathNumber,
+	usePendingMutationIds,
+} from "@/lib/hooks/use-pending-mutation-ids";
+import { isRecord } from "@/lib/is-record";
 import { combineReadFailures, failedReadInFlight, type LoadState } from "@/lib/panel-state";
 import {
 	problemIsRetryable,

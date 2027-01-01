@@ -9,9 +9,9 @@ import type {
 	WorkDiscussions,
 } from "@/api/types.gen";
 import type { Glyph } from "@/components/patterns/status/status-def";
+import type { NativeProps } from "./native";
 import type { CitationViews } from "./views";
 import type { WorkListItem, WorkPerson } from "./work-list-item";
-import type { NativeProps } from "./native";
 
 export type Prefix = "GH" | "GL" | "SL" | "OL" | "FG";
 export type PieceId = `${Prefix}-${number}`;

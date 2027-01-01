@@ -3,8 +3,8 @@ import { itemOfLatest } from "@/areas/context/items/work-rows";
 import { groupsOfCounts } from "@/areas/context/items/work-table";
 import { WorkAttention } from "@/areas/context/items/WorkAttention";
 import { WorkTable, type WorkTableProps } from "@/areas/context/items/WorkTable";
-import { apiPull, openPull } from "@/domain/items/token-fixtures";
 import { workType } from "@/domain/integrations/registry";
+import { apiPull, openPull } from "@/domain/items/token-fixtures";
 
 import { board, issue, merge, notes, thread } from "./integrations/examples";
 import { minutesBefore } from "./story-clock";

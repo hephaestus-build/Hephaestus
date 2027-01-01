@@ -9,6 +9,8 @@ import {
 } from "lucide-react";
 import { type Ref, useRef, useState } from "react";
 
+import { reportsWaiting } from "@/app/shell/commands/reports-waiting";
+import { FEEDBACK_SHORTCUT } from "@/app/shell/keyboard-shortcuts";
 import { pageIcons } from "@/app/shell/page-icons";
 import { PersonAvatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -30,11 +32,9 @@ import {
 	SidebarMenuItem,
 	useSidebar,
 } from "@/components/ui/sidebar";
-import { reportsWaiting } from "@/app/shell/commands/reports-waiting";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { settingsLink } from "@/domain/navigation/settings-pages";
 import { focusOnArrival } from "@/lib/focus-on-arrival";
-import { FEEDBACK_SHORTCUT } from "@/app/shell/keyboard-shortcuts";
-import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { firstNonBlank, hasText } from "@/lib/text";
 
 import { HelpEntries, type HelpEntriesProps, Keys } from "./HelpEntries";

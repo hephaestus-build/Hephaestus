@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 
 import type { ReviewRequestOutcome } from "@/api/types.gen";
-import { itemEventReasonSentence } from "@/domain/learning/item-event-defs";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { itemEventReasonSentence } from "@/domain/learning/item-event-defs";
 
 export interface TraceRefusalAlertProps {
 	/** The refused outcome as the server sent it. A `SUBMITTED` one has nothing to show. */

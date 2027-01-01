@@ -1,4 +1,7 @@
-import { nativeViews, type LibraryAdapter } from "@/domain/integrations/contract/define-integration";
+import {
+	nativeViews,
+	type LibraryAdapter,
+} from "@/domain/integrations/contract/define-integration";
 import { columns } from "@/domain/items/work-columns";
 import { tool } from "./tool";
 import { activityNouns } from "./vocabulary";

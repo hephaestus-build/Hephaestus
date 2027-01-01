@@ -1,7 +1,7 @@
 import type { MyProductFeedback } from "@/api/types.gen";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
-import { GitHubReference } from "@/integrations/github/components/Reference";
 import { ProviderLink } from "@/domain/items/ProviderLink";
+import { GitHubReference } from "@/integrations/github/components/Reference";
 import { hasText } from "@/lib/text";
 
 import { closedAs } from "./sharing-copy";

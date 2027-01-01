@@ -1,9 +1,9 @@
 import { AlertCircle, UserRoundX } from "lucide-react";
 import { useId, useState } from "react";
 import { LoadingRegion } from "@/components/ui/loading-region";
+import type { ProviderReference } from "@/domain/items/item-reference";
 import { ItemScope } from "@/domain/items/ItemReference";
 import { RefGroup } from "@/domain/items/RefGroup";
-import type { ProviderReference } from "@/domain/items/item-reference";
 import type { LoadState } from "@/lib/panel-state";
 
 import { EmptyState } from "@/components/patterns/status/EmptyState";

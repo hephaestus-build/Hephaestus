@@ -5,18 +5,11 @@ import { http, HttpResponse } from "msw";
 import { afterEach, beforeAll, expect, it } from "vitest";
 
 import type { EvidenceThread } from "@/api/types.gen";
-import { EvidenceReaderContext, OwnEvidenceReader } from "@/lib/hooks/use-evidence";
 import { CheckEvidence } from "@/domain/evidence/CheckEvidence";
 import { EvidenceExcerpt } from "@/domain/evidence/EvidenceFrame";
-import {
-	board,
-	conversation,
-	diff,
-	feedback,
-	messages,
-	passage,
-} from "@/domain/evidence/fixtures";
+import { board, conversation, diff, feedback, messages, passage } from "@/domain/evidence/fixtures";
 import { articleRef, unavailable } from "@/domain/items/token-fixtures";
+import { EvidenceReaderContext, OwnEvidenceReader } from "@/lib/hooks/use-evidence";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
 import { toWire } from "@/test/to-wire";

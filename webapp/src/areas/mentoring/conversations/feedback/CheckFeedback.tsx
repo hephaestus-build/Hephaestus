@@ -3,6 +3,7 @@ import { definitionFor } from "@/components/patterns/status/status-def";
 
 import type { OwnFeedbackRef } from "@/api/types.gen";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
+import { InlineLink } from "@/components/ui/inline-link";
 import { FEEDBACK_DESTINATION_DEFS } from "@/domain/feedback/feedback-destination-defs";
 import { FEEDBACK_RESOLUTION_DEFS } from "@/domain/feedback/feedback-resolution-defs";
 import {
@@ -14,9 +15,8 @@ import {
 	isPartialDelivery,
 	partialDeliveryDescription,
 } from "@/domain/feedback/own-delivery-state-defs";
-import { InlineLink } from "@/components/ui/inline-link";
-import { useNow } from "@/lib/hooks/use-now";
 import { formatDayTime } from "@/lib/dates";
+import { useNow } from "@/lib/hooks/use-now";
 import { hasText } from "@/lib/text";
 
 import { linkedCopies } from "./own-copy-on-the-work";

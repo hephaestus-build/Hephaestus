@@ -30,6 +30,7 @@ import {
 } from "@primer/octicons-react";
 import { createElement, lazy } from "react";
 import type { Glyph, Artwork } from "@/domain/integrations/contract/define-integration";
+import { filePart } from "@/domain/items/file-part";
 import {
 	checks,
 	suiteChecks,
@@ -50,7 +51,6 @@ import {
 	rollup,
 	type GitHubSignal,
 } from "@/integrations/github/components/states";
-import { filePart } from "@/domain/items/file-part";
 import { tool } from "./tool";
 
 const kinds = new Map<string, Glyph>([

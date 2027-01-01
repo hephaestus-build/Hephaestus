@@ -4,6 +4,8 @@ import { type ReactNode, useState } from "react";
 
 import { getWorkspaceOptions } from "@/api/@tanstack/react-query.gen";
 import type { Workspace } from "@/api/types.gen";
+import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
+import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
 import {
 	periodFromSearch,
 	periodLabel,
@@ -25,16 +27,14 @@ import { narrowsTool } from "@/areas/context/items/work-pages";
 import { PracticeReviewsOffNote } from "@/areas/organizations/membership/onboarding/PracticeReviewsOffNote";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { buttonVariants } from "@/components/ui/button";
-import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
-import { useNow } from "@/lib/hooks/use-now";
-import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
+import { isAvailableReference } from "@/domain/items/item-reference";
 import { listLevel } from "@/domain/items/levels/level-kinds";
 import { WorkLevelLink } from "@/domain/items/levels/WorkLevelLink";
-import { settingsLink } from "@/domain/navigation/settings-pages";
-import { isAvailableReference } from "@/domain/items/item-reference";
 import { entryLabel, PAGE_LABELS } from "@/domain/navigation/navigation-labels";
-import { combineReadFailures } from "@/lib/panel-state";
+import { settingsLink } from "@/domain/navigation/settings-pages";
 import { useWorkspaceTools } from "@/domain/workspaces/workspace-tools";
+import { useNow } from "@/lib/hooks/use-now";
+import { combineReadFailures } from "@/lib/panel-state";
 
 import { ToolWork, toolPageOf } from "./-ToolWork";
 import { useWorkConnections } from "./-use-work-connections";

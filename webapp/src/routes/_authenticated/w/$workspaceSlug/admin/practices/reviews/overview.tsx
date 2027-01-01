@@ -17,10 +17,10 @@ import { practiceReviewsHead } from "@/areas/reviews/runs/admin/review-levels";
 import { rangeScope } from "@/areas/reviews/runs/admin/review-outcomes";
 import { ALL_TIME, reviewRangeStart } from "@/areas/reviews/runs/admin/review-range";
 import { overviewSearchSchema } from "@/areas/reviews/runs/admin/review-search";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { reviewReadinessTone } from "@/domain/reviews/review-readiness";
 import { ReviewReadinessBanner } from "@/domain/reviews/ReviewReadinessBanner";
 import { useNow } from "@/lib/hooks/use-now";
-import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { useSearchState } from "@/lib/search-params";
 
 export const Route = createFileRoute(

@@ -1,6 +1,6 @@
 import type { Facts } from "@/api/types.gen";
-import { evidenceSourceDef } from "@/domain/evidence/evidence-source-defs";
 import { Collapsible, CollapsibleSummary, CollapsibleContent } from "@/components/ui/collapsible";
+import { evidenceSourceDef } from "@/domain/evidence/evidence-source-defs";
 import { formatNumber } from "@/lib/numbers";
 
 function unitFor(source: string) {

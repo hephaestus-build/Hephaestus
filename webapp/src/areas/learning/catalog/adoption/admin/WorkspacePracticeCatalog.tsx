@@ -1,8 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { Library, ListChecks, MoreHorizontal, Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { REVIEWED_BY_LABELS } from "@/domain/reviews/reviewed-by-defs";
 import { useWorkOptions } from "@/domain/items/work-options";
+import { REVIEWED_BY_LABELS } from "@/domain/reviews/reviewed-by-defs";
 
 import { cn } from "cn";
 import type { Practice, PracticeGroup } from "@/api/types.gen";
@@ -34,8 +34,6 @@ import { FilterToggle } from "@/components/patterns/results/FilterToggle";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { FeedbackModeSourceNote } from "@/domain/feedback/FeedbackModeSourceNote";
-import { practiceFormLevel } from "@/domain/navigation/practice-setup-address";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
 	DropdownMenu,
@@ -51,12 +49,17 @@ import {
 import { ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { Switch } from "@/components/ui/switch";
 import { Toggle } from "@/components/ui/toggle";
-import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
-import { WorkTypeLabel } from "@/domain/items/WorkTypeLabel";
+import { FeedbackModeSourceNote } from "@/domain/feedback/FeedbackModeSourceNote";
 import { itemKindNoun } from "@/domain/items/item-kinds";
-import type { PanelState } from "@/lib/panel-state";
+import { WorkTypeLabel } from "@/domain/items/WorkTypeLabel";
 import { currentDefinition } from "@/domain/learning/practice-definition";
-import { feedbackModeSourceOf, postsNothingOnTheWork } from "@/domain/learning/practice-feedback-mode";
+import {
+	feedbackModeSourceOf,
+	postsNothingOnTheWork,
+} from "@/domain/learning/practice-feedback-mode";
+import { practiceFormLevel } from "@/domain/navigation/practice-setup-address";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
+import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
 import { WorkspaceCatalogOriginBadge, canResetToCatalog } from "./WorkspaceCatalogOriginBadge";

@@ -18,10 +18,10 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
+import { toolSource } from "@/domain/integrations/tools";
+import { SourceLabel } from "@/domain/items/SourceLabel";
 import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import { useNow } from "@/lib/hooks/use-now";
-import { SourceLabel } from "@/domain/items/SourceLabel";
-import { toolSource } from "@/domain/integrations/tools";
 import type { PanelState } from "@/lib/panel-state";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
 

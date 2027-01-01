@@ -5,10 +5,10 @@ import type { ReviewPracticeCounts } from "@/api/types.gen";
 import { CHECK_MARK_DEFS } from "@/areas/reviews/vocabulary/check-mark-defs";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { GroupPill } from "@/domain/learning/GroupPill";
-import { practiceFormLevel } from "@/domain/navigation/practice-setup-address";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
+import { GroupPill } from "@/domain/learning/GroupPill";
+import { practiceFormLevel } from "@/domain/navigation/practice-setup-address";
 import type { PanelState } from "@/lib/panel-state";
 import {
 	exactCount,

@@ -4,7 +4,14 @@ import {
 	GitLabCommentIcon,
 	GitLabReviewListIcon,
 } from "@/components/icons/gitlab-icons";
-import type { Glyph, Artwork, NativeState } from "@/domain/integrations/contract/define-integration";
+import type {
+	Glyph,
+	Artwork,
+	NativeState,
+} from "@/domain/integrations/contract/define-integration";
+import type { NativeProps } from "@/domain/integrations/contract/native";
+import { filePart } from "@/domain/items/file-part";
+import { isAvailableReference } from "@/domain/items/item-reference";
 import {
 	issue,
 	state,
@@ -16,9 +23,6 @@ import {
 } from "@/integrations/gitlab/components/states";
 import * as icon from "@/integrations/gitlab/foundations/glyphs";
 import { ci, headChecks } from "@/integrations/gitlab/items/pull-request/pipeline-state";
-import { filePart } from "@/domain/items/file-part";
-import type { NativeProps } from "@/domain/integrations/contract/native";
-import { isAvailableReference } from "@/domain/items/item-reference";
 import { tool } from "./tool";
 
 const workKinds = new Map([

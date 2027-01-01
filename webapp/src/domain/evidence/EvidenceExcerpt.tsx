@@ -2,21 +2,18 @@ import { cn } from "cn";
 import { lazy, type ReactElement, type ReactNode } from "react";
 import type { EvidenceDiff, EvidencePiece, EvidenceTurn } from "@/api/types.gen";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
-import {
-	codeCitationLocator,
-	DIFF_SIDE_LABELS,
-} from "@/domain/evidence/evidence-source-defs";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
+import { codeCitationLocator, DIFF_SIDE_LABELS } from "@/domain/evidence/evidence-source-defs";
+import type { CitationViews, VisibleTurn } from "@/domain/integrations/contract/views";
+import { adapters } from "@/domain/integrations/registry";
+import { isAvailableReference } from "@/domain/items/item-reference";
 import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
 import { ProviderLink } from "@/domain/items/ProviderLink";
-import { adapters } from "@/domain/integrations/registry";
 import { asDate, formatDate, formatTime } from "@/lib/dates";
 import { address } from "@/lib/external-address";
-import { isAvailableReference } from "@/domain/items/item-reference";
 import { hasText } from "@/lib/text";
 import { BoardSelection } from "./BoardSelection";
 import { Unavailable } from "./evidence-scope";
-import type { CitationViews, VisibleTurn } from "@/domain/integrations/contract/views";
 
 function visibleTurn({ author, message, text, sentAt, edited }: EvidenceTurn, sourceKey: string) {
 	if (

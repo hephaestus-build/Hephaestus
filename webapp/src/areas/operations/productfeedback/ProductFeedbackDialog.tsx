@@ -4,6 +4,13 @@ import { type ReactNode, type RefObject, useId, useRef, useState } from "react";
 import { LoadingRegion } from "@/components/ui/loading-region";
 
 import type { FeedbackRequest } from "@/api/types.gen";
+import {
+	FEEDBACK_SHORTCUT,
+	useFocusedShortcut,
+	SEND_SHORTCUT,
+	shortcutAria,
+	shortcutLabel,
+} from "@/app/shell/keyboard-shortcuts";
 import { Alert, AlertAction, AlertDescription, AlertRegion } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -31,13 +38,6 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import {
-	FEEDBACK_SHORTCUT,
-	useFocusedShortcut,
-	SEND_SHORTCUT,
-	shortcutAria,
-	shortcutLabel,
-} from "@/app/shell/keyboard-shortcuts";
 import { formatNumber } from "@/lib/numbers";
 import { hasText } from "@/lib/text";
 

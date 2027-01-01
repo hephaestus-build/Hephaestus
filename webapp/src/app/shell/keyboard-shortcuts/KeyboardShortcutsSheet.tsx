@@ -1,5 +1,7 @@
 import { Fragment, useId } from "react";
 
+import type { ShortcutSheetGroup } from "@/app/shell/commands/shortcut-sheet";
+import { shortcutKeyCaps } from "@/app/shell/keyboard-shortcuts";
 import {
 	Dialog,
 	DialogBody,
@@ -11,8 +13,6 @@ import {
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Kbd, KbdSequence } from "@/components/ui/kbd";
 import { Switch } from "@/components/ui/switch";
-import type { ShortcutSheetGroup } from "@/app/shell/commands/shortcut-sheet";
-import { shortcutKeyCaps } from "@/app/shell/keyboard-shortcuts";
 
 export interface KeyboardShortcutsSheetProps {
 	open: boolean;

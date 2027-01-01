@@ -1,7 +1,7 @@
 import type { TrialOutcome } from "@/api/types.gen";
+import { TrialEvidence } from "@/domain/evidence/StoredPassage";
 import { NotReadNote } from "@/domain/learning/NotReadNote";
 import { outcomeLabel, trialSummary } from "@/domain/reviews/outcome-defs";
-import { TrialEvidence } from "@/domain/evidence/StoredPassage";
 
 export function PracticeTestResult({ outcome, title }: { outcome: TrialOutcome; title?: string }) {
 	return (

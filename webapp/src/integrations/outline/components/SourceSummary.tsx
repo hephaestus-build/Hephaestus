@@ -1,11 +1,11 @@
 import { cn } from "cn";
 import { InlineLink } from "@/components/ui/inline-link";
 import type { NativeSourceProps } from "@/domain/integrations/contract/define-integration";
+import { isAvailableReference } from "@/domain/items/item-reference";
 import { describeRef, emptyScope } from "@/domain/items/ladder";
 import { workListLinks } from "@/domain/items/work-list-links";
 import { Document } from "@/integrations/outline/foundations/glyphs";
 import { iconSize } from "@/integrations/outline/foundations/tokens";
-import { isAvailableReference } from "@/domain/items/item-reference";
 import { firstNonBlank } from "@/lib/text";
 import { Badge } from "./Badge";
 import styles from "@/integrations/outline/foundations/Colors.module.css";

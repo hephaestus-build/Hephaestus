@@ -1,6 +1,4 @@
 import { displayHost } from "@/domain/integrations/tools";
-import { asDate, formatDate, formatTime } from "@/lib/dates";
-import { address } from "@/lib/external-address";
 import {
 	isAvailableReference,
 	isRemovedReference,
@@ -11,6 +9,8 @@ import {
 	type ProviderReference,
 	type Visible,
 } from "@/domain/items/item-reference";
+import { asDate, formatDate, formatTime } from "@/lib/dates";
+import { address } from "@/lib/external-address";
 import { formatNumber } from "@/lib/numbers";
 import { capitalise, firstNonBlank, hasText } from "@/lib/text";
 import { channelName } from "./channel-name";

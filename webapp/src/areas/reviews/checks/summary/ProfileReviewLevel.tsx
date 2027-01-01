@@ -15,6 +15,8 @@ import { DetailDrawerHeader } from "@/components/patterns/details/drawer/DetailD
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
+import { ItemReference } from "@/domain/items/ItemReference";
+import { refText } from "@/domain/items/ladder";
 import {
 	endedEarly,
 	isActiveReview,
@@ -23,14 +25,12 @@ import {
 	type ReviewStatus,
 } from "@/domain/reviews/review-status-defs";
 import { ReviewStatusBadge } from "@/domain/reviews/ReviewStatusBadge";
-import { ItemReference } from "@/domain/items/ItemReference";
-import { refText } from "@/domain/items/ladder";
 
 import { DrawerBody, DrawerTitle } from "@/components/ui/drawer";
 
 import { Separator } from "@/components/ui/separator";
-import { useNow } from "@/lib/hooks/use-now";
 import { formatDayTime } from "@/lib/dates";
+import { useNow } from "@/lib/hooks/use-now";
 
 import type { PanelState } from "@/lib/panel-state";
 

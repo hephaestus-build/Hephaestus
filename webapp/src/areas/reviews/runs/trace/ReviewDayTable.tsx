@@ -8,8 +8,8 @@ import {
 	RecordTableSkeleton,
 } from "@/areas/reviews/runs/trace/RecordTable";
 import { definitionFor, statusToneClass } from "@/components/patterns/status/status-def";
-import { OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
 import { ItemReference } from "@/domain/items/ItemReference";
+import { OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
 
 import { TableCell } from "@/components/ui/table";
 

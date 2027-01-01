@@ -8,6 +8,7 @@ import {
 	listOutlineDocumentsInfiniteOptions,
 	listOutlineReadableCollectionsOptions,
 } from "@/api/@tanstack/react-query.gen";
+import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
 import { syncPollInterval } from "@/areas/context/connections/lib/sync-poll";
 import { periodFromSearch, periodUtcDays } from "@/areas/context/items/activity/activity-period";
 import type { WorkSearch } from "@/areas/context/items/activity/activity-search";
@@ -23,13 +24,12 @@ import {
 	outlineFilterSchema,
 } from "@/areas/context/items/outline/outline-filter";
 import { toolKey } from "@/areas/context/items/work-address";
-import { useNow } from "@/lib/hooks/use-now";
-import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
 import { itemLevel } from "@/domain/items/levels/level-kinds";
 import { WorkLevelLink } from "@/domain/items/levels/WorkLevelLink";
+import { useWorkspaceTools } from "@/domain/workspaces/workspace-tools";
+import { useNow } from "@/lib/hooks/use-now";
 import { combineReadFailures } from "@/lib/panel-state";
 import { useSearchPatch } from "@/lib/search-params";
-import { useWorkspaceTools } from "@/domain/workspaces/workspace-tools";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";

@@ -4,6 +4,8 @@ import { ItemReference } from "@/domain/items/ItemReference";
 
 import type { MemberReviewReadiness, ProfileReviewRef } from "@/api/types.gen";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { InlineLink } from "@/components/ui/inline-link";
+import type { WorkOption } from "@/domain/items/work-options";
 import { ALL_PRACTICE_GROUPS_LEVEL } from "@/domain/navigation/practice-profile-address";
 import { reviewEventPhrases } from "@/domain/reviews/review-event-defs";
 import {
@@ -11,8 +13,6 @@ import {
 	OWN_REVIEW_STATUS_DEFS,
 	reviewProgressWords,
 } from "@/domain/reviews/review-status-defs";
-import { InlineLink } from "@/components/ui/inline-link";
-import type { WorkOption } from "@/domain/items/work-options";
 
 type Blocker = NonNullable<MemberReviewReadiness["blocker"]>;
 

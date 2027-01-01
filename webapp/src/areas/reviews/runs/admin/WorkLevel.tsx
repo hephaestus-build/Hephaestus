@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { definitionFor } from "@/components/patterns/status/status-def";
-import { address } from "@/lib/external-address";
 import { isAvailableReference, isVisibleReference } from "@/domain/items/item-reference";
+import { address } from "@/lib/external-address";
 
 import type { ItemEvent, ItemFact, ItemRef, ReviewRef } from "@/api/types.gen";
 import { RefusalFixLink } from "@/areas/reviews/runs/trace/RefusalFixLink";
@@ -11,19 +11,16 @@ import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStac
 import { SectionStack } from "@/components/patterns/page/SectionStack";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
+import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
+import { InlineLink } from "@/components/ui/inline-link";
+import { DotSeparator } from "@/components/ui/separator";
 import {
 	ITEM_EVENT_FOUND_BY,
 	itemEventReasonSentence,
 	ITEM_EVENT_STATE_DEFS,
 } from "@/domain/learning/item-event-defs";
 import { REVIEW_ORIGIN_DEFS } from "@/domain/reviews/review-origin-defs";
-import {
-	shownReviewStatusDef,
-	REVIEW_STATUS_DEFS,
-} from "@/domain/reviews/review-status-defs";
-import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
-import { InlineLink } from "@/components/ui/inline-link";
-import { DotSeparator } from "@/components/ui/separator";
+import { shownReviewStatusDef, REVIEW_STATUS_DEFS } from "@/domain/reviews/review-status-defs";
 import { formatDateTime } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
 import { capitalise, hasText } from "@/lib/text";

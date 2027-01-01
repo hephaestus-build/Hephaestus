@@ -20,6 +20,7 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import { adminUpdateUser, setOrganizationAdmin } from "@/api/sdk.gen";
 import type { AdminAccountView } from "@/api/types.gen";
+import { useConfirmAccess } from "@/app/access/use-confirm-access";
 import {
 	APP_ROLE_LABELS,
 	type AdminScope,
@@ -34,7 +35,6 @@ import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { SearchInput } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
-import { useConfirmAccess } from "@/app/access/use-confirm-access";
 import { organizationAdminHead } from "@/domain/navigation/page-title";
 import {
 	problemIsRetryable,

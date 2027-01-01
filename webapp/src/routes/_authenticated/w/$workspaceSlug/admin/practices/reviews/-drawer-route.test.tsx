@@ -2,8 +2,8 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
-import { refText } from "@/domain/items/ladder";
 import { isVisibleReference } from "@/domain/items/item-reference";
+import { refText } from "@/domain/items/ladder";
 import { toast } from "@/lib/toast";
 import { exampleReference } from "@/stories/integrations/test-data";
 

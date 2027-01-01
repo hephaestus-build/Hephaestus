@@ -1,10 +1,13 @@
 import { Link } from "@tanstack/react-router";
 import { CircleStop, ClipboardCheck, Inbox, Pencil, Play, RotateCcw } from "lucide-react";
 import { FeedbackModeBadge } from "@/areas/learning/vocabulary/FeedbackModeBadge";
-import { FeedbackModeSourceNote } from "@/domain/feedback/FeedbackModeSourceNote";
 import { Separator } from "@/components/ui/separator";
+import { FeedbackModeSourceNote } from "@/domain/feedback/FeedbackModeSourceNote";
 import { currentDefinition } from "@/domain/learning/practice-definition";
-import { feedbackModeDescription, feedbackModeSourceOf } from "@/domain/learning/practice-feedback-mode";
+import {
+	feedbackModeDescription,
+	feedbackModeSourceOf,
+} from "@/domain/learning/practice-feedback-mode";
 
 import { cn } from "cn";
 import type { Practice, PracticeDefinitionOptions } from "@/api/types.gen";
@@ -20,13 +23,13 @@ import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStac
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { GroupPill } from "@/domain/learning/GroupPill";
-import { practiceFormLevel } from "@/domain/navigation/practice-setup-address";
-import { PracticeDefinitionSkeleton } from "@/domain/learning/PracticeDefinitionSkeleton";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item";
 import { WorkTypeLabel } from "@/domain/items/WorkTypeLabel";
+import { GroupPill } from "@/domain/learning/GroupPill";
+import { PracticeDefinitionSkeleton } from "@/domain/learning/PracticeDefinitionSkeleton";
+import { practiceFormLevel } from "@/domain/navigation/practice-setup-address";
 import type { PanelState } from "@/lib/panel-state";
 import { WorkspacePracticeWorkflow, type WorkflowSetup } from "./WorkspacePracticeWorkflow";
 

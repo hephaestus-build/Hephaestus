@@ -13,10 +13,7 @@ import {
 import type { ReviewBoundFeedback, ReviewDetail, ReviewLineage, ReviewRef } from "@/api/types.gen";
 import { deliveryOutcome } from "@/areas/reviews/vocabulary/delivery-state-defs";
 import type { BadgeVariant } from "@/components/patterns/status/status-def";
-import {
-	partialReviewScope,
-	reviewStopReasonSentence,
-} from "@/domain/reviews/review-status-defs";
+import { partialReviewScope, reviewStopReasonSentence } from "@/domain/reviews/review-status-defs";
 import { durationBetween } from "@/lib/dates";
 import { hasText, countOf } from "@/lib/text";
 

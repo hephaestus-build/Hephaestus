@@ -25,10 +25,10 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
-import { useNow } from "@/lib/hooks/use-now";
 import { useWorkGlyph } from "@/domain/integrations/artwork";
-import { LevelBlock } from "@/domain/items/levels/LevelBody";
 import { byProvider } from "@/domain/integrations/registry";
+import { LevelBlock } from "@/domain/items/levels/LevelBody";
+import { useNow } from "@/lib/hooks/use-now";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
 import { capitalise, lowerFirst } from "@/lib/text";

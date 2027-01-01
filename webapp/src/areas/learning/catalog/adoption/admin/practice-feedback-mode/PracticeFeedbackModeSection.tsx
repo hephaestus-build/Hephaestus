@@ -25,13 +25,6 @@ import { StickyBar } from "@/components/patterns/page/StickyBar";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { FEEDBACK_MODE_DEFS } from "@/domain/feedback/feedback-mode-defs";
-import { practiceSetupLevel } from "@/domain/navigation/practice-setup-address";
-import {
-	REVIEWED_BY_LABELS,
-	REVIEWED_BY_ORDER,
-	REVIEWED_BY_DESCRIPTIONS,
-} from "@/domain/reviews/reviewed-by-defs";
 import {
 	Accordion,
 	AccordionContent,
@@ -73,6 +66,7 @@ import {
 	ItemTitle,
 } from "@/components/ui/item";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
+import { FEEDBACK_MODE_DEFS } from "@/domain/feedback/feedback-mode-defs";
 import { PracticeDetailHoverCard } from "@/domain/items/PracticeDetailHoverCard";
 import { WorkTypeLabel } from "@/domain/items/WorkTypeLabel";
 import { currentDefinition } from "@/domain/learning/practice-definition";
@@ -89,6 +83,12 @@ import {
 	workCopyOffSentence,
 	WORKSPACE_DEFAULT_SOURCE,
 } from "@/domain/learning/practice-feedback-mode";
+import { practiceSetupLevel } from "@/domain/navigation/practice-setup-address";
+import {
+	REVIEWED_BY_LABELS,
+	REVIEWED_BY_ORDER,
+	REVIEWED_BY_DESCRIPTIONS,
+} from "@/domain/reviews/reviewed-by-defs";
 import { FeedbackModeLadder } from "./FeedbackModeLadder";
 import {
 	countOverrides,

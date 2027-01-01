@@ -10,6 +10,9 @@ import type { ProfileReviewRef } from "@/api/types.gen";
 
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { statusToneClass } from "@/components/patterns/status/status-def";
+import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { REVIEWS_LEVEL } from "@/domain/navigation/practice-profile-address";
 import {
 	COMPLETED_WITHOUT_TEXT,
@@ -18,11 +21,8 @@ import {
 	reviewProgressWords,
 	shownReviewStatusDef,
 } from "@/domain/reviews/review-status-defs";
-import { Badge } from "@/components/ui/badge";
-import { buttonVariants } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
-import { useNow } from "@/lib/hooks/use-now";
 import { asDate, formatDayTime } from "@/lib/dates";
+import { useNow } from "@/lib/hooks/use-now";
 
 export interface PracticeProfilePageHeaderProps {
 	/**

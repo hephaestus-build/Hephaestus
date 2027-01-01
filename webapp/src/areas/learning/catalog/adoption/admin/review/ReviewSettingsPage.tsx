@@ -4,10 +4,10 @@ import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import type { ReviewSectionId } from "@/domain/navigation/practice-setup-address";
 import type { ReviewReadinessState } from "@/domain/reviews/review-readiness";
 import { ReviewReadinessBanner } from "@/domain/reviews/ReviewReadinessBanner";
-import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { REVIEW_SECTIONS } from "./review-sections";
 
 export interface ReviewSettingsPageProps {

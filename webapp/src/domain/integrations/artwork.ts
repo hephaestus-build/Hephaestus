@@ -19,12 +19,12 @@ import { toolByProvider } from "./tools";
 
 const files = import.meta.glob<Artwork>("/src/integrations/*/artwork.ts", { import: "adapter" });
 const loads = new Map(
-	Object.entries(import.meta.glob<Tool>("/src/integrations/*/tool.ts", { eager: true, import: "tool" })).flatMap(
-		([path, { provider }]) => {
-			const load = files[path.replace("tool.ts", "artwork.ts")];
-			return load ? [[provider, load] as const] : [];
-		},
-	),
+	Object.entries(
+		import.meta.glob<Tool>("/src/integrations/*/tool.ts", { eager: true, import: "tool" }),
+	).flatMap(([path, { provider }]) => {
+		const load = files[path.replace("tool.ts", "artwork.ts")];
+		return load ? [[provider, load] as const] : [];
+	}),
 );
 
 /** The native icons, states and views of a tool. They load when a page first draws one of them. */

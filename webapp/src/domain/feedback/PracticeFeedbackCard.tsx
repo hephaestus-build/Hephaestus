@@ -8,9 +8,9 @@ import {
 } from "lucide-react";
 import { type ComponentProps, type ComponentType, type ReactNode, useId, useState } from "react";
 import { useWorkGlyph } from "@/domain/integrations/artwork";
+import { isAvailableReference, refKey } from "@/domain/items/item-reference";
 import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
 import { isNumbered, type NumberedRef } from "@/domain/items/ladder";
-import { isAvailableReference, refKey } from "@/domain/items/item-reference";
 
 import { cn } from "cn";
 import type { ItemRef } from "@/api/types.gen";
@@ -23,14 +23,6 @@ import {
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { definitionFor, statusValues } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { FeedbackResponseForm } from "@/domain/feedback/FeedbackResponseForm";
-import {
-	type GroupMark,
-	groupMark,
-	pillClasses,
-	UNASSIGNED_GROUP_VISUAL,
-} from "@/domain/learning/group-visuals";
-import { WrittenByHephaestusNote } from "@/domain/learning/WrittenByHephaestusNote";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { FOCUS_RING } from "@/components/ui/focus";
@@ -40,15 +32,18 @@ import { PopoverTitle } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useNow } from "@/lib/hooks/use-now";
+import { FeedbackResponseForm } from "@/domain/feedback/FeedbackResponseForm";
+import {
+	type GroupMark,
+	groupMark,
+	pillClasses,
+	UNASSIGNED_GROUP_VISUAL,
+} from "@/domain/learning/group-visuals";
+import { WrittenByHephaestusNote } from "@/domain/learning/WrittenByHephaestusNote";
 import { formatDay, formatDayTime, formatShortDay } from "@/lib/dates";
+import { useNow } from "@/lib/hooks/use-now";
 import { hasText } from "@/lib/text";
 
-import {
-	COPY_TITLE,
-	type CopySummary,
-	copySummaryText,
-} from "@/domain/learning/copy-on-the-work";
 import {
 	FEEDBACK_RESOLUTION_DEFS,
 	RESPONSE_TONE,
@@ -66,13 +61,14 @@ import {
 	FEEDBACK_USEFULNESS_DEFS,
 	type FeedbackUsefulness,
 } from "@/domain/feedback/feedback-usefulness-defs";
-import type { Outcome } from "@/domain/reviews/outcome-defs";
-import { PracticeInGroup } from "@/domain/learning/PracticeInGroup";
-import { REMOVE_COMMENTS_CONFIRMATION, removalChoice } from "@/domain/items/comment-removal";
 import { type WorkSeenIn, workKey, workSeenIn } from "@/domain/feedback/feedback-work-kind";
 import { FeedbackText } from "@/domain/feedback/FeedbackText";
 import { FeedbackWorkTimeline } from "@/domain/feedback/FeedbackWorkTimeline";
 import { cleanProgress, timelinePieces } from "@/domain/feedback/practice-feedback-timeline";
+import { REMOVE_COMMENTS_CONFIRMATION, removalChoice } from "@/domain/items/comment-removal";
+import { COPY_TITLE, type CopySummary, copySummaryText } from "@/domain/learning/copy-on-the-work";
+import { PracticeInGroup } from "@/domain/learning/PracticeInGroup";
+import type { Outcome } from "@/domain/reviews/outcome-defs";
 
 export type ResponseFormKind = "comment" | "disagreement";
 

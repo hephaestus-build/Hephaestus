@@ -1,9 +1,9 @@
 import { cn } from "cn";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import type { Register } from "@/domain/integrations/contract/define-integration";
+import { getInitials } from "@/domain/people/avatar";
 import * as icon from "@/integrations/gitlab/foundations/glyphs";
 import { glSize } from "@/integrations/gitlab/foundations/scale";
-import { getInitials } from "@/domain/people/avatar";
 import { hasText } from "@/lib/text";
 import css from "@/integrations/gitlab/foundations/Colors.module.css";
 

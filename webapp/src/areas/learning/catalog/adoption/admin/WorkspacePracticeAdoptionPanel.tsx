@@ -17,8 +17,6 @@ import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { GroupPill } from "@/domain/learning/GroupPill";
-import { PracticeDefinitionSkeleton } from "@/domain/learning/PracticeDefinitionSkeleton";
 import {
 	Accordion,
 	AccordionContent,
@@ -39,12 +37,14 @@ import {
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
 import { WorkTypeLabel } from "@/domain/items/WorkTypeLabel";
-import type { PanelState } from "@/lib/panel-state";
+import { GroupPill } from "@/domain/learning/GroupPill";
 import {
 	AUTOMATIC_WORK_COPY_OFF_DESCRIPTION,
 	FEEDBACK_MODE_DESCRIPTIONS,
 	WORKSPACE_DEFAULT_SOURCE,
 } from "@/domain/learning/practice-feedback-mode";
+import { PracticeDefinitionSkeleton } from "@/domain/learning/PracticeDefinitionSkeleton";
+import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
 export type PracticeAdoptionState = PanelState<{

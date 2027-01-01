@@ -1,6 +1,6 @@
 import type { EvidencePiece } from "@/api/types.gen";
-import type { Outcome } from "@/domain/reviews/outcome-defs";
 import type { ProviderReference } from "@/domain/items/item-reference";
+import type { Outcome } from "@/domain/reviews/outcome-defs";
 
 /** Where one step, one check or one workflow run stands. */
 export type StepState =

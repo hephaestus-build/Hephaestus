@@ -9,10 +9,7 @@ import {
 import type { FilterOption } from "@/components/patterns/results/FilterToggle";
 import { statusValues } from "@/components/patterns/status/status-def";
 import { OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
-import {
-	OWN_REVIEW_STATUS_DEFS,
-	type ReviewStatus,
-} from "@/domain/reviews/review-status-defs";
+import { OWN_REVIEW_STATUS_DEFS, type ReviewStatus } from "@/domain/reviews/review-status-defs";
 import { multiValue, narrowToEnum, nonEmpty } from "@/lib/search-params";
 
 const SORT_DIRECTIONS = ["asc", "desc"] as const satisfies readonly SortDirection[];

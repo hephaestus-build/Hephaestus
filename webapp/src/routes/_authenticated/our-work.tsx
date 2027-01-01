@@ -14,6 +14,7 @@ import {
 	saveOwnNote,
 } from "@/api/sdk.gen";
 import type { LearningGoal, Profile } from "@/api/types.gen";
+import { useConfirmAccess } from "@/app/access/use-confirm-access";
 import {
 	type ProfileText,
 	type SavedText,
@@ -25,7 +26,6 @@ import { LoadOnOpen } from "@/components/patterns/content/LoadOnOpen";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { useConfirmAccess } from "@/app/access/use-confirm-access";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { pageHead } from "@/domain/navigation/page-title";
 import { readRetry } from "@/lib/panel-state";

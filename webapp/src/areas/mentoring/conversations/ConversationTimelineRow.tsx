@@ -4,8 +4,8 @@ import type { ConversationEntry, ConversationThreadSummary } from "@/api/types.g
 import { isModelAnswer } from "@/areas/mentoring/lib/is-model-answer";
 import { Button } from "@/components/ui/button";
 import { Marker, MarkerContent } from "@/components/ui/marker";
-import { useNow } from "@/lib/hooks/use-now";
 import { timeAgo } from "@/lib/dates";
+import { useNow } from "@/lib/hooks/use-now";
 import { hasText } from "@/lib/text";
 
 import { ConversationMessage, visibleLinkText } from "./ConversationMessage";

@@ -29,7 +29,7 @@ export function GuideHeader({ page }: { page: keyof typeof guides }) {
 					.map(([id, label]) => (
 						<InlineLink
 							key={id}
-							href={`./?path=/docs/design-system-${id}--docs`}
+							href={`./?path=/docs/foundations-${id}--docs`}
 							target="_top"
 							tone="action"
 						>

@@ -9,9 +9,9 @@ import {
 	deliveryOutcome,
 } from "@/areas/reviews/vocabulary/delivery-state-defs";
 import { FEEDBACK_DECISION_DEFS } from "@/areas/reviews/vocabulary/feedback-decision-defs";
+import { first as recordedDiff } from "@/domain/evidence/reviewed-fixtures";
 import { FEEDBACK_DESTINATION_DEFS } from "@/domain/feedback/feedback-destination-defs";
 import { WRITTEN_BY_HEPHAESTUS } from "@/domain/learning/WrittenByHephaestusNote";
-import { first as recordedDiff } from "@/domain/evidence/reviewed-fixtures";
 import { formatDate, formatTime } from "@/lib/dates";
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";

@@ -1,8 +1,8 @@
 import type { ReactNode, Ref } from "react";
 
 import { cn } from "cn";
-import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { SIDEBAR_SHORTCUT } from "@/app/shell/keyboard-shortcuts";
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 
 export interface AppShellProps {
 	/** Absent for a reader who is not signed in. */

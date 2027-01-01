@@ -1,9 +1,9 @@
 import { useId } from "react";
 
 import { cn } from "cn";
-import { FEEDBACK_MODE_DEFS } from "@/domain/feedback/feedback-mode-defs";
 import { FieldLabel } from "@/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { FEEDBACK_MODE_DEFS } from "@/domain/feedback/feedback-mode-defs";
 import {
 	FEEDBACK_MODE_DESCRIPTIONS,
 	FEEDBACK_MODE_LABELS,

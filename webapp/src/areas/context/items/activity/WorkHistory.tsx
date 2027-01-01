@@ -4,7 +4,6 @@ import type { SourceOccurrence, VisibleReference, WorkDiscussions } from "@/api/
 import { useActivityGrammar } from "@/areas/context/items/activity/activity-grammar";
 import { activityKind } from "@/areas/context/items/activity/activity-kind-defs";
 import { LoadMore, type LoadMoreProps } from "@/components/patterns/results/LoadMore";
-import { codeCitationLocator } from "@/domain/evidence/evidence-source-defs";
 import {
 	Timeline,
 	TimelineItem,
@@ -14,11 +13,12 @@ import {
 	TimelineMarker,
 	TimelineConnector,
 } from "@/components/ui/timeline";
-import { useNow } from "@/lib/hooks/use-now";
+import { codeCitationLocator } from "@/domain/evidence/evidence-source-defs";
+import { isAvailableReference, refKey } from "@/domain/items/item-reference";
 import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
 import { ProviderLink } from "@/domain/items/ProviderLink";
 import { formatDate, timeAgo, formatTime } from "@/lib/dates";
-import { isAvailableReference, refKey } from "@/domain/items/item-reference";
+import { useNow } from "@/lib/hooks/use-now";
 import { firstNonBlank, hasText } from "@/lib/text";
 
 /** An account ID alone does not give the reader a name for the person who acted. */

@@ -18,8 +18,8 @@ import {
 } from "./story-frames.ts";
 import { origin, serve } from "./visual-review.ts";
 
-const integrationsOverview = "integrations-overview--start-here";
-const networkStory = "design-system-checks-story-viewport--desktop";
+const integrationsOverview = "domain-integrations-overview--start-here";
+const networkStory = "foundations-checks-story-viewport--desktop";
 const darkStory = "ui-status-and-progress-toasthost--undo-shows-its-focus-in-dark-mode";
 const overlayStory = "patterns-content-and-metadata-infotip--opens-on-hover";
 const stories: readonly (readonly [id: string, reason: string, viewport?: Size])[] = [
@@ -37,7 +37,7 @@ const stories: readonly (readonly [id: string, reason: string, viewport?: Size])
 	[darkStory, "Dark theme on a portal"],
 	["ui-status-and-progress-toasthost--undo-over-an-open-dialog", "Toast above a dialog"],
 	[overlayStory, "Hover opens an overlay"],
-	["integrations-items-practicefeedbackcard--markdown-body", "Markdown loader before play"],
+	["domain-feedback-practicefeedbackcard--markdown-body", "Markdown loader before play"],
 	[networkStory, "Desktop viewport and mock API"],
 	[
 		"patterns-links-and-drawers-detaildrawerstack--every-level-is-in-front",

@@ -18,8 +18,8 @@ import {
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { copyToClipboard } from "@/lib/clipboard";
 import { SETTINGS } from "@/domain/navigation/settings-pages";
+import { copyToClipboard } from "@/lib/clipboard";
 import type { PanelState } from "@/lib/panel-state";
 
 import {

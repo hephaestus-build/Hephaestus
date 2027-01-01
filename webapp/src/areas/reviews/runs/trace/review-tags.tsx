@@ -3,8 +3,8 @@ import { definitionFor } from "@/components/patterns/status/status-def";
 
 import type { ReviewRef } from "@/api/types.gen";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { REVIEW_ORIGIN_DEFS } from "@/domain/reviews/review-origin-defs";
 import { Badge } from "@/components/ui/badge";
+import { REVIEW_ORIGIN_DEFS } from "@/domain/reviews/review-origin-defs";
 
 import { reviewOrdinalLabel } from "./review-groups";
 

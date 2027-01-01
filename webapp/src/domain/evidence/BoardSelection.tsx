@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import type { EvidenceSection } from "@/api/types.gen";
+import type { CitationViews } from "@/domain/integrations/contract/views";
 import { isAvailableReference } from "@/domain/items/item-reference";
 import { hasText } from "@/lib/text";
-import type { CitationViews } from "@/domain/integrations/contract/views";
 
 export function BoardSelection({
 	piece,

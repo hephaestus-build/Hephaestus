@@ -3,9 +3,9 @@ import { LoadingRegion } from "@/components/ui/loading-region";
 
 import type { PracticeGuidanceDto, PracticeStanding } from "@/api/types.gen";
 import { Section } from "@/components/patterns/page/Section";
-import { PracticeLead } from "@/domain/learning/PracticeLead";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { PracticeLead } from "@/domain/learning/PracticeLead";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 import { useSpinDelay } from "@/lib/use-spin-delay";

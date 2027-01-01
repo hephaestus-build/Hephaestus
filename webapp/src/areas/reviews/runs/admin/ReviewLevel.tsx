@@ -29,6 +29,10 @@ import {
 	type StatusDef,
 	statusToneClass,
 } from "@/components/patterns/status/status-def";
+import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
+import { InlineLink } from "@/components/ui/inline-link";
+import { DotSeparator } from "@/components/ui/separator";
+import { PracticeTestResult } from "@/domain/evidence/PracticeTestResult";
 import { OUTCOME_DEFS, type Outcome } from "@/domain/reviews/outcome-defs";
 import { REVIEW_ORIGIN_DEFS } from "@/domain/reviews/review-origin-defs";
 import {
@@ -39,12 +43,8 @@ import {
 	reviewProgressWords,
 	shownReviewStatusDef,
 } from "@/domain/reviews/review-status-defs";
-import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
-import { InlineLink } from "@/components/ui/inline-link";
-import { DotSeparator } from "@/components/ui/separator";
-import { useNow } from "@/lib/hooks/use-now";
-import { PracticeTestResult } from "@/domain/evidence/PracticeTestResult";
 import { durationText } from "@/lib/dates";
+import { useNow } from "@/lib/hooks/use-now";
 import { formatOptionalNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";

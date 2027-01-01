@@ -2,9 +2,9 @@ import { cn } from "cn";
 import { use, type ReactElement } from "react";
 import type { FigJamBoard, FigJamBounds, FigJamNoteNode, FigJamTableNode } from "@/api/types.gen";
 import { InlineLink } from "@/components/ui/inline-link";
-import { useNow } from "@/lib/hooks/use-now";
 import { FindingTarget } from "@/domain/evidence/FindingTarget";
 import type { ItemLinks } from "@/domain/integrations/contract/define-integration";
+import { ItemPartLink } from "@/domain/items/ArrivalTarget";
 import {
 	type BoardGroup,
 	boardGroups,
@@ -13,7 +13,7 @@ import {
 } from "@/integrations/figma/items/board/board-groups";
 import { JamCanvas, JamSection, StickyNote } from "@/integrations/figma/items/board/FigJam";
 import { BoardEntry } from "@/integrations/figma/items/board/Preview";
-import { ItemPartLink } from "@/domain/items/ArrivalTarget";
+import { useNow } from "@/lib/hooks/use-now";
 import { formatNumber } from "@/lib/numbers";
 import { firstNonBlank, hasText } from "@/lib/text";
 import { Timestamp } from "./Timestamp";

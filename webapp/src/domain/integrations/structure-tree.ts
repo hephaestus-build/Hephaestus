@@ -1,10 +1,13 @@
 import type { LibraryAdapter } from "@/domain/integrations/contract/define-integration";
-import { address } from "@/lib/external-address";
 import type { PeopleAdapter, Structure, StructurePart } from "@/domain/people/structure";
+import { address } from "@/lib/external-address";
 
 const adapters = new Map(
 	Object.values(
-		import.meta.glob<PeopleAdapter>("/src/integrations/*/people.ts", { eager: true, import: "people" }),
+		import.meta.glob<PeopleAdapter>("/src/integrations/*/people.ts", {
+			eager: true,
+			import: "people",
+		}),
 	).map((adapter) => [adapter.provider, adapter]),
 );
 

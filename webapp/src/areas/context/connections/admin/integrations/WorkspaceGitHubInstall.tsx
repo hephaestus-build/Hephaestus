@@ -1,11 +1,11 @@
 import type { ReactElement } from "react";
 
+import { LevelNotAvailable } from "@/components/patterns/status/LevelStates";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
-import { LevelNotAvailable } from "@/components/patterns/status/LevelStates";
 import { toolSource } from "@/domain/integrations/tools";
 import type { LoadState } from "@/lib/panel-state";
 

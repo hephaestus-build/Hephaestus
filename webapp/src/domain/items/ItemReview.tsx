@@ -4,14 +4,14 @@ import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { Section } from "@/components/patterns/page/Section";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
-import { OutcomeLegend } from "@/domain/reviews/OutcomeStrip";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { InlineLink } from "@/components/ui/inline-link";
-import { useNow } from "@/lib/hooks/use-now";
 import { ReviewedItem } from "@/domain/evidence/evidence-scope";
 import type { ItemLinks } from "@/domain/integrations/contract/define-integration";
+import { OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
+import { OutcomeLegend } from "@/domain/reviews/OutcomeStrip";
 import { timeAgo, formatTime, formatDate } from "@/lib/dates";
+import { useNow } from "@/lib/hooks/use-now";
 import { hasText } from "@/lib/text";
 
 export type ItemReviewData = Pick<

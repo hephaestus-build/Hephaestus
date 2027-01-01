@@ -1,11 +1,11 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
 import storybookPreview, { isolatedDocs } from "#.storybook/preview";
 
+import { handOffWorkflow } from "@/areas/learning/catalog/admin/fixtures";
 import type {
 	GroupAdoptionPreview,
 	PracticeAdoptionPreview,
 } from "@/areas/learning/catalog/adoption/admin/catalog-adoption";
-import { handOffWorkflow } from "@/areas/learning/catalog/admin/fixtures";
 import { definitionOf } from "@/mocks/fixtures/practice";
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";

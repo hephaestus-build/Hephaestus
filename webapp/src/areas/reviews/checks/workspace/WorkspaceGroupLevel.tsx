@@ -4,11 +4,11 @@ import { StandingBasisNote } from "@/areas/reviews/vocabulary/StandingBasisNote"
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { DrawerBody } from "@/components/ui/drawer";
+import { Separator } from "@/components/ui/separator";
 import { getGroupVisual, groupMark } from "@/domain/learning/group-visuals";
 import { GroupPill } from "@/domain/learning/GroupPill";
 import { PracticePill } from "@/domain/learning/PracticePill";
-import { DrawerBody } from "@/components/ui/drawer";
-import { Separator } from "@/components/ui/separator";
 import type { PanelState } from "@/lib/panel-state";
 
 import { GROUPS_LOAD_ERROR, OPEN_IN_YOUR_PROFILE } from "./across-workspace-copy";

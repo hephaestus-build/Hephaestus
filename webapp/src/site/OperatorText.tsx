@@ -1,14 +1,11 @@
 import type { ReactNode } from "react";
 import { LoadingRegion } from "@/components/ui/loading-region";
 
-import type {
-	LegalContentState,
-	LegalPageId,
-} from "@/site/lib/legal";
 import { DocLink } from "@/components/patterns/details/DocLink";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { LegalContentState, LegalPageId } from "@/site/lib/legal";
 
 /** Who reads the page. An instance admin can publish what is missing. */
 export type SiteReader = "signed-out" | "member" | "instance-admin";

@@ -11,9 +11,9 @@ import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useNow } from "@/lib/hooks/use-now";
 import { SETTINGS } from "@/domain/navigation/settings-pages";
 import { asDate, formatDate, formatDayTime } from "@/lib/dates";
+import { useNow } from "@/lib/hooks/use-now";
 import { hasText } from "@/lib/text";
 
 import { SettingsEmpty, SettingsGroup, SettingsRow } from "./SettingsGroup";

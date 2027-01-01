@@ -13,9 +13,9 @@ import { GitHubIcon, GitLabIcon } from "@/stories/tool-marks";
 
 import { structureLevel } from "@/domain/items/levels/level-kinds";
 import { LevelActions, type LevelActionsProps } from "@/domain/items/levels/LevelActions";
+import { WorkLevelLink } from "@/domain/items/levels/WorkLevelLink";
 import type { StructureIdentity } from "./structure-header-parts";
 import { StructureLevelHeader } from "./StructureLevelHeader";
-import { WorkLevelLink } from "@/domain/items/levels/WorkLevelLink";
 
 const TEAM = structureLevel("github.team.ingest");
 const GITHUB = { name: "GitHub", mark: GitHubIcon };

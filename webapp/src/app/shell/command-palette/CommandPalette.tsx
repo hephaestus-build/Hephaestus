@@ -25,6 +25,9 @@ import {
 } from "lucide-react";
 import { Fragment, type ReactNode, useRef, useState } from "react";
 
+import { COMMAND_GROUPS, type Command } from "@/app/shell/commands/command-list";
+import { shortcutAria, shortcutLabel } from "@/app/shell/keyboard-shortcuts";
+import { pageIcons } from "@/app/shell/page-icons";
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import {
 	MentoringIcon,
@@ -32,7 +35,6 @@ import {
 	PrivacyIcon,
 	ReviewIcon,
 } from "@/components/icons/concept-icons";
-import { pageIcons } from "@/app/shell/page-icons";
 import type { Glyph } from "@/components/patterns/status/status-def";
 import {
 	Command as CommandRoot,
@@ -49,8 +51,6 @@ import {
 	CommandShortcut,
 	createCommandController,
 } from "@/components/ui/command";
-import { COMMAND_GROUPS, type Command } from "@/app/shell/commands/command-list";
-import { shortcutAria, shortcutLabel } from "@/app/shell/keyboard-shortcuts";
 import { andList } from "@/lib/text";
 
 import {

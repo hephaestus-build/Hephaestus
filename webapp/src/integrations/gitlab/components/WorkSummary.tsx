@@ -1,9 +1,13 @@
 import { cn } from "cn";
 import { InlineLink } from "@/components/ui/inline-link";
-import type { NativeState, NativeWorkProps, WorkReason } from "@/domain/integrations/contract/define-integration";
+import type {
+	NativeState,
+	NativeWorkProps,
+	WorkReason,
+} from "@/domain/integrations/contract/define-integration";
+import { workMetadata } from "@/domain/items/work-list-links";
 import { glSize } from "@/integrations/gitlab/foundations/scale";
 import { headChecks } from "@/integrations/gitlab/items/pull-request/pipeline-state";
-import { workMetadata } from "@/domain/items/work-list-links";
 
 import { adapter } from "@/integrations/gitlab/artwork";
 import { capitalise, firstNonBlank, hasText } from "@/lib/text";

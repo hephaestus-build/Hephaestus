@@ -1,3 +1,5 @@
+import { byProvider } from "@/domain/integrations/registry";
+import type { MembershipFact } from "@/domain/people/structure";
 import {
 	githubMemberships,
 	githubParts,
@@ -10,8 +12,6 @@ import {
 	type GitLabMemberships,
 	type GitLabStructure,
 } from "@/integrations/gitlab/people";
-import type { MembershipFact } from "@/domain/people/structure";
-import { byProvider } from "@/domain/integrations/registry";
 import { directoryData, type ToolStructure } from "./directory";
 
 /** The answers of each tool's own lists, as a test or a story gives them. */

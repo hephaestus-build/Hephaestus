@@ -1,15 +1,15 @@
 import { cn } from "cn";
 import type { HostCaptureElement } from "@/api/types.gen";
+import type { NativeProps } from "@/domain/integrations/contract/native";
 import type { CitationViews } from "@/domain/integrations/contract/views";
+import { isAvailableReference } from "@/domain/items/item-reference";
+import { ItemReference } from "@/domain/items/ItemReference";
 import { symbolFor } from "@/integrations/figma/artwork";
 import { nativeState } from "@/integrations/figma/components/states";
 import { Timestamp } from "@/integrations/figma/components/Timestamp";
 import { DevStatus, FigmaPath, State, type Surface } from "@/integrations/figma/examples/Design";
 import { SymbolIcon } from "@/integrations/figma/foundations/glyphs";
-import { ItemReference } from "@/domain/items/ItemReference";
-import type { NativeProps } from "@/domain/integrations/contract/native";
 import { asDate } from "@/lib/dates";
-import { isAvailableReference } from "@/domain/items/item-reference";
 import { formatNumber } from "@/lib/numbers";
 import { firstNonBlank, hasText } from "@/lib/text";
 import { FigJamBoard, type FigJamExcerpt, JamCanvas, JamSection, StickyNote } from "./FigJam";

@@ -1,7 +1,7 @@
 import { renderHook, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
-import { itemKindNoun } from "@/domain/items/item-kinds";
 import { reviewKeywords } from "@/domain/integrations/tool-navigation";
+import { itemKindNoun } from "@/domain/items/item-kinds";
 import { useArtwork, workGlyph } from "./artwork";
 import { adapters, workType, workTypeOfKey } from "./registry";
 

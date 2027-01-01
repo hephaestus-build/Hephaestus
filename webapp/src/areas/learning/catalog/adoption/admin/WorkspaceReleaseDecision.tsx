@@ -16,8 +16,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel, FieldContent, FieldDescription } from "@/components/ui/field";
-import type { PanelState } from "@/lib/panel-state";
 import { PRACTICE_DEFINITION_FIELDS } from "@/domain/learning/practice-definition";
+import type { PanelState } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { PracticeReleasePackageWarning, ReleaseWorkflowChoice } from "./PracticeReleaseReview";
 import { workflowLabel } from "./workflow-label";

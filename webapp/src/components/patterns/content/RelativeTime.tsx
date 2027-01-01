@@ -3,8 +3,8 @@ import { ClockAlertIcon, TriangleAlertIcon } from "lucide-react";
 
 import { cn } from "cn";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useNow } from "@/lib/hooks/use-now";
 import { asDate, timeAgo } from "@/lib/dates";
+import { useNow } from "@/lib/hooks/use-now";
 
 /** `unknown` is a timestamp with no known cadence; `never` is no timestamp at all. */
 export type FreshnessTone = "never" | "unknown" | "fresh" | "stale" | "veryStale";

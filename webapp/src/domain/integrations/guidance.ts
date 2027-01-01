@@ -16,7 +16,10 @@ export interface Guidance {
 }
 
 const guides = Object.values(
-	import.meta.glob<Guidance>("/src/integrations/*/guidance.ts", { eager: true, import: "guidance" }),
+	import.meta.glob<Guidance>("/src/integrations/*/guidance.ts", {
+		eager: true,
+		import: "guidance",
+	}),
 ).sort((a, b) => a.order - b.order);
 
 export const connectedWork = andList.format(

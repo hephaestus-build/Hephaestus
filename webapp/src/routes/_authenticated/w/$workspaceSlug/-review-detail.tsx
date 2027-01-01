@@ -14,8 +14,8 @@ import { usePracticeProfileReviews } from "@/areas/reviews/hooks/use-practice-pr
 import type { ReviewPracticeFilters } from "@/areas/reviews/runs/trace/ReviewPracticeTable";
 import { ROW_LINK_CLASS, RowLinkArrow } from "@/areas/reviews/vocabulary/PracticeTable";
 import { useDetailLink } from "@/components/patterns/details/detail-link";
-import { InlineLink } from "@/components/ui/inline-link";
 import { LevelLoading } from "@/components/patterns/status/LevelStates";
+import { InlineLink } from "@/components/ui/inline-link";
 
 import { LiveReviewContent } from "./-LiveReviewContent";
 import { OwnCheckDetail } from "./-OwnCheckDetail";

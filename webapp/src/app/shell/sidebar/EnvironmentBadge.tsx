@@ -9,9 +9,14 @@ import { FOCUS_RING } from "@/components/ui/focus";
 import { OutboundMark } from "@/components/ui/inline-link";
 import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
+import {
+	branchPullRequestUrl,
+	commitUrl,
+	isRelease,
+	releaseNotesUrl,
+} from "@/domain/items/source-links";
 import { copyToClipboard } from "@/lib/clipboard";
 import { buildText, type RunningBuild } from "@/lib/running-build";
-import { branchPullRequestUrl, commitUrl, isRelease, releaseNotesUrl } from "@/domain/items/source-links";
 import { hasText } from "@/lib/text";
 
 export interface EnvironmentBadgeProps {

@@ -2,7 +2,6 @@ import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
-import { memberAiChoiceTitle } from "@/domain/learning/data-handling-defs";
 import { buttonVariants } from "@/components/ui/button";
 import {
 	Empty,
@@ -11,6 +10,7 @@ import {
 	EmptyHeader,
 	EmptyMedia,
 } from "@/components/ui/empty";
+import { memberAiChoiceTitle } from "@/domain/learning/data-handling-defs";
 import { CONVERSATION_NOTICE_COPY, type ConversationNotice } from "@/lib/conversation-availability";
 import { hasText } from "@/lib/text";
 

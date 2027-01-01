@@ -10,9 +10,9 @@ import {
 } from "lucide-react";
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { DocLink } from "@/components/patterns/details/DocLink";
-import { OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
 import { Card } from "@/components/ui/card";
 import { InlineLink } from "@/components/ui/inline-link";
+import { OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
 import type { DocKey } from "@/lib/doc-targets";
 import styles from "./LandingIllustration.module.css";
 

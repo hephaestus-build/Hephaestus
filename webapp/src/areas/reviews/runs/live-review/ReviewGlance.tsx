@@ -7,8 +7,8 @@ import {
 	type StatusDef,
 } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
 import { ItemReference } from "@/domain/items/ItemReference";
+import { OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
 import { durationText, exactDurationText, formatDateTime } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
 import {

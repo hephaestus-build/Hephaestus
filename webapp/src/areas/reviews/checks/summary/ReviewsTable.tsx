@@ -18,20 +18,17 @@ import {
 import { OPEN_ROW_BAR, PracticeTableRow } from "@/areas/reviews/vocabulary/PracticeTable";
 import { LOADING_MORE_ROWS } from "@/components/patterns/results/LoadMore";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
-import { REVIEWS_OF_YOUR_WORK } from "@/domain/navigation/practice-profile-address";
-import {
-	shownReviewStatusDef,
-	OWN_REVIEW_STATUS_DEFS,
-} from "@/domain/reviews/review-status-defs";
-import { ReviewStatusBadge } from "@/domain/reviews/ReviewStatusBadge";
 import { Button } from "@/components/ui/button";
 import { TableCell } from "@/components/ui/table";
 import { Toggle } from "@/components/ui/toggle";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useNow } from "@/lib/hooks/use-now";
 import { ItemScope } from "@/domain/items/ItemReference";
 import { describeText, referenceScope } from "@/domain/items/ladder";
+import { REVIEWS_OF_YOUR_WORK } from "@/domain/navigation/practice-profile-address";
+import { shownReviewStatusDef, OWN_REVIEW_STATUS_DEFS } from "@/domain/reviews/review-status-defs";
+import { ReviewStatusBadge } from "@/domain/reviews/ReviewStatusBadge";
 import { formatDayTime, formatTime } from "@/lib/dates";
+import { useNow } from "@/lib/hooks/use-now";
 
 export interface ReviewsTableProps {
 	reviews: ProfileReview[];

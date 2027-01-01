@@ -13,8 +13,8 @@ import {
 	TableRow,
 	TableSkeleton,
 } from "@/components/ui/table";
-import { useNow } from "@/lib/hooks/use-now";
 import { formatDayTime, formatTime, formatUtcShortDay } from "@/lib/dates";
+import { useNow } from "@/lib/hooks/use-now";
 
 import { OPEN_ROW_BAR } from "@/areas/reviews/vocabulary/PracticeTable";
 import { UTC_DAY_TITLE } from "@/areas/reviews/vocabulary/review-content-state";

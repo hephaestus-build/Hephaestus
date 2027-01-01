@@ -8,8 +8,12 @@ import {
 	setPracticeFeedbackModeMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { PracticeGroup } from "@/api/types.gen";
-import { filedUnder, pathString, usePendingMutationIds } from "@/lib/hooks/use-pending-mutation-ids";
 import type { FeedbackMode } from "@/domain/learning/practice-feedback-mode";
+import {
+	filedUnder,
+	pathString,
+	usePendingMutationIds,
+} from "@/lib/hooks/use-pending-mutation-ids";
 import { problemDetailOf } from "@/lib/problem-detail";
 
 import { refreshPracticeCatalog } from "./refresh-practice-catalog";

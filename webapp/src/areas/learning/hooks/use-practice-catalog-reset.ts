@@ -9,8 +9,8 @@ import { parseGroupAdoptionPreview } from "@/areas/learning/catalog/adoption/adm
 import { workflowLabel } from "@/areas/learning/catalog/adoption/admin/workflow-label";
 import type { Answer } from "@/areas/learning/catalog/adoption/admin/WorkspaceExpectation";
 import type { ResetToCatalogState } from "@/areas/learning/catalog/adoption/admin/WorkspaceResetToCatalogDialog";
-import { combineReadFailures } from "@/lib/panel-state";
 import { currentDefinition } from "@/domain/learning/practice-definition";
+import { combineReadFailures } from "@/lib/panel-state";
 import { problemDetailOf, problemIsRetryable, problemStatusOf } from "@/lib/problem-detail";
 
 import {

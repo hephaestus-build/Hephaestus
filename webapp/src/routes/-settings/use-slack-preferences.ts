@@ -11,7 +11,11 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type { SlackUserPreferences, WorkspaceSlackPreferences } from "@/api/types.gen";
 import type { SlackPreferencesSectionProps } from "@/areas/accounts/account/settings/SlackPreferencesSection";
-import { filedUnder, pathString, usePendingMutationIds } from "@/lib/hooks/use-pending-mutation-ids";
+import {
+	filedUnder,
+	pathString,
+	usePendingMutationIds,
+} from "@/lib/hooks/use-pending-mutation-ids";
 import { panelState, readInFlight } from "@/lib/panel-state";
 import { problemDetailOf, problemIsRetryable, problemStatusOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";

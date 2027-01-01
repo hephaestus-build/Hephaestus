@@ -1,7 +1,7 @@
-import { boardExample } from "@/integrations/figma/foundations/fixtures";
-import type { RefFacts } from "@/domain/items/ItemReference";
-import photo from "@/integrations/slack/foundations/Brand/iza.svg?no-inline";
 import type { Visible, PlaceReference } from "@/domain/items/item-reference";
+import type { RefFacts } from "@/domain/items/ItemReference";
+import { boardExample } from "@/integrations/figma/foundations/fixtures";
+import photo from "@/integrations/slack/foundations/Brand/iza.svg?no-inline";
 import { hoursBefore, minutesBefore } from "@/stories/story-clock";
 import { exampleReference as ref } from "./test-data";
 

@@ -1,5 +1,5 @@
-import { useNow } from "@/lib/hooks/use-now";
 import { formatUtcShortDay } from "@/lib/dates";
+import { useNow } from "@/lib/hooks/use-now";
 import { capitalise } from "@/lib/text";
 
 import type { TimeBucketSize } from "@/api/types.gen";

@@ -4,12 +4,9 @@ import { definitionFor } from "@/components/patterns/status/status-def";
 import type { ItemEvent, ItemRef, ReviewDetail, ReviewLineage } from "@/api/types.gen";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import {
-	ITEM_EVENT_FOUND_BY,
-	ITEM_EVENT_STATE_DEFS,
-} from "@/domain/learning/item-event-defs";
-import type { ReviewOrigin } from "@/domain/reviews/review-origin-defs";
 import { DrawerBody } from "@/components/ui/drawer";
+import { ITEM_EVENT_FOUND_BY, ITEM_EVENT_STATE_DEFS } from "@/domain/learning/item-event-defs";
+import type { ReviewOrigin } from "@/domain/reviews/review-origin-defs";
 import type { PanelState } from "@/lib/panel-state";
 
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";

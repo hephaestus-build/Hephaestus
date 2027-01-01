@@ -28,24 +28,28 @@ const shared = sharedStories();
 
 export default defineMain({
 	stories: [
-		{ directory: "../src/components", files: "design-system/**/*.@(mdx|stories.ts|stories.tsx)" },
+		{
+			directory: "../src/components/design-system",
+			titlePrefix: "foundations",
+			files: "**/*.@(mdx|stories.ts|stories.tsx)",
+		},
 		{
 			directory: "../src/components",
-			titlePrefix: "design-system",
+			titlePrefix: "foundations",
 			files: "@(brand|icons)/**/*.stories.@(ts|tsx)",
 		},
 		...shared.entries,
-		{ directory: "../src/areas", titlePrefix: "product", files: "**/*.stories.@(ts|tsx)" },
+		{ directory: "../src/areas", titlePrefix: "areas", files: "**/*.stories.@(ts|tsx)" },
 		{
 			directory: "../src/components/figma",
-			titlePrefix: "product/Figma plugin",
+			titlePrefix: "integrations/Figma/Plugin",
 			files: "**/*.stories.@(ts|tsx)",
 		},
 	],
 	storySorts: [
 		{
 			order: [
-				"design-system",
+				"foundations",
 				[
 					"Start",
 					"Review",
@@ -61,11 +65,11 @@ export default defineMain({
 				],
 				"ui",
 				groups.map(({ name }) => name),
+				"patterns",
+				Object.values(patternGroups),
+				"domain",
 				"integrations",
 				[
-					"Overview",
-					"Items",
-					"Citations",
 					"GitHub",
 					toolOrder,
 					"GitLab",
@@ -77,10 +81,10 @@ export default defineMain({
 					"Figma",
 					toolOrder,
 				],
-				"patterns",
-				Object.values(patternGroups),
-				"product",
+				"areas",
 				productAreas.map(({ id }) => id),
+				"site",
+				"app",
 				"*",
 			],
 		},
@@ -187,7 +191,7 @@ export default defineMain({
 				__INTEGRATION_PAGES__: JSON.stringify(
 					Object.fromEntries(
 						[...shared.titles.values()]
-							.filter((title) => title.startsWith("integrations/"))
+							.filter((title) => title.startsWith("integrations/") || title.startsWith("domain/"))
 							.map((title) => {
 								const segments = title.split("/");
 								return [

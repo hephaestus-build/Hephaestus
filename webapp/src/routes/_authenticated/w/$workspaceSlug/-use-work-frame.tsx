@@ -8,8 +8,8 @@ import { toolKey } from "@/areas/context/items/work-address";
 import { toolFilters, toolSearch } from "@/areas/context/items/work-pages";
 import { WorkPage, type WorkPageProps } from "@/areas/context/items/WorkPage";
 import type { WorkFilter } from "@/domain/integrations/contract/define-integration";
-import { useSearchState } from "@/lib/search-params";
 import { useWorkspaceTools } from "@/domain/workspaces/workspace-tools";
+import { useSearchState } from "@/lib/search-params";
 
 import type { ToolFilterProps } from "./-facet-status";
 import type { ToolWorkParts } from "./-ToolWork";

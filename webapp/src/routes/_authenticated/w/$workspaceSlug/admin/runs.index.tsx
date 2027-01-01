@@ -18,10 +18,10 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
-import { formatDateTime, durationText } from "@/lib/dates";
-import { formatCostUsd } from "@/lib/money";
 import { entryLabel } from "@/domain/navigation/navigation-labels";
 import { workspaceAdminHead } from "@/domain/navigation/page-title";
+import { formatDateTime, durationText } from "@/lib/dates";
+import { formatCostUsd } from "@/lib/money";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/runs/")({
 	head: workspaceAdminHead(entryLabel("runs")),

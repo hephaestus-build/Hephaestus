@@ -1,8 +1,8 @@
 import type { EvidenceCitation, ItemRef, Problem, CheckDetail } from "@/api/types.gen";
 import { text } from "@/domain/feedback/feedback-text";
-import { getGroupVisual } from "@/domain/learning/group-visuals";
-import { exampleChanges } from "@/domain/items/example-changes";
 import type { PracticeFeedbackCardEntry } from "@/domain/feedback/PracticeFeedbackCard";
+import { exampleChanges } from "@/domain/items/example-changes";
+import { getGroupVisual } from "@/domain/learning/group-visuals";
 
 /**
  * A made-up piece of feedback and the two reviews behind it, in a made-up web shop: a bug fix that

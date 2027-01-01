@@ -1,10 +1,9 @@
 import { Navigate, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 
+import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
 import { SettingsDialog } from "@/areas/accounts/account/settings/SettingsDialog";
 import { SettingsTargetContext } from "@/areas/accounts/account/settings/SettingsGroup";
-import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
-import { useIsMobile } from "@/lib/hooks/use-mobile";
 import {
 	FIRST_SETTINGS_SECTION,
 	settingOf,
@@ -16,6 +15,7 @@ import {
 	type SettingsSectionId,
 	type SettingsView,
 } from "@/domain/navigation/settings-pages";
+import { useIsMobile } from "@/lib/hooks/use-mobile";
 
 import { AccountSettings } from "./AccountSettings";
 import { AiSettings } from "./AiSettings";

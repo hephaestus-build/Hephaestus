@@ -4,8 +4,8 @@
  * facts, which it imports as `#screenshot-story`. Its handlers go before the ones of `workspace.ts`, because the first match answers.
  */
 import type { FeedbackStopReason, ItemRef, CheckOutcome } from "@/api/types.gen";
-import type { Wire } from "@/lib/dates";
 import { ITEM_KIND } from "@/domain/items/item-kinds";
+import type { Wire } from "@/lib/dates";
 
 /** Every screen is captured at this moment, so relative times read the same in every run. */
 export const NOW = new Date("2026-10-20T09:30:00Z");

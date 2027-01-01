@@ -7,6 +7,7 @@ import {
 	listLinkedIdentitiesQueryKey,
 	unlinkIdentityMutation,
 } from "@/api/@tanstack/react-query.gen";
+import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
 import { AccountProfile } from "@/areas/accounts/account/settings/AccountProfile";
 import { DeleteAccountSetting } from "@/areas/accounts/account/settings/DeleteAccountSetting";
 import { ExportDataSetting } from "@/areas/accounts/account/settings/ExportDataSetting";
@@ -19,7 +20,6 @@ import { SettingsGroup } from "@/areas/accounts/account/settings/SettingsGroup";
 import { useAccountDeletion } from "@/areas/accounts/hooks/use-account-deletion";
 import { useDataExport } from "@/areas/accounts/hooks/use-data-export";
 import { useLeaveWorkspace } from "@/areas/accounts/hooks/use-leave-workspace";
-import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
 import { settingsAddress } from "@/domain/navigation/settings-pages";
 import { combinePanelStates, queryLoadState } from "@/lib/panel-state";
 import { problemDetailOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";

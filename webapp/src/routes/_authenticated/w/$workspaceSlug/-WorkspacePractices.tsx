@@ -7,6 +7,7 @@ import type {
 	PracticesAcrossWorkspaceTiles,
 	WorkspaceGroupSplit,
 } from "@/api/types.gen";
+import { useWorkspaceFeatures } from "@/app/access/use-workspace-features";
 import { ALL_GROUPS_FOCUS, isFocusSwitchStep } from "@/areas/reviews/checks/focus/practice-focus";
 import {
 	FOCUS_FOOTER_COPY,
@@ -23,7 +24,6 @@ import { parseDetailStack } from "@/components/patterns/details/drawer/detail-st
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import { levelPathAt } from "@/components/patterns/details/drawer/level-path";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
-import { useWorkspaceFeatures } from "@/app/access/use-workspace-features";
 import { type PanelState, panelState, queryLoadState } from "@/lib/panel-state";
 import { keepSameSubject } from "@/runtime/tanstack-query/keep-same-subject";
 

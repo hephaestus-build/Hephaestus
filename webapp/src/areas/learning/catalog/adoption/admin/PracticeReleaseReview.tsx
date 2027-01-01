@@ -10,7 +10,6 @@ import type {
 } from "@/api/types.gen";
 import { PracticeDefinitionFieldValue } from "@/areas/learning/catalog/adoption/admin/PracticeDefinitionFieldValue";
 import { describeCatalogWorkflow } from "@/areas/learning/vocabulary/catalog-workflow";
-import { PracticePackageChanges } from "@/domain/learning/PracticePackageChanges";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
 	AlertDialog,
@@ -30,6 +29,7 @@ import {
 	PRACTICE_DEFINITION_FIELDS,
 	type PracticeDefinitionField,
 } from "@/domain/learning/practice-definition";
+import { PracticePackageChanges } from "@/domain/learning/PracticePackageChanges";
 import { PracticeChange } from "./PracticeChange";
 
 type Choices = AcceptPracticeReleaseRequest["choices"];

@@ -22,8 +22,8 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
-import { SourceLabel } from "@/domain/items/SourceLabel";
 import { toolSource } from "@/domain/integrations/tools";
+import { SourceLabel } from "@/domain/items/SourceLabel";
 
 const RESOURCE_LABELS: Record<ProviderResourceCleanup["resourceType"], string> = {
 	INSTALLATION: "App installation",

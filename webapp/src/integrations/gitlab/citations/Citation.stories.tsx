@@ -3,8 +3,8 @@ import { GuideSample } from "@/integrations/gitlab/foundations/Lifecycle/GuideSa
 
 import { expect } from "storybook/test";
 
-import { referenceExample } from "@/integrations/gitlab/foundations/reference-fixtures";
 import { ItemReference } from "@/domain/items/ItemReference";
+import { referenceExample } from "@/integrations/gitlab/foundations/reference-fixtures";
 
 const cited = referenceExample("evidence").to;
 const removed = typeof cited === "object" ? { ...cited, availability: "REMOVED" } : cited;

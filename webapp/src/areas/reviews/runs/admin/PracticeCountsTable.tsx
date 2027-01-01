@@ -14,10 +14,10 @@ import { InfoLines, InfoTip } from "@/components/patterns/content/InfoTip";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { FacetMultiSelect, type FacetOption } from "@/components/patterns/results/FacetMultiSelect";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
-import { GroupPill } from "@/domain/learning/GroupPill";
-import { OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
 import { Badge } from "@/components/ui/badge";
 import { TableCell, TableRow } from "@/components/ui/table";
+import { GroupPill } from "@/domain/learning/GroupPill";
+import { OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
 import {
 	exactCount,
 	REVIEW_FIGURE_WITHHELD,

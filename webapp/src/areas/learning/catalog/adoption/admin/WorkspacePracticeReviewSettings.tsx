@@ -7,11 +7,11 @@ import type {
 	UpdateWorkspaceFeaturesRequest,
 } from "@/api/types.gen";
 import { SettingSwitch } from "@/components/patterns/forms/SettingField";
-import { reviewModelRunnable } from "@/domain/reviews/review-readiness";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { guidanceFor, reviewComments } from "@/domain/integrations/guidance";
+import { reviewModelRunnable } from "@/domain/reviews/review-readiness";
 import { WorkspaceGeneratedPathsSettings } from "./WorkspaceGeneratedPathsSettings";
 import {
 	WorkspacePracticeReviewScopeSettings,

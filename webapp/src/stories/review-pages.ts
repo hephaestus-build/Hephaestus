@@ -24,7 +24,7 @@ export const reviewPages = [
 		hint: "Each person who is signed in and belongs to a workspace.",
 		pages: [
 			[
-				"components/patterns/navigation/shell/AppShell",
+				"app/shell/layout/AppShell",
 				"The frame of the app: the sidebar, the account menu and Help around each page.",
 			],
 			[
@@ -40,15 +40,15 @@ export const reviewPages = [
 				"The public example of feedback: a card, what the review found, and the revised work.",
 			],
 			[
-				"areas/context/queries/WorkPage",
+				"areas/context/items/WorkPage",
 				"Work: the work from each connected tool, with filters and a period.",
 			],
 			[
-				"areas/context/queries/overview/WorkOverview",
+				"areas/context/items/overview/WorkOverview",
 				"The Overview of Work: the counts of each connected tool, then the charts.",
 			],
 			[
-				"areas/context/queries/items/WorkItemDetails",
+				"areas/context/items/items/WorkItemDetails",
 				"One piece of work, with the feedback that the reader can open.",
 			],
 			[
@@ -135,11 +135,11 @@ export const reviewPages = [
 				"Usage and budget: the model spend of this workspace beside its caps, by use and by day.",
 			],
 			[
-				"areas/learning/adoption/admin/WorkspaceCatalogUpdatesPage",
+				"areas/learning/catalog/adoption/admin/WorkspaceCatalogUpdatesPage",
 				"Catalog updates: choose which catalog changes to apply to this workspace.",
 			],
 			[
-				"areas/learning/adoption/admin/review/ReviewSettingsPage",
+				"areas/learning/catalog/adoption/admin/review/ReviewSettingsPage",
 				"Review settings: how feedback is sent and which work is reviewed.",
 			],
 			[
@@ -192,13 +192,10 @@ export const reviewPages = [
 		hint: "The pages that need no workspace: the public site, sign-in and the legal pages.",
 		pages: [
 			[
-				"areas/operations/installation/site/landing/LandingPage",
+				"site/landing/LandingPage",
 				"The landing page: what Hephaestus is, how the feedback works and the questions that people ask.",
 			],
-			[
-				"areas/operations/installation/site/about/AboutPage",
-				"What Hephaestus is, who makes it and how to take part.",
-			],
+			["site/about/AboutPage", "What Hephaestus is, who makes it and how to take part."],
 			["areas/accounts/signin/LoginPage", "Sign-in as a page of its own."],
 			[
 				"areas/accounts/signin/SigningInPage",
@@ -220,15 +217,9 @@ export const reviewPages = [
 				"areas/notifications/subscriptions/EmailUnsubscribePage",
 				"Where the unsubscribe link of an email leads.",
 			],
-			["areas/operations/installation/site/PrivacyPage", "The privacy notice of the operator."],
-			[
-				"areas/operations/installation/site/ImprintPage",
-				"Who runs this server, and how to reach them.",
-			],
-			[
-				"areas/operations/installation/site/AccessibilityPage",
-				"The accessibility statement, and how to ask for help.",
-			],
+			["site/PrivacyPage", "The privacy notice of the operator."],
+			["site/ImprintPage", "Who runs this server, and how to reach them."],
+			["site/AccessibilityPage", "The accessibility statement, and how to ask for help."],
 		],
 	},
 ] as const satisfies readonly {

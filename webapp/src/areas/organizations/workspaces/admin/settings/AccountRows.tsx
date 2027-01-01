@@ -1,7 +1,7 @@
 import type { VisibleReference } from "@/api/types.gen";
+import { byProvider } from "@/domain/integrations/registry";
 import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
 import { describeText, referenceScope } from "@/domain/items/ladder";
-import { byProvider } from "@/domain/integrations/registry";
 
 import { Button } from "@/components/ui/button";
 import {

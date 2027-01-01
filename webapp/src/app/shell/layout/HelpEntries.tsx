@@ -1,21 +1,21 @@
 import { Link } from "@tanstack/react-router";
 
 import {
+	type KeyboardShortcut,
+	SHORTCUTS_SHEET_SHORTCUT,
+	shortcutLabel,
+} from "@/app/shell/keyboard-shortcuts";
+import {
 	DropdownMenuGroup,
 	DropdownMenuItem,
 	DropdownMenuSeparator,
 	DropdownMenuShortcut,
 } from "@/components/ui/dropdown-menu";
 import { OutboundMark } from "@/components/ui/inline-link";
-import { docUrl } from "@/lib/docs-url";
-import {
-	type KeyboardShortcut,
-	SHORTCUTS_SHEET_SHORTCUT,
-	shortcutLabel,
-} from "@/app/shell/keyboard-shortcuts";
-import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
-import { type RunningBuild, shortVersion } from "@/lib/running-build";
 import { releaseNotesUrl } from "@/domain/items/source-links";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { docUrl } from "@/lib/docs-url";
+import { type RunningBuild, shortVersion } from "@/lib/running-build";
 
 export interface HelpEntriesProps {
 	/** An admin of the workspace or of the instance also gets the Admin guide. */

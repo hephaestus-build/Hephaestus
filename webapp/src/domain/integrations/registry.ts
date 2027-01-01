@@ -8,7 +8,10 @@ export { displayHost } from "./tools";
 
 /** A mark needs neither the tool's state vocabulary nor its native views. */
 export const adapters = Object.values(
-	import.meta.glob<LibraryAdapter>("/src/integrations/*/integration.ts", { eager: true, import: "adapter" }),
+	import.meta.glob<LibraryAdapter>("/src/integrations/*/integration.ts", {
+		eager: true,
+		import: "adapter",
+	}),
 ).sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity));
 
 export const byProvider = new Map(adapters.map((adapter) => [adapter.provider, adapter]));

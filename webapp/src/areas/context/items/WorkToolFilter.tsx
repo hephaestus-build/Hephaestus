@@ -6,9 +6,9 @@ import {
 	SelectItem,
 	SelectTrigger,
 } from "@/components/ui/select";
-import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
-import { SourceLabel } from "@/domain/items/SourceLabel";
 import { byProvider } from "@/domain/integrations/registry";
+import { SourceLabel } from "@/domain/items/SourceLabel";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 
 import { toolKey } from "./work-address";
 

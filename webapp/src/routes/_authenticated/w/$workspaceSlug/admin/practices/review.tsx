@@ -37,6 +37,7 @@ import type {
 	ReviewSchedule,
 	UpdateReviewSettingsRequest,
 } from "@/api/types.gen";
+import { useUpdateWorkspaceFeatures } from "@/app/access/use-update-workspace-features";
 import {
 	type FeedbackModeTreeState,
 	PracticeFeedbackModeSection,
@@ -69,14 +70,13 @@ import { reviewModelOf, useReviewReadiness } from "@/areas/learning/hooks/use-re
 import { useReviewTabCounts } from "@/areas/reviews/hooks/use-review-tab-counts";
 import { ReviewTabs } from "@/areas/reviews/runs/admin/ReviewTabs";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { DEFAULT_REVIEW_SECTION } from "@/domain/navigation/practice-setup-address";
-import { useUpdateWorkspaceFeatures } from "@/app/access/use-update-workspace-features";
+import { isVisibleReference } from "@/domain/items/item-reference";
 import { refText } from "@/domain/items/ladder";
 import { RefGroup } from "@/domain/items/RefGroup";
-import { accountName } from "@/domain/people/account-name";
-import { isVisibleReference } from "@/domain/items/item-reference";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { workspaceAdminHead } from "@/domain/navigation/page-title";
+import { DEFAULT_REVIEW_SECTION } from "@/domain/navigation/practice-setup-address";
+import { accountName } from "@/domain/people/account-name";
 import { combineReadFailures, queryLoadState, readRetry } from "@/lib/panel-state";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { useSearchState } from "@/lib/search-params";

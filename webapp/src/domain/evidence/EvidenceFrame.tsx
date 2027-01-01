@@ -5,20 +5,17 @@ import type { EvidenceDiff, EvidenceLine } from "@/api/types.gen";
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import {
-	codeCitationLocator,
-	DIFF_SIDE_LABELS,
-} from "@/domain/evidence/evidence-source-defs";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { CopyButton } from "@/components/ui/copy-button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
+import { codeCitationLocator, DIFF_SIDE_LABELS } from "@/domain/evidence/evidence-source-defs";
 import { ItemPartLink } from "@/domain/items/ArrivalTarget";
+import { isAvailableReference } from "@/domain/items/item-reference";
 import { ItemReference } from "@/domain/items/ItemReference";
 import { ReviewLines, citedLine } from "@/domain/items/scm-conversation";
 import { asDate, formatDate, formatTime } from "@/lib/dates";
-import { isAvailableReference } from "@/domain/items/item-reference";
 import { problemStatusOf } from "@/lib/problem-detail";
 import { rendersContent } from "@/lib/react-node";
 import { hasText } from "@/lib/text";

@@ -1,10 +1,10 @@
 import { cn } from "cn";
 import { Fragment, use, type ReactElement } from "react";
 import { LoadMore } from "@/components/patterns/results/LoadMore";
-import { useNow } from "@/lib/hooks/use-now";
 import { FindingTarget } from "@/domain/evidence/FindingTarget";
 import { ArrivalTarget, ItemArrival, ItemPartLink } from "@/domain/items/ArrivalTarget";
 import type { EarlierReplies } from "@/domain/items/EarlierMessages";
+import { useNow } from "@/lib/hooks/use-now";
 import { formatNumber } from "@/lib/numbers";
 import { SlackFile } from "./File";
 import { replyCount, SlackMessage, SlackReactions } from "./Message";

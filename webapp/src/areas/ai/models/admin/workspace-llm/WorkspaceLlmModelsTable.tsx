@@ -7,7 +7,6 @@ import { ModelReadinessStatus } from "@/areas/ai/vocabulary/ModelReadinessStatus
 import { AiMark } from "@/components/icons/AiMark";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { EditDeleteActions } from "@/components/patterns/forms/EditDeleteActions";
-import { DataHandlingBadge } from "@/domain/learning/DataHandlingBadge";
 import {
 	Table,
 	TableBody,
@@ -17,6 +16,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
+import { DataHandlingBadge } from "@/domain/learning/DataHandlingBadge";
 
 export interface WorkspaceLlmModelsTableProps {
 	providerName: string;

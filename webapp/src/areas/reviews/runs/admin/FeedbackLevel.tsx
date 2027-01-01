@@ -34,19 +34,6 @@ import { Section } from "@/components/patterns/page/Section";
 import { SectionStack } from "@/components/patterns/page/SectionStack";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { codeCitationLocator } from "@/domain/evidence/evidence-source-defs";
-import {
-	copyCountsSentence,
-	FEEDBACK_COPY_KIND_DEFS,
-	copyStateDef,
-	isPartialPackage,
-} from "@/domain/feedback/feedback-copy-defs";
-import { FEEDBACK_RESOLUTION_DEFS } from "@/domain/feedback/feedback-resolution-defs";
-import { isEmptyFeedbackResponse } from "@/domain/feedback/feedback-response";
-import {
-	FEEDBACK_USEFULNESS_DEFS,
-	UNKNOWN_USEFULNESS_DEF,
-} from "@/domain/feedback/feedback-usefulness-defs";
 import {
 	CodeBlock,
 	CodeBlockActions,
@@ -57,7 +44,20 @@ import {
 import { CopyButton } from "@/components/ui/copy-button";
 import { DrawerBody } from "@/components/ui/drawer";
 import { DotSeparator } from "@/components/ui/separator";
+import { codeCitationLocator } from "@/domain/evidence/evidence-source-defs";
+import {
+	copyCountsSentence,
+	FEEDBACK_COPY_KIND_DEFS,
+	copyStateDef,
+	isPartialPackage,
+} from "@/domain/feedback/feedback-copy-defs";
 import { FEEDBACK_LOCATION_DEFS } from "@/domain/feedback/feedback-location-defs";
+import { FEEDBACK_RESOLUTION_DEFS } from "@/domain/feedback/feedback-resolution-defs";
+import { isEmptyFeedbackResponse } from "@/domain/feedback/feedback-response";
+import {
+	FEEDBACK_USEFULNESS_DEFS,
+	UNKNOWN_USEFULNESS_DEF,
+} from "@/domain/feedback/feedback-usefulness-defs";
 import { ProviderLink } from "@/domain/items/ProviderLink";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";

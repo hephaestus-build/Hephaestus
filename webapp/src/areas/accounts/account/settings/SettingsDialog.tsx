@@ -7,8 +7,6 @@ import { Button } from "@/components/ui/button";
 import { CurrentList, CurrentListItem } from "@/components/ui/current-list";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { FOCUS_RING } from "@/components/ui/focus";
-import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
-import { useIsMobile } from "@/lib/hooks/use-mobile";
 import {
 	FIRST_SETTINGS_SECTION,
 	SETTINGS_GROUPS,
@@ -17,6 +15,8 @@ import {
 	type SettingsSectionId,
 	type SettingsView,
 } from "@/domain/navigation/settings-pages";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
+import { useIsMobile } from "@/lib/hooks/use-mobile";
 
 import { SECTION_ICONS } from "./section-icons";
 import { SettingsSearch } from "./SettingsSearch";

@@ -34,9 +34,9 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
-import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
-import { SourceLabel } from "@/domain/items/SourceLabel";
 import { loginProvider } from "@/domain/integrations/login";
+import { SourceLabel } from "@/domain/items/SourceLabel";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 
 /** The open confirmation. It names its provider by id, so it reads the row of the current list. */
 export interface ProviderConfirm {

@@ -7,6 +7,7 @@ import {
 	getMcpConsentRequestOptions,
 	refuseMcpConsentRequestMutation,
 } from "@/api/@tanstack/react-query.gen";
+import { useConfirmAccess } from "@/app/access/use-confirm-access";
 import { usePasskeySettings } from "@/areas/accounts/hooks/use-passkey-settings";
 import {
 	type McpAuthorizationError,
@@ -14,9 +15,8 @@ import {
 	type McpConsentPasskey,
 	type McpConsentState,
 } from "@/areas/accounts/signin/McpConsentPage";
-import environment from "@/environment";
-import { useConfirmAccess } from "@/app/access/use-confirm-access";
 import { pageTitle } from "@/domain/navigation/page-title";
+import environment from "@/environment";
 import { problemDetailOf, problemStatusOf, stepUpChallengeOf } from "@/lib/problem-detail";
 import { multiValue, nonEmpty } from "@/lib/search-params";
 

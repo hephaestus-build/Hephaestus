@@ -1,6 +1,6 @@
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
-import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import type { PageView } from "@/domain/navigation/navigation-entry";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 
 // Each view mounts its own header. Keep focus on the same choice in the new header.
 function ScopeItem({ value, children }: { value: PageView; children: string }) {

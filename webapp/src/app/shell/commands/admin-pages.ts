@@ -3,6 +3,7 @@ import { linkOptions } from "@tanstack/react-router";
 import { connectionKeywords } from "@/domain/integrations/tool-navigation";
 
 import type { NavigationEntry } from "@/domain/navigation/navigation-entry";
+import { reviewEntry } from "@/domain/navigation/review-entry";
 
 /** What only the admins of a workspace run, under the heading Admin. */
 export function workspaceAdminEntries({
@@ -17,7 +18,6 @@ export function workspaceAdminEntries({
 		to: "/w/$workspaceSlug/admin/practices/reviews/overview",
 		params,
 	});
-	const reviews = linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews", params });
 	const runs = linkOptions({ to: "/w/$workspaceSlug/admin/runs", params });
 	const workflows = linkOptions({ to: "/w/$workspaceSlug/admin/workflows", params });
 	const integrations = linkOptions({ to: "/w/$workspaceSlug/admin/integrations", params });
@@ -35,48 +35,7 @@ export function workspaceAdminEntries({
 				},
 			],
 		},
-		{
-			id: "all-reviews",
-			link: reviews,
-			pages: [
-				{
-					id: "all-reviews",
-					tab: "All reviews",
-					link: reviews,
-					keywords: ["practice reviews", "Hephaestus reviews"],
-				},
-				{
-					id: "review-checks",
-					tab: "Checks",
-					link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews/checks", params }),
-					keywords: ["checks"],
-				},
-				{
-					id: "review-problems",
-					tab: "Findings",
-					link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews/problems", params }),
-					keywords: ["problems"],
-				},
-				{
-					id: "sent-feedback",
-					tab: "Feedback",
-					link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews/feedback", params }),
-					keywords: ["sent feedback", "delivery", "comments"],
-				},
-				{
-					id: "review-settings",
-					tab: "Settings",
-					link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/review", params, search: {} }),
-					keywords: [
-						"review settings",
-						"scope",
-						"automatic reviews",
-						"feedback mode",
-						"pause feedback",
-					],
-				},
-			],
-		},
+		reviewEntry(workspaceSlug),
 		{ id: "runs", link: runs, pages: [{ id: "runs", link: runs }] },
 		{ id: "workflows", link: workflows, pages: [{ id: "workflows", link: workflows }] },
 		{

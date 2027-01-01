@@ -2,7 +2,6 @@ import { useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
-import { Button } from "@/components/ui/button";
 import {
 	setCharacterKeyShortcutsOn,
 	useCharacterKeyShortcutsOn,
@@ -10,6 +9,7 @@ import {
 import { type CommandListInputs, commandList } from "@/app/shell/commands/command-list";
 import { shortcutSheet } from "@/app/shell/commands/shortcut-sheet";
 import { usePlainKeyShortcuts } from "@/app/shell/commands/use-plain-key-shortcuts";
+import { Button } from "@/components/ui/button";
 import { expectDismissed, expectSettledVisible } from "@/stories/overlay";
 import { Stateful } from "@/stories/stateful";
 

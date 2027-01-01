@@ -1,7 +1,7 @@
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
-import { merge, sam } from "@/domain/items/token-fixtures";
 import type { WorkListItem } from "@/domain/integrations/contract/work-list-item";
+import { merge, sam } from "@/domain/items/token-fixtures";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { daysBefore, minutesBefore } from "@/stories/story-clock";
 import { WorkSummary } from "./WorkSummary";

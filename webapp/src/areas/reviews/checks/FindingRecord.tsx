@@ -7,8 +7,8 @@ import {
 	type StatusDefs,
 } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { SEVERITY_DEFS, type Severity } from "@/domain/reviews/severity-defs";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
+import { SEVERITY_DEFS, type Severity } from "@/domain/reviews/severity-defs";
 
 import { countOf } from "./check-answer";
 

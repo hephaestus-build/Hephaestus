@@ -1,5 +1,5 @@
-import type { SiteReader } from "@/site/OperatorText";
 import { useAuth } from "@/runtime/auth/AuthContext";
+import type { SiteReader } from "@/site/OperatorText";
 
 /** Who reads a page that anybody can open. */
 export function useSiteReader(): SiteReader {

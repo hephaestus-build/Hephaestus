@@ -3,18 +3,18 @@ import type { Trial } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import {
-	isActiveReview,
-	REVIEW_STATUS_DEFS,
-	reviewReasonSentence,
-	reviewStopReasonSentence,
-} from "@/domain/reviews/review-status-defs";
 import { Alert, AlertDescription, AlertRegion } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel, FieldDescription } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { PracticeTestResult } from "@/domain/evidence/PracticeTestResult";
 import { WorkTypeLabel } from "@/domain/items/WorkTypeLabel";
+import {
+	isActiveReview,
+	REVIEW_STATUS_DEFS,
+	reviewReasonSentence,
+	reviewStopReasonSentence,
+} from "@/domain/reviews/review-status-defs";
 import type { PanelState } from "@/lib/panel-state";
 
 export interface WorkspaceWorkflowTestProps {

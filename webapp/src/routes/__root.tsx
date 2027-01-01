@@ -26,6 +26,33 @@ import {
 } from "react";
 import { AccountRef } from "@/domain/items/AccountRef";
 
+import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
+import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
+import { organizationPage } from "@/app/shell/commands/admin-pages";
+import { reportsWaiting } from "@/app/shell/commands/reports-waiting";
+import {
+	COMMAND_PALETTE_SHORTCUT,
+	FEEDBACK_SHORTCUT,
+	isInModalDialog,
+	useShellShortcut,
+} from "@/app/shell/keyboard-shortcuts";
+import { AccountMenu } from "@/app/shell/layout/AccountMenu";
+import { AppShell } from "@/app/shell/layout/AppShell";
+import { PhoneNavigationButton } from "@/app/shell/layout/PhoneNavigationButton";
+import { PublicFooter } from "@/app/shell/layout/PublicFooter";
+import { PublicHeader } from "@/app/shell/layout/PublicHeader";
+import { RouteAnnouncer } from "@/app/shell/RouteAnnouncer";
+import { useSidebarOpen } from "@/app/shell/sidebar-open";
+import { AppSidebar } from "@/app/shell/sidebar/AppSidebar";
+import { EnvironmentBadge } from "@/app/shell/sidebar/EnvironmentBadge";
+import { InstanceNavigation } from "@/app/shell/sidebar/InstanceNavigation";
+import type { ShellSearch } from "@/app/shell/sidebar/SidebarBrand";
+import {
+	useConversationAnswers,
+	useChoseNoAi,
+	useConversationInNavigation,
+} from "@/app/shell/use-conversation-in-navigation";
+import { useWorkspaceSwitcher } from "@/app/shell/use-workspace-switcher";
 import { useLoginNavigation } from "@/areas/accounts/hooks/use-login-navigation";
 import { usePasskeySignIn } from "@/areas/accounts/hooks/use-passkey-sign-in";
 import { useSignInProviders } from "@/areas/accounts/hooks/use-sign-in-providers";
@@ -37,47 +64,20 @@ import { usePublicUsagePublished } from "@/areas/operations/hooks/use-public-usa
 import { useWaitingProductFeedback } from "@/areas/operations/hooks/use-waiting-product-feedback";
 import type { ProductFeedbackComposerView } from "@/areas/operations/productfeedback/ProductFeedbackDialog";
 import { useWorkspaceCreation } from "@/areas/organizations/workspaces/hooks/use-workspace-creation";
-import { RouteAnnouncer } from "@/app/shell/RouteAnnouncer";
-import { AccountMenu } from "@/app/shell/layout/AccountMenu";
-import { AppShell } from "@/app/shell/layout/AppShell";
-import { PhoneNavigationButton } from "@/app/shell/layout/PhoneNavigationButton";
-import { PublicFooter } from "@/app/shell/layout/PublicFooter";
-import { PublicHeader } from "@/app/shell/layout/PublicHeader";
-import { AppSidebar } from "@/app/shell/sidebar/AppSidebar";
-import { EnvironmentBadge } from "@/app/shell/sidebar/EnvironmentBadge";
-import { InstanceNavigation } from "@/app/shell/sidebar/InstanceNavigation";
-import type { ShellSearch } from "@/app/shell/sidebar/SidebarBrand";
 import { SkipToContent } from "@/components/patterns/navigation/SkipToContent";
 import { StandardPageSurface } from "@/components/patterns/page/StandardPageSurface";
 import { PageError } from "@/components/patterns/status/PageError";
 import { ToastHost } from "@/components/ui/ToastHost";
+import { pageTitle } from "@/domain/navigation/page-title";
+import { pageOf } from "@/domain/navigation/page-view";
+import { type SettingsView, settingsIn, settingsViewOf } from "@/domain/navigation/settings-pages";
+import { hasMinimumWorkspaceRole } from "@/domain/workspaces/workspace-roles";
 import environment from "@/environment";
-import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
-import {
-	useConversationAnswers,
-	useChoseNoAi,
-	useConversationInNavigation,
-} from "@/app/shell/use-conversation-in-navigation";
+import { OPENS_WORKSPACE } from "@/lib/agent-confirm";
 import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import { useIsMobile } from "@/lib/hooks/use-mobile";
-import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
-import { useWorkspaceSwitcher } from "@/app/shell/use-workspace-switcher";
-import { OPENS_WORKSPACE } from "@/lib/agent-confirm";
-import { organizationPage } from "@/app/shell/commands/admin-pages";
-import { pageOf } from "@/domain/navigation/page-view";
-import { reportsWaiting } from "@/app/shell/commands/reports-waiting";
-import { type SettingsView, settingsIn, settingsViewOf } from "@/domain/navigation/settings-pages";
-import {
-	COMMAND_PALETTE_SHORTCUT,
-	FEEDBACK_SHORTCUT,
-	isInModalDialog,
-	useShellShortcut,
-} from "@/app/shell/keyboard-shortcuts";
-import { pageTitle } from "@/domain/navigation/page-title";
-import { useSidebarOpen } from "@/app/shell/sidebar-open";
 import { isSignInProvider } from "@/lib/sign-in-providers";
 import { toast } from "@/lib/toast";
-import { hasMinimumWorkspaceRole } from "@/domain/workspaces/workspace-roles";
 import { type AuthContextType, useAuth } from "@/runtime/auth/AuthContext";
 import { safeReturnTo } from "@/runtime/auth/return-to";
 import { FeatureFlagDevTools } from "@/runtime/feature-flags/FeatureFlagDevTools";
@@ -106,7 +106,9 @@ const CommandPaletteContainer = lazy(loadCommandPalette);
  * `?`, G then a letter, and the sheet that lists the shortcuts load in their own chunk after the page.
  * The shortcuts with a command key listen in the entry, so they work before it arrives.
  */
-const KeyboardShortcutsContainer = lazy(async () => import("@/app/shell/KeyboardShortcutsContainer"));
+const KeyboardShortcutsContainer = lazy(
+	async () => import("@/app/shell/KeyboardShortcutsContainer"),
+);
 
 interface MyRouterContext {
 	queryClient: QueryClient;

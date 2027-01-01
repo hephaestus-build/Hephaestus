@@ -1,5 +1,5 @@
-import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { useConfirmAccess } from "@/app/access/use-confirm-access";
+import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import type { StepUpChallenge } from "@/lib/problem-detail";
 
 /** Asks for a recent sign-in before a change that the server refused without one. */

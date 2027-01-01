@@ -12,7 +12,11 @@ import {
 } from "lucide-react";
 import type { SourceOccurrence } from "@/api/types.gen";
 import { definitionFor } from "@/components/patterns/status/status-def";
-import type { Glyph, Artwork, LibraryAdapter } from "@/domain/integrations/contract/define-integration";
+import type {
+	Glyph,
+	Artwork,
+	LibraryAdapter,
+} from "@/domain/integrations/contract/define-integration";
 
 /** The events of a pull request, a merge request and an issue that the history draws in one way for every code tool. */
 export const ACTIVITY_KINDS = [

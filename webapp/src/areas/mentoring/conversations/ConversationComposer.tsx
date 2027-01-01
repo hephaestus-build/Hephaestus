@@ -3,6 +3,7 @@ import { createInputController, type InputController } from "@ui-sdk/core/input"
 import { ArrowUpIcon, SquareIcon } from "lucide-react";
 import { type ReactNode, type SubmitEvent, use, useLayoutEffect, useRef, useState } from "react";
 
+import { useMessageSubmitShortcut } from "@/app/shell/keyboard-shortcuts";
 import { useDraft, writeDraft } from "@/areas/mentoring/lib/composer-drafts";
 import {
 	InputGroup,
@@ -12,7 +13,6 @@ import {
 } from "@/components/ui/input-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
-import { useMessageSubmitShortcut } from "@/app/shell/keyboard-shortcuts";
 import { rendersContent } from "@/lib/react-node";
 import { hasText } from "@/lib/text";
 

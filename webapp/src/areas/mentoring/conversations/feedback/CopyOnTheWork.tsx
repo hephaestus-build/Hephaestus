@@ -9,11 +9,11 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { InlineLink } from "@/components/ui/inline-link";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useNow } from "@/lib/hooks/use-now";
+import { isAvailableReference } from "@/domain/items/item-reference";
 import { ItemReference } from "@/domain/items/ItemReference";
 import { formatDayTime } from "@/lib/dates";
 import { address } from "@/lib/external-address";
-import { isAvailableReference } from "@/domain/items/item-reference";
+import { useNow } from "@/lib/hooks/use-now";
 import type { PanelState } from "@/lib/panel-state";
 
 import {

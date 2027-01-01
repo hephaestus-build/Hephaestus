@@ -37,13 +37,6 @@ import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Section } from "@/components/patterns/page/Section";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import {
-	type DataHandlingTier,
-	DATA_HANDLING_DEFS,
-	DATA_HANDLING_TIERS,
-	MEMBER_AI_CHOICE_DEFS,
-	UNKNOWN_DATA_HANDLING_DEF,
-} from "@/domain/learning/data-handling-defs";
-import {
 	Accordion,
 	AccordionContent,
 	AccordionItem,
@@ -51,6 +44,13 @@ import {
 } from "@/components/ui/accordion";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+	type DataHandlingTier,
+	DATA_HANDLING_DEFS,
+	DATA_HANDLING_TIERS,
+	MEMBER_AI_CHOICE_DEFS,
+	UNKNOWN_DATA_HANDLING_DEF,
+} from "@/domain/learning/data-handling-defs";
 
 import { BudgetExhaustedAlert } from "@/areas/ai/usage/admin/BudgetExhaustedAlert";
 import { ModelAssignmentEditor, modelOf, type TierAssignment } from "./ModelAssignmentEditor";

@@ -1,6 +1,6 @@
 import type { Tool } from "@/domain/integrations/contract/define-integration";
-import { Mark } from "@/integrations/github/components/Mark";
 import { ITEM_KIND } from "@/domain/items/item-kinds";
+import { Mark } from "@/integrations/github/components/Mark";
 import { pullRequest, repository, team } from "./vocabulary";
 
 export const tool = {

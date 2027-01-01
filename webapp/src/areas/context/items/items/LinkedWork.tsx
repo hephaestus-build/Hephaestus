@@ -3,8 +3,8 @@ import type { ReactElement } from "react";
 import type { VisibleReference } from "@/api/types.gen";
 import { Section } from "@/components/patterns/page/Section";
 import { InlineLink } from "@/components/ui/inline-link";
-import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
 import { refKey } from "@/domain/items/item-reference";
+import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
 
 export interface WorkLink {
 	label: string;

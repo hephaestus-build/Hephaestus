@@ -1,9 +1,12 @@
 import { cn } from "cn";
 import { InlineLink } from "@/components/ui/inline-link";
-import { useNow } from "@/lib/hooks/use-now";
-import type { NativeWorkProps, WorkReason } from "@/domain/integrations/contract/define-integration";
-import { adapter } from "@/integrations/github/artwork";
+import type {
+	NativeWorkProps,
+	WorkReason,
+} from "@/domain/integrations/contract/define-integration";
 import { workMetadata } from "@/domain/items/work-list-links";
+import { adapter } from "@/integrations/github/artwork";
+import { useNow } from "@/lib/hooks/use-now";
 import { firstNonBlank } from "@/lib/text";
 import { State } from "./State";
 import { decisions, issues, pulls, reviewers, rollup, type GitHubSignal } from "./states";

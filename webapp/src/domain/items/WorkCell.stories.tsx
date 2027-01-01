@@ -1,9 +1,9 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
+import type { WorkListItem } from "@/domain/integrations/contract/work-list-item";
 import { minutesBefore } from "@/stories/story-clock";
 import { merge, sam } from "./token-fixtures";
 import { columns as fields } from "./work-columns";
-import type { WorkListItem } from "@/domain/integrations/contract/work-list-item";
 import { WorkCell, workColumns } from "./WorkCell";
 
 const item = {

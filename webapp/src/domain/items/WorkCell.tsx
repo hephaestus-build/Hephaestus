@@ -1,11 +1,11 @@
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import type { WorkColumn } from "@/domain/integrations/contract/define-integration";
+import type { WorkListItem } from "@/domain/integrations/contract/work-list-item";
 import { workType } from "@/domain/integrations/registry";
 import { isAvailableReference } from "@/domain/items/item-reference";
 import { firstNonBlank } from "@/lib/text";
 import { useRefScope } from "./ItemReference";
 import { describeRef } from "./ladder";
-import type { WorkListItem } from "@/domain/integrations/contract/work-list-item";
 import { workPeople } from "./work-list-links";
 import { WorkReference, type WorkRowProps } from "./WorkRow";
 

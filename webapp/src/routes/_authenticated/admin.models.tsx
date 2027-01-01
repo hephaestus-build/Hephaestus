@@ -47,6 +47,7 @@ import type {
 	UpdateLlmConnectionRequest,
 	UpdateLlmModelSharingRequest,
 } from "@/api/types.gen";
+import { useConfirmAccess } from "@/app/access/use-confirm-access";
 import {
 	type AdminLlmModelSaveBody,
 	AdminLlmModelSaveError,
@@ -69,9 +70,12 @@ import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
-import { useConfirmAccess } from "@/app/access/use-confirm-access";
-import { filedUnder, pathNumber, usePendingMutationIds } from "@/lib/hooks/use-pending-mutation-ids";
 import { instanceAdminHead } from "@/domain/navigation/page-title";
+import {
+	filedUnder,
+	pathNumber,
+	usePendingMutationIds,
+} from "@/lib/hooks/use-pending-mutation-ids";
 import { problemDetailOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
 
 const AdminLlmModelCacheRatesDialog = lazy(async () => {

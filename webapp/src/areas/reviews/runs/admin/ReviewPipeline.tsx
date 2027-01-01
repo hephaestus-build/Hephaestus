@@ -6,10 +6,10 @@ import type { ReviewBucket, ReviewOverview, ReviewStatusCounts } from "@/api/typ
 import { ReviewIcon } from "@/components/icons/concept-icons";
 import { BucketBars } from "@/components/patterns/metrics/BucketBars";
 import { deltaPhrase } from "@/components/patterns/metrics/time-buckets";
-import { REVIEW_STATUS_DEFS } from "@/domain/reviews/review-status-defs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
+import { REVIEW_STATUS_DEFS } from "@/domain/reviews/review-status-defs";
 import {
 	exactCount,
 	REVIEW_FIGURE_WITHHELD,

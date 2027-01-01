@@ -20,9 +20,9 @@ import {
 	type OverviewReads,
 	overviewFromReads,
 } from "@/areas/context/items/overview/overview-reads";
+import { useWorkspaceTools } from "@/domain/workspaces/workspace-tools";
 import { useNow } from "@/lib/hooks/use-now";
 import { combineReadFailures, type PanelState } from "@/lib/panel-state";
-import { useWorkspaceTools } from "@/domain/workspaces/workspace-tools";
 
 export interface ChartDetailRequest {
 	workspaceSlug: string;

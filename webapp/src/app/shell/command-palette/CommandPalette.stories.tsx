@@ -2,6 +2,9 @@ import { type ComponentProps, useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
+import { type Command, commandList } from "@/app/shell/commands/command-list";
+import { shortcutSheet } from "@/app/shell/commands/shortcut-sheet";
+import { APPLE, COMMAND_PALETTE_SHORTCUT, useShellShortcut } from "@/app/shell/keyboard-shortcuts";
 import { KeyboardShortcutsSheet } from "@/app/shell/keyboard-shortcuts/KeyboardShortcutsSheet";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,9 +15,6 @@ import {
 	DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { type Command, commandList } from "@/app/shell/commands/command-list";
-import { shortcutSheet } from "@/app/shell/commands/shortcut-sheet";
-import { APPLE, COMMAND_PALETTE_SHORTCUT, useShellShortcut } from "@/app/shell/keyboard-shortcuts";
 import { Stateful } from "@/stories/stateful";
 
 import { CommandPalette } from "./CommandPalette";

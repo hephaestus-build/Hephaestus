@@ -14,6 +14,7 @@ import {
 	listWorkspacesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { AdminWorkspaceView } from "@/api/types.gen";
+import { useConfirmAccess } from "@/app/access/use-confirm-access";
 import { AdminWorkspacesTable } from "@/areas/organizations/workspaces/admin/workspaces/AdminWorkspacesTable";
 import type { OwnerCandidate } from "@/areas/organizations/workspaces/admin/workspaces/AppointOwnerDialog";
 import { EmergencyAccessHistory } from "@/areas/organizations/workspaces/admin/workspaces/EmergencyAccessHistory";
@@ -23,9 +24,9 @@ import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { SearchInput } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
-import { useConfirmAccess } from "@/app/access/use-confirm-access";
-import { accountName } from "@/domain/people/account-name";
 import { organizationAdminHead } from "@/domain/navigation/page-title";
+import { accountName } from "@/domain/people/account-name";
+import { WORKSPACE_ROLE_LABELS } from "@/domain/workspaces/workspace-roles";
 import {
 	problemDetailOf,
 	problemStatusOf,
@@ -34,7 +35,6 @@ import {
 } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 import { toast } from "@/lib/toast";
-import { WORKSPACE_ROLE_LABELS } from "@/domain/workspaces/workspace-roles";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 const AppointOwnerDialog = lazy(async () => {

@@ -9,7 +9,6 @@ import {
 	UNASSIGNED_CATALOG_BUCKET,
 } from "@/areas/learning/material/admin/SortableCatalogTree";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
-import { GroupPill } from "@/domain/learning/GroupPill";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -27,6 +26,7 @@ import { ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { WorkTypeLabel } from "@/domain/items/WorkTypeLabel";
+import { GroupPill } from "@/domain/learning/GroupPill";
 import { hasText } from "@/lib/text";
 import { useSpinDelay } from "@/lib/use-spin-delay";
 

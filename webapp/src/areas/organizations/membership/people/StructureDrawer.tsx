@@ -1,16 +1,16 @@
 import type { ReactNode } from "react";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
+import { LevelNotAvailable } from "@/components/patterns/status/LevelStates";
 import { DrawerBody } from "@/components/ui/drawer";
 import { InlineLink } from "@/components/ui/inline-link";
+import { structureView } from "@/domain/integrations/structure-tree";
 import { structureLevel } from "@/domain/items/levels/level-kinds";
 import { LevelActions } from "@/domain/items/levels/LevelActions";
-import { LevelNotAvailable } from "@/components/patterns/status/LevelStates";
-import { StructureLevelHeader } from "@/domain/people/StructureLevelHeader";
-import { StructureRow } from "@/domain/people/StructureRow";
 import { WorkLevelLink } from "@/domain/items/levels/WorkLevelLink";
 import type { Structure } from "@/domain/people/structure";
-import { structureView } from "@/domain/integrations/structure-tree";
+import { StructureLevelHeader } from "@/domain/people/StructureLevelHeader";
+import { StructureRow } from "@/domain/people/StructureRow";
 import { MembersNotVisible } from "./membership-details";
 
 export function StructureContents({

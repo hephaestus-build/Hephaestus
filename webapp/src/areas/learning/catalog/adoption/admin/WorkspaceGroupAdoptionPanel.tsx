@@ -13,7 +13,6 @@ import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath"
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { GroupPill } from "@/domain/learning/GroupPill";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
@@ -26,6 +25,7 @@ import {
 	ItemMedia,
 	ItemTitle,
 } from "@/components/ui/item";
+import { GroupPill } from "@/domain/learning/GroupPill";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 

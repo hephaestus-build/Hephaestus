@@ -16,13 +16,13 @@ import { ClaimCurrentnessBadge } from "@/areas/reviews/vocabulary/ClaimCurrentne
 import { PracticeTableRow } from "@/areas/reviews/vocabulary/PracticeTable";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
+import { TableCell } from "@/components/ui/table";
 import { checkSummaryText } from "@/domain/learning/check-summary";
+import { StatusLabel } from "@/domain/learning/StatusTooltip";
 import { OUTCOME_DEFS, problemCount } from "@/domain/reviews/outcome-defs";
 import { SEVERITY_DEFS } from "@/domain/reviews/severity-defs";
-import { StatusLabel } from "@/domain/learning/StatusTooltip";
-import { TableCell } from "@/components/ui/table";
-import { useNow } from "@/lib/hooks/use-now";
 import { formatDayTime } from "@/lib/dates";
+import { useNow } from "@/lib/hooks/use-now";
 
 import { RecordChecks, type RecordChecksStatus, type RecordChecksWords } from "./RecordChecks";
 import { RecordRowActions, ROW_ACTIONS_COLUMN, ROW_OPEN_COLUMN } from "./RecordRowActions";

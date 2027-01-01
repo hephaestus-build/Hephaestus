@@ -16,16 +16,16 @@ import {
 	type Speaker,
 } from "@/components/patterns/conversation/MessageAttribution";
 import { detailStackKey } from "@/components/patterns/details/drawer/detail-stack";
-import { practiceLevel } from "@/domain/navigation/practice-profile-address";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Message, MessageContent, MessageFooter } from "@/components/ui/message";
 import { EvidenceReaderContext } from "@/domain/evidence/readers";
 import { ResultExcerpt } from "@/domain/evidence/ResultExcerpt";
 import { conversationSource } from "@/domain/integrations/conversation";
-import { ItemReference } from "@/domain/items/ItemReference";
-import { SourceLabel } from "@/domain/items/SourceLabel";
 import { typeOfReference } from "@/domain/integrations/registry";
 import { isAvailableReference } from "@/domain/items/item-reference";
+import { ItemReference } from "@/domain/items/ItemReference";
+import { SourceLabel } from "@/domain/items/SourceLabel";
+import { practiceLevel } from "@/domain/navigation/practice-profile-address";
 import { rendersContent } from "@/lib/react-node";
 import { hasText } from "@/lib/text";
 

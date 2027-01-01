@@ -13,6 +13,7 @@ import {
 	adminDeliverPersonDataMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { ErasureRequest } from "@/api/types.gen";
+import { useConfirmAccess } from "@/app/access/use-confirm-access";
 import type { ExternalCopiesResolution } from "@/areas/accounts/privacy/admin/InstancePersonDataEraseDialog";
 import {
 	InstancePersonDataPage,
@@ -22,7 +23,6 @@ import {
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { useConfirmAccess } from "@/app/access/use-confirm-access";
 import { organizationAdminHead } from "@/domain/navigation/page-title";
 import { type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
 

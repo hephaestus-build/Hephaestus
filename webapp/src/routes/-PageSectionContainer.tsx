@@ -2,10 +2,6 @@ import { Link, useMatches, useMatchRoute, useParams, useSearch } from "@tanstack
 import { ListChecks } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { LineTabsRail, PageTabLink } from "@/components/patterns/details/LineTabsRail";
-import { type PageSection, PageSectionContext } from "@/components/patterns/page/page-section";
-import { Button } from "@/components/ui/button";
-import { useConversationInNavigation } from "@/app/shell/use-conversation-in-navigation";
 import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
 import {
 	organizationEntries,
@@ -14,9 +10,13 @@ import {
 	workspaceAdminEntries,
 } from "@/app/shell/commands/admin-pages";
 import { memberEntries, nonMemberEntries } from "@/app/shell/commands/member-pages";
+import { useConversationInNavigation } from "@/app/shell/use-conversation-in-navigation";
+import { LineTabsRail, PageTabLink } from "@/components/patterns/details/LineTabsRail";
+import { type PageSection, PageSectionContext } from "@/components/patterns/page/page-section";
+import { Button } from "@/components/ui/button";
 import { currentPage, type NavigationEntry, routeOf } from "@/domain/navigation/navigation-entry";
-import { rememberPageView } from "@/domain/navigation/page-view";
 import { entryLabel, type PageId, PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { rememberPageView } from "@/domain/navigation/page-view";
 import { hasMinimumWorkspaceRole } from "@/domain/workspaces/workspace-roles";
 import { useAuth } from "@/runtime/auth/AuthContext";
 

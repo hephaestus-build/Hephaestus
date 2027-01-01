@@ -4,9 +4,9 @@ import type { StandingCounts } from "@/areas/reviews/vocabulary/standing-counts"
 import { StandingSummaryBox } from "@/areas/reviews/vocabulary/StandingSummaryBox";
 import { InfoLines, InfoTip } from "@/components/patterns/content/InfoTip";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { InlineLink } from "@/components/ui/inline-link";
 import { countsTogether } from "@/domain/feedback/feedback-text";
 import { ALL_PRACTICE_GROUPS_LEVEL } from "@/domain/navigation/practice-profile-address";
-import { InlineLink } from "@/components/ui/inline-link";
 
 export interface PracticeStandingSummaryProps {
 	/** How many practices sit at each standing; the ring and the legend are drawn from these. */

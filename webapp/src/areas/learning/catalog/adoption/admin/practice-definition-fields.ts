@@ -8,14 +8,11 @@ import type {
 } from "@/api/types.gen";
 import { aboutLabel } from "@/areas/learning/vocabulary/about-role-labels";
 import {
-	REVIEWED_BY_DESCRIPTIONS,
-	REVIEWED_BY_LABELS,
-} from "@/domain/reviews/reviewed-by-defs";
-import { equalDraftValues } from "@/lib/equal-draft-values";
-import {
 	PRACTICE_DEFINITION_FIELDS,
 	type PracticeDefinitionField,
 } from "@/domain/learning/practice-definition";
+import { REVIEWED_BY_DESCRIPTIONS, REVIEWED_BY_LABELS } from "@/domain/reviews/reviewed-by-defs";
+import { equalDraftValues } from "@/lib/equal-draft-values";
 import { hasText } from "@/lib/text";
 
 export const FIELD_ORDER = [

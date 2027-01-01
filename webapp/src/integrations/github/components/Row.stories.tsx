@@ -1,7 +1,7 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
-import { Sample } from "@/integrations/github/foundations/Samples";
 import { ItemReference } from "@/domain/items/ItemReference";
+import { Sample } from "@/integrations/github/foundations/Samples";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { referenceExample } from "./reference-fixtures";
 

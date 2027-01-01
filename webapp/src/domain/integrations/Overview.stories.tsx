@@ -194,11 +194,7 @@ function Overview() {
 							className="grid min-w-0 grid-cols-[3rem_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1 py-3 text-sm sm:grid-cols-[4rem_14rem_minmax(0,1fr)]"
 						>
 							<span className="text-muted-foreground tabular-nums">{time}</span>
-							<InlineLink
-								href={`./?path=/story/integrations-items-${story}`}
-								target="_top"
-								tone="prose"
-							>
+							<InlineLink href={`./?path=/story/domain-items-${story}`} target="_top" tone="prose">
 								{label}
 							</InlineLink>
 							<span className="col-start-2 text-muted-foreground sm:col-start-3">

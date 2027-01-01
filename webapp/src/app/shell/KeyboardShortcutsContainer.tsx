@@ -1,5 +1,3 @@
-import { KeyboardShortcutsSheet } from "@/app/shell/keyboard-shortcuts/KeyboardShortcutsSheet";
-import { useCommands } from "@/app/shell/use-commands";
 import {
 	setCharacterKeyShortcutsOn,
 	useCharacterKeyShortcutsOn,
@@ -7,6 +5,8 @@ import {
 import { shortcutSheet } from "@/app/shell/commands/shortcut-sheet";
 import { usePlainKeyShortcuts } from "@/app/shell/commands/use-plain-key-shortcuts";
 import { APPLE, useMessageSubmitShortcut } from "@/app/shell/keyboard-shortcuts";
+import { KeyboardShortcutsSheet } from "@/app/shell/keyboard-shortcuts/KeyboardShortcutsSheet";
+import { useCommands } from "@/app/shell/use-commands";
 
 interface KeyboardShortcutsContainerProps {
 	sheetOpen: boolean;

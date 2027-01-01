@@ -1,5 +1,5 @@
-import { Mark as GitLabIcon } from "@/integrations/gitlab/components/Mark";
 import { setupGlyph } from "@/domain/integrations/setup-glyph";
+import { Mark as GitLabIcon } from "@/integrations/gitlab/components/Mark";
 
 const load = async () => import("./artwork");
 

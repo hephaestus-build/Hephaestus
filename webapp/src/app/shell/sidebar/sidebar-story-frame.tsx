@@ -1,8 +1,8 @@
 import type { Decorator } from "@storybook/react-vite";
 import type { ReactNode } from "react";
 
-import { Sidebar, SidebarProvider, useSidebar } from "@/components/ui/sidebar";
 import { SIDEBAR_SHORTCUT } from "@/app/shell/keyboard-shortcuts";
+import { Sidebar, SidebarProvider, useSidebar } from "@/components/ui/sidebar";
 
 /** Keep each section in the document flow. A fixed sidebar would cover the other examples in Docs. */
 function SidebarFrame({ children }: { children: ReactNode }) {

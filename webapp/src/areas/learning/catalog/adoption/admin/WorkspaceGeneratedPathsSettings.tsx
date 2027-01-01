@@ -1,6 +1,7 @@
 import { ChevronDownIcon } from "lucide-react";
 import { useId, useState } from "react";
 import type { ReviewSettings, UpdateReviewSettingsRequest } from "@/api/types.gen";
+import { useUnsavedChanges } from "@/components/patterns/forms/use-unsaved-changes";
 import { LoadMore, LOADING_MORE_ROWS } from "@/components/patterns/results/LoadMore";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Badge } from "@/components/ui/badge";
@@ -18,9 +19,8 @@ import {
 } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import { useUnsavedChanges } from "@/components/patterns/forms/use-unsaved-changes";
-import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
 import { isRemovedReference, isVisibleReference } from "@/domain/items/item-reference";
+import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
 import {
 	type RepositoryRow,
 	type RepositoryScopeOptions,

@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
-import { StructurePicture } from "@/domain/people/StructurePicture";
 import { RowIdentity, type RowIdentityProps } from "@/domain/items/levels/row-identity";
+import { StructurePicture } from "@/domain/people/StructurePicture";
 
 export interface StructureRowProps extends RowIdentityProps {
 	/** The name with the tool's own picture: its image or mark, and the icon of its kind. */

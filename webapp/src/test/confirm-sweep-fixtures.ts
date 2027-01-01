@@ -40,17 +40,17 @@ import type {
 import { mockAvailableModels, servedAlone } from "@/areas/ai/models/admin/workspace-llm/fixtures";
 import { adminUsageReport, usageReport } from "@/areas/ai/usage/admin/fixtures";
 import {
+	catalogGroup,
+	catalogPractice,
+	catalogPracticeDefinition,
+} from "@/areas/learning/catalog/admin/fixtures";
+import {
 	feedbackSettings,
 	practiceSettings,
 	reviewBatch,
 	reviewSchedule,
 	reviewSettings,
 } from "@/areas/learning/catalog/adoption/admin/review/fixtures";
-import {
-	catalogGroup,
-	catalogPractice,
-	catalogPracticeDefinition,
-} from "@/areas/learning/catalog/admin/fixtures";
 import { mockDefinitionOptions } from "@/areas/learning/material/admin/fixtures";
 import {
 	DRAFT_PLAN,

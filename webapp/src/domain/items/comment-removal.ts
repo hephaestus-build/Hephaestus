@@ -1,5 +1,5 @@
-import type { CopySummary } from "@/domain/learning/copy-on-the-work";
 import { guidanceFor } from "@/domain/integrations/guidance";
+import type { CopySummary } from "@/domain/learning/copy-on-the-work";
 
 const WHAT_STAYS = `Sent emails remain. ${guidanceFor("commentRemoval")}`;
 

@@ -17,19 +17,12 @@ import { countPracticeStandings } from "@/areas/reviews/vocabulary/standing-coun
 import { StandingCountsList } from "@/areas/reviews/vocabulary/StandingCountsList";
 import { InfoTip } from "@/components/patterns/content/InfoTip";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import type { FeedbackTextSegment } from "@/domain/feedback/feedback-text";
-import {
-	GROUP_COLORS_NOTE,
-	getGroupVisual,
-	groupMark,
-} from "@/domain/learning/group-visuals";
-import { GroupName } from "@/domain/learning/GroupName";
-import {
-	ALL_PRACTICE_GROUPS,
-	NO_PRACTICE_GROUPS,
-} from "@/domain/learning/practice-group-text";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TableCell } from "@/components/ui/table";
+import type { FeedbackTextSegment } from "@/domain/feedback/feedback-text";
+import { GROUP_COLORS_NOTE, getGroupVisual, groupMark } from "@/domain/learning/group-visuals";
+import { GroupName } from "@/domain/learning/GroupName";
+import { ALL_PRACTICE_GROUPS, NO_PRACTICE_GROUPS } from "@/domain/learning/practice-group-text";
 import type { LoadState } from "@/lib/panel-state";
 
 import { FoldedPractices, FoldedStandingCell } from "./FoldedPractices";

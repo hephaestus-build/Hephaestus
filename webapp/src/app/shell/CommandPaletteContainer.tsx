@@ -9,8 +9,8 @@ import {
 	listToolsOptions,
 	listWorkspaceGitLabProjectsOptions,
 } from "@/api/@tanstack/react-query.gen";
-import { toolKey } from "@/areas/context/items/work-address";
-import { useDetailDestination } from "@/components/patterns/details/detail-destination";
+import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
+import { useCharacterKeyShortcutsOn } from "@/app/shell/character-key-shortcuts";
 import { CommandPalette } from "@/app/shell/command-palette/CommandPalette";
 import {
 	type DataPage,
@@ -20,20 +20,20 @@ import {
 	type PalettePage,
 	type PlaceDestination,
 } from "@/app/shell/command-palette/palette-pages";
-import { practiceLevel } from "@/domain/navigation/practice-profile-address";
-import { practiceFormLevel } from "@/domain/navigation/practice-setup-address";
-import { useCommands } from "@/app/shell/use-commands";
-import { useConversationAnswers } from "@/app/shell/use-conversation-in-navigation";
-import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
-import { ItemReference } from "@/domain/items/ItemReference";
-import { refText } from "@/domain/items/ladder";
-import { byProvider } from "@/domain/integrations/registry";
-import { useCharacterKeyShortcutsOn } from "@/app/shell/character-key-shortcuts";
 import type { Command } from "@/app/shell/commands/command-list";
 import { recordRecentPage, useRecentPageIds } from "@/app/shell/commands/recent-pages";
-import { formatDateTime } from "@/lib/dates";
-import { isAvailableReference } from "@/domain/items/item-reference";
 import { isPlainKeyShortcut } from "@/app/shell/keyboard-shortcuts";
+import { useCommands } from "@/app/shell/use-commands";
+import { useConversationAnswers } from "@/app/shell/use-conversation-in-navigation";
+import { toolKey } from "@/areas/context/items/work-address";
+import { useDetailDestination } from "@/components/patterns/details/detail-destination";
+import { byProvider } from "@/domain/integrations/registry";
+import { isAvailableReference } from "@/domain/items/item-reference";
+import { ItemReference } from "@/domain/items/ItemReference";
+import { refText } from "@/domain/items/ladder";
+import { practiceLevel } from "@/domain/navigation/practice-profile-address";
+import { practiceFormLevel } from "@/domain/navigation/practice-setup-address";
+import { formatDateTime } from "@/lib/dates";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
 interface CommandPaletteContainerProps {

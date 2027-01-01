@@ -3,8 +3,8 @@ import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { DocLink } from "@/components/patterns/details/DocLink";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { buttonVariants } from "@/components/ui/button";
-import { SourceLabel } from "@/domain/items/SourceLabel";
 import { tools } from "@/domain/integrations/tools";
+import { SourceLabel } from "@/domain/items/SourceLabel";
 import styles from "./LandingIllustration.module.css";
 
 export function LandingConversation() {

@@ -4,10 +4,10 @@ import { definitionFor, type BadgeVariant } from "@/components/patterns/status/s
 import { cn } from "cn";
 import type { ProblemSummary, ReviewLineage } from "@/api/types.gen";
 
-import { OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
-import { SEVERITY_DEFS } from "@/domain/reviews/severity-defs";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
+import { SEVERITY_DEFS } from "@/domain/reviews/severity-defs";
 import { hasText, countOf } from "@/lib/text";
 
 import { resultSummary } from "./check-words";

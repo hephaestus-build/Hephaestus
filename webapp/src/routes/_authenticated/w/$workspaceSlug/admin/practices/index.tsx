@@ -8,9 +8,9 @@ import {
 import { createFileRoute, Link, retainSearchParams } from "@tanstack/react-router";
 import { lazy, Suspense, type ReactNode, useId, useRef, useState } from "react";
 import { downloadPracticeFiles } from "@/api/sdk.gen";
-import { saveBlobFile } from "@/lib/download";
-import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { currentDefinition } from "@/domain/learning/practice-definition";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { saveBlobFile } from "@/lib/download";
 import { toast } from "@/lib/toast";
 import { ImportPractice } from "./-ImportPractice";
 
@@ -38,6 +38,7 @@ import type {
 	UpdatePracticeGroupRequest,
 	UpdatePracticeRequest,
 } from "@/api/types.gen";
+import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
 import {
 	type GroupAdoptionPreview,
 	parseAdoptablePractices,
@@ -97,19 +98,18 @@ import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import {
-	PRACTICE_SETUP_LEVEL_KINDS,
-	type PracticeSetupLevelKind,
-} from "@/domain/navigation/practice-setup-address";
-import { PracticeDefinitionSkeleton } from "@/domain/learning/PracticeDefinitionSkeleton";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { DrawerBody } from "@/components/ui/drawer";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
-import { isRecord } from "@/lib/is-record";
+import { PracticeDefinitionSkeleton } from "@/domain/learning/PracticeDefinitionSkeleton";
 import { workspaceAdminHead } from "@/domain/navigation/page-title";
+import {
+	PRACTICE_SETUP_LEVEL_KINDS,
+	type PracticeSetupLevelKind,
+} from "@/domain/navigation/practice-setup-address";
+import { isRecord } from "@/lib/is-record";
 import { combineReadFailures, panelState } from "@/lib/panel-state";
 import { problemIsRetryable, problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { queryOperationId } from "@/lib/query-operation-id";

@@ -1,11 +1,11 @@
 import { type LinkOptions, linkOptions } from "@tanstack/react-router";
-import { docUrl } from "@/lib/docs-url";
-import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { releaseNotesUrl } from "@/domain/items/source-links";
+import type { NavigationEntry } from "@/domain/navigation/navigation-entry";
+import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { settingsLink } from "@/domain/navigation/settings-pages";
+import { docUrl } from "@/lib/docs-url";
 import { instanceEntries, organizationEntries, workspaceAdminEntries } from "./admin-pages";
 import { accountPages, memberEntries } from "./member-pages";
-import type { NavigationEntry } from "@/domain/navigation/navigation-entry";
-import { settingsLink } from "@/domain/navigation/settings-pages";
 
 import type { WorkspaceListItem } from "@/api/types.gen";
 import {

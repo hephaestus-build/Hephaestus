@@ -1,6 +1,6 @@
+import { tools } from "@/domain/integrations/tools";
 import { reportPrivacy } from "@/integrations/github/navigation";
 import { messagePrivacy } from "@/integrations/slack/navigation";
-import { tools } from "@/domain/integrations/tools";
 
 /** These destinations have their own routes or settings fragments in this app. */
 export { tool as projectHost } from "@/integrations/github/tool";

@@ -3,6 +3,12 @@ import { PanelLeftIcon, SearchIcon, XIcon } from "lucide-react";
 import type { ReactNode, Ref } from "react";
 
 import { cn } from "cn";
+import {
+	COMMAND_PALETTE_SHORTCUT,
+	shortcutAria,
+	shortcutLabel,
+	SIDEBAR_SHORTCUT,
+} from "@/app/shell/keyboard-shortcuts";
 import { HephaestusWordmark } from "@/components/brand/HephaestusLogo";
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { Button } from "@/components/ui/button";
@@ -11,12 +17,6 @@ import { FOCUS_RING } from "@/components/ui/focus";
 import { Kbd } from "@/components/ui/kbd";
 import { SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from "@/components/ui/tooltip";
-import {
-	COMMAND_PALETTE_SHORTCUT,
-	shortcutAria,
-	shortcutLabel,
-	SIDEBAR_SHORTCUT,
-} from "@/app/shell/keyboard-shortcuts";
 
 export interface ShellSearch {
 	onOpen: () => void;

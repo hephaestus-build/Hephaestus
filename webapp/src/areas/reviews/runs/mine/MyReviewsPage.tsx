@@ -12,14 +12,6 @@ import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
-import {
-	endedEarly,
-	isActiveReview,
-	OWN_REVIEW_STATUS_DEFS,
-	REVIEW_PRACTICE_STATUS_DEFS,
-	reviewReasonSentence,
-} from "@/domain/reviews/review-status-defs";
 import {
 	Accordion,
 	AccordionContent,
@@ -28,6 +20,14 @@ import {
 } from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
 import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
+import { OUTCOME_DEFS } from "@/domain/reviews/outcome-defs";
+import {
+	endedEarly,
+	isActiveReview,
+	OWN_REVIEW_STATUS_DEFS,
+	REVIEW_PRACTICE_STATUS_DEFS,
+	reviewReasonSentence,
+} from "@/domain/reviews/review-status-defs";
 import { formatDateTime } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
 

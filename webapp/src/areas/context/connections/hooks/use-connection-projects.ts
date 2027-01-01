@@ -13,10 +13,10 @@ import {
 import type { ConnectionProject } from "@/api/types.gen";
 import { removalState } from "@/areas/context/connections/lib/removed-work";
 import { syncPollInterval } from "@/areas/context/connections/lib/sync-poll";
+import { useWorkspaceTools } from "@/domain/workspaces/workspace-tools";
 import { readRetry } from "@/lib/panel-state";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
-import { useWorkspaceTools } from "@/domain/workspaces/workspace-tools";
 import { loadedPages, nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 import { useEveryPage } from "@/runtime/tanstack-query/use-every-page";

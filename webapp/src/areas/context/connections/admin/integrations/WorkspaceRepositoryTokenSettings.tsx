@@ -2,8 +2,8 @@ import { type ReactNode, useRef, useState } from "react";
 import type { IntegrationCatalogEntry } from "@/api/types.gen";
 import { connectionScope, scmSettings } from "@/areas/context/connections/lib/settings";
 import { Section } from "@/components/patterns/page/Section";
-import { ItemReference } from "@/domain/items/ItemReference";
 import { isAvailableReference, isVisibleReference } from "@/domain/items/item-reference";
+import { ItemReference } from "@/domain/items/ItemReference";
 import { capitalise } from "@/lib/text";
 
 import { Skeleton } from "@/components/ui/skeleton";

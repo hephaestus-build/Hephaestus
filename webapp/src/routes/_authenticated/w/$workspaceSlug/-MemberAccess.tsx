@@ -6,8 +6,8 @@ import {
 } from "@/areas/organizations/membership/admin/members/workspace-members";
 import { WorkspaceMemberAccess } from "@/areas/organizations/membership/admin/members/WorkspaceMemberAccess";
 import { accountName } from "@/domain/people/account-name";
-import { queryLoadState } from "@/lib/panel-state";
 import type { WorkspaceRole } from "@/domain/workspaces/workspace-roles";
+import { queryLoadState } from "@/lib/panel-state";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 import { useMemberActions } from "./admin/-use-member-actions";
 

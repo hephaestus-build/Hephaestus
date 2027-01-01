@@ -22,8 +22,8 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
-import { hasText } from "@/lib/text";
 import { useWorkOptions } from "@/domain/items/work-options";
+import { hasText } from "@/lib/text";
 
 import { catalogChangeCounts, needsReview } from "./catalog-entry-state";
 import { type CatalogSearch, catalogPracticeLevel } from "./catalog-search";

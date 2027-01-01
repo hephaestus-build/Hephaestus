@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 import { InlineLink } from "@/components/ui/inline-link";
 import type { ItemLinks, NativeWorkProps } from "@/domain/integrations/contract/define-integration";
+import type { WorkListItem, WorkPerson } from "@/domain/integrations/contract/work-list-item";
 import { isAvailableReference } from "@/domain/items/item-reference";
 import { firstNonBlank, hasText } from "@/lib/text";
-import type { WorkListItem, WorkPerson } from "@/domain/integrations/contract/work-list-item";
 
 export function workPeople(
 	item: WorkListItem | undefined,

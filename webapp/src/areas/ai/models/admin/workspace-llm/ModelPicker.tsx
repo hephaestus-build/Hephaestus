@@ -6,11 +6,6 @@ import { DataHandlingMark } from "@/areas/ai/vocabulary/DataHandlingMark";
 import { PURSE_DEFS } from "@/areas/ai/vocabulary/purse-defs";
 import { AiMark } from "@/components/icons/AiMark";
 import {
-	UNKNOWN_DATA_HANDLING_DEF,
-	DATA_HANDLING_DEFS,
-	type DataHandlingTier,
-} from "@/domain/learning/data-handling-defs";
-import {
 	requireSelection,
 	Select,
 	SelectContent,
@@ -20,6 +15,11 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
+import {
+	UNKNOWN_DATA_HANDLING_DEF,
+	DATA_HANDLING_DEFS,
+	type DataHandlingTier,
+} from "@/domain/learning/data-handling-defs";
 
 export interface ModelSelection {
 	scope: "SHARED" | "WORKSPACE";

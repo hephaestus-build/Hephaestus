@@ -13,9 +13,9 @@ import type { WorkSearch } from "@/areas/context/items/activity/activity-search"
 import { BoardNumbers } from "@/areas/context/items/figma/BoardNumbers";
 import { BoardTable } from "@/areas/context/items/figma/BoardTable";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
-import { useNow } from "@/lib/hooks/use-now";
 import { itemLevel } from "@/domain/items/levels/level-kinds";
 import { WorkLevelLink } from "@/domain/items/levels/WorkLevelLink";
+import { useNow } from "@/lib/hooks/use-now";
 import { combineReadFailures, panelState } from "@/lib/panel-state";
 import { useSearchPatch } from "@/lib/search-params";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";

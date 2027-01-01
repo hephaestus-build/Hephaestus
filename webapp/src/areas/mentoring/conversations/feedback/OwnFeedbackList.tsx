@@ -4,6 +4,9 @@ import type { FeedbackResponseRequest, OwnFeedbackRef } from "@/api/types.gen";
 
 import { definitionFor, statusValues } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
+import { Button } from "@/components/ui/button";
+import { InlineLink } from "@/components/ui/inline-link";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { FEEDBACK_DESTINATION_DEFS } from "@/domain/feedback/feedback-destination-defs";
 import {
 	FEEDBACK_RESOLUTION_DEFS,
@@ -19,18 +22,12 @@ import {
 	UNKNOWN_USEFULNESS_DEF,
 	FEEDBACK_USEFULNESS_DEFS,
 } from "@/domain/feedback/feedback-usefulness-defs";
-import {
-	ADMINS_CAN_READ,
-	FeedbackResponseForm,
-} from "@/domain/feedback/FeedbackResponseForm";
+import { ADMINS_CAN_READ, FeedbackResponseForm } from "@/domain/feedback/FeedbackResponseForm";
 import {
 	exposedFeedback,
 	isPartialDelivery,
 	partialDeliveryDescription,
 } from "@/domain/feedback/own-delivery-state-defs";
-import { Button } from "@/components/ui/button";
-import { InlineLink } from "@/components/ui/inline-link";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { REMOVE_COMMENT_CHOICE } from "@/domain/items/comment-removal";
 import { formatShortDay } from "@/lib/dates";
 import { hasText } from "@/lib/text";

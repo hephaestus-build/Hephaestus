@@ -1,10 +1,10 @@
 import { useNavigate } from "@tanstack/react-router";
 
-import { useSidebar } from "@/components/ui/sidebar";
-import { useConversationInNavigation } from "@/app/shell/use-conversation-in-navigation";
 import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
-import { useWorkspaceSwitcher } from "@/app/shell/use-workspace-switcher";
 import { type Command, commandList } from "@/app/shell/commands/command-list";
+import { useConversationInNavigation } from "@/app/shell/use-conversation-in-navigation";
+import { useWorkspaceSwitcher } from "@/app/shell/use-workspace-switcher";
+import { useSidebar } from "@/components/ui/sidebar";
 import { hasMinimumWorkspaceRole } from "@/domain/workspaces/workspace-roles";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { useTheme } from "@/runtime/theme/ThemeContext";

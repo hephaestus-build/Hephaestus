@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { settle } from "@ui-sdk/core/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { setCharacterKeyShortcutsOn } from "@/app/shell/character-key-shortcuts";
 import { FacetMultiSelect } from "@/components/patterns/results/FacetMultiSelect";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -12,7 +13,6 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { setCharacterKeyShortcutsOn } from "@/app/shell/character-key-shortcuts";
 
 import { type Command, commandList } from "@/app/shell/commands/command-list";
 import { usePlainKeyShortcuts } from "@/app/shell/commands/use-plain-key-shortcuts";

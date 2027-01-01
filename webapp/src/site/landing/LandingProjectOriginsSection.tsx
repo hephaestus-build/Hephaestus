@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 
-import { InstitutionalAttribution } from "@/site/landing/InstitutionalAttribution";
 import { InlineLink } from "@/components/ui/inline-link";
+import { InstitutionalAttribution } from "@/site/landing/InstitutionalAttribution";
 
 export function LandingProjectOriginsSection() {
 	return (

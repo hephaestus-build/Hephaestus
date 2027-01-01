@@ -5,7 +5,6 @@ import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import type { LevelFactList } from "@/components/patterns/details/drawer/LevelFacts";
 import type { StatusDef } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { StatusTooltip } from "@/domain/learning/StatusTooltip";
 import { PersonAvatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -13,6 +12,7 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { AccountRef } from "@/domain/items/AccountRef";
 import { ProviderLink } from "@/domain/items/ProviderLink";
+import { StatusTooltip } from "@/domain/learning/StatusTooltip";
 
 import { levelMarkSkeleton } from "@/domain/items/levels/level-mark";
 

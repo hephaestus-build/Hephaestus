@@ -16,8 +16,8 @@ import {
 	WorkspaceOnboardingSettingsPage,
 } from "@/areas/organizations/membership/admin/onboarding/WorkspaceOnboardingSettingsPage";
 import { workspaceAdminHead } from "@/domain/navigation/page-title";
-import { problemDetailOf } from "@/lib/problem-detail";
 import { hasMinimumWorkspaceRole } from "@/domain/workspaces/workspace-roles";
+import { problemDetailOf } from "@/lib/problem-detail";
 import { resolveWorkspaceMembership } from "@/runtime/auth/guard";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/onboarding")({

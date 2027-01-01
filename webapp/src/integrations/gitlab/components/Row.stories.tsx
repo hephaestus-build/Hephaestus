@@ -3,8 +3,8 @@ import { underReview } from "@/integrations/gitlab/foundations/fixtures";
 import { GuideSample } from "@/integrations/gitlab/foundations/Lifecycle/GuideSample";
 import { GitLabRow } from "@/integrations/gitlab/items/pull-request/Work";
 
-import { referenceExample } from "@/integrations/gitlab/foundations/reference-fixtures";
 import { ItemReference } from "@/domain/items/ItemReference";
+import { referenceExample } from "@/integrations/gitlab/foundations/reference-fixtures";
 
 /** Use a work row to compare the title, project, people and pipeline results in a list. */
 const meta = preview.meta({

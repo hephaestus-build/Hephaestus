@@ -3,11 +3,15 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
+import {
+	type Command,
+	type CommandListInputs,
+	commandList,
+} from "@/app/shell/commands/command-list";
 import { AccountMenu } from "@/app/shell/layout/AccountMenu";
 import { AppSidebar } from "@/app/shell/sidebar/AppSidebar";
 import { InstanceNavigation } from "@/app/shell/sidebar/InstanceNavigation";
 import { SidebarProvider } from "@/components/ui/sidebar";
-import { type Command, type CommandListInputs, commandList } from "@/app/shell/commands/command-list";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { signedInPageIds } from "@/test/confirm-sweep-routes";

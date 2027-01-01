@@ -5,8 +5,8 @@ import { unsubscribeEmailMutation } from "@/api/@tanstack/react-query.gen";
 import { createClient } from "@/api/client";
 import { EmailUnsubscribePage } from "@/areas/notifications/subscriptions/EmailUnsubscribePage";
 import { HOME_BACK_PARENT, PageBack } from "@/components/patterns/details/PageBack";
-import environment from "@/environment";
 import { pageTitle } from "@/domain/navigation/page-title";
+import environment from "@/environment";
 
 // This capability must work independently of stale sessions and CSRF cookies.
 const anonymousClient = createClient({

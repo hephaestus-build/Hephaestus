@@ -17,9 +17,9 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
+import { isAvailableReference } from "@/domain/items/item-reference";
 import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
 import { WorkReference } from "@/domain/items/WorkRow";
-import { isAvailableReference } from "@/domain/items/item-reference";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
 import { firstNonBlank } from "@/lib/text";

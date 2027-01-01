@@ -30,10 +30,10 @@ import { useWorkspaceSupportResources } from "@/areas/organizations/workspaces/h
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 
-import { PageLayout } from "@/components/patterns/page/PageLayout";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useUpdateWorkspaceFeatures } from "@/app/access/use-update-workspace-features";
 import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { Skeleton } from "@/components/ui/skeleton";
 import { workspaceAdminHead } from "@/domain/navigation/page-title";
 import { panelState } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";

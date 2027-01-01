@@ -6,7 +6,6 @@ import type { GroupDefinition, PracticeDefinition, PracticeReleaseProposal } fro
 import { definitionDifferences } from "@/areas/learning/catalog/adoption/admin/practice-definition-fields";
 import { PracticeDefinitionFieldValue } from "@/areas/learning/catalog/adoption/admin/PracticeDefinitionFieldValue";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { PracticePackageChanges } from "@/domain/learning/PracticePackageChanges";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
 	AlertDialog,
@@ -19,8 +18,9 @@ import {
 	AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { PanelState } from "@/lib/panel-state";
 import { PRACTICE_DEFINITION_FIELDS } from "@/domain/learning/practice-definition";
+import { PracticePackageChanges } from "@/domain/learning/PracticePackageChanges";
+import type { PanelState } from "@/lib/panel-state";
 import { PracticeChange } from "./PracticeChange";
 
 export type ResetComparison =

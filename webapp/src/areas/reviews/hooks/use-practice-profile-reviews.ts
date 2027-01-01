@@ -16,10 +16,7 @@ import {
 import type { ProfileReviewListState } from "@/areas/reviews/checks/summary/ProfileReviewsLevel";
 import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-practice-review";
 import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/runs/admin/review-search";
-import {
-	feedbackPending,
-	type ReviewStatus,
-} from "@/domain/reviews/review-status-defs";
+import { feedbackPending, type ReviewStatus } from "@/domain/reviews/review-status-defs";
 import { useInvalidateOnSettle } from "@/lib/hooks/use-invalidate-on-settle";
 import { useNow } from "@/lib/hooks/use-now";
 import { type PanelState, panelState } from "@/lib/panel-state";

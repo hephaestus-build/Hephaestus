@@ -1,11 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 
-import type {
-	LegalContentState,
-	LegalPageId,
-} from "@/site/lib/legal";
-import { resolveLegalContent } from "@/site/lib/resolve-legal-content";
 import { docUrl } from "@/lib/docs-url";
+import type { LegalContentState, LegalPageId } from "@/site/lib/legal";
+import { resolveLegalContent } from "@/site/lib/resolve-legal-content";
 
 /** Once per page and session: a remount reads the cache and never repeats the warning. */
 const warnedDisclaimer = new Set<LegalPageId>();

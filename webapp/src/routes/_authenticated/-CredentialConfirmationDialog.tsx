@@ -1,7 +1,7 @@
 import { useLocation } from "@tanstack/react-router";
 
-import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { useConfirmAccess } from "@/app/access/use-confirm-access";
+import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import { type CredentialDraft, saveDraft } from "@/lib/sign-in-draft";
 import { useAuth } from "@/runtime/auth/AuthContext";

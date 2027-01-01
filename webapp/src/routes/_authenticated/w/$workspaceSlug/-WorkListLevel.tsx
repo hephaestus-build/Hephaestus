@@ -1,21 +1,21 @@
 import { getRouteApi, lazyRouteComponent } from "@tanstack/react-router";
 import { Suspense } from "react";
 
+import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
 import { type ActivityPeriod, periodLabel } from "@/areas/context/items/activity/activity-period";
 import { chartDays, chartLevelOf } from "@/areas/context/items/chart-level";
 import { useWorkList } from "@/areas/context/items/hooks/use-work-list";
 import { chartTitle } from "@/areas/context/items/overview/overview-order";
 import { workQuestion } from "@/areas/context/items/work-question";
 import { WorkIcon } from "@/components/icons/concept-icons";
+import { LevelLoading } from "@/components/patterns/status/LevelStates";
 import { DrawerBody } from "@/components/ui/drawer";
-import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
-import { useNow } from "@/lib/hooks/use-now";
+import { typeOfReference, workTypeOfKey } from "@/domain/integrations/registry";
 import { itemLevel, type WorkLevel } from "@/domain/items/levels/level-kinds";
 import { LevelBody } from "@/domain/items/levels/LevelBody";
-import { LevelLoading } from "@/components/patterns/status/LevelStates";
 import { ListLevelHeader } from "@/domain/items/levels/ListLevelHeader";
 import type { WorkLevelAt } from "@/domain/items/levels/WorkLevelStack";
-import { typeOfReference, workTypeOfKey } from "@/domain/integrations/registry";
+import { useNow } from "@/lib/hooks/use-now";
 
 import { useWorkConnections } from "./-use-work-connections";
 

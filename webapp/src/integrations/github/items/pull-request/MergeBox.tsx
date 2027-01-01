@@ -11,6 +11,7 @@ import type { ReviewDecision, ReviewerState } from "@/api/types.gen";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { OutboundMark } from "@/components/ui/inline-link";
 import type { Register } from "@/domain/integrations/contract/define-integration";
+import { ProviderLink } from "@/domain/items/ProviderLink";
 import {
 	GitHubAvatar,
 	GitHubIdentity,
@@ -31,7 +32,6 @@ import {
 	unseen,
 } from "@/integrations/github/components/states";
 import { metrics } from "@/integrations/github/foundations/metrics";
-import { ProviderLink } from "@/domain/items/ProviderLink";
 import { address } from "@/lib/external-address";
 import { formatNumber } from "@/lib/numbers";
 import r from "./Checks.module.css";

@@ -4,11 +4,11 @@ import { queryLoadState } from "@/lib/panel-state";
 
 import { listGlobalContributorsOptions } from "@/api/@tanstack/react-query.gen";
 import { usePublicUsagePublished } from "@/areas/operations/hooks/use-public-usage-published";
+import { pageHead } from "@/domain/navigation/page-title";
+import environment from "@/environment";
 import { AboutPage } from "@/site/about/AboutPage";
 import { TEAM } from "@/site/about/team";
 import { useSiteReader } from "@/site/hooks/use-site-reader";
-import environment from "@/environment";
-import { pageHead } from "@/domain/navigation/page-title";
 
 export const Route = createFileRoute("/about")({
 	head: pageHead("About"),

@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import type { InputController } from "@ui-sdk/core/input";
 import { useState } from "react";
 
+import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
 import { ConversationComposer } from "@/areas/mentoring/conversations/ConversationComposer";
 import {
 	ConversationMessage,
@@ -31,7 +32,6 @@ import {
 import { type AskedSubject, chooseSubject } from "@/areas/mentoring/lib/question-subject";
 import { RemovableToken } from "@/components/patterns/results/RemovableToken";
 import { Marker, MarkerContent } from "@/components/ui/marker";
-import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
 import { firstNonBlank } from "@/lib/text";
 import { useAuth } from "@/runtime/auth/AuthContext";
 

@@ -23,10 +23,10 @@ import { findStep, stepName, workflowGraph } from "@/areas/reviews/workflows/adm
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { FEEDBACK_DESTINATION_DEFS } from "@/domain/feedback/feedback-destination-defs";
-import { practiceLevel } from "@/domain/navigation/practice-profile-address";
 import { InlineLink } from "@/components/ui/inline-link";
 import { additionalEvidence } from "@/domain/evidence/CitationEvidence";
+import { FEEDBACK_DESTINATION_DEFS } from "@/domain/feedback/feedback-destination-defs";
+import { practiceLevel } from "@/domain/navigation/practice-profile-address";
 
 type Address = Pick<LiveReviewAddress, "workspaceSlug" | "reviewId" | "own">;
 

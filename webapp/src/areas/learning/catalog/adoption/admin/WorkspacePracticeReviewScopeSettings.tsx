@@ -6,6 +6,7 @@ import type {
 	ReviewSettings,
 	WorkspaceReviewScope,
 } from "@/api/types.gen";
+import { useUnsavedChanges } from "@/components/patterns/forms/use-unsaved-changes";
 import { FacetMultiSelect, type FacetOption } from "@/components/patterns/results/FacetMultiSelect";
 import { RemovableToken } from "@/components/patterns/results/RemovableToken";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -39,12 +40,11 @@ import {
 	ItemTitle,
 } from "@/components/ui/item";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { useUnsavedChanges } from "@/components/patterns/forms/use-unsaved-changes";
 import { guidanceFor } from "@/domain/integrations/guidance";
+import { isRemovedReference, isVisibleReference } from "@/domain/items/item-reference";
 import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
 import { describeRef, referenceScope } from "@/domain/items/ladder";
 import { equalDraftValues } from "@/lib/equal-draft-values";
-import { isRemovedReference, isVisibleReference } from "@/domain/items/item-reference";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
 
 type ScopeOptionState<TOption> =

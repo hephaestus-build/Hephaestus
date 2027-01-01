@@ -14,11 +14,11 @@ import { describe, expect, it, vi } from "vitest";
 import { testQueryClient } from "@/test/router-harness";
 
 import { listWorkspacesOptions } from "@/api/@tanstack/react-query.gen";
+import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
 import { AccountMenu } from "@/app/shell/layout/AccountMenu";
 import { AppSidebar } from "@/app/shell/sidebar/AppSidebar";
 import { InstanceNavigation } from "@/app/shell/sidebar/InstanceNavigation";
 import { SidebarProvider } from "@/components/ui/sidebar";
-import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { Route as rootDefinition } from "@/routes/__root";

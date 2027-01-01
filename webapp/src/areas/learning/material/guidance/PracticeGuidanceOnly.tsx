@@ -1,7 +1,7 @@
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { REVIEWED_BY_DESCRIPTIONS } from "@/domain/reviews/reviewed-by-defs";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
+import { REVIEWED_BY_DESCRIPTIONS } from "@/domain/reviews/reviewed-by-defs";
 import { problemStatusOf } from "@/lib/problem-detail";
 
 import { PracticeGuidance, type PracticeWords } from "./PracticeGuidance";

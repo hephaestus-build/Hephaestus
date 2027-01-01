@@ -17,10 +17,7 @@ import {
 } from "@/areas/reviews/runs/admin/review-search";
 import type { ReviewActionsProps } from "@/areas/reviews/runs/admin/ReviewActions";
 import { nothingPostedSentence } from "@/areas/reviews/vocabulary/withholding-defs";
-import {
-	feedbackPending,
-	isActiveReview,
-} from "@/domain/reviews/review-status-defs";
+import { feedbackPending, isActiveReview } from "@/domain/reviews/review-status-defs";
 import {
 	combineReadFailures,
 	keepsLastRead,

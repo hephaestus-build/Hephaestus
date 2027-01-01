@@ -4,10 +4,10 @@ import { definitionFor } from "@/components/patterns/status/status-def";
 
 import { cn } from "cn";
 import type { ItemRef, ReviewDetail, ReviewLineage } from "@/api/types.gen";
-import { REVIEW_ORIGIN_DEFS } from "@/domain/reviews/review-origin-defs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DotSeparator } from "@/components/ui/separator";
+import { REVIEW_ORIGIN_DEFS } from "@/domain/reviews/review-origin-defs";
 import { hasText, countOf } from "@/lib/text";
 
 import { ItemReference } from "@/domain/items/ItemReference";

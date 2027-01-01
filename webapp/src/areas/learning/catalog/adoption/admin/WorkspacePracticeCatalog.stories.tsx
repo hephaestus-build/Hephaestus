@@ -1,7 +1,7 @@
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
-import { currentDefinition } from "@/domain/learning/practice-definition";
 import { WorkOptionsContext } from "@/domain/items/work-options";
+import { currentDefinition } from "@/domain/learning/practice-definition";
 import { kinds } from "@/stories/integrations/examples";
 
 import type { Practice, PracticeDefinition } from "@/api/types.gen";

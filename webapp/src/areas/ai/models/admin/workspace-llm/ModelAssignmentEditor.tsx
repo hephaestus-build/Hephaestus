@@ -15,11 +15,6 @@ import {
 } from "@/areas/ai/vocabulary/model-purpose-defs";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import {
-	UNKNOWN_DATA_HANDLING_DEF,
-	DATA_HANDLING_DEFS,
-	type DataHandlingTier,
-} from "@/domain/learning/data-handling-defs";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
@@ -33,6 +28,11 @@ import {
 } from "@/components/ui/field";
 import { NumberInput, NumberInputControl } from "@/components/ui/number-input";
 import { Switch } from "@/components/ui/switch";
+import {
+	UNKNOWN_DATA_HANDLING_DEF,
+	DATA_HANDLING_DEFS,
+	type DataHandlingTier,
+} from "@/domain/learning/data-handling-defs";
 import { hasText } from "@/lib/text";
 import type { BindingTarget, BindingWrite } from "./ModelAssignmentsPage";
 import { ModelPicker, type ModelSelection } from "./ModelPicker";

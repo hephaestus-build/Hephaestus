@@ -2,8 +2,8 @@ import type { QueryClient } from "@tanstack/react-query";
 import { listPeopleInfiniteOptions, listPeopleOptions } from "@/api/@tanstack/react-query.gen";
 import type { PeopleException } from "@/areas/organizations/membership/people/people-address";
 import { peopleReads } from "@/domain/integrations/reads";
-import { answeringPages, parseStructureKey } from "@/domain/people/structure";
 import { adapters } from "@/domain/integrations/registry";
+import { answeringPages, parseStructureKey } from "@/domain/people/structure";
 import { nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { clearRefusedRead } from "@/runtime/tanstack-query/use-query-read-refusal";
 

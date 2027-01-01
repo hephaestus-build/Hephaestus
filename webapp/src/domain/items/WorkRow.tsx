@@ -1,14 +1,18 @@
 import { Suspense, use, type ReactElement, type ReactNode } from "react";
 import type { ProviderReference, VisibleReference } from "@/api/types.gen";
 import { MetaRow } from "@/components/patterns/content/MetaRow";
-import { WorkLink, WorkWorkspace } from "@/domain/items/WorkLink";
 import { InlineLink } from "@/components/ui/inline-link";
 import { useArtwork } from "@/domain/integrations/artwork";
-import type { ItemLinks, NativeWorkProps, WorkReason } from "@/domain/integrations/contract/define-integration";
-import { ItemReference, useRefScope } from "@/domain/items/ItemReference";
-import { describeRef, richDetails } from "@/domain/items/ladder";
+import type {
+	ItemLinks,
+	NativeWorkProps,
+	WorkReason,
+} from "@/domain/integrations/contract/define-integration";
 import { typeOfReference } from "@/domain/integrations/registry";
 import { isAvailableReference } from "@/domain/items/item-reference";
+import { ItemReference, useRefScope } from "@/domain/items/ItemReference";
+import { describeRef, richDetails } from "@/domain/items/ladder";
+import { WorkLink, WorkWorkspace } from "@/domain/items/WorkLink";
 import { capitalise, hasText } from "@/lib/text";
 
 import type { WorkListItem } from "@/domain/integrations/contract/work-list-item";

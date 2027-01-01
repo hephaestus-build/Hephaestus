@@ -1,6 +1,6 @@
 import { linkOptions } from "@tanstack/react-router";
-import { OPENS_CONVERSATION, OPENS_FEEDBACK, OPENS_PRACTICE_PROFILE } from "@/lib/agent-confirm";
 import { teamNames } from "@/domain/integrations/tool-navigation";
+import { OPENS_CONVERSATION, OPENS_FEEDBACK, OPENS_PRACTICE_PROFILE } from "@/lib/agent-confirm";
 
 import type { WorkspaceListItem } from "@/api/types.gen";
 

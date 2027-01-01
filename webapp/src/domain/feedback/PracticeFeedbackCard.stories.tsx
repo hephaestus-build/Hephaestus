@@ -11,10 +11,8 @@ import { inStoryYear } from "@/stories/story-clock";
 import { themeColor } from "@/stories/theme-color";
 import { expectTouchTarget } from "@/test/controls";
 
-import type { CopySummary } from "@/domain/learning/copy-on-the-work";
 import { text, work } from "@/domain/feedback/feedback-text";
 import { ADMINS_CAN_READ } from "@/domain/feedback/FeedbackResponseForm";
-import { REMOVE_COMMENT_CHOICE } from "@/domain/items/comment-removal";
 import {
 	isCopyOnly,
 	PracticeFeedbackCard,
@@ -22,6 +20,8 @@ import {
 	type PracticeFeedbackCardEntry,
 	type PracticeFeedbackCardProps,
 } from "@/domain/feedback/PracticeFeedbackCard";
+import { REMOVE_COMMENT_CHOICE } from "@/domain/items/comment-removal";
+import type { CopySummary } from "@/domain/learning/copy-on-the-work";
 
 const card = NEW_FEEDBACK_CARD;
 

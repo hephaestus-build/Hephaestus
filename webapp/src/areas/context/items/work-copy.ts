@@ -1,8 +1,8 @@
 import type { CursorPageDtoWorkItemRow } from "@/api/types.gen";
 import { UTC_DAYS_NOTE } from "@/components/patterns/metrics/time-buckets";
+import { isAvailableReference } from "@/domain/items/item-reference";
 import { describeRef, describeText, referenceScope } from "@/domain/items/ladder";
 import { formatUtcShortDay } from "@/lib/dates";
-import { isAvailableReference } from "@/domain/items/item-reference";
 import { formatNumber } from "@/lib/numbers";
 import { capitalise } from "@/lib/text";
 

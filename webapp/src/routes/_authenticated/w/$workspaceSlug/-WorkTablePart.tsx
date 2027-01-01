@@ -1,5 +1,6 @@
 import { getRouteApi, Link } from "@tanstack/react-router";
 
+import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
 import { periodFromSearch } from "@/areas/context/items/activity/activity-period";
 import type { WorkGroup } from "@/areas/context/items/activity/activity-search";
 import { CopyWorkAction } from "@/areas/context/items/CopyWorkAction";
@@ -10,14 +11,13 @@ import { groupLink, groupOf, groupsOf } from "@/areas/context/items/work-pages";
 import { tableQuestion } from "@/areas/context/items/work-question";
 import { WorkTable } from "@/areas/context/items/WorkTable";
 import { WorkTableFilters } from "@/areas/context/items/WorkTableFilters";
-import { useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
-import { useNow } from "@/lib/hooks/use-now";
+import { workTypeOfKey } from "@/domain/integrations/registry";
 import { itemLevel, listLevel } from "@/domain/items/levels/level-kinds";
 import { WorkLevelLink } from "@/domain/items/levels/WorkLevelLink";
-import { workTypeOfKey } from "@/domain/integrations/registry";
+import { useWorkspaceTools, workTypeOf } from "@/domain/workspaces/workspace-tools";
+import { useNow } from "@/lib/hooks/use-now";
 import { useSearchState } from "@/lib/search-params";
 import { hasText } from "@/lib/text";
-import { useWorkspaceTools, workTypeOf } from "@/domain/workspaces/workspace-tools";
 
 import { useImportingTools } from "./-use-importing-tools";
 import { useWorkConnections } from "./-use-work-connections";

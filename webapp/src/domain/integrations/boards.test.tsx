@@ -1,11 +1,11 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { Board } from "./contract/define-integration";
 import { board as figma } from "@/integrations/figma/foundations/board";
 import { board as github } from "@/integrations/github/foundations/board";
 import { board as gitlab } from "@/integrations/gitlab/foundations/Lifecycle/board";
 import { board as outline } from "@/integrations/outline/foundations/board";
 import { board as slack } from "@/integrations/slack/foundations/Lifecycle/board";
+import type { Board } from "./contract/define-integration";
 
 const boards: Board[] = [figma, github, gitlab, outline, slack];
 

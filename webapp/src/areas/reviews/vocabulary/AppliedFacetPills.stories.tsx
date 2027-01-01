@@ -1,7 +1,7 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
-import { WorkTypeLabel } from "@/domain/items/WorkTypeLabel";
 import { WorkOptionsContext } from "@/domain/items/work-options";
+import { WorkTypeLabel } from "@/domain/items/WorkTypeLabel";
 import { kinds } from "@/stories/integrations/examples";
 import { AppliedFacetPills, facetPills } from "./AppliedFacetPills";
 

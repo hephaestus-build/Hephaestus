@@ -1,6 +1,6 @@
 import type { UserInfo } from "@/api/types.gen";
-import { ProviderLink } from "@/domain/items/ProviderLink";
 import { isAvailableReference } from "@/domain/items/item-reference";
+import { ProviderLink } from "@/domain/items/ProviderLink";
 import { userActor } from "./actor";
 import { GitLabAvatar } from "./Identity";
 import css from "@/integrations/gitlab/foundations/Colors.module.css";

@@ -26,20 +26,20 @@ import {
 import { sectionTitleVariants } from "@/components/patterns/page/section-title";
 import { definitionFor, statusToneClass } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { FOCUS_RING, FOCUS_RING_INSET } from "@/components/ui/focus";
+import { Skeleton } from "@/components/ui/skeleton";
+import { exposedFeedback } from "@/domain/feedback/own-delivery-state-defs";
 import {
 	claimCurrentnessNote,
 	currentnessCopy,
 	type Freshness,
 } from "@/domain/learning/claim-currentness";
 import { NotReadNote } from "@/domain/learning/NotReadNote";
-import { OUTCOME_DEFS, outcomeLabel } from "@/domain/reviews/outcome-defs";
-import { exposedFeedback } from "@/domain/feedback/own-delivery-state-defs";
 import { PracticePill } from "@/domain/learning/PracticePill";
 import { StatusTooltip } from "@/domain/learning/StatusTooltip";
 import { WrittenByHephaestusNote } from "@/domain/learning/WrittenByHephaestusNote";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { FOCUS_RING, FOCUS_RING_INSET } from "@/components/ui/focus";
-import { Skeleton } from "@/components/ui/skeleton";
+import { OUTCOME_DEFS, outcomeLabel } from "@/domain/reviews/outcome-defs";
 import { rendersContent } from "@/lib/react-node";
 import { hasText } from "@/lib/text";
 

@@ -1,10 +1,7 @@
 import { assert, describe, expect, it } from "vitest";
 
 import { render, screen } from "@testing-library/react";
-import {
-	isSafeLegalHref,
-	isSafeLegalImageSrc,
-} from "@/site/lib/legal";
+import { isSafeLegalHref, isSafeLegalImageSrc } from "@/site/lib/legal";
 
 import { documentOutline } from "./lib/document-outline";
 import { OperatorDocument, OperatorNotice } from "./OperatorDocument";

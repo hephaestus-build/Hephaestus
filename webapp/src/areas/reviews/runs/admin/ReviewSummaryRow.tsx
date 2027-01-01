@@ -12,6 +12,7 @@ import {
 	withheldContentWords,
 } from "@/areas/reviews/vocabulary/review-content-state";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
+import { TableCell } from "@/components/ui/table";
 import { REVIEW_ORIGIN_DEFS } from "@/domain/reviews/review-origin-defs";
 import {
 	COMPLETED_WITHOUT_TEXT,
@@ -21,9 +22,8 @@ import {
 	shownReviewStatusDef,
 } from "@/domain/reviews/review-status-defs";
 import { ReviewStatusBadge } from "@/domain/reviews/ReviewStatusBadge";
-import { TableCell } from "@/components/ui/table";
-import { useNow } from "@/lib/hooks/use-now";
 import { formatCalendarDate, formatDayTime } from "@/lib/dates";
+import { useNow } from "@/lib/hooks/use-now";
 
 import { RecordRowActions, ROW_ACTIONS_COLUMN, ROW_OPEN_COLUMN } from "./RecordRowActions";
 import type { RowReviewRequest } from "./RequestReviewAction";

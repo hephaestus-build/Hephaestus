@@ -8,9 +8,9 @@ import {
 import { getOwnPracticeProfileOverviewOptions } from "@/api/@tanstack/react-query.gen";
 import { TabView } from "@/components/patterns/page/TabView";
 import type { PageView } from "@/domain/navigation/navigation-entry";
-import { resolvePageView } from "@/domain/navigation/page-view";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
 import { pageTitle } from "@/domain/navigation/page-title";
+import { resolvePageView } from "@/domain/navigation/page-view";
 import { prefetchPageRead } from "@/runtime/tanstack-query/prefetch-page-read";
 
 import {

@@ -17,8 +17,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
-import { OPENS_WORKSPACE } from "@/lib/agent-confirm";
 import { isAvailableReference } from "@/domain/items/item-reference";
+import { OPENS_WORKSPACE } from "@/lib/agent-confirm";
 import { firstNonBlank } from "@/lib/text";
 
 export type WorkspaceAccount = ComponentType<{

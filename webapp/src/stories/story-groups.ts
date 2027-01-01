@@ -99,7 +99,6 @@ export const patternGroups = {
 	content: "Content and metadata",
 	metrics: "Metrics",
 	conversation: "Conversation",
-	"practice-vocabulary": "Practice feedback",
 } as const;
 
 export function patternGroup(key: string) {
@@ -118,10 +117,14 @@ export const groupLabels: Record<string, string> = {
 };
 
 export const rootLabels: Record<string, string> = {
-	ui: "Primitives",
+	foundations: "Foundations",
+	ui: "UI",
+	domain: "Domain",
 	patterns: "Patterns",
 	integrations: "Integrations",
-	product: "Product areas",
+	areas: "Areas",
+	site: "Site",
+	app: "App",
 };
 
 export function primitiveFile(part: string) {

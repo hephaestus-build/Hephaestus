@@ -41,7 +41,11 @@ import {
 } from "@/areas/learning/hooks/practice-catalog-cache";
 import { refreshPracticeGuidance } from "@/areas/learning/hooks/practice-guidance-cache";
 import { refreshPracticeCatalog } from "@/areas/learning/hooks/refresh-practice-catalog";
-import { filedUnder, pathString, usePendingMutationIds } from "@/lib/hooks/use-pending-mutation-ids";
+import {
+	filedUnder,
+	pathString,
+	usePendingMutationIds,
+} from "@/lib/hooks/use-pending-mutation-ids";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 

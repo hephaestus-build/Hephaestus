@@ -4,17 +4,14 @@ import { differenceInMilliseconds } from "date-fns";
 import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
 
 import type { Workspace, EmergencyVisit, WorkspaceListItem } from "@/api/types.gen";
+import { useConfirmAccess } from "@/app/access/use-confirm-access";
+import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
 import { WORK_ITEM_ID } from "@/areas/context/items/items/work-item-id";
 import { EmergencyAccessBar } from "@/areas/organizations/workspaces/admin/workspaces/EmergencyAccessBar";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { DetailBoundary } from "@/components/patterns/details/DetailBoundary";
-import { WorkWorkspace } from "@/domain/items/WorkLink";
-import { useConfirmAccess } from "@/app/access/use-confirm-access";
-import { EvidenceReaderContext, OwnEvidenceReader } from "@/lib/hooks/use-evidence";
-import { useWorkspaceAccess } from "@/app/access/use-workspace-access";
-import { problemDetailOf, stepUpChallengeOf, type StepUpChallenge } from "@/lib/problem-detail";
-import { hasText } from "@/lib/text";
 import { workOptions, WorkOptionsContext } from "@/domain/items/work-options";
+import { WorkWorkspace } from "@/domain/items/WorkLink";
 import { hasMinimumWorkspaceRole } from "@/domain/workspaces/workspace-roles";
 import {
 	isFirstImport,
@@ -22,6 +19,9 @@ import {
 	type WorkspaceTools,
 	WorkspaceToolsContext,
 } from "@/domain/workspaces/workspace-tools";
+import { EvidenceReaderContext, OwnEvidenceReader } from "@/lib/hooks/use-evidence";
+import { problemDetailOf, stepUpChallengeOf, type StepUpChallenge } from "@/lib/problem-detail";
+import { hasText } from "@/lib/text";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { forgetWorkspace } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
@@ -38,9 +38,9 @@ import {
 	listWorkspacesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 
+import { defaultWorkspace, useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
 import { noticeCannotOpenWorkspace } from "@/areas/organizations/workspaces/workspace/cannot-open-workspace";
 import { MarkdownWorkLink, ModelLinkHostsContext } from "@/components/patterns/content/model-links";
-import { defaultWorkspace, useActiveWorkspaceSlug } from "@/app/access/use-active-workspace";
 import { adapters } from "@/domain/integrations/registry";
 import {
 	isAppAdmin,

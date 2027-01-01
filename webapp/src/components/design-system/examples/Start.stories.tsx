@@ -10,14 +10,14 @@ declare const __INTEGRATION_PAGES__: Readonly<Record<string, string>>;
 
 const providerGuides = [
 	[
-		"integrations/Overview",
+		"domain/integrations/Overview",
 		"Integrations · Start here",
-		"./?path=/story/integrations-overview--start-here",
+		"./?path=/story/domain-integrations-overview--start-here",
 	],
 	[
-		"integrations/Items/Ladder",
+		"domain/items/Ladder",
 		"Compare reference levels",
-		"./?path=/story/integrations-items-ladder--all-levels",
+		"./?path=/story/domain-items-ladder--all-levels",
 	],
 ] as const;
 const availableGuides = providerGuides.filter(([title]) =>
@@ -99,7 +99,7 @@ function StartGuide() {
 				<h2 className="text-lg type-display">What’s new</h2>
 				<p className="max-w-prose text-pretty">
 					Start with the{" "}
-					<InlineLink target="_top" tone="prose" href="./?path=/docs/design-system-library--docs">
+					<InlineLink target="_top" tone="prose" href="./?path=/docs/foundations-library--docs">
 						component library
 					</InlineLink>
 					. Choose <strong>Compare themes</strong> to see light and dark together. Copy the ID below
@@ -122,11 +122,7 @@ function StartGuide() {
 			<section>
 				<h2 className="text-xl type-display">Build from a task</h2>
 				<p className="my-3 max-w-prose">
-					<InlineLink
-						target="_top"
-						tone="prose"
-						href="./?path=/docs/design-system-readinglist--docs"
-					>
+					<InlineLink target="_top" tone="prose" href="./?path=/docs/foundations-readinglist--docs">
 						Build a reading list
 					</InlineLink>{" "}
 					to see a complete page. Filter documents and conversations, open a row and press Escape to

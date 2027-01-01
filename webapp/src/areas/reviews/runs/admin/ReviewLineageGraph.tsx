@@ -4,14 +4,14 @@ import { definitionFor } from "@/components/patterns/status/status-def";
 import { CurrentList } from "@/components/ui/current-list";
 
 import type { ReviewDetail, ReviewLineage } from "@/api/types.gen";
-import { OUTCOME_DEFS, type Outcome } from "@/domain/reviews/outcome-defs";
-import type { ReviewOrigin } from "@/domain/reviews/review-origin-defs";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { useNow } from "@/lib/hooks/use-now";
+import { OUTCOME_DEFS, type Outcome } from "@/domain/reviews/outcome-defs";
+import type { ReviewOrigin } from "@/domain/reviews/review-origin-defs";
 import { formatWeekdayDay } from "@/lib/dates";
 import { focusOnArrival } from "@/lib/focus-on-arrival";
+import { useNow } from "@/lib/hooks/use-now";
 
 import { TermSentence } from "./GlossaryTerm";
 import {

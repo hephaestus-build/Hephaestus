@@ -1,9 +1,9 @@
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import type { WorkListItem } from "@/domain/integrations/contract/work-list-item";
 import { pull, openPull, merge, sam } from "@/domain/items/token-fixtures";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { daysBefore, minutesBefore } from "@/stories/story-clock";
-import type { WorkListItem } from "@/domain/integrations/contract/work-list-item";
 import { WorkRow, WorkReference } from "./WorkRow";
 
 const change = {

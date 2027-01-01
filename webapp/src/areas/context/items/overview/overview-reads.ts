@@ -1,6 +1,6 @@
 import type { Tool, WorkOverview } from "@/api/types.gen";
-import { capitalise } from "@/lib/text";
 import { isFirstImport } from "@/domain/workspaces/workspace-tools";
+import { capitalise } from "@/lib/text";
 
 import type {
 	OverviewFlow,

@@ -6,13 +6,14 @@ import {
 	onboardingNames,
 } from "@/areas/organizations/workspaces/lib/onboarding-links";
 import { LoadingRegion } from "@/components/ui/loading-region";
-import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
-import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
 import { isVisibleReference } from "@/domain/items/item-reference";
+import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
 import { PAGE_LABELS } from "@/domain/navigation/navigation-labels";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import { hasText } from "@/lib/text";
 
 import type { WorkspaceOnboardingLink, WorkspaceOnboardingSettings } from "@/api/types.gen";
+import { useUnsavedChanges } from "@/components/patterns/forms/use-unsaved-changes";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Section } from "@/components/patterns/page/Section";
@@ -37,7 +38,6 @@ import {
 } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
-import { useUnsavedChanges } from "@/components/patterns/forms/use-unsaved-changes";
 
 export type SettingsSubmission =
 	| { status: "idle" }

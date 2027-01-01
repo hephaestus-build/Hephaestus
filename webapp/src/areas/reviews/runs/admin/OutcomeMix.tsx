@@ -1,12 +1,8 @@
 import type { ReactNode } from "react";
 
 import { cn } from "cn";
-import {
-	OutcomeLegend,
-	OutcomeStrip,
-	type OutcomeStripSlot,
-} from "@/domain/reviews/OutcomeStrip";
 import { Skeleton } from "@/components/ui/skeleton";
+import { OutcomeLegend, OutcomeStrip, type OutcomeStripSlot } from "@/domain/reviews/OutcomeStrip";
 import { exactCount, type ShownSum, sumText } from "@/lib/small-counts";
 
 import { OVERVIEW_TYPE } from "./overview-type-scale";

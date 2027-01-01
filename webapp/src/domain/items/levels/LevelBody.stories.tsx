@@ -5,17 +5,17 @@ import preview, { isolatedDocs } from "#.storybook/preview";
 import type { VisibleReference } from "@/api/types.gen";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import { Button } from "@/components/ui/button";
+import { refKey } from "@/domain/items/item-reference";
 import { ItemReference, ItemScope } from "@/domain/items/ItemReference";
 import { openPull } from "@/domain/items/token-fixtures";
-import { refKey } from "@/domain/items/item-reference";
 import { withPageBehind } from "@/stories/decorators";
 import { board, issue, merge, notes, thread } from "@/stories/integrations/examples";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
 import { expectNoPanelOverflow } from "@/stories/reflow";
 
-import { LevelBlock, LevelBody } from "./LevelBody";
 import { LevelError, LevelLoading } from "@/components/patterns/status/LevelStates";
+import { LevelBlock, LevelBody } from "./LevelBody";
 
 const noop = () => undefined;
 

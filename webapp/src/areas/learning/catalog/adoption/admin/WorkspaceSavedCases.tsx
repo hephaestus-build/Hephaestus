@@ -6,10 +6,10 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldLabel, FieldGroup, FieldError, FieldDescription } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { isVisibleReference } from "@/domain/items/item-reference";
 import { ItemReference } from "@/domain/items/ItemReference";
 import { refText } from "@/domain/items/ladder";
 import { formatDateTime } from "@/lib/dates";
-import { isVisibleReference } from "@/domain/items/item-reference";
 import { caseLimitation, type Versions } from "./calibration";
 import { useCalibrationClock } from "./use-calibration-clock";
 

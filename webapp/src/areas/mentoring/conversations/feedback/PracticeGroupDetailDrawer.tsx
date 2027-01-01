@@ -8,17 +8,17 @@ import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDr
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { levelPathAt } from "@/components/patterns/details/drawer/level-path";
 import type { FeedbackTextSegment } from "@/domain/feedback/feedback-text";
+import type {
+	FeedbackRatingProps,
+	PracticeFeedbackCardEntry,
+	WorkCheck,
+} from "@/domain/feedback/PracticeFeedbackCard";
 import { ALL_PRACTICE_GROUPS } from "@/domain/learning/practice-group-text";
 import {
 	openLevelId,
 	type PracticeProfileDetailLevelKind,
 	REVIEWS_OF_YOUR_WORK,
 } from "@/domain/navigation/practice-profile-address";
-import type {
-	FeedbackRatingProps,
-	PracticeFeedbackCardEntry,
-	WorkCheck,
-} from "@/domain/feedback/PracticeFeedbackCard";
 import type { LoadState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 

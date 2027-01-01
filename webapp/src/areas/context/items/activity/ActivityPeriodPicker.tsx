@@ -6,8 +6,8 @@ import { RangeControls } from "@/components/patterns/results/RangeControls";
 import { Button } from "@/components/ui/button";
 import { Calendar, CalendarMonth, CalendarNavigation } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
-import { useNow } from "@/lib/hooks/use-now";
 import { fromDayParam, toDayParam } from "@/lib/date-range-search";
+import { useNow } from "@/lib/hooks/use-now";
 
 import {
 	ACTIVITY_PRESET_OPTIONS,
