@@ -15,6 +15,8 @@ export interface HephaestusActivityPageProps {
 	notes: ReactNode;
 	/** `ConnectedTools`. */
 	tools: ReactNode;
+	/** The reader opened Notes. The notes stay in the page behind another tab, so they are read again here. */
+	onNotesOpen?: () => void;
 }
 
 /** What Hephaestus did in the reader's private conversation, and what it keeps for later answers. */
@@ -24,6 +26,7 @@ export function HephaestusActivityPage({
 	conversations,
 	notes,
 	tools,
+	onNotesOpen,
 }: HephaestusActivityPageProps) {
 	return (
 		<PageLayout data-agent-hidden="">
@@ -32,7 +35,14 @@ export function HephaestusActivityPage({
 				title="Hephaestus activity"
 				description="What Hephaestus did in your private conversation, and what it keeps for later answers."
 			/>
-			<Tabs defaultValue="activity">
+			<Tabs<string>
+				defaultValue="activity"
+				onValueChange={(tab) => {
+					if (tab === "notes") {
+						onNotesOpen?.();
+					}
+				}}
+			>
 				<TabsList aria-label="Hephaestus activity" variant="line">
 					<TabsTrigger value="activity">Activity</TabsTrigger>
 					<TabsTrigger value="conversations">Conversations</TabsTrigger>

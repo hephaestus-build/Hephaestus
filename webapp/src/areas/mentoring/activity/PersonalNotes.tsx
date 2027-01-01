@@ -29,6 +29,14 @@ export interface NoteChange {
 	error?: unknown;
 }
 
+/** The text for one note. A new note keeps its id over each try, so that a lost answer cannot add it twice. */
+export interface NoteSave {
+	id: string;
+	text: string;
+	/** The note that the text replaces, as the list has it now. Absent for a new note. */
+	note?: PersonalNote;
+}
+
 export interface PersonalNotesProps {
 	state: PanelState<{
 		notes: PersonalNote[];
@@ -38,13 +46,15 @@ export interface PersonalNotesProps {
 		isMissingSavedChange?: boolean;
 	}>;
 	change?: NoteChange;
-	/** Saves a new note, or new text for `note`. Resolves to whether the server took it. */
-	onSave: (text: string, note?: PersonalNote) => Promise<boolean>;
+	/** Resolves to whether the server took the text. */
+	onSave: (save: NoteSave) => Promise<boolean>;
 	onDelete: (note: PersonalNote) => void;
 }
 
 /** What the reader writes in the open form. It lives above the list, so that no read can remove it. */
 interface Draft {
+	/** The id that the words are saved under. */
+	id: string;
 	/** The note as it was when the reader opened it. Absent for a new note. */
 	note?: PersonalNote;
 	text: string;
@@ -70,21 +80,28 @@ export function PersonalNotes({ state, change, onSave, onDelete }: PersonalNotes
 			regionId={id}
 			onTextChange={(text) => setDraft({ ...draft, text })}
 			onSubmit={() => {
-				setDraft({ ...draft, isSent: true });
 				// A note that is gone cannot take new text, so the words go into a new note.
-				void onSave(draft.text.trim(), isDeleted ? undefined : (edited ?? draft.note)).then(
-					(saved) => {
-						if (saved) {
-							setDraft(undefined);
-						}
-					},
-				);
+				const saveId = isDeleted && draft.id === draft.note?.id ? crypto.randomUUID() : draft.id;
+				setDraft({ ...draft, id: saveId, isSent: true });
+				void onSave({
+					id: saveId,
+					text: draft.text.trim(),
+					note: isDeleted ? undefined : (edited ?? draft.note),
+				}).then((saved) => {
+					if (saved) {
+						setDraft(undefined);
+					}
+				});
 			}}
 			onClose={() => setDraft(undefined)}
 		/>
 	);
 	const add = (
-		<Button size="sm" disabled={busy} onClick={() => setDraft({ text: "", isSent: false })}>
+		<Button
+			size="sm"
+			disabled={busy}
+			onClick={() => setDraft({ id: crypto.randomUUID(), text: "", isSent: false })}
+		>
 			<PlusIcon data-icon="inline-start" />
 			Add note
 		</Button>
@@ -159,7 +176,7 @@ export function PersonalNotes({ state, change, onSave, onDelete }: PersonalNotes
 								change={change?.id === note.id ? change : undefined}
 								disabled={busy || draft !== undefined}
 								regionId={id}
-								onEdit={() => setDraft({ note, text: note.text, isSent: false })}
+								onEdit={() => setDraft({ id: note.id, note, text: note.text, isSent: false })}
 								onDelete={onDelete}
 							/>
 						),

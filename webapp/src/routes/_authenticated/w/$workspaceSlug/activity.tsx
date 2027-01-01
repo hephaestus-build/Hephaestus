@@ -1,10 +1,11 @@
-import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import {
 	getHephaestusActivityInfiniteOptions,
 	listConversationsOptions,
 	listNotesOptions,
+	listNotesQueryKey,
 	listToolsOptions,
 	searchMessagesInfiniteOptions,
 } from "@/api/@tanstack/react-query.gen";
@@ -14,7 +15,7 @@ import { ActivityLog } from "@/areas/mentoring/activity/ActivityLog";
 import { ConnectedTools } from "@/areas/mentoring/activity/ConnectedTools";
 import { ConversationList } from "@/areas/mentoring/activity/ConversationList";
 import { HephaestusActivityPage } from "@/areas/mentoring/activity/HephaestusActivityPage";
-import { PersonalNotes } from "@/areas/mentoring/activity/PersonalNotes";
+import { type NoteSave, PersonalNotes } from "@/areas/mentoring/activity/PersonalNotes";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { OPENS_CONVERSATION } from "@/lib/agent-confirm";
 import { pageHead } from "@/lib/page-title";
@@ -34,8 +35,12 @@ const personal = { gcTime: 0, staleTime: 0, retry: false };
 
 function Activity() {
 	const path = Route.useParams();
+	const queryClient = useQueryClient();
 	return (
 		<HephaestusActivityPage
+			onNotesOpen={() => {
+				void queryClient.invalidateQueries({ queryKey: listNotesQueryKey({ path }) });
+			}}
 			back={
 				<PageBackLink
 					render={
@@ -86,9 +91,7 @@ function Log() {
 	);
 }
 
-type NoteWrite =
-	| { action: "save"; text: string; note?: PersonalNote }
-	| { action: "delete"; note: PersonalNote };
+type NoteWrite = ({ action: "save" } & NoteSave) | { action: "delete"; note: PersonalNote };
 
 function Notes() {
 	const path = Route.useParams();
@@ -107,7 +110,7 @@ function Notes() {
 				return;
 			}
 			await saveNote({
-				path: { ...path, id: change.note?.id ?? crypto.randomUUID() },
+				path: { ...path, id: change.id },
 				body: { text: change.text, expectedRevision: change.note?.revision },
 				throwOnError: true,
 			});
@@ -135,9 +138,9 @@ function Notes() {
 						}
 					: undefined
 			}
-			onSave={async (text, note) =>
+			onSave={async (save) =>
 				write
-					.mutateAsync({ action: "save", text, note })
+					.mutateAsync({ action: "save", ...save })
 					.then(() => true)
 					.catch(() => false)
 			}

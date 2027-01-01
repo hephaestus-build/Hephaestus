@@ -4,13 +4,16 @@ import preview from "#.storybook/preview";
 import type { PersonalNote } from "@/api/types.gen";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { KEPT_NOTE, NOTES, OWN_NOTE } from "./fixtures";
-import { PersonalNotes, type PersonalNotesProps } from "./PersonalNotes";
+import { type NoteSave, PersonalNotes, type PersonalNotesProps } from "./PersonalNotes";
+
+const onSave = fn<(save: NoteSave) => Promise<boolean>>(async () => true);
+const onSaveRefused = fn<(save: NoteSave) => Promise<boolean>>(async () => false);
 
 const meta = preview.meta({
 	component: PersonalNotes,
 	args: {
 		state: { status: "ready", notes: NOTES },
-		onSave: fn(async () => true),
+		onSave,
 		onDelete: fn(),
 	},
 });
@@ -31,7 +34,7 @@ export const Default = meta.story({
 
 /** Edit opens the text in place of the note, with the cursor in it. Save sends the new text and closes. */
 export const Editing = meta.story({
-	play: async ({ args, canvas, userEvent }) => {
+	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Edit note 2" }));
 		const text = canvas.getByRole("textbox", { name: "Note" });
 		await expect(text).toHaveFocus();
@@ -43,27 +46,28 @@ export const Editing = meta.story({
 		await userEvent.clear(text);
 		await userEvent.type(text, "I want to write smaller pull requests.");
 		await userEvent.click(canvas.getByRole("button", { name: "Save note" }));
-		await expect(args.onSave).toHaveBeenCalledOnce();
-		await expect(args.onSave).toHaveBeenCalledWith(
-			"I want to write smaller pull requests.",
-			OWN_NOTE,
-		);
+		await expect(onSave).toHaveBeenCalledOnce();
+		await expect(onSave).toHaveBeenCalledWith({
+			id: OWN_NOTE.id,
+			text: "I want to write smaller pull requests.",
+			note: OWN_NOTE,
+		});
 		await expect(canvas.queryByRole("textbox")).toBeNull();
 	},
 });
 
 export const Adding = meta.story({
-	play: async ({ args, canvas, userEvent }) => {
+	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Add note" }));
 		const text = canvas.getByRole("textbox", { name: "New note" });
 		await expect(text).toHaveFocus();
 		await userEvent.type(text, "Ask me before you suggest a rewrite.");
 		await userEvent.click(canvas.getByRole("button", { name: "Save note" }));
-		await expect(args.onSave).toHaveBeenCalledOnce();
-		await expect(args.onSave).toHaveBeenCalledWith(
-			"Ask me before you suggest a rewrite.",
-			undefined,
-		);
+		await expect(onSave).toHaveBeenCalledOnce();
+		const [save] = onSave.mock.lastCall ?? [];
+		await expect(save?.id).toMatch(/^[\da-f-]{36}$/u);
+		await expect(save?.text).toBe("Ask me before you suggest a rewrite.");
+		await expect(save?.note).toBeUndefined();
 		await expect(canvas.queryByRole("textbox")).toBeNull();
 	},
 });
@@ -85,7 +89,7 @@ export const EditCancelled = meta.story({
  */
 export const CouldNotSave = meta.story({
 	args: {
-		onSave: fn(async () => false),
+		onSave: onSaveRefused,
 		change: { id: "note-2", action: "save", pending: false, error: new Error("offline") },
 	},
 	play: async ({ canvas, userEvent }) => {
@@ -114,9 +118,9 @@ function SaveRefused({ after, ...args }: PersonalNotesProps & { after: PersonalN
 					? undefined
 					: { id: OWN_NOTE.id, action: "save", pending: false, error: refused }
 			}
-			onSave={async (text, note) => {
+			onSave={async (save) => {
 				setRefused({ status: 409 });
-				return args.onSave(text, note);
+				return args.onSave(save);
 			}}
 		/>
 	);
@@ -127,7 +131,7 @@ function SaveRefused({ after, ...args }: PersonalNotesProps & { after: PersonalN
  * shows what the note says now, and Save sends the words for that newer note.
  */
 export const ChangedWhileEditing = meta.story({
-	args: { onSave: fn(async () => false) },
+	args: { onSave: onSaveRefused },
 	render: (args) => (
 		<SaveRefused
 			{...args}
@@ -137,7 +141,7 @@ export const ChangedWhileEditing = meta.story({
 			]}
 		/>
 	),
-	play: async ({ args, canvas, userEvent }) => {
+	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Edit note 2" }));
 		await userEvent.type(canvas.getByRole("textbox", { name: "Note" }), " Also in reviews.");
 		await userEvent.click(canvas.getByRole("button", { name: "Save note" }));
@@ -145,10 +149,10 @@ export const ChangedWhileEditing = meta.story({
 		await expect(canvas.getByText(/It now says: “Small pull requests\.”/u)).toBeVisible();
 		await expect(canvas.queryByText("We could not save your note")).toBeNull();
 		await userEvent.click(canvas.getByRole("button", { name: "Save note" }));
-		await expect(args.onSave).toHaveBeenLastCalledWith(
-			`${OWN_NOTE.text} Also in reviews.`,
-			expect.objectContaining({ revision: OWN_NOTE.revision + 1 }),
-		);
+		const [save] = onSaveRefused.mock.lastCall ?? [];
+		await expect(save?.id).toBe(OWN_NOTE.id);
+		await expect(save?.text).toBe(`${OWN_NOTE.text} Also in reviews.`);
+		await expect(save?.note?.revision).toBe(OWN_NOTE.revision + 1);
 	},
 });
 
@@ -157,9 +161,9 @@ export const ChangedWhileEditing = meta.story({
  * list, and Save keeps them as a new note.
  */
 export const DeletedWhileEditing = meta.story({
-	args: { onSave: fn(async () => false) },
+	args: { onSave: onSaveRefused },
 	render: (args) => <SaveRefused {...args} after={[KEPT_NOTE]} />,
-	play: async ({ args, canvas, userEvent }) => {
+	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Edit note 2" }));
 		await userEvent.type(canvas.getByRole("textbox", { name: "Note" }), " Also in reviews.");
 		await userEvent.click(canvas.getByRole("button", { name: "Save note" }));
@@ -172,10 +176,11 @@ export const DeletedWhileEditing = meta.story({
 		);
 		await expect(canvas.getAllByRole("listitem")).toHaveLength(1);
 		await userEvent.click(canvas.getByRole("button", { name: "Save note" }));
-		await expect(args.onSave).toHaveBeenLastCalledWith(
-			`${OWN_NOTE.text} Also in reviews.`,
-			undefined,
-		);
+		// A new id, because the old note is gone and its id with it.
+		const [save] = onSaveRefused.mock.lastCall ?? [];
+		await expect(save?.id).not.toBe(OWN_NOTE.id);
+		await expect(save?.text).toBe(`${OWN_NOTE.text} Also in reviews.`);
+		await expect(save?.note).toBeUndefined();
 	},
 });
 

@@ -199,6 +199,33 @@ it("adds a note under a new id, without a revision", async () => {
 	expect(sent[1]).toStrictEqual({ text: "Ask before a rewrite." });
 });
 
+it("saves a new note again under the same id, so that a lost answer cannot add it twice", async () => {
+	server.use(
+		http.put("*/workspaces/acme/notes/:id", ({ params }) => {
+			sent.push(String(params.id));
+			return unavailable();
+		}),
+	);
+	const user = await open("Notes");
+	await user.click(await screen.findByRole("button", { name: "Add note" }));
+	await user.type(screen.getByRole("textbox", { name: "New note" }), "Ask before a rewrite.");
+	await user.click(screen.getByRole("button", { name: "Save note" }));
+	await screen.findByText("We could not save your note");
+	await user.click(screen.getByRole("button", { name: "Save note" }));
+	await waitFor(() => expect(sent).toHaveLength(2));
+	expect(sent[1]).toBe(sent[0]);
+});
+
+it("reads the notes again when the reader opens their tab", async () => {
+	const user = await open("Notes");
+	await screen.findByText("Prefers one example over a list.");
+	await user.click(screen.getByRole("tab", { name: "Tools" }));
+	// Hephaestus wrote a note while the reader was on another tab.
+	notes = [...notes, { id: "n2", revision: 1, own: false, text: "Works on the payments service." }];
+	await user.click(screen.getByRole("tab", { name: "Notes" }));
+	await screen.findByText("Works on the payments service.");
+});
+
 it("deletes a note only after the reader confirms, and says when that fails", async () => {
 	const asked = ({ params, request }: { params: { id?: unknown }; request: Request }) =>
 		sent.push(`${String(params.id)}?${new URL(request.url).searchParams.toString()}`);
