@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -29,7 +30,8 @@ import org.springframework.context.annotation.Configuration;
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 @RequiredArgsConstructor
 class SlackIntegration implements Integration.Connect, Integration.Read<Void, Void, Scope> {
-    private final SlackSync scheduler;
+    // Sync can erase a channel. Erasure needs the evidence readers that this bean registers.
+    private final ObjectProvider<SlackSync> scheduler;
     private final SlackParts threads;
 
     @Bean
@@ -54,12 +56,12 @@ class SlackIntegration implements Integration.Connect, Integration.Read<Void, Vo
 
     @Override
     public String schedule() {
-        return scheduler.schedule();
+        return scheduler.getObject().schedule();
     }
 
     @Override
     public boolean sourcesWait(Receiver receiver) {
-        return scheduler.sourcesWait(receiver);
+        return scheduler.getObject().sourcesWait(receiver);
     }
 
     @Override
@@ -69,7 +71,7 @@ class SlackIntegration implements Integration.Connect, Integration.Read<Void, Vo
 
     @Override
     public void sync(SyncRun<Void, Void> run) {
-        scheduler.sync(run);
+        scheduler.getObject().sync(run);
     }
 
     @Override
