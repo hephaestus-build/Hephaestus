@@ -63,12 +63,13 @@ public class WorkspaceAppLookup implements WorkspaceApps {
     }
 
     private Optional<Registration> registration(long workspaceId, IntegrationKind kind, @Nullable UUID appId) {
-        return candidate(workspaceId, kind, appId).map(app -> new Registration(
-                app.id(),
-                app.clientId(),
-                secrets.openText(app.clientSecret(), IntegrationApp.secretBinding(app.id())),
-                app.scopes(),
-                app.nativeAppId()));
+        return candidate(workspaceId, kind, appId)
+                .map(app -> new Registration(
+                        app.id(),
+                        app.clientId(),
+                        secrets.openText(app.clientSecret(), IntegrationApp.secretBinding(app.id())),
+                        app.scopes(),
+                        app.nativeAppId()));
     }
 
     private record Candidate(

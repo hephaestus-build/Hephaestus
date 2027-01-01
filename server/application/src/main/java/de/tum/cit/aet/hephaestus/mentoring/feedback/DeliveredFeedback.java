@@ -88,8 +88,7 @@ public class DeliveredFeedback {
         // An answer can discuss several Findings. Never show a fragment of its proof with the full text.
         var blocked = new HashSet<String>();
         for (var point : delivered) {
-            if (!available(open.get(point.item())) || point.finding() == null)
-                blocked.add(point.receipt());
+            if (!available(open.get(point.item())) || point.finding() == null) blocked.add(point.receipt());
         }
         var visible =
                 delivered.stream().filter(d -> !blocked.contains(d.receipt())).toList();
@@ -112,10 +111,7 @@ public class DeliveredFeedback {
                             UUID.fromString(ref.finding()),
                             UUID.fromString(ref.check()),
                             ref.version(),
-                            new Message(
-                                    comment.text(),
-                                    point.deliveredAt(),
-                                    comment)));
+                            new Message(comment.text(), point.deliveredAt(), comment)));
             }
         }
         if (proofs.isEmpty()) return List.of();

@@ -470,10 +470,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     }
 
     @ParameterizedTest
-    @CsvSource({
-        "GITHUB,false,BOT_AUTHOR", "GITLAB,false,BOT_AUTHOR",
-        "GITHUB,true,BOT_REVIEWER"
-    })
+    @CsvSource({"GITHUB,false,BOT_AUTHOR", "GITLAB,false,BOT_AUTHOR", "GITHUB,true,BOT_REVIEWER"})
     void shouldStartNoReviewOfWorkByAConfirmedBot(
             IdentityProviderType provider, boolean submittedReview, ReviewRequestReason reason) {
         var prepared = prepare(provider, submittedReview);

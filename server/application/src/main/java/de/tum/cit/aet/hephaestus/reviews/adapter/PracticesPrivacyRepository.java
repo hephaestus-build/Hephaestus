@@ -87,7 +87,9 @@ interface PracticesPrivacyRepository extends Repository<ReviewCheck, UUID> {
 
     @Modifying
     @Transactional(propagation = Propagation.MANDATORY)
-    @Query(value = "UPDATE check_mark SET reason='[erased]' WHERE workspace_id=:ws AND id IN (:ids)", nativeQuery = true)
+    @Query(
+            value = "UPDATE check_mark SET reason='[erased]' WHERE workspace_id=:ws AND id IN (:ids)",
+            nativeQuery = true)
     int eraseReasons(long ws, List<UUID> ids);
 
     @Modifying

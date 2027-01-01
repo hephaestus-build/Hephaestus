@@ -24,6 +24,7 @@ import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -127,6 +128,7 @@ class WebAppIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
+    @ExtendWith(RealAuthIntegrationTest.FirstOrganization.class)
     void shouldTellThePageWhetherHephaestusInNumbersIsOnFromTheBackgroundRead() throws Exception {
         switchPublicUsage(true);
         readTheSwitchInTheBackground();

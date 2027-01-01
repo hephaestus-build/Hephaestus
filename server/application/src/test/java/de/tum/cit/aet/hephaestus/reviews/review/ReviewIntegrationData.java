@@ -93,6 +93,7 @@ public class ReviewIntegrationData {
     private final ReviewItemRepository reviewItems;
     private final StoredChecks stored;
     private final CheckMarkRepository marks;
+
     @Autowired
     @FixtureSql.Rows
     private JdbcClient jdbc;

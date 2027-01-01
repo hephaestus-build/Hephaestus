@@ -13322,7 +13322,7 @@ BEGIN
     RETURN NEW;
 END $$;
 
-CREATE TRIGGER check_artifact_owner BEFORE INSERT OR UPDATE OF workspace_id,organization_id ON public.artifact
+CREATE TRIGGER check_artifact_owner AFTER INSERT OR UPDATE OF workspace_id,organization_id ON public.artifact
     FOR EACH ROW EXECUTE FUNCTION public.check_artifact_owner();
 
 -- The restrictive organization policy still applies after the workspace is gone.
@@ -13483,8 +13483,19 @@ CREATE TABLE public.problem_absence (
 
 CREATE INDEX idx_absence_problem ON public.problem_absence(workspace_id,problem_id);
 
+CREATE TABLE public.artifact_trace (
+    workspace_id bigint NOT NULL REFERENCES public.workspace(id) ON DELETE CASCADE,
+    owner_id uuid NOT NULL,
+    ended_at timestamptz NOT NULL,
+    PRIMARY KEY (workspace_id,owner_id)
+);
+CREATE INDEX idx_artifact_trace_end ON public.artifact_trace (workspace_id,ended_at);
+ALTER TABLE public.artifact_trace ENABLE ROW LEVEL SECURITY;
+CREATE POLICY artifact_trace_owner ON public.artifact_trace TO hephaestus_app
+    USING (workspace_id=public.required_workspace()) WITH CHECK (workspace_id=public.required_workspace());
+GRANT SELECT,INSERT,DELETE,UPDATE ON public.artifact_trace TO hephaestus_app;
+
 CREATE TABLE public.artifact_reference (
-    trace_ended_at timestamptz,
     finding_id uuid,
     FOREIGN KEY (workspace_id, finding_id) REFERENCES public.finding(workspace_id,id) ON DELETE CASCADE,
     CONSTRAINT ck_artifact_finding CHECK ((owner_kind='FINDING')=(finding_id IS NOT NULL)
@@ -13651,8 +13662,8 @@ BEGIN
         RETURN;
     END IF;
     SELECT format('%I.%I',n.nspname,c.relname) INTO STRICT source
-    FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-    JOIN pg_policy p ON p.polrelid=c.oid AND p.polname='read_'||role_column
+    FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
+    JOIN pg_catalog.pg_policy p ON p.polrelid=c.oid AND p.polname='read_'||role_column
     WHERE c.oid=target AND c.relowner=current_user::regrole AND c.relkind='r'
       AND c.relrowsecurity AND role_column ~ '_subject$';
     RETURN QUERY EXECUTE format('SELECT r.workspace_id,r.connection_id,r.id FROM %s r
@@ -14187,7 +14198,6 @@ BEGIN
     END LOOP;
 END $$;
 
-CREATE INDEX idx_artifact_reference_end ON public.artifact_reference (workspace_id,owner_kind,trace_ended_at,owner_id);
 CREATE INDEX idx_artifact_reference_finding ON public.artifact_reference (workspace_id,finding_id) WHERE finding_id IS NOT NULL;
 CREATE INDEX idx_artifact_reference_owner ON public.artifact_reference (workspace_id, owner_kind, owner_id);
 CREATE INDEX idx_artifact_reference_reader ON public.artifact_reference (workspace_id, authority);
@@ -14216,7 +14226,7 @@ BEGIN
     FOR t IN
         SELECT c.oid::regclass AS relation, n.nspname AS schema_name, c.relrowsecurity AS has_owner,
                array_agg(a.attname) AS columns, array_agg(a.attname) FILTER (WHERE a.attnotnull) AS required
-        FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+        FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
         JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped
         WHERE c.relkind IN ('r','p') AND NOT c.relispartition
           AND n.nspname NOT LIKE 'pg\_%'
@@ -14300,7 +14310,7 @@ CREATE FUNCTION public.protect_auth_event_partitions() RETURNS void
     LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'pg_temp' AS $$
 DECLARE child regclass;
 BEGIN
-    FOR child IN SELECT inhrelid::regclass FROM pg_inherits
+    FOR child IN SELECT inhrelid::regclass FROM pg_catalog.pg_inherits
         WHERE inhparent='public.auth_event'::regclass
           AND has_table_privilege('hephaestus_app', inhrelid, 'SELECT,INSERT,UPDATE,DELETE')
     LOOP
