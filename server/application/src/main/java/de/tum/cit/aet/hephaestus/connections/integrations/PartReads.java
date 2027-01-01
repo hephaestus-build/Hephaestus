@@ -74,7 +74,7 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
 
     private boolean declared(Address address) {
         var kind = kinds.get(address.kind());
-        return kind != null && kind.parts().contains(address.part());
+        return kind != null && kind.parts().containsKey(address.part());
     }
 
     private Request request(Address address) {
@@ -119,7 +119,7 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
     @Override
     public Candidates follow(Follow follow) {
         var kind = kinds.get(follow.root().kind());
-        if (kind == null || !kind.relations().contains(follow.relation())) return gap(Gap.UNSUPPORTED);
+        if (kind == null || !kind.relations().containsKey(follow.relation())) return gap(Gap.UNSUPPORTED);
         return from(follow.root(), follow);
     }
 
@@ -133,7 +133,7 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
 
     private Candidates candidates(Query query, Request request) {
         var page = reads.read(request, access -> source.query(access, query));
-        if (page.items().size() > query.page().limit()) throw new IllegalStateException("Oversized result");
+        checkPage(query, page.items().size(), page.next(), page.completeAt());
         for (var item : page.items()) {
             if (query instanceof Find find && !find.kind().equals(item.kind())) return gap(Gap.UNAVAILABLE);
             if (query instanceof Search search
@@ -151,8 +151,8 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
             Integration<?, ?, ?, A> integration, List<ItemReads.Grants> grants, String purpose, Find find) {
         var source = integration.read().parts();
         if (!source.kinds().containsKey(find.kind()))
-            return new ItemParts.Matches(List.of(), Optional.of(Gap.UNSUPPORTED));
-        if (grants.isEmpty()) return new ItemParts.Matches(List.of(), Optional.of(Gap.UNAVAILABLE));
+            return new ItemParts.Matches(List.of(), Optional.of(Gap.UNSUPPORTED), Optional.empty(), Optional.empty());
+        if (grants.isEmpty()) return new ItemParts.Matches(List.of(), Optional.of(Gap.UNAVAILABLE), Optional.empty(), Optional.empty());
         var readers = grants.stream().map(grant -> new PartReads<>(integration, grant, purpose)).toList();
         var first = readers.getFirst();
         var byConnection = new HashMap<Long, PartReads<A>>();
@@ -162,7 +162,7 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
         }
         var result = ItemReads.together(readers.stream().map(reader -> reader.reads).toList(),
                 new Request(purpose, Set.of()), imports -> source.find(imports, find));
-        if (result.items().size() > find.page().limit()) throw new IllegalStateException("Oversized result");
+        checkPage(find, result.items().size(), result.next(), result.completeAt());
         for (var item : result.items()) {
             var selected = byConnection.get(item.connectionId());
             if (selected == null || !find.kind().equals(item.address().kind())
@@ -171,7 +171,21 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
         return result;
     }
 
+    private static void checkPage(Query query, int size, Optional<ItemParts.Page> next, Optional<String> completeAt) {
+        var page = query.page();
+        if (size > page.limit() || next.filter(value -> value.offset() <= page.offset()).isPresent())
+            throw new IllegalStateException("Invalid candidate page");
+        if (completeAt.isEmpty()) return;
+        var root = switch (query) {
+            case Find ignored -> Optional.<String>empty();
+            case Follow follow -> follow.root().version();
+            case Search search -> search.root().version();
+        };
+        if (page.offset() != 0 || (root.isPresent() && !root.equals(completeAt)))
+            throw new IllegalStateException("Unproved coverage");
+    }
+
     private static Candidates gap(Gap gap) {
-        return new Candidates(List.of(), Optional.of(gap));
+        return new Candidates(List.of(), Optional.of(gap), Optional.empty(), Optional.empty());
     }
 }

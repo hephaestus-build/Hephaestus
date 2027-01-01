@@ -102,11 +102,26 @@ class PartReadsTest implements ItemReads.Grants {
         };
         var imports = List.<ItemReads.Grants>of(this, second);
         var page = PartReads.find(provider.integration(), imports, "read", new Find("note", "", PAGE));
-        assertEquals(List.of(new ItemParts.Located(7, A), new ItemParts.Located(2, B)), page.items());
+        assertEquals(List.of(new ItemParts.Located(7, A, Optional.empty()), new ItemParts.Located(2, B, Optional.empty())), page.items());
         var next = PartReads.find(provider.integration(), imports, "read", new Find("note", "", new Page(1, 1)));
-        assertEquals(List.of(new ItemParts.Located(2, B)), next.items());
+        assertEquals(List.of(new ItemParts.Located(2, B, Optional.empty())), next.items());
         revokeAt = checks + 4;
         assertThrows(SecurityException.class,
                 () -> PartReads.find(provider.integration(), imports, "read", new Find("note", "", PAGE)));
+    }
+
+    @Test
+    void distinguishesExhaustiveSearchFromAChangingOrPagedList() {
+        var empty = reads.search(new Search(A, "absent", PAGE));
+        assertTrue(empty.items().isEmpty());
+        assertEquals(Optional.of("v1"), empty.completeAt());
+        var first = reads.find(new Find("note", "", new Page(0, 1)));
+        assertTrue(first.completeAt().isEmpty());
+        assertEquals(Optional.of(new Page(1, 1)), first.next());
+        var later = reads.find(new Find("note", "", first.next().orElseThrow()));
+        assertTrue(later.next().isEmpty());
+        assertTrue(later.completeAt().isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> new ItemParts.Candidates(
+                List.of(), Optional.of(Gap.REFUSED), Optional.empty(), Optional.of("v1")));
     }
 }
