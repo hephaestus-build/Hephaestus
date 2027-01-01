@@ -14,8 +14,12 @@ export interface NavigationPage {
 	view?: PageView;
 	/** Other words that find the page, also its earlier names. */
 	keywords?: readonly string[];
-	/** The page records something when it loads, such as a first read. */
-	loadWrites?: true;
+	/**
+	 * The page records something when it loads, such as a first read. The sentence says what: a
+	 * browser assistant asks the person with it before it follows a link to the page (ADR 0170
+	 * decisions 3 and 7). Every link to the page takes its mark from here.
+	 */
+	loadWrites?: string;
 }
 
 /** One entry of the sidebar with every page behind it. Several pages with a `tab` show as tabs. */
@@ -24,6 +28,11 @@ export interface NavigationEntry {
 	id: PageId;
 	link: LinkOptions;
 	pages: readonly NavigationPage[];
+}
+
+/** The mark of the entry's link. An entry opens the page that it is named for. */
+export function entryConfirm({ id, pages }: NavigationEntry): string | undefined {
+	return pages.find((page) => page.id === id)?.loadWrites;
 }
 
 /** Asks the router whether the current address is the link's, or below it when `fuzzy`. */

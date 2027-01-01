@@ -127,6 +127,14 @@ export const Default = meta.story({
 			"aria-keyshortcuts",
 			APPLE ? "Meta+B Control+B" : "Control+B Meta+B",
 		);
+		// A page whose load records a read carries the sentence that a browser assistant asks (ADR 0170).
+		await expect(screen.getByRole("option", { name: /^Mentoring: Feedback/u })).toHaveAttribute(
+			"data-agent-confirm",
+			"Opens your feedback and records that you have seen it.",
+		);
+		await expect(screen.getByRole("option", { name: /^Mentoring: Goals/u })).not.toHaveAttribute(
+			"data-agent-confirm",
+		);
 	},
 });
 

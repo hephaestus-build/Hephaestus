@@ -28,7 +28,7 @@ function idsOf(commands: readonly Command[], keep: (command: Command) => boolean
 }
 
 function loadsWithWrite(command: Command): boolean {
-	return command.kind === "page" && command.loadWrites === true;
+	return command.kind === "page" && command.loadWrites !== undefined;
 }
 
 describe("openablePages", () => {

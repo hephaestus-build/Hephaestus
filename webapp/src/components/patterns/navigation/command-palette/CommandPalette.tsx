@@ -264,6 +264,7 @@ function PageItem({
 			label={label ?? entry.label}
 			keywords={[...entry.keywords]}
 			aria-keyshortcuts={shortcut && shortcutAria(shortcut)}
+			data-agent-confirm={entry.kind === "page" ? entry.loadWrites : undefined}
 		>
 			<CommandItemIcon>
 				<CommandIcon command={entry} />

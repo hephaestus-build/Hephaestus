@@ -31,7 +31,9 @@ export function openablePages(
 	workspaceSlug: string | undefined,
 ): PageToOpen[] {
 	return commands.flatMap((command) =>
-		command.kind === "page" && command.loadWrites !== true && inScope(command.link, workspaceSlug)
+		command.kind === "page" &&
+		command.loadWrites === undefined &&
+		inScope(command.link, workspaceSlug)
 			? [{ id: command.id, label: command.label }]
 			: [],
 	);

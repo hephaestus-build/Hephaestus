@@ -7,7 +7,6 @@ import { type PageSection, PageSectionContext } from "@/components/patterns/page
 import { Button } from "@/components/ui/button";
 import { useConversationInNavigation } from "@/hooks/use-conversation-in-navigation";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
-import { OPENS_CONVERSATION } from "@/lib/agent-confirm";
 import {
 	organizationEntries,
 	organizationPage,
@@ -100,14 +99,14 @@ function sectionOf(
 		title,
 		tabs: (
 			<LineTabsRail render={<nav aria-label={title} />} className="justify-start gap-x-4 gap-y-1">
-				{tabs.map(({ id, tab, link, view }) => (
+				{tabs.map(({ id, tab, link, view, loadWrites }) => (
 					<PageTabLink
 						key={id}
 						page={id}
 						render={
 							<Link
 								{...link}
-								data-agent-confirm={id === "ask-hephaestus" ? OPENS_CONVERSATION : undefined}
+								data-agent-confirm={loadWrites}
 								// Two views share a path. A search that is not exact lets a filter or a drawer stay open.
 								activeOptions={{ exact: view === undefined, includeSearch: view !== undefined }}
 								onClick={() => {

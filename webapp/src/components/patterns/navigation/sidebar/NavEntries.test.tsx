@@ -9,6 +9,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { SidebarProvider } from "@/components/ui/sidebar";
+import { OPENS_CONVERSATION, OPENS_FEEDBACK, OPENS_PRACTICE_PROFILE } from "@/lib/agent-confirm";
 import {
 	organizationEntries,
 	instanceEntries,
@@ -18,7 +19,7 @@ import { memberEntries } from "@/lib/commands/member-pages";
 import type { NavigationEntry } from "@/lib/commands/navigation-entry";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 
-import { NavEntries } from "./NavEntries";
+import { type EntryMark, NavEntries } from "./NavEntries";
 
 vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => false }));
 
@@ -85,11 +86,11 @@ const WORKSPACE_ENTRIES = [
 	...workspaceAdminEntries({ workspaceSlug: "acme", isOwner: true }),
 ];
 
-function renderEntries(entries: readonly NavigationEntry[], address: string) {
+function renderEntries(entries: readonly NavigationEntry[], address: string, mark?: EntryMark) {
 	const root = createRootRoute({
 		component: () => (
 			<SidebarProvider>
-				<NavEntries label="Entries" entries={entries} />
+				<NavEntries label="Entries" entries={entries} mark={mark} />
 			</SidebarProvider>
 		),
 	});
@@ -128,8 +129,8 @@ describe("NavEntries", () => {
 	});
 
 	it.each([
-		{ practicesEnabled: true, opens: "/w/acme/feedback", asks: false },
-		{ practicesEnabled: false, opens: "/w/acme/conversation", asks: true },
+		{ practicesEnabled: true, opens: "/w/acme/feedback", asks: OPENS_FEEDBACK },
+		{ practicesEnabled: false, opens: "/w/acme/conversation", asks: OPENS_CONVERSATION },
 	])(
 		"opens Mentoring on $opens for a member who chose No AI (practices reviewed: $practicesEnabled)",
 		async ({ practicesEnabled, opens, asks }) => {
@@ -142,11 +143,24 @@ describe("NavEntries", () => {
 					isAdmin: false,
 				}),
 				"/w/acme/conversation",
+				// An answer from before the choice can still be unread.
+				{ id: "ask-hephaestus", label: "new answer" },
 			);
-			// The conversation stays a page of Mentoring, so Mentoring is current on it.
-			const mentoring = await screen.findByRole("link", { name: "Mentoring", current: "page" });
+			// The conversation stays a page of Mentoring: Mentoring is current on it and shows its mark.
+			const mentoring = await screen.findByRole("link", {
+				name: "Mentoring, new answer",
+				current: "page",
+			});
 			expect(mentoring.getAttribute("href")).toBe(opens);
-			expect(mentoring.dataset.agentConfirm !== undefined).toBe(asks);
+			// A load of either page records a read, so a browser assistant asks first (ADR 0170).
+			expect(mentoring.dataset.agentConfirm).toBe(asks);
 		},
 	);
+
+	it("marks Practices, whose load records that the person has seen the feedback", async () => {
+		renderEntries(WORKSPACE_ENTRIES, "/w/acme/work");
+		const practices = await screen.findByRole("link", { name: "Practices" });
+		expect(practices.dataset.agentConfirm).toBe(OPENS_PRACTICE_PROFILE);
+		expect(screen.getByRole("link", { name: "Work" }).dataset.agentConfirm).toBeUndefined();
+	});
 });

@@ -1,4 +1,5 @@
 import { linkOptions } from "@tanstack/react-router";
+import { OPENS_CONVERSATION, OPENS_FEEDBACK, OPENS_PRACTICE_PROFILE } from "@/lib/agent-confirm";
 import { teamNames } from "@/runtime/tool-navigation";
 
 import type { WorkspaceListItem } from "@/api/types.gen";
@@ -108,8 +109,7 @@ export function memberEntries({
 					view: "yours",
 					link: linkOptions({ ...practices, search: { view: "yours" } }),
 					keywords: ["practice profile", "checks", "standing"],
-					// Loading feedback records the first read.
-					loadWrites: true,
+					loadWrites: OPENS_PRACTICE_PROFILE,
 				},
 				{
 					id: "practices-across-the-workspace",
@@ -160,16 +160,14 @@ export function mentoringEntry({
 		tab: "Conversation",
 		link: linkOptions({ to: "/w/$workspaceSlug/conversation", params }),
 		keywords: ["ask hephaestus", "question", "chat"],
-		// Opening a conversation marks its answers read.
-		loadWrites: true,
+		loadWrites: OPENS_CONVERSATION,
 	} satisfies NavigationPage;
 	const feedback = {
 		id: "your-feedback",
 		tab: "Feedback",
 		link: linkOptions({ to: "/w/$workspaceSlug/feedback", params }),
 		keywords: ["your feedback", "feedback cards", "recurring feedback"],
-		// Loading feedback records the first read.
-		loadWrites: true,
+		loadWrites: OPENS_FEEDBACK,
 	} satisfies NavigationPage;
 	const goals = goalsPage(workspaceSlug);
 	const pages: NavigationPage[] = [

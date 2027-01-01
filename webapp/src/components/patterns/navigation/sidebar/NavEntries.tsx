@@ -11,12 +11,12 @@ import {
 	SidebarMenuButton,
 	SidebarMenuItem,
 } from "@/components/ui/sidebar";
-import { OPENS_CONVERSATION } from "@/lib/agent-confirm";
-import { currentEntry, type NavigationEntry } from "@/lib/commands/navigation-entry";
+import { currentEntry, entryConfirm, type NavigationEntry } from "@/lib/commands/navigation-entry";
 import { entryLabel, type PageId } from "@/lib/navigation-labels";
 
 /** What waits behind an entry: a count beside its name, or a dot on its icon. */
 export interface EntryMark {
+	/** The page that something waits on. The entry that holds the page shows the mark. */
 	id: PageId;
 	/** Follows the entry's name for a screen reader and in the tooltip, such as "new answer". */
 	label: string;
@@ -49,7 +49,8 @@ export function NavEntries({
 		<SidebarGroup>
 			{showLabel && <SidebarGroupLabel>{label}</SidebarGroupLabel>}
 			<SidebarMenu aria-label={label}>
-				{entries.map(({ id, link }) => {
+				{entries.map((entry) => {
+					const { id, link } = entry;
 					const Icon = pageIcons[id];
 					return (
 						<NavItem
@@ -58,8 +59,12 @@ export function NavEntries({
 							icon={Icon && <Icon aria-hidden />}
 							link={link}
 							active={current?.id === id}
-							mark={mark?.id === id ? mark : undefined}
-							agentConfirm={id === "ask-hephaestus" ? OPENS_CONVERSATION : undefined}
+							mark={
+								mark !== undefined && entry.pages.some((page) => page.id === mark.id)
+									? mark
+									: undefined
+							}
+							agentConfirm={entryConfirm(entry)}
 						/>
 					);
 				})}

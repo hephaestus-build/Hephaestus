@@ -75,11 +75,11 @@ export type Command =
 			kind: "page";
 			link: LinkOptions;
 			/**
-			 * The page records something when it loads, such as a first read. A browser assistant never
-			 * opens it: the person follows its link (ADR 0170 decision 7). The pull request that adds a
-			 * write to the load of a page sets this.
+			 * The page records something when it loads, such as a first read, and this sentence says
+			 * what. A browser assistant never opens it: the person follows its link (ADR 0170 decision 7).
+			 * The pull request that adds a write to the load of a page sets this.
 			 */
-			loadWrites?: true;
+			loadWrites?: string;
 	  })
 	| (CommandBase & { kind: "action"; action: CommandAction });
 
@@ -117,7 +117,7 @@ export function commandList({
 		group: CommandGroup,
 		link: LinkOptions,
 		keywords: readonly string[] = [],
-		options: { loadWrites?: true } = {},
+		options: { loadWrites?: string } = {},
 	) => {
 		const letter = GO_TO_LETTERS.get(id);
 		commands.push({
