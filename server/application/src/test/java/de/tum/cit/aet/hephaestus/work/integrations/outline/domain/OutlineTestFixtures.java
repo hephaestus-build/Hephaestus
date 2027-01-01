@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineReaders;
@@ -49,6 +50,12 @@ public final class OutlineTestFixtures {
 
     /** A current listing proves that this account can read this revision through the connection. */
     public static OutlineDocument listed(
+            ApplicationContext beans, Connection connection, long accountId, OutlineDocument document) {
+        return OrganizationJobs.workspace(connection.getWorkspaceId())
+                .call(() -> listForReader(beans, connection, accountId, document));
+    }
+
+    private static OutlineDocument listForReader(
             ApplicationContext beans, Connection connection, long accountId, OutlineDocument document) {
         // An imported roster entry cannot read documents until the person signs in.
         var accounts = beans.getBean(AccountRepository.class);
@@ -170,6 +177,6 @@ public final class OutlineTestFixtures {
                 .itemId());
         document.setCollectionId(UUID.randomUUID().toString());
         document.setBodyMarkdown("The document's words.");
-        return documents.saveAndFlush(document);
+        return OrganizationJobs.workspace(connection.getWorkspaceId()).call(() -> documents.saveAndFlush(document));
     }
 }
