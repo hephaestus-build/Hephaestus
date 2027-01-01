@@ -32,6 +32,11 @@ public class OwnerAppointmentService {
                 .findByIdForUpdate(workspaceId)
                 .filter(WorkspaceAdmission::admitsOwnerAppointment)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
+        if (memberships
+                .holdEmergencyAccess(workspaceId, CurrentAccount.requireId())
+                .isEmpty()) {
+            throw new EntityNotFoundException("Workspace", workspaceId);
+        }
         var owners = new MembershipRequest.Owners(memberships.findOwnerAccountIds(workspaceId));
         // An account erasure deletes membership rows without the workspace lock, so the row lock keeps it from
         // removing this one between the check and the update. A row it already deleted is not found.

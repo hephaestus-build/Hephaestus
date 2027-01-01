@@ -47,8 +47,8 @@ export interface ReviewCard {
 	open: boolean;
 	/** The feedback, or the server's words for a review without it. */
 	lines: Line[];
-	/** The checks behind the feedback. */
-	checks: Line[];
+	/** The observations behind the feedback. */
+	observations: Line[];
 }
 
 export interface ReviewView {
@@ -201,12 +201,12 @@ function reviewCaption({ reference, createdAt }: HostBoardReviewSummary) {
 		.join(" · ");
 }
 
-type Check = HostBoardReview["checks"][number];
+type Observation = HostBoardReview["observations"][number];
 
 /** A cell is part of its table, not a node that Figma can select. Its id starts with the id of the table. */
 const nodeOf = (elementId: string) => elementId.split("/", 1)[0] ?? elementId;
 
-function citationLines(citations: Check["citations"]): Line[] {
+function citationLines(citations: Observation["citations"]): Line[] {
 	const nodes = new Set<string>();
 	const groups = new Map<string, { count: number; shown: number; nodes: Set<string> }>();
 	const entries = citations.map(({ elementId, label }) => {
@@ -232,7 +232,7 @@ function citationLines(citations: Check["citations"]): Line[] {
 	return lines;
 }
 
-function checkLines({
+function observationLines({
 	practiceName,
 	outcome,
 	outcomeText,
@@ -240,7 +240,7 @@ function checkLines({
 	notReadText,
 	citations,
 	problems,
-}: Check): Line[] {
+}: Observation): Line[] {
 	const lines: Line[] = [
 		{ tag: "h3", text: practiceName },
 		{ tag: "span", kind: "outcome", code: outcome, text: outcomeText },
@@ -275,15 +275,15 @@ function feedbackLines(
 ): Line[] {
 	if (feedback === undefined) {
 		const lines: Line[] = [{ tag: "p", text: statusText }];
-		// Only the server knows why a closed review shows no check: withheld, failed or cancelled.
-		if (closed && detail?.checksText !== undefined) {
-			lines.push({ tag: "p", text: detail.checksText });
+		// Only the server knows why a closed review shows no observation: withheld, failed or cancelled.
+		if (closed && detail?.observationsText !== undefined) {
+			lines.push({ tag: "p", text: detail.observationsText });
 		}
 		return lines;
 	}
 	const practices = new Set(
-		(detail?.checks ?? [])
-			.filter(({ checkId }) => feedback.checkIds.includes(checkId))
+		(detail?.observations ?? [])
+			.filter(({ observationId }) => feedback.observationIds.includes(observationId))
 			.map(({ practiceName }) => practiceName),
 	);
 	return [
@@ -371,7 +371,7 @@ export function createReviewFlow({
 				time: reviewCaption(review),
 				open,
 				lines: open ? feedbackLines(review, detail) : [],
-				checks: open ? (detail?.checks ?? []).flatMap(checkLines) : [],
+				observations: open ? (detail?.observations ?? []).flatMap(observationLines) : [],
 			};
 		});
 	}
@@ -501,7 +501,7 @@ export function createReviewFlow({
 		emit();
 	}
 
-	/** Reads the checks of a review that the member sees. Without an answer, the panel shows it without them. */
+	/** Reads the observations of a review that the member sees. Without an answer, the panel shows it without them. */
 	async function readDetail(
 		from: HostWorkspace,
 		key: string,

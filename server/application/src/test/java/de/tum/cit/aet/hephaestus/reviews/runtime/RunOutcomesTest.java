@@ -20,9 +20,9 @@ import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckAdmission;
 import de.tum.cit.aet.hephaestus.reviews.contract.ChecksAdmitted;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
-import de.tum.cit.aet.hephaestus.reviews.check.CheckAdmission;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewClosure;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
@@ -182,8 +182,7 @@ class RunOutcomesTest {
                 .isFalse();
     }
 
-    private ChecksAdmitted withoutCheck(
-            ReviewTarget closed, long practice, long version, long person, String reason) {
+    private ChecksAdmitted withoutCheck(ReviewTarget closed, long practice, long version, long person, String reason) {
         return new ChecksAdmitted(
                 7,
                 9,

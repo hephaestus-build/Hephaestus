@@ -70,12 +70,8 @@ export function reviewedVersion(context: Pick<ReadyContext, "trace">): string | 
 		: undefined;
 }
 
-/**
- * A review status in lower case, in the server's words when it labelled this review. An older server
- * sends no label, so the web app's word stands in.
- */
 function statusWord(
-	review: (Pick<ReviewRef, "status"> & Partial<Pick<ReviewRef, "statusLabel">>) | undefined,
+	review: Pick<ReviewRef, "status" | "statusLabel"> | undefined,
 	status: string,
 ): string {
 	const label = review?.status === status ? review.statusLabel?.text : undefined;

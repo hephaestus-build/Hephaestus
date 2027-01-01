@@ -190,8 +190,7 @@ class EndedVersionCheckSweeperTest extends BaseUnitTest {
                 .map(Ended::ref)
                 .collect(Collectors.toMap(
                         SubmittedVersions.Ref::boardId,
-                        ref -> new ItemRef(
-                                WORKSPACE, ref.boardId(), new ItemKind("design.board"), ref.boardId(), null)));
+                        ref -> new ItemRef(WORKSPACE, ref.boardId(), new ItemKind("design.board"), null)));
         when(items.findAll(anyLong(), anyCollection())).thenReturn(rows);
         when(reviews.page(any(), anyInt()))
                 .thenReturn(Arrays.stream(ended).map(Ended::row).toList());

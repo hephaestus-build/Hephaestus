@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.submission.capture;
 
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import java.util.Optional;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
@@ -14,6 +17,12 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class CapturedVersionFacts {
     private final CapturedVersionRepository versions;
+    private final ItemIndexService items;
+
+    public Optional<Long> boardId(ItemRef item) {
+        if (!item.kind().isCapturedWork()) return Optional.empty();
+        return items.submissionId(item.workspaceId(), item.itemId());
+    }
 
     /** The row lock on each version that the read finds; a lock lasts until the caller's transaction ends. */
     public enum Lock {

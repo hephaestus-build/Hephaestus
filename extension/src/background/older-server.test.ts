@@ -21,13 +21,7 @@ import { required } from "~/testing/required";
 
 vi.mock("@wxt-dev/browser", () => ({ browser: fakeBrowser }));
 
-/**
- * The current extension against an older server. `oldest-server-api.json` is a tagged release's own
- * API (`scripts/extension-oldest-server-spec.ts`), and each answer holds only the fields its schema
- * requires, plus the identity below: what a new extension gets from a server that has not upgraded.
- * The file is 1.0.0-rc.1's until 1.0.0 is tagged. That release's API is the shape to hold to, although
- * the version check refuses it, because its discovery file names no version.
- */
+/** Exercise the oldest supported API with required fields and the identities of the work. */
 type Schema = Record<string, unknown>;
 
 const ISSUER = {
@@ -39,13 +33,15 @@ const PAGE = "https://github.com/octo/app/pull/1";
 const NOW = Date.parse("2026-11-03T00:00:00Z");
 const MAX_DEPTH = 12;
 const COMMENT_URL = `${PAGE}#issuecomment-1`;
-const CHECK = "The description explains the purpose of the change.";
+const SUMMARY = "The description explains the purpose of the change.";
 
 const FIXTURE_VALUES: Readonly<Record<string, string>> = {
 	id: "item-1",
 	workspaceSlug: "acme",
+	slug: "acme",
 	externalUrl: COMMENT_URL,
-	summary: CHECK,
+	externalRef: "comment-1",
+	summary: SUMMARY,
 };
 
 const schemas = oldestServer.components.schemas as Record<string, Schema>;
@@ -72,6 +68,7 @@ function scalar(schema: Schema): unknown {
 interface Fill {
 	/** Whether a field that may be null is null, the leanest answer the schema allows. */
 	nulls: boolean;
+	trace?: boolean;
 }
 
 function sample(schema: Schema, fill: Fill, name = "", depth = 0): unknown {
@@ -95,7 +92,7 @@ function sample(schema: Schema, fill: Fill, name = "", depth = 0): unknown {
 		return schema.enum.find((value) => value !== null);
 	}
 	if (type === "array") {
-		return depth >= MAX_DEPTH || !isSchema(schema.items)
+		return name === "unavailable" || depth >= MAX_DEPTH || !isSchema(schema.items)
 			? []
 			: [sample(schema.items, fill, "", depth + 1)];
 	}
@@ -125,6 +122,8 @@ function sampleObject(schema: Schema, fill: Fill, depth: number): Schema {
 	const mandatory: unknown[] = Array.isArray(schema.required) ? schema.required : [];
 	const names = new Set([
 		...mandatory,
+		"item",
+		...(fill.trace === true ? ["trace"] : []),
 		...Object.keys(properties).filter((name) => name in FIXTURE_VALUES),
 	]);
 	return Object.fromEntries(
@@ -135,30 +134,6 @@ function sampleObject(schema: Schema, fill: Fill, depth: number): Schema {
 				: [];
 		}),
 	);
-}
-
-/**
- * What the release this file pins does not offer yet: the one call that answers for every workspace
- * of the account. A server without it answers 404, which the extension reports as too old. Until a
- * release offers it, the other cases compose its answer from that release's own answers for the same
- * pieces. `scripts/extension-oldest-server-spec.ts` makes it an entry of the file itself once a
- * release that offers it is tagged, and a final release that is pinned without it fails below.
- */
-const SINCE_PINNED_RELEASE = new Map([["resolveWorkAcrossWorkspaces", "GET /user/work"]]);
-
-function sampleWork(fill: Fill, trace: boolean): unknown {
-	const part = (name: string) => sample({ $ref: `#/components/schemas/${name}` }, fill);
-	return {
-		workspaces: [
-			{
-				workspace: { slug: "acme", displayName: "Acme" },
-				context: part("ReviewContext"),
-				...(trace ? { trace: part("OwnItemTrace") } : {}),
-				traceUnavailable: false,
-			},
-		],
-		unavailable: [],
-	};
 }
 
 const OPERATIONS = Object.entries(
@@ -182,9 +157,6 @@ function answerSchema(operation: Schema): Schema | undefined {
 
 function answer(request: Request, fill: Fill, trace = true): Response {
 	const { pathname } = new URL(request.url);
-	if (request.method === "GET" && pathname === "/api/user/work") {
-		return Response.json(sampleWork(fill, trace));
-	}
 	const known = OPERATIONS.find(
 		({ method, pattern }) => method === request.method && pattern.test(pathname),
 	);
@@ -194,7 +166,7 @@ function answer(request: Request, fill: Fill, trace = true): Response {
 	const schema = answerSchema(known.operation);
 	return schema === undefined
 		? new Response(null, { status: 204 })
-		: Response.json(sample(schema, fill));
+		: Response.json(sample(schema, { ...fill, trace }));
 }
 
 function environment(): ContextEnvironment<AuthenticatedApi> {
@@ -246,21 +218,9 @@ function callsOfTheClient(): { name: string; address: string }[] {
 		});
 }
 
-const OFFERED = new Map<unknown, string>([
-	...OPERATIONS.map(
-		({ method, path, operation }) => [operation.operationId, `${method} ${path}`] as const,
-	),
-	...SINCE_PINNED_RELEASE,
-]);
-
-const PINNED_NAMES = new Set<unknown>(OPERATIONS.map(({ operation }) => operation.operationId));
-
-/** The calls that a pinned final release lacks. A prerelease stands in only until one is tagged. */
-function lackedByFinalRelease(source: string, calls: Iterable<string>): string[] {
-	return /^v\d+\.\d+\.\d+$/u.test(source)
-		? [...calls].filter((name) => !PINNED_NAMES.has(name))
-		: [];
-}
+const OFFERED = new Map(
+	OPERATIONS.map(({ method, path, operation }) => [operation.operationId, `${method} ${path}`]),
+);
 
 /** A request that is neither the summary's one read nor about the workspace that the reader chose. */
 function outsideTheChosenWorkspace(path: string): boolean {
@@ -292,29 +252,13 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-describe("the extension on an older server", () => {
+describe("the extension on the oldest supported server", () => {
 	it("calls only what that release offers, at the same address", () => {
 		const calls = callsOfTheClient();
 		expect(calls.length).toBeGreaterThan(0);
 		for (const { name, address } of calls) {
 			expect({ name, address }).toStrictEqual({ name, address: OFFERED.get(name) });
 		}
-	});
-
-	it("has every call in the pinned release once that release is final", () => {
-		expect(lackedByFinalRelease(oldestServer.source, SINCE_PINNED_RELEASE.keys())).toStrictEqual(
-			[],
-		);
-		expect(lackedByFinalRelease("v1.0.0", ["aCallNoReleaseHas"])).toStrictEqual([
-			"aCallNoReleaseHas",
-		]);
-	});
-
-	it("says that the server is too old when it answers 404 to the read across workspaces", async () => {
-		vi.stubGlobal("fetch", async () => new Response(null, { status: 404 }));
-		await expect(resolveContext(environment(), 1)).resolves.toMatchObject({
-			status: "server-too-old",
-		});
 	});
 
 	it.each([
@@ -335,7 +279,7 @@ describe("the extension on an older server", () => {
 
 		const page = openedReport(state, feedback, checks);
 		expect(page).not.toContain("We could not load");
-		// That release sends no reason and no capture time, so a row claims neither.
+		// Optional fields that the server omitted must stay absent.
 		expect(checks.rows.map((row) => [row.unverifiableReason, row.capturedAt])).toStrictEqual(
 			checks.rows.map(() => [undefined, undefined]),
 		);
@@ -357,7 +301,7 @@ describe("the extension on an older server", () => {
 
 		const page = openedReport(state, feedback, checks);
 		expect(page).toContain(`href="${COMMENT_URL}"`);
-		expect(page).toContain(CHECK);
+		expect(page).toContain(SUMMARY);
 		// Only the summary asks about every workspace; each section asks the chosen one alone.
 		const paths = fetch.mock.calls.map(
 			([input, init]) => new URL(new Request(input, init).url).pathname,

@@ -193,17 +193,17 @@ class GuardTriggerTimingDatabaseTest {
 
     @Test
     void shouldRunEveryGuardThatOnlyValidatesAnUpdateAfterTheRowWrite() throws Exception {
-        var database = PracticeMigrationFixture.migratedDatabase("prod");
+        var database = PracticeDatabase.withHistory("prod");
 
-        assertThat(PracticeMigrationFixture.column(database, BEFORE_UPDATE_ROW_TRIGGERS))
+        assertThat(PracticeDatabase.column(database, BEFORE_UPDATE_ROW_TRIGGERS))
                 .as("BEFORE UPDATE row triggers; a guard that only validates belongs AFTER the write")
                 .containsExactlyInAnyOrderElementsOf(BEFORE_UPDATE_TRIGGERS.keySet());
     }
 
     @Test
     void shouldEndAReaderListingWithoutWaitingForTheConnectionLock() throws Exception {
-        var database = PracticeMigrationFixture.migratedDatabase("prod");
-        PracticeMigrationFixture.execute(database, """
+        var database = PracticeDatabase.withHistory("prod");
+        PracticeDatabase.execute(database, """
                 INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
                     VALUES (997114,'proof-times','Proof times','proof-times','ORG','ACTIVE');
                 INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,server_url,origin,
@@ -242,7 +242,7 @@ class GuardTriggerTimingDatabaseTest {
             }
         }
 
-        assertThat(PracticeMigrationFixture.column(database, """
+        assertThat(PracticeDatabase.column(database, """
                 SELECT proof_generation::text FROM github.connected_repository
                 WHERE id=997114 AND proof_generation_at > '2000-01-01' AND proof_changed_at > '2000-01-01'
                   AND NOT EXISTS (SELECT FROM github.repository_access WHERE connected_repository_id=997114)
@@ -253,7 +253,7 @@ class GuardTriggerTimingDatabaseTest {
     @Test
     void shouldLetAForeignKeyCheckPassAnUpdateThatNamesTheKeyOnlyWithoutABeforeUpdateTrigger() throws Exception {
         var database = freshDatabase();
-        PracticeMigrationFixture.execute(database, """
+        PracticeDatabase.execute(database, """
                 CREATE TABLE parent (id int PRIMARY KEY, note text, slug text);
                 INSERT INTO parent VALUES (1, 'a');
                 CREATE FUNCTION pass() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;
@@ -261,7 +261,7 @@ class GuardTriggerTimingDatabaseTest {
                 """);
         assertThat(keyShareWhileTheKeyIsNamed(database)).isTrue();
 
-        PracticeMigrationFixture.execute(database, """
+        PracticeDatabase.execute(database, """
                 DROP TRIGGER guard ON parent;
                 CREATE TRIGGER guard BEFORE UPDATE OF slug ON parent FOR EACH ROW EXECUTE FUNCTION pass();
                 """);

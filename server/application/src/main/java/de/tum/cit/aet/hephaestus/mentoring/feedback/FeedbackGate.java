@@ -15,16 +15,16 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPlaces;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckFreshness;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkspaceReviewScope;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckValidity;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckValidity;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
@@ -124,8 +124,7 @@ public class FeedbackGate {
         var ids = owned.stream().map(Feedback::getId).toList();
         Map<UUID, List<UUID>> checkIds = new HashMap<>();
         basis.findByWorkspaceIdAndFeedbackIdInOrderByOrdinalAsc(workspaceId, ids)
-                .forEach(edge -> checkIds
-                        .computeIfAbsent(edge.getFeedbackId(), ignored -> new ArrayList<>())
+                .forEach(edge -> checkIds.computeIfAbsent(edge.getFeedbackId(), ignored -> new ArrayList<>())
                         .add(edge.getCheckId()));
         var rowById = checks
                 .findByWorkspaceIdAndIdIn(
@@ -378,14 +377,7 @@ public class FeedbackGate {
     }
 
     private static ItemRef ref(long workspaceId, WorkItems.Stored row) {
-        return new ItemRef(
-                workspaceId,
-                row.id(),
-                new ItemKind(row.kind()),
-                row.sourceId(),
-                row.parentId(),
-                row.connectionId(),
-                row.sourceTool());
+        return new ItemRef(workspaceId, row.id(), new ItemKind(row.kind()), row.connectionId());
     }
 
     /** The work that feedback on the work names, or null for feedback that names none or that only its developer sees. */

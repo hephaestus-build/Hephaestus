@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentoring.adapter.privacy;
 
-import de.tum.cit.aet.hephaestus.reviews.problem.ProblemHistory;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
@@ -18,7 +17,6 @@ import de.tum.cit.aet.hephaestus.mentoring.adapter.CopiedIdentityMatch;
 import de.tum.cit.aet.hephaestus.mentoring.export.ConversationAccountErasure;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyLocations;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCheckErasure;
 import de.tum.cit.aet.hephaestus.mentoring.together.ErasedPlanWords;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Arrays;
@@ -104,14 +102,14 @@ public class PracticesPersonDataCatalog
 
     /** Whether a finding {@code s} of the check {@code check} meets the condition, seen or not. */
     private static String aFindingOf(String check, String condition) {
-        return "EXISTS(SELECT 1 FROM finding s WHERE s.workspace_id=" + check + ".workspace_id AND s.check_id="
-                + check + ".id AND " + condition + ")";
+        return "EXISTS(SELECT 1 FROM finding s WHERE s.workspace_id=" + check + ".workspace_id AND s.check_id=" + check
+                + ".id AND " + condition + ")";
     }
 
     /** Whether a quote {@code e} of the check {@code check} meets the condition. */
     private static String aQuoteOf(String check, String condition) {
-        return "EXISTS(SELECT 1 FROM evidence e WHERE e.workspace_id=" + check + ".workspace_id AND e.check_id="
-                + check + ".id AND " + condition + ")";
+        return "EXISTS(SELECT 1 FROM evidence e WHERE e.workspace_id=" + check + ".workspace_id AND e.check_id=" + check
+                + ".id AND " + condition + ")";
     }
 
     /**
@@ -333,7 +331,7 @@ public class PracticesPersonDataCatalog
                                 "review_schedule",
                                 "review_schedule",
                                 "t.created_by_account_id=:account",
-                                "id,workspace_id,kind,cadence,enabled,created_by_account_id,created_at,last_run_at,next_run_at",
+                                "id,workspace_id,kind,cadence,enabled,created_by_account_id,created_at,last_run_at,moment_id",
                                 "id,workspace_id",
                                 "created_by_account_id=NULL"),
                         new FeedbackPersonDataStore(
@@ -567,7 +565,8 @@ public class PracticesPersonDataCatalog
                                 Set<UUID> problems = new TreeSet<>();
                                 jdbc.query(
                                         "SELECT p.item_id,p.id FROM problem p WHERE p.workspace_id=:workspace AND p.id IN("
-                                                + "SELECT s.problem_id FROM " + ProblemHistory.ROWS + " s WHERE s.workspace_id=:workspace"
+                                                + "SELECT s.problem_id FROM " + ProblemHistory.ROWS
+                                                + " s WHERE s.workspace_id=:workspace"
                                                 + " AND s.check_id=ANY(:checks))",
                                         Map.of("workspace", workspace, "checks", checks.toArray(UUID[]::new)),
                                         row -> {
@@ -587,7 +586,8 @@ public class PracticesPersonDataCatalog
                                 bindings,
                                 "problem",
                                 "problem",
-                                "t.about_account_id=:account OR EXISTS(SELECT 1 FROM " + ProblemHistory.ROWS + " x WHERE"
+                                "t.about_account_id=:account OR EXISTS(SELECT 1 FROM " + ProblemHistory.ROWS
+                                        + " x WHERE"
                                         + " x.workspace_id=t.workspace_id AND x.problem_id=t.id GROUP BY x.problem_id"
                                         + " HAVING bool_and(x.check_id IN(" + CHECK_IDS + ")))",
                                 "id,workspace_id,item_id,practice_id,about_account_id,about_role,key",
@@ -598,8 +598,8 @@ public class PracticesPersonDataCatalog
                                 return eraseSelectedWhere(
                                         selection,
                                         frozenScope,
-                                        "NOT EXISTS(SELECT 1 FROM " + ProblemHistory.ROWS + " x WHERE x.workspace_id=t.workspace_id"
-                                                + " AND x.problem_id=t.id)");
+                                        "NOT EXISTS(SELECT 1 FROM " + ProblemHistory.ROWS
+                                                + " x WHERE x.workspace_id=t.workspace_id" + " AND x.problem_id=t.id)");
                             }
                         },
                         // Deleting a check deletes its marks (ON DELETE CASCADE) in the same commit. A mark step that

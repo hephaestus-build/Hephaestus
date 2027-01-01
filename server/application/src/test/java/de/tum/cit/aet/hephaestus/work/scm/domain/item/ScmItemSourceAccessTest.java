@@ -46,14 +46,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 class ScmItemSourceAccessTest extends BaseUnitTest {
     private static final WorkspaceConnectionRef GRANT = new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1, null, 41);
-    private static final ItemRef ROOT = new ItemRef(
-            1,
-            2,
-            ScmItemEvents.REPOSITORY,
-            3L,
-            null,
-            GRANT.connectionId(),
-            GRANT.kind().name());
+    private static final ItemRef ROOT = new ItemRef(1, 2, ScmItemEvents.REPOSITORY, GRANT.connectionId());
     private static final SourceUsePurpose PURPOSE = SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW;
 
     @Test
@@ -66,23 +59,16 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
     void shouldRejectRemovedOrForeignCanonicalItems() {
         var fixture = fixture();
         when(fixture.index().find(ROOT.workspaceId(), ROOT.itemId()))
-                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(ROOT, true, GRANT.connectionId(), true)));
+                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(ROOT, true)));
         assertThat(fixture.service().permits(ROOT, PURPOSE)).isFalse();
-        var foreign = new ItemRef(9, ROOT.itemId(), ROOT.kind(), ROOT.sourceId(), ROOT.parentId());
+        var foreign = new ItemRef(9, ROOT.itemId(), ROOT.kind(), null);
         assertThat(fixture.service().permits(foreign, PURPOSE)).isFalse();
     }
 
     @Test
     void shouldRefuseARepositoryThatNoConnectionReads() {
         var fixture = fixture();
-        var detached = new ItemRef(
-                ROOT.workspaceId(),
-                ROOT.itemId(),
-                ROOT.kind(),
-                ROOT.sourceId(),
-                null,
-                null,
-                GRANT.kind().name());
+        var detached = new ItemRef(ROOT.workspaceId(), ROOT.itemId(), ROOT.kind(), null);
         fixture.store(detached);
         for (var audience : SourceReadAudience.values())
             assertThat(fixture.service().permits(detached, PURPOSE, audience)).isFalse();
@@ -218,14 +204,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
     void shouldDecideASubmittedReviewByItsReviewerAndNotByThePullRequestAuthor() {
         var fixture = fixture();
         var pullRequestRef = pull(10, 11L);
-        var reviewRef = new ItemRef(
-                1,
-                12,
-                ScmItemEvents.PULL_REQUEST_REVIEW,
-                13L,
-                pullRequestRef.itemId(),
-                GRANT.connectionId(),
-                GRANT.kind().name());
+        var reviewRef = new ItemRef(1, 12, ScmItemEvents.PULL_REQUEST_REVIEW, GRANT.connectionId());
         fixture.store(pullRequestRef);
         fixture.store(reviewRef);
         var pullRequest = new PullRequest();
@@ -373,14 +352,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
     }
 
     private static ItemRef pull(long itemId, long sourceId) {
-        return new ItemRef(
-                1L,
-                itemId,
-                ScmItemEvents.PULL_REQUEST,
-                sourceId,
-                ROOT.itemId(),
-                GRANT.connectionId(),
-                GRANT.kind().name());
+        return new ItemRef(1L, itemId, ScmItemEvents.PULL_REQUEST, GRANT.connectionId());
     }
 
     private Fixture fixture() {
@@ -397,7 +369,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         var repository = new StoredRepository(3L, 7L, 3L, "owner/repo", null, null);
         lenient()
                 .when(index.find(ROOT.workspaceId(), ROOT.itemId()))
-                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(ROOT, false, GRANT.connectionId(), true)));
+                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(ROOT, false)));
         lenient()
                 .when(access.authorize(eq(1L), eq(41L), same(repository), any()))
                 .thenReturn(GRANT);
@@ -421,7 +393,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
             StoredRepository repository) {
         void store(ItemRef item) {
             when(index.find(item.workspaceId(), item.itemId()))
-                    .thenReturn(Optional.of(new ItemIndexService.IndexedItem(item, false, GRANT.connectionId(), true)));
+                    .thenReturn(Optional.of(new ItemIndexService.IndexedItem(item, false)));
         }
     }
 }

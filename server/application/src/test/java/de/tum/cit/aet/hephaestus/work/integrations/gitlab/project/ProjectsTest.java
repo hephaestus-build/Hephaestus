@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.Group;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.Groups;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectObservationStore.Kind;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectObservationStore.Observation;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.Credential;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReadersRead;
 import java.time.Instant;
 import java.util.Map;
@@ -28,7 +29,8 @@ import org.mockito.ArgumentCaptor;
 
 @Tag("unit")
 class ProjectsTest {
-    private static final ReadersRead UNMONITORED = new ReadersRead(1L, null, 123L, 2L, -1L, Instant.EPOCH);
+    private static final ReadersRead UNMONITORED =
+            new ReadersRead(1L, null, 123L, 2L, -1L, Instant.EPOCH, new Credential(9L, 1L, 1L, null));
     private static final GitLabGroupResponse GROUP = new GitLabGroupResponse(
             "gid://gitlab/Group/42", "course", "Course", null, "https://gitlab.com/course", null, "private", null);
 
@@ -104,7 +106,7 @@ class ProjectsTest {
     private void knowTheGroup() {
         var group = new Group();
         group.setId(8L);
-        lenient().when(groups.store(eq(2L), any())).thenReturn(group);
+        lenient().when(groups.store(eq(9L), eq(2L), any())).thenReturn(group);
     }
 
     private static GitLabProjectResponse project(String visibility, @Nullable GitLabGroupResponse group) {

@@ -30,7 +30,6 @@ import de.tum.cit.aet.hephaestus.actions.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.actions.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.actions.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.actions.action.ActionResult;
-import de.tum.cit.aet.hephaestus.actions.action.ActionState;
 import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.actions.action.IssueActions;
@@ -42,12 +41,9 @@ import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.Feedbac
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.UpdateProductFeedbackDestinationsDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ProductfeedbackPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ReportDeletion;
-import de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import io.micrometer.core.instrument.MeterRegistry;
-import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
@@ -76,11 +72,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -160,9 +154,6 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
 
     @Autowired
     private ReportIssues reportIssues;
-
-    @Autowired
-    private FileIssueQueue fileIssues;
 
     @Autowired
     private FileIssueAdapter fileAdapter;
@@ -1838,111 +1829,6 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 id);
         when(updates.permission(any(), eq("maintainer"))).thenReturn("write");
         return id;
-    }
-
-    /** The 26 December migration reconstructs #22 from the filing after retention removed the action. */
-    @Test
-    void shouldShowTheIssuesOfThePreviousReleaseOnBothPages() throws Exception {
-        var old = PostgreSQLTestContainer.createDatabase(
-                "report_pages_" + UUID.randomUUID().toString().replace("-", ""));
-        PracticeMigrationFixture.upgradeBefore(old, "prod", "-feat-one-action-per-issue-of-a-report.xml");
-        var source = new JdbcTemplate(new DriverManagerDataSource(old.jdbcUrl(), old.username(), old.password()));
-        source.execute(new ClassPathResource("db/cutover-seeds/report-issues.seed.sql")
-                .getContentAsString(StandardCharsets.UTF_8));
-        String prefix = "00000000-0000-4000-8000-0000009832";
-        UUID closed = UUID.fromString(prefix + "01");
-        UUID published = UUID.fromString(prefix + "02");
-        UUID filing = UUID.fromString(prefix + "03");
-        source.update(
-                "UPDATE product_feedback_filing SET issue_open = false, issue_state_reason = 'completed' WHERE feedback_id = ?",
-                closed);
-        source.update("UPDATE product_feedback_filing SET issue_open = NULL WHERE feedback_id = ?", published);
-        assertThat(source.queryForObject(
-                        "SELECT count(*) FROM agent_action WHERE lane_key = ?",
-                        Long.class,
-                        IssueActionKeys.lane(published)))
-                .isZero();
-        PostgreSQLTestContainer.migrateDatabase(old, "prod");
-
-        // Read the upgraded records with both services, without replacing the test server's schema.
-        transactionTemplate.executeWithoutResult(status -> {
-            status.setRollbackOnly();
-            for (String table : List.of("account", "product_feedback", "product_feedback_filing", "agent_action")) {
-                String records = source.queryForObject("SELECT jsonb_agg(r)::text FROM " + table + " r", String.class);
-                jdbc.update(
-                        "INSERT INTO " + table + " SELECT * FROM jsonb_populate_recordset(NULL::" + table
-                                + ", ?::jsonb)",
-                        records);
-            }
-            var mine = reports.mine(983200, false);
-            var own = mine.stream()
-                    .filter(item -> item.id().equals(published))
-                    .findFirst()
-                    .orElseThrow();
-            var admin = adminItem(published);
-            assertThat(own.state()).isEqualTo(FilingDTOs.ReportState.FILED);
-            assertThat(own.visibility()).isEqualTo(FilingDTOs.ReportVisibility.PUBLIC);
-            assertThat(own.issueNumber()).isEqualTo(22L);
-            assertThat(own.issueUrl()).isEqualTo("https://github.com/upgrade/public/issues/22");
-            assertThat(admin.state()).isEqualTo(own.state());
-            assertThat(admin.visibility()).isEqualTo(own.visibility());
-            assertThat(admin.issueUrl()).isEqualTo(own.issueUrl());
-            assertThat(admin.issueNumber()).isEqualTo(own.issueNumber());
-            var done = reportIssues.currentAction(published).orElseThrow();
-            assertThat(done.state()).isEqualTo(ActionState.DONE);
-            assertThat(fileIssues.move(
-                            done.key(),
-                            new FileIssueAdapter.Move(published, PRIVATE_REPOSITORY, Instant.now()),
-                            983200L,
-                            done.createdAt()))
-                    .isPresent();
-            assertThat(reportIssues.currentAction(published).orElseThrow().state())
-                    .isEqualTo(ActionState.ADMITTED);
-            assertPublicIssueOnBothPages(published, 22);
-            assertPublicIssueOnBothPages(UUID.fromString(prefix + "08"), 28);
-            assertPublicIssueOnBothPages(UUID.fromString(prefix + "09"), 29);
-            // A live publication without an answer, an unclear move and an ended publication without an answer.
-            for (String suffix : List.of("07", "10", "11")) {
-                UUID unclear = UUID.fromString(prefix + suffix);
-                var item = mine.stream()
-                        .filter(report -> report.id().equals(unclear))
-                        .findFirst()
-                        .orElseThrow();
-                assertThat(item.visibility()).as("report %s", suffix).isEqualTo(FilingDTOs.ReportVisibility.UNKNOWN);
-                assertThat(item.issueUrl()).isNull();
-                assertThat(adminItem(unclear).visibility()).isEqualTo(item.visibility());
-            }
-            var privateReport = mine.stream()
-                    .filter(item -> item.id().equals(closed))
-                    .findFirst()
-                    .orElseThrow();
-            assertThat(privateReport.state()).isEqualTo(FilingDTOs.ReportState.FILED);
-            assertThat(privateReport.visibility()).isEqualTo(FilingDTOs.ReportVisibility.PRIVATE);
-            assertThat(privateReport.issueUrl()).isNull();
-            assertThat(privateReport.issueClosedAs()).isEqualTo("completed");
-            assertThat(adminItem(closed).issueUrl()).isEqualTo("https://github.com/upgrade/private/issues/11");
-            assertThat(adminItem(closed).issueClosedAs()).isEqualTo("completed");
-            var waiting = mine.stream()
-                    .filter(item -> item.id().equals(filing))
-                    .findFirst()
-                    .orElseThrow();
-            assertThat(waiting.state()).isEqualTo(FilingDTOs.ReportState.FILING);
-            assertThat(waiting.visibility()).isEqualTo(FilingDTOs.ReportVisibility.PRIVATE);
-            assertThat(adminItem(filing).state()).isEqualTo(waiting.state());
-            assertThat(adminItem(filing).visibility()).isEqualTo(waiting.visibility());
-        });
-    }
-
-    private void assertPublicIssueOnBothPages(UUID id, long number) {
-        var mine = reports.mine(983200, false).stream()
-                .filter(item -> item.id().equals(id))
-                .findFirst()
-                .orElseThrow();
-        assertThat(mine.visibility()).isEqualTo(FilingDTOs.ReportVisibility.PUBLIC);
-        assertThat(mine.issueUrl()).isEqualTo("https://github.com/upgrade/public/issues/" + number);
-        var admin = adminItem(id);
-        assertThat(admin.visibility()).isEqualTo(mine.visibility());
-        assertThat(admin.issueUrl()).isEqualTo(mine.issueUrl());
     }
 
     @Test

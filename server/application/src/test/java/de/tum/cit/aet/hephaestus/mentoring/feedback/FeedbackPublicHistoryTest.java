@@ -7,12 +7,12 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.ai.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeContractFixtures;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
-import de.tum.cit.aet.hephaestus.reviews.check.FeedbackViews;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckSourceAuthorization;
+import de.tum.cit.aet.hephaestus.reviews.check.FeedbackViews;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
-import de.tum.cit.aet.hephaestus.reviews.spi.ProblemIdentityQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ProblemIdentityQuery;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.MirroredThreadStateQuery;
 import java.time.Instant;
@@ -66,8 +66,7 @@ class FeedbackPublicHistoryTest {
 
         assertThat(history.authorizeAll(1, List.of(check), purpose))
                 .containsOnly(Map.entry(
-                        check.id(),
-                        new FeedbackPublicHistory.AuthorizedSupport(check.id(), "focused-tests", custody)));
+                        check.id(), new FeedbackPublicHistory.AuthorizedSupport(check.id(), "focused-tests", custody)));
         assertThat(history.authorizeAll(1, List.of(check), purpose)).isEmpty();
         assertThat(history.authorizeAll(1, List.of(check), purpose)).isEmpty();
     }

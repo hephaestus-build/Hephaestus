@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.platform.persistence;
 
-import static de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture.column;
-import static de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture.execute;
-import static de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture.migratedDatabase;
+import static de.tum.cit.aet.hephaestus.platform.persistence.PracticeDatabase.column;
+import static de.tum.cit.aet.hephaestus.platform.persistence.PracticeDatabase.execute;
+import static de.tum.cit.aet.hephaestus.platform.persistence.PracticeDatabase.withHistory;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -21,7 +21,7 @@ class McpGrantAuditTrailDatabaseTest {
 
     @Test
     void shouldKeepTheAuditRowAndClearItsClientWhenTheGrantIsDeleted() throws Exception {
-        var database = migratedDatabase("prod");
+        var database = withHistory("prod");
         UUID grant = UUID.randomUUID();
         UUID other = UUID.randomUUID();
         execute(database, """

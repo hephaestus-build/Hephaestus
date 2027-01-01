@@ -7,15 +7,15 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.check.dto.EvidenceCitationDTO;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.EvidencePiece;
@@ -93,7 +93,7 @@ class OpenEvidenceTest {
         verifyNoInteractions(items);
         when(authorization.permits(1, check, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .thenReturn(true);
-        when(items.find(1, 3)).thenReturn(Optional.of(new ItemRef(2, 3, new ItemKind("test.work"), 4L, null)));
+        when(items.find(1, 3)).thenReturn(Optional.of(new ItemRef(2, 3, new ItemKind("test.work"), null)));
         assertThat(evidence.own(1, id, OpenEvidence.Piece.COMMENT, 0, null, false))
                 .isEqualTo(EvidencePiece.UNAVAILABLE);
         verifyNoInteractions(adapter, feedback);
@@ -101,7 +101,7 @@ class OpenEvidenceTest {
 
     @Test
     void shouldRecheckMembershipResultAndVersionAfterAnIndependentReaderCheck() {
-        var item = new ItemRef(1, 3, new ItemKind("test.work"), 4L, null);
+        var item = new ItemRef(1, 3, new ItemKind("test.work"), null);
         EvidenceReader.Checked checked = mock();
         Supplier<EvidencePiece> body = mock();
         var guarded = new OpenEvidence(
@@ -169,7 +169,7 @@ class OpenEvidenceTest {
 
     @Test
     void shouldRejectMissingOversizeAndTamperedCitationsBeforeOpeningAnyContext() {
-        var item = new ItemRef(1, 3, new ItemKind("test.work"), 4L, null);
+        var item = new ItemRef(1, 3, new ItemKind("test.work"), null);
         when(authorization.permits(1, check, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .thenReturn(true);
         when(items.find(1, 3)).thenReturn(Optional.of(item));

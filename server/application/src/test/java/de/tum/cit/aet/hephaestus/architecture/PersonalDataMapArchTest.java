@@ -5,11 +5,13 @@ import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationTables;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import de.tum.cit.aet.hephaestus.testconfig.SecurityRetentionDeletionProof;
@@ -355,7 +357,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
 
     @Test
     void everyPersonalTableHasARegisteredStore() throws IOException {
-        var inventory = PersonalDataInventoryArchTest.inventory();
+        var inventory = PersonalDataInventoryArchTest.inventory(catalogs);
+        PersonalDataInventoryArchTest.verifyCitations(Files.readString(PersonalDataInventoryArchTest.MAP), inventory);
         Set<String> declared = cataloguedTables(inventory);
         assertThat(inventory.dependents().keySet()).isSubsetOf(tableNames());
         Set<String> required = tableNames();
@@ -404,6 +407,43 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
     }
 
     /** A store keeps its id across table renames so already frozen erasures can still call it. */
+    @Test
+    void everyStoreOfWordsParticipatesInTheSearchBeforeErasure() throws IOException {
+        var declared = cataloguedTables(PersonalDataInventoryArchTest.inventory(catalogs));
+        var columns = new TreeSet<String>();
+        for (var catalog : catalogs) {
+            if (!(catalog instanceof IntegrationTables integration)) continue;
+            for (var table : integration.tables()) {
+                declared.add(table.table());
+                columns.addAll(table.erasedColumns());
+            }
+        }
+        var words = new TreeSet<String>();
+        words.add("artifact");
+        var text = jdbc.queryForList("""
+                SELECT""" + OwnSchemas.name("t") + """
+                || '.' || a.attname
+                FROM pg_class t JOIN pg_attribute a ON a.attrelid=t.oid
+                WHERE t.relnamespace IN""" + OwnSchemas.OIDS + """
+                  AND t.relkind IN ('r','p') AND NOT t.relispartition AND NOT a.attisdropped AND a.attnum>0
+                  AND a.atttypid IN ('text'::regtype,'varchar'::regtype,'jsonb'::regtype,'text[]'::regtype)
+                """, String.class);
+        for (var column : text) {
+            var dot = column.lastIndexOf('.');
+            var table = column.substring(0, dot);
+            String name = column.substring(dot + 1);
+            if (!declared.contains(table) || name.endsWith("_subject")) continue;
+            if (columns.contains(column) || name.matches(
+                    "(?:.*_)?(?:text|body|message|quote|description|comment|answer|transcript|rationale|summary|markdown|prose|excerpt)"))
+                words.add(table);
+        }
+        var stores = beans.getBeansOfType(TextErasure.Store.class).values();
+        var covered = stores.stream().flatMap(store -> store.tables().stream()).toList();
+        assertThat(covered).as("The same text must not be rewritten by two stores").doesNotHaveDuplicates();
+        words.removeAll(covered);
+        assertThat(words).as("Supply TextErasure.Store for the original words and copies in these tables").isEmpty();
+    }
+
     private Set<String> cataloguedTables(PersonalDataInventoryArchTest.Inventory inventory) {
         var declared = inventory.owners().keySet();
         var tables = new TreeSet<>(declared);
@@ -463,8 +503,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
     @Test
     void everyPersonColumnOfACataloguedTableHasAnErasureAction() throws IOException {
         var reached = erasedColumns(TestDataOwner.contributors(catalogs), catalogs);
-        var unerased =
-                unerasedColumns(personColumns(), cataloguedTables(PersonalDataInventoryArchTest.inventory()), reached);
+        var unerased = unerasedColumns(
+                personColumns(), cataloguedTables(PersonalDataInventoryArchTest.inventory(catalogs)), reached);
         assertThat(unerased)
                 .as("person columns that no registered erasure reaches: erase them in a store, or state why")
                 .isEmpty();
@@ -585,7 +625,11 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
     /** The {@code table.column} pairs that the registered stores and their catalogs erase. */
     private static Set<String> erasedColumns(List<? extends PersonDataContributor> stores, List<?> catalogs) {
         var erased = new TreeSet<String>();
-        for (Object catalog : catalogs) erased.addAll(declared(catalog));
+        for (Object catalog : catalogs) {
+            erased.addAll(declared(catalog));
+            if (catalog instanceof IntegrationTables tool)
+                tool.tables().forEach(table -> erased.addAll(table.erasedColumns()));
+        }
         for (var store : stores) {
             erased.addAll(declared(store));
             jdbcStore(store, 3).ifPresent(jdbc -> {

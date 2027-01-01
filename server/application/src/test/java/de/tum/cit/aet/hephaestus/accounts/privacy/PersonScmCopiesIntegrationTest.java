@@ -50,7 +50,7 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
         var target = users.saveAndFlush(TestUserFactory.createUser(42L, "target", provider));
         var other = users.saveAndFlush(TestUserFactory.createUser(84L, "other", provider));
         var administrator = new Account("Administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         administrator = accounts.saveAndFlush(administrator);
         var rows = new SchemaRowSeeder(jdbc);
         rows.insert(
@@ -242,7 +242,7 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
         long providerId = Objects.requireNonNull(provider.getId());
         var target = users.saveAndFlush(TestUserFactory.createUser(42L, "reviewing-target", provider));
         var administrator = new Account("Administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         long adminId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         String diffHunk = "@@ -1 +1 @@\n-old line\n+new line";

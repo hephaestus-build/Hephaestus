@@ -400,7 +400,7 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
                         "proof")));
         var saved = UUID.randomUUID();
         long admin = positiveId();
-        var access = new PinnedSources.Access(workspace, admin, "calibration", saved.toString(), 1, "OPERATIONAL");
+        var access = new PinnedSources.Access(workspace, admin, "case", saved.toString(), 1, "OPERATIONAL");
         var evidence = new EvidenceService(sources, records, objects, fence, Clock.systemUTC());
         var copy = UUID.fromString(
                 evidence.saveCase(access, saved, 4, "a").at("/manifest/id").asString());

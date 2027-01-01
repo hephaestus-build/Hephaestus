@@ -4,8 +4,8 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeTrustMeters;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckMark;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkChanged;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkKind;
@@ -76,8 +76,7 @@ public class CheckMarkService {
                 .createdById(actorId)
                 .createdAt(clock.instant())
                 .build());
-        events.publishEvent(
-                new CheckMarkChanged(mark.getId(), workspaceId, checkId, kind, false, mark.getCreatedAt()));
+        events.publishEvent(new CheckMarkChanged(mark.getId(), workspaceId, checkId, kind, false, mark.getCreatedAt()));
         TransactionCallbacks.afterCommit(() -> trust.marked(kind, false));
         return mark;
     }

@@ -52,7 +52,7 @@ class GitLabPeopleControllerIntegrationTest extends AbstractWorkspaceIntegration
         connection = WorkspaceTestFixtures.sourceId(space);
         server = Objects.requireNonNull(ensureGitLabProvider().getId());
         group = rows.gitLabRootGroup(space, connection, server, "aet");
-        subgroup = rows.gitLabGroup(server, group, "aet/tools");
+        subgroup = rows.gitLabGroup(space, connection, server, group, "aet/tools");
         ensureAdminMembership(workspace);
         developer = onGitLab("developer");
     }
@@ -82,7 +82,8 @@ class GitLabPeopleControllerIntegrationTest extends AbstractWorkspaceIntegration
         jdbc.update("UPDATE gitlab.group_member SET expires_at = now() + interval '30 days' WHERE group_id = ?", group);
         rows.gitLabMember(subgroup, developer, "DEVELOPER", "INHERITED", group);
         var guest = onGitLab("guest");
-        rows.gitLabMember(subgroup, guest, "GUEST", "INVITED", rows.gitLabGroup(server, null, "unseen"));
+        rows.gitLabMember(
+                subgroup, guest, "GUEST", "INVITED", rows.gitLabGroup(space, connection, server, null, "unseen"));
         var unsaid = onGitLab("unsaid");
         rows.gitLabMember(subgroup, unsaid, "REPORTER", "UNKNOWN", null);
         var admin = TestAuthUtils.withCurrentUser();

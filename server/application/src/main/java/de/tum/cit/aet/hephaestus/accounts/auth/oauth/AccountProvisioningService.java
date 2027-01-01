@@ -113,14 +113,7 @@ public class AccountProvisioningService {
         if (oidc) requireIssuerOf(provider, principal);
         AuthIntentCookie.Intent.Mode mode = (intent != null) ? intent.mode() : AuthIntentCookie.Intent.Mode.LOGIN;
         boolean allowCreation = auth.allowsAccountCreation(provider);
-        // Resolving a new provider commits its namespace separately. A refused first sign-in must write nothing.
-        boolean lookupOnly =
-                provider.getType().linksDirectly() && mode != AuthIntentCookie.Intent.Mode.LINK && !allowCreation;
-        long providerId = lookupOnly
-                ? gitProviderRegistry
-                        .findProviderId(provider.getType().name(), provider.getBaseUrl())
-                        .orElseThrow(() -> new OAuth2AuthenticationException("no_account"))
-                : gitProviderRegistry.resolveProviderId(provider.getType().name(), provider.getBaseUrl());
+        long providerId = provider.getServerId();
         // Recheck the provider at the callback, even though AuthBeginController checks it at the start.
         if (!IdentitySignIn.allowsIntent(provider.getType().isLinkOnly(), mode == AuthIntentCookie.Intent.Mode.LINK)) {
             throw new LinkOnlyProviderLoginException(registrationId);
@@ -192,8 +185,7 @@ public class AccountProvisioningService {
                 throw new OAuth2AuthenticationException("no_account");
             identityRepository.touchLastLogin(existing.getId(), clock.instant());
         }
-        return new ProvisionResult(
-                promoteIfBootstrapAdmin(account, provider.getRegistrationId(), key.subject(), null), null);
+        return new ProvisionResult(promoteIfBootstrapAdmin(account, provider, key.subject(), null), null);
     }
 
     /** Ownership is locked. Serialize competing links on the same account too. */
@@ -292,7 +284,7 @@ public class AccountProvisioningService {
             boolean linkedAuthority = absorbed || (linkingAccountId != null && reactivated);
             if (linkedAuthority) publishIdentityLinked(accountId);
             return new ProvisionResult(
-                    promoteIfBootstrapAdmin(account, registrationId, subject, bootstrapLogin),
+                    promoteIfBootstrapAdmin(account, provider, subject, bootstrapLogin),
                     linkedAuthority ? link.getId() : null);
         }
 
@@ -334,7 +326,7 @@ public class AccountProvisioningService {
                 created.getId(),
                 registrationId,
                 created.getPrimaryEmailVerifiedAt() != null);
-        Account result = promoteIfBootstrapAdmin(created, registrationId, subject, bootstrapLogin);
+        Account result = promoteIfBootstrapAdmin(created, provider, subject, bootstrapLogin);
         if (result.getAppRole() != Account.AppRole.APP_ADMIN && adminBootstrapPolicy.isConfigured()) {
             log.info(
                     "auth.bootstrap: new accountId={} did not match bootstrap-admins (provider={})",
@@ -399,11 +391,15 @@ public class AccountProvisioningService {
 
     // Bootstrap promotion precedes JWT issuance. Demotion requires an explicit admin action.
     private Account promoteIfBootstrapAdmin(
-            Account account, String registrationId, String subject, @Nullable String login) {
-        if (account.getAppRole() != Account.AppRole.APP_ADMIN
+            Account account, LoginProvider provider, String subject, @Nullable String login) {
+        String registrationId = provider.getRegistrationId();
+        if (provider.isSeededFromEnv()
+                && provider.getType().signsIn()
+                && account.getAppRole() != Account.AppRole.APP_ADMIN
                 && adminBootstrapPolicy.shouldPromote(registrationId, subject, login)) {
             boolean hadAdministrator = accountRepository.lockBootstrapAndCheckAdministratorHistory();
             account.setAppRole(Account.AppRole.APP_ADMIN);
+            if (!hadAdministrator) account.setOrganizationAdmin(true);
             accountRepository.save(account);
             if (hadAdministrator)
                 eventPublisher.publishEvent(RoleChangedEvent.instanceAdmin(

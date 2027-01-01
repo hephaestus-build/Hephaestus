@@ -254,17 +254,6 @@ describe("resolveContext", () => {
 		});
 	});
 
-	it("says that the server is too old when it has no read across workspaces", async () => {
-		const { env, work } = environment(MR);
-		work.mockResolvedValue(undefined);
-		await expect(resolveContext(env, 1)).resolves.toStrictEqual({
-			status: "server-too-old",
-			instanceHost: "hephaestus.example.test",
-			oldestServer: "1.0.0",
-		});
-		await expect(requireReady(env, 1, "team")).rejects.toMatchObject({ code: "server" });
-	});
-
 	it("never reports work as unknown while a workspace could not be asked", async () => {
 		const { env, work } = environment(MR);
 		work.mockResolvedValue({
@@ -366,11 +355,11 @@ const MR2 = "https://gitlab.example.test/team/app/-/merge_requests/2";
 
 const ITEM = itemRef("101", "scm.pull_request", "!1");
 const OTHER_ITEM = itemRef("999", "scm.pull_request", "!1");
-const RESULT = "1a2b3c4d-0000-4000-8000-000000000001";
+const CHECK = "1a2b3c4d-0000-4000-8000-000000000001";
 
 function ownRow(overrides: Partial<CheckList> = {}): CheckList {
 	return {
-		id: RESULT,
+		id: CHECK,
 		item: ITEM,
 		reviewId: "0b7c1a52-0d3e-4c55-8a0b-1d2e3f4a5b6c",
 		origin: "EVENT",
@@ -402,7 +391,7 @@ function ownRow(overrides: Partial<CheckList> = {}): CheckList {
 	};
 }
 
-function resultResponse(
+function checkResponse(
 	content: CheckList[],
 	totalElements = content.length,
 ): OffsetPageDtoCheckList {
@@ -431,7 +420,7 @@ function detailsEnvironment() {
 		resolve: vi.fn<DetailsApi["resolve"]>(async (slug, page) =>
 			slug === "team" ? byPage[page] : undefined,
 		),
-		ownChecks: vi.fn<DetailsApi["ownChecks"]>(async () => resultResponse([ownRow()])),
+		ownChecks: vi.fn<DetailsApi["ownChecks"]>(async () => checkResponse([ownRow()])),
 		workFeedback: vi.fn<DetailsApi["workFeedback"]>(async () => ({ item: ITEM, feedback: [] })),
 	};
 	const env: ContextEnvironment<typeof api> = {
@@ -481,7 +470,7 @@ describe("the reader's own checks on the tab's item", () => {
 			expect(api.work).not.toHaveBeenCalled();
 			expect(page).toMatchObject({ total: 1 });
 			expect(page.rows[0]).toStrictEqual({
-				id: RESULT,
+				id: CHECK,
 				practiceName: "Descriptive merge request",
 				practiceSlug: "descriptive-merge-request",
 				summary: "The description never says why.",
@@ -517,7 +506,7 @@ describe("the reader's own checks on the tab's item", () => {
 			summary: "The change drops the error.",
 			explanation: "A longer text that the report never carries.",
 		} as const;
-		api.ownChecks.mockResolvedValue(resultResponse([ownRow({ problems: [wider] })]));
+		api.ownChecks.mockResolvedValue(checkResponse([ownRow({ problems: [wider] })]));
 		const page = await checkPage(env, 10, "team");
 		expect(page.rows[0]?.problems).toStrictEqual([
 			{
@@ -536,7 +525,7 @@ describe("the reader's own checks on the tab's item", () => {
 	it("refuses a list that holds any other item, as a server without the exact filter returns", async () => {
 		const { env, api } = detailsEnvironment();
 		api.ownChecks.mockResolvedValue(
-			resultResponse([ownRow(), ownRow({ id: "other", item: OTHER_ITEM })]),
+			checkResponse([ownRow(), ownRow({ id: "other", item: OTHER_ITEM })]),
 		);
 		await expect(checkPage(env, 10, "team")).rejects.toMatchObject({ code: "server" });
 	});
@@ -550,15 +539,15 @@ describe("the reader's own checks on the tab's item", () => {
 			expect(api.ownChecks).toHaveBeenCalledOnce();
 		});
 		navigate(MR2);
-		answer.resolve(resultResponse([ownRow()]));
+		answer.resolve(checkResponse([ownRow()]));
 		await expect(pending).rejects.toMatchObject({ code: "stale" });
 	});
 
 	it.each([-1, 0, 1.5, Number.NaN])(
-		"rejects unusable result total %s instead of claiming completeness",
+		"rejects unusable check total %s instead of claiming completeness",
 		async (total) => {
 			const { env, api } = detailsEnvironment();
-			api.ownChecks.mockResolvedValue(resultResponse([ownRow()], total));
+			api.ownChecks.mockResolvedValue(checkResponse([ownRow()], total));
 			await expect(checkPage(env, 10, "team")).rejects.toMatchObject({ code: "server" });
 		},
 	);

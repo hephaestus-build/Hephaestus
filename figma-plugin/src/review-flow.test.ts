@@ -61,7 +61,7 @@ const written: HostBoardReviewSummary = {
 		feedbackId: "f-1",
 		text: "Join the two flows.",
 		writtenAt: "2026-12-10T12:05:00Z",
-		checkIds: ["o-1"],
+		observationIds: ["o-1"],
 	},
 };
 const earlier: HostBoardReviewSummary = {
@@ -69,8 +69,8 @@ const earlier: HostBoardReviewSummary = {
 	reviewId: "r-0",
 	createdAt: "2026-12-09T12:00:00Z",
 };
-const check: HostBoardReview["checks"][number] = {
-	checkId: "o-1",
+const observation: HostBoardReview["observations"][number] = {
+	observationId: "o-1",
 	practiceName: "Show one flow",
 	outcome: "NOT_MET",
 	outcomeText: "Not met",
@@ -85,9 +85,9 @@ const check: HostBoardReview["checks"][number] = {
 		{ elementId: "1:2" },
 	],
 };
-const met: HostBoardReview["checks"][number] = {
-	...check,
-	checkId: "o-2",
+const met: HostBoardReview["observations"][number] = {
+	...observation,
+	observationId: "o-2",
 	practiceName: "Name each step",
 	outcome: "MET",
 	outcomeText: "Met",
@@ -146,8 +146,8 @@ function setup() {
 					? refused({ status: 404 })
 					: ok({
 							review,
-							checks: review.feedback === undefined ? [] : [check, met],
-							...(review.feedback === undefined ? { checksText: "None yet." } : {}),
+							observations: review.feedback === undefined ? [] : [observation, met],
+							...(review.feedback === undefined ? { observationsText: "None yet." } : {}),
 						});
 			return found;
 		}),
@@ -232,22 +232,22 @@ async function ready(h: Harness, workspaces: HostWorkspace[] = [autumn], key?: s
 
 const texts = (lines: readonly { text: string }[] = []) => lines.map(({ text }) => text);
 
-await test("a closed review without feedback says why it shows no check", async () => {
+await test("a closed review without feedback says why it shows no observation", async () => {
 	const h = setup();
 	h.stored.set(`autumn ${BOARD}`, [{ ...running, closed: true, statusText: "Review failed" }]);
 	await ready(h, [autumn], BOARD);
 	assert.deepEqual(texts(h.flow.view().reviews[0]?.lines), ["Review failed", "None yet."]);
 });
 
-await test("a workspace member sees board feedback, the practice and the checks, whoever asked", async () => {
+await test("a workspace member sees board feedback, the practice and the observations, whoever asked", async () => {
 	const h = setup();
 	h.stored.set(`autumn ${BOARD}`, [written]);
 	await ready(h, [autumn], BOARD);
 	const [card] = h.flow.view().reviews;
 	assert.equal(card?.time, `FigJam ${isolated("board")} · ${local(written.createdAt)}`);
-	// The feedback names only the practice that it rests on. The checks hold both.
+	// The feedback names only the practice that it rests on. The observations hold both.
 	assert.deepEqual(texts(card.lines), ["Show one flow", "Join the two flows."]);
-	assert.deepEqual(texts(card.checks), [
+	assert.deepEqual(texts(card.observations), [
 		"Show one flow",
 		"Not met",
 		"Two flows start here.",
@@ -292,11 +292,11 @@ await test("each named citation selects its own node, including when names repea
 		{ elementId: "1:6", label: "Start" },
 	];
 	h.session.readReview.mock.mockImplementationOnce(async () =>
-		ok({ review: written, checks: [{ ...check, citations }] }),
+		ok({ review: written, observations: [{ ...observation, citations }] }),
 	);
 	await ready(h, [autumn], BOARD);
 	assert.deepEqual(
-		h.flow.view().reviews[0]?.checks.filter(({ tag }) => tag === "button"),
+		h.flow.view().reviews[0]?.observations.filter(({ tag }) => tag === "button"),
 		[
 			{ tag: "button", text: `Show ${isolated("Exit")} · 1 of 2`, nodes: ["1:4"] },
 			{ tag: "button", text: `Show ${isolated("Exit")} · 2 of 2`, nodes: ["1:5"] },
@@ -311,7 +311,7 @@ await test("Show in file selects the table of a cited cell once, and each other 
 	h.stored.set(`autumn ${BOARD}`, [written]);
 	await ready(h, [autumn], BOARD);
 	assert.deepEqual(
-		h.flow.view().reviews[0]?.checks.filter(({ tag }) => tag === "button"),
+		h.flow.view().reviews[0]?.observations.filter(({ tag }) => tag === "button"),
 		[{ tag: "button", text: "Show in file", nodes: ["1:3", "1:2"] }],
 	);
 });
@@ -326,7 +326,7 @@ await test("an earlier review shows its time, and its content once the member op
 		time: `FigJam ${isolated("board")} · ${local(earlier.createdAt)}`,
 		open: false,
 		lines: [],
-		checks: [],
+		observations: [],
 	});
 	assert.equal(h.session.readReview.mock.callCount(), 1);
 	await h.flow.showReview("r-0", true);

@@ -12,9 +12,9 @@ import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort.Check;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort.CheckHistory;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort.StoredWorkVersion;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort.Work;
-import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.List;
@@ -70,8 +70,7 @@ class PersonalChecksTest extends BaseUnitTest {
                 .thenReturn(new CheckHistory(List.of(), 0, false));
         when(assessments.checks(WORKSPACE, PERSON, Instant.EPOCH, CheckHistoryQuery.MAX_LIMIT - 1))
                 .thenReturn(new CheckHistory(List.of(), 0, false));
-        when(assessments.checks(WORKSPACE, PERSON, Instant.EPOCH, 1))
-                .thenReturn(new CheckHistory(List.of(), 0, false));
+        when(assessments.checks(WORKSPACE, PERSON, Instant.EPOCH, 1)).thenReturn(new CheckHistory(List.of(), 0, false));
 
         assertThat(read("{\"op\":\"list\"}").required("text").asString())
                 .isEqualTo("No check that this person may read.");
@@ -113,8 +112,7 @@ class PersonalChecksTest extends BaseUnitTest {
         assertThat(read("{\"op\":\"one\",\"id\":\"r9\"}")).isEqualTo(gone);
     }
 
-    private static Check check(
-            @Nullable Work work, @Nullable NoLongerHolds lapsed, @Nullable JsonNode evidence) {
+    private static Check check(@Nullable Work work, @Nullable NoLongerHolds lapsed, @Nullable JsonNode evidence) {
         return new Check(
                 CHECK,
                 UUID.randomUUID(),

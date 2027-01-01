@@ -4,24 +4,24 @@ import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.contract.ChecksAdmitted;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeTrustMeters;
-import de.tum.cit.aet.hephaestus.reviews.model.Problem;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.model.Finding;
+import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.ProblemAbsence;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemAbsenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRecords;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemStates;
-import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewOrder;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ProblemComparison;
 import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
-import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
-import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckValidity;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
+import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -98,7 +98,8 @@ public class CheckAdmission {
      * @param lapsed why the check does not say what holds, at the moment it is stored; null when it holds or nobody
      *     can tell
      */
-    public record Admitted(ReviewCheck check, @Nullable NoLongerHolds lapsed, List<ChecksAdmitted.ProblemNews> problems) {
+    public record Admitted(
+            ReviewCheck check, @Nullable NoLongerHolds lapsed, List<ChecksAdmitted.ProblemNews> problems) {
         public Admitted {
             problems = List.copyOf(problems);
         }

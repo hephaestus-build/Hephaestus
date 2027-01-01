@@ -8,7 +8,7 @@
  * A commit with pending changesets cuts the unpublished version from the commit that set it, when
  * CI/CD validated that commit and only new changesets followed it (`planVersionRelease`).
  *
- * The upgrade seed is the latest published stable release, not the parent commit's version.
+ * The plan starts from the latest published stable release.
  * The new version must be newer than that release before image aliases can move forward.
  * The release notes start from the same release (`--notes`).
  *
@@ -21,7 +21,6 @@ import path from "node:path";
 import { isSet } from "./lib/env.ts";
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
 import { asRecord, asString, isRecord, parseJson } from "./lib/json.ts";
-import { BASELINE_RELEASE } from "./lib/previous-release.ts";
 import { output } from "./lib/process.ts";
 import { releaseHistoryProblems } from "./lib/release-headings.ts";
 import {
@@ -50,7 +49,7 @@ export interface ReleaseCut {
 	readonly kind: "cut";
 	readonly major: number;
 	readonly minor: number;
-	/** The latest published release, which the upgrade gate seeds from. */
+	/** The release that the notes start from. */
 	readonly previousVersion: string;
 	/** A draft left by an attempt that cleared the evidence gate at this same commit. */
 	readonly resumesDraft: boolean;
@@ -66,7 +65,7 @@ export type ReleasePlan =
 	| { readonly kind: "refuse"; readonly reason: string }
 	| { readonly kind: "skip"; readonly reason: string };
 
-/** The highest published stable release: the one a new release follows and upgrades from. */
+/** The highest published stable release: the one a new release follows. */
 const latestPublished = (releases: readonly ReleaseRef[]): Version | undefined => {
 	let latest: Version | undefined;
 	for (const release of releases) {
@@ -210,13 +209,7 @@ export function planRelease(
 		kind: "cut",
 		major: parsed.major,
 		minor: parsed.minor,
-		// The 1.0 baseline refuses every 0.x database, so a 1.0 candidate upgrades from the baseline's release.
-		previousVersion:
-			parsed.major >= 1 &&
-			previous.major === 0 &&
-			releases.some((release) => release.tag === BASELINE_RELEASE && !release.isDraft)
-				? BASELINE_RELEASE.slice(1)
-				: formatVersion(previous),
+		previousVersion: formatVersion(previous),
 		resumesDraft: existing !== undefined,
 		sha,
 		tag,

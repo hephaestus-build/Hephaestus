@@ -36,12 +36,14 @@ class WorkAdmission {
     /** @param ref the item, with the connection that admits this reader. Another connection may import it for others */
     record Admitted(
             ItemRef ref,
+            @Nullable Long parentId,
             AdmittedWorkItemDTO item,
             @Nullable String revision,
             @Nullable Batch proof) {
         boolean matches(@Nullable Admitted current) {
             return current != null
                     && ref.equals(current.ref())
+                    && Objects.equals(parentId, current.parentId())
                     && item.equals(current.item())
                     && Objects.equals(revision, current.revision());
         }
@@ -61,7 +63,7 @@ class WorkAdmission {
         var imports = new ArrayList<ItemRef>();
         var previews = new HashMap<Long, Preview>();
         for (var row : rows) {
-            if (row.workspaceId() != workspaceId) continue;
+            if (row.workspaceId() != workspaceId || !Objects.equals(row.sourceTool(), row.ref().sourceTool())) continue;
             var tool = row.sourceTool();
             if (tool == null) {
                 submitted(row).ifPresent(preview -> previews.put(row.id(), preview));
@@ -92,6 +94,7 @@ class WorkAdmission {
         }
         var result = new ArrayList<Admitted>();
         for (var row : rows) {
+            if (row.workspaceId() != workspaceId) continue;
             var preview = previews.get(row.id());
             if (preview == null
                     || !(preview.reference() instanceof ProviderReference.Visible visible)
@@ -105,21 +108,10 @@ class WorkAdmission {
                     visible,
                     preview.lastActivityAt(),
                     preview.lastActivityAt() == null ? null : preview.lastActivityKind());
-            result.add(new Admitted(readBy(row.ref(), visible), item, preview.revision(), live.get(row.id())));
+            var ref = row.sourceTool() == null ? row.ref() : row.selected(visible.origin().sourceKey()).orElse(null);
+            if (ref != null) result.add(new Admitted(ref, row.parent(ref), item, preview.revision(), live.get(row.id())));
         }
         return result;
-    }
-
-    private static ItemRef readBy(ItemRef ref, ProviderReference.Visible visible) {
-        if (ref.sourceTool() == null) return ref;
-        return new ItemRef(
-                ref.workspaceId(),
-                ref.itemId(),
-                ref.kind(),
-                ref.sourceId(),
-                ref.parentId(),
-                Long.valueOf(visible.origin().sourceKey()),
-                ref.sourceTool());
     }
 
     /** A local reader names the connection that admits the reader. A live proof belongs to the connection it asked. */
@@ -140,7 +132,7 @@ class WorkAdmission {
 
     private Optional<Preview> submitted(Candidate row) {
         var version = row.version();
-        if (version == null || row.capturedAt() == null || row.connectionId() != null || row.parentId() != null)
+        if (version == null || row.capturedAt() == null || row.connections().length != 0)
             return Optional.empty();
         return words.submission(row.kind()).map(source -> {
             var origin = new ProviderReference.Origin(source.sourceKey(), source.tool(), source.toolName(), null);

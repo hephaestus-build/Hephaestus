@@ -25,11 +25,11 @@ describe("the reader's own checks", () => {
 			severityLabel: { code: "practice.severity.major", text: "Serious" },
 		});
 		expect(html).toContain("Partly met");
-		// Only a result that is not met names its severity.
+		// Only a check that is not met names its severity.
 		expect(html).not.toContain("Serious");
 	});
 
-	it("counts the problems of a result that is not met after the server's word, with its severity", () => {
+	it("counts the problems of a check that is not met after the server's word, with its severity", () => {
 		const html = rendered({
 			...NOT_MET_ROW,
 			outcomeLabel: { code: "practice.outcome.not-met", text: "Needs work" },
@@ -38,7 +38,7 @@ describe("the reader's own checks", () => {
 		expect(html).toContain("Needs work · 2 problems · Serious");
 	});
 
-	it("uses the web app's words when an older server sends no label", () => {
+	it("uses the web app's words when the optional label is absent", () => {
 		expect(rendered(NOT_MET_ROW)).toContain("Not met · 2 problems · Major");
 	});
 });

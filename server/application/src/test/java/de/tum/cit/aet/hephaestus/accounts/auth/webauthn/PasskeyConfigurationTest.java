@@ -23,6 +23,13 @@ class PasskeyConfigurationTest {
     }
 
     @Test
+    void shouldRejectAnotherOrganizationBelowTheRpDomain() {
+        assertThatThrownBy(
+                        () -> PasskeyConfiguration.origin(URI.create("https://two.example.com"), "example.com", true))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
     void shouldRejectSiblingDomain() {
         assertThatThrownBy(
                         () -> PasskeyConfiguration.origin(URI.create("https://evil-example.com"), "example.com", true))

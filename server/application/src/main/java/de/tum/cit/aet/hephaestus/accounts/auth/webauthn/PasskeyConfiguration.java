@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.accounts.auth.webauthn;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import java.net.URI;
 import java.time.Duration;
 import java.util.Set;
@@ -10,6 +11,7 @@ import java.util.stream.Collectors;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.ScopedProxyMode;
 import org.springframework.core.env.Environment;
 import org.springframework.security.web.webauthn.api.AuthenticatorSelectionCriteria;
 import org.springframework.security.web.webauthn.api.PublicKeyCredentialRpEntity;
@@ -17,6 +19,7 @@ import org.springframework.security.web.webauthn.api.ResidentKeyRequirement;
 import org.springframework.security.web.webauthn.api.UserVerificationRequirement;
 import org.springframework.security.web.webauthn.management.WebAuthnRelyingPartyOperations;
 import org.springframework.security.web.webauthn.management.Webauthn4JRelyingPartyOperations;
+import org.springframework.web.context.annotation.RequestScope;
 
 @ConditionalOnServerRole
 @Configuration(proxyBeanMethods = false)
@@ -28,6 +31,7 @@ public class PasskeyConfiguration {
     }
 
     @Bean
+    @RequestScope(proxyMode = ScopedProxyMode.INTERFACES)
     WebAuthnRelyingPartyOperations passkeyOperations(
             AccountRepository accounts,
             PasskeyCredentialRepository credentials,
@@ -35,14 +39,18 @@ public class PasskeyConfiguration {
             PasskeyProperties properties,
             AuthProperties auth,
             Environment environment) {
-        String rpId = properties.rpId().isBlank() ? auth.issuer().getHost() : properties.rpId();
+        URI issuer = OrganizationContext.publicAddress(auth.issuer());
+        boolean first = OrganizationContext.current().orElseThrow().first();
+        String rpId = issuer.getHost();
+        if (first && !properties.rpId().isBlank() && !properties.rpId().equals(rpId)) {
+            throw new IllegalStateException("The passkey RP ID must match the issuer host");
+        }
         if (rpId == null || rpId.isBlank() || rpId.contains(":") || rpId.contains("/")) {
             throw new IllegalStateException("Passkeys require a valid RP ID");
         }
-        Set<String> origins = properties.allowedOrigins().isEmpty()
+        Set<String> origins = !first || properties.allowedOrigins().isEmpty()
                 ? Set.of(origin(
-                        URI.create(auth.issuer().getScheme() + "://"
-                                + auth.issuer().getRawAuthority()),
+                        URI.create(issuer.getScheme() + "://" + issuer.getRawAuthority()),
                         rpId,
                         environment.matchesProfiles("prod")))
                 : properties.allowedOrigins().stream()
@@ -70,7 +78,7 @@ public class PasskeyConfiguration {
     static String origin(URI uri, String rpId, boolean secure) {
         String host = uri.getHost();
         if (host == null
-                || !(host.equals(rpId) || host.endsWith("." + rpId))
+                || !host.equals(rpId)
                 || uri.getUserInfo() != null
                 || uri.getQuery() != null
                 || uri.getFragment() != null
@@ -79,7 +87,7 @@ public class PasskeyConfiguration {
                         && !uri.getPath().equals("/"))
                 || !("https".equals(uri.getScheme())
                         || (!secure && "http".equals(uri.getScheme()) && "localhost".equals(host)))) {
-            throw new IllegalStateException("Passkey origins must be trusted HTTPS origins within the RP ID");
+            throw new IllegalStateException("Passkey origins must be trusted HTTPS origins on the RP ID");
         }
         return uri.getScheme() + "://" + uri.getRawAuthority();
     }

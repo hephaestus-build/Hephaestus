@@ -14,8 +14,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestriction;
-import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestrictionRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestrictionService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonRemovals;
@@ -101,9 +99,6 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
     private MemberReviewScope memberScope;
 
     @Autowired
-    private IdentityRestrictionRepository restrictions;
-
-    @Autowired
     private IdentityRestrictionService suppression;
 
     @Autowired
@@ -176,11 +171,6 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
         suppression.suppress(new PersonScope(null, List.of(subject), List.of()), request.getId(), false, false);
         assertThat(removals.isRemoved(Objects.requireNonNull(provider.getId()), "erased-key", null))
                 .isTrue();
-        var hiddenRestriction = new IdentityRestriction();
-        hiddenRestriction.setProviderId(Objects.requireNonNull(provider.getId()));
-        hiddenRestriction.setProviderUserKey("visible-key");
-        hiddenRestriction.setKind(IdentityRestriction.Kind.HIDE_PUBLIC);
-        restrictions.saveAndFlush(hiddenRestriction);
         List<Long> ids = List.of(
                 Objects.requireNonNull(erased.getId()),
                 Objects.requireNonNull(visible.getId()),
@@ -476,6 +466,11 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
         assertThat(holds(workspaceId, ordinary)).isFalse();
         assertThat(holds(workspaceId, former)).isFalse();
         assertThat(holds(workspaceId, blocked)).isFalse();
+        assertThat(holds(workspaceId, instanceAdmin)).isFalse();
+        jdbc.update("""
+                INSERT INTO emergency_access(workspace_id,instance_admin_id,reason,started_at,expires_at)
+                VALUES (?, ?, 'Restore access', now(), now() + interval '1 hour')
+                """, workspaceId, instanceAdmin.getId());
         assertThat(holds(workspaceId, instanceAdmin)).isTrue();
         assertThat(holds(membership(ordinary, "held-elsewhere").getWorkspace().getId(), admin))
                 .isFalse();

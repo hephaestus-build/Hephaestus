@@ -44,7 +44,7 @@ final class TeamPersonAddresses {
      */
     private static final String LINK_THERE = """
             SELECT 1 FROM identity i JOIN account a ON a.id = i.account_id
-            JOIN identity_provider same ON same.id = there.id
+            JOIN integration_server same ON same.id = there.id
                 OR (same.type = there.type AND same.outline_origin = there.outline_origin)
             WHERE i.provider_id = same.id AND i.provider_user_key = ? AND i.provider_team_id = ? AND\s""";
 
@@ -66,8 +66,8 @@ final class TeamPersonAddresses {
         return jdbc
                 .query(
                         """
-                SELECT there.id, there.type FROM identity_provider own
-                JOIN identity_provider there ON there.type = own.type AND there.id <> own.id
+                SELECT there.id, there.type FROM integration_server own
+                JOIN integration_server there ON there.type = own.type AND there.id <> own.id
                 WHERE own.id = ? AND NOT EXISTS (""" + LINK_THERE + "i.account_id <> ? AND " + SIGNED_IN + ") ORDER BY there.id",
                         (rs, row) -> new Address(
                                 Objects.requireNonNull(rs.getString(2)),
@@ -91,7 +91,7 @@ final class TeamPersonAddresses {
         if (!carriesTeam(providerType, providerTeamId)) return List.of();
         return jdbc.query(
                 """
-                SELECT there.id FROM identity_provider there
+                SELECT there.id FROM integration_server there
                 WHERE there.type = ? AND NOT EXISTS (""" + LINK_THERE + "(i.account_id = ? OR " + SIGNED_IN + ")) ORDER BY there.id",
                 (rs, row) -> new PersonIdentity(rs.getLong(1), subject, providerTeamId),
                 providerType,
@@ -107,8 +107,8 @@ final class TeamPersonAddresses {
                 .query(
                         """
                 SELECT DISTINCT p.type, i.account_id
-                FROM identity i JOIN identity_provider p ON i.provider_id = p.id
-                JOIN identity_provider own ON own.type = p.type AND own.id <> p.id
+                FROM identity i JOIN integration_server p ON i.provider_id = p.id
+                JOIN integration_server own ON own.type = p.type AND own.id <> p.id
                 WHERE own.id = ? AND i.provider_user_key = ? AND i.provider_team_id = ? ORDER BY i.account_id
                 """,
                         (rs, row) -> Map.entry(Objects.requireNonNull(rs.getString(1)), rs.getLong(2)),
@@ -187,7 +187,7 @@ final class TeamPersonAddresses {
         var erased = jdbc.query(
                 """
                 SELECT DISTINCT r.provider_user_key, r.provider_team_id FROM identity_restriction r
-                JOIN identity_provider p ON r.provider_id = p.id
+                JOIN integration_server p ON r.provider_id = p.id
                 WHERE p.type = ? AND p.id <> ? AND r.kind = 'ERASED' AND r.provider_team_id <> ''
                 """,
                 (rs, row) -> PersonIdentity.of(
@@ -198,7 +198,7 @@ final class TeamPersonAddresses {
             jdbc.update(
                     """
                 INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)
-                SELECT gen_random_uuid(),there.id,?,?,'ERASED' FROM identity_provider there
+                SELECT gen_random_uuid(),there.id,?,?,'ERASED' FROM integration_server there
                 WHERE there.id = ? AND NOT EXISTS (""" + LINK_THERE + SIGNED_IN
                             + ") ON CONFLICT(provider_id,provider_user_key,provider_team_id,kind) DO NOTHING",
                     identity.subject(),

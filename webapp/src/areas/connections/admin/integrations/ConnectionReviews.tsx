@@ -1,0 +1,161 @@
+import { useId } from "react";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
+import { Section } from "@/components/patterns/page/Section";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
+import {
+	REVIEW_STATUS_DEFS,
+	shownReviewStatusDef,
+} from "@/components/practice-vocabulary/review-status-defs";
+import { Button } from "@/components/ui/button";
+import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { InlineLink } from "@/components/ui/inline-link";
+import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
+import { LoadingRegion } from "@/components/ui/loading-region";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
+import type { PanelState } from "@/lib/panel-state";
+
+interface ConnectionReviewsProps {
+	source: "GitHub" | "GitLab";
+	reading: "empty" | "waiting" | "ready" | "unavailable";
+	permission: PanelState<{ enabled: boolean; reviewsEnabled: boolean }>;
+	saving?: "allow" | "private";
+	onChange: (enabled: boolean) => void;
+	latest: PanelState<{
+		change?: {
+			title: string;
+			url?: string;
+			seenAt: Date;
+			status?: string;
+			explanation?: string;
+		};
+	}>;
+}
+
+/** The permission applies to this connection. The last review can predate a change to that permission. */
+export function ConnectionReviews({
+	source,
+	reading,
+	permission,
+	saving,
+	onChange,
+	latest,
+}: ConnectionReviewsProps) {
+	const questionId = useId();
+	const entries = source === "GitHub" ? "repositories" : "projects";
+	const changeName = source === "GitHub" ? "pull request" : "merge request";
+	const readingStatus = {
+		empty: source === "GitHub" ? "Choose repositories to review." : "Choose projects to review.",
+		waiting: "Waiting for the first sync.",
+		ready: "Ready to read",
+		unavailable: "We could not confirm what Hephaestus can read.",
+	};
+	return (
+		<Section title="Reviews">
+			<div className="space-y-4">
+				<p className="text-sm" role="status">
+					{readingStatus[reading]}
+				</p>
+				{permission.status === "loading" && (
+					<LoadingRegion label="Checking permission to comment…">
+						<Skeleton className="h-12 w-full" />
+					</LoadingRegion>
+				)}
+				{permission.status === "error" && (
+					<QueryErrorAlert title="We could not check the permission to comment" {...permission} />
+				)}
+				{permission.status === "ready" &&
+					!permission.reviewsEnabled &&
+					(reading === "ready" || reading === "waiting") && (
+						<div className="space-y-2" role="group" aria-labelledby={questionId}>
+							<p className="text-sm font-medium" id={questionId}>
+								May Hephaestus comment in these {entries}?
+							</p>
+							<p className="text-sm text-muted-foreground">
+								Both choices turn on Reviews. If you choose yes, Hephaestus can post comments,
+								reply, react, and edit its own comments. Otherwise, each author sees feedback only
+								on their private page.
+							</p>
+							<div className="flex flex-wrap gap-2">
+								<Button
+									variant="outline"
+									pending={saving === "private"}
+									disabled={saving === "allow"}
+									onClick={() => onChange(false)}
+								>
+									{saving === "private" ? "Turning on Reviews…" : "No, keep feedback private"}
+								</Button>
+								<Button
+									pending={saving === "allow"}
+									disabled={saving === "private"}
+									onClick={() => onChange(true)}
+								>
+									{saving === "allow" ? "Turning on Reviews…" : "Yes, allow comments"}
+								</Button>
+							</div>
+						</div>
+					)}
+				{permission.status === "ready" &&
+					permission.reviewsEnabled &&
+					(reading !== "empty" || permission.enabled) && (
+						<Field orientation="horizontal">
+							<FieldContent>
+								<FieldLabel>May Hephaestus comment in these {entries}?</FieldLabel>
+								<FieldDescription>
+									Hephaestus can post comments, reply, react, and edit its own comments. Turn this
+									off to keep feedback on each author’s private page.
+								</FieldDescription>
+							</FieldContent>
+							<Switch
+								checked={permission.enabled}
+								pending={saving !== undefined}
+								disabled={!permission.enabled && reading === "unavailable"}
+								onCheckedChange={(enabled, details) => {
+									details.cancel();
+									onChange(enabled);
+								}}
+							/>
+						</Field>
+					)}
+				{latest.status === "loading" && (
+					<LoadingRegion label={`Loading the latest ${changeName}…`}>
+						<Skeleton className="h-16 w-full" />
+					</LoadingRegion>
+				)}
+				{latest.status === "error" && (
+					<QueryErrorAlert title={`We could not load the latest ${changeName}`} {...latest} />
+				)}
+				{latest.status === "ready" && latest.change === undefined && reading === "ready" && (
+					<p className="text-sm text-muted-foreground">
+						Hephaestus hasn’t seen a {changeName} yet.
+					</p>
+				)}
+				{latest.status === "ready" && latest.change !== undefined && (
+					<Item variant="outline">
+						<ItemContent>
+							<ItemDescription>
+								Last {changeName} seen <RelativeTime value={latest.change.seenAt} />
+							</ItemDescription>
+							<ItemTitle className="wrap-anywhere">
+								{latest.change.url === undefined ? (
+									latest.change.title
+								) : (
+									<InlineLink href={latest.change.url}>{latest.change.title}</InlineLink>
+								)}
+							</ItemTitle>
+							{latest.change.explanation !== undefined && (
+								<ItemDescription>{latest.change.explanation}</ItemDescription>
+							)}
+						</ItemContent>
+						{latest.change.status !== undefined && (
+							<ItemActions>
+								<StatusBadge def={shownReviewStatusDef(REVIEW_STATUS_DEFS, latest.change.status)} />
+							</ItemActions>
+						)}
+					</Item>
+				)}
+			</div>
+		</Section>
+	);
+}

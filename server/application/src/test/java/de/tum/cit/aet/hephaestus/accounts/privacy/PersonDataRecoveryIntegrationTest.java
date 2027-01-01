@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.Mockito.mock;
 
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -51,13 +52,13 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredSlackParticipants;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredWorkspacePurges;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestrictedRowRepair;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
-import de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
@@ -457,7 +458,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRemoveOnlyTheRestoredGitLabApprovalOfThePersonWhenItReplaysTheirErasure() throws Exception {
         var administrator = new Account("Recovery administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         String origin = "https://gitlab.restored-review.example.test";
@@ -496,7 +497,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldStartWhileAnErasureWaitsForAnAdministratorToRemoveADeliveredCopy() throws Exception {
         var administrator = new Account("Recovery administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         long person = account("Person with a delivered copy");
@@ -545,7 +546,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     @ValueSource(booleans = {true, false})
     void shouldEraseThePersonAtTheAddressThatTheRestoreHasWhenTheFactNamesALaterOne(boolean signedIn) throws Exception {
         var administrator = new Account("Recovery administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         String name = "Listed at the former address";
@@ -653,7 +654,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     @CsvSource({"FAILED,STORE_ERASURE_FAILED", "FAILED,OPEN_WRITES_NOT_ENDED", "ERASING,STORE_ERASURE_FAILED"})
     void shouldFinishAnUnfinishedRestoredErasureBeforeTheFirstRead(String state, String failureCode) throws Exception {
         var administrator = new Account("Recovery administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         long personId = account("Erasure unfinished in the restored database");
@@ -704,32 +705,6 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
             assertThat(accounts.findById(accountId).orElseThrow().getStatus())
                     .as("no step ran before the missing administrator was found")
                     .isEqualTo(Account.Status.ACTIVE);
-    }
-
-    @Test
-    void shouldFinishAnErasureAfterTheUpgradeRemovesItsRetiredStores() throws Exception {
-        var store = new GrowingStore();
-        store.add("still in scope", null);
-        var growing = growingService(store);
-        var stopped = stoppedErasure(growing, "ERASING", null);
-        jdbc.update("""
-                UPDATE person_data_request
-                SET selections_json = (selections_json::jsonb || '{"mentor_request":{"rows":[]}}'::jsonb)::text,
-                    counts_json = (counts_json::jsonb || '{"mentor_request":2}'::jsonb)::text,
-                    completed_json = (completed_json::jsonb || '{"mentor_request":{"count":2}}'::jsonb)::text
-                WHERE id = ?
-                """, stopped.request());
-
-        // The database migration test runs the complete change set. This test exercises its request update and resumes
-        // through the server on the migrated schema.
-        String migration = PracticeMigrationFixture.statement("-refactor-one-inbox-for-questions.xml", 1);
-        PostgreSQLTestContainer.ownerJdbc()
-                .execute(migration.substring(0, migration.indexOf("DROP FUNCTION public.mentor_effect_action_owner")));
-
-        growing.run(stopped.request());
-
-        assertStopped(stopped, "COMPLETE", null, false);
-        assertThat(store.erased()).extracting(row -> row.columns().get("key")).containsExactly("still in scope");
     }
 
     /**
@@ -865,7 +840,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         store.add("before the restore", null);
         store.unresolved(true);
         var administrator = new Account("Recovery administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         long person = account("Person with an unresolved copy");
@@ -919,7 +894,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         store.add("before the restore", null);
         store.unresolved(true);
         var administrator = new Account("Recovery administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         long provider = githubProvider();
@@ -1060,7 +1035,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         var replies = new FrozenReplies();
         var service = advisedService(TestDataOwner.registry(new GrowingStore(), replies), (kind, refs) -> {});
         var administrator = new Account("Recovery administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         long person = account("Person whose erasure started after the recovery point");
@@ -1099,7 +1074,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         var replies = new FrozenReplies();
         var service = advisedService(TestDataOwner.registry(new GrowingStore(), replies), (kind, refs) -> {});
         var administrator = new Account("Recovery administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         githubProvider();
@@ -1151,7 +1126,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         var replies = new FrozenReplies();
         var service = advisedService(TestDataOwner.registry(new GrowingStore(), replies), (kind, refs) -> {});
         var administrator = new Account("Recovery administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         long provider = githubProvider();
@@ -1208,7 +1183,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         var replies = new FrozenReplies();
         var service = advisedService(TestDataOwner.registry(new GrowingStore(), replies), (kind, refs) -> {});
         var administrator = new Account("Recovery administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         long person = account("Person erased again with an added identity");
@@ -1281,7 +1256,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         var replies = new FrozenReplies();
         var service = advisedService(TestDataOwner.registry(new GrowingStore(), replies), (kind, refs) -> {});
         var administrator = new Account("Recovery administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         long person = account("Person whose earlier reply retention removed");
@@ -1402,7 +1377,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldStartWhileARestoredErasureThatNoFactNamesStillFails() throws Exception {
         var administrator = new Account("Recovery administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         long personId = account("Restored erasure that fails again");
@@ -1488,7 +1463,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldStartWhenTheRestoreLacksTheAccountOfAResolvedErasure() throws Exception {
         var administrator = new Account("Recovery administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         Path manifest = manifest("""
@@ -1571,14 +1546,14 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
     /**
      * A listed identity that the account does not link is done only when its restriction's request finished or is the
-     * account's own. A restriction of another kind, or owned by another person's request, leaves it to the administrator.
+     * account's own. An address restriction or another person's request leaves it to the administrator.
      */
     @ParameterizedTest
-    @ValueSource(strings = {"OWN_REQUEST", "OTHER_REQUEST", "HIDE_PUBLIC"})
+    @ValueSource(strings = {"OWN_REQUEST", "OTHER_REQUEST", "ERASED_ADDRESS"})
     void shouldTakeAnUnlinkedIdentityAsDoneOnlyFromItsRestrictionsRequest(String restriction, CapturedOutput output)
             throws Exception {
         var administrator = new Account("Recovery administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         long provider = githubProvider();
@@ -1595,7 +1570,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                         + " VALUES (gen_random_uuid(), ?, ?, '', ?, ?)",
                 provider,
                 subject,
-                restriction.equals("HIDE_PUBLIC") ? "HIDE_PUBLIC" : "ERASED",
+                restriction.equals("ERASED_ADDRESS") ? "ERASED_ADDRESS" : "ERASED",
                 switch (restriction) {
                     case "OWN_REQUEST" -> own;
                     case "OTHER_REQUEST" -> foreign;
@@ -1624,7 +1599,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldFinishTheErasureOfTheUnclaimedAccountThatAnEarlierStartBegan() throws Exception {
         var administrator = new Account("Recovery administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         long provider = githubProvider();
@@ -1660,7 +1635,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         long person = account("Person who deleted their account");
         long other = account("Person who still links the identity");
         var administrator = new Account("Recovery administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         String subject = Long.toString(7_000_000 + person % 1_000_000);
@@ -1690,26 +1665,6 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseThrow()
                 .getId());
-    }
-
-    /** A journal of an earlier release keeps its facts about team projects, and recovery must not stop on them. */
-    @Test
-    void shouldRecoverFromAManifestThatListsTheFactsAboutTeamProjects() throws Exception {
-        long workspace = Objects.requireNonNull(workspace("recovery-team-facts").getId());
-        Path manifest = manifest("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
-                 {"kind":"TEAM_VERSION_WITHDRAWN","refs":{"workspaceId":%1$d,"versionId":"%2$s"}},
-                 {"kind":"TEAM_REMOVED","refs":{"workspaceId":%1$d,"teamId":"%2$s"}},
-                 {"kind":"TEAM_MEMBER_REMOVED","refs":{"workspaceId":%1$d,"teamId":"%2$s","accountId":57}},
-                 {"kind":"TEAM_WORK_END_CHANGED","recordedAt":"2026-01-01T00:00:01Z",
-                  "refs":{"workspaceId":%1$d,"endScope":"TEAM_PROJECT","teamId":"%2$s","cleared":false,
-                   "endsOnDay":20877,"keepUntilDay":21062}}]}
-                """.formatted(workspace, UUID.randomUUID()));
-        var processing = new AtomicBoolean();
-        try (var context = context(manifest, processing)) {
-            context.refresh();
-            assertThat(processing).isTrue();
-        }
     }
 
     private Workspace workspace(String slug) {
@@ -1846,7 +1801,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldResumeRecoveryWhenTheJournalBucketReturns() throws Exception {
         var operator = new Account("Journal recovery operator");
-        operator.setAppRole(Account.AppRole.APP_ADMIN);
+        operator.setOrganizationAdmin(true);
         var administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(operator).getId());
         var accountId = Objects.requireNonNull(
@@ -1893,7 +1848,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReapplyAnErasureLostByARestoreBeforeProcessingStarts() throws Exception {
         var administrator = new Account("Recovery administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         var person = new Account("Restored personal name");
@@ -1944,7 +1899,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     @ValueSource(strings = {"FAILED", "ERASING"})
     void shouldResumeAnInterruptedErasureBeforeProcessingStarts(String state) throws Exception {
         var administrator = new Account("Recovery administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         long personId = Objects.requireNonNull(
@@ -2013,7 +1968,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRefuseBothExternalCopyResolutionsBeforeAnyErasure(CapturedOutput output) throws Exception {
         var administrator = new Account("Recovery administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         long personId = Objects.requireNonNull(accounts.saveAndFlush(new Account("Person with two resolutions"))
@@ -2045,7 +2000,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReapplyNativeIdentitySuppressionForAllAdaptersBeforeProcessingStarts() throws Exception {
         var administrator = new Account("Recovery administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         var inventory = beans.getBean(IdentityProviderRepository.class);
@@ -2106,7 +2061,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldTakeAnErasedPersonOffARestoredOutlineDocumentAndKeepTheTeamsWords() throws Exception {
         var administrator = new Account("Recovery administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         String server = "https://recovery-team-wiki.example.test";
@@ -2173,7 +2128,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepProcessingStoppedAndHidePrivateInputWhenAStoreFails(CapturedOutput output) throws Exception {
         var administrator = new Account("Recovery administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         long personId = Objects.requireNonNull(
@@ -2243,7 +2198,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 beans.getBean(MeterRegistry.class),
                 journal,
                 shipping,
-                replyDeletions);
+                replyDeletions,
+                mock(TextErasure.class));
         var initialized = beans.getAutowireCapableBeanFactory()
                 .initializeBean(unadvised, "recoveryService" + System.identityHashCode(unadvised));
         return PersonDataService.class.cast(initialized);
@@ -2391,7 +2347,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
     private StoppedErasure stoppedErasure(PersonDataService stopping, String state, @Nullable String failureCode) {
         var administrator = new Account("Recovery administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        administrator.setOrganizationAdmin(true);
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         long person = account("Person whose erasure is " + state + " with " + failureCode);

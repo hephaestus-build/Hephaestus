@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.profile.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.reviews.feedback.dto.OwnFeedbackRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.check.dto.CheckListDTO;
+import de.tum.cit.aet.hephaestus.reviews.feedback.dto.OwnFeedbackRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.OutcomeVectorDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.OwnItemTraceDTO;

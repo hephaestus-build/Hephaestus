@@ -13,9 +13,9 @@ import org.springframework.data.repository.query.Param;
 /** The rows of {@link ArtifactRecords}, which binds the owner of each call before it. */
 interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
 
-    interface StoredRow {
-        UUID getId();
+    interface StoredRow extends CandidateRow {
 
+        @Nullable
         Instant getExpiresAt();
 
         String getState();
@@ -28,6 +28,8 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
 
         @Nullable
         UUID getReviewId();
+
+        byte @Nullable [] getObjectKey();
 
         String[] getSources();
 
@@ -57,16 +59,17 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
         Long getAccountId();
     }
 
+    @SuppressWarnings("ArrayRecordComponent") // The byte array is a PostgreSQL parameter for a single insert.
     record Reservation(
             UUID id,
             String requestKey,
-            Instant expiresAt,
+            @Nullable Instant expiresAt,
             String metadata,
             @Nullable UUID reviewId) {}
 
-    @NativeQuery("""
-            SELECT a.id,a.expires_at AS expiresAt,a.state,a.object_version AS objectVersion,
-              CAST(a.metadata AS text) AS metadata,a.review_id AS reviewId,
+    String STORED = """
+            SELECT a.id,a.request_key AS requestKey,a.expires_at AS expiresAt,a.state,a.object_version AS objectVersion,
+              CAST(a.metadata AS text) AS metadata,a.review_id AS reviewId,a.object_key AS objectKey,
               ARRAY(SELECT d.source_key FROM artifact_dependency d
                     WHERE d.workspace_id=a.workspace_id AND d.artifact_id=a.id AND d.source_key IS NOT NULL
                       AND d.ordinal<""" + ArtifactDependency.FIRST_ADDED + """
@@ -75,8 +78,10 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
                     WHERE d.workspace_id=a.workspace_id AND d.artifact_id=a.id AND d.account_id IS NOT NULL
                       AND d.ordinal<0
                     ORDER BY d.ordinal DESC) AS people
-            FROM artifact a WHERE a.workspace_id=:workspaceId AND a.request_key=:requestKey
-            """)
+            FROM artifact a WHERE a.workspace_id=:workspaceId
+            """;
+
+    @NativeQuery(STORED + " AND a.request_key=:requestKey")
     Optional<StoredRow> find(@Param("workspaceId") long workspaceId, @Param("requestKey") String requestKey);
 
     @NativeQuery("SELECT request_key FROM artifact WHERE workspace_id=:workspaceId AND id=:id")
@@ -90,7 +95,7 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
 
     @NativeQuery("""
             SELECT id FROM artifact WHERE workspace_id=:workspaceId AND id=:id AND state='ready'
-            AND expires_at>clock_timestamp() FOR SHARE
+            AND (expires_at IS NULL OR expires_at>clock_timestamp()) FOR SHARE
             """)
     Optional<UUID> lockReady(@Param("workspaceId") long workspaceId, @Param("id") UUID id);
 
@@ -98,9 +103,11 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
     @Modifying
     @NativeQuery("""
             WITH inserted AS (
-                INSERT INTO artifact(workspace_id,id,request_key,state,created_at,expires_at,metadata,review_id)
-                VALUES (:workspaceId,:#{#copy.id()},:#{#copy.requestKey()},'pending',now(),:#{#copy.expiresAt()},
-                        CAST(:#{#copy.metadata()} AS jsonb),CAST(:#{#copy.reviewId()} AS uuid))
+                INSERT INTO artifact(workspace_id,id,request_key,state,created_at,expires_at,metadata,review_id,object_key,unreferenced_at)
+                VALUES (:workspaceId,:#{#copy.id()},:#{#copy.requestKey()},
+                        CASE WHEN CAST(:#{#copy.metadata()} AS jsonb)->'pin'->>'ciphertext' IS NULL
+                             THEN 'pending' ELSE 'ready' END, now(),:#{#copy.expiresAt()},
+                        CAST(:#{#copy.metadata()} AS jsonb),CAST(:#{#copy.reviewId()} AS uuid),:sealed,now())
                 ON CONFLICT (workspace_id,request_key) DO NOTHING
                 RETURNING workspace_id,id
             )
@@ -114,8 +121,67 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
     int reserve(
             @Param("workspaceId") long workspaceId,
             @Param("copy") Reservation copy,
+            @Param("sealed") byte[] sealed,
             @Param("sources") String[] sources,
             @Param("accounts") Long[] accounts);
+
+    @Modifying
+    @NativeQuery("""
+            UPDATE artifact SET unreferenced_at=NULL WHERE workspace_id=:workspaceId AND id=:id AND state='ready'
+            """)
+    int retain(@Param("workspaceId") long workspaceId, @Param("id") UUID id);
+
+    @Modifying
+    @NativeQuery("""
+            INSERT INTO artifact_reference(workspace_id,artifact_id,owner_kind,owner_id,authority,read_at,address,connection_id,item_id)
+            VALUES (:workspaceId,:object,:kind,:owner,:authority,now(),CAST(:address AS jsonb),:connectionId,
+                    CASE WHEN :kind='WORK' THEN CAST(CAST(:address AS jsonb)->'address'->>'item' AS bigint) END)
+            ON CONFLICT (workspace_id,artifact_id,owner_kind,owner_id)
+            DO UPDATE SET address=excluded.address
+            WHERE artifact_reference.authority=excluded.authority AND artifact_reference.address->'address'=excluded.address->'address'
+            """)
+    int recordRead(@Param("workspaceId") long workspaceId, @Param("object") UUID object,
+            @Param("kind") String kind, @Param("owner") UUID owner, @Param("authority") String authority,
+            @Param("address") String address, @Param("connectionId") @Nullable Long connectionId);
+
+    @NativeQuery("""
+            SELECT a.id FROM artifact a JOIN artifact_reference r
+              ON r.workspace_id=a.workspace_id AND r.artifact_id=a.id
+            WHERE a.workspace_id=:workspaceId AND r.owner_kind=:kind AND r.owner_id=:owner
+            ORDER BY a.id FOR UPDATE OF a
+            """)
+    List<UUID> owned(@Param("workspaceId") long workspaceId, @Param("kind") String kind, @Param("owner") UUID owner);
+
+    @Modifying
+    @NativeQuery("""
+            DELETE FROM artifact_reference WHERE workspace_id=:workspaceId AND owner_kind=:kind AND owner_id=:owner
+              AND artifact_id=ANY(CAST(:ids AS uuid[]))
+            """)
+    int release(@Param("workspaceId") long workspaceId, @Param("kind") String kind, @Param("owner") UUID owner,
+            @Param("ids") UUID[] ids);
+
+    @Modifying
+    @NativeQuery("""
+            UPDATE artifact a SET unreferenced_at=now() WHERE a.workspace_id=:workspaceId
+              AND a.id=ANY(CAST(:ids AS uuid[])) AND NOT EXISTS (
+                SELECT 1 FROM artifact_reference r WHERE r.workspace_id=a.workspace_id AND r.artifact_id=a.id)
+            """)
+    int unreferenced(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
+
+    @NativeQuery("""
+            SELECT CAST(jsonb_build_object('object',artifact_id,'address',address->'address') AS text)
+            FROM artifact_reference WHERE workspace_id=:workspaceId AND authority=:authority ORDER BY read_at,artifact_id
+            """)
+    List<String> reads(@Param("workspaceId") long workspaceId, @Param("authority") String authority);
+
+    @NativeQuery("""
+            SELECT DISTINCT CAST(jsonb_build_object('object',artifact_id,'connectionId',address->'connectionId',
+                       'address',address->'address') AS text) AS occurrence
+            FROM artifact_reference WHERE workspace_id=:workspaceId
+              AND address->'targets' @> jsonb_build_array(CAST(:target AS text))
+            ORDER BY occurrence LIMIT 501
+            """)
+    List<String> referring(@Param("workspaceId") long workspaceId, @Param("target") String target);
 
     /** Adds people to the copy whom it does not name yet. */
     @Modifying
@@ -150,7 +216,7 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
     @Modifying
     @NativeQuery("""
             UPDATE artifact SET state='ready',object_version=:version
-            WHERE workspace_id=:workspaceId AND id=:id AND state='pending' AND expires_at>now()
+            WHERE workspace_id=:workspaceId AND id=:id AND state='pending' AND object_key IS NOT NULL AND (expires_at IS NULL OR expires_at>clock_timestamp())
             """)
     int publish(@Param("workspaceId") long workspaceId, @Param("id") UUID id, @Param("version") String version);
 
@@ -162,12 +228,18 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
               FROM artifact WHERE workspace_id=:workspaceId AND id=ANY(CAST(:ids AS uuid[]))
               AND (metadata IS NOT NULL OR (NOT :expired AND review_id IS NOT NULL))
               ORDER BY id FOR UPDATE
+            ), detached AS (
+              DELETE FROM artifact_reference r USING due
+              WHERE r.workspace_id=due.workspace_id AND r.artifact_id=due.id
             ), removed AS (
               DELETE FROM artifact_dependency d USING due
               WHERE NOT due.keep_link AND d.workspace_id=due.workspace_id AND d.artifact_id=due.id
             )
             UPDATE artifact a SET state=CASE WHEN :expired THEN 'expired' ELSE 'deleted' END,
-                   metadata=NULL,object_version=NULL,
+                   metadata=NULL,object_version=NULL,object_key=NULL,
+                   erased_at=CASE WHEN a.metadata->'pin'->>'ciphertext' IS NOT NULL THEN now() ELSE a.erased_at END,
+                   request_key=CASE WHEN :expired AND a.metadata->>'authority'='part'
+                                    THEN CAST(a.id AS text) ELSE a.request_key END,
                    review_id=CASE WHEN due.keep_link THEN a.review_id END
             FROM due WHERE a.workspace_id=due.workspace_id AND a.id=due.id
             """)
@@ -231,6 +303,9 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
             SELECT id,request_key AS requestKey,CASE WHEN state='ready' THEN review_id END AS reviewId FROM artifact
             WHERE workspace_id=:workspaceId AND erased_at IS NULL
               AND (state IN ('deleted','expired') OR expires_at<=now()
+                OR (state='ready' AND expires_at IS NULL AND unreferenced_at<=now()-interval '1 day'
+                    AND NOT EXISTS (SELECT 1 FROM artifact_reference r
+                        WHERE r.workspace_id=artifact.workspace_id AND r.artifact_id=artifact.id))
                 OR (state='pending' AND created_at<now()-interval '5 minutes'
                   AND metadata->>'authority' IS DISTINCT FROM :detail))
             ORDER BY expires_at,id LIMIT :limit
@@ -244,4 +319,55 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
             WHERE workspace_id=:workspaceId AND id=:id AND metadata IS NULL
             """)
     int removed(@Param("workspaceId") long workspaceId, @Param("id") UUID id);
+
+    @NativeQuery(STORED + """
+              AND a.id>CAST(:after AS uuid) AND a.state='ready'
+              AND (a.expires_at IS NULL OR a.expires_at>clock_timestamp())
+              AND (a.metadata->>'authority' IN ('part','run-detail') OR
+                   a.metadata->'pin'->'manifest'->>'id'=CAST(a.id AS text))
+              AND :own = EXISTS (SELECT 1 FROM artifact_dependency writer
+                    WHERE writer.workspace_id=:workspaceId AND writer.artifact_id=a.id
+                      AND writer.source_key=ANY(CAST(:writers AS text[])))
+            ORDER BY a.id LIMIT 100
+            """)
+    List<StoredRow> page(@Param("workspaceId") long workspaceId, @Param("after") UUID after,
+            @Param("writers") String[] writers, @Param("own") boolean own);
+
+    @NativeQuery("""
+            SELECT id,request_key AS requestKey,review_id AS reviewId FROM artifact
+            WHERE workspace_id=:workspaceId AND (id=:id OR metadata->'pin'->'manifest'->>'id'=CAST(:id AS text))
+            """)
+    List<CandidateRow> family(@Param("workspaceId") long workspaceId, @Param("id") UUID id);
+
+    @NativeQuery("""
+            SELECT owner_id FROM artifact_reference
+            WHERE workspace_id=:workspaceId AND artifact_id=:id AND owner_kind=:kind
+            """)
+    List<UUID> owners(@Param("workspaceId") long workspaceId, @Param("id") UUID id, @Param("kind") String kind);
+
+    @Modifying
+    @NativeQuery("""
+            INSERT INTO artifact_reference(workspace_id,artifact_id,owner_kind,owner_id,authority,read_at,address,connection_id,item_id)
+            SELECT workspace_id,:replacement,owner_kind,owner_id,authority,read_at,address,connection_id,item_id FROM artifact_reference
+            WHERE workspace_id=:workspaceId AND artifact_id=:id AND owner_kind IN ('WORK','CASE')
+            ON CONFLICT (workspace_id,artifact_id,owner_kind,owner_id) DO NOTHING
+            """)
+    int move(@Param("workspaceId") long workspaceId, @Param("id") UUID id, @Param("replacement") UUID replacement);
+
+    interface KeyRow {
+        UUID getId();
+
+        byte[] getObjectKey();
+    }
+
+    @NativeQuery("""
+            SELECT id,object_key AS objectKey FROM artifact
+            WHERE workspace_id=:workspaceId AND object_key IS NOT NULL AND id>:after
+            ORDER BY id LIMIT 256 FOR UPDATE
+            """)
+    List<KeyRow> lockKeys(@Param("workspaceId") long workspaceId, @Param("after") UUID after);
+
+    @Modifying
+    @NativeQuery("UPDATE artifact SET object_key=:sealed WHERE workspace_id=:workspaceId AND id=:id AND object_key IS NOT NULL")
+    int reseal(@Param("workspaceId") long workspaceId, @Param("id") UUID id, @Param("sealed") byte[] sealed);
 }

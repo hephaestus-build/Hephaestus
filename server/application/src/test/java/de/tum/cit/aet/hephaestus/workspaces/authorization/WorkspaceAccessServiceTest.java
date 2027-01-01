@@ -186,7 +186,7 @@ class WorkspaceAccessServiceTest {
     }
 
     @Test
-    void hasRole_WithSuperAdminAndMemberRole_AllowsAdminAccess() {
+    void hasRole_WithSuperAdminAndMemberRole_DeniesAdminAccess() {
         // Given: Global admin user who is also a MEMBER of the workspace
         SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
                 "admin-123", new String[] {"app_admin"}, "super-admin-token"));
@@ -196,9 +196,8 @@ class WorkspaceAccessServiceTest {
                 );
         WorkspaceContextHolder.setContext(context);
 
-        // When & Then: Global admin can access ADMIN endpoints even though workspace role is MEMBER
         assertThat(accessService.hasRole(WorkspaceRole.MEMBER)).isTrue();
-        assertThat(accessService.hasRole(WorkspaceRole.ADMIN)).isTrue();
+        assertThat(accessService.hasRole(WorkspaceRole.ADMIN)).isFalse();
         assertThat(accessService.hasRole(WorkspaceRole.OWNER)).isFalse();
     }
 

@@ -23,8 +23,7 @@ class ResearchPropertiesTest extends BaseUnitTest {
     @Test
     void shouldAcceptAHigherMinimum() {
         context.withPropertyValues("hephaestus.research.min-people=25")
-                .run(check -> assertThat(
-                                check.getBean(ResearchProperties.class).minPeople())
+                .run(check -> assertThat(check.getBean(ResearchProperties.class).minPeople())
                         .isEqualTo(25));
     }
 

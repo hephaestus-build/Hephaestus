@@ -381,8 +381,9 @@ public interface CheckRepository extends JpaRepository<ReviewCheck, UUID>, Check
      * their items and practices: {@link #keepReplaced} can write those.
      */
     @Query(
-            value = "SELECT r.id FROM review_check r WHERE r.workspace_id=:workspaceId AND (r.item_id, r.practice_id) IN "
-                    + WORK_OF_IDS + " ORDER BY r.id FOR UPDATE",
+            value =
+                    "SELECT r.id FROM review_check r WHERE r.workspace_id=:workspaceId AND (r.item_id, r.practice_id) IN "
+                            + WORK_OF_IDS + " ORDER BY r.id FOR UPDATE",
             nativeQuery = true)
     List<UUID> lockInIdOrder(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
 
@@ -404,8 +405,9 @@ public interface CheckRepository extends JpaRepository<ReviewCheck, UUID>, Check
      * waits for this lock and not for {@code FOR KEY SHARE}.
      */
     @Query(
-            value = "SELECT r.id FROM review_check r WHERE r.workspace_id=:workspaceId AND r.id=ANY(CAST(:ids AS uuid[]))"
-                    + " ORDER BY r.id FOR SHARE",
+            value =
+                    "SELECT r.id FROM review_check r WHERE r.workspace_id=:workspaceId AND r.id=ANY(CAST(:ids AS uuid[]))"
+                            + " ORDER BY r.id FOR SHARE",
             nativeQuery = true)
     List<UUID> shareInIdOrder(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
 
@@ -430,19 +432,22 @@ public interface CheckRepository extends JpaRepository<ReviewCheck, UUID>, Check
 
     /** Share-locks the checks, and those that sighted the problems, in id order, until the transaction ends. */
     @Query(
-            value = "SELECT r.id FROM review_check r WHERE r.workspace_id=:workspaceId AND (r.id=ANY(CAST(:ids AS uuid[]))"
-                    + " OR r.id IN (SELECT s.check_id FROM " + ProblemHistory.ROWS + " s WHERE s.workspace_id=:workspaceId"
-                    + " AND s.problem_id=ANY(CAST(:problemIds AS uuid[]))))"
-                    + " ORDER BY r.id FOR SHARE",
+            value =
+                    "SELECT r.id FROM review_check r WHERE r.workspace_id=:workspaceId AND (r.id=ANY(CAST(:ids AS uuid[]))"
+                            + " OR r.id IN (SELECT s.check_id FROM " + ProblemHistory.ROWS
+                            + " s WHERE s.workspace_id=:workspaceId"
+                            + " AND s.problem_id=ANY(CAST(:problemIds AS uuid[]))))"
+                            + " ORDER BY r.id FOR SHARE",
             nativeQuery = true)
     List<UUID> shareWithProblemsInIdOrder(
             @Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids, @Param("problemIds") UUID[] problemIds);
 
     /** The checks among {@code ids} that no feedback cites, read after the caller locked them. */
     @Query(
-            value = "SELECT r.id FROM review_check r WHERE r.workspace_id=:workspaceId AND r.id=ANY(CAST(:ids AS uuid[]))"
-                    + " AND NOT EXISTS(SELECT 1 FROM text_source b WHERE b.workspace_id=r.workspace_id"
-                    + " AND b.check_id=r.id) ORDER BY r.id",
+            value =
+                    "SELECT r.id FROM review_check r WHERE r.workspace_id=:workspaceId AND r.id=ANY(CAST(:ids AS uuid[]))"
+                            + " AND NOT EXISTS(SELECT 1 FROM text_source b WHERE b.workspace_id=r.workspace_id"
+                            + " AND b.check_id=r.id) ORDER BY r.id",
             nativeQuery = true)
     List<UUID> withoutFeedbackBasis(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
 

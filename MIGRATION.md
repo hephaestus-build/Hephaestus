@@ -379,7 +379,7 @@ The migration gives every browser sign-in one session id that stays the same whi
 #### 🔴 Stop every role for Slack delivery keys
 
 - **When:** before the window, in the window
-- **Action:** Retry failed Slack channel activations, drain started Slack writes and stop every runtime role before you upgrade. Follow [Drain Slack posts before upgrade](https://docs.hephaestus.build/admin/upgrade-notes/slack-delivery-keys).
+- **Action:** Retry failed Slack channel activations, drain started Slack writes and stop every runtime role before you upgrade. Follow [Drain Slack posts before upgrade](https://docs.hephaestus.build/admin/upgrade-to-1-0).
 
 #### 🔴 Update the Slack app descriptions and suggested prompts
 
@@ -438,7 +438,7 @@ Then start the previous release with its signed release lock.
 #### 🔴 Stop every role for the work-copy marker upgrade
 
 - **When:** before the window, in the window
-- **Action:** Let started writes settle on the old release. Follow the [stopped upgrade procedure](https://docs.hephaestus.build/admin/upgrade-notes/work-copy-delivery-keys).
+- **Action:** Let started writes settle on the old release. Follow the [stopped upgrade procedure](https://docs.hephaestus.build/admin/upgrade-to-1-0).
 
 ### v1.0.0-rc.29
 
@@ -564,7 +564,7 @@ A person erasure and a source erasure now hold a lock that a conversation's writ
 - **When:** before the window
 - **Action:** If your values set `privacyJournal.retention` to 24 hours or less, set it to a longer value, or remove it to keep the default of 35 days.
 
-A journal fact can commit up to 24 hours after the server records it. The journal now keeps each fact for at least that long, so that a restore can replay every fact that it lost. The server does not start with a retention of 24 hours or less. See [Privacy journal](https://docs.hephaestus.build/admin/upgrade-notes/privacy-journal).
+A journal fact can commit up to 24 hours after the server records it. The journal now keeps each fact for at least that long, so that a restore can replay every fact that it lost. The server does not start with a retention of 24 hours or less. See [Privacy journal](https://docs.hephaestus.build/admin/upgrade-to-1-0).
 
 #### 🔴 Stop every role before current observations follow their setup
 
@@ -614,7 +614,7 @@ Version 6 lists privacy facts in the shape of journal objects, not one list per 
 
 A copy on the work that a review sends on its own is now withheld with the stop reason `DEADLINE_PASSED` when it cannot start posting within two hours of the review.
 A server of an earlier release cannot read that stop reason, so old and new servers cannot run together.
-Follow the [copy deadline upgrade note](https://docs.hephaestus.build/admin/upgrade-notes/copy-deadline) to check the result.
+Follow the [copy deadline upgrade note](https://docs.hephaestus.build/admin/upgrade-to-1-0) to check the result.
 
 ### v1.0.0-rc.24
 
@@ -712,7 +712,7 @@ Older versions cannot read the new reason that records when an open GitLab merge
 - **When:** in the window
 - **Action:** Use the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). The migration gives each practice version its identity. A server of the previous release writes versions without one.
 
-Follow the [practice identity upgrade note](https://docs.hephaestus.build/admin/upgrade-notes/practice-identity) to check the result.
+Follow the [practice identity upgrade note](https://docs.hephaestus.build/admin/upgrade-to-1-0) to check the result.
 
 ### v1.0.0-rc.16
 
@@ -721,14 +721,14 @@ Follow the [practice identity upgrade note](https://docs.hephaestus.build/admin/
 - **When:** in the window
 - **Action:** Stop all runtime roles and wait for all run and action leases to expire.
 
-Follow the [person row-level security upgrade note](https://docs.hephaestus.build/admin/upgrade-notes/person-row-level-security).
+Follow the [person row-level security upgrade note](https://docs.hephaestus.build/admin/upgrade-to-1-0).
 
 #### 🔴 Stop every role before the authorization recheck
 
 - **When:** in the window
 - **Action:** Stop all runtime roles before the migration, and start only servers of the new release.
 
-Follow the [authorization recheck upgrade note](https://docs.hephaestus.build/admin/upgrade-notes/authorization-recheck).
+Follow the [authorization recheck upgrade note](https://docs.hephaestus.build/admin/upgrade-to-1-0).
 
 #### 🔴 Stop every role before conversation rows record their account
 
@@ -738,7 +738,7 @@ Follow the [authorization recheck upgrade note](https://docs.hephaestus.build/ad
 #### 🔴 Stop every role to rename the practice review person fields
 
 - **When:** before the window, in the window
-- **Action:** Update clients to use the [1.0 practice review field names](https://docs.hephaestus.build/admin/upgrade-notes/04-person-vocabulary) before the window. Stop every role before you start the upgrade.
+- **Action:** Update clients to use the [1.0 practice review field names](https://docs.hephaestus.build/admin/upgrade-to-1-0) before the window. Stop every role before you start the upgrade.
 
 #### 🔴 Stop every role before you enable the journal bucket
 
@@ -750,7 +750,7 @@ The chart uses the backup bucket for the privacy journal by default. Use the sep
 #### 🔴 Create the backup reporter credential
 
 - **When:** before the window
-- **Action:** For a chart-managed PostgreSQL backup, rerun the release key setup with backups enabled. See [privacy journal retention](https://docs.hephaestus.build/admin/upgrade-notes/privacy-journal).
+- **Action:** For a chart-managed PostgreSQL backup, rerun the release key setup with backups enabled. See [privacy journal retention](https://docs.hephaestus.build/admin/upgrade-to-1-0).
 
 This adds the `DATABASE_BACKUP_REPORTER_PASSWORD` key to the release Secret.
 The role setup uses it to give the backup Jobs a login that writes only the oldest recovery point.
@@ -1060,11 +1060,11 @@ It sets `deploymentEnvironment` to `dev`, not `preview`. If your telemetry or al
 #### 🔴 Stop every role to drain legacy reviews
 
 - **When:** before the window
-- **Action:** Follow [Drain legacy reviews before removing gateway affinity](https://docs.hephaestus.build/admin/upgrade-to-1-0#drain-legacy-reviews-before-removing-gateway-affinity).
+- **Action:** Follow [Drain legacy reviews before removing gateway affinity](https://docs.hephaestus.build/admin/upgrade-to-1-0).
 
 Before this first upgrade, stop the old servers and let their review drain finish. Keep PostgreSQL running.
 Do not start target servers until no `REVIEW_COMPOSE` run has a live lease.
-Follow [Drain legacy reviews before removing gateway affinity](https://docs.hephaestus.build/admin/upgrade-to-1-0#drain-legacy-reviews-before-removing-gateway-affinity).
+Follow [Drain legacy reviews before removing gateway affinity](https://docs.hephaestus.build/admin/upgrade-to-1-0).
 An old server held each claim decision in its own memory, so the target cannot read it. Later rolling upgrades keep the same decision across server replicas.
 
 Set `server.databasePool.maximumPoolSize` to `auto`, or raise an explicit override to the chart's validated floor.
@@ -1254,9 +1254,9 @@ Series with the old names stop at the upgrade.
 #### 🔴 Stop every role to drain legacy reviews before removing gateway affinity
 
 - **When:** before the window
-- **Action:** Follow [Drain legacy reviews before removing gateway affinity](https://docs.hephaestus.build/admin/upgrade-to-1-0#drain-legacy-reviews-before-removing-gateway-affinity).
+- **Action:** Follow [Drain legacy reviews before removing gateway affinity](https://docs.hephaestus.build/admin/upgrade-to-1-0).
 
-Follow [Drain legacy reviews before removing gateway affinity](https://docs.hephaestus.build/admin/upgrade-to-1-0#drain-legacy-reviews-before-removing-gateway-affinity). The drain now also covers `REVIEW` runs. One stopped window serves both this change and the durable composition claim.
+Follow [Drain legacy reviews before removing gateway affinity](https://docs.hephaestus.build/admin/upgrade-to-1-0). The drain now also covers `REVIEW` runs. One stopped window serves both this change and the durable composition claim.
 Do not start the target servers until no `REVIEW` or `REVIEW_COMPOSE` run has a live lease.
 A rolling update is not safe for this first upgrade: an older active attempt has no published preparation checkpoint, so another server cannot continue it. Queued work stays queued.
 The upgrade changes no schema. Later rolling upgrades keep every active run and lease.
@@ -2270,7 +2270,7 @@ Restart the upgraded roles only after it completes.
 
 The reconciler verifies a release with the tooling of the release before it. Tooling from before 1.0.0-rc.4 expects five chart images, and 1.0.0-rc.4 has nine, so it stops each run with `does not pin the v1.0.0-rc.4 images`. The running release is not affected. Helm installs that do not use pull-based deployment need no action.
 
-Follow [Hosts with reconciler tooling from before 1.0.0-rc.4](https://docs.hephaestus.build/admin/upgrade-to-1-0#hosts-with-reconciler-tooling-from-before-100-rc4) once, after the host runs 1.0.0-rc.4 or later, and before you resume the timer.
+Follow [Hosts with reconciler tooling from before 1.0.0-rc.4](https://docs.hephaestus.build/admin/upgrade-to-1-0) once, after the host runs 1.0.0-rc.4 or later, and before you resume the timer.
 
 #### 🔴 Stop every role before product feedback renames its stored states
 

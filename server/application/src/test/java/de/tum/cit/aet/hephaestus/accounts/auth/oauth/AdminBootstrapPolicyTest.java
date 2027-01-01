@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.Arrays;
 import org.jspecify.annotations.Nullable;
@@ -23,19 +24,39 @@ class AdminBootstrapPolicyTest extends BaseUnitTest {
         return new AdminBootstrapPolicy(props);
     }
 
+    private static boolean promote(
+            AdminBootstrapPolicy policy,
+            @Nullable String registration,
+            @Nullable String subject,
+            @Nullable String login) {
+        return new OrganizationContext(1, "first.example", true)
+                .bind()
+                .call(() -> policy.shouldPromote(registration, subject, login));
+    }
+
+    @Test
+    void shouldRefuseMatchingSubjectsOutsideTheFirstOrganization() {
+        var policy = policy("github:1234567");
+        assertThat(policy.shouldPromote("github", "1234567", null)).isFalse();
+        new OrganizationContext(2, "second.example", false)
+                .bind()
+                .run(() -> assertThat(policy.shouldPromote("github", "1234567", null))
+                        .isFalse());
+    }
+
     @Test
     void matchesByStableSubject() {
         AdminBootstrapPolicy p = policy("github:1234567", "gitlab-lrz:42");
-        assertThat(p.shouldPromote("github", "1234567", "octocat")).isTrue();
-        assertThat(p.shouldPromote("gitlab-lrz", "42", null)).isTrue();
+        assertThat(promote(p, "github", "1234567", "octocat")).isTrue();
+        assertThat(promote(p, "gitlab-lrz", "42", null)).isTrue();
     }
 
     @Test
     void matchesByUsernameCaseInsensitive() {
         AdminBootstrapPolicy p = policy("gitlab-lrz:@m.mustermann", "github:@Octocat");
-        assertThat(p.shouldPromote("gitlab-lrz", "999", "m.mustermann")).isTrue();
-        assertThat(p.shouldPromote("github", "888", "octocat")).isTrue(); // listed @Octocat, login octocat
-        assertThat(p.shouldPromote("github", "888", "OCTOCAT")).isTrue();
+        assertThat(promote(p, "gitlab-lrz", "999", "m.mustermann")).isTrue();
+        assertThat(promote(p, "github", "888", "octocat")).isTrue(); // listed @Octocat, login octocat
+        assertThat(promote(p, "github", "888", "OCTOCAT")).isTrue();
     }
 
     @Test
@@ -43,44 +64,44 @@ class AdminBootstrapPolicyTest extends BaseUnitTest {
         AdminBootstrapPolicy p = policy("github:@octocat");
         // The literal "octocat" must not be matched as a subject, and the @ form must not match a
         // different login.
-        assertThat(p.shouldPromote("github", "octocat", "someone-else")).isFalse();
-        assertThat(p.shouldPromote("github", "123", "mona")).isFalse();
+        assertThat(promote(p, "github", "octocat", "someone-else")).isFalse();
+        assertThat(promote(p, "github", "123", "mona")).isFalse();
     }
 
     @Test
     void rejectsNonListedOrCrossProvider() {
         AdminBootstrapPolicy p = policy("github:1234567", "gitlab-lrz:@jdoe");
-        assertThat(p.shouldPromote("github", "9999999", "x")).isFalse(); // different subject
-        assertThat(p.shouldPromote("gitlab-lrz", "1234567", "x")).isFalse(); // right subject, wrong provider
-        assertThat(p.shouldPromote("github", "1", "jdoe")).isFalse(); // username listed only for gitlab-lrz
+        assertThat(promote(p, "github", "9999999", "x")).isFalse(); // different subject
+        assertThat(promote(p, "gitlab-lrz", "1234567", "x")).isFalse(); // right subject, wrong provider
+        assertThat(promote(p, "github", "1", "jdoe")).isFalse(); // username listed only for gitlab-lrz
     }
 
     @Test
     void emptyOrNullAllowlistNeverPromotes_andNotConfigured() {
         assertThat(policy().isConfigured()).isFalse();
-        assertThat(policy().shouldPromote("github", "1", "x")).isFalse();
-        assertThat(policy((String[]) null).shouldPromote("github", "1", "x")).isFalse();
+        assertThat(promote(policy(), "github", "1", "x")).isFalse();
+        assertThat(promote(policy((String[]) null), "github", "1", "x")).isFalse();
     }
 
     @Test
     void nullRegistrationIsFalse() {
         AdminBootstrapPolicy p = policy("github:@octocat");
-        assertThat(p.shouldPromote(null, "1", "octocat")).isFalse();
+        assertThat(promote(p, null, "1", "octocat")).isFalse();
         assertThat(p.isConfigured()).isTrue();
     }
 
     @Test
     void trimsWhitespaceAndIgnoresMalformedEntries() {
         AdminBootstrapPolicy p = policy("  github:@octocat  ", "", "noColon", "github:", ":42", "gitlab-lrz:@");
-        assertThat(p.shouldPromote("github", "1", "octocat")).isTrue(); // trimmed entry still matches
-        assertThat(p.shouldPromote("github", "", null)).isFalse(); // "github:" dropped
-        assertThat(p.shouldPromote("", "42", null)).isFalse(); // ":42" dropped
-        assertThat(p.shouldPromote("gitlab-lrz", "9", "")).isFalse(); // "gitlab-lrz:@" (blank handle) dropped
+        assertThat(promote(p, "github", "1", "octocat")).isTrue(); // trimmed entry still matches
+        assertThat(promote(p, "github", "", null)).isFalse(); // "github:" dropped
+        assertThat(promote(p, "", "42", null)).isFalse(); // ":42" dropped
+        assertThat(promote(p, "gitlab-lrz", "9", "")).isFalse(); // "gitlab-lrz:@" (blank handle) dropped
     }
 
     @Test
     void subjectWithColonsKeepsEverythingAfterFirstColon() {
         AdminBootstrapPolicy p = policy("custom:urn:weird:99");
-        assertThat(p.shouldPromote("custom", "urn:weird:99", null)).isTrue();
+        assertThat(promote(p, "custom", "urn:weird:99", null)).isTrue();
     }
 }

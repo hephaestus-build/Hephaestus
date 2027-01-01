@@ -7,10 +7,10 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.decision.FeedbackDecisionRep
 import de.tum.cit.aet.hephaestus.mentoring.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackClosedBy;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.profile.OverviewWindow;
-import de.tum.cit.aet.hephaestus.reviews.profile.ProfileFeedbackFacts;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckView;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckViewQuery;
+import de.tum.cit.aet.hephaestus.reviews.profile.OverviewWindow;
+import de.tum.cit.aet.hephaestus.reviews.profile.ProfileFeedbackFacts;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProfileChangeResolvedBy;
 import java.time.Instant;
 import java.util.Collection;

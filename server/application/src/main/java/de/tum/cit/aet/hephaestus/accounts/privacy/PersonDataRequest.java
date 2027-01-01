@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationOwned;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -26,7 +27,7 @@ import org.jspecify.annotations.Nullable;
 @Table(name = "person_data_request", indexes = @Index(name = "idx_person_data_request_state", columnList = "state"))
 @Getter
 @Setter
-public class PersonDataRequest {
+public class PersonDataRequest extends OrganizationOwned {
     @Id
     private UUID id = UUID.randomUUID();
 

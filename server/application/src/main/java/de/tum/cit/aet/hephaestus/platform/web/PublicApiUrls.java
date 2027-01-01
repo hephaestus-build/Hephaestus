@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.platform.web;
 
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import java.net.URI;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -21,24 +22,28 @@ public class PublicApiUrls {
     }
 
     public URI uri(String pathTemplate, Object... variables) {
-        return build(baseUrl, pathTemplate, variables);
+        return build(OrganizationContext.publicAddress(URI.create(baseUrl)).toString(), pathTemplate, variables);
     }
 
     /** Receiver routes use the origin without the API proxy prefix. */
     public URI originUri(String pathTemplate, Object... variables) {
-        return build(originUrl, pathTemplate, variables);
+        return build(origin(), pathTemplate, variables);
     }
 
     /** Whether {@code url} has this server's public scheme, host and port. A URL that cannot be read has not. */
     public boolean hasOwnOrigin(@Nullable String url) {
-        var own = ScmOrigin.of(originUrl);
+        var own = ScmOrigin.of(origin());
         return own.isPresent() && own.equals(ScmOrigin.of(url));
     }
 
     /** A readable {@code url} with this server's public scheme, host and port in place of its own. */
     public String atOwnOrigin(String url) {
         int path = url.indexOf('/', url.indexOf("://") + 3);
-        return path < 0 ? originUrl : originUrl + url.substring(path);
+        return path < 0 ? origin() : origin() + url.substring(path);
+    }
+
+    private String origin() {
+        return OrganizationContext.publicAddress(URI.create(originUrl)).toString();
     }
 
     private static URI build(String base, String pathTemplate, Object... variables) {

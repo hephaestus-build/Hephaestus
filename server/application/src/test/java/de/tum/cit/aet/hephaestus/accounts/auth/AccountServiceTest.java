@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.event.AccountDeletionRequestedEvent;
 import de.tum.cit.aet.hephaestus.accounts.event.AccountSecurityChangedEvent;
 import de.tum.cit.aet.hephaestus.accounts.event.RoleChangedEvent;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.LinkedIntegrationRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -70,6 +71,7 @@ class AccountServiceTest extends BaseUnitTest {
         service = new AccountService(
                 accountRepository,
                 identityRepository,
+                mock(LinkedIntegrationRows.class),
                 sessionRevocation,
                 new AuthEventLogger(auditWriter, _ -> false),
                 eventPublisher,
@@ -100,7 +102,7 @@ class AccountServiceTest extends BaseUnitTest {
         service.unlinkIdentity(1L, 10L);
 
         assertThat(active.getFirst().getDisabledAt()).isEqualTo(clock.instant());
-        verify(identityRepository).save(active.getFirst());
+        verify(identityRepository).saveAndFlush(active.getFirst());
         verify(eventPublisher)
                 .publishEvent(new AccountSecurityChangedEvent(
                         1L, AccountSecurityChangedEvent.Kind.IDENTITY_UNLINKED, clock.instant()));
@@ -120,7 +122,7 @@ class AccountServiceTest extends BaseUnitTest {
                         ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
 
-        verify(identityRepository, never()).save(any());
+        verify(identityRepository, never()).saveAndFlush(any());
         verifyNoInteractions(auditWriter);
     }
 
@@ -134,7 +136,7 @@ class AccountServiceTest extends BaseUnitTest {
                         ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
 
-        verify(identityRepository, never()).save(any());
+        verify(identityRepository, never()).saveAndFlush(any());
         verifyNoInteractions(auditWriter);
     }
 
@@ -359,7 +361,6 @@ class AccountServiceTest extends BaseUnitTest {
     @Test
     void shouldRevokeSessionsAndAuditWhenAnAdminBlocksAnAccount() {
         Account account = accountWithRole(2L, Account.AppRole.USER);
-        when(accountRepository.lockTargetAndActiveAdmins(2L)).thenReturn(List.of(2L));
 
         service.adminSetStatus(2L, Account.Status.BLOCKED, 1L);
 
@@ -368,7 +369,7 @@ class AccountServiceTest extends BaseUnitTest {
                         PrivacyJournalKind.ACCOUNT_SUSPENDED, Map.of("accountId", 2L)));
         assertThat(account.getStatus()).isEqualTo(Account.Status.BLOCKED);
         verify(accountRepository).save(account);
-        verify(accountRepository).lockTargetAndActiveAdmins(2L);
+        verify(sessionRevocation).lockAccount(2L);
         verify(sessionRevocation).revokeAccount(2L, IssuedJwt.RevokedReason.ADMIN_REVOKE, null, null);
         ArgumentCaptor<AuthEventData> event = ArgumentCaptor.forClass(AuthEventData.class);
         verify(auditWriter).write(event.capture());
@@ -395,29 +396,62 @@ class AccountServiceTest extends BaseUnitTest {
         assertThat(event.getValue().details()).contains("\"from\":\"BLOCKED\"", "\"to\":\"ACTIVE\"");
     }
 
-    @Test
-    void shouldRefuseToBlockTheLastActiveInstanceAdmin() {
-        accountWithRole(2L, Account.AppRole.APP_ADMIN);
-        when(accountRepository.lockTargetAndActiveAdmins(2L)).thenReturn(List.of(2L));
+    @ParameterizedTest
+    @CsvSource({"APP_ADMIN, false", "USER, true", "APP_ADMIN, true"})
+    void shouldRequireRemovingAdministratorRolesBeforeBlockingOrErasing(
+            Account.AppRole role, boolean organizationAdmin) {
+        var account = accountWithRole(2L, role);
+        account.setOrganizationAdmin(organizationAdmin);
 
         assertThatThrownBy(() -> service.adminSetStatus(2L, Account.Status.BLOCKED, 1L))
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
-
+        assertThatThrownBy(() -> service.softDelete(2L)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> service.startErasure(2L)).isInstanceOf(ResponseStatusException.class);
+        assertThat(account.getStatus()).isEqualTo(Account.Status.ACTIVE);
+        verify(accountRepository, never()).startErasure(2L);
         verify(accountRepository, never()).save(any());
-        verify(sessionRevocation, never()).revokeAccount(anyLong(), any(), any(), any());
         verifyNoInteractions(auditWriter);
     }
 
     @Test
-    void shouldBlockAnInstanceAdminWhileAnotherActiveAdminRemains() {
-        Account account = accountWithRole(2L, Account.AppRole.APP_ADMIN);
-        when(accountRepository.lockTargetAndActiveAdmins(2L)).thenReturn(List.of(1L, 2L));
+    void shouldAppointAndRemoveAnOrganizationAdminWithoutChangingTheInstanceRole() {
+        var target = accountWithRole(2L, Account.AppRole.USER);
+        when(accountRepository.lockOrganizationAdministrators(2, 1)).thenReturn(List.of(1L, 2L));
+        when(accountRepository.lockActiveRoleForShare(1L)).thenReturn(Optional.of("APP_ADMIN"));
+        service.setOrganizationAdmin(2, true, 1);
+        service.setOrganizationAdmin(2, true, 1);
+        assertThat(target.isOrganizationAdmin()).isTrue();
+        assertThat(target.getAppRole()).isEqualTo(Account.AppRole.USER);
+        assertThatThrownBy(() -> service.setOrganizationAdmin(2, false, 1))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+        assertThat(target.isOrganizationAdmin()).isTrue();
+        when(accountRepository.existsByOrganizationAdminTrueAndStatusAndIdNot(Account.Status.ACTIVE, 2))
+                .thenReturn(true);
+        service.setOrganizationAdmin(2, false, 1);
+        service.setOrganizationAdmin(2, false, 1);
+        assertThat(target.isOrganizationAdmin()).isFalse();
+        verify(sessionRevocation).revokeAccount(2L, IssuedJwt.RevokedReason.ADMIN_REVOKE, null, null);
+        var event = ArgumentCaptor.forClass(AuthEventData.class);
+        verify(auditWriter, org.mockito.Mockito.times(2)).write(event.capture());
+        assertThat(event.getAllValues())
+                .extracting(AuthEventData::type)
+                .containsOnly(AuthEvent.EventType.ORGANIZATION_ROLE_CHANGED);
+    }
 
-        service.adminSetStatus(2L, Account.Status.BLOCKED, 1L);
-
-        assertThat(account.getStatus()).isEqualTo(Account.Status.BLOCKED);
+    @Test
+    void shouldRefuseAStaleInstanceRoleBeforeReadingTheTarget() {
+        when(accountRepository.lockOrganizationAdministrators(2, 1)).thenReturn(List.of(1L, 2L));
+        when(accountRepository.lockActiveRoleForShare(1L)).thenReturn(Optional.of("USER"));
+        assertThatThrownBy(() -> service.setOrganizationAdmin(2, true, 1))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
+        verify(accountRepository, never()).findById(2L);
+        verifyNoInteractions(auditWriter, sessionRevocation);
     }
 
     @Test
@@ -452,8 +486,6 @@ class AccountServiceTest extends BaseUnitTest {
         account.setId(2L);
         when(accountRepository.findById(2L)).thenReturn(Optional.of(account));
 
-        if (requested == Account.Status.BLOCKED)
-            when(accountRepository.lockTargetAndActiveAdmins(2L)).thenReturn(List.of(2L));
         assertThatThrownBy(() -> service.adminSetStatus(2L, requested, 1L))
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
@@ -466,7 +498,6 @@ class AccountServiceTest extends BaseUnitTest {
     @Test
     void shouldChangeNothingWhenTheAccountIsAlreadyBlocked() {
         Account account = accountWithRole(2L, Account.AppRole.USER);
-        when(accountRepository.lockTargetAndActiveAdmins(2L)).thenReturn(List.of(2L));
         account.block();
 
         service.adminSetStatus(2L, Account.Status.BLOCKED, 1L);

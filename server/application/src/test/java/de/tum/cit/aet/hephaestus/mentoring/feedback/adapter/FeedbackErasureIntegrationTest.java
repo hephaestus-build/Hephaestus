@@ -10,9 +10,9 @@ import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
 import de.tum.cit.aet.hephaestus.mentoring.together.PlannedWords;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckErasureCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -295,7 +295,8 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
 
     private UUID feedback(Scenario in, UUID checkId) {
         UUID id = UUID.randomUUID();
-        var check = jdbc.queryForMap("SELECT review_id, item_id, about_account_id FROM review_check WHERE id = ?", checkId);
+        var check =
+                jdbc.queryForMap("SELECT review_id, item_id, about_account_id FROM review_check WHERE id = ?", checkId);
         jdbc.update(
                 "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,"
                         + "created_at) VALUES(?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'PRACTICE_PAGE','READY','erasure-canary',?)",

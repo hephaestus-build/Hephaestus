@@ -96,8 +96,8 @@ function mockIntegrationPage(entry = SLACK) {
 				connectionsOf([entry], { included: { total: 0, errored: 0, pending: 0, stale: 0 } }),
 			),
 		),
-		http.get("*/workspaces/:workspaceSlug/slack/scopes", () =>
-			HttpResponse.json({ missingScopes: [] }),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/token", () =>
+			HttpResponse.json({ accepted: true, missingPermissions: [] }),
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/7/repositories", () =>
 			HttpResponse.json({ chosenInGitHub: true, repositories: [] }),
@@ -131,7 +131,7 @@ describe("integration connection outcome", () => {
 		const announced = vi.spyOn(toast, "success");
 
 		const { router } = renderRouteAtWithRouter(
-			"/integrations?status=success&kind=SLACK&workspaceSlug=intro-course",
+			"/integrations?status=success&kind=SLACK&workspaceSlug=intro-course&connectionId=7",
 		);
 
 		await screen.findByRole("link", { name: "Connect Slack" }, ROUTE_RENDER_WAIT);
@@ -143,7 +143,7 @@ describe("integration connection outcome", () => {
 		mockIntegrationPage(CONNECTED_SLACK);
 
 		const { router } = renderRouteAtWithRouter(
-			"/integrations?status=success&kind=SLACK&workspaceSlug=intro-course",
+			"/integrations?status=success&kind=SLACK&workspaceSlug=intro-course&connectionId=7",
 		);
 
 		await screen.findByText("Slack connected", undefined, ROUTE_RENDER_WAIT);
@@ -154,22 +154,43 @@ describe("integration connection outcome", () => {
 		mockIntegrationPage(CONNECTED_GITHUB);
 
 		const { router } = renderRouteAtWithRouter(
-			"/integrations?status=success&kind=GITHUB&workspaceSlug=intro-course",
+			"/integrations?status=success&kind=GITHUB&workspaceSlug=intro-course&connectionId=7",
 		);
 
 		await screen.findByText("GitHub connected", undefined, ROUTE_RENDER_WAIT);
 		await waitFor(() =>
-			expect(router.state.location.href).toBe("/w/intro-course/admin/integrations"),
+			expect(router.state.location.href).toBe(
+				"/w/intro-course/admin/integrations?detail=connection:7",
+			),
 		);
 	});
 
+	it.each([
+		"",
+		"&connectionId=0",
+		"&connectionId=7.5",
+		"&connectionId=9007199254740992",
+		"&connectionId=8",
+	])("does not claim that a different GitHub connection completed setup (%s)", async (suffix) => {
+		mockIntegrationPage(CONNECTED_GITHUB);
+		const announced = vi.spyOn(toast, "success");
+		const { router } = renderRouteAtWithRouter(
+			`/integrations?status=success&kind=GITHUB&workspaceSlug=intro-course${suffix}`,
+		);
+		await waitFor(() =>
+			expect(router.state.location.pathname).toBe("/w/intro-course/admin/integrations"),
+		);
+		await waitFor(() => expect(router.state.location.search).not.toHaveProperty("status"));
+		expect(announced).not.toHaveBeenCalled();
+		expect(router.state.location.search.detail).not.toBe("connection:7");
+	});
 	it("announces the connection when the menu has read the connections before the page opens", async () => {
 		mockIntegrationPage(CONNECTED_SLACK);
 		const queryClient = testQueryClient({ staleTime: 60_000 });
 		await queryClient.query(listConnectionsOptions({ path: { workspaceSlug: "intro-course" } }));
 
 		const { router } = renderRouteAtWithRouter(
-			"/integrations?status=success&kind=SLACK&workspaceSlug=intro-course",
+			"/integrations?status=success&kind=SLACK&workspaceSlug=intro-course&connectionId=7",
 			queryClient,
 		);
 

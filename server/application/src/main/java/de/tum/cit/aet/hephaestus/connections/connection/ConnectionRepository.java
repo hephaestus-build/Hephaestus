@@ -354,7 +354,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
 
     /** As {@link #lockGrant}, with a lock that writers of the connection's data take together. */
     @NativeQuery("""
-        SELECT id FROM connection
+        SELECT version FROM connection
         WHERE workspace_id = :workspaceId AND id = :connectionId AND kind = :kind AND state = 'ACTIVE'
           AND lifecycle_generation = :lifecycle AND credentials_generation = :credentials
         FOR SHARE
@@ -431,6 +431,13 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
              FOR SHARE
             """)
     Optional<Long> shareActive(long workspaceId, long connectionId);
+
+    @NativeQuery("""
+        SELECT jsonb_exists(allowed_actions,:operation) FROM connection
+        WHERE workspace_id=:workspaceId AND id=:connectionId AND state='ACTIVE' AND kind=:kind
+        FOR SHARE
+        """)
+    Optional<Boolean> shareAction(long workspaceId, long connectionId, String kind, String operation);
 
     /** Includes ended connections. The caller holds the workspace row. */
     @Modifying
@@ -535,6 +542,10 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
      * requires) and deliberately state-agnostic: deactivation cleanup runs after the row left ACTIVE.
      */
     Optional<Connection> findByIdAndWorkspaceId(Long id, long workspaceId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT c FROM Connection c WHERE c.workspaceId=:workspaceId AND c.id=:id")
+    Optional<Connection> lockForSettings(long workspaceId, long id);
 
     /** Whether another active connection of the workspace has the same account on the same server. */
     @Query("""

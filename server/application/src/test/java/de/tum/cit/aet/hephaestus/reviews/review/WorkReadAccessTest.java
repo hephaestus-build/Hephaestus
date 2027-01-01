@@ -79,10 +79,8 @@ class WorkReadAccessTest extends BaseUnitTest {
 
     @Test
     void shouldAskForAGrantOnTheSameRepositoryFromAnyConnectionThatReadsIt() {
-        var request = new ItemRef(
-                WORKSPACE, PULL_REQUEST, new ItemKind("scm.pull_request"), 9L, REPOSITORY_ITEM, 23L, "github");
-        var repository = new ItemRef(
-                WORKSPACE, REPOSITORY_ITEM, new ItemKind("scm.repository"), REPOSITORY, null, 23L, "github");
+        var request = new ItemRef(WORKSPACE, PULL_REQUEST, new ItemKind("scm.pull_request"), 23L);
+        var repository = new ItemRef(WORKSPACE, REPOSITORY_ITEM, new ItemKind("scm.repository"), 23L);
         when(items.findAlsoRemoved(WORKSPACE, PULL_REQUEST)).thenReturn(Optional.of(request));
         when(items.findAlsoRemoved(WORKSPACE, REPOSITORY_ITEM)).thenReturn(Optional.of(repository));
         var ids = Set.of(PULL_REQUEST, REPOSITORY_ITEM);
@@ -119,8 +117,7 @@ class WorkReadAccessTest extends BaseUnitTest {
         when(repositories.features(WORKSPACE, READER))
                 .thenReturn(Map.of(new Source(7, REPOSITORY), Feature.ALL, new Source(22, REPOSITORY), Feature.ALL));
         when(items.findAlsoRemoved(WORKSPACE, REPOSITORY_ITEM))
-                .thenReturn(Optional.of(new ItemRef(
-                        WORKSPACE, REPOSITORY_ITEM, new ItemKind("scm.repository"), REPOSITORY, null, 22L, "github")));
+                .thenReturn(Optional.of(new ItemRef(WORKSPACE, REPOSITORY_ITEM, new ItemKind("scm.repository"), 22L)));
         assertThat(access.permits(WORKSPACE, new Reviewed(null, PULL_REQUEST), READER))
                 .isFalse();
 
@@ -148,10 +145,9 @@ class WorkReadAccessTest extends BaseUnitTest {
     @Test
     void shouldUseTheSameImportAndKindForCasesAndResults() {
         var root =
-                new ItemRef(WORKSPACE, REPOSITORY_ITEM, new ItemKind("scm.repository"), REPOSITORY, null, 7L, "gitlab");
-        var issue = new ItemRef(WORKSPACE, 52, new ItemKind("scm.issue"), 11L, REPOSITORY_ITEM, 7L, "gitlab");
-        var pull = new ItemRef(
-                WORKSPACE, PULL_REQUEST, new ItemKind("scm.pull_request"), 12L, REPOSITORY_ITEM, 7L, "gitlab");
+                new ItemRef(WORKSPACE, REPOSITORY_ITEM, new ItemKind("scm.repository"), 7L);
+        var issue = new ItemRef(WORKSPACE, 52, new ItemKind("scm.issue"), 7L);
+        var pull = new ItemRef(WORKSPACE, PULL_REQUEST, new ItemKind("scm.pull_request"), 7L);
         var ids = Set.of(REPOSITORY_ITEM, PULL_REQUEST, 52L);
         when(items.findAll(WORKSPACE, ids)).thenReturn(Map.of(REPOSITORY_ITEM, root, PULL_REQUEST, pull, 52L, issue));
         var cases = new CaseRepositoryAccess(repositories, mock(ProductReferenceQuery.class), descriptors);
@@ -188,8 +184,8 @@ class WorkReadAccessTest extends BaseUnitTest {
     @Test
     void shouldOpenOnlyTheReviewsWhoseCopyWasMadeWithoutAnIssueWhenIssuesAreOff() {
         var root =
-                new ItemRef(WORKSPACE, REPOSITORY_ITEM, new ItemKind("scm.repository"), REPOSITORY, null, 7L, "gitlab");
-        var pull = new ItemRef(WORKSPACE, PULL_REQUEST, change.kind(), 12L, REPOSITORY_ITEM, 7L, "gitlab");
+                new ItemRef(WORKSPACE, REPOSITORY_ITEM, new ItemKind("scm.repository"), 7L);
+        var pull = new ItemRef(WORKSPACE, PULL_REQUEST, change.kind(), 7L);
         when(items.findAll(WORKSPACE, Set.of(PULL_REQUEST))).thenReturn(Map.of(PULL_REQUEST, pull));
         when(items.findAll(WORKSPACE, Set.of(REPOSITORY_ITEM))).thenReturn(Map.of(REPOSITORY_ITEM, root));
         item(PULL_REQUEST, "scm.pull_request", 12, REPOSITORY_ITEM);
@@ -273,6 +269,6 @@ class WorkReadAccessTest extends BaseUnitTest {
 
     private void item(long id, String kind, long source, @Nullable Long parent) {
         when(items.findAlsoRemoved(WORKSPACE, id))
-                .thenReturn(Optional.of(new ItemRef(WORKSPACE, id, new ItemKind(kind), source, parent, 7L, "gitlab")));
+                .thenReturn(Optional.of(new ItemRef(WORKSPACE, id, new ItemKind(kind), 7L)));
     }
 }

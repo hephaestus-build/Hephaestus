@@ -192,9 +192,6 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     private List<ToolOrganizationRoster> rosters;
 
     @Autowired
-    private WorkspaceGroupRepository workspaceGroups;
-
-    @Autowired
     private GroupWorkspaceMembers workspaceMembers;
 
     @Autowired
@@ -364,16 +361,30 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         long otherId = provider("https://gitlab.groups.example.test");
         storeGroup(TEAM_1, TEAM_1_PATH, COURSE_ID);
 
-        var otherCourse = groups.store(otherId, seen(COURSE_ID, COURSE, null, "Second root"));
-        var otherTeam = groups.store(otherId, seen(TEAM_1, TEAM_1_PATH, COURSE_ID, "Second child"));
+        var other = WorkspaceTestFixtures.persistGitLabWorkspace(
+                workspaces,
+                connections,
+                WorkspaceTestFixtures.gitLabPatWorkspace(COURSE).withSlug("other-course"),
+                "https://gitlab.groups.example.test",
+                COURSE_ID);
+        long otherConnection = WorkspaceTestFixtures.sourceId(other.getId());
+        var otherCourse = groups.store(otherConnection, otherId, seen(COURSE_ID, COURSE, null, "Second root"));
+        var otherTeam = groups.store(otherConnection, otherId, seen(TEAM_1, TEAM_1_PATH, COURSE_ID, "Second child"));
 
         assertThat(otherCourse.getId()).isNotEqualTo(course.getId());
-        assertThat(groups.store(otherId, seen(TEAM_1, TEAM_1_PATH, COURSE_ID, "Second child"))
+        assertThat(groups.store(otherConnection, otherId, seen(TEAM_1, TEAM_1_PATH, COURSE_ID, "Second child"))
                         .getId())
                 .isEqualTo(otherTeam.getId());
-        assertThat(groups.find(providerId, COURSE_ID).orElseThrow().getName()).isEqualTo(COURSE);
-        assertThat(groups.find(providerId, TEAM_1).orElseThrow().getName()).isEqualTo(TEAM_1_PATH);
-        assertThat(groups.find(otherId, TEAM_1).orElseThrow().getName()).isEqualTo("Second child");
+        assertThat(groups.find(WorkspaceTestFixtures.sourceId(workspace.getId()), providerId, COURSE_ID)
+                        .orElseThrow()
+                        .getName())
+                .isEqualTo(COURSE);
+        assertThat(groups.find(WorkspaceTestFixtures.sourceId(workspace.getId()), providerId, TEAM_1)
+                        .orElseThrow()
+                        .getName())
+                .isEqualTo(TEAM_1_PATH);
+        assertThat(groups.find(otherConnection, otherId, TEAM_1).orElseThrow().getName())
+                .isEqualTo("Second child");
     }
 
     @Test
@@ -408,7 +419,8 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         assertThat(workspaceRoleOf(TUTOR)).contains(WorkspaceRole.MEMBER);
         assertThat(workspaceRoleOf(owner)).contains(WorkspaceRole.OWNER);
         assertThat(user(ASSISTANT)).isEmpty();
-        assertThat(groups.find(providerId, COURSE_ID + 100)).isEmpty();
+        assertThat(groups.find(WorkspaceTestFixtures.sourceId(workspace.getId()), providerId, COURSE_ID + 100))
+                .isEmpty();
     }
 
     /** The course also lies in the group of another workspace. That workspace loses its people only by a proven move. */
@@ -438,13 +450,17 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         var outer = storeGroup(OUTER_ID, "course", null);
         var elsewhere = storeGroup(TEAM_2 + 100, "course/elsewhere", OUTER_ID);
         var gone = storeGroup(TEAM_2, TEAM_2_PATH, COURSE_ID);
-        var held = storeGroup(TEAM_2 + 200, COURSE + "/held", COURSE_ID);
+        var removed = storeGroup(TEAM_2 + 200, COURSE + "/held", COURSE_ID);
         var other = WorkspaceTestFixtures.persistGitLabWorkspace(
                 workspaces,
                 connections,
                 WorkspaceTestFixtures.gitLabPatWorkspace(COURSE + "/held"),
                 GITLAB_URL,
                 TEAM_2 + 200);
+        var held = groups.store(
+                WorkspaceTestFixtures.connectionOf(other),
+                providerId,
+                seen(TEAM_2 + 200, COURSE + "/held", null, "Held"));
         WorkspaceTestFixtures.linkGroup(other, held.getId());
         gitLab.list(TEAM_1, TEAM_1_PATH, COURSE_ID);
 
@@ -454,8 +470,57 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         assertThat(groupRows.findAllById(List.of(outer.getId(), elsewhere.getId(), held.getId())))
                 .hasSize(3);
         assertThat(parentOf(elsewhere)).isEqualTo(outer.getId());
-        assertThat(parentOf(held)).as("it only leaves the tree").isNull();
+        assertThat(groupRows.findById(removed.getId())).isEmpty();
+        assertThat(parentOf(held)).isNull();
         assertThat(parentOf(group(TEAM_1))).isEqualTo(course.getId());
+    }
+
+    /** Each connection reads the whole group with its own token, so its list decides about its own workspace. */
+    @ParameterizedTest(name = "still in the group as a developer: {0}")
+    @ValueSource(booleans = {false, true})
+    void shouldLowerAMaintainerInEachWorkspaceThatConnectsTheSameGroup(boolean stillDeveloper) {
+        var second = WorkspaceTestFixtures.persistGitLabWorkspace(
+                workspaces,
+                connections,
+                WorkspaceTestFixtures.gitLabPatWorkspace(COURSE).withSlug("second-of-the-course"),
+                GITLAB_URL,
+                COURSE_ID);
+        second = WorkspaceTestFixtures.saveWithSettings(workspaces, jdbc, second);
+        var both = List.of(workspace, second);
+        gitLab.members(COURSE, member(ASSISTANT, "assistant", 40), member(STUDENT, "student", 30));
+        for (var syncing : both)
+            assertThat(groupSync.sync(syncing.getId()).complete()).isTrue();
+        var secondRoot = groups.find(WorkspaceTestFixtures.connectionOf(second), providerId, COURSE_ID)
+                .orElseThrow();
+        assertThat(secondRoot.getId()).isNotEqualTo(course.getId());
+        WorkspaceTestFixtures.linkGroup(second, secondRoot.getId());
+        // A member event of GitLab gives the role too, in each workspace that gets the event.
+        ProviderSyncs.grant(
+                transactionTemplate,
+                providerSyncLocks,
+                providerMembers,
+                second,
+                userId(ASSISTANT),
+                ProviderMembers.Role.ADMIN);
+        for (var synced : both) {
+            assertThat(workspaceRoleOf(synced, ASSISTANT)).contains(WorkspaceRole.ADMIN);
+        }
+
+        if (stillDeveloper) {
+            gitLab.members(COURSE, member(ASSISTANT, "assistant", 30), member(STUDENT, "student", 30));
+        } else {
+            gitLab.members(COURSE, member(STUDENT, "student", 30));
+        }
+        groupSync.sync(workspace.getId());
+        assertThat(workspaceRoleOf(second, ASSISTANT)).contains(WorkspaceRole.ADMIN);
+        assertThat(ways(secondRoot, ASSISTANT)).containsExactly("DIRECT MAINTAINER");
+        groupSync.sync(second.getId());
+
+        var expected = stillDeveloper ? Optional.of(WorkspaceRole.MEMBER) : Optional.<WorkspaceRole>empty();
+        assertThat(both).allSatisfy(synced -> {
+            assertThat(workspaceRoleOf(synced, ASSISTANT)).isEqualTo(expected);
+            assertThat(workspaceRoleOf(synced, STUDENT)).contains(WorkspaceRole.MEMBER);
+        });
     }
 
     @Test
@@ -502,7 +567,8 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         assertThat(workspaceRoleOf(STUDENT)).contains(WorkspaceRole.MEMBER);
 
         assertThat(sync().complete()).isTrue();
-        assertThat(groups.find(providerId, TEAM_1)).isEmpty();
+        assertThat(groups.find(WorkspaceTestFixtures.sourceId(workspace.getId()), providerId, TEAM_1))
+                .isEmpty();
         assertThat(ways(group(TEAM_2), TUTOR)).containsExactly("DIRECT DEVELOPER");
         assertThat(workspaceRoleOf(STUDENT)).isEmpty();
         assertThat(workspaceRoleOf(TUTOR)).contains(WorkspaceRole.MEMBER);
@@ -1690,7 +1756,6 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 gitLabProperties,
                 userService,
                 groups,
-                workspaceGroups,
                 members,
                 sources,
                 repositorySources,
@@ -1799,11 +1864,15 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     }
 
     private Group storeGroup(long nativeId, String path, @Nullable Long parentNativeId) {
-        return groups.store(providerId, seen(nativeId, path, parentNativeId, path));
+        return groups.store(
+                WorkspaceTestFixtures.sourceId(workspace.getId()),
+                providerId,
+                seen(nativeId, path, parentNativeId, path));
     }
 
     private Group group(long nativeId) {
-        return groups.find(providerId, nativeId).orElseThrow();
+        return groups.find(WorkspaceTestFixtures.sourceId(workspace.getId()), providerId, nativeId)
+                .orElseThrow();
     }
 
     private @Nullable Long parentOf(Group group) {
@@ -1883,6 +1952,14 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 .orElseThrow();
     }
 
+    private Optional<WorkspaceRole> workspaceRoleOf(Workspace target, long nativeId) {
+        return user(nativeId)
+                .flatMap(this::accountId)
+                .flatMap(id -> memberships.findByWorkspace_IdAndId_AccountId(target.getId(), id))
+                .filter(member -> member.getLeftAt() == null)
+                .map(Membership::getRole);
+    }
+
     private Optional<WorkspaceRole> workspaceRoleOf(long nativeId) {
         return user(nativeId).flatMap(user -> workspaceRoleOf(user));
     }
@@ -1920,7 +1997,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     /** The people whom the preview of a connection to the group names. */
     private Set<Long> listed(long provider, Group group) {
         return rosters.stream()
-                .flatMap(tool -> tool.people(provider, group.getNativeId()).stream())
+                .flatMap(tool -> tool.people(group.getConnectionId(), provider, group.getNativeId()).stream())
                 .collect(Collectors.toSet());
     }
 }

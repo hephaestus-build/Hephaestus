@@ -99,7 +99,8 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
                 .thenReturn(Optional.of(new WorkspaceGroup(5L, OWNER, 7L)));
         when(workspaceGroups.findByGroupId(5L)).thenReturn(Optional.of(new WorkspaceGroup(5L, OWNER, 7L)));
         when(groups.findById(5L)).thenReturn(Optional.of(held));
-        when(groups.findByProviderIdAndNativeId(PROVIDER_ID, 42L)).thenReturn(Optional.of(held));
+        when(groups.findByConnectionIdAndProviderIdAndNativeId(7L, PROVIDER_ID, 42L))
+                .thenReturn(Optional.of(held));
 
         assertThat(writeAccess.mayWrite(OWNER, stored))
                 .as("a project that the workspace does not connect")
@@ -128,7 +129,8 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
     @Test
     void shouldLinkTheGroupOnTheConnectedInstanceWhenAnotherInstanceHasTheSameId() {
         Group onThisInstance = storedGroup();
-        when(groups.findByProviderIdAndNativeId(PROVIDER_ID, 42L)).thenReturn(Optional.of(onThisInstance));
+        when(groups.findByConnectionIdAndProviderIdAndNativeId(7L, PROVIDER_ID, 42L))
+                .thenReturn(Optional.of(onThisInstance));
         when(locks.hold(SECOND, FENCING_TOKEN)).thenReturn(Optional.of(new LockedConnection(FENCING_TOKEN, 0)));
         when(workspaces.linkOrganization(SECOND, 7L, 5L)).thenReturn(true);
 
@@ -139,7 +141,8 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
 
     @Test
     void shouldNotLinkAGroupThatAnotherWorkspaceHolds() {
-        when(groups.findByProviderIdAndNativeId(PROVIDER_ID, 42L)).thenReturn(Optional.of(storedGroup()));
+        when(groups.findByConnectionIdAndProviderIdAndNativeId(7L, PROVIDER_ID, 42L))
+                .thenReturn(Optional.of(storedGroup()));
         when(workspaceGroups.findByGroupId(5L)).thenReturn(Optional.of(new WorkspaceGroup(5L, OWNER, 7L)));
 
         service.link(workspace(SECOND));
@@ -160,7 +163,8 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
     @Test
     void shouldStoreThePathThatTheConnectedGroupHasNow() {
         Group stored = storedGroup();
-        when(groups.findByProviderIdAndNativeId(PROVIDER_ID, 42L)).thenReturn(Optional.of(stored));
+        when(groups.findByConnectionIdAndProviderIdAndNativeId(7L, PROVIDER_ID, 42L))
+                .thenReturn(Optional.of(stored));
         when(sourceLocks.recordGroupPath(OWNER, FENCING_TOKEN, "course/renamed"))
                 .thenReturn(Optional.of(42L));
 

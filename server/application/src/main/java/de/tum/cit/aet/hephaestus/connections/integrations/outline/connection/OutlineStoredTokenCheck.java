@@ -56,7 +56,7 @@ public class OutlineStoredTokenCheck implements StoredTokenCheck {
         } catch (OutlineApiException e) {
             log.debug("Outline did not confirm a stored key: connectionId={}, error={}", connectionId, e.toString());
             return refusesToken(e)
-                    ? new Answer.Known(new ConnectionTokenStateDTO(false, null, null, null, null))
+                    ? new Answer.Known(new ConnectionTokenStateDTO(false, null, null, null, null, null))
                     : new Answer.Unknown(new TokenCheck.Answer.Unanswered(NO_ANSWER));
         } catch (ThrottleException e) {
             return new Answer.Unknown(new TokenCheck.Answer.Unanswered(
@@ -72,11 +72,12 @@ public class OutlineStoredTokenCheck implements StoredTokenCheck {
     }
 
     private ConnectionTokenStateDTO accepted(long connectionId, String serverUrl, String token) {
-        var undescribed = new ConnectionTokenStateDTO(true, null, null, null, null);
+        var undescribed = new ConnectionTokenStateDTO(true, null, null, null, null, null);
         try {
             return apiClient
                     .describeToken(serverUrl, token)
-                    .map(d -> new ConnectionTokenStateDTO(true, d.name(), d.last4(), d.expiresAt(), d.lastActiveAt()))
+                    .map(d -> new ConnectionTokenStateDTO(
+                            true, null, d.name(), d.last4(), d.expiresAt(), d.lastActiveAt()))
                     .orElse(undescribed);
         } catch (OutlineApiException | ThrottleException e) {
             // Outline accepted the key a moment ago, so a failed description does not make it an unknown one.

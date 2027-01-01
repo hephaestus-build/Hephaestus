@@ -321,7 +321,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
             throw ConnectionDataKeptException.erasing();
         requireNothingToErase(connection.getWorkspaceId(), connection.getKind(), connection.getProviderAccountId());
         resourceRegistrations.forgetHooks(connection);
-        sourceNamespaces.ensure(connection.getKind(), connection.getConfig());
+        connection.bindServer(sourceNamespaces.ensure(connection.getKind(), connection.getConfig()));
         history.record(connection, start.again() ? ConnectionState.DISCONNECTED : null, ConnectionState.ACTIVE, cause);
         if (start.keepsData()) erasures.recordKept(connection.getWorkspaceId(), connection.getId());
         // The column keeps microseconds, and an event is compared with the stored value.

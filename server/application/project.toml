@@ -9,7 +9,7 @@ builder = "paketobuildpacks/builder-noble-java-tiny@sha256:e07895a51330c2d2d7da9
 
 # Naming a group replaces the builder's order, so the java composite is listed before the
 # health-checker buildpack the builder does not bundle; it contributes the shell-free `thc` probe the
-# distroless run image needs for a real HEALTHCHECK in the image and the release upgrade drills.
+# distroless run image needs for a real HEALTHCHECK in the image.
 [[io.buildpacks.group]]
 id = "paketo-buildpacks/java"
 

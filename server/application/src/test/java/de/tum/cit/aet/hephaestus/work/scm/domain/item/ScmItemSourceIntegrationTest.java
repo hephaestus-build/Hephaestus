@@ -52,28 +52,28 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
-import de.tum.cit.aet.hephaestus.reviews.context.CapturedSourceFingerprints;
-import de.tum.cit.aet.hephaestus.reviews.context.ItemEvidenceCapture;
-import de.tum.cit.aet.hephaestus.reviews.handler.RetainedFeedbackTestData;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
-import de.tum.cit.aet.hephaestus.reviews.check.PracticeStandingService;
-import de.tum.cit.aet.hephaestus.reviews.check.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckFreshness;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckSourceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.check.ChecksNow;
+import de.tum.cit.aet.hephaestus.reviews.check.PracticeStandingService;
+import de.tum.cit.aet.hephaestus.reviews.check.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.check.UnattributedChecks;
-import de.tum.cit.aet.hephaestus.reviews.check.dto.PracticeStandingDTO;
 import de.tum.cit.aet.hephaestus.reviews.check.dto.PracticeStandingCheckDTO;
+import de.tum.cit.aet.hephaestus.reviews.check.dto.PracticeStandingDTO;
+import de.tum.cit.aet.hephaestus.reviews.context.CapturedSourceFingerprints;
+import de.tum.cit.aet.hephaestus.reviews.context.ItemEvidenceCapture;
+import de.tum.cit.aet.hephaestus.reviews.handler.RetainedFeedbackTestData;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding;
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -543,7 +543,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 "foreign-access-" + UUID.randomUUID().toString().substring(0, 12)));
         assertThat(monitored.repositories(foreign.getId())).isEmpty();
         assertThat(sourceAccess.permits(
-                        new ItemRef(foreign.getId(), root.itemId(), root.kind(), root.sourceId(), null),
+                        new ItemRef(foreign.getId(), root.itemId(), root.kind(), null),
                         SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .isFalse();
         var otherProvider = providers.saveAndFlush(
@@ -834,8 +834,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                         ItemCaptureException.class,
                         e -> assertThat(e.code()).isEqualTo(ItemCaptureCode.VERSION_UNAVAILABLE));
         var foreign = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("foreign-" + UUID.randomUUID()));
-        var spoof = new ItemRef(
-                foreign.getId(), issueRef.itemId(), issueRef.kind(), issueRef.sourceId(), issueRef.parentId());
+        var spoof = new ItemRef(foreign.getId(), issueRef.itemId(), issueRef.kind(), null);
         assertUnavailable(spoof, ItemCaptureCode.ITEM_NOT_VISIBLE);
         writer.remove(holder.workspaceId(), issueRef.itemId(), Instant.now());
         var removedLabel = Objects.requireNonNull(
@@ -1711,16 +1710,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         long other = stranger.workspace().getId();
         var own = recordedPullRequest(stranger);
         var attempts = List.of(
-                new ItemRef(
-                        other,
-                        pullRef.itemId(),
-                        pullRef.kind(),
-                        row,
-                        pullRef.parentId(),
-                        own.connectionId(),
-                        own.sourceTool()),
-                new ItemRef(
-                        other, own.itemId(), own.kind(), row, own.parentId(), own.connectionId(), own.sourceTool()));
+                new ItemRef(other, pullRef.itemId(), pullRef.kind(), own.connectionId()),
+                new ItemRef(other, own.itemId(), own.kind(), own.connectionId()));
         assertThat(sources.pin(pullRef, null).item()).isEqualTo(pullRef);
         assertThat(sources.pin(own, null).item()).isEqualTo(own);
         clearInvocations(stored);
@@ -1994,7 +1985,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     /** An earlier check about a change whose one commit links nobody as its author. */
-    private ReviewCheck committedBy(Fixture fixture, ItemRef pullRef, String digit, User committer, String authorEmail) {
+    private ReviewCheck committedBy(
+            Fixture fixture, ItemRef pullRef, String digit, User committer, String authorEmail) {
         var commit = commit(fixture, digit, null, committer);
         jdbc.update(
                 "UPDATE git_commit SET author_email=?,committer_email='person@example.com' WHERE id=?",
@@ -2050,8 +2042,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var declaring =
                 scenario(fixture, pullRef, withSources(PullRequestContentSource.CORE, PullRequestContentSource.DIFF));
         link(fixture, fixture.author(), declaring.account());
-        var check =
-                checkData.check(declaring, CheckOutcome.MET, Instant.now().minusSeconds(30));
+        var check = checkData.check(declaring, CheckOutcome.MET, Instant.now().minusSeconds(30));
         retainCompleteCustody(check);
         citeOnly(check, PullRequestContentSource.CORE);
 
@@ -2116,8 +2107,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         refuse(link(fixture, fixture.author(), checkData.member(pullRef.workspaceId())));
         var scenario = parentScenario(fixture, reviewRef);
         link(fixture, reviewer, scenario.account());
-        var check =
-                checkData.check(scenario, CheckOutcome.MET, Instant.now().minusSeconds(30));
+        var check = checkData.check(scenario, CheckOutcome.MET, Instant.now().minusSeconds(30));
         citeOnly(check, PullRequestContentSource.CORE);
         retainCustody(check, List.of(copy(fixture, reviewer), copy(fixture, fixture.author())));
 

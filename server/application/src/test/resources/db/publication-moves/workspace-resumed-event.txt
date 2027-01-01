@@ -1,2 +1,0 @@
-delivery.notices.NoticeUpdates.onResume workspaces.WorkspaceResumedEvent delivery.notices.NoticeUpdates.onResume workspaces.contract.WorkspaceResumedEvent
-workspaces.WorkspaceActivationService.onResumed workspaces.WorkspaceResumedEvent workspaces.WorkspaceActivationService.onResumed workspaces.contract.WorkspaceResumedEvent

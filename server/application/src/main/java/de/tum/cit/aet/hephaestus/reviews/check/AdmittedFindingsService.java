@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings;
 import de.tum.cit.aet.hephaestus.reviews.model.Evidence;
+import de.tum.cit.aet.hephaestus.reviews.model.Finding.ForProblem;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
@@ -16,7 +17,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import de.tum.cit.aet.hephaestus.reviews.model.Finding.ForProblem;
 import java.util.function.BinaryOperator;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -40,8 +40,7 @@ class AdmittedFindingsService implements AdmittedFindings {
         boolean automatic = practices.findSealedFeedbackModes(workspaceId, List.of(check.getReviewId())).stream()
                 .anyMatch(recorded ->
                         recorded.practiceId() == check.getPracticeId() && recorded.mode() == FeedbackMode.AUTOMATIC);
-        var quotes =
-                evidence.findByWorkspaceIdAndCheckIdInOrderByCheckIdAscOrdinalAsc(workspaceId, List.of(checkId));
+        var quotes = evidence.findByWorkspaceIdAndCheckIdInOrderByCheckIdAscOrdinalAsc(workspaceId, List.of(checkId));
         return new Findings(
                 check.getRevision(),
                 automatic,

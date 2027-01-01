@@ -240,15 +240,17 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
                 .filteredOn(check -> check.reviewId().equals(own.reviewId()))
                 .singleElement()
                 .satisfies(check -> {
-                    assertThat(check.versionId())
-                            .isEqualTo(own.versionId().toString());
+                    assertThat(check.versionId()).isEqualTo(own.versionId().toString());
                     assertThat(check.outcome()).isEqualTo("NOT_MET");
                     assertThat(check.summary()).isEqualTo("Who returns the cups?");
                     assertThat(check.problems()).containsExactly("Who returns the cups?");
                     assertThat(check.recordedAt()).isEqualTo(at);
                 });
         assertThat(jdbcTemplate.queryForList(
-                        "SELECT id FROM review_check WHERE id IN (?, ?)", UUID.class, expired.checkId(), deleted.checkId()))
+                        "SELECT id FROM review_check WHERE id IN (?, ?)",
+                        UUID.class,
+                        expired.checkId(),
+                        deleted.checkId()))
                 .as("the hourly job has not deleted the checks yet")
                 .hasSize(2);
         assertThat(mapper.writeValueAsString(file))

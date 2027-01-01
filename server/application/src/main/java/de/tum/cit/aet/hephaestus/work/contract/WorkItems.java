@@ -21,23 +21,11 @@ public interface WorkItems {
     /** Every item of these kinds in the workspace, also a removed one. */
     List<Long> idsOfKinds(long workspaceId, Set<String> kinds);
 
-    record Stored(
-            long id,
-            String kind,
-            Long sourceId,
-            @Nullable Long parentId,
-            @Nullable Instant removedAt,
-            @Nullable Long connectionId,
-            @Nullable String sourceTool) {
-        public Stored(long id, String kind, Long sourceId, @Nullable Long parentId, @Nullable Instant removedAt) {
-            this(id, kind, sourceId, parentId, removedAt, null, null);
-        }
-    }
+    record Stored(long id, String kind, @Nullable Instant removedAt, @Nullable Long connectionId, @Nullable Long parentId, @Nullable Long submissionId) {}
 
+    /** Only when all selected copies have the same owning repository. */
     @Nullable
     Long repositoryItemId(long workspaceId, long itemId);
-
-    List<Long> activeRepositoryIds(long workspaceId, long sourceId);
 
     /** Active items in id order, optionally restricted to events in the half-open interval. */
     List<Long> scopeItems(long workspaceId, String kind, Instant from, Instant to, int limit);

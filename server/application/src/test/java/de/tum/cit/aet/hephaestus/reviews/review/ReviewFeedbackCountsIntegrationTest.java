@@ -8,8 +8,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
@@ -311,7 +311,8 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
     }
 
     private Map<UUID, ReviewFeedbackCounts.Counts> byCheck(ReviewCheck... checks) {
-        return counts.byCheck(ws, Set.of(checks).stream().map(ReviewCheck::getId).toList());
+        return counts.byCheck(
+                ws, Set.of(checks).stream().map(ReviewCheck::getId).toList());
     }
 
     private void withheld(ReviewCheck check, String destination) {

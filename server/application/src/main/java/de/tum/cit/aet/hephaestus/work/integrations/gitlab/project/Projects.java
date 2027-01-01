@@ -93,7 +93,11 @@ public class Projects {
                 log.warn("Skipped project: reason=unreadableGroup, projectPath={}", sanitizeForLog(project.fullPath()));
                 return null;
             }
-            patch.put("group_id", groups.store(providerId, group).getId());
+            var credential = read.credential();
+            if (credential == null) return null;
+            patch.put(
+                    "group_id",
+                    groups.store(credential.connectionId(), providerId, group).getId());
         }
         patch.put("description", project.description());
         patch.put("archived", Boolean.TRUE.equals(project.archived()));

@@ -961,29 +961,25 @@ void test("a check that does not report in time, or never ran, is not healthy", 
 
 void test("only a run on main that tests the usual thing is a report", async () => {
 	const github = new FakeGitHub();
-	const upgrade = "release-upgrade.yml";
-	github.check(upgrade, "success");
+	const check = "kubernetes-nightly.yml";
+	github.check(check, "success");
 	github.minute = 10;
-	github.check(upgrade, "failure", { branch: "topic" });
-	github.check(upgrade, "failure", { event: "pull_request" });
-	github.check(upgrade, "failure", { event: "workflow_dispatch" });
-	github.check(upgrade, "failure", { title: "Seeded upgrade with other inputs" });
+	github.check(check, "failure", { branch: "topic" });
+	github.check(check, "failure", { event: "pull_request" });
+	github.check(check, "failure", { event: "workflow_dispatch" });
 	await github.write(15);
 	assert.equal(github.title, "Main is healthy");
-	github.check(upgrade, "failure");
-	github.check(upgrade, "success", { title: "Seeded upgrade with other inputs" });
+	github.check(check, "failure");
 	// A fork can name its branch "main".
-	github.check(upgrade, "success", { event: "pull_request" });
+	github.check(check, "success", { event: "pull_request" });
 	await github.write(20);
 	assert.equal(github.title, "Main is broken");
-	github.check(upgrade, "success", { event: "workflow_dispatch" });
+	github.check(check, "success", { event: "workflow_dispatch" });
 	await github.write(25);
 	assert.equal(github.title, "Main is healthy");
-	github.check(upgrade, "failure", { event: "push" });
+	github.check(check, "failure", { event: "push" });
 	await github.write(30);
 	assert.equal(github.title, "Main is broken", "nobody started this one by hand");
-	const workflow = await readFile(`.github/workflows/${upgrade}`, "utf8");
-	assert.ok(workflow.includes(" with other inputs"), "the title of the workflow says it");
 });
 
 void test("a failed release stays behind many skipped ones, also while it runs again", async () => {

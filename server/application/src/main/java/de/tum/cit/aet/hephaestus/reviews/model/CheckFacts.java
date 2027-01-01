@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.model;
 
 import de.tum.cit.aet.hephaestus.reviews.spi.About;
-import de.tum.cit.aet.hephaestus.reviews.spi.RawCheckAccess;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.RawCheckAccess;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;

@@ -135,7 +135,8 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         () -> Objects.requireNonNull(transactions.execute(_ -> {
                             plans.picture(ws, item);
                             return plans.reviewEnded(ws, item, "ended-1");
-                        })), "feedback_plan"),
+                        })),
+                        "feedback_plan"),
                 Tx.running(() ->
                         plans.leave(ws, item, work, key(P1, maya, Place.WORK), "It is fixed.", Entry.Because.FIXED)));
 
@@ -149,7 +150,8 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         review(
                 "review-1",
                 "A",
-                new ProblemUpdate(P1, List.of(People.person(maya), People.person(jonas)), true, false, false, null, null));
+                new ProblemUpdate(
+                        P1, List.of(People.person(maya), People.person(jonas)), true, false, false, null, null));
 
         assertThat(plans.picture(ws, item).entries())
                 .extracting(Entry::key, Entry::state)

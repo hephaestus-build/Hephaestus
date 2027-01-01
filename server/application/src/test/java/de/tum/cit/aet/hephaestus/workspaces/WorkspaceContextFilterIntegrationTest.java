@@ -27,6 +27,8 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.json.JsonMapper;
 
 class WorkspaceContextFilterIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    @Autowired
+    private EmergencyAccessRepository grants;
 
     @Autowired
     private WebTestClient webTestClient;
@@ -171,15 +173,11 @@ class WorkspaceContextFilterIntegrationTest extends AbstractWorkspaceIntegration
 
     @Test
     @WithAdminUser
-    void instanceSuperAdminWithoutMembershipIsElevatedToAdmin() {
-        // An instance super-admin (APP_ADMIN, app_admin authority) reaches ANY workspace as ADMIN
-        // even
-        // without an explicit membership — the GitLab admin model (WorkspaceContextFilter
-        // elevation).
-        // Deliberately ADMIN, never OWNER (ownership is member-granted).
-        persistUser("admin");
+    void emergencyAccessGivesAdminButNeverOwner() {
+        var admin = persistUser("admin");
         User workspaceOwner = persistUser("admin-workspace-owner");
         Workspace workspace = createWorkspace("gamma-space", "Gamma", "gamma", AccountType.ORG, workspaceOwner);
+        grants.saveAndFlush(new EmergencyAccess(workspace, accountId(admin), "Check access", Instant.now()));
 
         WorkspaceEchoControllers.WorkspaceContextSnapshot response = requestContextEcho(workspace.getWorkspaceSlug());
 

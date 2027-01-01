@@ -21,13 +21,13 @@ class ScmToolPauseTest extends BaseUnitTest {
         when(connections.providerSuspended(1, 8L)).thenReturn(true);
 
         assertThat(pause.paused(item("scm.pull_request"))).isTrue();
-        assertThat(pause.paused(new ItemRef(1, 4, item("scm.pull_request").kind(), 3L, null, 9L, "GITHUB")))
+        assertThat(pause.paused(new ItemRef(1, 4, item("scm.pull_request").kind(), 9L)))
                 .isFalse();
         assertThat(pause.paused(item("slack.thread"))).isFalse();
         assertThat(pause.paused(item("outline.document"))).isFalse();
     }
 
     private static ItemRef item(String kind) {
-        return new ItemRef(1, 2, new ItemKind(kind), 3L, null, 8L, "GITHUB");
+        return new ItemRef(1, 2, new ItemKind(kind), 8L);
     }
 }

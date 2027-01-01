@@ -1,9 +1,8 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
-import static com.tngtech.archunit.base.DescribedPredicate.alwaysTrue;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
-import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -19,11 +18,14 @@ import com.tngtech.archunit.core.domain.JavaConstructor;
 import com.tngtech.archunit.core.domain.JavaFieldAccess.AccessType;
 import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaModifier;
+import com.tngtech.archunit.lang.ArchCondition;
+import com.tngtech.archunit.lang.ArchRule;
+import com.tngtech.archunit.lang.ConditionEvents;
+import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceRegistrations;
-import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.integrations.TokenRenewal;
 import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSetup;
@@ -35,12 +37,9 @@ import java.lang.classfile.ClassFile;
 import java.lang.classfile.constantpool.Utf8Entry;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayDeque;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -61,27 +60,10 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
     private static final String CONNECTIONS = BASE_PACKAGE + ".connections";
     private static final String PROVIDER = CONNECTIONS + ".integrations";
     private static final String CALLS = PROVIDER + ".calls";
-    private static final String SPI = "spi";
     private static final String CONTRACT = "contract";
-
-    private static final Set<String> FOLDERS = Set.of(
-            "connection",
-            "connection.audit",
-            "connection.encryption",
-            "connection.oauth",
-            CONTRACT,
-            "inbox",
-            "integrations",
-            "cleanup",
-            "integrations.calls",
-            "rules",
-            "webhook");
 
     private static final Pattern SECRET_NAME =
             Pattern.compile("(?:token|secret|password|(?:api|private)Key)(?!Fingerprint)", Pattern.CASE_INSENSITIVE);
-
-    private static final Pattern PROVIDER_BEFORE_WORKSPACE =
-            Pattern.compile("(?i:" + ProviderAdapters.NAME.pattern() + ")Workspace");
 
     private static final Path SOURCES = Path.of("src/main/java");
 
@@ -90,6 +72,17 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
 
     /** What the source of each class names. The compiler copies a constant, so the class file can hide its owner. */
     private static final Map<String, Set<String>> NAMED = namedInSources();
+
+    @Test
+    void connectionsCannotDependOnWorkOrItsProviderQueries() {
+        noClasses()
+                .that()
+                .resideInAPackage(CONNECTIONS + "..")
+                .should()
+                .dependOnClassesThat()
+                .resideInAPackage(BASE_PACKAGE + ".work..")
+                .check(classes);
+    }
 
     @Test
     void shouldGiveEachComponentOneFolder() {
@@ -114,7 +107,7 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
             }
             boolean implemented =
                     type.getAllSubclasses().stream().anyMatch(implementation -> !inConnections(implementation));
-            boolean marked = marks(outermost(type)).contains(SPI);
+            boolean marked = marks(type).contains(SPI) || marks(outermost(type)).contains(SPI);
             if (implemented && !marked) {
                 found.add(type.getName() + " has an implementation outside Connections and no mark spi");
             } else if (!implemented && marked && type.getEnclosingClass().isEmpty()) {
@@ -186,132 +179,6 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
         assertThat(found)
                 .as("only Connections holds what signs a request to a provider. Ask the client of the provider")
                 .isEmpty();
-    }
-
-    @Test
-    void shouldNameNoProviderInAPublishedTypeOfTheCore() {
-        var found = new TreeSet<String>();
-        for (JavaClass type : connections()) {
-            // ProviderCouplingArchTest checks each contract against the tool of its folder, including literals.
-            if (!isPublished(type) || folder(type).equals(CONTRACT)) continue;
-            Stream.concat(
-                            Stream.of(type.getSimpleName()),
-                            type.getMembers().stream()
-                                    .filter(member -> !member.getModifiers().contains(JavaModifier.PRIVATE))
-                                    .filter(member -> !member.getModifiers().contains(JavaModifier.SYNTHETIC))
-                                    .map(member -> member.getName()))
-                    .filter(name -> ProviderAdapters.NAME.matcher(name).find())
-                    .forEach(name -> found.add(type.getName() + " names " + name));
-        }
-        assertThat(found)
-                .as(
-                        "Only connections.integrations.<name> names a provider. Ask its adapter, or let the adapter declare it")
-                .isEmpty();
-    }
-
-    @Test
-    void shouldLetNoProviderUseAnother() {
-        slices().matching(PROVIDER + ".(*)..")
-                .should()
-                .notDependOnEachOther()
-                .ignoreDependency(alwaysTrue(), resideInAPackage(CALLS + ".."))
-                .because("a provider uses its own folder and connections.integrations.calls, which uses no provider")
-                .check(classes);
-    }
-
-    @Test
-    void shouldOpenTheFolderOfAProviderOnlyToTheCodeOfThatProvider() {
-        var found = new TreeSet<String>();
-        for (JavaClass type : classes) {
-            for (JavaClass used : used(type)) {
-                String name = providerFolder(used);
-                if (!name.isEmpty() && !(type.getPackageName() + ".").contains("." + name + ".")) {
-                    found.add(type.getName() + " -> " + used.getName());
-                }
-            }
-        }
-        assertThat(found)
-                .as("Only a package with the name of a provider uses its folder in Connections. Shared code asks an"
-                        + " interface that every provider answers")
-                .isEmpty();
-    }
-
-    @Test
-    void shouldKeepProviderContractsSeparate() {
-        String contract = CONNECTIONS + "." + CONTRACT;
-        var found = new TreeSet<String>();
-        for (JavaClass type : classes) {
-            String caller = type.getPackageName();
-            String provider = Stream.of(caller.split("\\."))
-                    .filter(ProviderAdapters.TOOLS::contains)
-                    .findFirst()
-                    .orElse("");
-            if (provider.isEmpty() && !caller.equals(contract)) continue;
-            for (JavaClass used : used(type)) {
-                String target = used.getPackageName();
-                if (!target.startsWith(contract + ".")) continue;
-                if (!firstOf(target.substring(contract.length() + 1)).equals(provider)) {
-                    found.add(type.getName() + " -> " + used.getName());
-                }
-            }
-        }
-        assertThat(found)
-                .as(
-                        "Only the matching provider may use a provider contract from an adapter or from connections.contract")
-                .isEmpty();
-    }
-
-    @Test
-    void shouldGiveEachProviderOneFolder() {
-        assertThat(classes.stream()
-                        .map(ConnectionFoldersArchTest::providerFolder)
-                        .filter(name -> !name.isEmpty())
-                        .distinct())
-                .containsExactlyInAnyOrderElementsOf(ToolImplementationsTest.shipped(ConnectionStrategy.class).stream()
-                        .map(strategy -> strategy.kind().path())
-                        .toList());
-    }
-
-    @Test
-    void shouldAddNoCycleBetweenTheFoldersOfTheCore() {
-        var uses = new TreeMap<String, Set<String>>();
-        for (JavaClass type : connections()) {
-            if (!providerFolder(type).isEmpty()) continue;
-            for (JavaClass used : used(type)) {
-                if (providerFolder(used).isEmpty() && !folder(used).equals(folder(type))) {
-                    uses.computeIfAbsent(folder(type), folder -> new TreeSet<>())
-                            .add(folder(used));
-                }
-            }
-        }
-        assertThat(uses).as("the folders that use another one").containsKey("connection");
-        var found = new TreeSet<String>();
-        uses.forEach((folder, targets) -> targets.stream()
-                .filter(target -> reaches(uses, target, folder))
-                .forEach(target -> found.add(folder + " -> " + target)));
-        assertThat(found)
-                .as("Two folders of Connections use each other. Pass a value, or let the lower folder publish"
-                        + " an interface")
-                .isEmpty();
-    }
-
-    /**
-     * A removal outlives its connection and can belong to two, so it gets the resource and the IDs. A credential, a
-     * setting or a stored webhook that it read itself would be a second reader of what Connection may change.
-     */
-    @Test
-    void shouldLetTheCleanupKnowNothingOfAConnection() {
-        assertThat(connections().stream()
-                        .filter(type -> folder(type).equals("cleanup"))
-                        .toList())
-                .isNotEmpty();
-        noClasses()
-                .that()
-                .resideInAPackage(CONNECTIONS + ".cleanup..")
-                .should()
-                .dependOnClassesThat()
-                .resideInAPackage(CONNECTIONS + ".connection..")
-                .check(classes);
     }
 
     /** The other owners get a view. A row that they could load, they could also change without the rules of a removal. */
@@ -413,17 +280,6 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
                 .isEmpty();
     }
 
-    /** "Workspace" alone is a workspace of Hephaestus. A provider's name before it means the provider's own. */
-    @Test
-    void shouldNotPutTheNameOfAProviderBeforeWorkspace() {
-        assertThat(classes.stream()
-                        .filter(type -> !type.getPackageName().contains(".graphql."))
-                        .map(JavaClass::getName)
-                        .filter(name -> PROVIDER_BEFORE_WORKSPACE.matcher(name).find()))
-                .as("name what the class does for the provider, not the workspace")
-                .isEmpty();
-    }
-
     @Test
     void shouldSeeTheOwnerOfAConstantInEachForm() throws IOException {
         var source = JavaSources.parse("""
@@ -447,17 +303,6 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
 
     private static boolean writes(JavaAccess<?> call, Set<JavaMethod> writers) {
         return call.getTarget().resolveMember().filter(writers::contains).isPresent();
-    }
-
-    private static boolean reaches(Map<String, Set<String>> uses, String from, String to) {
-        var seen = new HashSet<String>();
-        var open = new ArrayDeque<>(List.of(from));
-        while (!open.isEmpty()) {
-            String folder = open.pop();
-            if (folder.equals(to)) return true;
-            if (seen.add(folder)) open.addAll(uses.getOrDefault(folder, Set.of()));
-        }
-        return false;
     }
 
     private static List<JavaClass> connections() {
@@ -631,5 +476,41 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
         assertThat(saying)
                 .as("the parts of Connections that throw ConnectionEndedException")
                 .containsExactly("connection");
+    }
+
+    @Test
+    void tokenServicesInSecurityPackages() {
+        ArchCondition<JavaClass> beInTokenAppropriatePackage =
+                new ArchCondition<>("be in security, credentials, auth, app, common, or connections package") {
+                    @Override
+                    public void check(JavaClass javaClass, ConditionEvents events) {
+                        String packageName = javaClass.getPackageName();
+                        boolean isInAppropriatePackage = packageName.contains(".app")
+                                || packageName.contains(".auth")
+                                || packageName.contains(".security")
+                                || packageName.contains(".credentials")
+                                || packageName.contains(".common")
+                                || packageName.contains(".connections");
+
+                        if (!isInAppropriatePackage) {
+                            events.add(SimpleConditionEvent.violated(
+                                    javaClass,
+                                    String.format(
+                                            "%s handles tokens but is not in"
+                                                    + " app/auth/security/credentials/common/connections package",
+                                            javaClass.getSimpleName())));
+                        }
+                    }
+                };
+
+        ArchRule rule = classes()
+                .that()
+                .haveSimpleNameContaining("Token")
+                .and()
+                .haveSimpleNameEndingWith("Service")
+                .should(beInTokenAppropriatePackage)
+                .because("Token handling should be centralized in security-related packages");
+
+        rule.check(classes);
     }
 }

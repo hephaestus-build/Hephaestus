@@ -134,9 +134,7 @@ class WorkspaceTransitionsArchTest extends HephaestusArchitectureTest {
                         .forEach(match -> writers.add(db.relativize(file)));
             }
         }
-        // This released migration set ACTIVE for workspaces that only GitHub had suspended.
-        assertThat(writers)
-                .containsExactly(Path.of("changelog/next/20261226101056-fix-github-suspension-stops-only-github.xml"));
+        assertThat(writers).isEmpty();
     }
 
     /** Include Liquibase update elements as well as SQL text. */

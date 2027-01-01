@@ -109,17 +109,17 @@ export type CheckRow = Pick<
 	| "capturedAt"
 	| "recordedAt"
 	| "problems"
-> &
-	/** The outcome and severity in the server's words. A server older than this release sends none. */
-	Partial<Pick<CheckList, "outcomeLabel" | "severityLabel">> & {
-		/** Open for the reason that {@link WorkComment.kind} is. */
-		outcome: string;
-	};
+	| "outcomeLabel"
+	| "severityLabel"
+> & {
+	/** Open for the reason that {@link WorkComment.kind} is. */
+	outcome: string;
+};
 
 export interface CheckPage {
 	/** The first page, most severe first. */
 	rows: CheckRow[];
-	/** Every result about the reader's work here; counts over `rows` are exact only up to it. */
+	/** Every check about the reader's work here; counts over `rows` are exact only up to it. */
 	total: number;
 	fetchedAt: string;
 }

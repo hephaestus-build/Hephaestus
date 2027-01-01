@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationOwned;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -24,7 +25,7 @@ import tools.jackson.databind.JsonNode;
 @Entity
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Table(name = "privacy_journal", indexes = @Index(name = "ix_privacy_journal_recorded", columnList = "recorded_at"))
-class PrivacyJournalRow {
+class PrivacyJournalRow extends OrganizationOwned {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

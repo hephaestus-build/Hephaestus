@@ -2,7 +2,6 @@ import { execFileSync } from "node:child_process";
 
 import { CAPTURE_LIMIT_BYTES } from "./process.ts";
 import { compareVersions, parseVersion } from "./release-version.ts";
-import { upgradeFloor } from "./upgrade-floor.ts";
 
 const stableVersion = (tag: string): number[] | undefined => {
 	const groups = /^v(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)$/u.exec(tag)?.groups;
@@ -61,15 +60,6 @@ export function latestReleaseOf(head: string): string | undefined {
 
 /** The first release candidate of 1.0, where the 1.0 release history starts. */
 export const BASELINE_RELEASE = "v1.0.0-rc.1";
-
-/**
- * The release that an upgrade test of `head` starts from: the previous stable release from 1.0.0 on, and before that
- * the upgrade floor, because the migrate run refuses every older database.
- */
-export function upgradeFromOf(head: string): string | undefined {
-	const previous = previousReleaseOf(head);
-	return previous === undefined || previous.startsWith("v0.") ? upgradeFloor().release : previous;
-}
 
 /**
  * The supported release that docs/admin/compatibility-policy.mdx § Support statement names: the newest stable release

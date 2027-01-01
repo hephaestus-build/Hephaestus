@@ -42,13 +42,6 @@ function selects(name: string, files: readonly string[]): boolean {
 // Changes that broke a release-only check on the release-candidate night of 2026-11-22, with paths
 // from their diffs. Each one must select the check it broke.
 const BROKE = {
-	// #4764 changed PostgreSQL's memory, and the chart upgrade drill refused the upgrade (#4845).
-	"chart-upgrade": [
-		"deploy/chart/hephaestus/templates/postgresql.yaml",
-		"deploy/chart/hephaestus/values.yaml",
-		"deploy/chart/hephaestus/values.schema.json",
-		"scripts/kubernetes-chart-render-support.ts",
-	],
 	// #4637 moved the web app into the server, and the evidence capture failed on Syft's `dir:` root
 	// entry; #4848 then changed only the SBOM check.
 	"release-evidence": [
@@ -60,10 +53,9 @@ const BROKE = {
 	],
 } as const;
 
-const CHECKS = ["chart-upgrade", "release-evidence", "runtime-qualification"] as const;
+const CHECKS = ["release-evidence", "runtime-qualification"] as const;
 
 void test("each release-only check is selected by the change that broke it", () => {
-	assert.ok(selects("chart-upgrade", BROKE["chart-upgrade"]));
 	assert.ok(selects("release-evidence", BROKE["release-evidence"]), "#4637");
 	assert.ok(selects("release-evidence", ["scripts/check-release-sbom.ts"]), "#4848");
 	for (const file of [
@@ -85,7 +77,6 @@ void test("each release-only check is selected by the change that broke it", () 
 		assert.ok(selects("runtime-qualification", [file]), file);
 	}
 	assert.ok(selects("runtime-qualification", ["scripts/qualify-runtime-image.ts"]));
-	assert.ok(selects("chart-upgrade", ["scripts/chart-upgrade-drill.ts"]));
 });
 
 void test("an unrelated change selects none of the release checks", () => {
@@ -102,10 +93,9 @@ void test("an unrelated change selects none of the release checks", () => {
 });
 
 void test("a selected check runs on the change's own run and feeds the gate", async () => {
-	// A pull request builds this head's images for the chart upgrade and the qualification.
 	for (const name of ["head-images", "images"]) {
 		const expression = String(cicd.getIn(["jobs", "detect-changes", "outputs", name]));
-		for (const check of ["chart-upgrade", "runtime-qualification"]) {
+		for (const check of ["runtime-qualification"]) {
 			assert.ok(
 				expression.includes(`steps.filter.outputs.${check} == 'true'`),
 				`${name}: ${check}`,
@@ -117,23 +107,15 @@ void test("a selected check runs on the change's own run and feeds the gate", as
 		String(cicd.getIn(["jobs", "detect-changes", "outputs", "release-preflight"])),
 		/\(github\.event_name == 'merge_group' && steps\.filter\.outputs\.release-evidence == 'true'\)/u,
 	);
-	assert.match(String(cicd.getIn(["jobs", "Chart-upgrade", "uses"])), /chart-upgrade\.yml$/u);
-	assert.match(
-		String(cicd.getIn(["jobs", "Chart-upgrade", "if"])),
-		/needs\.detect-changes\.outputs\.chart-upgrade == 'true'/u,
-	);
 	assert.match(
 		String(cicd.getIn(["jobs", "Runtime-qualification", "if"])),
 		/needs\.detect-changes\.outputs\.runtime-qualification == 'true'/u,
 	);
 	const needs = cicd.getIn(["jobs", "all-ci-passed", "needs"]);
 	assert.ok(isSeq(needs));
-	for (const name of ["Chart-upgrade", "Runtime-qualification", "Release-preflight"]) {
+	for (const name of ["Runtime-qualification", "Release-preflight"]) {
 		assert.ok(needs.items.map(String).includes(name), `the gate needs ${name}`);
 	}
-	// CI/CD is the one place a change runs the drill, so the drill's own pull request trigger is gone.
-	const drill = parseDocument(await readFile(".github/workflows/chart-upgrade.yml", "utf8"));
-	assert.equal(drill.getIn(["on", "pull_request"]), undefined);
 });
 
 /** Whether the gate fails for these stage results, every other stage green, and these `detect-changes` outputs. */
@@ -155,11 +137,9 @@ async function gateFails(
 			all,
 			{
 				"release-candidate": "false",
-				"seeded-upgrade": "false",
 				"queue-server-image": "false",
 				"rename-only": "false",
 				"release-preflight": "false",
-				"chart-upgrade": "false",
 				"runtime-qualification": "false",
 				"advisory-snapshot": "false",
 				images: "true",
@@ -234,14 +214,6 @@ void test("an image that is built but not scanned and signed fails the gate, and
 void test("a selected release check that did not pass fails the gate, a skipped one only where intended", async () => {
 	for (const result of ["skipped", "failure", "cancelled"]) {
 		assert.ok(
-			await gateFails({ "Database-upgrade": result }, { "seeded-upgrade": "true" }),
-			`main seeded upgrade ${result}`,
-		);
-		assert.ok(
-			await gateFails({ "Chart-upgrade": result }, { "chart-upgrade": "true" }),
-			`chart ${result}`,
-		);
-		assert.ok(
 			await gateFails({ "Runtime-qualification": result }, { "runtime-qualification": "true" }),
 			`qualification ${result}`,
 		);
@@ -277,17 +249,16 @@ void test("a selected release check that did not pass fails the gate, a skipped 
 				"Image-build": "skipped",
 				Docker: "skipped",
 				Kubernetes: "skipped",
-				"Chart-upgrade": "skipped",
 				"Runtime-qualification": "skipped",
 			},
-			{ kubernetes: "true", "chart-upgrade": "true", "runtime-qualification": "true" },
+			{ kubernetes: "true", "runtime-qualification": "true" },
 		),
 		false,
 	);
 	assert.equal(
 		await gateFails(
-			{ Docker: "skipped", Kubernetes: "skipped", "Chart-upgrade": "skipped" },
-			{ kubernetes: "true", "chart-upgrade": "true", publishable: "false" },
+			{ Docker: "skipped", Kubernetes: "skipped" },
+			{ kubernetes: "true", publishable: "false" },
 		),
 		false,
 	);
@@ -295,7 +266,6 @@ void test("a selected release check that did not pass fails the gate, a skipped 
 	assert.equal(
 		await gateFails(
 			{
-				"Chart-upgrade": "skipped",
 				"Runtime-qualification": "skipped",
 				"Release-preflight": "skipped",
 			},

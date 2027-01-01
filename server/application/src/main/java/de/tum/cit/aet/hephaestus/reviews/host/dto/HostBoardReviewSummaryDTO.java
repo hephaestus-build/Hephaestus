@@ -23,8 +23,7 @@ public record HostBoardReviewSummaryDTO(
                         + " from it any more. A host then stops reading it again.")
         boolean closed,
 
-        @Schema(description = "Absent while there is none. A closed review without it has only its checks.")
-        @Nullable
+        @Schema(description = "Absent while there is none. A closed review without it has only its checks.") @Nullable
         HostBoardFeedbackDTO feedback,
 
         @NonNull ProviderReference reference) {

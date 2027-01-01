@@ -87,17 +87,8 @@ export type Reason =
 	| "UNPROVEN_ABSENCE"
 	| "CONTRADICTION";
 
-export type Scope =
-	| "record"
-	| "discussion"
-	| "decisions"
-	| "issues"
-	| "commits"
-	| "change"
-	| "repository"
-	| "tests"
-	| "document"
-	| "answer";
+// The integration names the parts. Java checks each one against the authorized item.
+export type Scope = string;
 export type Query = (
 	| { op: "source"; scope: Scope }
 	| { op: "list"; root: string; glob?: string }
@@ -160,14 +151,12 @@ export interface Coverage {
 	omitted: readonly Omission[];
 	observations?: readonly Extract<Claim, { kind: "observed" }>[];
 }
-type Missing = {
-	[K in Scope]: {
-		kind: "missing";
-		expected: string;
-		scope: K;
-		search: Receipt & { status: "complete"; scope: K };
-	};
-}[Scope];
+interface Missing {
+	kind: "missing";
+	expected: string;
+	scope: Scope;
+	search: Receipt & { status: "complete" };
+}
 export type Claim = { statement: string } & (
 	| { kind: "observed"; quotes: Some<Quote> }
 	| (Missing & { quotes: readonly Quote[] })

@@ -91,10 +91,11 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
         loginProviderRepository = mock(LoginProviderRepository.class);
         var githubProvider = new LoginProvider();
         githubProvider.setRegistrationId("github");
+        githubProvider.setSeededFromEnv(true);
         githubProvider.setType(LoginProvider.ProviderType.GITHUB);
         githubProvider.setBaseUrl("https://github.com");
+        githubProvider.setServerId(PROVIDER_ID);
         lenient().when(loginProviderRepository.findByRegistrationId(any())).thenReturn(Optional.of(githubProvider));
-        lenient().when(gitProviderRegistry.resolveProviderId(any(), any())).thenReturn(PROVIDER_ID);
         lenient().when(accountRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         lenient().when(accountJitCreator.create(any(), any())).thenAnswer(inv -> {
             Account created = inv.getArgument(0);
@@ -208,6 +209,22 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
         assertThat(saved.getValue().getLinkedVia()).isEqualTo(Identity.LinkedVia.MANUAL);
     }
 
+    @Test
+    void shouldNeverConsiderAnOrganizationMethodForInstancePromotion() {
+        var provider = new LoginProvider();
+        provider.setRegistrationId("github");
+        provider.setType(LoginProvider.ProviderType.GITHUB);
+        provider.setBaseUrl("https://github.com");
+        provider.setServerId(PROVIDER_ID);
+        when(loginProviderRepository.findByRegistrationId("github")).thenReturn(Optional.of(provider));
+        when(identityRepository.findActiveByProviderSubject(eq(PROVIDER_ID), eq("sub-1"), any()))
+                .thenReturn(Optional.empty());
+        var result =
+                service.resolveOrProvision("github", "sub-1", principal(), AuthIntentCookie.Intent.login(null, null));
+        assertThat(result.account().getAppRole()).isEqualTo(Account.AppRole.USER);
+        verify(adminBootstrapPolicy, never()).shouldPromote(any(), any(), any());
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void jitCreate_whenOnBootstrapAllowlist_promotesToAppAdmin(boolean hadAdministrator) {
@@ -223,6 +240,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
                 service.resolveOrProvision("github", "sub-1", principal(), AuthIntentCookie.Intent.login(null, null));
 
         assertThat(result.account().getAppRole()).isEqualTo(Account.AppRole.APP_ADMIN);
+        assertThat(result.account().isOrganizationAdmin()).isEqualTo(!hadAdministrator);
         assertThat(result.identityLinked())
                 .as("a JIT login is not an identity-link")
                 .isFalse();
@@ -258,6 +276,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
         slackProvider.setRegistrationId("slack");
         slackProvider.setType(LoginProvider.ProviderType.SLACK);
         slackProvider.setBaseUrl("https://slack.com");
+        slackProvider.setServerId(PROVIDER_ID);
         when(loginProviderRepository.findByRegistrationId("slack")).thenReturn(Optional.of(slackProvider));
     }
 
@@ -266,6 +285,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
         outlineProvider.setRegistrationId("outline");
         outlineProvider.setType(ProviderType.OUTLINE);
         outlineProvider.setBaseUrl("https://wiki.example.com");
+        outlineProvider.setServerId(PROVIDER_ID);
         when(loginProviderRepository.findByRegistrationId("outline")).thenReturn(Optional.of(outlineProvider));
     }
 
@@ -386,6 +406,8 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
 
         service.resolveOrProvision("github", "777", principal(), AuthIntentCookie.Intent.login(null, null));
 
+        verify(gitProviderRegistry, never()).resolveProviderId(any(), any());
+        verify(gitProviderRegistry, never()).findProviderId(any(), any());
         verify(gitProviderRegistry, never()).actors(any());
         verify(gitProviderRegistry, never()).accountActors(anyLong());
     }
@@ -486,9 +508,8 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
         provider.setType(LoginProvider.ProviderType.FIGMA);
         provider.setRegistrationId("figma");
         provider.setBaseUrl("https://figma.example");
+        provider.setServerId(PROVIDER_ID);
         when(loginProviderRepository.findByRegistrationId("figma")).thenReturn(Optional.of(provider));
-        when(gitProviderRegistry.findProviderId("FIGMA", "https://figma.example"))
-                .thenReturn(Optional.of(PROVIDER_ID));
         when(removals.holdForWrite(List.of(new PersonIdentity(PROVIDER_ID, "42", null))))
                 .thenReturn(false);
         assertThatThrownBy(() ->

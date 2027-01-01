@@ -19,12 +19,26 @@ import de.tum.cit.aet.hephaestus.reviews.check.dto.CheckDetailDTO;
 import de.tum.cit.aet.hephaestus.reviews.check.dto.CheckEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.check.dto.CheckExampleDTO;
 import de.tum.cit.aet.hephaestus.reviews.check.dto.CheckListDTO;
+import de.tum.cit.aet.hephaestus.reviews.check.dto.EvidenceCitationDTO;
+import de.tum.cit.aet.hephaestus.reviews.check.dto.OpenQuestionDTO;
+import de.tum.cit.aet.hephaestus.reviews.check.dto.ProblemDTO;
+import de.tum.cit.aet.hephaestus.reviews.check.dto.ProblemSummaryDTO;
+import de.tum.cit.aet.hephaestus.reviews.feedback.dto.OwnFeedbackRefDTO;
+import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewBoundFeedbackDTO;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckMark;
+import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
+import de.tum.cit.aet.hephaestus.reviews.model.Finding;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
+import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRecords;
+import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.CheckMarkDTO;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ClaimBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
-import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import java.time.Instant;
@@ -129,7 +143,8 @@ public class CheckPresentation {
                     readable.stream().map(Finding::getCheckId).distinct().toList())) {
                 var problemId = row.getProblemId();
                 if (problemId != null && row.getQuote() != null)
-                    quotes.computeIfAbsent(new Finding.ForProblem(row.getCheckId(), problemId), ignored -> new ArrayList<>())
+                    quotes.computeIfAbsent(
+                                    new Finding.ForProblem(row.getCheckId(), problemId), ignored -> new ArrayList<>())
                             .add(citation(CheckProofMapper.citation(row), access));
             }
         }
@@ -175,8 +190,7 @@ public class CheckPresentation {
         var marked = marks.findByWorkspaceIdAndCheckIdInAndRemovedAtIsNull(workspaceId, ids).stream()
                 .collect(Collectors.groupingBy(CheckMark::getCheckId));
         var severities = records.worstSeen(workspaceId, ids);
-        var children =
-                findings.findSeen(workspaceId, ids).stream().collect(Collectors.groupingBy(Finding::getCheckId));
+        var children = findings.findSeen(workspaceId, ids).stream().collect(Collectors.groupingBy(Finding::getCheckId));
         return views.stream()
                 .map(v -> list(
                         v,
@@ -231,8 +245,7 @@ public class CheckPresentation {
     CheckDetailDTO detail(ReviewCheck r, CheckView v, boolean permitted, CheckFollowUps.Read read, QuoteAccess access) {
         if (!r.getId().equals(v.check().id())) throw new IllegalArgumentException("The view shows another check");
         var freshness = freshness(v);
-        var activeMarks =
-                marks.findByWorkspaceIdAndCheckIdInAndRemovedAtIsNull(r.getWorkspaceId(), List.of(r.getId()));
+        var activeMarks = marks.findByWorkspaceIdAndCheckIdInAndRemovedAtIsNull(r.getWorkspaceId(), List.of(r.getId()));
         var incorrectMark = markOfKind(activeMarks, CheckMarkKind.INCORRECT).orElse(null);
         var quotes = quotes(r, permitted);
         var seen = problems(r);

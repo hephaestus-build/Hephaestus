@@ -198,7 +198,8 @@ public class GitLabGroupSyncService {
                         rootGroupId = admission
                                 .writeGroup(
                                         pageRead,
-                                        () -> groups.store(providerId, seen).getId())
+                                        () -> groups.store(pageRead.connectionId(), providerId, seen)
+                                                .getId())
                                 .orElse(null);
                     }
                     if (rootGroupId == null) {

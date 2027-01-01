@@ -843,7 +843,6 @@ export const PUBLISHED_IMAGE_LEGS = [
 	"Docker",
 	"Kubernetes",
 	"Release-preflight",
-	"Chart-upgrade",
 	"Runtime-qualification",
 ];
 
@@ -872,7 +871,6 @@ export const RUN_ORDER = [
 	"Docker",
 	"Kubernetes",
 	"Release-preflight",
-	"Chart-upgrade",
 	"Runtime-qualification",
 ];
 

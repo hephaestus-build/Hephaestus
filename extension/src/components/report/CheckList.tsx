@@ -23,7 +23,6 @@ function outcomeLine(row: CheckRow) {
 		tone = "text-destructive";
 	}
 	const def = definitionFor(OUTCOME_DEFS, row.outcome);
-	// An older server sends no label, so the web app's word stands in.
 	const outcome = row.outcomeLabel?.text ?? def.label;
 	return {
 		def,

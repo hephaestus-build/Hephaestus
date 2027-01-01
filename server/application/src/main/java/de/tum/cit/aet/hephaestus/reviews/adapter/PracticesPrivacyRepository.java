@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
-import de.tum.cit.aet.hephaestus.reviews.problem.ProblemHistory;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.problem.ProblemHistory;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -102,7 +102,9 @@ interface PracticesPrivacyRepository extends Repository<ReviewCheck, UUID> {
     int endQuotesOf(long ws, Long[] itemIds);
 
     @Modifying
-    @Query(value = "DELETE FROM review_check WHERE workspace_id=:ws AND id=ANY(CAST(:ids AS uuid[]))", nativeQuery = true)
+    @Query(
+            value = "DELETE FROM review_check WHERE workspace_id=:ws AND id=ANY(CAST(:ids AS uuid[]))",
+            nativeQuery = true)
     int deleteChecks(long ws, UUID[] ids);
 
     /**
@@ -196,7 +198,9 @@ interface PracticesPrivacyRepository extends Repository<ReviewCheck, UUID> {
      */
     @WorkspaceAgnostic("Moves immutable check attribution between two globally locked, verified accounts")
     @Modifying
-    @Query(value = "UPDATE review_check SET about_account_id=:claimed WHERE about_account_id=:unclaimed", nativeQuery = true)
+    @Query(
+            value = "UPDATE review_check SET about_account_id=:claimed WHERE about_account_id=:unclaimed",
+            nativeQuery = true)
     int reassignChecks(long claimed, long unclaimed);
 
     /**

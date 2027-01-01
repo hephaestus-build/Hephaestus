@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.evidence.pin;
 
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceSections;
 import java.util.HashSet;
 
 /** Refuses a capture of a source that no pin can hold. */
@@ -21,7 +22,7 @@ final class SnapshotCheck {
         var scopes = new HashSet<String>();
         var sources = new HashSet<String>();
         for (var section : snapshot.sections()) {
-            if (!scopes.add(section.scope()) || !EvidenceQuery.SCOPES.contains(section.scope()))
+            if (!scopes.add(section.scope()) || !SourceSections.validName(section.scope()))
                 throw EvidenceQuery.invalid();
             switch (section.status()) {
                 case "complete" -> {

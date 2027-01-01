@@ -108,9 +108,6 @@ public class AuthEventLogger {
                         type,
                         result,
                         accountId,
-                        // Only the removed View as user wrote these; its earlier rows keep them.
-                        null,
-                        null,
                         actingAccountId,
                         failureReason,
                         gitProviderId,

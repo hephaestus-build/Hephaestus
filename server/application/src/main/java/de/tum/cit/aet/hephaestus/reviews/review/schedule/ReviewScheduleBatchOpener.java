@@ -29,6 +29,7 @@ public class ReviewScheduleBatchOpener {
     @WorkspaceAgnostic("Opens a globally selected due schedule using its stored workspace")
     public ReviewScheduleOutcome openDueRun(UUID scheduleId, Instant now) {
         var schedule = schedules.findById(scheduleId).orElseThrow();
+        if (schedule.getNextRunAt().isAfter(now)) return ReviewScheduleOutcome.SKIPPED_NOT_DUE;
         if (!schedule.isEnabled()) return ReviewScheduleOutcome.SKIPPED_DISABLED;
         schedule.setNextRunAt(now.plus(schedule.getCadence().interval()));
         schedule.setLastRunAt(now);
@@ -67,7 +68,7 @@ public class ReviewScheduleBatchOpener {
     @Transactional
     @WorkspaceAgnostic("Defers a globally selected schedule after an unsuccessful open")
     public void deferAfterFailure(UUID id, Instant now) {
-        schedules.findById(id).ifPresent(s -> {
+        schedules.findById(id).filter(s -> !s.getNextRunAt().isAfter(now)).ifPresent(s -> {
             s.setNextRunAt(now.plusSeconds(120));
             s.setUpdatedAt(now);
         });

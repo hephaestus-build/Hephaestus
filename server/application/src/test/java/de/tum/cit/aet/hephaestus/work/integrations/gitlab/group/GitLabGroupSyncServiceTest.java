@@ -187,7 +187,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             var later = mockProjectsPage(List.of(foreign), LAST_PAGE);
             answerFor(later, "gid://gitlab/Group/2");
             mockSequentialExecute(mockClient(), page, later);
-            when(groups.store(anyLong(), any())).thenReturn(root);
+            when(groups.store(anyLong(), anyLong(), any())).thenReturn(root);
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
             when(projects.storeListed(eq(first), anyLong(), any(), any()))
                     .thenReturn(new Result(true, createTestProject(10L)));
@@ -209,7 +209,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             HttpGraphQlClient client = mockClient();
             mockSequentialExecute(client, projectsResp);
-            when(groups.store(anyLong(), any())).thenReturn(root);
+            when(groups.store(anyLong(), anyLong(), any())).thenReturn(root);
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
 
             GitLabSyncResult result = service.syncGroupProjects(1L, "my-org", "https://gitlab.com");
@@ -233,7 +233,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
                     mockProjectsPageWithGroup(List.of(nested), LAST_PAGE),
                     mockProjectsPage(List.of(direct), LAST_PAGE));
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
-            when(groups.store(eq(providerId), any())).thenReturn(root);
+            when(groups.store(anyLong(), eq(providerId), any())).thenReturn(root);
             when(projects.storeListed(eq(nested), eq(providerId), any(), any()))
                     .thenReturn(new Result(true, createTestProject(10L)));
             when(projects.storeListed(eq(direct), eq(providerId), any(), any()))
@@ -253,7 +253,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             HttpGraphQlClient client = mockClient();
             mockSequentialExecute(client, projectsResp);
-            when(groups.store(anyLong(), any())).thenReturn(root);
+            when(groups.store(anyLong(), anyLong(), any())).thenReturn(root);
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
 
             Project repo1 = createTestProject(10L);
@@ -285,7 +285,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             var direct = mockProjectsPage(
                     foundInRecursiveListing ? List.of(discovered) : List.of(stale, discovered), LAST_PAGE);
             mockSequentialExecute(mockClient(), recursive, direct);
-            when(groups.store(anyLong(), any())).thenReturn(root);
+            when(groups.store(anyLong(), anyLong(), any())).thenReturn(root);
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
             when(projects.storeListed(eq(stale), anyLong(), any(), any())).thenReturn(new Result(false, null));
             var stored = createTestProject(20L);
@@ -310,7 +310,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             HttpGraphQlClient client = mockClient();
             mockSequentialExecute(client, page1, page2);
-            when(groups.store(anyLong(), any())).thenReturn(root);
+            when(groups.store(anyLong(), anyLong(), any())).thenReturn(root);
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
 
             Project repo1 = createTestProject(10L);
@@ -334,7 +334,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             HttpGraphQlClient client = mockClient();
             mockSequentialExecute(client, projectsResp);
-            when(groups.store(anyLong(), any())).thenReturn(root);
+            when(groups.store(anyLong(), anyLong(), any())).thenReturn(root);
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
 
             Project repo1 = createTestProject(10L);
@@ -357,7 +357,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             HttpGraphQlClient client = mockClient();
             mockSequentialExecute(client, projectsResp);
-            when(groups.store(anyLong(), any())).thenReturn(root);
+            when(groups.store(anyLong(), anyLong(), any())).thenReturn(root);
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
 
             Project repo2 = createTestProject(20L);
@@ -386,7 +386,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             HttpGraphQlClient client = mockClient();
             mockSequentialExecute(client, projectsResp);
-            when(groups.store(anyLong(), any())).thenReturn(root);
+            when(groups.store(anyLong(), anyLong(), any())).thenReturn(root);
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
 
             Project repo1 = createTestProject(10L);
@@ -437,7 +437,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             HttpGraphQlClient client = mockClient();
             mockSequentialExecute(client, mainPage, reconPage);
-            when(groups.store(anyLong(), any())).thenReturn(root);
+            when(groups.store(anyLong(), anyLong(), any())).thenReturn(root);
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
 
             Project repoA = createTestProject(10L);
@@ -479,7 +479,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             HttpGraphQlClient client = mockClient();
             mockSequentialExecute(client, mainPage, reconPage);
-            when(groups.store(anyLong(), any())).thenReturn(root);
+            when(groups.store(anyLong(), anyLong(), any())).thenReturn(root);
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
 
             Project repoA = createTestProject(10L);
@@ -511,7 +511,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             HttpGraphQlClient client = mockClient();
             mockSequentialExecute(client, mainPage, reconPage);
-            when(groups.store(anyLong(), any())).thenReturn(root);
+            when(groups.store(anyLong(), anyLong(), any())).thenReturn(root);
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
 
             Project repoA = createTestProject(10L);
@@ -537,7 +537,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             HttpGraphQlClient client = mockClient();
             mockSequentialExecute(client, mainPage, reconPage);
-            when(groups.store(anyLong(), any())).thenReturn(root);
+            when(groups.store(anyLong(), anyLong(), any())).thenReturn(root);
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
 
             Project repoA = createTestProject(10L);
@@ -566,7 +566,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             HttpGraphQlClient client = mockClient();
             mockSequentialExecute(client, mainPage, reconPage);
-            when(groups.store(anyLong(), any())).thenReturn(root);
+            when(groups.store(anyLong(), anyLong(), any())).thenReturn(root);
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
 
             Project repoA = createTestProject(10L);
@@ -589,7 +589,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             HttpGraphQlClient client = mockClient();
             mockSequentialExecute(client, page);
-            when(groups.store(anyLong(), any())).thenReturn(root);
+            when(groups.store(anyLong(), anyLong(), any())).thenReturn(root);
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
             when(projects.storeListed(eq(projA), anyLong(), any(), any()))
                     .thenReturn(new Result(true, createTestProject(10L)));
@@ -607,7 +607,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             HttpGraphQlClient client = mockClient();
             mockSequentialExecute(client, page);
-            when(groups.store(anyLong(), any())).thenReturn(root);
+            when(groups.store(anyLong(), anyLong(), any())).thenReturn(root);
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
             when(projects.storeListed(eq(projA), anyLong(), any(), any()))
                     .thenReturn(new Result(true, createTestProject(10L)));
@@ -625,7 +625,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             HttpGraphQlClient client = mockClient();
             mockSequentialExecute(client, page);
-            when(groups.store(anyLong(), any())).thenReturn(root);
+            when(groups.store(anyLong(), anyLong(), any())).thenReturn(root);
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
             when(projects.storeListed(eq(projA), anyLong(), any(), any()))
                     .thenReturn(new Result(true, createTestProject(10L)));
@@ -646,7 +646,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             HttpGraphQlClient client = mockClient();
             mockSequentialExecute(client, mainPage, reconPage);
-            when(groups.store(anyLong(), any())).thenReturn(root);
+            when(groups.store(anyLong(), anyLong(), any())).thenReturn(root);
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
             when(projects.storeListed(eq(projA), anyLong(), any(), any()))
                     .thenReturn(new Result(true, createTestProject(10L)));
@@ -678,7 +678,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             HttpGraphQlClient client = mockClient();
             mockSequentialExecute(client, mainPage, reconPage);
-            when(groups.store(anyLong(), any())).thenReturn(root);
+            when(groups.store(anyLong(), anyLong(), any())).thenReturn(root);
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
             when(projects.storeListed(eq(projA), anyLong(), any(), any()))
                     .thenReturn(new Result(true, createTestProject(10L)));

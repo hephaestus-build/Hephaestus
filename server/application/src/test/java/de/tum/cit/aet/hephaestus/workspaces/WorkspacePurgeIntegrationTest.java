@@ -233,6 +233,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         IdentityProvider provider = ensureGitLabProvider();
         var group = new Group();
+        group.setWorkspaceId(workspace.getId());
+        group.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
         group.setNativeId(workspace.getId());
         group.setProviderId(Objects.requireNonNull(provider.getId()));
         group.setFullPath(slug + "-group");
@@ -647,13 +649,19 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 )
                 INSERT INTO github.workspace_team(workspace_id, team_id, hidden) SELECT ?, t.id, true FROM t
                 """, user.getProviderId(), user.getNativeId(), workspaceId);
-        owner.update("""
+        owner.update(
+                """
                 WITH g AS (
-                    INSERT INTO gitlab."group"(provider_id, native_id, full_path) VALUES (?, ?, 'settings-of-a-group')
-                    ON CONFLICT (provider_id, native_id) DO UPDATE SET full_path = excluded.full_path RETURNING id
+                    INSERT INTO gitlab."group"(workspace_id, connection_id, provider_id, native_id, full_path) VALUES (?, ?, ?, ?, 'settings-of-a-group')
+                    ON CONFLICT (connection_id, native_id) DO UPDATE SET full_path = excluded.full_path RETURNING id
                 )
                 INSERT INTO gitlab.workspace_group_settings(workspace_id, group_id, hidden) SELECT ?, g.id, true FROM g
-                """, ensureGitLabProvider().getId(), user.getNativeId(), workspaceId);
+                """,
+                workspaceId,
+                WorkspaceTestFixtures.sourceId(workspaceId),
+                ensureGitLabProvider().getId(),
+                user.getNativeId(),
+                workspaceId);
     }
 
     private void recordActivity(long workspaceId, long connectionId) {

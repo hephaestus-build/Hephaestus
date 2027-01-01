@@ -206,9 +206,14 @@ public class WorkspaceContextFilter implements Filter {
             MembershipResolution membership = fetchUserRoles(workspace);
             Set<WorkspaceRole> roles = membership.roles();
 
-            // Instance admins may enter a team workspace without membership, but elevation never grants ownership.
-            Set<WorkspaceRole> elevated = WorkspaceAdmission.elevatedRoles(workspace, SecurityUtils.isSuperAdmin());
-            if (roles.isEmpty() && !elevated.isEmpty()) {
+            boolean emergency = !workspace.isPersonal()
+                    && SecurityUtils.isSuperAdmin()
+                    && SecurityUtils.getCurrentAccountId()
+                            .filter(id -> workspaceMembershipRepository.hasEmergencyAccess(workspace.getId(), id))
+                            .isPresent();
+            if (emergency
+                    && !WorkspaceAdmission.grants(roles, WorkspaceRole.ADMIN)
+                    && (roles.isEmpty() || !elevationRefusingRoutes.refuse(httpRequest))) {
                 // A route that reads the caller's own membership answers like for any other non-member, before a
                 // passkey challenge or an elevation record.
                 if (elevationRefusingRoutes.refuse(httpRequest)) {
@@ -230,7 +235,7 @@ public class WorkspaceContextFilter implements Filter {
                         "Granted workspace access via instance-admin elevation: accountId={}," + " workspaceId={}",
                         SecurityUtils.getCurrentAccountId().orElse(null),
                         workspace.getId());
-                roles = elevated;
+                roles = Set.of(WorkspaceRole.ADMIN);
                 // Both audit trails read this elevation marker.
                 WorkspaceElevationContext.set(workspace.getId());
                 SecurityUtils.getCurrentAccountId()
@@ -280,7 +285,11 @@ public class WorkspaceContextFilter implements Filter {
      * none. The appointment itself answers whether the workspace has an owner.
      */
     private boolean isOwnerAppointment(Workspace workspace, String method, String remainingPath) {
-        if (!SecurityUtils.isSuperAdmin() || !WorkspaceAdmission.admitsOwnerAppointment(workspace)) return false;
+        if (!SecurityUtils.isSuperAdmin()
+                || !WorkspaceAdmission.admitsOwnerAppointment(workspace)
+                || SecurityUtils.getCurrentAccountId()
+                        .filter(id -> workspaceMembershipRepository.hasEmergencyAccess(workspace.getId(), id))
+                        .isEmpty()) return false;
         if ("POST".equalsIgnoreCase(method)) return "/members/owner".equals(remainingPath);
         return "GET".equalsIgnoreCase(method)
                 && "/members".equals(remainingPath)

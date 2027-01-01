@@ -5,7 +5,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
@@ -21,19 +20,14 @@ enum JournalIdSequence {
     ACCOUNT("account", "accountId"),
     WORKSPACE("workspace", "workspaceId"),
     CONNECTION("connection", "connectionId"),
-    /**
-     * The rows of GitLab and GitHub take their IDs from one sequence. An earlier release had one sequence for each
-     * table, and its marks name them. The shared sequence started above the IDs of both, so their marks count for it.
-     */
     TOOL_ROW(
             "tool_row",
             "public.tool_row_id_seq",
             List.of("repositoryId", "monitorId"),
-            List.of("public.git_repository", "gitlab.connected_project", "github.connected_repository"),
-            Set.of("repository", "repository_to_monitor")),
+            List.of("public.git_repository", "gitlab.connected_project", "github.connected_repository")),
     ITEM("item", "itemId"),
     /** The table moved to the schema of Slack. Its mark keeps the name that stored facts give the sequence. */
-    SLACK_MESSAGE("slack_message", "slack.message_id_seq", List.of("messageId"), List.of("slack.message"), Set.of()),
+    SLACK_MESSAGE("slack_message", "slack.message_id_seq", List.of("messageId"), List.of("slack.message")),
     CONSENT_DECISION("consent_decision", "consentId"),
     LOGIN_PROVIDER("login_provider", "loginProviderId");
 
@@ -46,20 +40,15 @@ enum JournalIdSequence {
     @SuppressWarnings("ImmutableEnumChecker") // every constant passes an unmodifiable List.of
     private final List<String> tables;
 
-    @SuppressWarnings("ImmutableEnumChecker") // every constant passes an unmodifiable Set.of
-    private final Set<String> earlierMarks;
-
     JournalIdSequence(String table, String reference) {
-        this(table, "public." + table + "_id_seq", List.of(reference), List.of("public." + table), Set.of());
+        this(table, "public." + table + "_id_seq", List.of(reference), List.of("public." + table));
     }
 
-    JournalIdSequence(
-            String mark, String sequence, List<String> references, List<String> tables, Set<String> earlierMarks) {
+    JournalIdSequence(String mark, String sequence, List<String> references, List<String> tables) {
         this.mark = mark;
         this.sequence = sequence;
         this.references = references;
         this.tables = tables;
-        this.earlierMarks = earlierMarks;
     }
 
     /** The name of the sequence in the journal event and in a manifest fact's {@code idMarks}. */
@@ -125,7 +114,7 @@ enum JournalIdSequence {
         if (marks == null) return;
         marks.forEach((name, mark) -> {
             var sequence = Arrays.stream(values())
-                    .filter(candidate -> candidate.mark.equals(name) || candidate.earlierMarks.contains(name))
+                    .filter(candidate -> candidate.mark.equals(name))
                     .findFirst()
                     .orElseThrow(() -> new IllegalArgumentException("Unknown ID sequence"));
             // A JSON null reaches the map despite its type.

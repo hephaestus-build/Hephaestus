@@ -57,8 +57,8 @@ class PracticeTrendCalculatorTest {
         }
         checks.add(noVerdict(99L, "2026-05-20T09:00:00Z"));
 
-        PracticeTrend trend = PracticeTrendCalculator.calculatePractice(
-                checks, Instant.parse("2026-01-01T00:00:00Z"), properties);
+        PracticeTrend trend =
+                PracticeTrendCalculator.calculatePractice(checks, Instant.parse("2026-01-01T00:00:00Z"), properties);
 
         assertThat(trend.support().reviewedWork()).isEqualTo(16);
         assertThat(trend.support().standingWork()).isEqualTo(4);

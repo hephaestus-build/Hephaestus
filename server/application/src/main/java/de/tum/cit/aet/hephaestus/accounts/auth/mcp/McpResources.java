@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.auth.mcp;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -26,7 +27,7 @@ public class McpResources {
     }
 
     public String issuer() {
-        return properties.issuer().toString();
+        return OrganizationContext.publicAddress(properties.issuer()).toString();
     }
 
     /** The canonical URI of a workspace's MCP endpoint (RFC 8707 § 2): the resource and the token audience. */
@@ -46,8 +47,8 @@ public class McpResources {
 
     /** Where RFC 9728 places the protected resource metadata of a workspace endpoint. */
     public String resourceMetadataFor(String slug) {
-        String origin =
-                properties.issuer().getScheme() + "://" + properties.issuer().getRawAuthority();
+        String origin = OrganizationContext.publicAddress(properties.issuer()).getScheme() + "://"
+                + OrganizationContext.publicAddress(properties.issuer()).getRawAuthority();
         return origin + "/.well-known/oauth-protected-resource" + ApiPath.PREFIX + "/workspaces/" + slug + "/mcp";
     }
 

@@ -494,6 +494,7 @@ class SignInContinuityIntegrationTest extends RealAuthIntegrationTest {
         provider.setType(type);
         provider.setDisplayName(registrationId);
         provider.setBaseUrl("https://" + registrationId + ".example");
+        provider.setServerId(providers.resolveProviderId(provider.getType().name(), provider.getBaseUrl()));
         provider.setClientId("test-client-id");
         provider.replaceClientSecret("test-client-secret", secrets);
         provider.setScopes("read_user");

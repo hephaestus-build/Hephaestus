@@ -13,14 +13,14 @@ import de.tum.cit.aet.hephaestus.mentoring.review.DeliveredWorkFeedbackRepositor
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeContractFixtures;
-import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.About;
-import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
@@ -58,7 +58,7 @@ class DeliveredWorkFeedbackServiceTest extends BaseUnitTest {
 
     @Test
     void missingCurrentAccountReturnsItemWithoutSomeoneElsesFeedback() {
-        var ref = new ItemRef(1, 7, new ItemKind("scm.pull_request"), 7L, null);
+        var ref = new ItemRef(1, 7, new ItemKind("scm.pull_request"), null);
         when(items.atUrl(1, "https://example.test/item")).thenReturn(Optional.of(ref));
         when(references.items(1, List.of(7L))).thenReturn(Map.of(7L, item()));
         when(developer.currentDeveloperId()).thenReturn(Optional.empty());
@@ -68,7 +68,7 @@ class DeliveredWorkFeedbackServiceTest extends BaseUnitTest {
 
     @Test
     void shouldNameThePracticesOfAPieceOnlyWhenEveryResultBehindItMayBeShown() {
-        var ref = new ItemRef(1, 7, new ItemKind("scm.pull_request"), 7L, null);
+        var ref = new ItemRef(1, 7, new ItemKind("scm.pull_request"), null);
         var shown = mock(DeliveredRow.class);
         var withheld = mock(DeliveredRow.class);
         var shownId = UUID.randomUUID();

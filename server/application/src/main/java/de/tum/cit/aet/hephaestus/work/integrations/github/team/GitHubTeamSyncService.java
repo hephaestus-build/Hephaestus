@@ -7,11 +7,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.contract.Connection.Grant;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Arguments;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Page;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubAccessReader;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads.ListQuery;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPageInfo;
-import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHRepositoryPermission;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHTeam;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHTeamMemberEdge;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHTeamMemberRole;
@@ -434,7 +434,7 @@ public class GitHubTeamSyncService {
                     repo.getId(),
                     sanitizeForLog(repoName));
 
-            TeamRepositoryPermission.PermissionLevel level = convertPermission(repoEdge.getPermission());
+            var level = GitHubAccessReader.permissionName(repoEdge.getPermission());
 
             // Find existing permission or create new (compare by internal repository ID)
             final Long internalRepoId = repo.getId();
@@ -466,22 +466,6 @@ public class GitHubTeamSyncService {
         // Explicitly save team to persist cascaded permissions
         teamRepository.save(team);
         return freshPermissions.size();
-    }
-
-    /**
-     * Converts GraphQL GHRepositoryPermission to TeamRepositoryPermission.PermissionLevel.
-     */
-    private TeamRepositoryPermission.PermissionLevel convertPermission(GHRepositoryPermission graphQlPermission) {
-        if (graphQlPermission == null) {
-            return TeamRepositoryPermission.PermissionLevel.READ;
-        }
-        return switch (graphQlPermission) {
-            case ADMIN -> TeamRepositoryPermission.PermissionLevel.ADMIN;
-            case MAINTAIN -> TeamRepositoryPermission.PermissionLevel.MAINTAIN;
-            case WRITE -> TeamRepositoryPermission.PermissionLevel.WRITE;
-            case TRIAGE -> TeamRepositoryPermission.PermissionLevel.TRIAGE;
-            case READ -> TeamRepositoryPermission.PermissionLevel.READ;
-        };
     }
 
     /** The members that came with the team, completed; null if GitHub sent no members connection. */

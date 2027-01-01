@@ -41,8 +41,7 @@ class ResearchChecksAdapter implements ResearchChecks {
                                 row.getActiveMark()))
                         .toList(),
                 rows.problems(workspaceId, accountIds, from, to).stream()
-                        .map(row ->
-                                new ProblemRow(row.getId(), row.getCheckId(), row.getPosition(), row.getSeverity()))
+                        .map(row -> new ProblemRow(row.getId(), row.getCheckId(), row.getPosition(), row.getSeverity()))
                         .toList()));
     }
 }

@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.reviews.check;
 import static de.tum.cit.aet.hephaestus.work.spi.EvidencePiece.UNAVAILABLE;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.check.dto.EvidenceCitationDTO;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.CitationVerification;
@@ -125,8 +125,7 @@ public class OpenEvidence {
                 || (check.getAboutAccountId() != null && !CheckRule.isAbout(check, reader))
                 || index < 0
                 || (piece == Piece.PROBLEM) != (problemId != null)
-                || !authorization.permits(workspaceId, check, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
-            return null;
+                || !authorization.permits(workspaceId, check, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)) return null;
         var item = items.find(workspaceId, check.getItemId()).orElse(null);
         var version = check.getRevision();
         if (item == null

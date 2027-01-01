@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentoring.adapter.privacy;
 
-import de.tum.cit.aet.hephaestus.reviews.problem.ProblemHistory;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
@@ -9,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.CopiedIdentityMatch;
+import de.tum.cit.aet.hephaestus.reviews.problem.ProblemHistory;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -135,8 +135,9 @@ final class CapturedPersonDataContributor implements PersonDataCatalog.Store {
         String owned = switch (table) {
             case "review_check" -> "SELECT t.id FROM review_check t WHERE " + ofThePerson + " AND t.id=ANY(:ids)";
             case "problem" ->
-                "SELECT DISTINCT s.problem_id AS id FROM " + ProblemHistory.ROWS + " s JOIN review_check t ON t.id=s.check_id"
-                        + " AND t.workspace_id=s.workspace_id WHERE " + ofThePerson + " AND s.problem_id=ANY(:ids)";
+                "SELECT DISTINCT s.problem_id AS id FROM " + ProblemHistory.ROWS
+                        + " s JOIN review_check t ON t.id=s.check_id" + " AND t.workspace_id=s.workspace_id WHERE "
+                        + ofThePerson + " AND s.problem_id=ANY(:ids)";
             default -> "SELECT t.id FROM " + table + " t WHERE t.person_account_id=:account AND t.id=ANY(:ids)";
         };
         return Set.copyOf(jdbc.query(

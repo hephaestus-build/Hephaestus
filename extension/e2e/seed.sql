@@ -304,7 +304,7 @@ BEGIN
         VALUES (gen_random_uuid(), this_check, this_problem, 20, 0, 'MAJOR', 'Synthetic browser-test problem; no model reviewed this work.',
           'Synthetic explanation for deterministic browser validation only.',
           '{"type":"duty","criterionQuote":"Synthetic extension fixture only.","event":0,"explanation":"Synthetic basis."}'::jsonb)
-        ON CONFLICT (check_id, workspace_id, problem_id) DO NOTHING;
+        ON CONFLICT DO NOTHING;
       END IF;
       -- The first two checks quote one line. The first one quotes it again for its problem.
       INSERT INTO evidence (id, workspace_id, check_id, problem_id, ordinal, use, item_id, revision, source, source_path, path,

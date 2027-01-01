@@ -49,6 +49,7 @@ export interface AccountMenuProps {
 	workspaceSlug?: string;
 	/** An instance admin reaches instance administration from here. */
 	isAppAdmin?: boolean;
+	isOrganizationAdmin?: boolean;
 	/** Product feedback that waits for an instance admin. */
 	waitingReports?: number;
 	help: HelpEntriesProps;
@@ -66,6 +67,7 @@ export function AccountMenu({
 	avatarUrl,
 	workspaceSlug,
 	isAppAdmin = false,
+	isOrganizationAdmin = false,
 	waitingReports = 0,
 	help,
 	onSendFeedback,
@@ -165,6 +167,12 @@ export function AccountMenu({
 										{SettingsIcon && <SettingsIcon aria-hidden />}
 										<span>{PAGE_LABELS["user-settings"]}</span>
 									</DropdownMenuItem>
+									{isOrganizationAdmin && (
+										<DropdownMenuItem render={<Link to="/admin/users" search={search} />}>
+											{InstanceIcon && <InstanceIcon aria-hidden />}
+											<span>Organization administration</span>
+										</DropdownMenuItem>
+									)}
 									{isAppAdmin && (
 										<DropdownMenuItem render={<Link to="/admin" search={search} />}>
 											{InstanceIcon && <InstanceIcon aria-hidden />}

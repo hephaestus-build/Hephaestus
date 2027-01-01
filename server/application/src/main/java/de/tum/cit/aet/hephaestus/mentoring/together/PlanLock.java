@@ -139,7 +139,7 @@ class PlanLock {
             long n = head.raise();
             newsRows.save(new ItemNews(workspaceId, itemId, n, id, what, touches, stops, by));
             if (stops != Stops.NEVER || WAKING.contains(what)) {
-                wake(what, touches, by);
+                wake(id, what, touches, by);
             }
             return n;
         }
@@ -151,7 +151,7 @@ class PlanLock {
                 return known;
             }
             long n = arrive(id, what, touches, Stops.NEVER, null);
-            wake(what, touches, null);
+            wake(id, what, touches, null);
             return n;
         }
 
@@ -159,7 +159,7 @@ class PlanLock {
          * News that can stop a send, and the start, the results and the end of a review, wake the sessions that they concern. Other news waits
          * until a session looks, unless {@link #tellWork} brings it. All of it concerns the shared session.
          */
-        private void wake(String what, List<String> touches, @Nullable String by) {
+        private void wake(String id, String what, List<String> touches, @Nullable String by) {
             Set<String> sessions = new LinkedHashSet<>();
             sessions.add(Sessions.shared(itemId));
             for (PlanEntry entry : entries.values()) {
@@ -173,7 +173,7 @@ class PlanLock {
             }
             for (String session : sessions) {
                 if (!session.equals(by) && !gone.contains(session) && woken.add(session)) {
-                    events.publishEvent(new SessionWoken(workspaceId, session));
+                    events.publishEvent(SessionWoken.from(workspaceId, session, id));
                 }
             }
         }

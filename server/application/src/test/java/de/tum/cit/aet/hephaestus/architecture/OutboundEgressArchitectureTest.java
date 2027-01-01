@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
+import static com.tngtech.archunit.base.DescribedPredicate.describe;
 import static com.tngtech.archunit.core.domain.JavaAccess.Predicates.target;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.type;
@@ -13,6 +14,7 @@ import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.AccessTarget;
 import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaConstructor;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchRule;
@@ -36,6 +38,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabW
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.platform.provider.EgressExempt;
 import jakarta.mail.Transport;
+import java.net.HttpURLConnection;
 import java.time.Duration;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -496,6 +499,48 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .should()
                 .callMethodWhere(target(owner(type(GraphQlWrite.class))).and(target(name("send"))))
                 .because("a refused write must reach its record as held, not as a failed transport")
+                .check(classes);
+    }
+
+    private static final Set<String> STATIC_CONSTRUCTORS = Set.of("builder", "create");
+
+    @Test
+    void shouldBuildEveryHttpClientFromAnInjectedSpringBuilder() {
+        // Accesses, not calls: a method reference such as RestClient::create builds the same client.
+        noClasses()
+                .should()
+                .accessTargetWhere(describe(
+                        "WebClient or RestClient built without the injected builder",
+                        (JavaAccess<?> access) -> STATIC_CONSTRUCTORS.contains(access.getName())
+                                && (access.getTargetOwner().isEquivalentTo(WebClient.class)
+                                        || access.getTargetOwner().isEquivalentTo(RestClient.class))))
+                .because("a client built from the static builder misses the application's codecs and observation")
+                .check(classes);
+    }
+
+    @Test
+    @SuppressWarnings("removal") // The rule must keep naming the deprecated class.
+    void shouldBuildEveryRestTemplateFromTheInjectedBuilder() {
+        noClasses()
+                .should()
+                .accessTargetWhere(describe(
+                        "a RestTemplate constructor",
+                        (JavaAccess<?> access) -> access.getTargetOwner().isEquivalentTo(RestTemplate.class)
+                                && access.getName().equals(JavaConstructor.CONSTRUCTOR_NAME)))
+                .because("a RestTemplate created directly misses the application's converters and observation")
+                .check(classes);
+    }
+
+    @Test
+    void shouldReachHttpOnlyThroughSpringClients() {
+        noClasses()
+                .should()
+                .dependOnClassesThat()
+                .resideInAPackage("java.net.http..")
+                .orShould()
+                .dependOnClassesThat()
+                .areAssignableTo(HttpURLConnection.class)
+                .because("java.net requests bypass the application's codecs, observation and customizers")
                 .check(classes);
     }
 }

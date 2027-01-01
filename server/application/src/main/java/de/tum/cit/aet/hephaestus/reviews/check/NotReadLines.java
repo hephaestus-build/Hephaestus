@@ -34,7 +34,10 @@ public class NotReadLines {
         var decisions = practices
                 .sourceCaptures(
                         workspaceId,
-                        readable.stream().map(ReviewCheck::getReviewId).distinct().toArray(UUID[]::new),
+                        readable.stream()
+                                .map(ReviewCheck::getReviewId)
+                                .distinct()
+                                .toArray(UUID[]::new),
                         readable.stream().map(ReviewCheck::getItemId).distinct().toArray(Long[]::new))
                 .stream()
                 .filter(capture -> ReviewCaptureDecision.leftSomethingOut(capture.decision()))

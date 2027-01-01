@@ -6,15 +6,17 @@ import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.workspaces.audit.WorkspaceAuditSnapshots;
 import de.tum.cit.aet.hephaestus.workspaces.dto.UpdateWorkspaceFeaturesRequestDTO;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceReviews;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
-public class WorkspaceSettingsService {
+public class WorkspaceSettingsService implements WorkspaceReviews {
 
     private static final Logger log = LoggerFactory.getLogger(WorkspaceSettingsService.class);
 
@@ -39,6 +41,14 @@ public class WorkspaceSettingsService {
                 new WorkspaceAuditSnapshots.PasskeyPolicySnapshot(required)));
     }
 
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void enableReviews(long workspaceId) {
+        var workspace = requireWorkspaceForUpdate(workspaceId);
+        if (!workspace.getFeatures().getPracticesEnabled())
+            apply(workspaceId, workspace, new UpdateWorkspaceFeaturesRequestDTO(true, null, null, null));
+    }
+
     /**
      * Turn practice reviews and their triggers on or off.
      * Null fields in the request DTO are ignored (PATCH semantics).
@@ -49,7 +59,10 @@ public class WorkspaceSettingsService {
      */
     @Transactional
     public Workspace updateFeatures(Long workspaceId, UpdateWorkspaceFeaturesRequestDTO request) {
-        Workspace workspace = requireWorkspaceForUpdate(workspaceId);
+        return apply(workspaceId, requireWorkspaceForUpdate(workspaceId), request);
+    }
+
+    private Workspace apply(long workspaceId, Workspace workspace, UpdateWorkspaceFeaturesRequestDTO request) {
         var before = WorkspaceAuditSnapshots.FeaturesSnapshot.of(workspace.getFeatures());
         workspace.getFeatures().applyPatch(request);
         configAudit.record(ConfigAuditEntry.updated(

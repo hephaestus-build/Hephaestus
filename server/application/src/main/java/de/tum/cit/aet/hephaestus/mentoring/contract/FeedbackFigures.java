@@ -37,8 +37,7 @@ public interface FeedbackFigures {
             @Nullable Instant deliveredAt,
             @Nullable UUID replacesId) {}
 
-    record BasisRow(
-            UUID feedbackId, UUID checkId, @Nullable UUID problemId, int ordinal) {}
+    record BasisRow(UUID feedbackId, UUID checkId, @Nullable UUID problemId, int ordinal) {}
 
     record DecisionRow(UUID feedbackId, String action, Instant decidedAt) {}
 

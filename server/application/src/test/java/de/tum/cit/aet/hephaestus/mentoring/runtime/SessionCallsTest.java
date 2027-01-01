@@ -202,7 +202,8 @@ class SessionCallsTest {
                 "cause":{"source":"person","id":"7","at":"2026-12-30T12:00:00Z","root":"message-1"}}
                 """);
         when(looks.request(
-                        eq(new AnotherLook.Look(11, 5, "shared:5", "k", null, "Is the retry safe?", "message-1")), any()))
+                        eq(new AnotherLook.Look(11, 5, "shared:5", "k", null, "Is the retry safe?", "message-1")),
+                        any()))
                 .thenReturn(new AnotherLook.Answer.Refused("No practice reviews this item now."));
         assertThat(work.invoke(WORK, "review", look))
                 .isEqualTo(json.readTree("{\"refused\":\"No practice reviews this item now.\"}"));

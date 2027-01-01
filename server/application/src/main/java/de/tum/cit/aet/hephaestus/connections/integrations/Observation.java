@@ -1,0 +1,87 @@
+package de.tum.cit.aet.hephaestus.connections.integrations;
+
+import java.time.Instant;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
+
+/** References only. Resolve the writer and the audience again in the receiving connection. */
+@NamedInterface(name = "integrations", propagate = false)
+public record Observation(
+        Kind kind,
+        @Nullable String item,
+        String state,
+        Optional<String> version,
+        Optional<String> thread,
+        Optional<String> message,
+        Optional<String> parent,
+        Actor actor,
+        Optional<String> subject,
+        Optional<Instant> occurredAt,
+        Address address) {
+    @NamedInterface(name = "integrations", propagate = false)
+    public enum Kind {
+        OPENED,
+        READY,
+        VERSION,
+        STATE,
+        MESSAGE_ADDED,
+        MESSAGE_EDITED,
+        MESSAGE_REMOVED,
+        RESOLVED,
+        REOPENED,
+        REACTION_ADDED,
+        REACTION_REMOVED,
+        REVIEW_REQUESTED,
+        REQUEST_REMOVED,
+        REVIEW_SUBMITTED,
+        APPROVAL_WITHDRAWN
+    }
+
+    @NamedInterface(name = "integrations", propagate = false)
+    public enum Actor {
+        PERSON,
+        BOT,
+        SELF,
+        UNKNOWN
+    }
+
+    @NamedInterface(name = "integrations", propagate = false)
+    public enum Address {
+        SHARED,
+        MENTION,
+        REPLY_TO_US,
+        DIRECT,
+        PRIVATE_DRAFT
+    }
+
+    public Observation {
+        if (address == Address.DIRECT) {
+            if (item != null
+                    || state.isBlank()
+                    || thread.filter(v -> !v.isBlank()).isEmpty()
+                    || subject.filter(v -> !v.isBlank()).isEmpty()
+                    || message.filter(v -> !v.isBlank()).isEmpty())
+                throw new IllegalArgumentException(
+                        "A direct message needs a sender, channel and message ID without a work item");
+        } else if (item == null || item.isBlank() || state.isBlank())
+            throw new IllegalArgumentException("An event needs an item and its observed state");
+    }
+
+    @NamedInterface(name = "integrations", propagate = false)
+    public record DirectSession(long workspaceId, long connectionId, long accountId, String channel) {}
+
+    @NamedInterface(name = "integrations", propagate = false)
+    public record DirectMessage(DirectSession session, Cause cause, String message, boolean answer) {}
+
+    @NamedInterface(name = "integrations", propagate = false)
+    public record Cause(Requests.Receiver receiver, Optional<String> run, String id, Instant at) {
+        public Cause {
+            if (id.isBlank() || run.filter(String::isBlank).isPresent())
+                throw new IllegalArgumentException("Missing cause or run ID");
+        }
+    }
+
+    @NamedInterface(name = "integrations", propagate = false)
+    public record Observed(Cause cause, Optional<String> delivery, Observation event) {}
+}

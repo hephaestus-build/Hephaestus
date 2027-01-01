@@ -106,7 +106,7 @@ final class PersonErasureAllStoresFixture {
                 "provider_team_id",
                 "",
                 "kind",
-                "HIDE_PUBLIC");
+                "ERASED");
         row(
                 "person_data_request",
                 "administrator_account_id",
@@ -143,13 +143,9 @@ final class PersonErasureAllStoresFixture {
                 account,
                 "acting_account_id",
                 account,
-                "viewed_account_id",
-                account,
-                "viewed_actor_id",
-                person.user(),
                 "event_type",
                 "LOGIN",
-                "review_check",
+                "result",
                 "SUCCESS",
                 "user_agent",
                 CANARY,
@@ -390,6 +386,12 @@ final class PersonErasureAllStoresFixture {
                 account,
                 "confirmed_by_account_id",
                 account);
+        var moment = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO agreed_moment(id,workspace_id,destination,cause_id,due_at,delivered) VALUES(?,?,'review','schedule',?,false)",
+                moment,
+                workspace,
+                later);
         row(
                 "review_schedule",
                 "workspace_id",
@@ -398,8 +400,8 @@ final class PersonErasureAllStoresFixture {
                 "chat.thread",
                 "lookback_days",
                 1,
-                "next_run_at",
-                later,
+                "moment_id",
+                moment,
                 "created_by_account_id",
                 account);
         jdbc.update(
@@ -408,7 +410,10 @@ final class PersonErasureAllStoresFixture {
                 person.review(),
                 workspace);
         long item = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT item_id FROM review_check WHERE id=? AND workspace_id=?", Long.class, person.result(), workspace));
+                "SELECT item_id FROM review_check WHERE id=? AND workspace_id=?",
+                Long.class,
+                person.result(),
+                workspace));
         var event = UUID.randomUUID();
         row(
                 "item_event",
@@ -509,7 +514,7 @@ final class PersonErasureAllStoresFixture {
                     provider_origin, subject, team_id)
                 SELECT m.workspace_id, m.review_id, m.practice_id, m.item_id, p.type, p.server_url, i.provider_user_key,
                     NULL
-                FROM review_item m, identity i JOIN identity_provider p ON p.id=i.provider_id
+                FROM review_item m, identity i JOIN integration_server p ON p.id=i.provider_id
                 WHERE m.review_id=(SELECT review_id FROM review_check WHERE id=? AND workspace_id=?) AND m.workspace_id=?
                   AND i.account_id=? AND p.type IN ('GITHUB','GITLAB')
                 ORDER BY m.practice_id, m.item_id, i.id LIMIT 1
@@ -520,7 +525,7 @@ final class PersonErasureAllStoresFixture {
                 INSERT INTO feedback_copied_identity (workspace_id, feedback_id, provider_type, provider_origin, subject,
                     team_id)
                 SELECT f.workspace_id, f.id, p.type, p.server_url, i.provider_user_key, NULL
-                FROM feedback f, identity i JOIN identity_provider p ON p.id=i.provider_id
+                FROM feedback f, identity i JOIN integration_server p ON p.id=i.provider_id
                 WHERE f.id=? AND f.workspace_id=? AND i.account_id=? AND p.type IN ('GITHUB','GITLAB')
                 ORDER BY i.id LIMIT 1
                 RETURNING id
@@ -680,7 +685,7 @@ final class PersonErasureAllStoresFixture {
                 false);
         // A resolution written with the person's own provider account, as a personal token does: only its actor goes.
         jdbc.query(
-                        "SELECT i.provider_user_key,p.type FROM identity i JOIN identity_provider p ON p.id=i.provider_id"
+                        "SELECT i.provider_user_key,p.type FROM identity i JOIN integration_server p ON p.id=i.provider_id"
                                 + " WHERE i.account_id=? AND p.type IN ('GITHUB','GITLAB') ORDER BY i.id LIMIT 1",
                         (rows, index) -> new String[] {rows.getString(1), rows.getString(2)},
                         account)
@@ -1091,10 +1096,11 @@ final class PersonErasureAllStoresFixture {
                 INSERT INTO item_news(item_id,workspace_id,n,news_id,what,touches,stops,by_session)
                 VALUES (?,?,?,?,'being said',ARRAY['entry:' || ?],'NEVER',?)
                 """, item, workspace, account, name, entry, mentor);
-        owner.update(
-                "INSERT INTO person_quiet(workspace_id,account_id,quiet_until) VALUES (?,?,now()+interval '1 day')",
-                workspace,
-                account);
+        owner.update("""
+                WITH m AS (INSERT INTO agreed_moment(id,workspace_id,destination,cause_id,due_at,delivered)
+                    VALUES(gen_random_uuid(),?,'session','quiet',now()+interval '1 day',false) RETURNING id,workspace_id)
+                INSERT INTO person_quiet(workspace_id,account_id,moment_id) SELECT workspace_id,?,id FROM m
+                """, workspace, account);
         owner.update("INSERT INTO send_pass(item_id,workspace_id,sender,n) VALUES (?,?,?,1)", item, workspace, mentor);
         owner.update(
                 "INSERT INTO session_item_read(item_id,workspace_id,session,n) VALUES (?,?,?,1)",
@@ -1335,9 +1341,13 @@ final class PersonErasureAllStoresFixture {
     }
 
     /** Returns the merge request that the workspace can index. */
-    long seedGitLab(long user, long provider, long base) {
+    long seedGitLab(long user, long provider, long base, long workspace, long connection) {
         row(
                 "gitlab.group",
+                "workspace_id",
+                workspace,
+                "connection_id",
+                connection,
                 "id",
                 base,
                 "native_id",
@@ -1895,8 +1905,8 @@ final class PersonErasureAllStoresFixture {
                 none);
         UUID saved = UUID.randomUUID();
         owner.update("""
-                INSERT INTO calibration_capture(id,workspace_id,account_id,item_id,item_version,captured_at,expires_at,digest,dependencies,note,note_edited_at)
-                VALUES(?,?,?,?,'version',now(),now()+interval '1 day',repeat('a',64),CAST(? AS jsonb),'kept note',now())
+                INSERT INTO calibration_capture(id,workspace_id,account_id,item_id,item_version,captured_at,digest,dependencies,note,note_edited_at)
+                VALUES(?,?,?,?,'version',now(),repeat('a',64),CAST(? AS jsonb),'kept note',now())
                 """, saved, workspace, account, item, mapper.writeValueAsString(dependencies));
         owner.update("""
                 INSERT INTO calibration_file(id,workspace_id,account_id,capture_id,path,sha256,permissions,content)

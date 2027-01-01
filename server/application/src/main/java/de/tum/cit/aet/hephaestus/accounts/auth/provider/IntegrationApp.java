@@ -1,0 +1,120 @@
+package de.tum.cit.aet.hephaestus.accounts.auth.provider;
+
+import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider.ProviderType;
+import de.tum.cit.aet.hephaestus.platform.security.SecretBinding;
+import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
+import jakarta.persistence.CheckConstraint;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import jakarta.persistence.Version;
+import java.util.Objects;
+import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+import org.jspecify.annotations.Nullable;
+
+/** The registration that holds the credentials. An instance offer has no server in any customer organization. */
+@Entity
+@Table(name = "integration_app", check = @CheckConstraint(name = "ck_app_owner", constraint = """
+    (organization_id IS NULL AND workspace_id IS NULL AND server_id IS NULL AND type IS NOT NULL AND server_url IS NOT NULL)
+    OR (organization_id IS NOT NULL AND server_id IS NOT NULL AND type IS NULL AND server_url IS NULL)
+    """))
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class IntegrationApp {
+    @Id
+    private UUID id = UUID.randomUUID();
+
+    @Column(name = "organization_id", updatable = false)
+    private @Nullable Long organizationId;
+
+    @Column(name = "workspace_id", updatable = false)
+    private @Nullable Long workspaceId;
+
+    @Column(name = "server_id", updatable = false)
+    private @Nullable Long serverId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(updatable = false, length = 10)
+    private @Nullable ProviderType type;
+
+    @Column(name = "server_url", updatable = false, length = 512)
+    private @Nullable String serverUrl;
+
+    @Setter
+    @Column(name = "client_id", nullable = false, length = 512)
+    private String clientId;
+
+    @Column(name = "client_secret", nullable = false, columnDefinition = "TEXT")
+    @Getter(AccessLevel.NONE)
+    private String sealedClientSecret;
+
+    @Setter
+    @Column(nullable = false, length = 512)
+    private String scopes;
+
+    @Version
+    private long version;
+
+    public static IntegrationApp offer(ProviderType type, String serverUrl) {
+        var app = new IntegrationApp();
+        app.type = type;
+        app.serverUrl = serverUrl;
+        return app;
+    }
+
+    public static IntegrationApp onServer(long organizationId, @Nullable Long workspaceId, long serverId) {
+        var app = new IntegrationApp();
+        app.assign(organizationId, workspaceId, serverId);
+        return app;
+    }
+
+    void assign(long organization, @Nullable Long workspace, long server) {
+        if (organization <= 0 || server <= 0 || (workspace != null && workspace <= 0)) {
+            throw new IllegalArgumentException("Invalid app owner or server");
+        }
+        if (organizationId != null || type != null) throw new IllegalStateException("The app already has an owner");
+        organizationId = organization;
+        workspaceId = workspace;
+        serverId = server;
+    }
+
+    /** Caller passes the locally registered server, including its scope. Sign-in has no workspace. */
+    public boolean permits(
+            long organization,
+            @Nullable Long workspace,
+            long server,
+            @Nullable Long serverWorkspace,
+            ProviderType provider,
+            String address) {
+        if (serverWorkspace != null && !serverWorkspace.equals(workspace)) return false;
+        if (type != null) return type == provider && Objects.equals(serverUrl, address);
+        return Objects.equals(organizationId, organization)
+                && Objects.equals(serverId, server)
+                && (workspaceId == null ? serverWorkspace == null : workspaceId.equals(workspace));
+    }
+
+    public String clientSecret(SystemSecrets secrets) {
+        return secrets.openText(sealedClientSecret, secretBinding());
+    }
+
+    public void replaceClientSecret(String value, SystemSecrets secrets) {
+        this.sealedClientSecret = secrets.sealText(value, secretBinding());
+    }
+
+    boolean resealWithActiveKey(SystemSecrets secrets) {
+        if (secrets.isSealedWithActiveKey(sealedClientSecret)) return false;
+        replaceClientSecret(clientSecret(secrets), secrets);
+        return true;
+    }
+
+    private SecretBinding secretBinding() {
+        return SecretBinding.of("integration_app.client_secret", id.toString());
+    }
+}

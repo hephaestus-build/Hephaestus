@@ -2,10 +2,9 @@ package de.tum.cit.aet.hephaestus.reviews.adapter;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.context.CitedSourceAccess;
-import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.CitationVerification;
-import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckEvidenceQuery;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -83,8 +82,7 @@ public class EvidenceDeliveryAuthorization implements EvidenceAuthorization {
                 .filter(check -> check.workspaceId() == workspaceId)
                 .toList();
         var live = access.permitsAll(workspaceId, current, purpose);
-        var proven =
-                current.stream().map(CheckFacts::id).filter(live::contains).toList();
+        var proven = current.stream().map(CheckFacts::id).filter(live::contains).toList();
         if (proven.isEmpty()) return Set.copyOf(permitted);
         var problemCitations = evidence.problemCitations(workspaceId, proven);
         var deliverable = verified.apply(proven);

@@ -142,11 +142,26 @@ class WorkspaceContextFilterTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldRefuseAnInstanceAdminWithoutAnEmergencyGrant() throws Exception {
+        var team = Workspace.create("team", "Team", "team", AccountType.ORG);
+        team.setId(701L);
+        when(workspaces.findAnyKindByWorkspaceSlug("team")).thenReturn(Optional.of(team));
+        signIn(42L);
+        var response = new MockHttpServletResponse();
+        filter.doFilter(get("/workspaces/team/context-echo"), response, (_, _) -> {
+            throw new AssertionError("An instance role gave access");
+        });
+        assertThat(response.getStatus()).isEqualTo(404);
+        verifyNoInteractions(auditLog);
+    }
+
+    @Test
     void shouldScopeElevationToOneWorkspaceAndClearItWhenTheRequestFails() {
         var team = Workspace.create("team", "Team", "team", AccountType.ORG);
         ReflectionTestUtils.setField(team, "id", 701L);
         when(workspaces.findAnyKindByWorkspaceSlug("team")).thenReturn(Optional.of(team));
         signIn(42L);
+        when(memberships.hasEmergencyAccess(701L, 42L)).thenReturn(true);
         var elevation = new RequestElevatedAccess();
 
         var failure = new ServletException();

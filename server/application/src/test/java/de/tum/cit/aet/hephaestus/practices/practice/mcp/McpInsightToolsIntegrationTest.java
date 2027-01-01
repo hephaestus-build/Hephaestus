@@ -669,10 +669,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private void assertRefused(String name, String arguments) {
-        assertThat(response(call(name, arguments))
-                        .path("check")
-                        .path("isError")
-                        .asBoolean())
+        assertThat(response(call(name, arguments)).path("check").path("isError").asBoolean())
                 .isTrue();
     }
 

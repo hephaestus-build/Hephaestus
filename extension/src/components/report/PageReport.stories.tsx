@@ -278,7 +278,7 @@ export const ValuesFromANewerServer = meta.story({
 	},
 });
 
-export const CommentsWithoutResults = meta.story({
+export const CommentsWithoutChecks = meta.story({
 	args: {
 		expanded: true,
 		checks: { status: "ready", data: { ...OWN_PAGE, rows: [], total: 0 } },
@@ -310,7 +310,7 @@ export const FeedbackFailed = meta.story({
 	},
 });
 
-export const ResultsFailed = meta.story({
+export const ChecksFailed = meta.story({
 	args: {
 		expanded: true,
 		checks: {
@@ -327,7 +327,7 @@ export const ResultsFailed = meta.story({
 });
 
 /** Problem details stay in the web app; the report lists summaries without expansion. */
-export const ProblemsUnderAResult = meta.story({
+export const ProblemsUnderACheck = meta.story({
 	args: {
 		expanded: true,
 		checks: { status: "ready", data: { ...OWN_PAGE, rows: [NOT_MET_ROW, MET_ROW], total: 2 } },
@@ -349,7 +349,7 @@ export const ProblemsUnderAResult = meta.story({
  * Each row says only what is known about it: a current row says nothing, an unverifiable one says why. A row
  * from a server that sends no reason says only what every reason shares.
  */
-export const ChecksThatCannotBeChecked = meta.story({
+export const ChecksWithUnverifiedSources = meta.story({
 	args: {
 		expanded: true,
 		checks: {
@@ -384,7 +384,7 @@ export const ChecksThatCannotBeChecked = meta.story({
 });
 
 /** A long first page: the first rows, the rest on request, and what the page holds said plainly. */
-export const ManyResults = meta.story({
+export const ManyChecks = meta.story({
 	args: { expanded: true, checks: { status: "ready", data: LONG_PAGE } },
 	play: async ({ canvas }) => {
 		const checks = canvas.getByRole("region", { name: "Your checks" });

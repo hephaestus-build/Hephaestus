@@ -26,18 +26,28 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.diagnostics.FailureAnalysis;
 
-/**
- * One starting schema replaced every change set up to 1.0.0-rc.31. A new database runs it. The guard in
- * {@code db/master.xml} refuses an older history before anything changes. The migrate run refuses such a database first
- * ({@link UpgradeFloorDatabaseTest}).
- */
 @Tag("integration")
 class LiquibaseBaselineIntegrationTest {
 
     private static final String MASTER = "db/master.xml";
     private static final String BASELINE = "db/changelog/1.0.0/baseline.xml";
     private static final String TAG = "1.0.0-baseline";
-    private static final String GUARD_REFUSAL = "install " + UpgradeFloor.RELEASE + " and complete its upgrade first";
+    private static final String GUARD_REFUSAL = "Install Hephaestus 1.0 in an empty PostgreSQL 18 or 19 database.";
+
+    @Test
+    void shouldAllowZeroButNotANegativeDefaultForNewWorkspaceBudgets() throws Exception {
+        var database = emptyDatabase();
+        update(database, "prod");
+        String budget = "SELECT coalesce(new_workspace_monthly_llm_budget_usd::text, 'unset')"
+                + " || '/' || new_workspace_llm_budget_unlimited FROM instance_llm_settings WHERE id = 1";
+        assertThat(query(database, budget)).containsExactly("unset/false");
+        assertThatThrownBy(() -> execute(
+                        database,
+                        "UPDATE instance_llm_settings SET new_workspace_monthly_llm_budget_usd = -1.00 WHERE id = 1"))
+                .hasMessageContaining("ck_instance_llm_settings_new_workspace_budget");
+        execute(database, "UPDATE instance_llm_settings SET new_workspace_monthly_llm_budget_usd = 0.00 WHERE id = 1");
+        assertThat(query(database, budget)).containsExactly("0.00/false");
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"dev", "prod"})
@@ -45,18 +55,19 @@ class LiquibaseBaselineIntegrationTest {
         TestDatabase database = emptyDatabase();
         updateToBaseline(database, context);
 
-        assertThat(query(database, "SELECT type || ':' || server_url FROM identity_provider ORDER BY id"))
-                .containsExactly("GITHUB:https://github.com", "GITLAB:https://gitlab.com", "SLACK:https://slack.com");
-        assertThat(query(database, "SELECT nextval('git_provider_id_seq')::text"))
-                .containsExactly("4");
         assertThat(query(database, """
-            SELECT concat_ws(':', id, silent_mode_engaged, silent_mode_reason, silent_mode_changed_at, version,
-                silent_mode_changed_by_account_id, public_activity_allowed) FROM instance_settings
+            SELECT concat_ws(':', s.id, s.engaged, s.reason, s.changed_at, p.version, s.changed_by_account_id,
+                p.public_usage_allowed) FROM silent_mode s JOIN public_usage_policy p USING (id)
             """)).containsExactly("1:t:0");
         assertThat(query(database, """
             SELECT concat_ws(':', id, allowed_egress_hosts, allow_workspace_connections, updated_at, updated_by_account_id)
             FROM instance_llm_settings
             """)).containsExactly("1:t");
+        assertThat(query(database, "SELECT purse FROM llm_budget WHERE monthly_usd IS NULL ORDER BY purse"))
+                .containsExactly("INSTALLATION", "PERSONAL");
+        assertThat(query(database, "SELECT engaged::text FROM emergency_stop")).containsExactly("false");
+        assertThat(query(database, "SELECT provider_changes_held::text FROM connection_public_address"))
+                .containsExactly("false");
         assertThat(query(database, """
             SELECT concat_ws(':', parent_table, control, partition_interval, premake, retention, retention_keep_table,
                 retention_keep_index, infinite_time_partitions)
@@ -65,7 +76,8 @@ class LiquibaseBaselineIntegrationTest {
         assertThat(query(database, """
             SELECT relname FROM pg_class
             WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' AND NOT relispartition
-              AND relname NOT IN ('identity_provider', 'instance_settings', 'instance_llm_settings',
+              AND relname NOT IN ('silent_mode', 'public_usage_policy', 'instance_llm_settings',
+                                  'connection_public_address', 'emergency_stop', 'llm_budget',
                                   'databasechangelog', 'databasechangeloglock')
               AND (xpath('/row/n/text()', query_to_xml(format('SELECT count(*) AS n FROM %I', relname), false, true, '')))[1]::text::bigint > 0
             """)).as("every other table starts empty").isEmpty();
@@ -111,7 +123,7 @@ class LiquibaseBaselineIntegrationTest {
     void shouldRefuseWithoutChangesWhenADatabaseIsOlderThanTheStartingSchema(String context) throws Exception {
         TestDatabase database = emptyDatabase();
         updateToBaseline(database, context);
-        execute(database, "DELETE FROM databasechangelog WHERE id = '" + UpgradeFloor.ID + "'");
+        execute(database, "DELETE FROM databasechangelog WHERE id = '1.0.0'");
         rejectDdl(database);
         List<String> history = history(database);
 
@@ -137,7 +149,7 @@ class LiquibaseBaselineIntegrationTest {
         TestDatabase database = emptyDatabase();
         updateToBaseline(database, "prod");
         // Only the identity is false.
-        execute(database, "UPDATE databasechangelog SET " + field + " = 'false' WHERE id = '" + UpgradeFloor.ID + "'");
+        execute(database, "UPDATE databasechangelog SET " + field + " = 'false' WHERE id = '1.0.0'");
 
         assertThatThrownBy(() -> update(database, "prod")).hasStackTraceContaining(GUARD_REFUSAL);
     }

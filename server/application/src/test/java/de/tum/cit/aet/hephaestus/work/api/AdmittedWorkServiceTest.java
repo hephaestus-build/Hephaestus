@@ -47,7 +47,7 @@ import org.junit.jupiter.api.Test;
 class AdmittedWorkServiceTest extends BaseUnitTest {
     private static final IntegrationKind TOOL =
             new IntegrationKind("QUILLROOM", IntegrationFamily.DOCUMENTATION, "Quillroom");
-    private static final ItemKind KIND = new ItemKind("docs.document");
+    private static final ItemKind KIND = new ItemKind("quillroom.document");
     private final WorkDirectoryIndex index = mock(WorkDirectoryIndex.class);
     private final PersonAct person = mock(PersonAct.class);
     private final ItemReferenceSource.Local reader = mock(ItemReferenceSource.Local.class);
@@ -89,7 +89,7 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
     }
 
     private static Candidate row(long id, @Nullable Long parent) {
-        return new Candidate(4, id, KIND.value(), id + 1000, parent, 7L, TOOL.name(), null, null, null);
+        return new Candidate(4, id, KIND.value(), TOOL.name(), new Long[] {7L}, new Long[] {parent}, null, null, null);
     }
 
     private static Preview preview(long connection) {
@@ -108,6 +108,18 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
                 null,
                 null);
         return new Preview(visible, Instant.EPOCH, "r42", "UPDATED");
+    }
+
+    @Test
+    void shouldUseTheParentOfTheSelectedCopyAndDropAProofForAnUnselectedConnection() {
+        var row = new Candidate(4, 2, KIND.value(), TOOL.name(), new Long[] {7L, 8L}, new Long[] {1L, 9L},
+                null, null, null);
+        assertThat(row.ref().connectionId()).isNull();
+        when(reader.preview(4, 9, List.of(row.ref()))).thenReturn(Map.of(2L, preview(8))).thenReturn(Map.of(2L, preview(6)));
+        var visible = admission.admit(4, 9, List.of(row)).getFirst();
+        assertThat(visible.ref().connectionId()).isEqualTo(8L);
+        assertThat(visible.parentId()).isEqualTo(9L);
+        assertThat(admission.admit(4, 9, List.of(row))).isEmpty();
     }
 
     @Test
@@ -325,8 +337,8 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
     @Test
     void shouldWithholdASubmissionReplacedBetweenAdmissionAndTheResponse() {
         var kind = ItemKind.CAPTURED_BOARD;
-        var original = new Candidate(4, 101, kind, 45L, null, null, null, UUID.randomUUID(), Instant.EPOCH, "Earlier");
-        var changed = new Candidate(4, 101, kind, 45L, null, null, null, UUID.randomUUID(), Instant.EPOCH, "Later");
+        var original = new Candidate(4, 101, kind, null, new Long[0], new Long[0], UUID.randomUUID(), Instant.EPOCH, "Earlier");
+        var changed = new Candidate(4, 101, kind, null, new Long[0], new Long[0], UUID.randomUUID(), Instant.EPOCH, "Later");
         when(words.submission(kind))
                 .thenReturn(Optional.of(new ItemOrigins.Submission(
                         "submission:DRAW", "DRAW", "Draw", new ItemOrigins.Name("board", "boards"))));

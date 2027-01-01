@@ -42,6 +42,7 @@ import tools.jackson.databind.node.ObjectNode;
     "send_intent",
     "item_news",
     "person_quiet",
+    "agreed_moment",
     "send_pass",
     "session_item_read",
     "feedback_plan_ended_session",
@@ -50,6 +51,7 @@ import tools.jackson.databind.node.ObjectNode;
 @ErasesColumns({
     "feedback_plan.account_id",
     "person_quiet.account_id",
+    "agreed_moment.account_id",
     "send_intent.settled_by",
     "send_pass.sender",
     "session_person.subject"
@@ -73,6 +75,7 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.Conversa
                 new Sends(),
                 new Rows("item_news", "item_id,n", "item_id,workspace_id,n,what"),
                 new Rows("person_quiet", "workspace_id,account_id", "workspace_id,quiet_until"),
+                new Rows("agreed_moment", "workspace_id,id", "workspace_id,item_id,destination,due_at,selector"),
                 new Rows("send_pass", "item_id,sender", "item_id,workspace_id,n"),
                 new Rows("session_item_read", "item_id,session", "item_id,workspace_id,n"),
                 new Rows("feedback_plan_ended_session", "item_id,session", "item_id,workspace_id"),

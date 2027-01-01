@@ -223,7 +223,7 @@ public class PersonRemovals implements Removals {
                 """
                 SELECT p.type,p.server_url,i.subject
                 FROM jsonb_to_recordset(CAST(? AS jsonb)) AS i("providerId" bigint,subject text)
-                JOIN identity_provider p ON p.id=i."providerId"
+                JOIN integration_server p ON p.id=i."providerId"
                 """,
                 (rs, row) -> new NativeKey(
                         Objects.requireNonNull(rs.getString(1)),

@@ -126,7 +126,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         jdbc.update("UPDATE review SET rollout_revision=4 WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
         piece = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
         supportedItem =
-                new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), 42L, null, null, "GITHUB");
+                new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), null);
     }
 
     private void supportOnWorkFeedback() {
@@ -962,7 +962,9 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(gateDecision().reason()).isEqualTo(FeedbackStopReason.OUTSIDE_CURRENT_SCOPE);
 
         jdbc.update("UPDATE review SET created_at=now() WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
-        assertThat(gateDecision().allowed()).as("a request from after the return").isTrue();
+        assertThat(gateDecision().allowed())
+                .as("a request from after the return")
+                .isTrue();
     }
 
     @Test

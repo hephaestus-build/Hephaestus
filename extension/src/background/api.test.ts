@@ -366,12 +366,11 @@ describe("the report's calls", () => {
 		expect(request?.credentials).toBe("omit");
 	});
 
-	it("tells a server without that read apart from one that refuses it", async () => {
-		const work = "https://github.com/octo/app/pull/16";
-		const older = await reportApi(async () => json({ title: "Not found" }, 404));
-		await expect(older.built.work(work)).resolves.toBeUndefined();
-		const refusing = await reportApi(async () => json({ title: "Forbidden" }, 403));
-		await expect(refusing.built.work(work)).rejects.toMatchObject({ code: "server" });
+	it.each([403, 404])("reports a failed workspace lookup (%s)", async (status) => {
+		const { built } = await reportApi(async () => json({ title: "Failed" }, status));
+		await expect(built.work("https://github.com/octo/app/pull/16")).rejects.toMatchObject({
+			code: "server",
+		});
 	});
 
 	it("reports a refused section check as a failure, not as work that is not there", async () => {

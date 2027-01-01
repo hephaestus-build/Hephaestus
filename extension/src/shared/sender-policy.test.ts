@@ -145,7 +145,7 @@ describe("requestSchema", () => {
 		{ type: "sign-in-dev", username: "x;drop", admin: false },
 		{ type: "list-checks", workspaceSlug: "team", itemId: "9" },
 		{ type: "list-checks", workspaceSlug: "team", scope: "workspace" },
-		{ type: "get-result", workspaceSlug: "team", checkId: JOB },
+		{ type: "get-check", workspaceSlug: "team", checkId: JOB },
 		{ type: "get-feedback", workspaceSlug: "team", feedbackId: JOB },
 		{ type: "get-review-details", workspaceSlug: "team" },
 		{ type: "open-action", workspaceSlug: "team", action: { kind: "cancel-review", jobId: JOB } },

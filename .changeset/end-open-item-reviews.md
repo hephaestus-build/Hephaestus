@@ -1,5 +1,4 @@
 ---
-"hephaestus": patch
 ---
 
-An upgrade ends open item reviews and trials that have no job left.
+The 1.0 installation starts with an empty database. This change applied only to an earlier installation.

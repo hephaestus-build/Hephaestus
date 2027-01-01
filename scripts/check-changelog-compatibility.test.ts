@@ -14,12 +14,6 @@ import {
 import { environmentForGitFixture } from "./lib/git-environment.ts";
 import { stopEveryRoleEntries } from "./lib/migration-guide.ts";
 import { latestRelease, previousRelease } from "./lib/previous-release.ts";
-import {
-	UPGRADE_FLOOR_SOURCE,
-	parseUpgradeFloor,
-	upgradeFloor,
-	upgradeFloorProblems,
-} from "./lib/upgrade-floor.ts";
 
 const changeSet = (id: string, changes: string): string =>
 	`<changeSet id="${id}" author="hephaestus">${changes}</changeSet>`;
@@ -27,10 +21,6 @@ const changelog = (...sets: string[]): string =>
 	`<?xml version="1.0" encoding="UTF-8"?>\n<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog">${sets.join("")}</databaseChangeLog>`;
 const check = (xml: string, contractions: readonly string[] = []): string[] =>
 	violations({ changelogs: new Map([["new.xml", xml]]), contractions: new Set(contractions) });
-/** UpgradeFloor.java as a fixture repository needs it: only the constants that the guard reads. */
-const floorSource = (release: string, file: string): string =>
-	`final class UpgradeFloor {\n    static final String RELEASE = "${release}";\n    static final String FILE = "db/changelog/${file}";\n    static final String ID = "2-1";\n}\n`;
-
 void test("accepts additive change sets", () => {
 	assert.deepEqual(
 		check(
@@ -486,7 +476,7 @@ void test("judges the changelogs added since the latest release tag", (context) 
 		"### Pending contractions\n\n| Object | Changelog |\n| --- | --- |\n| `old_table` table | `1_changelog.xml` |\n",
 	);
 	write(`${changelogs}1_changelog.xml`, changelog(changeSet("1-1", `<dropTable tableName="x"/>`)));
-	write(UPGRADE_FLOOR_SOURCE, floorSource("1.0.0", "1_changelog.xml"));
+
 	commit("release");
 	git("tag", "v1.0.0");
 
@@ -498,18 +488,6 @@ void test("judges the changelogs added since the latest release tag", (context) 
 	const contracted = guard();
 	assert.equal(contracted.status, 0, contracted.stdout + contracted.stderr);
 	assert.match(contracted.stdout, /New changelogs since v1\.0\.0: .*2_changelog\.xml\./u);
-
-	// A floor that no published release reaches refuses every database, so the guard fails, waiver or not.
-	write(UPGRADE_FLOOR_SOURCE, floorSource("1.0.1", "2_changelog.xml"));
-	commit("unreleased floor");
-	const unreachable = guard();
-	assert.equal(unreachable.status, 1, unreachable.stdout + unreachable.stderr);
-	assert.match(
-		unreachable.stderr,
-		/::error::The upgrade floor v1\.0\.1 names \S*2_changelog\.xml, which v1\.0\.0 does not have\./u,
-	);
-	write(UPGRADE_FLOOR_SOURCE, floorSource("1.0.0", "1_changelog.xml"));
-	commit("released floor");
 
 	write(
 		`${changelogs}3_changelog.xml`,
@@ -585,14 +563,8 @@ void test("a contraction without a stop-every-role entry passes until 1.0.0 is t
 		`${changelogs}1_changelog.xml`,
 		changelog(changeSet("1-1", `<createTable tableName="account"/>`)),
 	);
-	write(UPGRADE_FLOOR_SOURCE, floorSource("0.95.1", "1_changelog.xml"));
-	commit("0.95.1");
-	git("tag", "v0.95.1");
-	// rc.1's upgrade from 0.95 stops every role, which waives that whole range.
-	write(
-		"MIGRATION.md",
-		"### Next release\n\n### v1.0.0-rc.1\n\n#### 🔴 Stop every role for the 1.0 baseline\n\nText.\n\n## Automatic vs Manual Migrations\n",
-	);
+
+	write("MIGRATION.md", "### Next release\n\n## Automatic vs Manual Migrations\n");
 	commit("rc.1");
 	git("tag", "v1.0.0-rc.1");
 	write(
@@ -603,14 +575,7 @@ void test("a contraction without a stop-every-role entry passes until 1.0.0 is t
 
 	const candidate = guard();
 	assert.equal(candidate.status, 0, candidate.stdout + candidate.stderr);
-	assert.match(
-		candidate.stdout,
-		/New changelogs since v1\.0\.0-rc\.1: \S*next\/2_changelog\.xml\./u,
-	);
-	assert.match(
-		candidate.stdout,
-		/::warning::.*: each upgrade from a release before 1\.0\.0 is a stopped upgrade\n/u,
-	);
+	assert.match(candidate.stdout, /Compatibility checks start with 1\.0\.0/u);
 
 	git("tag", "v1.0.0");
 	write(
@@ -624,43 +589,6 @@ void test("a contraction without a stop-every-role entry passes until 1.0.0 is t
 	assert.match(
 		result.stderr,
 		/::error::.*3_changelog\.xml change set 3-1: dropColumn account\.email/u,
-	);
-});
-
-void test("reads the upgrade floor from its one home", () => {
-	const floor = upgradeFloor();
-	assert.match(floor.release, /^v\d+\.\d+\.\d+(?:-rc\.\d+)?$/u);
-	assert.match(
-		floor.file,
-		/^server\/application\/src\/main\/resources\/db\/changelog\/next\/\d{14}-.+\.xml$/u,
-	);
-	assert.deepEqual(parseUpgradeFloor(floorSource("1.0.0-rc.2", "next/a.xml")), {
-		release: "v1.0.0-rc.2",
-		file: "server/application/src/main/resources/db/changelog/next/a.xml",
-		id: "2-1",
-	});
-	assert.throws(
-		() => parseUpgradeFloor("final class UpgradeFloor {}"),
-		/no String constant RELEASE/u,
-	);
-});
-
-void test("an upgrade floor must name a changelog of the latest release", () => {
-	const floor = parseUpgradeFloor(floorSource("1.0.0-rc.2", "next/a.xml"));
-	assert.deepEqual(upgradeFloorProblems(floor, "v1.0.0-rc.3", new Set([floor.file]), ""), []);
-	assert.deepEqual(
-		upgradeFloorProblems(
-			floor,
-			"v1.0.0-rc.4",
-			new Set(),
-			`<changeSet id="${floor.id}" author="a">`,
-		),
-		[],
-		"the starting schema of a later release carries the identity",
-	);
-	assert.match(
-		upgradeFloorProblems(floor, "v1.0.0-rc.1", new Set(), `<changeSet id="1-1">`).join("\n"),
-		/v1\.0\.0-rc\.2 names .*next\/a\.xml, which v1\.0\.0-rc\.1 does not have/u,
 	);
 });
 

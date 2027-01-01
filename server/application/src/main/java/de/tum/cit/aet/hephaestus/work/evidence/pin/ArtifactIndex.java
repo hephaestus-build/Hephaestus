@@ -20,14 +20,30 @@ interface ArtifactIndex {
             int bytes,
             List<Long> accounts,
             List<String> dependencies,
-            @Nullable UUID reviewId) {}
+            @Nullable UUID reviewId,
+            ObjectKey key) {
+        Metadata(
+                String requestDigest,
+                String authority,
+                JsonNode pin,
+                int bytes,
+                List<Long> accounts,
+                List<String> dependencies,
+                @Nullable UUID reviewId) {
+            this(requestDigest, authority, pin, bytes, accounts, dependencies, reviewId, ObjectKey.generate());
+        }
+    }
 
     record Stored(
             UUID id,
-            Instant expiresAt,
+            @Nullable Instant expiresAt,
             String state,
             @Nullable String version,
-            @Nullable Metadata metadata) {}
+            @Nullable Metadata metadata) {
+        boolean expired(Instant now) {
+            return expiresAt != null && !now.isBefore(expiresAt);
+        }
+    }
 
     Optional<Stored> find(long workspaceId, String request);
 
@@ -35,7 +51,15 @@ interface ArtifactIndex {
 
     boolean hold(long workspaceId, UUID id);
 
-    boolean begin(long workspaceId, String request, UUID id, Instant expires, Metadata metadata);
+    boolean begin(long workspaceId, String request, UUID id, @Nullable Instant expires, Metadata metadata);
+
+    void recordRead(long workspaceId, UUID object, String kind, UUID owner, String authority, JsonNode address, @Nullable Long connectionId);
+
+    void release(long workspaceId, String kind, UUID owner);
+
+    List<JsonNode> reads(long workspaceId, String authority);
+
+    List<JsonNode> referring(long workspaceId, String target);
 
     /** Adds to {@code id} the {@link EvidenceWriters writers} that were added to each of {@code others}. */
     void addPeopleOf(long workspaceId, UUID id, Collection<UUID> others);

@@ -268,14 +268,7 @@ class WorkItemRowRepository {
     }
 
     private static ItemRef ref(long workspaceId, Object[] row) {
-        return new ItemRef(
-                workspaceId,
-                number(row[0]),
-                new ItemKind((String) row[1]),
-                number(row[2]),
-                number(row[3]),
-                number(row[4]),
-                (String) row[5]);
+        return new ItemRef(workspaceId, number(row[0]), new ItemKind((String) row[1]), number(row[4]));
     }
 
     /** @param oldestFirst by opening, oldest first; otherwise by the latest recorded change, newest first */

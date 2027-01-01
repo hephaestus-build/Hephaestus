@@ -30,16 +30,13 @@ afterEach(() => {
 });
 
 describe("isOlderThanSupported", () => {
-	it.each(["0.95.1", "0.99.99"])("says %s is older", (version) => {
+	it.each(["0.95.1", "0.99.99", "1.0.0-rc.2", "1.0.0-rc.31"])("says %s is older", (version) => {
 		expect(isOlderThanSupported(version)).toBe(true);
 	});
 
-	it.each(["1.0.0", "1.0.0-rc.2", "1.4.2", "2.0.0", "DEV", "", "1.0"])(
-		"does not say %s is older",
-		(version) => {
-			expect(isOlderThanSupported(version)).toBe(false);
-		},
-	);
+	it.each(["1.0.0", "1.4.2", "2.0.0", "DEV", "", "1.0"])("does not say %s is older", (version) => {
+		expect(isOlderThanSupported(version)).toBe(false);
+	});
 });
 
 describe("versionMismatch", () => {

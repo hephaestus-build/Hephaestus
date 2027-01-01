@@ -84,7 +84,7 @@ class SlackDiscussion implements ThreadDiscussion {
 
     @Override
     public boolean supports(ItemRef item) {
-        return item.connectionId() != null && item.sourceId() != null && source.supports(item);
+        return item.connectionId() != null && source.supports(item);
     }
 
     /** A part of a thread. {@code earlier} is the time before which there are older messages; null at the start. */
@@ -227,7 +227,7 @@ class SlackDiscussion implements ThreadDiscussion {
             @Nullable String revision,
             boolean evidence,
             Function<Grant, Optional<T>> read) {
-        Long id = item.sourceId();
+        Long id = threads.threadId(item);
         Long connection = item.connectionId();
         long ws = item.workspaceId();
         if (reader <= 0 || connection == null || id == null || !supports(item)) return Optional.empty();

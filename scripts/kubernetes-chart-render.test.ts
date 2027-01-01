@@ -59,7 +59,6 @@ import {
 	secretKeysOf,
 } from "./kubernetes-chart-render-support.ts";
 import { isRecord } from "./lib/json.ts";
-import { renamedVariables } from "./lib/renamed-settings.ts";
 import { packageReleaseChart } from "./release-chart.ts";
 
 await test("the private runtime separates the executor, model bindings and evidence credentials", () => {
@@ -347,26 +346,6 @@ await test("the server receives no stream settings: the receiver stores into the
 		render([...layersFor("small"), { webhook: { stream: { maxAge: "7d" } } }]).stderr,
 		/webhook/u,
 	);
-});
-
-await test("a Secret from before the new key names reaches the server, which then refuses it", async () => {
-	const server = workload(rendered(layersFor("small")), "server");
-	const secretKeys = new Set(
-		list(get(container(server), "env")).flatMap((entry) => {
-			const key = get(entry, "valueFrom", "secretKeyRef", "key");
-			return typeof key === "string" ? [key] : [];
-		}),
-	);
-	const pairs = await renamedVariables();
-	const renamed = pairs.filter(([before]) => secretKeys.has(before));
-	assert.equal(renamed.length, 13);
-	for (const [before, after] of renamed) {
-		// The kubelet starts no container without a key that is not optional, so the server could not name the command.
-		for (const key of [before, after]) {
-			assert.equal(get(env(server, key), "valueFrom", "secretKeyRef", "key"), key);
-			assert.equal(get(env(server, key), "valueFrom", "secretKeyRef", "optional"), true, key);
-		}
-	}
 });
 
 await test("email follows the relay's TLS mode, and authenticates only with a username", () => {

@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.event.AccountDeletionRequestedEvent;
 import de.tum.cit.aet.hephaestus.accounts.event.AccountSecurityChangedEvent;
 import de.tum.cit.aet.hephaestus.accounts.event.RoleChangedEvent;
 import de.tum.cit.aet.hephaestus.accounts.privacy.AccountDeletion;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.LinkedIntegrationRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -49,6 +50,7 @@ public class AccountService implements AccountDeletion {
 
     private final AccountRepository accountRepository;
     private final IdentityRepository identityRepository;
+    private final LinkedIntegrationRows linkedRows;
     private final SessionRevocation sessionRevocation;
     private final AuthEventLogger authEventLogger;
     private final ApplicationEventPublisher eventPublisher;
@@ -64,6 +66,7 @@ public class AccountService implements AccountDeletion {
     public AccountService(
             AccountRepository accountRepository,
             IdentityRepository identityRepository,
+            LinkedIntegrationRows linkedRows,
             SessionRevocation sessionRevocation,
             AuthEventLogger authEventLogger,
             ApplicationEventPublisher eventPublisher,
@@ -81,6 +84,7 @@ public class AccountService implements AccountDeletion {
         this.signInProviders = signInProviders;
         this.accountRepository = accountRepository;
         this.identityRepository = identityRepository;
+        this.linkedRows = linkedRows;
         this.sessionRevocation = sessionRevocation;
         this.authEventLogger = authEventLogger;
         this.eventPublisher = eventPublisher;
@@ -103,10 +107,10 @@ public class AccountService implements AccountDeletion {
 
     /** A sign-in issuer names a provider. The opaque subject cannot name a person. */
     @Transactional(readOnly = true)
-    public Map<String, String> oidcProviderNames(List<String> issuers) {
-        if (issuers.isEmpty()) return Map.of();
-        return loginProviders.findByTypeAndBaseUrlIn(LoginProvider.ProviderType.OIDC, issuers).stream()
-                .collect(Collectors.toMap(LoginProvider::getBaseUrl, LoginProvider::getDisplayName));
+    public Map<Long, String> oidcProviderNames(List<Long> serverIds) {
+        if (serverIds.isEmpty()) return Map.of();
+        return loginProviders.findByTypeAndServerIdIn(LoginProvider.ProviderType.OIDC, serverIds).stream()
+                .collect(Collectors.toMap(LoginProvider::getServerId, LoginProvider::getDisplayName));
     }
 
     public List<Identity> activeIdentities(Long accountId) {
@@ -131,6 +135,7 @@ public class AccountService implements AccountDeletion {
             // Idempotent: only ACTIVE/BLOCKED → DELETING records ACCOUNT_DELETED and asks for the purge once.
             return;
         }
+        requireRemovable(account);
         account.startDeletion(clock.instant());
         accountRepository.save(account);
         sessionRevocation.revokeAccount(accountId, IssuedJwt.RevokedReason.ACCOUNT_DELETED, null, null);
@@ -150,6 +155,7 @@ public class AccountService implements AccountDeletion {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void startErasure(long accountId) {
+        requireRemovable(requireById(accountId));
         accountRepository.startErasure(accountId);
         revokeForErasure(accountId);
     }
@@ -205,7 +211,8 @@ public class AccountService implements AccountDeletion {
         target.setDisabledAt(clock.instant());
         // A disconnected identity serves no team placement, so its identifier is not kept (J5).
         target.setIdentifier(null);
-        identityRepository.save(target);
+        identityRepository.saveAndFlush(target);
+        linkedRows.delete(identityId);
         authEventLogger
                 .event(AuthEvent.EventType.IDENTITY_UNLINKED, AuthEvent.Result.SUCCESS)
                 .account(accountId)
@@ -241,6 +248,38 @@ public class AccountService implements AccountDeletion {
     public Page<Account> adminList(int page, int size) {
         int capped = Math.min(Math.max(size, 1), 200);
         return accountRepository.findAll(PageRequest.of(Math.max(page, 0), capped, Sort.by("id")));
+    }
+
+    private static void requireRemovable(Account account) {
+        if (account.getAppRole() == Account.AppRole.APP_ADMIN || account.isOrganizationAdmin())
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Remove the account’s administrator roles first.");
+    }
+
+    @Transactional
+    public void setOrganizationAdmin(long accountId, boolean granted, long actingAccountId) {
+        var locked = accountRepository.lockOrganizationAdministrators(accountId, actingAccountId);
+        if (!locked.contains(accountId)) throw accountNotFound();
+        if (accountRepository
+                .lockActiveRoleForShare(actingAccountId)
+                .filter(Account.AppRole.APP_ADMIN.name()::equals)
+                .isEmpty())
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only an instance admin can change this role.");
+        var account = requireById(accountId);
+        if (account.isOrganizationAdmin() == granted) return;
+        if (granted && (account.getStatus() != Account.Status.ACTIVE || accountRepository.neverClaimed(accountId)))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Choose an active account that has signed in.");
+        if (!granted
+                && !accountRepository.existsByOrganizationAdminTrueAndStatusAndIdNot(Account.Status.ACTIVE, accountId))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Appoint another organization admin first.");
+        account.setOrganizationAdmin(granted);
+        accountRepository.save(account);
+        if (!granted) sessionRevocation.revokeAccount(accountId, IssuedJwt.RevokedReason.ADMIN_REVOKE, null, null);
+        authEventLogger
+                .event(AuthEvent.EventType.ORGANIZATION_ROLE_CHANGED, AuthEvent.Result.SUCCESS)
+                .account(accountId)
+                .actingAccount(actingAccountId)
+                .details("{\"organizationAdmin\":" + granted + "}")
+                .record();
     }
 
     private boolean lockTargetAndCheckForAnotherAdmin(long accountId) {
@@ -336,8 +375,7 @@ public class AccountService implements AccountDeletion {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT, "You cannot block your own account. Ask another admin to do it.");
         }
-        boolean anotherAdmin = block && lockTargetAndCheckForAnotherAdmin(accountId);
-        if (!block) sessionRevocation.lockAccount(accountId);
+        sessionRevocation.lockAccount(accountId);
         Account account = requireById(accountId);
         Account.Status previous = account.getStatus();
         if (previous == status) {
@@ -352,11 +390,7 @@ public class AccountService implements AccountDeletion {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT, "Only an active or blocked account can be blocked or unblocked.");
         }
-        if (block && account.getAppRole() == Account.AppRole.APP_ADMIN && !anotherAdmin) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "You cannot block the last instance admin. Grant admin to another account first.");
-        }
+        if (block) requireRemovable(account);
         if (block) account.block();
         else account.unblock(accountRepository.neverClaimed(accountId));
         accountRepository.save(account);

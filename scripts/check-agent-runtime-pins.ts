@@ -32,11 +32,7 @@ if (!nodeBase) {
 	problems.push("runtime/Dockerfile: Node base must be pinned by a 64-character digest.");
 }
 
-for (const file of [
-	"scripts/capacity-fixture.ts",
-	"scripts/capacity-bench/post-render.ts",
-	"scripts/release-upgrade-test.ts",
-]) {
+for (const file of ["scripts/capacity-fixture.ts", "scripts/capacity-bench/post-render.ts"]) {
 	const image = /"node:(?<version>[\d.]+)-trixie-slim@(?<digest>sha256:[a-f0-9]{64})"/u.exec(
 		readFileSync(file, "utf8"),
 	)?.groups;

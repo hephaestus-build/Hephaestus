@@ -753,7 +753,8 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         when(scopedTables.isScoped("practice")).thenReturn(true);
         when(scopedTables.isScoped("review_check")).thenReturn(true);
         WorkspaceStatementInspector inspector = newInspector();
-        inspector.inspect("select (select 1 from review_check r where r.id=?) as x, p.slug from practice p where p.slug=?");
+        inspector.inspect(
+                "select (select 1 from review_check r where r.id=?) as x, p.slug from practice p where p.slug=?");
         assertThat(reported).extracting(Report::tables).containsExactly(Set.of("practice", "review_check"));
     }
 
@@ -850,7 +851,8 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
         // is
         // still the one keyed row, so it is tenancy-safe by construction.
         WorkspaceStatementInspector inspector = newInspector();
-        inspector.inspect("select p1_0.id from practice p1_0 where p1_0.id=? and exists (select 1 from review_check" + " o)");
+        inspector.inspect(
+                "select p1_0.id from practice p1_0 where p1_0.id=? and exists (select 1 from review_check" + " o)");
         assertThat(reported).isEmpty();
     }
 

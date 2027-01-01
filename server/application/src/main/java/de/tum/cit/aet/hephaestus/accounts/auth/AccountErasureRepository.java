@@ -60,11 +60,8 @@ interface AccountErasureRepository extends Repository<Account, Long> {
     @Query(value = """
             UPDATE auth_event SET ip_inet = NULL, user_agent = NULL, details = NULL,
                 account_id = CASE WHEN account_id = :accountId THEN NULL ELSE account_id END,
-                acting_account_id = CASE WHEN acting_account_id = :accountId THEN NULL ELSE acting_account_id END,
-                viewed_actor_id = CASE WHEN viewed_account_id = :accountId THEN NULL ELSE viewed_actor_id END,
-        viewed_account_id = CASE WHEN viewed_account_id = :accountId THEN NULL ELSE viewed_account_id END
+                acting_account_id = CASE WHEN acting_account_id = :accountId THEN NULL ELSE acting_account_id END
              WHERE account_id = :accountId OR acting_account_id = :accountId
-                OR viewed_account_id = :accountId
         """, nativeQuery = true)
     int redactAuthEvents(@Param("accountId") Long accountId);
 

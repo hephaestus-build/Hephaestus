@@ -169,12 +169,12 @@ describe("one pending action, confirmed once", () => {
 	it("sends exactly one request when the window confirms twice at the same moment", async () => {
 		const h = harness();
 		const id = await h.launch();
-		const checks = await Promise.allSettled([
+		const results = await Promise.allSettled([
 			confirmAction(h.env, h.deps, id, WINDOW_TAB),
 			confirmAction(h.env, h.deps, id, WINDOW_TAB),
 		]);
 		expect(h.api.requestReview).toHaveBeenCalledOnce();
-		expect(checks.map((result) => result.status).toSorted()).toStrictEqual([
+		expect(results.map((result) => result.status).toSorted()).toStrictEqual([
 			"fulfilled",
 			"rejected",
 		]);
