@@ -10,11 +10,11 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The places and the names of a problem are cut out of the statement of a result, and a name can be a login. They go
- * with each result that says something about the problem, also when another result still sees it: the row does not tell
+ * The places and the names of a problem are cut out of the statement of a Check, and a name can be a login. They go
+ * with each Check that says something about the problem, also when another Check still sees it: the row does not tell
  * which statement they are from. The next review writes them again. The entries stay, so nobody is told twice.
  *
- * <p>The caller holds the locks of the results. The numbers of the items come after them, in the order of the items.
+ * <p>The caller holds the locks of the Checks. The numbers of the items come after them, in the order of the items.
  */
 @Component
 @ConditionalOnServerRole
@@ -25,7 +25,13 @@ public class ErasedPlanWords {
     private final PlanProblemRepository problems;
     private final OwnerScope owners;
 
-    /** In the transaction that erases the results. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void hold(long workspaceId, Collection<Long> itemIds) {
+        owners.keepWorkspaceJob(workspaceId);
+        numbers.lockInIdOrder(workspaceId, itemIds.toArray(Long[]::new));
+    }
+
+    /** In the transaction that erases the Checks. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void forget(long workspaceId, Collection<Long> itemIds, Collection<UUID> problemIds) {
         if (problemIds.isEmpty()) return;

@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.check;
 
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesWorkspacePurgeAdapter;
@@ -57,6 +59,7 @@ class CheckRetentionPurgeLockOrderIntegrationTest extends BaseIntegrationTest {
     private TransactionTemplate transactions;
 
     @Autowired
+    @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
     @Test
@@ -74,24 +77,24 @@ class CheckRetentionPurgeLockOrderIntegrationTest extends BaseIntegrationTest {
         var release = new CountDownLatch(1);
         try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
             // A third transaction holds the last review, so retention stops after its other review locks.
-            var blocker = threads.submit(() -> transactions.executeWithoutResult(status -> {
+            var blocker = threads.submit(OrganizationJobs.capture(() -> transactions.executeWithoutResult(status -> {
                 holder.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
                 jdbc.queryForList("SELECT id FROM review WHERE id=? FOR UPDATE", last.getReviewId());
                 held.countDown();
                 awaitRelease(release);
-            }));
+            })));
             assertThat(held.await(30, TimeUnit.SECONDS)).isTrue();
             Future<?> expired;
             Future<?> purged;
             try {
                 expired = threads.submit(
-                        () -> retention.purgeWorkspace(ws, Instant.now().minus(Duration.ofDays(1))));
+                        OrganizationJobs.capture(() -> retention.purgeWorkspace(ws, Instant.now().minus(Duration.ofDays(1)))));
                 int retaining = awaitWaiter(holder.get(), holder.get(), holder.get());
                 // The purge starts while retention holds its other review locks. The blocker lets go only once the
                 // purge waits too: if the two took reviews and checks in opposite orders, each would now wait for
                 // the other.
                 purged = threads.submit(
-                        () -> transactions.executeWithoutResult(status -> purge.deleteWorkspaceData(ws)));
+                        OrganizationJobs.capture(() -> transactions.executeWithoutResult(status -> purge.deleteWorkspaceData(ws))));
                 awaitWaiter(retaining, holder.get(), retaining);
             } finally {
                 release.countDown();
@@ -108,7 +111,7 @@ class CheckRetentionPurgeLockOrderIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepAHeldResultUntilItsHolderCommits() {
+    void shouldKeepAHeldCheckUntilItsHolderCommits() {
         var scenario = data.scenario();
         long ws = scenario.workspace().getId();
         var ids = expired(scenario);
@@ -141,16 +144,16 @@ class CheckRetentionPurgeLockOrderIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 () -> jdbc.queryForList("SELECT id FROM review_check WHERE id=? FOR UPDATE", ids.get(1)));
 
-        var expiry = CompletableFuture.supplyAsync(() -> purgeExpired(ws));
+        var expiry = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(() -> purgeExpired(ws)));
         Awaitility.await().until(() -> !blocker.blockedStatements().isEmpty());
         var pid = new AtomicInteger();
-        var held = CompletableFuture.supplyAsync(() -> transactions.execute(status -> {
+        var held = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(() -> transactions.execute(status -> {
             pid.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
             // Without an index, PostgreSQL meets the rows as the table stores them.
             jdbc.execute("SET LOCAL enable_indexscan = off");
             jdbc.execute("SET LOCAL enable_bitmapscan = off");
             return hold(ws, ids);
-        }));
+        })));
         Awaitility.await().until(() -> pid.get() != 0 && blocker.blocks(pid.get()));
         blocker.commitAfter(held);
 
