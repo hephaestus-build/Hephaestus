@@ -1764,10 +1764,9 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         assertThat(retained.state()).isEqualTo(original.state());
         assertThat(retained.roles()).isEqualTo(original.roles());
 
-        // Past its expiry the record is gone, and the current work at the very same version never takes its place.
-        jdbc.update(
-                "UPDATE item_event SET evidence_expires_at = now() - interval '1 minute' WHERE id = ?",
-                occasion.getId());
+        // Removal must not substitute current work at the same version for an unavailable record.
+        transactions.executeWithoutResult(ignored -> itemEvents.forgetEvidence(
+                prepared.item().workspaceId(), prepared.item().itemId()));
         assertOccasionUnavailable(prepared, prepared.version(), occasion.getId());
         assertThat(source.pin(prepared.item(), prepared.version()).state()).isEqualTo(current.state());
     }
@@ -4102,72 +4101,42 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     }
 
     @Test
-    void shouldStateThatAReferencedOccasionsEvidenceExpiredAndNeverPinTheCurrentWorkInItsPlace() {
+    void shouldKeepTheOriginalRecordAcrossSweepsWhileAReviewReferencesIt() {
         var prepared = prepare(IdentityProviderType.GITLAB, false);
         publish(prepared);
         var occasion = event(prepared);
         assertThat(reviews.findByWorkspaceIdAndEventId(prepared.item().workspaceId(), occasion.getId()))
                 .isPresent();
         assertThat(occasion.getEvidence()).isNotNull();
-        assertThat(occasion.getEvidenceExpiresAt()).isAfter(Instant.now());
         moveWork(prepared);
         assertThat(source.pinOccasion(prepared.item(), prepared.version(), occasion.getId())
                         .version())
                 .isEqualTo(prepared.version());
 
-        jdbc.update(
-                "UPDATE item_event SET evidence_expires_at = now() - interval '1 minute' WHERE id = ?",
-                occasion.getId());
-        var deadline = events.findById(occasion.getId())
-                .map(OccasionHistory::of)
-                .orElseThrow()
-                .getEvidenceExpiresAt();
-        // Past its expiry the evidence is no longer used, also before the reaper replaces it.
-        assertOccasionUnavailable(prepared, prepared.version(), occasion.getId());
-        ScheduledLocks.free(jdbc, ItemEventMaintenance.class, "sweep");
-        maintenance.sweep();
-
-        var swept = events.findById(occasion.getId()).map(OccasionHistory::of).orElseThrow();
-        assertThat(unretained(occasion.getId())).isEqualTo("EXPIRED");
-        assertThat(Objects.requireNonNull(swept.getEvidence()).has("record")).isFalse();
-        // The fixed expiry names no person and stays, so a later admission copies nothing for a new day.
-        assertThat(swept.getEvidenceExpiresAt()).isNotNull().isEqualTo(deadline);
-        assertThat(swept.getItemVersion()).isEqualTo(prepared.version().value());
+        jdbc.update("UPDATE item_event SET occurred_at = ? WHERE id = ?",
+                Timestamp.from(clock.instant().minus(ledger.historyFor()).minusSeconds(1)), occasion.getId());
         var admitted = reviews.findByWorkspaceIdAndEventId(prepared.item().workspaceId(), occasion.getId())
                 .orElseThrow();
-        assertThat(snapshots
-                        .find(prepared.item().workspaceId(), admitted.getId())
-                        .orElseThrow()
-                        .evidenceExpiresAt())
-                .isEqualTo(deadline);
-        assertOccasionUnavailable(prepared, prepared.version(), occasion.getId());
-        // A second sweep no longer selects the statement: it stays as it is, with the same expiry.
-        var lastRun = "SELECT locked_at FROM shedlock WHERE name = 'pending-item-event-reaper'";
-        var firstRun = jdbc.queryForObject(lastRun, Timestamp.class);
-        ScheduledLocks.free(jdbc, ItemEventMaintenance.class, "sweep");
-        maintenance.sweep();
-        assertThat(jdbc.queryForObject(lastRun, Timestamp.class))
-                .as("the second sweep ran")
-                .isAfter(firstRun);
-        assertThat(unretained(occasion.getId())).isEqualTo("EXPIRED");
-        assertThat(events.findById(occasion.getId())
-                        .map(OccasionHistory::of)
-                        .orElseThrow()
-                        .getEvidenceExpiresAt())
-                .isEqualTo(deadline);
+        for (int pass = 0; pass < 2; pass++) {
+            ScheduledLocks.free(jdbc, ItemEventMaintenance.class, "sweep");
+            maintenance.sweep();
+            var swept = events.findById(occasion.getId()).map(OccasionHistory::of).orElseThrow();
+            assertThat(swept.getEvidence()).isEqualTo(occasion.getEvidence());
+            assertThat(swept.getItemVersion()).isEqualTo(prepared.version().value());
+            assertThat(snapshots.find(prepared.item().workspaceId(), admitted.getId()).orElseThrow().eventId())
+                    .isEqualTo(occasion.getId());
+            assertThat(source.pinOccasion(prepared.item(), prepared.version(), occasion.getId()).version())
+                    .isEqualTo(prepared.version());
+        }
     }
 
     @Test
-    void shouldExpireRetainedEvidenceWithoutOfferingAnyOccasionAgainWhenTheAgentIsOff() {
+    void shouldKeepEvidenceWithoutOfferingAnyOccasionAgainWhenTheAgentIsOff() {
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         when(budget.canRequest(anyLong())).thenReturn(false);
         publish(prepared);
         var occasion = event(prepared);
         assertThat(occasion.getState()).isEqualTo(ItemEventState.WAITING);
-        // Both are due: the record's expiry and the occasion's next offer.
-        jdbc.update(
-                "UPDATE item_event SET evidence_expires_at = now() - interval '1 minute' WHERE id = ?",
-                occasion.getId());
         PostgreSQLTestContainer.ownerJdbc()
                 .update(
                         "UPDATE review_occasion SET retry_at = now() - interval '1 minute' WHERE id = ?",
@@ -4183,16 +4152,14 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 System.nanoTime() + Duration.ofSeconds(30).toNanos());
 
         var swept = events.findById(occasion.getId()).map(OccasionHistory::of).orElseThrow();
-        assertThat(unretained(occasion.getId())).isEqualTo("EXPIRED");
-        assertThat(swept.getEvidenceExpiresAt()).isEqualTo(due.getEvidenceExpiresAt());
+        assertThat(swept.getEvidence()).isNotNull().isEqualTo(due.getEvidence());
         assertThat(swept.getState()).isEqualTo(ItemEventState.WAITING);
         assertThat(swept.getLastAttemptedAt()).isEqualTo(due.getLastAttemptedAt());
         assertThat(swept.getRetryAt()).isEqualTo(due.getRetryAt());
 
-        // Let the next attempt reach the expired evidence.
         when(budget.canRequest(anyLong())).thenReturn(true);
         closeDueWindows();
-        assertThat(event(prepared).getState()).isEqualTo(ItemEventState.WITHHELD);
+        assertThat(event(prepared).getState()).isEqualTo(ItemEventState.STARTED);
     }
 
     @Test
@@ -4227,37 +4194,30 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     }
 
     @Test
-    void shouldKeepTheFixedExpiryWhenTheItemLeavesTheSource() {
+    void shouldRefuseRetainedEvidenceWhenTheItemLeavesTheSource() {
         var prepared = prepare(IdentityProviderType.GITLAB, false);
         publish(prepared);
         var occasion = event(prepared);
-        var deadline = Objects.requireNonNull(occasion.getEvidenceExpiresAt());
 
         transactions.executeWithoutResult(ignored -> itemEvents.forgetEvidence(
                 prepared.item().workspaceId(), prepared.item().itemId()));
 
         assertThat(unretained(occasion.getId())).isEqualTo("REMOVED");
-        assertThat(events.findById(occasion.getId())
-                        .map(OccasionHistory::of)
-                        .orElseThrow()
-                        .getEvidenceExpiresAt())
-                .isEqualTo(deadline);
         assertOccasionUnavailable(prepared, prepared.version(), occasion.getId());
     }
 
     @Test
-    void shouldRefuseAnOccasionRecordedBeforeEvidenceWasRetainedInsteadOfPinningTheCurrentWork() {
+    void shouldRefuseAnOccasionWithNoRecordEvenWhenTheCurrentWorkHasTheSameVersion() {
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         publish(prepared);
         var occasion = event(prepared);
-        jdbc.update("UPDATE item_event SET evidence = NULL, evidence_expires_at = NULL WHERE id = ?", occasion.getId());
-        // The current work still has exactly the occasion's version; a legacy occasion still reviews none of it.
+        jdbc.update("UPDATE item_event SET evidence = NULL WHERE id = ?", occasion.getId());
         assertThat(source.pin(prepared.item(), prepared.version()).version()).isEqualTo(prepared.version());
         assertOccasionUnavailable(prepared, prepared.version(), occasion.getId());
     }
 
     @Test
-    void shouldWithholdAWaitingOccasionWhoseEvidenceExpiredWhenItIsOfferedAgain() {
+    void shouldWithholdAWaitingOccasionWhoseEvidenceWasRemovedWhenItIsOfferedAgain() {
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         long workspaceId = prepared.item().workspaceId();
         when(budget.canRequest(anyLong())).thenReturn(false);
@@ -4265,9 +4225,8 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var occasion = event(prepared);
         assertThat(occasion.getState()).isEqualTo(ItemEventState.WAITING);
         when(budget.canRequest(anyLong())).thenReturn(true);
-        jdbc.update(
-                "UPDATE item_event SET evidence_expires_at = now() - interval '1 minute' WHERE id = ?",
-                occasion.getId());
+        transactions.executeWithoutResult(ignored -> itemEvents.forgetEvidence(
+                prepared.item().workspaceId(), prepared.item().itemId()));
 
         offerAgain(prepared, occasion);
 
@@ -4355,20 +4314,11 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 List.of(new PersonIdentity(providerId(assignee), Long.toString(assignee.getNativeId()), null)),
                 List.of());
 
-        var deadline =
-                events.findById(occasion).map(OccasionHistory::of).orElseThrow().getEvidenceExpiresAt();
         var selection = store.select(scope);
         assertThat(selection.rows()).extracting(row -> row.columns().get("id")).contains(occasion.toString());
         store.erase(selection, scope);
 
         assertThat(unretained(occasion)).isEqualTo("ERASED");
-        // The fixed expiry names no person, so erasure keeps it to bound the copies made before.
-        assertThat(events.findById(occasion)
-                        .map(OccasionHistory::of)
-                        .orElseThrow()
-                        .getEvidenceExpiresAt())
-                .isNotNull()
-                .isEqualTo(deadline);
         assertThat(store.select(scope).rows())
                 .extracting(row -> row.columns().get("id"))
                 .doesNotContain(occasion.toString());
@@ -4390,7 +4340,6 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
         assertThat(unretained(occasion)).isEqualTo("SIZE_LIMIT");
         var settled = events.findById(occasion).map(OccasionHistory::of).orElseThrow();
-        assertThat(settled.getEvidenceExpiresAt()).isNull();
         assertThat(settled.getState()).isEqualTo(ItemEventState.WITHHELD);
         assertThat(settled.getReason()).isEqualTo(ReviewRequestReason.OCCASION_EVIDENCE_UNAVAILABLE);
         assertOccasionUnavailable(prepared, oversized.version(), occasion);
@@ -4414,7 +4363,6 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             jdbc.update("DELETE FROM identity_restriction WHERE id=?", restriction);
         }
         assertThat(unretained(occasion.getId())).isEqualTo("SUPPRESSED");
-        assertThat(occasion.getEvidenceExpiresAt()).isNull();
         // Lifting the restriction later does not bring back words that were never kept.
         assertOccasionUnavailable(
                 prepared, new ItemVersion(Objects.requireNonNull(occasion.getItemVersion()), null), occasion.getId());
@@ -4577,7 +4525,6 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         assertThat(completed.path("state")).isEqualTo(retained.path("state"));
         assertThat(completed.path("roles")).isEqualTo(retained.path("roles"));
         assertThat(completed.path("participants")).isEqualTo(retained.path("participants"));
-        assertThat(pinned.getEvidenceExpiresAt()).isEqualTo(pending.getEvidenceExpiresAt());
         moveWork(prepared);
         var occasion = source.pinOccasion(prepared.item(), prepared.version(), pending.getId());
         assertThat(occasion.version()).isEqualTo(prepared.version());
@@ -4618,11 +4565,10 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         assertThat(withheld.getFact().getStopReason()).isEqualTo(Stop.VERSION_MOVED);
         assertThat(withheld.getItemVersion()).isNull();
         assertThat(withheld.getEvidence()).isEqualTo(retained);
-        assertThat(withheld.getEvidenceExpiresAt()).isEqualTo(pending.getEvidenceExpiresAt());
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"ERASED", "EXPIRED", "REMOVED"})
+    @ValueSource(strings = {"ERASED", "REMOVED"})
     void shouldKeepAnEvidenceRemovalStatementWhenAStaleCompletionArrives(String reason) {
         var prepared = prepare(IdentityProviderType.GITLAB, false);
         withoutBase(prepared);
@@ -4634,7 +4580,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var staleCompletion = occasionEvidence.complete(
                 itemEvents.pendingEvidence(prepared.item().workspaceId(), pending.getId()), prepared.version());
         assertThat(staleCompletion).contains("Describe this change");
-        // Completion already read the words when erasure, expiry or removal commits its durable statement.
+        // Completion already read the words when erasure or removal commits its durable statement.
         jdbc.update(
                 "UPDATE item_event SET evidence = jsonb_build_object('unretained', CAST(? AS text)) WHERE id=?",
                 reason,
@@ -4654,12 +4600,11 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .isEqualTo(reason);
         assertThat(Objects.requireNonNull(pinned.getEvidence()).size()).isEqualTo(1);
         assertThat(pinned.getItemVersion()).isEqualTo(prepared.version().value());
-        assertThat(pinned.getEvidenceExpiresAt()).isEqualTo(pending.getEvidenceExpiresAt());
         assertOccasionUnavailable(prepared, prepared.version(), pending.getId());
     }
 
     @Test
-    void shouldKeepALegacyNullRecordWhenAStaleCompletionArrives() {
+    void shouldKeepANullRecordWhenAStaleCompletionArrives() {
         var prepared = prepare(IdentityProviderType.GITLAB, false);
         withoutBase(prepared);
         publish(prepared);
@@ -4669,7 +4614,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 .getFirst();
         var staleCompletion = occasionEvidence.complete(
                 itemEvents.pendingEvidence(prepared.item().workspaceId(), pending.getId()), prepared.version());
-        jdbc.update("UPDATE item_event SET evidence=NULL, evidence_expires_at=NULL WHERE id=?", pending.getId());
+        jdbc.update("UPDATE item_event SET evidence=NULL WHERE id=?", pending.getId());
 
         assertThat(itemEvents.pin(
                         prepared.item().workspaceId(),
@@ -4681,7 +4626,6 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
         var pinned = events.findById(pending.getId()).map(OccasionHistory::of).orElseThrow();
         assertThat(pinned.getEvidence()).isNull();
-        assertThat(pinned.getEvidenceExpiresAt()).isNull();
         assertThat(pinned.getItemVersion()).isEqualTo(prepared.version().value());
         assertOccasionUnavailable(prepared, prepared.version(), pending.getId());
     }
@@ -4729,7 +4673,6 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var evidence = Objects.requireNonNull(unresolved.getEvidence());
         assertThat(evidence.path("work").path("body").asString()).isEqualTo("Inconsistent retained words");
         assertThat(evidence.has("unretained")).isFalse();
-        assertThat(unresolved.getEvidenceExpiresAt()).isEqualTo(pending.getEvidenceExpiresAt());
         assertThat(reviews.findByWorkspaceIdAndEventId(prepared.item().workspaceId(), pending.getId()))
                 .isEmpty();
         var completed =
@@ -4740,7 +4683,6 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                         .path("base")
                         .asString())
                 .isEqualTo("a".repeat(40));
-        assertThat(completed.getEvidenceExpiresAt()).isNotNull();
     }
 
     @Test
@@ -5096,8 +5038,8 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
             var evidence = source.retain(item, prepared.version(), FoundBy.WEBHOOK);
             jdbc.update(
                     """
-                INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by,evidence,evidence_expires_at,recorded_at)
-                VALUES(?,?,?,?,?,?,'WEBHOOK',CAST(? AS jsonb),?,?)
+                INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by,evidence,recorded_at)
+                VALUES(?,?,?,?,?,?,'WEBHOOK',CAST(? AS jsonb),?)
                 """,
                     missed,
                     item.workspaceId(),
@@ -5106,7 +5048,6 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                     prepared.version().value(),
                     recorded,
                     evidence,
-                    Timestamp.from(now.plus(ledger.retainFor())),
                     recorded);
         });
         for (var id : List.of(stopped, retired)) {

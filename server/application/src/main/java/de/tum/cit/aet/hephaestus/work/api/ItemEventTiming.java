@@ -13,7 +13,7 @@ public interface ItemEventTiming {
 
     Duration retainFor();
 
-    /** Even if evidence expires sooner, a delivery must keep its deduplication key through its deadline. */
+    /** Keep each delivery key until the deadline for resolving the version. */
     default Duration historyFor() {
         return retainFor().compareTo(pendingLapseAfter()) < 0 ? pendingLapseAfter() : retainFor();
     }

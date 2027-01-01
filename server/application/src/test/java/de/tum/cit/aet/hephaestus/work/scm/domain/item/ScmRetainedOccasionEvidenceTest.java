@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
-import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
@@ -41,7 +40,7 @@ class ScmRetainedOccasionEvidenceTest extends BaseUnitTest {
         var eventId = UUID.randomUUID();
         when(events.evidence(7L, 11L, eventId))
                 .thenReturn(new ItemEventService.RetainedEvidence(
-                        PRIVATE_WORDS, null, Instant.parse("2026-12-31T00:00:00Z"), "a".repeat(40)));
+                        PRIVATE_WORDS, null, "a".repeat(40)));
 
         assertThatThrownBy(() -> evidence.occasion(item, eventId))
                 .isInstanceOfSatisfying(ItemCaptureException.class, invalid -> {
@@ -69,7 +68,6 @@ class ScmRetainedOccasionEvidenceTest extends BaseUnitTest {
                 .thenReturn(new ItemEventService.RetainedEvidence(
                         "{\"schema\": " + (ScmOccasionEvidence.SCHEMA + 1) + "}",
                         null,
-                        Instant.parse("2026-12-31T00:00:00Z"),
                         "a".repeat(40)));
 
         assertThatThrownBy(() -> evidence.occasion(item, eventId))
