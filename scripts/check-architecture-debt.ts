@@ -101,18 +101,24 @@ export function measure(cwd: string, revision: string | undefined): DebtCount[] 
 						.split("\n")
 						.filter((name) => name !== ""),
 				);
-	const before = (name: string) => {
+	const before = (name: string, base: string): string | undefined => {
 		const file = `${BASELINE_DIRECTORY}/${name}`;
-		if (listed.has(name)) return git(["show", `${revision}:${file}`], cwd);
-		if (name !== "webapp-structure.txt" || revision === undefined) return undefined;
+		if (listed.has(name)) {
+			return git(["show", `${base}:${file}`], cwd);
+		}
+		if (name !== "webapp-structure.txt") {
+			return;
+		}
 
 		// This list must shrink while the pull request that introduced it is still open.
 		// A key that disappeared in any earlier version cannot come back.
 		const commits = git(
-			["log", "--first-parent", "--format=%H", "--diff-filter=AM", `${revision}..HEAD`, "--", file],
+			["log", "--first-parent", "--format=%H", "--diff-filter=AM", `${base}..HEAD`, "--", file],
 			cwd,
 		).trim();
-		if (!commits) return undefined;
+		if (!commits) {
+			return;
+		}
 		const versions = commits
 			.split("\n")
 			.map((commit) => entries(name, git(["show", `${commit}:${file}`], cwd)));
@@ -132,7 +138,7 @@ export function measure(cwd: string, revision: string | undefined): DebtCount[] 
 		.toSorted()
 		.flatMap((name) => {
 			const source = now(name);
-			const base = revision === undefined ? source : before(name);
+			const base = revision === undefined ? source : before(name, revision);
 			const counts = baselineCount(name, source, base);
 			const count = counts[0];
 			if (
