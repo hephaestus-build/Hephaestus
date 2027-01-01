@@ -200,7 +200,7 @@ public class PersonRemovals implements Removals {
     private void requireFreshControlReads() {
         // A repeatable-read snapshot can predate a control committed while this transaction waits
         // for the native lock. Never admit a writer from that old snapshot.
-        if (!"read committed".equals(jdbc.queryForObject("SHOW transaction_isolation", String.class))) {
+        if (!"read committed".equals(jdbc.queryForObject("SELECT current_setting('transaction_isolation')", String.class))) {
             throw new IllegalStateException("Person data admission requires a READ_COMMITTED transaction");
         }
     }
