@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.learning.catalog;
 
-import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
+import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.learning.catalog.LearningCatalog.Entry;
 import de.tum.cit.aet.hephaestus.learning.catalog.LearningCatalog.State;
 import de.tum.cit.aet.hephaestus.learning.catalog.dto.CatalogContentDTO;

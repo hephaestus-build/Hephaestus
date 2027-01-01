@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.learning.material;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
-import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
-import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
-import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
+import de.tum.cit.aet.hephaestus.platform.audit.AuditExempt;
+import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
+import de.tum.cit.aet.hephaestus.platform.audit.Audited;
 import de.tum.cit.aet.hephaestus.learning.material.dto.ChangeKeysRequestDTO;
 import de.tum.cit.aet.hephaestus.learning.material.dto.CreateLearningEntryRequestDTO;
 import de.tum.cit.aet.hephaestus.learning.material.dto.LearningDraftDTO;

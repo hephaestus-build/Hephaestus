@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.learning.adoption;
 
-import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
-import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
+import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
+import de.tum.cit.aet.hephaestus.platform.audit.Audited;
 import de.tum.cit.aet.hephaestus.learning.adoption.dto.CatalogItemDTO;
 import de.tum.cit.aet.hephaestus.learning.adoption.dto.LearningReleaseDTO;
 import de.tum.cit.aet.hephaestus.learning.adoption.dto.LearningReleaseDecisionDTO;

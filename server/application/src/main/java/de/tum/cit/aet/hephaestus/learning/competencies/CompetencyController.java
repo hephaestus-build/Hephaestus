@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.learning.competencies;
 
-import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
-import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
-import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
+import de.tum.cit.aet.hephaestus.platform.audit.AuditExempt;
+import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
+import de.tum.cit.aet.hephaestus.platform.audit.Audited;
 import de.tum.cit.aet.hephaestus.learning.competencies.dto.UpdateCompetencyLookRequestDTO;
 import de.tum.cit.aet.hephaestus.learning.material.LearningReads;
 import de.tum.cit.aet.hephaestus.learning.material.dto.ChangeKeysRequestDTO;
