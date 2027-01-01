@@ -97,7 +97,7 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
         when(stops.stopAgain(1L, owner, 5L)).thenReturn(true);
 
         for (int attempt = 0; attempt < 2; attempt++)
-            assertThat(recovery.removeStoppedProjectAgain(1L, 4L, 8L, 5L, null)).isTrue();
+            assertThat(recovery.removeStoppedProjectAgain(1L, 4L, 8L, 5L, owner)).isTrue();
 
         verify(stops, times(2)).stopAgain(1L, owner, 5L);
         verify(monitors, times(2)).find(1L, owner, 5L);
@@ -131,12 +131,27 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
         sameServer();
         var root = new ItemRef(1L, 8L, new ItemKind(ItemKind.GITLAB_PROJECT), 3L);
         when(items.find(1L, 8L)).thenReturn(Optional.of(new IndexedItem(root, false)));
-        reads(2L, root);
-        reads(3L, root);
-        stillIndexed();
+        when(selections.roots(1L, null, new Long[] {4L}))
+                .thenReturn(List.of(
+                        new ScmItemQueryRepository.Selection(1L, 2L, root.itemId(), root.kind().value()),
+                        new ScmItemQueryRepository.Selection(1L, 3L, root.itemId(), root.kind().value())));
 
         assertThatIllegalStateException().isThrownBy(() -> recovery.removeStoppedProjectAgain(1L, 4L, 8L, 5L, null));
         verifyNoInteractions(stops, events, unused);
+    }
+
+    @Test
+    void shouldRecoverTheUniqueImportWhenTheFactDoesNotNameItsConnection() {
+        sameServer();
+        var root = new ItemRef(1L, 8L, new ItemKind(ItemKind.GITLAB_PROJECT), 2L);
+        when(items.find(1L, 8L)).thenReturn(Optional.of(new IndexedItem(root, false)));
+        when(selections.roots(1L, null, new Long[] {4L}))
+                .thenReturn(List.of(new ScmItemQueryRepository.Selection(1L, 2L, root.itemId(), root.kind().value())));
+        when(stops.stopAgain(1L, 2L, 5L)).thenReturn(true);
+
+        assertThat(recovery.removeStoppedProjectAgain(1L, 4L, 8L, 5L, null)).isTrue();
+        verify(stops).stopAgain(1L, 2L, 5L);
+        verifyNoMoreInteractions(stops);
     }
 
     private void reads(long connectionId, ItemRef item) {

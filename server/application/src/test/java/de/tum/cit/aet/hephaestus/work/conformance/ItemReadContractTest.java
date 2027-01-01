@@ -34,8 +34,11 @@ abstract class ItemReadContractTest extends ConnectedManifestContractTest {
         var read = readableItem(connection);
         var item = new ItemRef(WORKSPACE, 17L, read.kind(), connection.getId());
         var purpose = SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW;
-        assertThat(read.access().kinds())
-                .isEqualTo(manifest().reviewContribution().observes());
+        // One reader can serve more than one tool. Each manifest declares its own native kinds.
+        var tool = manifest();
+        assertThat(read.access().kinds().stream()
+                        .filter(kind -> tool.kind().name().equals(kind.sourceTool())))
+                .containsExactlyInAnyOrderElementsOf(tool.reviewContribution().observes());
         for (var audience : SourceReadAudience.values()) {
             assertThat(read.access().permits(item, purpose, audience))
                     .as("%s", audience)
