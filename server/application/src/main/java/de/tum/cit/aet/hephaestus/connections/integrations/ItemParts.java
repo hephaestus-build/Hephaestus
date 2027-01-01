@@ -112,10 +112,11 @@ public interface ItemParts<A extends AccessParameters> {
         }
     }
 
+    /** Empty text enumerates the members of a fixed revision for capture. Tool input requires a nonblank search. */
     @NamedInterface(name = "integrations", propagate = false)
     record Search(Address root, String text, Page page) implements Query {
         public Search {
-            if (text.isBlank() || text.length() > 1024) throw new IllegalArgumentException();
+            if (text.length() > 1024 || (text.isBlank() && (!text.isEmpty() || root.version().isEmpty()))) throw new IllegalArgumentException();
         }
     }
 

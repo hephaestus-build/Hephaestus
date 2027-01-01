@@ -76,9 +76,9 @@ public class ThreadCaptureSource {
             throw new ItemCaptureException(
                     ItemCaptureCode.ITEM_NOT_VISIBLE, "Thread source does not match the pinned item");
         if (!connected(integration)) return noProvider();
-        Long sourceId = threads.threadId(pinned.item());
-        if (sourceId == null) throw new IllegalArgumentException("Thread source id is required");
-        var thread = threads.findByWorkspaceIdAndId(pinned.item().workspaceId(), sourceId);
+        Long threadId = threads.threadId(pinned.item());
+        if (threadId == null) throw new IllegalArgumentException("Thread is unavailable");
+        var thread = threads.findByWorkspaceIdAndId(pinned.item().workspaceId(), threadId);
         if (thread.isEmpty()) {
             return contribution(
                     Map.of(),
@@ -88,7 +88,7 @@ public class ThreadCaptureSource {
                     Map.of(),
                     Map.of(SOURCE, new SourceCaptureState.Unavailable(SourceAbsenceReason.NOT_FOUND)));
         }
-        var candidate = threads.findConsentedCandidateRow(pinned.item().workspaceId(), sourceId);
+        var candidate = threads.findConsentedCandidateRow(pinned.item().workspaceId(), threadId);
         if (candidate.isPresent()
                 && (!candidate.get().getSlackTeamId().equals(integration.providerAccountId())
                         || !Objects.equals(candidate.get().getConnectionId(), integration.connectionId())))

@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm;
 
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
+
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnection;
@@ -38,7 +40,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class ScmPersonSourceIdentityContributor implements SourcePeople {
     private final JdbcTemplate jdbc;
-    private final ItemIndexService index;
+    private final ScmItemQueryRepository selections;
     private final RecordedConnections connections;
     private final WorkPeople work;
     private final RepositoryMonitors monitors;
@@ -73,14 +75,16 @@ public class ScmPersonSourceIdentityContributor implements SourcePeople {
         if (itemKind.equals(ScmItemEvents.PULL_REQUEST_REVIEW.value())) {
             var review = work.reviews(List.of(sourceId)).get(sourceId);
             if (review == null) return List.of();
-            var parents = jdbc.query(
-                    "SELECT parent.source_id FROM item child JOIN item parent ON parent.workspace_id=child.workspace_id AND parent.id=child.parent_id WHERE child.workspace_id=? AND child.kind=? AND child.source_id=? AND parent.kind=? AND parent.source_id=?",
-                    (rs, row) -> rs.getLong("source_id"),
-                    workspaceId,
-                    ScmItemEvents.PULL_REQUEST_REVIEW.value(),
-                    sourceId,
-                    ScmItemEvents.PULL_REQUEST.value(),
-                    review.changeId());
+            var parents = jdbc.query("""
+                    SELECT p.id FROM item child
+                    JOIN item_connection c ON c.workspace_id=child.workspace_id AND c.item_id=child.id
+                    JOIN item parent ON parent.workspace_id=c.workspace_id AND parent.id=c.parent_item_id
+                    JOIN github.review v ON v.provider_id=child.server_id AND CAST(v.native_id AS text)=child.native_id
+                    JOIN github.pull_request p ON p.provider_id=parent.server_id AND CAST(p.native_id AS text)=parent.native_id
+                        AND p.id=v.pull_request_id
+                    WHERE child.workspace_id=? AND child.kind='github.pull_request_review' AND v.id=?
+                        AND parent.kind='github.pull_request' AND p.id=?
+                    """,(rs,row)->rs.getLong(1),workspaceId,sourceId,review.changeId());
             return parents.isEmpty()
                     ? List.of()
                     : identitiesForSource(workspaceId, ScmItemEvents.PULL_REQUEST.value(), parents.getFirst());
@@ -240,16 +244,7 @@ public class ScmPersonSourceIdentityContributor implements SourcePeople {
     /** Those of the sources that the workspace holds an item of. */
     private Set<Long> indexed(long workspaceId, String itemKind, Collection<Long> sourceIds) {
         if (sourceIds.isEmpty()) return Set.of();
-        return index
-                .idsOfSources(
-                        workspaceId,
-                        sourceIds.stream()
-                                .map(id -> new ItemIndexService.Source(itemKind, id))
-                                .toList())
-                .values()
-                .stream()
-                .map(ItemIndexService.Source::sourceId)
-                .collect(Collectors.toUnmodifiableSet());
+        return selections.held(workspaceId,itemKind,sourceIds.toArray(Long[]::new));
     }
 
     /** The issues and pull requests among {@code items} whose repository is connected to the workspace. */

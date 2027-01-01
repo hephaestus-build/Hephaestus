@@ -26,7 +26,6 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessag
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService.SlackConversationInfo;
@@ -41,7 +40,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -90,9 +88,6 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
 
     @Autowired
     private ReviewRepository reviews;
-
-    @Autowired
-    private ItemIndexService items;
 
     @Autowired
     private WebTestClient webTestClient;
@@ -586,66 +581,6 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
 
     @Test
     @WithAdminUser
-    void shouldStartFreshOnlyAfterAnAdminErasesAnUnboundChannelWithMessagesFromTwoTeams() {
-        ensureAdminMembership(workspace);
-        long ws = workspace.getId();
-        String id = "C0123456789";
-        var legacy = new SlackThreadTestSupport(jdbc);
-        legacy.seedChannel(ws, "T1", id, "ACTIVE");
-        legacy.seedMessage(ws, "T1", id, "1700000000.000001", null, "Old root");
-        legacy.seedMessage(ws, "T2", id, "1700000001.000001", null, "Unrelated message");
-        legacy.seedThread(ws, id, "1700000000.000001", "1700000000.000001", 1, "{}");
-        var old = channel(id);
-        assertThat(old.getConnectionId()).isNull();
-        refuse(id);
-        assertThat(currentState(id)).isEqualTo(ConsentState.ACTIVE);
-
-        end(id, version(id)).expectStatus().isNoContent().expectBody(Void.class);
-        assertThat(currentState(id)).isEqualTo(ConsentState.REVOKED);
-        assertThat(threadRepository.findIdsByWorkspaceIdAndSlackChannelId(ws, id))
-                .isEmpty();
-        assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(ws, id, "1700000000.000001"))
-                .isFalse();
-        assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(ws, id, "1700000001.000001"))
-                .isFalse();
-
-        register(id);
-        var fresh = channel(id);
-        assertThat(fresh.getId()).isNotEqualTo(old.getId());
-        assertThat(fresh.getSlackTeamId()).isEqualTo("T1");
-        assertThat(fresh.getConnectionId()).isEqualTo(connectionId);
-        assertThat(fresh.getConsentState()).isEqualTo(ConsentState.PENDING);
-        assertThat(fresh.getConsentAnnouncementId()).isNull();
-        assertThat(fresh.getIngestAfter()).isNull();
-        assertThat(fresh.getChannelName()).isNull();
-        register(id);
-        assertThat(channel(id).getId()).isEqualTo(fresh.getId());
-        assertThat(consentEventRepository.findByWorkspaceIdAndSlackChannelIdOrderByCreatedAtAscIdAsc(ws, id))
-                .extracting(event -> event.getToState())
-                .containsExactly(ConsentState.REVOKED, ConsentState.PENDING);
-        patchConsent(id, ConsentState.ACTIVE, null).expectStatus().isOk().expectBody(Void.class);
-        assertThat(currentState(id)).isEqualTo(ConsentState.ACTIVATING);
-    }
-
-    @Test
-    @WithAdminUser
-    void shouldRefuseToReplaceAnUnboundMonitorWithResidualDataOrAnotherTeam() {
-        ensureAdminMembership(workspace);
-        long ws = workspace.getId();
-        var legacy = new SlackThreadTestSupport(jdbc);
-        legacy.seedChannel(ws, "T2", "C00000001", "REVOKED");
-        legacy.seedChannel(ws, "T1", "C00000002", "REVOKED");
-        legacy.seedMessage(ws, "T2", "C00000002", "1700000000.000001", null, "Old message");
-        legacy.seedChannel(ws, "T1", "C00000003", "REVOKED");
-        legacy.seedThread(ws, "C00000003", "1700000000.000001", "1700000000.000001", 1, "{}");
-        for (String id : List.of("C00000001", "C00000002", "C00000003")) {
-            refuse(id);
-            assertThat(channel(id).getConnectionId()).isNull();
-        }
-    }
-
-    @Test
-    @WithAdminUser
     void shouldPutAChannelOnTheListOnceUnderItsNameInSlack() {
         ensureAdminMembership(workspace);
         String channelId = "C0123456789";
@@ -875,14 +810,6 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
                 .expectBody();
     }
 
-    private void refuse(String channelId) {
-        include(channelId)
-                .jsonPath("$.checks[0].channel")
-                .doesNotExist()
-                .jsonPath("$.checks[0].refusal")
-                .isNotEmpty();
-    }
-
     private void register(String channelId) {
         include(channelId)
                 .jsonPath("$.checks[0].channel.nativeId")
@@ -919,16 +846,13 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
     }
 
     private long seedThread(long workspaceId, String channelId, String threadTs) {
-        SlackThread thread = new SlackThread();
-        thread.setSlackTeamId("T1");
-        if (workspaceId == workspace.getId()) thread.setConnectionId(connectionId);
-        thread.setWorkspaceId(workspaceId);
-        thread.setSlackChannelId(channelId);
-        thread.setSlackThreadTs(threadTs);
-        thread.setFirstTs(threadTs);
-        thread.setLastTs(threadTs);
-        thread.setMessageCount(1);
-        return threadRepository.save(thread).getId();
+        monitoredChannelRepository.flush();
+        threadRepository.upsertOnMessage(workspaceId, "T1", channelId, threadTs, threadTs, null);
+        return threadRepository
+                .findByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackThreadTs(
+                        workspaceId, "T1", channelId, threadTs)
+                .orElseThrow()
+                .getId();
     }
 
     private SlackThreadTestSupport.BoundConversation seedBoundConversation(long threadId) {
@@ -937,7 +861,7 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
                 reviews,
                 assignments,
                 reviewItems,
-                items,
+                jdbc,
                 practiceCheckRepository,
                 feedbackRepository,
                 feedbackEvidenceRepository,

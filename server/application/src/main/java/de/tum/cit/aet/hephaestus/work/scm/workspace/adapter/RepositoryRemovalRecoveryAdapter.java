@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.adapter;
 
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
+
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -37,6 +39,7 @@ class RepositoryRemovalRecoveryAdapter implements RestoredRepositoryRemovals {
     private final RepositoryMonitors monitors;
     private final StoredWorkReader work;
     private final ItemIndexService items;
+    private final ScmItemQueryRepository places;
     private final UnusedRepositories unusedRepositories;
     private final ActiveGitLabStops stops;
     private final RecordedConnections connections;
@@ -83,7 +86,7 @@ class RepositoryRemovalRecoveryAdapter implements RestoredRepositoryRemovals {
                 || candidates.size() != 1
                 || (connectionId == null && candidates.getFirst().state() != ConnectionState.ACTIVE)) {
             // A skipped stop is recorded as replayed. A restored monitor could then grant access on its next sync.
-            if (items.isIndexed(workspaceId, ScmItemEvents.REPOSITORY.value(), repositoryId))
+            if (places.holdsRepository(workspaceId,repositoryId))
                 throw new IllegalStateException("The workspace still indexes a project with an unresolved stop");
             if (nativeId != null) {
                 for (var source : candidates) {
@@ -108,37 +111,12 @@ class RepositoryRemovalRecoveryAdapter implements RestoredRepositoryRemovals {
         var item = items.find(workspaceId, itemId).orElse(null);
         if (item == null) return recordedConnectionId;
         var ref = item.ref();
-        if (!ScmItemEvents.REPOSITORY.equals(ref.kind())
-                || ref.parentId() != null
-                || !Objects.equals(ref.sourceId(), repositoryId))
-            throw new IllegalStateException("The restored item does not match the repository");
-        // The upgrade retires imports whose connection it cannot prove.
-        Long owner = ref.connectionId();
-        if (owner == null && item.removed()) return recordedConnectionId;
-        if (owner == null
-                || !IntegrationKind.GITLAB.name().equals(ref.sourceTool())
-                || (recordedConnectionId != null
-                        && items.findOnConnection(
-                                        workspaceId,
-                                        recordedConnectionId,
-                                        ref.kind().value(),
-                                        repositoryId)
-                                .isEmpty()))
-            throw new IllegalStateException("The restored item does not match the GitLab connection");
-        return recordedConnectionId == null ? onlyReader(workspaceId, ref.kind(), repositoryId) : recordedConnectionId;
-    }
-
-    /**
-     * A fact of an earlier release names no connection. The item then names it only if no other connection ever read
-     * the project: the one that reads it now can be the peer of the one that stopped it.
-     */
-    private @Nullable Long onlyReader(long workspaceId, ItemKind kind, long repositoryId) {
-        var readers = connections.findAll(workspaceId).stream()
-                .map(RecordedConnection::connectionId)
-                .filter(connectionId -> items.findOnConnection(workspaceId, connectionId, kind.value(), repositoryId)
-                        .isPresent())
-                .toList();
-        return readers.size() == 1 ? readers.getFirst() : null;
+        if (!ref.kind().value().equals(ItemKind.GITLAB_PROJECT)) throw new IllegalStateException("Expected a GitLab project");
+        if (item.removed()) return recordedConnectionId;
+        var owners=places.roots(workspaceId,recordedConnectionId,new Long[]{repositoryId});
+        if(owners.size()!=1 || owners.getFirst().itemId()!=itemId)
+            throw new IllegalStateException("The selected project does not match the recorded removal");
+        return owners.getFirst().connectionId();
     }
 
     /** The live removal's own write, events and orphan sweep. */

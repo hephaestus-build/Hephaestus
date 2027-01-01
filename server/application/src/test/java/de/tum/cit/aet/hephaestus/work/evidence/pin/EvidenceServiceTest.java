@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -49,7 +50,7 @@ class EvidenceServiceTest {
     private final AtomicReference<byte[]> bytes = new AtomicReference<>(new byte[0]);
     private final Instant now = Instant.parse("2026-01-01T00:00:00Z");
     private final EvidenceService evidence =
-            new EvidenceService(sources, index, objects, fence, Clock.fixed(now, ZoneOffset.UTC));
+            new EvidenceService(sources, index, objects, fence, Clock.fixed(now, ZoneOffset.UTC), new Retention(24, 90));
 
     private JsonNode capture() {
         prepare(owner);
@@ -166,10 +167,12 @@ class EvidenceServiceTest {
     }
 
     @Test
-    void shouldKeepACopyFor30DaysAtMost() {
-        prepare(owner, now.plus(Duration.ofDays(365)));
-        evidence.pin(owner, review, 4, "a");
-        assertThat(stored.get().orElseThrow().expiresAt()).isEqualTo(now.plus(Duration.ofDays(30)));
+    void shouldKeepAReviewByReferenceAndRecheckAccessAfterTheFirstProof() {
+        prepare(owner, now.plusSeconds(60));
+        var pin = evidence.pin(owner, review, 4, "a");
+        verify(index).retainCapture(eq(7L), eq(UUID.fromString(pin.at("/manifest/id").asString())),
+                eq("TRACE"), eq(review), anyString());
+        assertThat(stored.get().orElseThrow().expiresAt()).isNull();
     }
 
     /** The proof of a Slack channel ends after a minute. Each later use asks for the access again. */
@@ -178,9 +181,9 @@ class EvidenceServiceTest {
         var admin = new PinnedSources.Access(7, 3, "case", review.toString(), 1, "OPERATIONAL");
         prepare(admin, now.plusSeconds(60));
         var pin = evidence.saveCase(admin, review, 4, "a");
-        assertThat(stored.get().orElseThrow().expiresAt()).isEqualTo(now.plus(Duration.ofDays(30)));
+        assertThat(stored.get().orElseThrow().expiresAt()).isNull();
         var later = new EvidenceService(
-                sources, index, objects, fence, Clock.fixed(now.plus(Duration.ofDays(29)), ZoneOffset.UTC));
+                sources, index, objects, fence, Clock.fixed(now.plus(Duration.ofDays(31)), ZoneOffset.UTC), new Retention(24, 90));
         var query = body(pin).required("query");
         assertThat(later.readCase(admin, review, pin, query).at("/pages/0/text").asString())
                 .isEqualTo("old");
@@ -453,7 +456,7 @@ class EvidenceServiceTest {
     }
 
     @Test
-    void shouldBindResolutionToTheMentorThatAskedForTheExactRevision() {
+    void shouldBindResolutionToThePersonWhoAskedForTheExactRevision() {
         capture();
         stored.set(Optional.empty());
         var personal = new PinnedSources.Access(7, 3, "personal", "3", 2, "PERSONAL");

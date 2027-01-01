@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
+import de.tum.cit.aet.hephaestus.work.api.ItemImports;
+
 import de.tum.cit.aet.hephaestus.platform.metrics.ReviewRefusalRecorder;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
@@ -46,6 +48,11 @@ import org.springframework.transaction.event.TransactionalEventListener;
 @Slf4j
 public class ScmItemEventRecorder {
     private final ItemIndexService writer;
+    private final ScmWorkItemIndex work;
+    private final ItemImports imports;
+    private static final List<String> CHANGES=List.of(ItemKind.GITHUB_PULL_REQUEST,ItemKind.GITLAB_MERGE_REQUEST);
+    private static final List<String> ISSUES=List.of(ItemKind.GITHUB_ISSUE,ItemKind.GITLAB_WORK_ITEM);
+    private static final List<String> REVIEWS=List.of(ItemKind.GITHUB_PULL_REQUEST_REVIEW);
     private final ScmItemService items;
     private final ScmRetainedOccasionEvidence occasionEvidence;
     private final ScmRepositoryAccess access;
@@ -168,12 +175,12 @@ public class ScmItemEventRecorder {
     @Transactional
     public void onDeleted(ScmDomainEvent.IssueDeleted event) {
         var version = issueVersions.of(event.issueId());
-        for (var item : indexed.indexed(ScmItemEvents.ISSUE.value(), event.issueId())) {
-            if (writer.remove(item.workspaceId(), item.itemId(), event.context().occurredAt())) {
+        for (var item : indexed.selected(ISSUES,new Long[]{event.issueId()})) {
+            if (imports.withdraw(item.source(),item.itemId())) {
                 writer.record(new ItemEventInput(
                         item.workspaceId(),
                         item.itemId(),
-                        ScmItemEvents.ISSUE_DELETED,
+                        new ItemEventName(item.kind()+".deleted"),
                         version.value(),
                         event.context().occurredAt(),
                         event.context().isWebhook() ? FoundBy.WEBHOOK : FoundBy.SYNC,
@@ -187,16 +194,16 @@ public class ScmItemEventRecorder {
     @EventListener
     @Transactional
     public void onPullRequestDeleted(ScmDomainEvent.PullRequestDeleted event) {
-        for (var item : indexed.indexed(ScmItemEvents.PULL_REQUEST.value(), event.pullRequestId())) {
-            writer.remove(item.workspaceId(), item.itemId(), event.context().occurredAt());
+        for (var item : indexed.selected(CHANGES,new Long[]{event.pullRequestId()})) {
+            imports.withdraw(item.source(),item.itemId());
         }
     }
 
     /** A review that the mirror removed is no item in any workspace, as an issue that its provider deleted is not. */
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void onReviewDeleted(ScmDomainEvent.ReviewDeleted event) {
-        for (var item : indexed.indexed(ScmItemEvents.PULL_REQUEST_REVIEW.value(), event.reviewId())) {
-            writer.remove(item.workspaceId(), item.itemId(), event.context().occurredAt());
+        for (var item : indexed.selected(REVIEWS,new Long[]{event.reviewId()})) {
+            imports.withdraw(item.source(),item.itemId());
         }
     }
 
@@ -239,44 +246,38 @@ public class ScmItemEventRecorder {
         EventContext context = event.context();
         String sourceKey = ScmEventIdentity.of(event);
         var repository = audience.repository();
-        long repositoryId = repository.id();
         if (audience.imports().isEmpty()) return;
         var provider = access.provider(repository);
         var recorded = new HashSet<Long>();
         for (var source : audience.imports()) {
             long workspace = source.workspaceId();
-            long connectionId;
+            ScmWorkItemIndex.Selection selection;
             try {
-                connectionId = access.authorize(workspace, source.connectionId(), repository, provider)
-                        .connectionId();
+                selection=work.select(workspace,source.connectionId(),repository,provider);
             } catch (ItemCaptureException denied) {
                 if (denied.code() == ItemCaptureCode.ITEM_NOT_VISIBLE) continue;
                 throw denied;
             }
-            ItemRef holder = writer.reconnect(
-                    writer.importRoot(
-                            new ItemRegistration(workspace, ScmItemEvents.REPOSITORY, repositoryId, null),
-                            connectionId),
-                    connectionId);
-            // Several connections of a workspace can read the repository. Its work has one item, so one record.
-            if (!recorded.add(workspace)) continue;
-            Long parent = holder.itemId();
-            if (parentSourceId != null)
-                parent = writer.upsert(new ItemRegistration(
-                                workspace, ScmItemEvents.PULL_REQUEST, parentSourceId, holder.itemId()))
-                        .itemId();
-            ItemRef item = writer.upsert(new ItemRegistration(workspace, kind, sourceId, parent));
-            writer.restore(workspace, item.itemId());
-            // Serializes every event write on the item: an unresolved occasion has no unique key to settle a race.
-            writer.lock(workspace, item.itemId());
+            long parent=selection.root().itemId();
+            if(parentSourceId!=null) {
+                var change=work.select(selection,parentSourceId,CHANGES,parent);
+                if(change.isEmpty()) continue;
+                parent=change.get().itemId();
+            }
+            var kinds=kind.equals(ScmItemEvents.ISSUE) ? ISSUES : parentSourceId==null ? CHANGES : REVIEWS;
+            var selected=work.select(selection,sourceId,kinds,parent);
+            if(selected.isEmpty()) continue;
+            var item=selected.get();
+            if(!writer.lock(workspace,item.itemId()).equals(item) || !recorded.add(workspace)) continue;
+            var occurrence = new ItemEventName(item.kind().value()+name.value().substring(name.value().lastIndexOf('.')));
             boolean withheldOpening = false;
             // An item opens once, even if a later delivery sees another version or the first record has no key.
             if (name.equals(ScmItemEvents.PULL_REQUEST_OPENED) || name.equals(ScmItemEvents.ISSUE_OPENED)) {
-                Boolean opened = ledger.hasOpeningRecord(workspace, item.itemId(), name.value());
+                Boolean opened = ledger.hasOpeningRecord(workspace, item.itemId(), occurrence.value());
                 if (Boolean.TRUE.equals(opened)) continue;
                 withheldOpening = Boolean.FALSE.equals(opened);
             } else if (ScmEventIdentity.covers(
-                    ledger.findNewestSourceKey(workspace, item.itemId(), name.value()), event)) {
+                    ledger.findNewestSourceKey(workspace, item.itemId(), occurrence.value()), event)) {
                 continue;
             }
             ItemVersion version;
@@ -286,7 +287,7 @@ public class ScmItemEventRecorder {
             var providerTime = context.isReported() ? null : new ItemEventInput.ProviderTime(actedAt);
             if (repeated) {
                 // The event of the first report can be past its retention, or older than the workspace's monitor.
-                events.recordWithheld(item, name, context.occurredAt(), foundBy, context.actorUserId(), sourceKey);
+                events.recordWithheld(item, occurrence, context.occurredAt(), foundBy, context.actorUserId(), sourceKey);
                 continue;
             }
             try {
@@ -301,14 +302,14 @@ public class ScmItemEventRecorder {
                 if (fence == null) {
                     if (withheldOpening) continue;
                     // A later read cannot prove it describes the original work without a fence.
-                    events.recordWithheld(item, name, context.occurredAt(), foundBy, context.actorUserId(), sourceKey);
+                    events.recordWithheld(item, occurrence, context.occurredAt(), foundBy, context.actorUserId(), sourceKey);
                     continue;
                 }
                 // The fence lets the occasion wait for a version without losing the record of its original work.
                 writer.record(new ItemEventInput(
                         workspace,
                         item.itemId(),
-                        name,
+                        occurrence,
                         null,
                         fence,
                         context.occurredAt(),
@@ -324,7 +325,7 @@ public class ScmItemEventRecorder {
             writer.record(new ItemEventInput(
                     workspace,
                     item.itemId(),
-                    name,
+                    occurrence,
                     version.value(),
                     null,
                     context.occurredAt(),
@@ -371,8 +372,8 @@ public class ScmItemEventRecorder {
     private void pinUnresolved(Audience audience, long pullRequestId) {
         for (var source : audience.imports()) {
             long workspace = source.workspaceId();
-            var item = writer.findOnConnection(
-                            workspace, source.connectionId(), ScmItemEvents.PULL_REQUEST.value(), pullRequestId)
+            var item = indexed.work(workspace,source.connectionId(),CHANGES,pullRequestId)
+                    .map(ScmItemQueryRepository.Selection::item)
                     .orElse(null);
             if (item == null || events.unresolved(workspace, item.itemId()).isEmpty()) continue;
             writer.lock(workspace, item.itemId());

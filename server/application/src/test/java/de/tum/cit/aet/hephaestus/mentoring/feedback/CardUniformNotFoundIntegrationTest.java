@@ -7,7 +7,8 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.sql.Timestamp;
 import java.util.ArrayList;
@@ -49,7 +50,7 @@ class CardUniformNotFoundIntegrationTest extends AbstractFeedbackIntegrationTest
                 "card-other", "Card other", "card-other-org", AccountType.ORG, persistUser("card-other-owner"));
         long otherDeveloper =
                 Objects.requireNonNull(ensureAdminMembership(otherWorkspace).getAccountId());
-        long otherItem = item(otherWorkspace.getId(), "scm.pull_request");
+        long otherItem = item(otherWorkspace.getId(), "github.pull_request");
         var anotherWorkspaces = page(otherWorkspace.getId(), otherDeveloper, review(otherWorkspace.getId(), otherItem));
 
         long thread = item(workspace.getId(), "chat.thread");
@@ -121,13 +122,10 @@ class CardUniformNotFoundIntegrationTest extends AbstractFeedbackIntegrationTest
     }
 
     private long item(long workspaceId, String kind) {
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES (?,?,?,43,?) RETURNING id",
-                Long.class,
-                workspaceId,
-                kind,
-                WorkspaceTestFixtures.toolOf(kind),
-                Timestamp.from(AT)));
+        var selectedKind = new ItemKind(kind);
+        return WorkFixtures.supply(
+                        workspaceId, WorkFixtures.active(workspaceId, selectedKind), selectedKind, "43", null)
+                .itemId();
     }
 
     private UUID review(long workspaceId, long item) {
@@ -173,7 +171,7 @@ class CardUniformNotFoundIntegrationTest extends AbstractFeedbackIntegrationTest
                 .id(id)
                 .workspaceId(workspaceId)
                 .reviewId(review)
-                .itemKind(item == null ? null : "scm.pull_request")
+                .itemKind(item == null ? null : "github.pull_request")
                 .itemId(item)
                 .developerId(developer)
                 .destination(destination)

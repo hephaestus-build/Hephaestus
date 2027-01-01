@@ -28,15 +28,15 @@ import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.quillroom.QuillroomDocuments;
 import de.tum.cit.aet.hephaestus.work.integrations.quillroom.QuillroomStore;
+import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
 import java.util.List;
@@ -80,7 +80,7 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
     private WorkspaceRepository workspaces;
 
     @Autowired
-    private ItemIndexService items;
+    private ItemRepository items;
 
     @Autowired
     private SourceItems copies;
@@ -157,42 +157,46 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
         assertThat(stored.getConfig().sourceNamespace(stored.getKind())).isEmpty();
         assertThat(strategies.find(stored.getKind())).isEmpty();
         var outline = OutlineTestFixtures.connection(connections, workspace);
-        long source = OutlineTestFixtures.document(mirrors, outline).getId();
-        // Within a workspace, a document ID names one document of all tools.
-        long withdrawn = source + 1;
         long ws = stored.getWorkspaceId();
-        var target = data.onOtherWork(scenario, DocumentEvents.DOCUMENT, withdrawn, id);
-        var peer = data.onOtherWork(scenario, DocumentEvents.DOCUMENT, source, outline.getId());
-        var other = data.scenario();
-        var elsewhere = data.onOtherWork(
-                other,
-                DocumentEvents.DOCUMENT,
-                source,
-                OutlineTestFixtures.connection(connections, other.workspace()).getId());
-        var item = items.importRoot(new ItemRegistration(ws, DocumentEvents.DOCUMENT, withdrawn, null), id);
-        assertThat(item.itemId()).isEqualTo(target.item().getId());
+        var mirror = OutlineTestFixtures.document(mirrors, outline);
+        long source = mirror.getId();
+        var item = WorkFixtures.supply(ws, id, new ItemKind("quillroom.document"), mirror.getDocumentId(), null);
+        var peerItem = WorkFixtures.supply(ws, outline.getId(), DocumentEvents.DOCUMENT, mirror.getDocumentId(), null);
+        mirror.setItemId(peerItem.itemId());
+        mirrors.saveAndFlush(mirror);
+        assertThat(item.itemId()).isNotEqualTo(peerItem.itemId());
         assertThat(item.sourceTool()).isEqualTo(stored.getKind().name());
+        var target = new ReviewIntegrationData.Scenario(
+                workspace,
+                scenario.account(),
+                scenario.practice(),
+                items.findByIdAndWorkspaceId(item.itemId(), ws).orElseThrow());
+        var peer = new ReviewIntegrationData.Scenario(
+                workspace,
+                scenario.account(),
+                scenario.practice(),
+                items.findByIdAndWorkspaceId(peerItem.itemId(), ws).orElseThrow());
+        var other = data.scenario();
+        var otherConnection = OutlineTestFixtures.connection(connections, other.workspace());
+        long otherWs = other.workspace().getId();
+        var otherItem = WorkFixtures.supply(
+                otherWs, otherConnection.getId(), DocumentEvents.DOCUMENT, mirror.getDocumentId(), null);
+        var elsewhere = new ReviewIntegrationData.Scenario(
+                other.workspace(),
+                other.account(),
+                other.practice(),
+                items.findByIdAndWorkspaceId(otherItem.itemId(), otherWs).orElseThrow());
         var removed = data.check(target, CheckOutcome.NOT_MET, Instant.now()).getId();
         var check = data.check(peer, CheckOutcome.NOT_MET, Instant.now());
         var retained = check.getId();
         var isolated =
                 data.check(elsewhere, CheckOutcome.NOT_MET, Instant.now()).getId();
-        assertThat(items.workspacesWithSources(Set.of(DocumentEvents.DOCUMENT.value()), List.of(source)))
-                .containsExactly(ws);
-        var partKind = new ItemKind("test.part");
-        var child =
-                items.upsert(new ItemRegistration(ws, partKind, 1L, peer.item().getId()));
-        items.upsert(new ItemRegistration(ws, partKind, 2L, item.itemId()));
+        var child = WorkFixtures.supply(ws, outline.getId(), new ItemKind("outline.part"), "1", peerItem.itemId());
+        WorkFixtures.supply(ws, id, new ItemKind("quillroom.part"), "1", item.itemId());
         var exported = new SourceItems.Match(ws, peer.item().getId(), true);
         var part = new SourceItems.Match(ws, child.itemId(), false);
         assertThat(personalReviews.reviewIds(null, List.of(), List.of(), List.of(source)))
                 .containsExactly(check.getReviewId());
-        assertThat(items.idsOfSources(
-                        ws, List.of(new ItemIndexService.Source(DocumentEvents.DOCUMENT.value(), source))))
-                .isEmpty();
-        assertThat(items.idsOfSources(
-                        ws, List.of(new ItemIndexService.Source(DocumentEvents.DOCUMENT.value(), withdrawn, id))))
-                .containsOnlyKeys(item.itemId());
         assertThat(copies.find(List.of(), List.of(), List.of(source))).containsExactlyInAnyOrder(exported, part);
         documents.select(item);
         var authors = Set.of(new PersonIdentity(9L, "ari", null));

@@ -66,6 +66,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackInt
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.onboarding.SlackAppHomeService;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackHistory;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
@@ -77,7 +78,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
@@ -92,6 +93,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Predicate;
@@ -137,9 +139,6 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReviewRepository reviews;
-
-    @Autowired
-    private ItemIndexService items;
 
     @Autowired
     private SlackMonitoredChannelRepository monitoredChannelRepository;
@@ -220,7 +219,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ConnectionRepository connectionRepository;
 
-    private long sourceId;
+    private long connectionId;
     private long workspaceId;
     private long u1MemberId;
     private long u2MemberId;
@@ -252,7 +251,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         when(history.findStoredWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
         var grant = SlackThreadTestSupport.connect(connectionRepository, workspaceId, TEAM)
                 .connection();
-        sourceId = grant.connectionId();
+        connectionId = grant.connectionId();
         when(teams.findActive(workspaceId))
                 .thenReturn(Optional.of(new MessageTeam(workspaceId, TEAM, null, grant, null)));
         ConnectionLocks locks = mock(ConnectionLocks.class);
@@ -320,13 +319,16 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                 new SlackChannelJoinActions(actions, consentEventRepository, mapper),
                 new SlackConsentActions(actions, consentEventRepository, mapper));
         MessageHistory retention = mock(MessageHistory.class);
-        when(retention.retentionDays(workspaceId)).thenReturn(30);
+        when(retention.retentionDays(workspaceId)).thenReturn(OptionalInt.of(30));
         consentExecutor = ActionTestSupport.withAdapter(
                 context,
                 SlackConsentTestSupport.adapter(
                         slackMessageService,
                         new SlackChannelActivation(
-                                monitoredChannelRepository, consentEventRepository, event -> {}, retention),
+                                monitoredChannelRepository,
+                                consentEventRepository,
+                                event -> {},
+                                new SlackHistory(retention, new Retention(24, 90))),
                         context.getBean(Workspaces.class),
                         mapper));
         when(identityResolver.nativeSubject(any(), any()))
@@ -496,7 +498,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         var marker = UUID.randomUUID();
         var channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(workspaceId);
-        channel.setConnectionId(sourceId);
+        channel.setConnectionId(connectionId);
         channel.setSlackTeamId(TEAM);
         channel.setSlackChannelId(C1);
         channel.setConsentState(ConsentState.FAILED);
@@ -704,16 +706,16 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         var channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(workspaceId);
         channel.setSlackTeamId("TOTHER");
-        channel.setConnectionId(sourceId);
+        channel.setConnectionId(connectionId);
         channel.setSlackChannelId(C1);
         channel.setConsentState(ConsentState.ACTIVE);
         channel.setConsentAnnouncedAt(floor);
         channel.setIngestAfter(floor);
         monitoredChannelRepository.saveAndFlush(channel);
 
-        assertThat(monitoredChannelRepository.findConsentState(workspaceId, sourceId, "TOTHER", C1))
+        assertThat(monitoredChannelRepository.findConsentState(workspaceId, connectionId, "TOTHER", C1))
                 .contains(ConsentState.ACTIVE);
-        assertThat(monitoredChannelRepository.findConsentState(workspaceId, sourceId, TEAM, C1))
+        assertThat(monitoredChannelRepository.findConsentState(workspaceId, connectionId, TEAM, C1))
                 .isEmpty();
         assertThat(monitoredChannelRepository.findConsentAnnouncedAt(workspaceId, TEAM, C1))
                 .isEmpty();
@@ -735,7 +737,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         Instant floor = Instant.now().minusSeconds(60);
         var channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(workspaceId);
-        channel.setConnectionId(sourceId);
+        channel.setConnectionId(connectionId);
         channel.setSlackTeamId(TEAM);
         channel.setSlackChannelId(C1);
         channel.setConsentState(ConsentState.ACTIVE);
@@ -810,7 +812,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                 reviews,
                 assignments,
                 reviewItems,
-                items,
+                jdbcTemplate,
                 practiceCheckRepository,
                 feedbackRepository,
                 feedbackEvidenceRepository,

@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
+
 import static de.tum.cit.aet.hephaestus.work.spi.EvidenceReader.plain;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -58,6 +60,7 @@ public class ScmWorkDetail {
             .thenComparing(reviewer -> reviewer.user().login(), NAMES);
 
     private final ScmItemReferences items;
+    private final ScmItemAccess selections;
     private final ScmReferences references;
     private final List<ToolWorkRows> tools;
     private final WorkspaceRoots.Organizations organizations;
@@ -79,7 +82,7 @@ public class ScmWorkDetail {
         var links = organizations.organizationOf(item.workspaceId(), connection).stream()
                 .toList();
         var visible = places.namedOnWork(item.workspaceId(), accountId).getOrDefault(connection, Set.of());
-        return rows.requestedTeams(Objects.requireNonNull(item.sourceId()), links).stream()
+        return rows.requestedTeams(selections.rowId(item), links).stream()
                 .filter(request -> visible.contains(request.id()))
                 .map(request -> new TeamRefDTO(
                         request.id(),
@@ -168,7 +171,7 @@ public class ScmWorkDetail {
     }
 
     private @Nullable Mirror mirror(ItemRef item, long accountId, Visible reference, @Nullable String revision) {
-        var source = item.sourceId();
+        var source = selections.selectedRow(item).orElse(null);
         if (!diffs.isEnabled()
                 || revision == null
                 || source == null
@@ -183,7 +186,7 @@ public class ScmWorkDetail {
             ItemRef item, long accountId, Visible reference, @Nullable String revision, @Nullable Mirror before) {
         boolean pull = item.kind().equals(ScmItemEvents.PULL_REQUEST);
         if (!pull && !item.kind().equals(ScmItemEvents.ISSUE)) return Optional.empty();
-        var source = item.sourceId();
+        var source = selections.selectedRow(item).orElse(null);
         var connection = item.connectionId();
         var current =
                 items.preview(item.workspaceId(), accountId, List.of(item)).get(item.itemId());

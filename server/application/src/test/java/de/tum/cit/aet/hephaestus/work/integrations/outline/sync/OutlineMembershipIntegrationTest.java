@@ -22,8 +22,6 @@ import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Col
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.DocumentUser;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.GroupAccess;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.PersonAccess;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.adapter.OutlineData;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.collection.OutlineCollectionAdminService;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection;
@@ -35,7 +33,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineTestFix
 import de.tum.cit.aet.hephaestus.work.integrations.outline.item.WithOutline;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.sync.OutlineMembershipSync.Memberships;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -124,10 +121,6 @@ class OutlineMembershipIntegrationTest extends AbstractWorkspaceIntegrationTest 
         connection = OutlineTestFixtures.connection(connections, workspace);
         var document = OutlineTestFixtures.listed(
                 beans, connection, accountId(reader), OutlineTestFixtures.document(documents, connection));
-        beans.getBean(ItemIndexService.class)
-                .importRoot(
-                        new ItemRegistration(workspace.getId(), DocumentEvents.DOCUMENT, document.getId(), null),
-                        connection.getId());
         listedDocument = OutlineDocumentSnapshot.of(document);
         collection = collections
                 .findByWorkspaceIdAndConnectionIdAndCollectionId(

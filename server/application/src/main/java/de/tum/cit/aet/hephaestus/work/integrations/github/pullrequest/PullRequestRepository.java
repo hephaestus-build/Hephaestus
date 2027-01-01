@@ -223,7 +223,8 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
      */
     String UNREAD_COMMITS = """
         FROM github.pull_request i LEFT JOIN item work
-            ON work.workspace_id = :workspaceId AND work.kind = 'scm.pull_request' AND work.source_id = i.id
+            ON work.workspace_id = :workspaceId AND work.kind='github.pull_request' AND work.server_id=i.provider_id
+            AND work.native_id=CAST(i.native_id AS text) AND work.removed_at IS NULL
         WHERE i.repository_id = :repositoryId AND i.deleted_at IS NULL
           AND i.head_sha IS NOT NULL
           AND i.commits_read_head IS DISTINCT FROM i.head_sha

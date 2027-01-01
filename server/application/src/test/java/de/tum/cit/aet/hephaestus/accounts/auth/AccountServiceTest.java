@@ -174,6 +174,15 @@ class AccountServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void workspaceGitHubCanLeaveButNeverReplacesTheOrganizationSignIn() {
+        var organization = link(10L, 100L);
+        var workspace = link(11L, 101L);
+        when(providers.workspaceOnly(101L)).thenReturn(true);
+        assertThat(service.disconnectableIdentities(List.of(organization, workspace)))
+                .containsExactly(11L);
+    }
+
+    @Test
     void shouldDisconnectSlackWhileASignInIdentityRemains() {
         var github = link(10L, 100L);
         var slack = link(11L, 101L);

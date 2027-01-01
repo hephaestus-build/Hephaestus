@@ -86,6 +86,8 @@ After that, the server ignores the client ID and secret of the chart for account
 3. Allow the app in Slack.
    Slack returns you to Hephaestus.
    The Slack page shows **Connected**.
+   Select **Check connection** to check the team and the permissions of the app again.
+   This check calls `auth.test`. It sends no message to Slack.
 4. In Slack, send the app a direct message.
    Hephaestus checks full membership in the connected Slack workspace before it accepts a question.
    The member must also link their Slack account.
@@ -100,13 +102,20 @@ After that, the server ignores the client ID and secret of the chart for account
    The channel shows **Activating** until Slack confirms the announcement of Hephaestus in the channel.
    Hephaestus reads no message of the channel before that confirmation.
    Then Hephaestus reads its messages, and the channel shows **Active** after the first import.
-   It also reads earlier messages within the [message retention period](./data-retention.mdx).
+   It also reads earlier messages within the history period.
+   Hephaestus keeps each thread for that period after its last message.
+   A shorter period on the connection takes precedence.
    It leaves out the earlier messages of people who are no longer in the channel.
    If Slack cannot confirm the announcement, the channel shows **Activation failed**.
    Select **Activate…** for the channel, then **Retry activation**.
 
 Hephaestus starts a history sync when an admin activates a channel.
 If a server stops during that sync, another server can continue the job.
+
+When you open a thread that started at least 89 days ago in Work, Hephaestus checks the messages with Slack again.
+If Slack does not return all the messages on that page, Hephaestus withholds the page.
+This can happen if Slack limits requests or hides earlier messages on the free plan.
+This check does not change the history period.
 
 ## Undo
 

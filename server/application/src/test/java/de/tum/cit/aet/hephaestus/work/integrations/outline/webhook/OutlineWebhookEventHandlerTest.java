@@ -61,7 +61,7 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
     private OutlineMirrorRetentionService retention;
 
     private OutlineWebhookEventHandler handler() {
-        return new OutlineWebhookEventHandler(
+        return OutlineHandlers.refresh(
                 new OutlineDeliveryFixture(deliveries, GRANT.workspaceId()).access(), syncService, retention);
     }
 

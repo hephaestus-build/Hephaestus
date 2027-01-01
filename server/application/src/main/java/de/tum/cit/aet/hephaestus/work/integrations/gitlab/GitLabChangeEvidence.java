@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabChangeEvidenceRepository.Kinds;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabChangeEvidenceRepository.WorkRow;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.GitLabGeneralWords;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ToolChangeEvidence;
 import java.util.List;
 import java.util.Optional;
@@ -19,10 +19,9 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class GitLabChangeEvidence implements ToolChangeEvidence {
     private static final Kinds KINDS = new Kinds(
-            ScmItemEvents.PULL_REQUEST_REVIEW.value(),
-            ScmItemEvents.PULL_REQUEST.value(),
-            ScmItemEvents.ISSUE.value(),
-            ScmItemEvents.REPOSITORY.value());
+            ItemKind.GITLAB_MERGE_REQUEST,
+            ItemKind.GITLAB_WORK_ITEM,
+            ItemKind.GITLAB_PROJECT);
 
     private final GitLabChangeEvidenceRepository rows;
 
@@ -59,13 +58,13 @@ class GitLabChangeEvidence implements ToolChangeEvidence {
 
     @Override
     public boolean boundedComments(long workspaceId, long connectionId, long changeId) {
-        return rows.hasBoundedNotes(workspaceId, connectionId, ScmItemEvents.PULL_REQUEST.value(), changeId);
+        return rows.hasBoundedNotes(workspaceId, connectionId, ItemKind.GITLAB_MERGE_REQUEST, changeId);
     }
 
     @Override
     public List<ThreadState> thread(long workspaceId, long connectionId, long changeId, long threadId) {
         return rows
-                .findThread(workspaceId, connectionId, ScmItemEvents.PULL_REQUEST.value(), changeId, threadId)
+                .findThread(workspaceId, connectionId, ItemKind.GITLAB_MERGE_REQUEST, changeId, threadId)
                 .stream()
                 .map(row -> new ThreadState(
                         row.getId(),

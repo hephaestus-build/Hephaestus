@@ -12,22 +12,20 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.runtime.RunCallFixtures;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.ToolRows;
 import de.tum.cit.aet.hephaestus.testconfig.ToolRows.Tool;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.Team;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.membership.TeamMembership;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.membership.TeamMembershipRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
@@ -64,9 +62,6 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Autowired
     private JdbcTemplate jdbc;
-
-    @Autowired
-    private ItemIndexService itemIndex;
 
     @Autowired
     private CheckRepository practiceCheckRepository;
@@ -120,7 +115,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     private TenantData seed(Workspace ws) {
         String slug = "practice-" + ws.getWorkspaceSlug();
-        var work = modelFixtures.work(ws, slug, "scm.pull_request", 1L);
+        var work = modelFixtures.work(ws, slug, "github.pull_request", 1L);
         var check = modelFixtures.check(work, accountId(overlapUser), "Result in " + ws.getWorkspaceSlug());
         var feedback = modelFixtures.feedback(
                 check, FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, "Advice in " + ws.getWorkspaceSlug());
@@ -624,27 +619,30 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         private void importWork(Workspace workspace, User reader, User... authors) {
             var rows = new ToolRows(jdbc);
             long id = Objects.requireNonNull(workspace.getId());
-            connectActivitySource(workspace, ensureGitHubProvider());
             long connection = WorkspaceTestFixtures.sourceId(id);
-            long repository = rows.gitHubRepository(
-                    Objects.requireNonNull(ensureGitHubProvider().getId()),
-                    SHARED_LOGIN + "/" + workspace.getWorkspaceSlug());
+            var repository = StoredWorkFixtures.place(
+                    jdbc,
+                    ensureGitHubProvider(),
+                    SHARED_LOGIN + "/" + workspace.getWorkspaceSlug(),
+                    890_000L + id,
+                    "PRIVATE");
             rows.connect(
                     Tool.GITHUB,
                     id,
                     connection,
-                    repository,
+                    repository.id(),
                     Stream.of(reader, overlapUser).distinct().toArray(User[]::new));
-            var root = itemIndex.importRoot(
-                    new ItemRegistration(id, ScmItemEvents.REPOSITORY, repository, null), connection);
             for (int number = 1; number <= authors.length; number++) {
-                long change = rows.gitHubPullRequest(
-                        repository,
-                        number,
-                        workspace.getWorkspaceSlug() + " " + number,
-                        authors[number - 1],
-                        "2026-12-22T09:00:00Z");
-                itemIndex.upsert(new ItemRegistration(id, ScmItemEvents.PULL_REQUEST, change, root.itemId()));
+                StoredWorkFixtures.work(
+                                jdbc,
+                                repository,
+                                true,
+                                number,
+                                workspace.getWorkspaceSlug() + " " + number,
+                                null,
+                                authors[number - 1].getId(),
+                                Instant.parse("2026-12-22T09:00:00Z"))
+                        .select(id, connection);
             }
         }
 

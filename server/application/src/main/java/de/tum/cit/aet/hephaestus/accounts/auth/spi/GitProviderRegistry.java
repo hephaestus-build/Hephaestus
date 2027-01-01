@@ -16,6 +16,8 @@ public interface GitProviderRegistry {
 
     String providerTypeName(@Nullable Long gitProviderId);
 
+    boolean workspaceOnly(long providerId);
+
     @Nullable
     String providerServerUrl(@Nullable Long gitProviderId);
 

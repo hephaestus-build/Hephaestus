@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github;
 
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
@@ -176,10 +178,11 @@ public class GitHubActivity {
         List<PersonIdentity> changeAuthors = null;
         ClosingCheck closingCheck = null;
         Detail detail;
-        var id = item.sourceId();
+        var id = captures.storedId(item,active.connectionId()).orElse(null);
+        if(id==null) return Optional.empty();
         var provider = providers.findById(repo.getProviderId()).orElse(null);
         if (provider == null) return Optional.empty();
-        if (item.kind().equals(ScmItemEvents.ISSUE)) {
+        if (item.kind().isIssue()) {
             var issue = issues.findByIdWithRepository(id).orElse(null);
             if (issue == null
                     || !catalog.isSourceUsePermitted(IssueContentSource.CORE, purpose)
@@ -191,7 +194,7 @@ public class GitHubActivity {
             if (details.said() != null) writers.addAll(details.said().writers());
             detail = new Tracked(ticket(issue), details);
         } else {
-            if (item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)) {
+            if (item.kind().value().equals(ItemKind.GITHUB_PULL_REQUEST_REVIEW)) {
                 if (!catalog.isSourceUsePermitted(ReviewThreadContentSource.KIND, purpose)) return Optional.empty();
                 var review = stored.review(id).orElse(null);
                 if (review == null) return Optional.empty();

@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.util.List;
@@ -132,10 +134,10 @@ class PlanRowSecurityIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     /** One row in each table for each of the people. */
     private void seed(long workspace, List<Long> people) {
-        long item = Objects.requireNonNull(owner.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_tool,source_id) VALUES (?,'scm.pull_request','GITHUB',7301) RETURNING id",
-                Long.class,
-                workspace));
+        var selectedKind = new ItemKind(ItemKind.GITHUB_PULL_REQUEST);
+        long item = WorkFixtures.supply(
+                        workspace, WorkFixtures.active(workspace, selectedKind), selectedKind, "7301", null)
+                .itemId();
         owner.update("INSERT INTO item_news_head(item_id,workspace_id,n,revision) VALUES (?,?,1,'A')", item, workspace);
         for (long person : people) {
             UUID problem = UUID.randomUUID();

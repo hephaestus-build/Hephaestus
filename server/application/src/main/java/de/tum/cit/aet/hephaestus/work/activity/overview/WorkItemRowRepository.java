@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
+
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.TimeIdCursor;
@@ -59,29 +61,29 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 class WorkItemRowRepository {
     static final int GROUPS = 500;
-    private static final String PULL = "'" + ScmItemEvents.PULL_REQUEST.value() + "'";
-    private static final String LAST = "i.last_event_at";
-    private static final String MERGED = "i.status='merged'";
+    private static final String CHANGES = " IN ('github.pull_request','gitlab.merge_request')";
+    private static final String LAST = "w.changed_at";
+    private static final String MERGED = "w.status='merged'";
     // The checks belong to the code: a reader without the files does not learn their result. Only a failure is read
     // here: while a run waits for an approval, a stored failure still holds, and no list calls the checks passed.
-    private static final String CHECKS = "(CASE WHEN " + ReadableItems.FILES + " THEN i.checks END)";
+    private static final String CHECKS = "(CASE WHEN " + ReadableItems.FILES + " THEN w.checks END)";
     /** Failed checks come before everything that open work can wait for, except its author. */
-    private static final String STATUS = "(CASE WHEN i.status IN ('review','merge','open') AND " + CHECKS
-            + "='FAILURE' THEN 'failed' WHEN i.status='no_reply' THEN 'open' ELSE i.status END)";
+    private static final String STATUS = "(CASE WHEN w.status IN ('review','merge','open') AND " + CHECKS
+            + "='FAILURE' THEN 'failed' WHEN w.status='no_reply' THEN 'open' ELSE w.status END)";
 
     private static final String TYPE = "(i.source_tool||':'||i.kind)";
     /** The repository or project of the work, with its tool: both tools can give it the same number. */
-    private static final String PLACE = "(root.source_tool||':'||root.source_id)";
+    private static final String PLACE = "(root.source_tool||':'||place.id)";
 
     /**
      * The repository is one of those of the chosen teams or groups. No two tools give a repository the same number, but
      * something that is no repository can have it.
      */
     private static final String OF_TEAMS =
-            "(root.kind='" + ScmItemEvents.REPOSITORY.value() + "' AND root.source_id=ANY(CAST(:%s AS bigint[])))";
+            "place.id=ANY(CAST(:%s AS bigint[]))";
 
     static final int LATEST = 3;
-    private static final String PEOPLE = " FROM item_person p WHERE p.item_id=i.id AND p.workspace_id=i.workspace_id";
+    private static final String PEOPLE = " FROM " + ReadableItems.PARTICIPANTS + " p WHERE true";
     /**
      * The requests to a team, which the tool gave. Two tools can give their work the same number, but not their
      * repositories.
@@ -89,21 +91,20 @@ class WorkItemRowRepository {
     private static final String ASKED = "unnest(CAST(:askedRepositories AS bigint[]),CAST(:askedWork AS bigint[]))";
     /** Open work that asks a team of these people, that is not theirs and that does not ask them by name. */
     private static final String TEAM_REQUESTS =
-            " AND i.kind=" + PULL + " AND i.status NOT IN ('draft','merged','closed')"
+            " AND i.kind" + CHANGES + " AND w.status NOT IN ('draft','merged','closed')"
                     + " AND EXISTS (SELECT 1 FROM " + ASKED + " AS asked(repository,work)"
-                    + " WHERE asked.repository=root.source_id AND asked.work=i.source_id)"
+                    + " WHERE asked.repository=w.repository_id AND asked.work=w.id)"
                     + " AND NOT EXISTS (SELECT 1" + PEOPLE + " AND p.role IN ('AUTHOR','REQUESTED','REVIEWER')"
                     + " AND p.user_id=ANY(CAST(:persons AS bigint[])))";
 
     /** The submitted reviews by somebody else than the author. If the author is not known, nobody can say that. */
-    private static final String REVIEWS = " FROM item_person v JOIN item_person author ON author.item_id=v.item_id"
-            + " AND author.workspace_id=v.workspace_id AND author.role='AUTHOR' AND author.user_id<>v.user_id"
-            + " WHERE v.item_id=i.id AND v.workspace_id=i.workspace_id AND v.role='REVIEWED'";
+    private static final String REVIEWS = " FROM " + ReadableItems.PARTICIPANTS
+            + " v WHERE w.author_id<>v.user_id AND v.role='REVIEWED'";
     /** The first code review by another person. An automated account is no person. */
     private static final String FIRST_REVIEW = "(SELECT min(v.since)" + REVIEWS
             + " AND EXISTS (SELECT 1 FROM \"user\" a WHERE a.id=v.user_id AND a.type='USER')"
             + " AND NOT EXISTS (SELECT 1 FROM activity_automation machine"
-            + " WHERE machine.workspace_id=v.workspace_id AND machine.user_id=v.user_id))";
+            + " WHERE machine.workspace_id=i.workspace_id AND machine.user_id=v.user_id))";
 
     private static final Map<String, String> GROUP = Map.of("type", TYPE, "status", STATUS);
 
@@ -206,9 +207,9 @@ class WorkItemRowRepository {
             @Nullable Long median,
             @Nullable Long upper) {}
 
-    private static final String ROW = "SELECT i.id,i.kind,i.source_id,i.parent_id,"
-            + "(SELECT own.connection_id FROM item_source own WHERE own.item_id=i.id),i.source_tool,"
-            + STATUS + ",i.opened_at," + LAST + "," + ReadableItems.FILES + " ";
+    private static final String ROW = "SELECT i.id,i.kind,w.id,root.id,"
+            + "selected.connection_id,i.source_tool,"
+            + STATUS + ",w.created_at," + LAST + "," + ReadableItems.FILES + " ";
     // Where ROW has these columns. The first six are the reference of the item.
     private static final int ROW_STATUS = 6;
     private static final int ROW_OPENED = 7;
@@ -240,12 +241,11 @@ class WorkItemRowRepository {
         // The tool gave the requests by the name of the team, and the position keeps that order.
         for (var row : session()
                 .createNativeQuery(
-                        "SELECT i.id,asked.position FROM item i"
-                                + " JOIN item root ON root.workspace_id=i.workspace_id AND root.id=i.parent_id"
+                        "SELECT i.id,asked.position " + ReadableItems.NATIVE_WORK
                                 + " JOIN " + ASKED + " WITH ORDINALITY AS asked(repository,work,position)"
-                                + " ON asked.repository=root.source_id AND asked.work=i.source_id"
+                                + " ON asked.repository=w.repository_id AND asked.work=w.id"
                                 + " WHERE i.workspace_id=:workspaceId AND i.id=ANY(CAST(:items AS bigint[]))"
-                                + " AND i.kind=" + PULL + " ORDER BY asked.position",
+                                + " AND i.kind" + CHANGES + " ORDER BY asked.position",
                         Object[].class)
                 .setParameter("workspaceId", asked.values.get("workspaceId"))
                 .setParameter("askedRepositories", asked.numbers.get("askedRepositories"), Long[].class)
@@ -288,12 +288,12 @@ class WorkItemRowRepository {
         if (after != null) {
             sql.append(
                     oldestFirst
-                            ? " AND (i.opened_at,i.id)>(:afterAt,:afterId)"
+                            ? " AND (w.created_at,i.id)>(:afterAt,:afterId)"
                             : " AND (" + LAST + ",i.id)<(:afterAt,:afterId)");
             statement.values.put("afterAt", after.at());
             statement.values.put("afterId", after.id());
         }
-        sql.append(oldestFirst ? " ORDER BY i.opened_at,i.id" : " ORDER BY " + LAST + " DESC,i.id DESC")
+        sql.append(oldestFirst ? " ORDER BY w.created_at,i.id" : " ORDER BY " + LAST + " DESC,i.id DESC")
                 .append(" LIMIT :limit");
         statement.values.put("limit", size + 1);
         var rows = statement.query(session(), sql.toString()).getResultList();
@@ -385,7 +385,7 @@ class WorkItemRowRepository {
                 // A week begins on Monday.
                 case "week" -> "to_char(date_trunc('week'," + statement.moment() + " AT TIME ZONE 'UTC'),'YYYY-MM-DD')";
                 case "person" -> "acting.person";
-                case "repository", "project" -> "CAST(root.source_id AS text)";
+                case "repository", "project" -> "CAST(place.id AS text)";
                 default -> Objects.requireNonNull(GROUP.get(key));
             };
             expressions.add(expression);
@@ -393,7 +393,7 @@ class WorkItemRowRepository {
         var positions =
                 IntStream.rangeClosed(1, by.size()).mapToObj(Integer::toString).collect(Collectors.joining(","));
         int person = by.indexOf("person");
-        var sql = "SELECT " + String.join(",", expressions) + ",count(*),min(i.opened_at) " + statement.text(join)
+        var sql = "SELECT " + String.join(",", expressions) + ",count(*),min(w.created_at) " + statement.text(join)
                 + " GROUP BY " + positions + " ORDER BY "
                 // The reader, then everybody by their latest work: a number never orders people (ADR 0202 rule 3).
                 + (person >= 0 ? "acting.person=ANY(CAST(:self AS text[])) DESC,max(" + LAST + ")" : "count(*)")
@@ -442,8 +442,8 @@ class WorkItemRowRepository {
         var reader = admit(workspaceId, accountId);
         var statement = new Statement(reader, filter);
         if (!statement.offered(session())) return List.of();
-        String end = "merge".equals(filter.query().get("measure")) ? "i.ended_at" : FIRST_REVIEW;
-        String seconds = "greatest(0,extract(epoch FROM (" + end + ")-i.opened_at))";
+        String end = "merge".equals(filter.query().get("measure")) ? "w.closed_at" : FIRST_REVIEW;
+        String seconds = "greatest(0,extract(epoch FROM (" + end + ")-w.created_at))";
         var select = new StringBuilder("SELECT ");
         for (var key : by) select.append(Objects.requireNonNull(GROUP.get(key))).append(",");
         select.append("count(*)");
@@ -572,9 +572,10 @@ class WorkItemRowRepository {
         var standing = new HashMap<Long, List<Standing>>();
         for (var row : session()
                 .createNativeQuery("""
-                    SELECT p.item_id,CASE p.role WHEN 'AUTHOR' THEN 'author' WHEN 'ASSIGNEE' THEN 'assignee' ELSE 'reviewer' END,
+                    SELECT i.id,CASE p.role WHEN 'AUTHOR' THEN 'author' WHEN 'ASSIGNEE' THEN 'assignee' ELSE 'reviewer' END,
                         p.user_id,p.since
-                    FROM item_person p WHERE p.workspace_id=:workspaceId AND p.item_id=ANY(CAST(:items AS bigint[]))
+                    """ + ReadableItems.NATIVE_WORK + " CROSS JOIN " + ReadableItems.PARTICIPANTS + """
+                     p WHERE i.workspace_id=:workspaceId AND i.id=ANY(CAST(:items AS bigint[]))
                       AND p.role<>'REVIEWED'
                     ORDER BY CASE p.role WHEN 'AUTHOR' THEN 1 WHEN 'ASSIGNEE' THEN 2 ELSE 3 END,p.user_id
                     """, Object[].class)
@@ -704,7 +705,7 @@ class WorkItemRowRepository {
                 values.put("to", Objects.requireNonNull(filter.to()));
             }
             changes = filter.changes();
-            if (changes) text.append(" AND i.kind=").append(PULL);
+            if (changes) text.append(" AND i.kind").append(CHANGES);
             if (filter.types() != null) {
                 text.append(" AND ").append(TYPE).append("=ANY(CAST(:types AS text[]))");
                 words.put("types", filter.types().toArray(String[]::new));
@@ -762,8 +763,8 @@ class WorkItemRowRepository {
             }
             var search = query.get("q");
             if (search != null) {
-                text.append(" AND (position(CAST(:search AS text) IN lower(i.title))>0"
-                                + " OR position(CAST(:search AS text) IN lower(root.title||i.reference))>0"
+                text.append(" AND (position(CAST(:search AS text) IN lower(w.title))>0"
+                                + " OR position(CAST(:search AS text) IN lower(place.path||w.reference))>0"
                                 + " OR EXISTS (SELECT 1")
                         .append(PEOPLE)
                         .append(" AND p.user_id=ANY(CAST(:found AS bigint[]))))");
@@ -772,14 +773,14 @@ class WorkItemRowRepository {
             }
             switch (query.get("stage")) {
                 case "opened" -> {
-                    if (period) text.append(" AND i.opened_at>=:from AND i.opened_at<:to");
+                    if (period) text.append(" AND w.created_at>=:from AND w.created_at<:to");
                 }
                 case "review" -> {
                     // The time of a request never selects the work of a person: ADR 0202 rule 3.
                     String asked = period
                             ? filter.personal() ? null : " AND p.role='REQUESTED' AND p.since>=:from AND p.since<:to"
                             : " AND p.role IN ('REQUESTED','REVIEWER')";
-                    if (!period) text.append(" AND i.status NOT IN ('draft','merged','closed')");
+                    if (!period) text.append(" AND w.status NOT IN ('draft','merged','closed')");
                     text.append(" AND (");
                     if (asked != null)
                         text.append("EXISTS (SELECT 1")
@@ -792,17 +793,17 @@ class WorkItemRowRepository {
                 }
                 case "merged" -> {
                     text.append(" AND ").append(MERGED);
-                    if (period) text.append(" AND i.ended_at>=:from AND i.ended_at<:to");
+                    if (period) text.append(" AND w.closed_at>=:from AND w.closed_at<:to");
                 }
                 case null, default -> {
                     // Without a stage a period selects the work that existed in it and changed since it began.
                     if (period)
-                        text.append(" AND i.opened_at<:to AND ").append(LAST).append(">=:from");
+                        text.append(" AND w.created_at<:to AND ").append(LAST).append(">=:from");
                 }
             }
             switch (query.get("measure")) {
                 case "first-review" -> text.append(" AND ").append(FIRST_REVIEW).append(" IS NOT NULL");
-                case "merge" -> text.append(" AND ").append(MERGED).append(" AND i.ended_at IS NOT NULL");
+                case "merge" -> text.append(" AND ").append(MERGED).append(" AND w.closed_at IS NOT NULL");
                 case null, default -> {}
             }
         }
@@ -824,7 +825,7 @@ class WorkItemRowRepository {
 
         /** The time that a period of this question compares; a day groups by it. */
         String moment() {
-            return "merged".equals(query.get("stage")) ? "i.ended_at" : "i.opened_at";
+            return "merged".equals(query.get("stage")) ? "w.closed_at" : "w.created_at";
         }
 
         NativeQuery<Object[]> query(Session session, String sql) {
@@ -849,18 +850,17 @@ class WorkItemRowRepository {
         boolean offered(Session session) {
             var ofTool = new StringBuilder();
             own(ToolWork::places, ofTool);
-            var sql = "SELECT count(*) FROM " + ReadableItems.READABLE
-                    + " JOIN item root ON root.workspace_id=:workspaceId AND root.listed"
-                    + " AND root.source_id=readable.repository_id"
-                    + " AND root.kind='" + ScmItemEvents.REPOSITORY.value() + "'"
-                    + " JOIN LATERAL (VALUES ('" + ScmItemEvents.ISSUE.value() + "',readable.issues),(" + PULL
-                    + ",readable.changes)) AS granted(kind,level) ON granted.level>0"
+            var sql = "SELECT count(*) " + ScmItemQueryRepository.ROOTS
+                    + " JOIN " + ReadableItems.READABLE + " ON readable.connection_id=c.connection_id"
+                    + " AND readable.repository_id=place.id AND root.workspace_id=:workspaceId AND root.removed_at IS NULL"
+                    + " JOIN LATERAL (VALUES (CASE root.kind WHEN 'github.repository' THEN 'github.issue' ELSE 'gitlab.work_item' END,readable.issues),"
+                    + "(CASE root.kind WHEN 'github.repository' THEN 'github.pull_request' ELSE 'gitlab.merge_request' END,readable.changes)) AS granted(kind,level) ON granted.level>0"
                     + " WHERE (CAST(:types AS text[]) IS NULL"
                     + " OR (root.source_tool||':'||granted.kind)=ANY(CAST(:types AS text[])))"
                     + " AND (CAST(:places AS text[]) IS NULL OR " + PLACE + "=ANY(CAST(:places AS text[])))"
                     + " AND (CAST(:teams AS bigint[]) IS NULL OR " + OF_TEAMS.formatted("teams")
                     + " OR " + OF_TEAMS.formatted("groups") + ")"
-                    + " AND (NOT :onlyChanges OR granted.kind=" + PULL + ")"
+                    + " AND (NOT :onlyChanges OR granted.kind" + CHANGES + ")"
                     // Without the files it is not known that the checks failed, so that is not zero.
                     + " AND (NOT :checks OR granted.level=2)" + ofTool;
             var asked = session.createNativeQuery(sql, Long.class)
@@ -869,7 +869,7 @@ class WorkItemRowRepository {
                     .setParameter("checks", query.all("status").equals(List.of("failed")))
                     .setParameter("types", words.get("types"), String[].class)
                     .setParameter("places", words.get("places"), String[].class);
-            for (var name : List.of("repositories", "issues", "changes", "teams", "groups"))
+            for (var name : List.of("connections","repositories", "issues", "changes", "teams", "groups"))
                 asked.setParameter(name, numbers.get(name), Long[].class);
             if (query.tool() != null)
                 for (var name : query.tool().places().keySet())
@@ -883,7 +883,7 @@ class WorkItemRowRepository {
 
         /** The number of the items, their earliest opening and their latest recorded change. */
         Object[] span(Session session) {
-            return query(session, "SELECT count(*),min(i.opened_at),max(" + LAST + ") " + text(""))
+            return query(session, "SELECT count(*),min(w.created_at),max(" + LAST + ") " + text(""))
                     .getSingleResult();
         }
     }

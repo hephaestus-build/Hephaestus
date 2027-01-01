@@ -33,10 +33,10 @@ class GitLabClosingIssues {
      */
     boolean fetchMissing(ItemSnapshot pinned) {
         var item = pinned.item();
-        Long source = item.sourceId();
         Long connection = item.connectionId();
-        if (source == null || connection == null || !item.kind().equals(ScmItemEvents.PULL_REQUEST)) return false;
-        var request = mergeRequests.findWithClosingIssuesById(source).orElse(null);
+        if(connection==null || !item.kind().isChange()) return false;
+        var request = mergeRequests.selected(item.workspaceId(),connection,item.itemId())
+                .flatMap(mergeRequests::findWithClosingIssuesById).orElse(null);
         // Nobody read the list for the content of now, or an issue of it was not stored then.
         if (request == null
                 || request.getDeletedAt() != null

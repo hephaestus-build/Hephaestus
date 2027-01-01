@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
+import de.tum.cit.aet.hephaestus.work.api.ItemImports;
+
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.contract.ScmMirrorErasedEvent;
@@ -29,94 +31,37 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ScmRepositoryItemLifecycle {
-    private final ItemIndexService writer;
     private final StoredWorkReader stored;
     private final ScmRepositoryAccess access;
     private final ScmWorkItemIndex work;
     private final RepositoryStops stops;
-    private final Clock clock;
+    private final ScmItemQueryRepository selections;
+    private final ItemImports imports;
 
-    /** Removing the repository item alone would leave the work under it, with the words it retained. */
     @EventListener
     @Transactional
     public void onWithdrawn(RepositoryWithdrawnFromWorkspaceEvent event) {
-        for (long repositoryId : event.repositoryIds()) {
-            var source =
-                    new ItemIndexService.Source(ScmItemEvents.REPOSITORY.value(), repositoryId, event.connectionId());
-            writer.idsOfSources(event.workspaceId(), List.of(source))
-                    .keySet()
-                    .forEach(itemId -> removeWithWork(event.workspaceId(), itemId, event.connectionId()));
-        }
+        remove(selections.roots(event.workspaceId(),event.connectionId(),event.repositoryIds().toArray(Long[]::new)));
     }
 
     @EventListener
     @Transactional
     public void onDeletedInTool(RepositoryDeletedInToolEvent event) {
-        // An item keeps the native ID only when its repository ends. A stopped GitLab project is still indexed by its
-        // row.
-        var items = new HashSet<>(writer.idsOfNativeSource(
-                event.workspaceId(), ScmItemEvents.REPOSITORY.value(), event.providerId(), event.nativeId()));
-        stored.repositoryId(event.providerId(), event.nativeId())
-                .ifPresent(repositoryId -> items.addAll(writer.idsOfSources(
-                                event.workspaceId(),
-                                List.of(new ItemIndexService.Source(ScmItemEvents.REPOSITORY.value(), repositoryId)))
-                        .keySet()));
-        items.forEach(itemId -> removeWithWork(event.workspaceId(), itemId, event.connectionId()));
+        remove(selections.rootsOnServer(event.workspaceId(),event.connectionId(),event.providerId(),event.nativeId()));
     }
 
-    /**
-     * The repository first: every writer below it locks it before its own item. The work of a repository that another
-     * connection still reads stays.
-     *
-     * @param connectionId the connection that reads the repository no more, or null for every connection
-     */
-    private void removeWithWork(long workspaceId, long itemId, @Nullable Long connectionId) {
-        if (!disconnect(workspaceId, itemId, connectionId)) return;
-        removeBelow(workspaceId, itemId);
-    }
-
-    private void removeBelow(long workspaceId, long parentId) {
-        for (long child : writer.childIds(workspaceId, parentId)) {
-            removeBelow(workspaceId, child);
-            writer.remove(workspaceId, child, clock.instant());
-        }
-    }
-
-    /** The work below keeps its history, so a later deletion in the tool must still find it. */
-    private void stop(long workspaceId, long itemId, long repositoryId, @Nullable Long connectionId) {
-        if (!disconnect(workspaceId, itemId, connectionId)) return;
-        stored.repository(repositoryId)
-                .ifPresent(repository ->
-                        writer.keepNativeId(workspaceId, itemId, repository.providerId(), repository.nativeId()));
-    }
-
-    /** History can keep the import alive after the last monitor ends. Only a monitor keeps the review choice. */
-    private boolean disconnect(long workspaceId, long itemId, @Nullable Long connectionId) {
-        if (connectionId == null) writer.remove(workspaceId, itemId, clock.instant());
-        else if (!writer.disconnect(workspaceId, itemId, connectionId, clock.instant())) {
-            stopRetained(workspaceId, itemId);
-            return false;
-        }
-        stops.stopped(workspaceId, itemId);
-        return true;
-    }
-
-    private void stopRetained(long workspaceId, long itemId) {
-        // Serialize the last two stops before checking what the other transaction left behind.
-        if (writer.lockIfPresent(workspaceId, itemId).isPresent() && !writer.isMonitored(workspaceId, itemId))
-            stops.stopped(workspaceId, itemId);
-    }
-
-    /** A disconnected source no longer passes the active monitor lookup. A peer can still use the same mirror. */
     @EventListener
     @Transactional
     public void onMirrorErased(ScmMirrorErasedEvent event) {
-        var connectionId = event.connectionId();
-        var sources = event.repositoryIds().stream()
-                .map(id -> new ItemIndexService.Source(ScmItemEvents.REPOSITORY.value(), id, connectionId))
-                .toList();
-        writer.idsOfSources(event.workspaceId(), sources)
-                .forEach((itemId, source) -> stop(event.workspaceId(), itemId, source.sourceId(), connectionId));
+        remove(selections.roots(event.workspaceId(),event.connectionId(),event.repositoryIds().toArray(Long[]::new)));
+    }
+
+    private void remove(List<ScmItemQueryRepository.Selection> selected) {
+        for(var row:selected) {
+            if(imports.withdraw(row.source(),row.itemId())
+                    && selections.readers(row.workspaceId(),List.of(row.itemId())).isEmpty())
+                stops.stopped(row.workspaceId(),row.itemId());
+        }
     }
 
     @EventListener
@@ -136,11 +81,12 @@ public class ScmRepositoryItemLifecycle {
         var monitored = new ArrayList<StoredRepository>();
         for (long repositoryId : repositoryIds.stream().distinct().sorted().toList()) {
             if (!stored.monitors(workspaceId, connectionId, repositoryId, false)) {
-                writer.findOnConnection(workspaceId, connectionId, ScmItemEvents.REPOSITORY.value(), repositoryId)
-                        .ifPresent(item -> {
-                            if (retainIndex) stopRetained(workspaceId, item.itemId());
-                            else stop(workspaceId, item.itemId(), repositoryId, connectionId);
-                        });
+                var held=selections.roots(workspaceId,connectionId,new Long[]{repositoryId});
+                if(!retainIndex) remove(held);
+                else for(var row:held) {
+                    if(stored.claimReaders(access.require(repositoryId),workspaceId).isEmpty())
+                        stops.stopped(workspaceId,row.itemId());
+                }
                 continue;
             }
             stored.claimForIndex(repositoryId);
@@ -152,20 +98,11 @@ public class ScmRepositoryItemLifecycle {
         }
         var providers = access.providersFor(monitored);
         for (var repository : monitored) {
-            long repositoryId = repository.id();
             try {
-                access.authorize(
-                        workspaceId,
-                        connectionId,
-                        repository,
-                        Objects.requireNonNull(providers.get(repository.providerId())));
+                work.reconcile(work.select(workspaceId,connectionId,repository,Objects.requireNonNull(providers.get(repository.providerId()))));
             } catch (ItemCaptureException denied) {
-                if (denied.code() == ItemCaptureCode.ITEM_NOT_VISIBLE) continue;
-                throw denied;
+                if (denied.code() != ItemCaptureCode.ITEM_NOT_VISIBLE) throw denied;
             }
-            var item = writer.importRoot(
-                    new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, repositoryId, null), connectionId);
-            work.reconcile(writer.reconnect(item, connectionId));
         }
     }
 }

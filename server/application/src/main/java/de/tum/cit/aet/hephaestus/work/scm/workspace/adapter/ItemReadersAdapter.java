@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.adapter;
 
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
+
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.contract.ItemReaders;
@@ -33,6 +35,7 @@ class ItemReadersAdapter implements ItemReaders {
     private static final Set<String> PLACES = Set.of(ScmItemEvents.ISSUE.value(), ScmItemEvents.PULL_REQUEST.value());
 
     private final WorkItems work;
+    private final ScmItemQueryRepository places;
     private final RepositoryReadAccess access;
     private final StoredWorkReader stored;
     private final IdentityProviderLookup providers;
@@ -73,18 +76,12 @@ class ItemReadersAdapter implements ItemReaders {
 
     private Map<Long, Located> locate(long workspaceId, Set<Long> ids) {
         var items = present(workspaceId, ids);
-        var repositoryItems = new HashMap<Long, Long>();
-        for (long id : items.keySet()) {
-            Long repository = work.repositoryItemId(workspaceId, id);
-            if (repository != null) repositoryItems.put(id, repository);
-        }
-        var parents = present(workspaceId, Set.copyOf(repositoryItems.values()));
         var located = new HashMap<Long, Located>();
-        repositoryItems.forEach((id, repository) -> {
-            var parent = parents.get(repository);
-            if (parent != null && parent.sourceId() != null)
-                located.put(id, new Located(Objects.requireNonNull(items.get(id)), parent.sourceId()));
-        });
+        if(!items.isEmpty()) for(var row:places.nodes(workspaceId,List.copyOf(items.keySet()))) {
+            var item=items.get(row.getId());
+            if(item!=null && row.getConnectedProviderId()!=null && Objects.equals(item.connectionId(),row.getConnectionId()))
+                located.put(row.getId(),new Located(item,row.getRepositoryId()));
+        }
         return located;
     }
 

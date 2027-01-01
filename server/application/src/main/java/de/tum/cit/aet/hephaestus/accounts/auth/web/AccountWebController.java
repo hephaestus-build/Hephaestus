@@ -105,10 +105,12 @@ public class AccountWebController {
             ConsentService.ConsentStatusDTO consent) {}
 
     /** A provider instance the current user is linked to: its type and server-url origin, or an OIDC provider's issuer. */
-    public record LinkedProviderDTO(String type, @Nullable String serverUrl) {}
+    public record LinkedProviderDTO(
+            long serverId, String type, @Nullable String serverUrl) {}
 
     public record IdentityViewDTO(
             @NonNull Long id,
+            long serverId,
             @NonNull String providerType,
             @Nullable IdentityProviderUse use,
 
@@ -140,8 +142,11 @@ public class AccountWebController {
         var instances = instances(identities);
         List<LinkedProviderDTO> linkedProviders = identities.stream()
                 .map(identity -> Objects.requireNonNull(instances.get(identity.getProviderId())))
+                .filter(provider -> !provider.workspaceOnly())
                 .map(provider -> new LinkedProviderDTO(
-                        provider.type().name(), provider.address().orElse(null)))
+                        provider.id(),
+                        provider.type().name(),
+                        provider.address().orElse(null)))
                 .distinct()
                 .toList();
         return ResponseEntity.ok(new CurrentUserViewDTO(
@@ -263,8 +268,9 @@ public class AccountWebController {
                 : provider.type() == IdentityProviderType.OIDC ? issuerNames.get(provider.id()) : null;
         return new IdentityViewDTO(
                 il.getId(),
+                provider.id(),
                 providerType,
-                IdentityProviderUse.forIdentity(providerType),
+                IdentityProviderUse.forIdentity(provider),
                 canDisconnect,
                 il.getProviderUserKey(),
                 profile == null ? null : profile.login(),

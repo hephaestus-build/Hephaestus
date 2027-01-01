@@ -26,13 +26,13 @@ import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppression;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -374,7 +374,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRegisterAndEraseAnOutlineOnlyPersonAndMatchANewEquivalentConnection(@Autowired ItemIndexService items) {
+    void shouldRegisterAndEraseAnOutlineOnlyPersonAndMatchANewEquivalentConnection() {
         databaseTestUtils.cleanDatabase();
         String host = UUID.randomUUID() + ".example.test";
         String sourceUrl = "HTTPS://" + host.toUpperCase(Locale.ROOT) + ":443/";
@@ -421,10 +421,10 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
         var mirrored = document(second, "native-42", "needle needle needle");
         var other = document(second, "native-84", "needle");
         long workspaceId = second.getWorkspaceId();
-        var restricted = items.importRoot(
-                new ItemRegistration(workspaceId, DocumentEvents.DOCUMENT, mirrored.getId(), null), second.getId());
-        var allowed = items.importRoot(
-                new ItemRegistration(workspaceId, DocumentEvents.DOCUMENT, other.getId(), null), second.getId());
+        var restricted = new ItemRef(
+                workspaceId, Objects.requireNonNull(mirrored.getItemId()), DocumentEvents.DOCUMENT, second.getId());
+        var allowed = new ItemRef(
+                workspaceId, Objects.requireNonNull(other.getItemId()), DocumentEvents.DOCUMENT, second.getId());
         assertThat(sources.document(restricted)).isEqualTo(SourceSuppression.PERSON_RESTRICTED);
         assertThat(sources.document(allowed)).isEqualTo(SourceSuppression.NONE);
         assertThat(documents.searchByRelevance(
@@ -489,6 +489,9 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
         doc.setWorkspaceId(connection.getWorkspaceId());
         doc.setConnectionId(Objects.requireNonNull(connection.getId()));
         doc.setDocumentId(UUID.randomUUID().toString());
+        doc.setItemId(WorkFixtures.supply(
+                        doc.getWorkspaceId(), doc.getConnectionId(), DocumentEvents.DOCUMENT, doc.getDocumentId(), null)
+                .itemId());
         doc.setCollectionId(UUID.randomUUID().toString());
         doc.setCreatedBySubject(nativeSubject);
         doc.setTitle("Source document");

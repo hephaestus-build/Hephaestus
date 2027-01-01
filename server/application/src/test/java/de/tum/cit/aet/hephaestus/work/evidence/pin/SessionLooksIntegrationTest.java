@@ -17,6 +17,8 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
+import tools.jackson.databind.node.JsonNodeFactory;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
@@ -46,10 +48,10 @@ class SessionLooksIntegrationTest extends BaseIntegrationTest {
     private SharedEventRecorder events;
 
     private final long account = positiveId();
-    private final long first = positiveId();
-    private final long later = positiveId();
+    @Autowired
+    private ArtifactRecords records;
     private final PersonScope person =
-            new PersonScope(account, List.of(), List.of(), List.of(), List.of(), List.of(first, later));
+            new PersonScope(account, List.of(), List.of());
     private long worked;
     private long other;
 
@@ -57,9 +59,9 @@ class SessionLooksIntegrationTest extends BaseIntegrationTest {
     void seed() {
         worked = workspace();
         other = workspace();
-        item(worked, later, LATER);
-        item(worked, first, FIRST);
-        item(other, positiveId(), FIRST);
+        copy(worked, account, LATER);
+        copy(worked, account, FIRST);
+        copy(other, positiveId(), FIRST);
         for (long workspace : List.of(worked, other))
             transactions.executeWithoutResult(_ -> {
                 owners.ofWorkspaceJob(workspace);
@@ -92,7 +94,7 @@ class SessionLooksIntegrationTest extends BaseIntegrationTest {
         var frozen = asPerson(store -> store.select(person));
         transactions.executeWithoutResult(_ -> {
             owners.ofWorkspaceJob(worked);
-            jdbc.update("DELETE FROM item WHERE workspace_id=?", worked);
+            jdbc.update("DELETE FROM artifact WHERE workspace_id=?", worked);
         });
         assertThat(asPerson(store -> store.select(person)).rows()).isEmpty();
 
@@ -140,14 +142,14 @@ class SessionLooksIntegrationTest extends BaseIntegrationTest {
         return id;
     }
 
-    private void item(long workspace, long source, Instant created) {
-        transactions.executeWithoutResult(_ -> {
-            owners.ofWorkspaceJob(workspace);
-            jdbc.update("""
-                    INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at)
-                    VALUES (?,'scm.pull_request','GITHUB',?,?)
-                    """, workspace, source, created.atOffset(ZoneOffset.UTC));
-        });
+    private void copy(long workspace, long reader, Instant created) {
+        var id = UUID.randomUUID();
+        var metadata = new ArtifactIndex.Metadata("input", "part", JsonNodeFactory.instance.objectNode(),
+                1, List.of(reader), List.of("origin"), null);
+        assertThat(records.begin(workspace, id.toString(), id, null, metadata)).isTrue();
+        records.inWorkspace(workspace, () -> jdbc.update(
+                "UPDATE artifact SET created_at=? WHERE workspace_id=? AND id=?",
+                created.atOffset(ZoneOffset.UTC), workspace, id));
     }
 
     private static long positiveId() {

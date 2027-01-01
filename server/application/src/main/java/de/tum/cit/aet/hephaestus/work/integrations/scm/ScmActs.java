@@ -62,19 +62,15 @@ public class ScmActs {
                 .unwrap(Session.class)
                 .createNativeQuery("""
                     WITH readable AS MATERIALIZED (
-                        SELECT item_id,kind,source_id,parent_id,files FROM\s""" + ReadableItems.FROM + """
+                        SELECT item_id,kind,work_id,repository_item_id,connection_id,files FROM\s""" + ReadableItems.FROM + """
                          WHERE readable_item.source_tool=:tool
                     ), act AS (""" + acts + """
                     ), latest AS MATERIALIZED (
                         SELECT item_id,kind,person,max(at) AS at FROM act WHERE at>=:from AND at<:to
                         GROUP BY item_id,kind,person,date_trunc('day',at AT TIME ZONE 'UTC')
-                    ), place(parent_id,connection_id) AS MATERIALIZED (
-                        SELECT p.parent_id,(SELECT s.connection_id FROM item_source s WHERE s.item_id=p.parent_id)
-                        FROM (SELECT DISTINCT r.parent_id FROM latest l JOIN readable r ON r.item_id=l.item_id) p
                     )
-                    SELECT r.item_id,r.kind AS item_kind,r.source_id,r.parent_id,own.connection_id,l.kind AS act,l.person,l.at
+                    SELECT r.item_id,r.kind AS item_kind,r.work_id,r.repository_item_id,r.connection_id,l.kind AS act,l.person,l.at
                     FROM latest l JOIN readable r ON r.item_id=l.item_id
-                    JOIN place own ON own.parent_id=r.parent_id AND own.connection_id IS NOT NULL
                     """, Object[].class)
                 .setParameter("tool", tool.name())
                 .setParameter("from", from)

@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.integrations.outline.item;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -15,10 +14,9 @@ import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -29,7 +27,8 @@ class OutlineDocumentEventRecorderTest extends BaseUnitTest {
     private final ConnectionLocks locks = mock(ConnectionLocks.class);
     private final Access grant = OutlineClientFixture.access(
             5L, "team", "https://wiki.example.com", new ConnectionFencingToken(71L, IntegrationKind.OUTLINE, 2L, 3L));
-    private final OutlineDocumentEventRecorder recorder = new OutlineDocumentEventRecorder(items, locks);
+    private final OutlineDocumentRepository documents = mock();
+    private final OutlineDocumentEventRecorder recorder = new OutlineDocumentEventRecorder(items, documents, locks);
     private static final Instant AT = Instant.parse("2026-08-07T09:00:00Z");
 
     @Test
@@ -45,8 +44,7 @@ class OutlineDocumentEventRecorderTest extends BaseUnitTest {
     void shouldReturnTheDurableEventIdentityWhenTheProviderPublishesADocument() {
         when(locks.share(5L, ConnectionFencingToken.from(grant.grant()))).thenReturn(true);
         UUID id = UUID.randomUUID();
-        when(items.importRoot(any(), eq(71L)))
-                .thenReturn(new ItemRef(5L, 72L, DocumentEvents.DOCUMENT, 71L));
+        when(documents.selected(5L, 71L, 11L)).thenReturn(java.util.Optional.of(72L));
         when(items.record(any())).thenReturn(id);
         assertThat(recorder.record(
                         grant, snapshot("body-hash"), "documents.publish", AT, FoundBy.WEBHOOK, EventSteps.untracked()))

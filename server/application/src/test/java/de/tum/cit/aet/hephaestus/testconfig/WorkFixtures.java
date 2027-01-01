@@ -18,6 +18,28 @@ import org.springframework.transaction.support.TransactionTemplate;
 public final class WorkFixtures {
     private WorkFixtures() {}
 
+    /** A test with more than one connection of the tool must say which one supplies the work. */
+    public static long active(long workspaceId, ItemKind kind) {
+        String tool = Objects.requireNonNull(kind.sourceTool());
+        return write(jdbc -> jdbc.sql("""
+                SELECT id FROM connection WHERE workspace_id=? AND kind=? AND state='ACTIVE'
+                """).params(workspaceId, tool).query(Long.class).optional().orElseGet(() -> {
+            String origin = switch (tool) {
+                case "GITHUB" -> "https://github.com";
+                case "GITLAB" -> "https://gitlab.example.test";
+                case "SLACK" -> "https://slack.com";
+                case "OUTLINE" -> "https://docs.example.test";
+                default -> throw new IllegalArgumentException("Select the connection for " + tool);
+            };
+            return jdbc.sql("""
+                    INSERT INTO connection(workspace_id,kind,credentials_associated_data,state,config,server_url,origin)
+                    VALUES (?,?,gen_random_uuid()::text,'ACTIVE',
+                      CASE WHEN ?='GITHUB' THEN '{"mode":"GITHUB_PAT"}'::jsonb ELSE '{}'::jsonb END,
+                      CASE WHEN ?='SLACK' THEN NULL ELSE ? END,?) RETURNING id
+                    """).params(workspaceId,tool,tool,tool,origin,origin).query(Long.class).single();
+        }));
+    }
+
     public static ItemRef supply(long workspaceId,long connectionId,ItemKind kind,String nativeId,@Nullable Long parentItemId) {
         return write(jdbc -> {
             var owner = source(jdbc,workspaceId,connectionId);
@@ -39,10 +61,17 @@ public final class WorkFixtures {
                 .params(workspaceId,connectionId).query(String.class).single();
         // Fixtures that persisted a connection directly skipped server registration at activation.
         jdbc.sql("""
+                INSERT INTO integration_server(organization_id,type,server_url)
+                SELECT w.organization_id,c.kind,coalesce(c.server_url,c.origin)
+                FROM connection c JOIN workspace w ON w.id=c.workspace_id
+                WHERE c.workspace_id=? AND c.id=? AND c.server_id IS NULL
+                ON CONFLICT (organization_id,workspace_id,type,server_url) DO NOTHING
+                """).params(workspaceId,connectionId).update();
+        jdbc.sql("""
                 UPDATE connection c SET server_id=s.id FROM integration_server s,workspace w
                 WHERE c.workspace_id=? AND c.id=? AND c.server_id IS NULL AND w.id=c.workspace_id
                     AND s.organization_id=w.organization_id AND s.workspace_id IS NULL
-                    AND s.type=c.kind AND s.server_url=c.server_url
+                    AND s.type=c.kind AND s.server_url=coalesce(c.server_url,c.origin)
                 """).params(workspaceId,connectionId).update();
         return new WorkspaceConnectionRef(IntegrationKind.fromName(tool),workspaceId,null,connectionId);
     }

@@ -35,7 +35,6 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonito
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackParticipantConsentRepository;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRows;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelErasure;
@@ -62,6 +61,7 @@ import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -78,7 +78,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -103,7 +102,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -176,7 +174,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
     void shouldKeepTheTransactionUsableWhenThePinnedSourceChanged() {
         var fixture = fixture();
         var pinned = source.pin(fixture.item(), null);
-        var thread = threads.findById(Objects.requireNonNull(fixture.item().sourceId()))
+        var thread = threads.findById(Objects.requireNonNull(threads.threadId(fixture.item())))
                 .orElseThrow();
         thread.setLastTs("1730000001.000001");
         threads.saveAndFlush(thread);
@@ -188,7 +186,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
 
         assertThat(rollbackOnly).isFalse();
         Objects.requireNonNull(entities).clear();
-        assertThat(threads.findById(Objects.requireNonNull(fixture.item().sourceId()))
+        assertThat(threads.findById(Objects.requireNonNull(threads.threadId(fixture.item())))
                         .orElseThrow()
                         .getLastTs())
                 .isEqualTo("1730000001.000001");
@@ -586,7 +584,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         var fixture = fixture();
         var pinned = source.pin(fixture.item(), null);
         long workspaceId = fixture.item().workspaceId();
-        long threadId = Objects.requireNonNull(fixture.item().sourceId());
+        long threadId = Objects.requireNonNull(threads.threadId(fixture.item()));
         Instant at = Instant.now();
         var review = reviews.saveAndFlush(Review.builder()
                 .id(UUID.randomUUID())
@@ -1009,15 +1007,15 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         }
 
         @ParameterizedTest
-        @CsvSource({"CHANNEL,false", "CHANNEL,true", "RETENTION,false", "RETENTION,true"})
-        void shouldLetTheErasureWaitForTheSweepAndEndTheItemThatItOffered(Erasure erasure, boolean known) {
-            long ws = settledThread(known);
+        @EnumSource(Erasure.class)
+        void shouldLetTheErasureWaitForTheSweepAndEndTheItemThatItOffered(Erasure erasure) {
+            long ws = settledThread();
 
             var met = meetings.meet(
-                    Tx.stopping(scheduler::sweepNow, "item_connect("), Tx.running(() -> erase(erasure, ws)));
+                    Tx.stopping(scheduler::sweepNow, "INSERT INTO item_event"), Tx.running(() -> erase(erasure, ws)));
 
             assertThat(met.secondWaited())
-                    .as("the sweep holds the channel before it holds the item")
+                    .as("the sweep holds the channel until it records the event")
                     .isTrue();
             assertThat(met.first()).isEqualTo(1);
             assertThat(count("item", ws)).isEqualTo(1);
@@ -1025,9 +1023,9 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         }
 
         @ParameterizedTest
-        @CsvSource({"CHANNEL,false", "CHANNEL,true", "RETENTION,false", "RETENTION,true"})
-        void shouldKeepNoItemWhenTheSweepWaitsForTheErasure(Erasure erasure, boolean known) {
-            long ws = settledThread(known);
+        @EnumSource(Erasure.class)
+        void shouldKeepNoSelectionWhenTheSweepWaitsForTheErasure(Erasure erasure) {
+            long ws = settledThread();
 
             var met = meetings.meet(Tx.stopping(() -> erase(erasure, ws), FENCE), Tx.running(scheduler::sweepNow));
 
@@ -1035,14 +1033,14 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                     .as("the erasure holds the channel before the sweep")
                     .isTrue();
             assertThat(met.second()).isZero();
-            assertThat(count("item", ws)).isEqualTo(known ? 1 : 0);
+            assertThat(count("item", ws)).isOne();
             assertThat(count("item_event", ws)).isZero();
             assertNothingLeft(ws);
         }
 
         @Test
-        void shouldWriteNoItemWhenTheConnectionEndsBeforeTheSweepWrites() {
-            long ws = settledThread(false);
+        void shouldWriteNoEventWhenTheConnectionEndsBeforeTheSweepWrites() {
+            long ws = settledThread();
 
             var met = meetings.meet(
                     Tx.stopping(
@@ -1063,14 +1061,13 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                     .as("the sweep waits for the end of the connection")
                     .isTrue();
             assertThat(met.second()).isZero();
-            assertThat(count("item", ws)).isZero();
+            assertThat(count("item", ws)).isOne();
             assertThat(count("item_event", ws)).isZero();
         }
 
-        private long settledThread(boolean known) {
+        private long settledThread() {
             return Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
                 var item = fixture(true).item();
-                if (!known) jdbc.update("DELETE FROM item WHERE workspace_id=?", item.workspaceId());
                 return item.workspaceId();
             }));
         }
@@ -1091,10 +1088,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
             assertThat(jdbc.queryForObject(
                             "SELECT count(*) FROM item WHERE workspace_id=? AND removed_at IS NULL", Long.class, ws))
                     .isZero();
-            assertThat(jdbc.queryForObject(
-                            "SELECT count(*) FROM item_connection WHERE workspace_id=? AND ended_at IS NULL",
-                            Long.class,
-                            ws))
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM item_connection WHERE workspace_id=?", Long.class, ws))
                     .isZero();
         }
 
@@ -1130,24 +1124,26 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                 .orElseGet(() -> providers.save(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com")));
         long first = human(workspace, Objects.requireNonNull(provider.getId()), teamId, "U1");
         long second = human(workspace, Objects.requireNonNull(provider.getId()), teamId, "U2");
-        var thread = new SlackThread();
-        thread.setSlackTeamId(teamId);
-        thread.setConnectionId(connection.getId());
-        thread.setWorkspaceId(workspaceId);
-        thread.setSlackChannelId("C1");
-        thread.setSlackThreadTs("1700000000.000000");
-        thread.setLastTs(eligibleForSweep ? "1700000003.000000" : "1700000001.000000");
-        thread.setMessageCount(eligibleForSweep ? 4 : 2);
-        thread.setParticipantAccountIds(new long[] {first, second});
-        threads.saveAndFlush(thread);
+        channels.flush();
+        String root = "1700000000.000000";
+        var item =
+                WorkFixtures.supply(workspaceId, connection.getId(), ThreadEvents.THREAD, teamId + "/C1/" + root, null);
+        threads.upsertOnMessage(workspaceId, teamId, "C1", root, root, first);
+        threads.upsertOnMessage(workspaceId, teamId, "C1", root, "1700000001.000000", second);
+        if (eligibleForSweep) {
+            threads.upsertOnMessage(workspaceId, teamId, "C1", root, "1700000002.000000", first);
+            threads.upsertOnMessage(workspaceId, teamId, "C1", root, "1700000003.000000", second);
+        }
         message(workspaceId, teamId, first, "U1", "1700000000.000000", "First turn");
         message(workspaceId, teamId, second, "U2", "1700000001.000000", "Second turn");
         if (eligibleForSweep) {
             message(workspaceId, teamId, first, "U1", "1700000002.000000", "Third turn");
             message(workspaceId, teamId, second, "U2", "1700000003.000000", "Fourth turn");
         }
-        var item = items.importRoot(
-                new ItemRegistration(workspaceId, ThreadEvents.THREAD, thread.getId(), null), connection.getId());
+        var thread = threads.findByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackThreadTs(
+                        workspaceId, teamId, "C1", root)
+                .orElseThrow();
+        assertThat(thread.getItemId()).isEqualTo(item.itemId());
         return new Fixture(item, second, Objects.requireNonNull(provider.getId()), teamId);
     }
 
