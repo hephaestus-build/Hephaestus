@@ -183,6 +183,14 @@ public class Connection {
     @Column(name = "activated_at")
     private @Nullable Instant activatedAt;
 
+    @Column(name = "repository_selection_generation", nullable = false)
+    @ColumnDefault("0")
+    private long repositorySelectionGeneration;
+
+    void selectionChanged() {
+        repositorySelectionGeneration++;
+    }
+
     // Changes whenever the connection starts or ends.
     @Column(name = "lifecycle_generation", nullable = false)
     @ColumnDefault("0")
