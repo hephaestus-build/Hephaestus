@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.auth.oauth;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -48,7 +49,11 @@ public class AdminBootstrapPolicy {
      *     Empty allowlist or a null registration returns {@code false} (fail-closed).
      */
     public boolean shouldPromote(@Nullable String registrationId, @Nullable String subject, @Nullable String login) {
-        if (!isConfigured() || registrationId == null) {
+        if (!isConfigured()
+                || registrationId == null
+                || !OrganizationContext.current()
+                        .map(OrganizationContext::first)
+                        .orElse(false)) {
             return false;
         }
         if (subject != null && subjectKeys.contains(registrationId + ":" + subject)) {

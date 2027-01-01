@@ -397,6 +397,7 @@ public class AccountProvisioningService {
                 && adminBootstrapPolicy.shouldPromote(registrationId, subject, login)) {
             boolean hadAdministrator = accountRepository.lockBootstrapAndCheckAdministratorHistory();
             account.setAppRole(Account.AppRole.APP_ADMIN);
+            if (!hadAdministrator) account.setOrganizationAdmin(true);
             accountRepository.save(account);
             if (hadAdministrator)
                 eventPublisher.publishEvent(RoleChangedEvent.instanceAdmin(
