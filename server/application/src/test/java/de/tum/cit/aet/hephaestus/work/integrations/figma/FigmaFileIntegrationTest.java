@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
+import de.tum.cit.aet.hephaestus.work.evidence.pin.InMemoryEvidenceObjects;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -65,6 +66,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webclient.WebClientCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.core.io.buffer.DefaultDataBufferFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -121,6 +123,12 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @TestConfiguration(proxyBeanMethods = false)
     static class RecordedFigma {
+        @Bean
+        @Primary
+        InMemoryEvidenceObjects evidenceObjects() {
+            return new InMemoryEvidenceObjects();
+        }
+
         private final AtomicInteger renewals = new AtomicInteger();
         private final AtomicInteger renewedReads = new AtomicInteger();
         private volatile CountDownLatch refreshing = new CountDownLatch(0);
