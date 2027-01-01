@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Work;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.GitHubGraphQlFragments;
@@ -70,6 +71,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -163,6 +165,13 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
     @MockitoBean
     private GitHubGraphQlClientProvider gitHubClients;
 
+    /** Each call is a request of the workspace that it names. */
+    @BeforeEach
+    void callInTheNamedWorkspace() {
+        monitorService = fixtureSql.asWorkspaceCaller(monitorService);
+        directory = fixtureSql.asWorkspaceCaller(directory);
+    }
+
     @Test
     void shouldRefuseAGitLabAddWhoseTokenCannotReadTheSharedMirrorAndKeepTheAuthorizedWorkspace() {
         String origin = "https://manual-authority.gitlab.example.test";
@@ -209,8 +218,9 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         // A holds the repository on its own authority: the monitor and the event every admitted Add publishes.
         long heldBy = WorkspaceTestFixtures.sourceId(authorized.getId());
         StoredWorkFixtures.connect(proof, authorized.getId(), heldBy, shared);
-        transactions.executeWithoutResult(status -> publisher.publishEvent(
-                new RepositoryMonitoringChangedEvent(authorized.getId(), heldBy, List.of(shared.id()))));
+        OrganizationJobs.workspace(authorized.getId())
+                .run(() -> transactions.executeWithoutResult(status -> publisher.publishEvent(
+                        new RepositoryMonitoringChangedEvent(authorized.getId(), heldBy, List.of(shared.id())))));
         allowReader(authorized, shared);
         assertThat(directoryText(authorized)).contains(ISSUE_TITLE, PULL_TITLE);
         // B's own token: GitHub resolves no such repository for it, whatever it is asked about this path.
@@ -555,6 +565,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         connection.setDisplayName(workspace.getAccountLogin());
         ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
+        WorkFixtures.registerServer(workspace.getId(), Objects.requireNonNull(connection.getId()));
         return workspace;
     }
 

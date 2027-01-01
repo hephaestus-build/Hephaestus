@@ -122,6 +122,8 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
+        // A request reaches these services in the workspace of its address.
+        trials = fixtureSql.asWorkspaceCaller(trials);
         scenario = fixtureSql.first().bind().call(data::scenario);
     }
 
@@ -483,7 +485,8 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReadTheOrderedTrialRowsOnlyInTheirWorkspace(@Autowired TrialReviews reads) {
+    void shouldReadTheOrderedTrialRowsOnlyInTheirWorkspace(@Autowired TrialReviews stored) {
+        var reads = fixtureSql.asWorkspaceCaller(stored);
         long workspace = scenario.workspace().getId();
         long other = data.inAnotherWorkspace(scenario).workspace().getId();
         var pending = admissions.pending(

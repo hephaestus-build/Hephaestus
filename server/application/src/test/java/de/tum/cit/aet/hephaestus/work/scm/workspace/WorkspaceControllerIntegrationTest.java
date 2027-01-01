@@ -72,6 +72,8 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @BeforeEach
     void setUpAdminIdentity() {
+        workspaceRepositoryMonitorService = fixtureSql.asWorkspaceCaller(workspaceRepositoryMonitorService);
+        gitLabStoppedProjectService = fixtureSql.asWorkspaceCaller(gitLabStoppedProjectService);
         persistUser("admin");
     }
 
@@ -766,7 +768,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Test
     @WithAdminUser
-    void patchingStatusOnPurgedWorkspaceReturnsConflictProblemDetail() {
+    void shouldAnswerAPurgedWorkspaceAsAnUnknownOneBecauseThePurgeEndedEveryMembership() {
         User owner = persistUser("purged-owner");
         Workspace workspace = createWorkspace("purged-space", "Purged", "purged", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
@@ -780,7 +782,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .bodyValue(new UpdateWorkspaceStatusRequestDTO(Workspace.WorkspaceStatus.ACTIVE))
                 .exchange()
                 .expectStatus()
-                .isEqualTo(HttpStatus.CONFLICT)
+                .isNotFound()
                 .expectHeader()
                 .contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
                 .expectBody(ProblemDetail.class)
@@ -788,8 +790,10 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .getResponseBody();
 
         assertThat(problem).isNotNull();
-        assertThat(problem.getTitle()).isEqualTo("Workspace lifecycle violation");
-        assertThat(problem.getDetail()).contains("purged");
+        assertThat(problem.getTitle()).isEqualTo("Resource not found");
+        assertThat(problem.getDetail()).contains("purged-space");
+        assertThat(workspaceRepository.findById(workspace.getId()).orElseThrow().getStatus())
+                .isEqualTo(Workspace.WorkspaceStatus.PURGED);
     }
 
     @Test

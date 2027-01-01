@@ -290,6 +290,9 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
+        // The purge and the disconnect run in the workspace that they erase.
+        eraser = fixtureSql.asWorkspaceCaller(eraser);
+        scmWorkspacePurgeAdapter = fixtureSql.asWorkspaceCaller(scmWorkspacePurgeAdapter);
 
         gitProvider = gitProviderRepository
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
@@ -379,6 +382,15 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
                         null)
                 .itemId());
         slackThread.setCreatedAt(Instant.now());
+        jdbcTemplate.update(
+                """
+                INSERT INTO slack.channel (workspace_id, connection_id, server_id, slack_team_id, slack_channel_id)
+                VALUES (?, ?, ?, 'T1', ?)
+                """,
+                tenantA.getId(),
+                slack,
+                WorkFixtures.slackServer(tenantA.getId()),
+                slackThread.getSlackChannelId());
         slackThreadRepository.save(slackThread);
 
         SyncJob syncJob = new SyncJob();
@@ -448,6 +460,15 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
                         null)
                 .itemId());
         slackThread.setCreatedAt(Instant.now());
+        jdbcTemplate.update(
+                """
+                INSERT INTO slack.channel (workspace_id, connection_id, server_id, slack_team_id, slack_channel_id)
+                VALUES (?, ?, ?, 'T1', ?)
+                """,
+                tenantA.getId(),
+                slack,
+                WorkFixtures.slackServer(tenantA.getId()),
+                slackThread.getSlackChannelId());
         slackThreadRepository.save(slackThread);
         long slackThreadsBefore = countRows("slack.thread");
 
@@ -619,7 +640,12 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
     /** What the end of the workspace's connection erases, in its transaction. */
     private void disconnect(Workspace tenant) {
         Connection connection = source(tenant);
-        transactions.executeWithoutResult(status -> connectionErasures.erase(new WorkspaceConnectionRef(
-                connection.getKind(), tenant.getId(), connection.getProviderAccountId(), connection.getId())));
+        OrganizationJobs.workspace(tenant.getId())
+                .run(() ->
+                        transactions.executeWithoutResult(status -> connectionErasures.erase(new WorkspaceConnectionRef(
+                                connection.getKind(),
+                                tenant.getId(),
+                                connection.getProviderAccountId(),
+                                connection.getId()))));
     }
 }

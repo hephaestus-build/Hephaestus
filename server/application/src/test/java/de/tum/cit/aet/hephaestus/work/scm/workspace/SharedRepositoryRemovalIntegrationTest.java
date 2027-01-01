@@ -49,6 +49,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -129,6 +130,12 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
     @FixtureSql.Rows
     private JdbcTemplate fixtureRows;
 
+    /** Each call is a job of the workspace that it names. */
+    @BeforeEach
+    void callInTheNamedWorkspace() {
+        eraser = fixtureSql.asWorkspaceCaller(eraser);
+    }
+
     private record Tenant(long installationId, long workspaceId) {}
 
     private record Mirror(Repository repository, long issueId, long commitId) {
@@ -168,7 +175,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         var provider = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, url));
         long ended = Objects.requireNonNull(fixtureRows.queryForObject("""
             INSERT INTO connection(workspace_id,kind,credentials_associated_data,state,config,server_url,origin)
-            VALUES (?,'GITHUB',gen_random_uuid()::text,'DISCONNECTED','{"mode":"GITHUB_PAT"}',?,?) RETURNING id
+            VALUES (?,'GITHUB',gen_random_uuid()::text,'ACTIVE','{"mode":"GITHUB_PAT"}',?,?) RETURNING id
             """, Long.class, workspaceId, url, url));
         long retired = Objects.requireNonNull(fixtureRows.queryForObject(
                 """
@@ -182,6 +189,8 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
                 """, workspaceId, ended, provider.getId(), current.repository().getNativeId());
         long keptItem = importWithEvidence(workspaceId, active, stopped.id());
         long oldItem = importWithEvidence(workspaceId, ended, retired);
+        fixtureRows.update(
+                "UPDATE connection SET state='DISCONNECTED' WHERE workspace_id=? AND id=?", workspaceId, ended);
         long keptTeam = linkedTeam(workspaceId, active, current.repository().getServerId());
         long oldTeam = linkedTeam(workspaceId, ended, Objects.requireNonNull(provider.getId()));
 
@@ -192,12 +201,13 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
 
         var ref = new WorkspaceConnectionRef(IntegrationKind.GITHUB, workspaceId, null, ended);
         for (int attempt = 0; attempt < 2; attempt++) {
-            transactions.executeWithoutResult(status -> {
-                assertThat(workspaceLocks.lock(workspaceId)).isPresent();
-                eraser.hold(ref);
-                context.exclude(List.of(workspaceId));
-                eraser.erase(ref);
-            });
+            OrganizationJobs.workspace(workspaceId)
+                    .run(() -> transactions.executeWithoutResult(status -> {
+                        assertThat(workspaceLocks.lock(workspaceId)).isPresent();
+                        eraser.hold(ref);
+                        context.exclude(List.of(workspaceId));
+                        eraser.erase(ref);
+                    }));
             assertThat(repositories.existsById(retired)).isFalse();
             assertThat(eraser.repositoryIds(workspaceId, null)).containsExactlyInAnyOrder(current.id(), stopped.id());
             assertThat(evidence(workspaceId, oldItem)).isEqualTo("ERASED");
@@ -257,7 +267,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         Tenant first = tenantMonitoring(mirror);
         Tenant second = tenantMonitoring(mirror);
 
-        removeAtTheSameTime(() -> remove(first, mirror), () -> remove(second, mirror));
+        removeAtTheSameTime(first, () -> remove(first, mirror), second, () -> remove(second, mirror));
 
         assertErased(mirror);
     }
@@ -269,7 +279,9 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         Tenant second = tenantMonitoring(mirror);
 
         removeAtTheSameTime(
+                first,
                 () -> eraser.eraseWorkspaceScmMirror(first.workspaceId()),
+                second,
                 () -> eraser.eraseWorkspaceScmMirror(second.workspaceId()));
 
         assertErased(mirror);
@@ -281,7 +293,11 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         Tenant erased = tenantMonitoring(mirror);
         Tenant stopping = tenantMonitoring(mirror);
 
-        removeAtTheSameTime(() -> eraser.eraseWorkspaceScmMirror(erased.workspaceId()), () -> remove(stopping, mirror));
+        removeAtTheSameTime(
+                erased,
+                () -> eraser.eraseWorkspaceScmMirror(erased.workspaceId()),
+                stopping,
+                () -> remove(stopping, mirror));
 
         assertErased(mirror);
     }
@@ -293,7 +309,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         Tenant second = tenantMonitoring(mirror);
         Tenant keeping = tenantMonitoring(mirror);
 
-        removeAtTheSameTime(() -> remove(first, mirror), () -> remove(second, mirror));
+        removeAtTheSameTime(first, () -> remove(first, mirror), second, () -> remove(second, mirror));
 
         assertThat(repositories.findById(mirror.id())).isPresent();
         assertThat(issues.existsById(mirror.issueId())).isTrue();
@@ -331,8 +347,12 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
     void shouldUnindexAMovedRepositoryInEachWayThatAMonitorIsRemoved(MonitorRemoval way) {
         Mirror mirror = mirror();
         Tenant tenant = tenantMonitoring(mirror);
-        transactions.executeWithoutResult(status -> events.publishEvent(new RepositoryMonitoringChangedEvent(
-                tenant.workspaceId(), WorkspaceTestFixtures.sourceId(tenant.workspaceId()), List.of(mirror.id()))));
+        OrganizationJobs.workspace(tenant.workspaceId())
+                .run(() -> transactions.executeWithoutResult(
+                        status -> events.publishEvent(new RepositoryMonitoringChangedEvent(
+                                tenant.workspaceId(),
+                                WorkspaceTestFixtures.sourceId(tenant.workspaceId()),
+                                List.of(mirror.id())))));
         assertThat(isIndexed(mirror)).isTrue();
         var moved = monitors.findOneByWorkspaceIdAndConnectionIdAndNativeId(
                         tenant.workspaceId(),
@@ -345,7 +365,9 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         switch (way) {
             case PROVIDER_REPORT -> remove(tenant, mirror);
             case SYNC -> syncTargets.removeSyncTarget(moved.getId());
-            case RECOVERY -> recovery.removeMonitorAgain(tenant.workspaceId(), moved.getId());
+            case RECOVERY ->
+                OrganizationJobs.workspace(tenant.workspaceId())
+                        .run(() -> recovery.removeMonitorAgain(tenant.workspaceId(), moved.getId()));
         }
 
         assertThat(monitors.findByWorkspaceId(tenant.workspaceId())).isEmpty();
@@ -429,7 +451,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         Mirror mirror = mirror();
         Tenant tenant = tenantMonitoring(mirror);
 
-        removeAtTheSameTime(() -> disconnect(tenant), () -> remove(tenant, mirror));
+        removeAtTheSameTime(tenant, () -> disconnect(tenant), tenant, () -> remove(tenant, mirror));
 
         assertDisconnected(tenant);
         assertThat(repositories.findById(mirror.id())).isPresent();
@@ -447,16 +469,18 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         disconnect(first);
         disconnect(second);
 
-        removeAtTheSameTime(() -> eraseDue(first), () -> eraseDue(second));
+        removeAtTheSameTime(first, () -> eraseDue(first), second, () -> eraseDue(second));
 
         assertErased(mirror);
     }
 
     /** The first removal commits only once the second one waits for it, or has finished without a wait. */
-    private void removeAtTheSameTime(Runnable first, Runnable second) throws Exception {
+    private void removeAtTheSameTime(Tenant one, Runnable first, Tenant other, Runnable second) throws Exception {
         try (var executor = Executors.newSingleThreadExecutor()) {
-            var held = HeldTransaction.holdIn(transactions, jdbc, first);
-            var following = CompletableFuture.runAsync(second, executor);
+            var held = OrganizationJobs.workspace(one.workspaceId())
+                    .call(() -> HeldTransaction.holdIn(transactions, jdbc, first));
+            var following = OrganizationJobs.workspace(other.workspaceId())
+                    .call(() -> CompletableFuture.runAsync(OrganizationJobs.capture(second), executor));
             held.commitAfter(following);
             following.get(PATIENCE.toSeconds(), TimeUnit.SECONDS);
         }
