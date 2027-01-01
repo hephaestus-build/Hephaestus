@@ -181,7 +181,7 @@ class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
                 .anySatisfy(query -> assertThat(query).contains("summariesByEntity("))
                 .anySatisfy(query -> assertThat(query).contains("reportByEntity("))
                 .anySatisfy(query -> assertThat(query).contains("aliasedReview("))
-                .anySatisfy(query -> assertThat(query).contains("implicitlyAliasedResult("))
+                .anySatisfy(query -> assertThat(query).contains("implicitlyAliasedCheck("))
                 .anySatisfy(query -> assertThat(query).contains("castReview("))
                 .anySatisfy(query -> assertThat(query).contains("hasNegativeOutcome("))
                 .anySatisfy(query -> assertThat(query).contains("jsonReview("))

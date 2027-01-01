@@ -16,7 +16,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcOperations;
 
 @NoRepositoryBean
 public interface AssessmentSqlFixture extends Repository<Feedback, UUID> {
-    @NativeQuery("SELECT r.summary FROM review c, public.\"check\" r WHERE r.workspace_id = :workspaceId")
+    @NativeQuery("SELECT r.summary FROM review c, public.\"review_check\" r WHERE r.workspace_id = :workspaceId")
     List<String> summaries(long workspaceId);
 
     @Query("SELECT r.summary FROM review_check r WHERE r.workspaceId = :workspaceId")
