@@ -196,6 +196,7 @@ function graph(raw: string): unknown {
 		}
 		default: {
 			unknown.add(`GraphQL ${operation}`);
+			return { errors: [{ message: "No recorded response for this GitHub operation." }] };
 		}
 	}
 }
