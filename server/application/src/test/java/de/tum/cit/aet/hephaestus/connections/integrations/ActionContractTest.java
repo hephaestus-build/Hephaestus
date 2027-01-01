@@ -153,7 +153,17 @@ class ActionContractTest {
         var actions = new ActionDispatcher(
                 List.of(
                         Notebook.ACTIONS.getFirst(),
-                        new Integration.Act<>(Integration.Operation.EDIT, edit, Set.of(Star.PUT), Set.of(), false)),
+                        new Integration.Act<>(
+                                Integration.Operation.EDIT,
+                                edit,
+                                Set.of(Star.PUT),
+                                Set.of(),
+                                false,
+                                new Integration.Usage<>("Correct the note.", (input, seen) -> {
+                                    if (input instanceof ActionInput.Edit e)
+                                        return new Correction(e.originalKey(), e.message());
+                                    throw new IllegalArgumentException();
+                                }))),
                 key -> Optional.ofNullable(recorded.get(key)));
         var original = new Performed(List.of(LOCATION));
         recorded.put("key", new ActionDispatcher.Recorded(OWNER, "star", "key", "note", Optional.empty(), original));
