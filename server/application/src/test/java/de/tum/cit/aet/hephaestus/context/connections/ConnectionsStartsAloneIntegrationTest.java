@@ -44,6 +44,7 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Owner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureReplyRemovals;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RunningActions;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackDeliveries;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
@@ -126,8 +127,12 @@ class ConnectionsStartsAloneIntegrationTest {
             WorkspaceAiAvailability.class,
             WorkspaceRoots.ToolOrganizations.class);
 
-    private static final List<Class<?>> ASKED_BY_ACCOUNTS =
-            List.of(ErasureReplyRemovals.class, RunningActions.class, ScmIdentityLookup.class, TextErasure.class);
+    private static final List<Class<?>> ASKED_BY_ACCOUNTS = List.of(
+            ErasureReplyRemovals.class,
+            RunningActions.class,
+            ScmIdentityLookup.class,
+            SlackDeliveries.class,
+            TextErasure.class);
 
     private static final List<Owner> OWNERS_ASKED_BY_ACCOUNTS = List.of(
             Owner.MENTORING, Owner.REVIEWS, Owner.PRACTICES, Owner.WORK, Owner.DELIVERY, Owner.AI, Owner.INSTANCE);

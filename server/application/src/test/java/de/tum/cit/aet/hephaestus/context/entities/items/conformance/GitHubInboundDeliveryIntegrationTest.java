@@ -25,8 +25,13 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.test.context.TestPropertySource;
 
+@TestPropertySource(properties = "hephaestus.integration.github.app.id=" + GitHubInboundDeliveryIntegrationTest.APP)
 class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
+    /** A delivery reaches only the installation of this app. */
+    static final long APP = 1;
+
     @Autowired
     private ConnectedRepositoryRepository monitors;
 
@@ -57,7 +62,7 @@ class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     }
 
     private Connection installation(Workspace workspace, long id) {
-        return connection(workspace, new GitHubAppConfig(id, "https://github.com"));
+        return connection(workspace, new GitHubAppConfig(id, APP, "https://github.com"));
     }
 
     @Override

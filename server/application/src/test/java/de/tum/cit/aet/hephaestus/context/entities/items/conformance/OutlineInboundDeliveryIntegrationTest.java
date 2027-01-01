@@ -84,7 +84,7 @@ class OutlineInboundDeliveryIntegrationTest extends InboundDeliveryContract {
 
     @Override
     Map<String, String> unhandledEvents() {
-        return Map.of("groups.update", "other");
+        return Map.of("stars.create", "other");
     }
 
     @Override

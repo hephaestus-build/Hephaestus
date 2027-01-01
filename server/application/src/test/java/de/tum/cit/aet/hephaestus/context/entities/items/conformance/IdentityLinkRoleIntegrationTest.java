@@ -111,8 +111,8 @@ class IdentityLinkRoleIntegrationTest extends RealAuthIntegrationTest {
                 .delete(id);
 
         assertThatThrownBy(() -> accounts.unlinkIdentity(owner, id))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Tool cleanup failed");
+                .hasRootCauseInstanceOf(IllegalStateException.class)
+                .hasRootCauseMessage("Tool cleanup failed");
 
         assertThat(links.resolveActiveAccountId(key.serverId(), key.subject(), null))
                 .contains(owner);

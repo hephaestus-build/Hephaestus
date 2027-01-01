@@ -365,7 +365,10 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
                         + " leased_until = clock_timestamp() - interval '1 second' WHERE id = ?",
                 payload.getBytes(StandardCharsets.UTF_8),
                 event);
-        consumer.reap();
+        asCaller(() -> {
+            consumer.reap();
+            return true;
+        });
         handle(event);
 
         assertThat(change.stored()).as("the event is not applied again").isEqualTo(before);
@@ -394,7 +397,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
         assertThat(storedPayloads(connection))
                 .as("a second delivery brings no content back")
                 .containsExactly("");
-        assertThat(consumer.claimAndHandle()).isFalse();
+        assertThat(claimAndHandle()).isFalse();
         assertThat(change.stored()).isEqualTo(before);
     }
 
@@ -424,9 +427,14 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
         long event = events(connection).getLast().id();
         // The inbox is shared, so an event that another test left can come first.
         do {
-            assertThat(consumer.claimAndHandle()).isTrue();
+            assertThat(claimAndHandle()).isTrue();
         } while ("QUEUED".equals(state(event)));
         assertThat(state(event)).isEqualTo("DONE");
+    }
+
+    /** The claimers visit each organization in turn, so the consumer always has one. */
+    private boolean claimAndHandle() {
+        return asCaller(consumer::claimAndHandle);
     }
 
     private @Nullable String state(long event) {
@@ -435,7 +443,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
 
     /** Lets the consumer claim and handle the one due event. */
     private void handle(long event) {
-        assertThat(consumer.claimAndHandle()).isTrue();
+        assertThat(claimAndHandle()).isTrue();
         assertThat(state(event)).isEqualTo("DONE");
     }
 
