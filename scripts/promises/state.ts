@@ -740,8 +740,9 @@ export async function storedRun(result: string, marker: string) {
 			INSERT INTO run_event (workspace_id, run_id, position, digest, event)
 			SELECT workspace_id, run_id, last_position, $2, $4::jsonb FROM run
 		), copy AS (
-			INSERT INTO artifact (workspace_id, id, review_id, request_key, state, created_at, expires_at, erased_at)
-			SELECT workspace_id, gen_random_uuid(), review_id, $5, 'expired', now() - interval '1 day', now(), now()
+			INSERT INTO artifact (organization_id, workspace_id, id, review_id, request_key, state, created_at, expires_at, erased_at)
+			SELECT (SELECT organization_id FROM workspace WHERE id = target.workspace_id),
+				workspace_id, gen_random_uuid(), review_id, $5, 'expired', now() - interval '1 day', now(), now()
 			FROM target WHERE person_account_id IS NOT NULL RETURNING workspace_id, id, review_id
 		), dependency AS (
 			INSERT INTO artifact_dependency (workspace_id, artifact_id, ordinal, account_id, source_key)
@@ -872,8 +873,8 @@ export async function makeRunReadable(
 		// Commit the reservation and erasure dependencies before the bucket can contain an object.
 		await query(
 			`WITH saved AS (
-				INSERT INTO artifact (workspace_id, id, review_id, request_key, state, created_at, unreferenced_at, object_key, metadata)
-				VALUES ($1, $2, $3, $4, 'pending', now(), now(), $5, $6)
+				INSERT INTO artifact (organization_id, workspace_id, id, review_id, request_key, state, created_at, unreferenced_at, object_key, metadata)
+				SELECT organization_id, id, $2, $3, $4, 'pending', now(), now(), $5, $6 FROM workspace WHERE id = $1
 				RETURNING workspace_id, id
 			)
 			INSERT INTO artifact_dependency (workspace_id, artifact_id, ordinal, account_id, source_key)
