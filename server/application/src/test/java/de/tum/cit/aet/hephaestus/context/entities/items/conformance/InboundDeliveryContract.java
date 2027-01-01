@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.context.sync.webhook.WebhookMetricNames;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -268,6 +269,13 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
                                 "SELECT native_app_id, signing_secret FROM public.webhook_registration(?)");
             } else {
                 assertThat(queries).as(delivery.path()).containsExactly(host);
+            }
+            // Slack declares only /{app} and /{app}/interactivity. An extra segment stays behind CSRF.
+            if (kind().equals(IntegrationKind.SLACK) && delivery.path().equals(signed.path() + "/x")) {
+                assertThat(measured.value())
+                        .startsWith("403 ")
+                        .contains(ProblemType.CSRF_TOKEN_REJECTED.uri().toString());
+                continue;
             }
             answers.add(measured.value()
                     .replace(delivery.path(), "<address>")

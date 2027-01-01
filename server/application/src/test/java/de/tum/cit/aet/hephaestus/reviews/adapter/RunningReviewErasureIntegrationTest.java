@@ -469,7 +469,9 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
                                     .single())
                             .as("marks, %s", order)
                             .isZero();
-                    assertThat(documents.existsById(round.document().getId()))
+                    assertThat(OrganizationJobs.workspace(workspace)
+                                    .call(() -> documents.existsById(
+                                            round.document().getId())))
                             .as("document, %s", order)
                             .isFalse();
                     if (order == Order.ERASER_FIRST)
