@@ -2,13 +2,13 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
-import de.tum.cit.aet.hephaestus.connections.contract.EventRouter;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.connections.contract.Events.Receiver;
-import de.tum.cit.aet.hephaestus.connections.contract.Integration;
-import de.tum.cit.aet.hephaestus.connections.contract.Observation;
-import de.tum.cit.aet.hephaestus.connections.contract.Observation.Cause;
-import de.tum.cit.aet.hephaestus.connections.contract.Observation.Observed;
+import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
+import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Cause;
+import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Observed;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -16,13 +16,13 @@ import java.util.function.Function;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** The verified inbox owns ordering, retries and the step receipt. A refused route rolls back its claim. */
-public record IntegrationEvents<E>(
-        String eventName,
-        Integration<?, ?, E, ?> integration,
-        Function<Event, E> decode,
-        TransactionTemplate transactions,
-        Routing routing)
-        implements EventHandler {
+@lombok.RequiredArgsConstructor
+public abstract class IntegrationEvents<E> implements EventHandler {
+    private final Integration<?, ?, E, ?> integration;
+    private final Function<Event, E> decode;
+    private final TransactionTemplate transactions;
+    private final Routing routing;
+
     public interface Routing {
         EventRouter.Facts facts(Observed event);
 
@@ -30,12 +30,10 @@ public record IntegrationEvents<E>(
     }
 
     @Override
-    public String tool() {
-        return integration.connect().provider();
-    }
-
-    @Override
-    public Answer handle(Event event, EventSteps steps) {
+    public final Answer handle(Event event, EventSteps steps) {
+        if (!integration.connect().provider().equals(event.tool())
+                || !eventName().equals(event.name()))
+            throw new IllegalArgumentException("Wrong event for this integration");
         var receiver =
                 new Receiver(Objects.requireNonNull(event.workspaceId()), Objects.requireNonNull(event.connectionId()));
         String id = Long.toString(ProviderEventDispatch.handledEvent().orElseThrow());

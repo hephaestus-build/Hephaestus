@@ -1,0 +1,28 @@
+package de.tum.cit.aet.hephaestus.connections.connection;
+
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
+import java.util.Locale;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+class AllowedOperations implements ConnectionActions {
+    private final ConnectionRepository connections;
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean permits(Principal principal, Operation operation, boolean undo) {
+        return connections
+                .shareAction(
+                        principal.workspace(),
+                        principal.connection(),
+                        principal.integration().toUpperCase(Locale.ROOT),
+                        operation.name())
+                .map(enabled -> ConnectionActions.allowed(enabled, operation, undo))
+                .orElse(false);
+    }
+}

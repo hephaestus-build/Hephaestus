@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.connections.contract.Integration.Operation;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
 import java.util.Set;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;

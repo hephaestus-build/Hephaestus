@@ -130,7 +130,7 @@ public class IntegrationRows {
                     FROM jsonb_to_recordset(CAST(:identities AS jsonb)) i("providerId" bigint,subject text,"teamId" text)
                     JOIN public.identity_provider p ON p.id=i."providerId"
                     CROSS JOIN LATERAL public.tool_person_subjects(p.type) s
-                    WHERE s.provider_id=p.id AND s.subject=i.subject AND (i."teamId" IS NULL OR s.team_id=i."teamId"))
+                    WHERE (s.provider_id,s.subject)=(i."providerId",i.subject) AND (i."teamId" IS NULL OR s.team_id=i."teamId"))
                 """.formatted(columns.getFirst(), target);
             String redact = delete()
                     ? ""
@@ -167,7 +167,7 @@ public class IntegrationRows {
         private void check(PersonDataSelection selection) {
             for (var key : selection.rows())
                 if (!key.columns().keySet().equals(keyColumns))
-                    throw new PersonDataSelectionIncomplete("Unexpected row key for " + store());
+                    throw new IllegalArgumentException("Unexpected row key for " + store());
         }
 
         @Override
