@@ -175,6 +175,16 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.context.connections.integrations.DeliveryId",
             "de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.QuestionMeters",
             "de.tum.cit.aet.hephaestus.mentoring.conversations.feedback.QuestionMeters$Outcome",
+            // The switches of Mentoring: who may change one, its audit record, and the tools of a connection. None of
+            // them logs.
+            "de.tum.cit.aet.hephaestus.accounts.access.EarlierPasskeyCheckSuffices",
+            "de.tum.cit.aet.hephaestus.accounts.access.RequireOrganizationAdmin",
+            "de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount",
+            "de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction$MentoringChanged",
+            "de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionTools",
+            "de.tum.cit.aet.hephaestus.context.connections.integrations.Integration$Act",
+            "de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException",
+            "org.springframework.security.access.AccessDeniedException",
             // The link to the conversation in the app. It names a workspace and a message, and logs nothing.
             "de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationAddress",
             "de.tum.cit.aet.hephaestus.platform.persistence.StorableText",
