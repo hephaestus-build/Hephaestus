@@ -27,7 +27,7 @@ Each alert has one of three `severity` labels:
   - `HephaestusServerDown` and `HephaestusRuntimeDown`.
   - `HephaestusApiErrorBudgetBurnFast` and `HephaestusApiLatencyBudgetBurnFast`.
   - `HephaestusNodeDiskEvictionNear` and `HephaestusHostFirewallPolicyDrift`.
-  - `HephaestusPrivacyJournalShippingStalled` and `HephaestusPrivateRepositoryNotWithdrawn`.
+  - `HephaestusOrganizationErasureOverdue`, `HephaestusPrivacyJournalShippingStalled` and `HephaestusPrivateRepositoryNotWithdrawn`.
 - `warning`: a fault needs work during working hours. All other alerts are warnings.
 - `none`: `HephaestusWatchdog` only. It fires while the monitoring works. Route it to an outside dead-man check.
 
@@ -153,6 +153,7 @@ For the volume rules, change their name patterns.
 | `HephaestusPrivacyJournalBackupHorizonUnavailable` | `privacy_journal_backup_horizon_unavailable` is 1 for 15 minutes | Backups are enabled and the report is missing, unreadable or older than 30 hours. The journal keeps all facts until a valid report arrives |
 | `HephaestusPrivacyJobFailing` | `privacy_job_completed_total` with `failure` or `incomplete`, per `exported_job` | Twice in 26 hours: an hourly sweep failed twice, or a daily job failed on two days. Erasure is a legal duty, so two are enough |
 | `HephaestusPrivacyJobNotRunning` | No `privacy_job_completed_total` of `account_erasure`, `captured_work_expiry`, `connection_erasure`, `export_retention`, `saved_case_retention` or `board_result_cleanup` in four hours, for 90 minutes | Each sweeps at least once an hour, so four hours are more than one missed run. The 90 minutes let a new install reach its first run |
+| `HephaestusOrganizationErasureOverdue` | Maximum `organization_erasure_overdue_seconds` above 3600 seconds for five minutes | An organization still has data after its erasure deadline. See [Alert response](./production-operations-runbook.mdx#alert-response). |
 | `HephaestusPrivacyJournalShippingStalled` | Maximum `privacy_journal_shipping_lag_seconds` above 300 seconds for five minutes | Requests can wait for a journal copy during a bucket outage. Five minutes above the threshold gives the retries time to clear a brief outage |
 | `HephaestusNodeDiskLow` | `disk_free_bytes` over `disk_total_bytes` | The kubelet's default hard eviction starts below 15 % free on the image file system. The server's volume shares that file system. At 20 % the server starts to give back Git mirrors. 10 minutes below it means that the mirrors could not restore the share |
 | `HephaestusNodeDiskEvictionNear` | `disk_free_bytes` over `disk_total_bytes` | 2 percentage points above the kubelet's 15 % eviction threshold. A review's checkout grows a few GB in minutes. 2 minutes below 17 % leaves time to act before the kubelet starts to evict Pods |

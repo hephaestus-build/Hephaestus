@@ -366,13 +366,23 @@ public class WorkspaceLifecycleService {
         return eraseWhile(workspaceId, workspace -> workspace.dueForErasure(now));
     }
 
+    /** The organization passed its cancellation deadline. Close the workspace before removing provider access. */
+    public boolean eraseForOrganization(long workspaceId) {
+        return eraseWhile(
+                workspaceId, workspace -> workspace.getStatus() != WorkspaceStatus.PURGED, this::requestDeletion);
+    }
+
     /** Erases the workspace if {@code due} holds before each removal at a provider and again under the workspace lock. */
     private boolean eraseWhile(long workspaceId, Predicate<Workspace> due) {
+        return eraseWhile(workspaceId, due, workspace -> {});
+    }
+
+    private boolean eraseWhile(long workspaceId, Predicate<Workspace> due, Consumer<Workspace> onStart) {
         BooleanSupplier stillDue = () -> Boolean.TRUE.equals(transactions.execute(
                 status -> workspaceRepository.findById(workspaceId).filter(due).isPresent()));
         if (!stillDue.getAsBoolean()) return false;
         // A reinstall or the owner's cancellation can come while the providers answer: each removal asks again.
-        if (startRemoval(workspaceId, due, workspace -> {})) removeAtProviders(workspaceId, stillDue);
+        if (startRemoval(workspaceId, due, onStart)) removeAtProviders(workspaceId, stillDue);
         return purgeTransaction.execute(workspaceId, status -> {
             var workspace = workspaceRepository
                     .findByIdForUpdate(workspaceId)

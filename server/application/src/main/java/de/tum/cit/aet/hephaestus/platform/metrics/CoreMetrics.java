@@ -52,6 +52,7 @@ public final class CoreMetrics {
             "hephaestus.privacy.recovery.releases.without.disclosure";
 
     public static final String PRIVACY_JOURNAL_BUCKET_VERIFIED = "privacy.journal.bucket.verified";
+    public static final String ORGANIZATION_ERASURE_OVERDUE_SECONDS = "organization.erasure.overdue.seconds";
     public static final String PRIVACY_JOURNAL_SHIPPING_LAG = "privacy.journal.shipping.lag";
     public static final String PRIVACY_JOB_AFFECTED = "privacy.job.affected";
     public static final String PRIVACY_JOB_COMPLETED = "privacy.job.completed";
