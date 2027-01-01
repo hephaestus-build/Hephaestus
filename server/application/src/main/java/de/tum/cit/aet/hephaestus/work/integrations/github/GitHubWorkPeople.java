@@ -87,9 +87,13 @@ class GitHubWorkPeople implements ToolWorkPeople {
     public List<StoredWork> stored(Collection<Long> itemIds) {
         return jdbc.query(
                 """
-                SELECT w.id,w.change,w.authored_text_erased,r.id,r.provider_id,r.native_id,s.type,s.server_url
-                FROM (SELECT id,false AS change,authored_text_erased,repository_id FROM github.issue
-                    UNION ALL SELECT id,true,authored_text_erased,repository_id FROM github.pull_request) w
+                SELECT w.id,false AS change,w.authored_text_erased,r.id,r.provider_id,r.native_id,s.type,s.server_url
+                FROM github.issue w
+                JOIN github.repository r ON r.id=w.repository_id JOIN integration_server_view s ON s.id=r.provider_id
+                WHERE w.id=ANY(?)
+                UNION ALL
+                SELECT w.id,true AS change,w.authored_text_erased,r.id,r.provider_id,r.native_id,s.type,s.server_url
+                FROM github.pull_request w
                 JOIN github.repository r ON r.id=w.repository_id JOIN integration_server_view s ON s.id=r.provider_id
                 WHERE w.id=ANY(?)
                 """,
@@ -103,6 +107,7 @@ class GitHubWorkPeople implements ToolWorkPeople {
                                 rs.getLong(6),
                                 Objects.requireNonNull(rs.getString(7)),
                                 Objects.requireNonNull(rs.getString(8)))),
+                bigints(itemIds),
                 bigints(itemIds));
     }
 
