@@ -101,6 +101,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventLedgerProperties;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
@@ -845,7 +846,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 version,
                 null,
                 CapturedTextProbe.NONE,
-                Set.of());
+                PinnedEvidence.Reads.NONE);
         return Objects.requireNonNull(new TransactionTemplate(transactions)
                         .execute(tx -> admission.admit(workspace, pending.review(), closed, Instant.now())))
                 .check()

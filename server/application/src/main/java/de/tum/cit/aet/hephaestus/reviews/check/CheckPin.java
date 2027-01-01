@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.check;
 
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.util.UUID;
@@ -15,6 +16,11 @@ record CheckPin(
         ReviewAudience audience) {
     PinnedSources.Access access(long workspaceId) {
         return new PinnedSources.Access(
-                workspaceId, requestedBy == null ? 0 : requestedBy, "review", reviewId.toString(), 1, audience.name());
+                workspaceId,
+                ReviewKind.ITEM.evidenceReader(audience, requestedBy),
+                "review",
+                reviewId.toString(),
+                1,
+                audience.name());
     }
 }

@@ -305,8 +305,11 @@ class EvidenceService implements ReadVersions, PinnedEvidence, CaseEvidence, Unr
             var stored = new StoredReceipts(access, work, index, storage(), clock);
             var coverage = new EvidenceCoverage(work, (query, id) -> stored.get(query, id, receipts));
             return coverage.verifies(closure)
-                    ? Optional.of(
-                            new Verified(coverage.cited(), work.snapshot().sections(), coverage.findings(), receipts))
+                    ? Optional.of(new Verified(
+                            coverage.cited(),
+                            work.snapshot().sections(),
+                            coverage.findings(),
+                            new Reads(receipts, coverage.opened())))
                     : Optional.empty();
         });
     }

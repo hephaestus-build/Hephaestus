@@ -66,7 +66,7 @@ public class RunCheckCustody {
                 || !manifest.toString().equals(pin.at("/manifest/id").asString(""))
                 || !Long.toString(review.getItemId()).equals(pin.path("work").asString(""))
                 || !pin.path("revision").asString("").equals(review.getItemVersion())) return Optional.empty();
-        var access = RuntimeBinding.of(review, run).access("run", run);
+        var access = RuntimeBinding.access(review, "run", run);
         if (reader.isPresent()
                 && reader.orElseThrow() != access.accountId()
                 && !evidence.availability(access, review.getId(), run, pin, reader.orElseThrow())

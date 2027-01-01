@@ -11,6 +11,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
+import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import java.sql.Array;
 import java.time.Instant;
 import java.util.Arrays;
@@ -74,32 +76,35 @@ class CheckSourceKindsIntegrationTest extends BaseIntegrationTest {
                                         null,
                                         null,
                                         CapturedTextProbe.NONE,
-                                        Set.of()),
+                                        new PinnedEvidence.Reads(Set.of(), Set.of(new SourceKind("work.part")))),
                                 Instant.now())
                         .check()
                         .getId()));
         var recorded = queries.findById(id).orElseThrow();
         assertThat(recorded.getItemKind()).isEqualTo(scenario.item().getKind().value());
-        assertThat(kinds(id)).containsExactly(KIND);
-        var read = statements.measure(() -> history(workspaceId, pending.developerId()));
+        assertThat(kinds(workspaceId, id)).containsExactly(KIND, "work.part");
+        var read = Objects.requireNonNull(new TransactionTemplate(transactions)
+                .execute(status -> statements.measure(() -> history(workspaceId, pending.developerId()))));
         // The light row says what the full record says.
         assertThat(read.value()).isEqualTo(queries.findById(id).orElseThrow().facts());
-        assertThat(read.value().sourceKinds()).containsExactly(KIND);
+        assertThat(read.value().sourceKinds()).containsExactly(KIND, "work.part");
         // One statement, and it reads no quote.
         assertThat(read.sql())
                 .singleElement()
                 .satisfies(sql -> assertThat(sql).doesNotContainPattern("\\b(evidence|finding)\\b"));
 
         // Recorded kinds never change.
-        assertThatThrownBy(() ->
-                        jdbc.update("UPDATE review_check SET source_kinds = '{outline.document}' WHERE id = ?", id))
+        assertThatThrownBy(() -> jdbc.update(
+                        "UPDATE review_check SET source_kinds = '{outline.document}' WHERE workspace_id=? AND id=?",
+                        workspaceId,
+                        id))
                 .isInstanceOf(DataAccessException.class);
-        assertThat(kinds(id)).containsExactly(KIND);
+        assertThat(kinds(workspaceId, id)).containsExactly(KIND, "work.part");
 
         // A check of an earlier release can have no recorded kinds: a history then names none.
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            jdbc.execute("SET LOCAL session_replication_role = replica");
-            jdbc.update("UPDATE review_check SET source_kinds = NULL WHERE id = ?", id);
+            jdbc.execute("SELECT set_config('session_replication_role', 'replica', true)");
+            jdbc.update("UPDATE review_check SET source_kinds = NULL WHERE workspace_id=? AND id=?", workspaceId, id);
         });
         assertThat(history(workspaceId, pending.developerId()).sourceKinds()).isNull();
     }
@@ -111,13 +116,14 @@ class CheckSourceKindsIntegrationTest extends BaseIntegrationTest {
         return rows.getFirst();
     }
 
-    private @Nullable List<String> kinds(UUID id) {
+    private @Nullable List<String> kinds(long workspaceId, UUID id) {
         return jdbc.queryForObject(
-                "SELECT source_kinds FROM review_check WHERE id = ?",
+                "SELECT source_kinds FROM review_check WHERE workspace_id=? AND id=?",
                 (rows, n) -> {
                     Array array = rows.getArray(1);
                     return array == null ? null : Arrays.asList((String[]) array.getArray());
                 },
+                workspaceId,
                 id);
     }
 }

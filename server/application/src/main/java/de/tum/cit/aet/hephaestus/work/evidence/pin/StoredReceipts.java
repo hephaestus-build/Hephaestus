@@ -28,7 +28,7 @@ record StoredReceipts(
     }
 
     private record Proof(
-            JsonNode query, ObjectNode result, String source, Optional<UUID> part, List<String> accounts) {}
+            JsonNode query, ObjectNode result, List<SourceKind> sources, Optional<UUID> part, List<String> accounts) {}
 
     /** Labels help people navigate. They are neither evidence nor another stored copy of an author's title. */
     private static ObjectNode evidence(ObjectNode value) {
@@ -67,7 +67,7 @@ record StoredReceipts(
             shape.putNull("content");
             if (shape.has("image")) shape.putNull("image");
         }
-        var proof = new Proof(query, shape, answer.source().value(), part, accounts);
+        var proof = new Proof(query, shape, answer.sources(), part, accounts);
         var store = receipts();
         var text = EvidenceService.JSON.writeValueAsString(proof);
         if (part.isPresent() && !restore(query, proof).result().equals(response)) return unavailable(query);
@@ -112,7 +112,7 @@ record StoredReceipts(
         var proof = EvidenceService.JSON.readValue(text, Proof.class);
         if (proof.part().isEmpty())
             return new WorkTools.Answer(
-                    PartReceipt.answer(work, query, proof.result()), List.of(), new SourceKind(proof.source()), object);
+                    PartReceipt.answer(work, query, proof.result()), List.of(), proof.sources(), object);
         return restore(query, proof);
     }
 
@@ -123,12 +123,12 @@ record StoredReceipts(
             var input = request.deepCopy();
             input.remove("op");
             var answer = SubmittedBoard.open(access, work, EvidenceQuery.text(request, "op"), input);
-            if (!answer.object().equals(proof.part())
-                    || !answer.source().value().equals(proof.source())) throw EvidenceQuery.invalid();
+            if (!answer.object().equals(proof.part()) || !answer.sources().equals(proof.sources()))
+                throw EvidenceQuery.invalid();
             return new WorkTools.Answer(
                     PartReceipt.answer(work, query, evidence((ObjectNode) answer.result())),
                     answer.writers(),
-                    answer.source(),
+                    answer.sources(),
                     answer.object());
         }
         var row = original(proof.part().orElseThrow()).orElseThrow(EvidenceQuery::invalid);
@@ -148,7 +148,7 @@ record StoredReceipts(
         return new WorkTools.Answer(
                 PartReceipt.answer(work, query, evidence((ObjectNode) page)),
                 body.writers(),
-                new SourceKind(proof.source()),
+                proof.sources(),
                 proof.part());
     }
 
@@ -215,7 +215,7 @@ record StoredReceipts(
             var result = compare(proof.result(), now);
             if (result == State.CHANGED) return result;
             if (result == State.UNAVAILABLE) state = result;
-            else if (op.equals("open")) sources.add(new SourceKind(proof.source()));
+            else if (op.equals("open")) sources.addAll(proof.sources());
         }
         return state;
     }

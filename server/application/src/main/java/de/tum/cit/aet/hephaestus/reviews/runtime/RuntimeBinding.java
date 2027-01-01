@@ -19,14 +19,14 @@ record RuntimeBinding(long workspace, UUID run, String principal, long generatio
         return id == null ? "system" : "account:" + id;
     }
 
-    PinnedSources.Access access(String kind, UUID id) {
+    static PinnedSources.Access access(Review review, String kind, UUID id) {
         return new PinnedSources.Access(
-                workspace,
-                principal.equals("system") ? 0 : Long.parseLong(principal.substring(8)),
+                review.getWorkspaceId(),
+                review.getKind().evidenceReader(review.getAudience(), review.getRequestedById()),
                 kind,
                 id.toString(),
-                generation,
-                audience);
+                1,
+                review.getAudience().name());
     }
 
     String owner() {

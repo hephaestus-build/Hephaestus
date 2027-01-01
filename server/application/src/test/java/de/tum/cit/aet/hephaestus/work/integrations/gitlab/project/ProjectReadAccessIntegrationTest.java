@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.project;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.work.api.ItemText;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
@@ -18,6 +17,7 @@ import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ScmWorkDetail;
+import de.tum.cit.aet.hephaestus.work.api.ItemText;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.MemberOrigin;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
 import de.tum.cit.aet.hephaestus.work.item.ItemRelations;
@@ -178,7 +178,42 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(relations.follow(view, follow).items())
                 .extracting(item -> item.address().item())
                 .containsExactly(Long.toString(linked.itemId()));
+        fixtureRows.update("UPDATE workspace SET practices_enabled=true WHERE id=?", space);
+        var review = readers.review(
+                space,
+                source,
+                description.kind(),
+                description.item(),
+                description.version().orElseThrow());
+        assertThat(review.reader().open(target)).isInstanceOf(ItemParts.Content.class);
+        assertThat(relations.follow(review.reader(), follow).items())
+                .extracting(item -> item.address().item())
+                .containsExactly(target.item());
+
+        var other = readable();
+        var privateChange = merged(other, user("other-merger"));
+        var otherRoot = StoredWorkFixtures.selectPlace(space, source, Objects.requireNonNull(other.getId()));
+        var privateItem = StoredWorkFixtures.selectWork(space, otherRoot.itemId(), privateChange.id());
+        var privateText = new ItemParts.Address(
+                privateItem.kind().value(),
+                Long.toString(privateItem.itemId()),
+                "description",
+                Optional.empty(),
+                Optional.empty());
+        assertThat(view.open(privateText)).isInstanceOf(ItemParts.Content.class);
+        assertThat(review.reader().open(privateText)).isEqualTo(ItemParts.Gap.REFUSED);
+        listed(workspace, other);
+
+        project.setIssuesAccess(ProjectFeatureAccess.DISABLED);
+        projects.saveAndFlush(project);
+        featuresWereRead(project);
+        assertThat(review.reader().open(target)).isEqualTo(ItemParts.Gap.REFUSED);
+        project.setIssuesAccess(ProjectFeatureAccess.ENABLED);
+        projects.saveAndFlush(project);
+        featuresWereRead(project);
+        assertThat(review.reader().open(target)).isInstanceOf(ItemParts.Content.class);
         StoredWorkFixtures.change(fixtureRows, issue, Map.of("confidential", true));
+        assertThat(review.reader().open(target)).isEqualTo(ItemParts.Gap.REFUSED);
         assertThat(relations.follow(view, follow).items()).isEmpty();
         assertThat(view.find(new ItemParts.Find(linked.kind().value(), "route", page))
                         .items())
@@ -193,7 +228,10 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(fixtureRows.queryForObject(
                         "SELECT words IS NULL AND link_keys IS NULL FROM item_connection"
                                 + " WHERE workspace_id=? AND connection_id=? AND item_id=?",
-                        Boolean.class, space, source, change.itemId()))
+                        Boolean.class,
+                        space,
+                        source,
+                        change.itemId()))
                 .isTrue();
     }
 

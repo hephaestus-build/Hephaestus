@@ -350,7 +350,12 @@ public interface ItemParts<A extends AccessParameters> {
         return false;
     }
 
-    /** A system or shared read must not follow a link to a narrower audience. */
+    /** The provider can prove that every reader of the destination may open this other item on the connection. */
+    default boolean visibleToReadersOf(ItemAccess<A> access, Address destination, Address target) {
+        return false;
+    }
+
+    /** Workspace members may open this part without a separate provider grant. */
     default boolean workspaceVisible(ItemAccess<A> access, Address address) {
         return false;
     }

@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.InapplicabilityWarrant;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkDeclarations;
@@ -72,7 +73,7 @@ class EvidenceDeliveryAuthorizationIntegrationTest extends BaseIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    @Transactional
+    @Transactional("fixtureTransactionManager")
     void shouldAuthorizeStoredProblemProofWithOrWithoutCheckCitations(boolean ownCitations) {
         var scenario = data.scenario();
         var pending =
@@ -109,7 +110,7 @@ class EvidenceDeliveryAuthorizationIntegrationTest extends BaseIntegrationTest {
      * Its words are shown while that source may be used, and withheld only when the source check really refuses it.
      */
     @Test
-    @Transactional
+    @Transactional("fixtureTransactionManager")
     void shouldShowAPathCheckDoesNotApplyThatCitesNothingUnlessItsCheckedSourceIsRefused() {
         var scenario = data.scenario();
         var pending =
@@ -156,12 +157,13 @@ class EvidenceDeliveryAuthorizationIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    @Transactional
-    void shouldWithholdACitedResultOnlyWhenItsCitedSourceIsRefused() {
+    @Transactional("fixtureTransactionManager")
+    void shouldCheckAnUnquotedSourceAsWellAsTheCitedOneAtDelivery() {
         var scenario = data.scenario();
         var pending =
                 admissions.pending(scenario, Instant.now(), scenario.account().getId());
-        var check = admit(pending, admissions.candidate(pending, CheckOutcome.NOT_MET));
+        var opened = new SourceKind("scm.pull-request.core");
+        var check = admit(pending, admissions.candidate(pending, CheckOutcome.NOT_MET), opened);
         var stored = checks.findByIdAndWorkspaceId(check.getId(), check.getWorkspaceId())
                 .orElseThrow();
         when(access.permitsAll(eq(stored.getWorkspaceId()), anyCollection(), any()))
@@ -171,17 +173,26 @@ class EvidenceDeliveryAuthorizationIntegrationTest extends BaseIntegrationTest {
 
         assertThat(authorization.permitsAll(stored.getWorkspaceId(), List.of(stored.facts()), purpose))
                 .containsExactly(stored.getId());
+        assertThat(refusing(opened, purpose).permitsAll(stored.getWorkspaceId(), List.of(stored.facts()), purpose))
+                .isEmpty();
         assertThat(refusing(source, purpose).permitsAll(stored.getWorkspaceId(), List.of(stored.facts()), purpose))
                 .isEmpty();
     }
 
-    private ReviewCheck admit(ReviewAdmissionData.Pending pending, CheckCandidate candidate) {
+    private ReviewCheck admit(ReviewAdmissionData.Pending pending, CheckCandidate candidate, SourceKind... opened) {
         return admission
                 .admit(
                         pending.review().getWorkspaceId(),
                         pending.review(),
                         new CheckAdmission.Closed(
-                                candidate, null, null, null, null, null, CapturedTextProbe.NONE, Set.of()),
+                                candidate,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                CapturedTextProbe.NONE,
+                                new PinnedEvidence.Reads(Set.of(), Set.of(opened))),
                         Instant.now())
                 .check();
     }

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.evidence.pin;
 
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkTools;
 import java.util.ArrayList;
@@ -30,8 +31,13 @@ final class EvidenceCoverage {
     private final List<Span> presented = new ArrayList<>();
     private final Map<String, PinnedSources.Entry> cited = new HashMap<>();
     private final Set<Member> listed = new HashSet<>();
+    private final Set<SourceKind> opened = new HashSet<>();
     private final Set<Member> openedMembers = new HashSet<>();
     private final Set<JsonNode> continuations = new HashSet<>();
+
+    Set<SourceKind> opened() {
+        return Set.copyOf(opened);
+    }
 
     List<Set<UUID>> findings() {
         return List.copyOf(findings);
@@ -118,6 +124,7 @@ final class EvidenceCoverage {
                 returned.add(span);
             }
             var result = replay.path("result");
+            if ("opened".equals(result.path("state").asString(""))) opened.addAll(answer.sources());
             if ("search".equals(query.path("op").asString(""))
                     && "".equals(query.path("text").asString(null))
                     && !query.has("member")

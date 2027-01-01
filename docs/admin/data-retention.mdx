@@ -79,7 +79,11 @@ A change to the branch can make a stored file the only copy of that revision.
 
 A part stays while the work, a finding, a saved case or a trace refers to it.
 A server job runs every minute.
-It can remove a part one day after the last reference goes.
+It releases trace references 90 days after the review or turn ends.
+Set `hephaestus.retention.trace-days` to a value from 7 to 180 days.
+A finding or a saved case can still refer to the same part.
+
+The job can remove a part one day after the last reference goes.
 On erasure, the server removes the key in the database transaction.
 If the bucket is unavailable, the job retries the deletion of the encrypted data.
 
@@ -95,7 +99,7 @@ See [Backups](#backups) and [Secret custody](./secret-custody.mdx).
 | Data | Retention | Setting | Deleted by |
 | --- | --- | --- | --- |
 | References to the parts read for a review, turn or case | Until the owner releases the reference or erasure removes the part | See [Evidence](#evidence) | The owner of the reference or the erasure job |
-| Evidence of an item event | With the event. An earlier explicit deadline still applies. | None | The event cleanup job or erasure |
+| Evidence of an item event | With the event, unless erasure or removal of the source ends it earlier. | None | The event cleanup job or erasure |
 | Item events that no review references | 30 days after the event or the pending review deadline, whichever comes later | `hephaestus.item-event-ledger.retain-for` | A server job every 15 minutes |
 | Review occasions | 30 days after the decision if no review refers to the event. A longer pending review period also sets the minimum retention period. A request to check the source without a new event goes when the check succeeds or the item goes. | `hephaestus.item-event-ledger.retain-for` | A server job every 15 minutes |
 | Review occasions that stay pending | They expire 7 days after the event. | `ITEM_EVENT_LEDGER_PENDING_LAPSE_AFTER` | A server job every 10 seconds |

@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
+import { ownerKey } from "#src/transport.ts";
 import { Workers } from "./workers.ts";
 
 const token = randomBytes(32).toString("hex");
@@ -104,15 +105,42 @@ server.listen(0, "127.0.0.1");
 await once(server, "listening");
 const address = server.address();
 assert.ok(address !== null && typeof address === "object");
-await using workers = new Workers();
 using disk = mkdtempDisposableSync(path.join(tmpdir(), "text-state-"));
+await using workers = new Workers();
 const config = `text-${randomUUID()}`;
+// Exercise the real workflow alarm without waiting a week. Only the test engine exposes the clock.
+const probe = `
+import api, {Run as Registry} from "./engine.js";
+export * from "./engine.js";
+export class Run extends Registry {
+	async retention(advance) {
+		const state = await this.ctx.storage.get("registration");
+		const due = await this.ctx.storage.getAlarm();
+		if (advance && due !== null) await this.ctx.storage.setAlarm(Date.now());
+		return {due, expired: state?.expired === true};
+	}
+}
+export default {
+	async fetch(request, env) {
+		if (request.method === "GET") {
+			const url = new URL(request.url);
+			const run = env.RUN.getByName(url.pathname.slice(1));
+			return Response.json(await run.retention(url.searchParams.has("advance")));
+		}
+		return api.fetch(request, env);
+	}
+};`;
 writeFileSync(
 	`dist/${config}.capnp`,
-	readFileSync("dist/engine.capnp", "utf8").replace(
-		/\(name="provider",network=.*\),/u,
-		`(name="provider",external=(address="127.0.0.1:${address.port}",http=())),`,
-	),
+	readFileSync("dist/engine.capnp", "utf8")
+		.replace(
+			'modules=[(name="engine.js"',
+			`modules=[(name="probe.js",esModule=${JSON.stringify(probe)}),(name="engine.js"`,
+		)
+		.replace(
+			/\(name="provider",network=.*\),/u,
+			`(name="provider",external=(address="127.0.0.1:${address.port}",http=())),`,
+		),
 );
 workers.defer(() => unlinkSync(`dist/${config}.capnp`));
 const { port } = await workers.serve(
@@ -238,9 +266,36 @@ assert.deepEqual(await post("start", done, body), { ok: false, reason: "gone" })
 
 const lost = randomUUID();
 provider = "lost";
+const started = Date.now();
 await begin(lost);
 await settled(lost, "finished");
 assert.equal(calls.filter((call) => call === "model").length, 2, "A lost answer asks again");
+const instance = await ownerKey({
+	workspace: "instance",
+	run: lost,
+	audience: "OPERATIONAL",
+	principal: "system",
+	generation: 1,
+});
+async function retention(advance = false) {
+	const response = await fetch(`http://127.0.0.1:${port}/${instance}${advance ? "?advance" : ""}`);
+	return z
+		.object({ due: z.number().nullable(), expired: z.boolean() })
+		.parse(await response.json());
+}
+const { due } = await retention(true);
+assert.ok(due !== null);
+const ended = due - 7 * 86_400_000;
+assert.ok(ended >= started && ended <= Date.now());
+for (let remaining = 100; ; remaining -= 1) {
+	const run = await retention();
+	if (run.expired) {
+		break;
+	}
+	assert.ok(remaining > 0, "The alarm did not remove the workflow");
+	await delay(50);
+}
+assert.deepEqual(await control(lost, "status"), state("finished"));
 
 const long = randomUUID();
 provider = "length";

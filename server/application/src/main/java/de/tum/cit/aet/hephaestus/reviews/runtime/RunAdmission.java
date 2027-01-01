@@ -83,7 +83,7 @@ class RunAdmission {
                         Long.parseLong(text(workflow, "id")),
                         null,
                         evidence.captured(),
-                        evidence.receipts()),
+                        evidence.reads()),
                 now);
         var check = admitted.check();
         require(admitted.findings().size() == evidence.findings().size(), "invalid");

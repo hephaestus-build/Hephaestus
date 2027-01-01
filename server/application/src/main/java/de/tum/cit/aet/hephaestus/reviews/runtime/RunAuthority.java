@@ -63,7 +63,7 @@ class RunAuthority {
         }
 
         PinnedSources.Access access() {
-            return binding().access("run", run.getRunId()).forCase(review.getSavedCaseId());
+            return RuntimeBinding.access(review, "run", run.getRunId()).forCase(review.getSavedCaseId());
         }
 
         /** Whether the run could store no result about anybody. Such a run does not start. */

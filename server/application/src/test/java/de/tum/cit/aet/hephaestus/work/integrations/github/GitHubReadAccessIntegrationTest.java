@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.work.integrations.github;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.work.api.ItemText;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
@@ -20,6 +19,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ToolRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ScmWorkDetail;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.TeamRefDTO;
+import de.tum.cit.aet.hephaestus.work.api.ItemText;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHRepositoryPermission;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
@@ -172,6 +172,35 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
         assertThat(relations.follow(view, follow).items())
                 .extracting(item -> item.address().item())
                 .containsExactly(Long.toString(linked.itemId()));
+        fixtureRows.update("UPDATE workspace SET practices_enabled=true WHERE id=?", space);
+        var review = readers.review(
+                space,
+                source,
+                description.kind(),
+                description.item(),
+                description.version().orElseThrow());
+        assertThat(review.reader().open(target)).isInstanceOf(ItemParts.Content.class);
+        assertThat(relations.follow(review.reader(), follow).items())
+                .extracting(item -> item.address().item())
+                .containsExactly(target.item());
+
+        var other = repository(Repository.Visibility.PRIVATE);
+        monitor(workspace, other);
+        listed(workspace, other, reader);
+        var privateChange = merged(other, user("other-merger"));
+        StoredWorkFixtures.change(fixtureRows, privateChange, Map.of("node_id", "PR_other"));
+        var otherRoot = StoredWorkFixtures.selectPlace(space, source, id(other));
+        var privateItem = StoredWorkFixtures.selectWork(space, otherRoot.itemId(), privateChange.id());
+        var privateText = new ItemParts.Address(
+                privateItem.kind().value(),
+                Long.toString(privateItem.itemId()),
+                "description",
+                Optional.empty(),
+                Optional.empty());
+        assertThat(view.open(privateText)).isInstanceOf(ItemParts.Content.class);
+        assertThat(review.reader().open(privateText)).isEqualTo(ItemParts.Gap.REFUSED);
+        listed(workspace, other);
+
         listed(workspace, repository);
         assertThat(view.find(find).items()).isEmpty();
         assertThat(view.find(body).items()).isEmpty();
@@ -182,7 +211,10 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest i
         assertThat(fixtureRows.queryForObject(
                         "SELECT words IS NULL AND link_keys IS NULL FROM item_connection"
                                 + " WHERE workspace_id=? AND connection_id=? AND item_id=?",
-                        Boolean.class, space, source, change.itemId()))
+                        Boolean.class,
+                        space,
+                        source,
+                        change.itemId()))
                 .isTrue();
     }
 

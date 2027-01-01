@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
+import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
@@ -158,7 +159,7 @@ class CurrentResultIntegrationTest extends BaseIntegrationTest {
                                 null,
                                 null,
                                 CapturedTextProbe.NONE,
-                                Set.of()),
+                                PinnedEvidence.Reads.NONE),
                         Instant.now())
                 .check();
     }

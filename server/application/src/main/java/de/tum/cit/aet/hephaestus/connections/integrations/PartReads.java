@@ -133,29 +133,33 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
         });
     }
 
-    /** The caller has matched the item and connection. Check the destination and the exact projection again. */
+    /** The caller has matched the connection. Check the destination and the exact projection again. */
     public boolean visibleToItemReaders(Address destination, Address target, String projection) {
         if (accountId() != 0
                 || !Set.of("SHARED", "REVIEW").contains(purpose)
                 || !declared(destination)
                 || !declared(target)) return false;
+        boolean sameItem =
+                destination.kind().equals(target.kind()) && destination.item().equals(target.item());
         var kind = kinds.get(target.kind());
         if (kind == null
                 || destination.version().isEmpty()
-                || (!destination.version().equals(target.version())
+                || (sameItem
+                        && !destination.version().equals(target.version())
                         && !kind.independentVersions().contains(target.part()))) return false;
         var fields = Set.copyOf(List.of(destination.part(), target.part()));
         return reads.read(
                 new Request(purpose, fields),
                 access -> access.permitted()
-                                .map(ids -> ids.contains(destination.item()))
+                                .map(ids -> ids.contains(destination.item()) && ids.contains(target.item()))
                                 .orElse(true)
                         && source.visibility(access, destination)
                                 .filter(value -> !value.isBlank())
                                 .isPresent()
                         && source.visibility(access, target).equals(Optional.of(projection))
                         && !source.restricted(access, destination)
-                        && !source.restricted(access, target));
+                        && !source.restricted(access, target)
+                        && (sameItem || source.visibleToReadersOf(access, destination, target)));
     }
 
     /** Ask the connection that owns the destination. A channel can have readers outside its members. */

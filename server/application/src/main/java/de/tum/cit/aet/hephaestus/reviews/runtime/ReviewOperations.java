@@ -24,7 +24,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
@@ -108,7 +107,13 @@ class ReviewOperations {
                                                 && c.path("read").isEmpty()
                                                 && c.path("presented").isEmpty())
                                 && ("unchecked".equals(text(body, "kind")) || "partial".equals(text(body, "kind")))
-                        ? new RunJudgment(Map.of(), accounts, sections, CapturedTextProbe.NONE, List.of(), Set.of())
+                        ? new RunJudgment(
+                                Map.of(),
+                                accounts,
+                                sections,
+                                CapturedTextProbe.NONE,
+                                List.of(),
+                                PinnedEvidence.Reads.NONE)
                         : evidence.verified(id.access(), id.review(), binding.run(), body)
                                 .map(read -> new RunJudgment(
                                         read.cited(),
@@ -116,7 +121,7 @@ class ReviewOperations {
                                         sections,
                                         new PinnedTextProbe(read.sections()),
                                         read.findings(),
-                                        read.receipts()))
+                                        read.reads()))
                                 .orElseThrow(() -> new IllegalArgumentException("invalid"));
                 yield held(binding, locked -> {
                     check(locked, body, true);

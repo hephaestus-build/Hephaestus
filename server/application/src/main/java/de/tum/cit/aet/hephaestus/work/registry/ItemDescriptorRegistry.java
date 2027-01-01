@@ -78,9 +78,9 @@ public class ItemDescriptorRegistry {
         return requireSource(source).uses().contains(purpose);
     }
 
-    /** A composite part cannot prove which of its sources supplied the cited text. */
-    public Optional<SourceKind> openedSource(String nativeKind, String part) {
-        var kinds = all().stream()
+    /** A discussion can include more than one source. Check the policy for each of them. */
+    public List<SourceKind> openedSources(String nativeKind, String part) {
+        return all().stream()
                 .filter(item -> item.kind().value().equals(nativeKind) && item.reviewable())
                 .flatMap(item -> item.reviewParts().stream()
                         .filter(source -> source.followFrom().isEmpty())
@@ -88,9 +88,8 @@ public class ItemDescriptorRegistry {
                                 || part.equals(item.rest().get(source.kind()))))
                 .map(ReviewPart::kind)
                 .distinct()
-                .limit(2)
+                .sorted()
                 .toList();
-        return kinds.size() == 1 ? Optional.of(kinds.getFirst()) : Optional.empty();
     }
 
     /** A relation used as proof must start at the declared part, including a second relation needed for completeness. */

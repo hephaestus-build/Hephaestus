@@ -229,8 +229,11 @@ public class SlackAccess {
         var ids = new HashSet<Long>();
         var members = jdbc.sql("""
              SELECT cm.slack_user_id, p.account_id
-             FROM slack.channel_member cm LEFT JOIN person_view p ON p.provider_id=:server
-                 AND p.provider_team_id=cm.slack_team_id AND p.provider_user_key=cm.slack_user_id AND p.link_stands
+             FROM slack.channel_member cm
+             LEFT JOIN slack.team_member tm ON tm.workspace_id=cm.workspace_id AND tm.connection_id=cm.connection_id
+                 AND tm.slack_team_id=cm.slack_team_id AND tm.slack_user_id=cm.slack_user_id AND NOT tm.guest
+             LEFT JOIN person_view p ON p.provider_id=:server
+                 AND p.provider_team_id=tm.slack_team_id AND p.provider_user_key=tm.slack_user_id AND p.link_stands
              WHERE cm.workspace_id=:workspaceId AND cm.connection_id=:connectionId AND cm.slack_team_id=:team
                  AND cm.slack_channel_id=:channel AND cm.slack_user_id<>:bot
              ORDER BY cm.slack_user_id,p.account_id

@@ -43,6 +43,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -144,7 +145,7 @@ class RunOutcomesTest {
             sections,
             cited -> CapturedTextProbe.Presence.GONE,
             List.of(),
-            Set.of());
+            PinnedEvidence.Reads.NONE);
 
     private RunAuthority.Locked selected() {
         var practice = mock(PinnedPractice.class);
@@ -293,7 +294,13 @@ class RunOutcomesTest {
 
         assertThat(String.join(
                         " ",
-                        new RunJudgment(Map.of(), accounts, split, CapturedTextProbe.NONE, List.of(), Set.of())
+                        new RunJudgment(
+                                        Map.of(),
+                                        accounts,
+                                        split,
+                                        CapturedTextProbe.NONE,
+                                        List.of(),
+                                        PinnedEvidence.Reads.NONE)
                                 .unread(assignment, body)))
                 .isEqualTo(unread);
     }
@@ -449,7 +456,7 @@ class RunOutcomesTest {
                 sections,
                 CapturedTextProbe.NONE,
                 List.of(),
-                Set.of());
+                PinnedEvidence.Reads.NONE);
         var judgment = answer().required("judgment");
         ((ObjectNode) judgment.at("/evidence/0/quotes/0")).put("to", 2).put("quote", "one\ntwo");
         var check = proof.candidate(target, selected().assignment(target), judgment);
@@ -518,7 +525,13 @@ class RunOutcomesTest {
                 .put("from", from)
                 .put("to", to)
                 .put("quote", String.join("\n", text.lines().toList().subList(from - 1, to)));
-        return new RunJudgment(Map.of("a", entry), accounts, sections, CapturedTextProbe.NONE, List.of(), Set.of())
+        return new RunJudgment(
+                        Map.of("a", entry),
+                        accounts,
+                        sections,
+                        CapturedTextProbe.NONE,
+                        List.of(),
+                        PinnedEvidence.Reads.NONE)
                 .candidate(target, selected().assignment(target), judgment)
                 .evidence()
                 .citations()
@@ -551,7 +564,7 @@ class RunOutcomesTest {
                 sections,
                 CapturedTextProbe.NONE,
                 List.of(),
-                Set.of());
+                PinnedEvidence.Reads.NONE);
         var check = proof.candidate(target, selected().assignment(target), answer().required("judgment"));
         assertThat(check.evidence().citations())
                 .singleElement()

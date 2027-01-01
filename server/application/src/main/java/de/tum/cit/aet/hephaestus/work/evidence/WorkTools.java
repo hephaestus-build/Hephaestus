@@ -94,14 +94,25 @@ public class WorkTools {
     public record Answer(
             JsonNode result,
             @JsonIgnore List<PersonIdentity> writers,
-            @JsonIgnore SourceKind source,
+            @JsonIgnore List<SourceKind> sources,
             @JsonIgnore Optional<UUID> object) {
         public Answer(JsonNode result, List<PersonIdentity> writers) {
             this(result, writers, new SourceKind("work.part"), Optional.empty());
         }
 
+        public Answer(JsonNode result, List<PersonIdentity> writers, SourceKind source, Optional<UUID> object) {
+            this(result, writers, List.of(source), object);
+        }
+
         public Answer {
             writers = List.copyOf(writers);
+            sources = List.copyOf(sources);
+            if (sources.isEmpty()) throw new IllegalArgumentException();
+        }
+
+        /** A composite part cannot prove which source supplied a quote. */
+        public SourceKind source() {
+            return sources.size() == 1 ? sources.getFirst() : new SourceKind("work.part");
         }
     }
 
@@ -303,8 +314,8 @@ public class WorkTools {
         if (bare && answer instanceof ObjectNode value && value.has("item")) value.put("item", item);
         // Linked work must never inherit the selected item's permission to send feedback.
         if (rootToken && answer.path("state").asString("").equals("opened")) {
-            var source = descriptors.openedSource(name, input.required("part").asString());
-            if (source.isPresent()) return new Answer(answer, writers, source.get(), object);
+            var sources = descriptors.openedSources(name, input.required("part").asString());
+            if (!sources.isEmpty()) return new Answer(answer, writers, sources, object);
         }
         return new Answer(answer, writers, new SourceKind("work.part"), object);
     }

@@ -149,7 +149,7 @@ public class RunHistory {
     private Reference reference(Reader reader, UUID run, String id) {
         return transactions.writeOfWorkspace(reader.workspace(), () -> {
             var review = readers.require(reader, run);
-            var access = RuntimeBinding.of(review, run).access("run", run).forCase(review.getSavedCaseId());
+            var access = RuntimeBinding.access(review, "run", run).forCase(review.getSavedCaseId());
             var pin = review.getRuntimePin();
             var state = readers.availability(reader, run, review);
             // Expiry and erasure also remove the events, so the step can no longer be looked up.
@@ -235,7 +235,7 @@ public class RunHistory {
         if (review == null || review.getAudience() != audience) return Optional.empty();
         var pin = review.getRuntimePin();
         if (pin == null) return Optional.empty();
-        var access = RuntimeBinding.of(review, run).access("run", run);
+        var access = RuntimeBinding.access(review, "run", run);
         if (!readers.permits(review, run)) return Optional.empty();
         return runs.step(workspace, run, id)
                 .map(event -> event.getEvent().path("progress"))

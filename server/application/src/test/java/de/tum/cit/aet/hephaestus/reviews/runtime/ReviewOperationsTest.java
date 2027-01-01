@@ -81,6 +81,21 @@ class ReviewOperationsTest {
     private ReviewRun run =
             new ReviewRun(5, review.getId(), RuntimeProtocol.object(), RuntimeProtocol.object(), null, Instant.EPOCH);
 
+    @Test
+    void onlyATrialReadsWithTheRequestersAccessInAnOperationalReview() {
+        var locked = new RunAuthority.Locked(review, run, List.of(), Map.of(), Set.of(), Set.of());
+        assertThat(locked.access().accountId()).isEqualTo(8);
+        review.setKind(ReviewKind.ITEM);
+        review.setOrigin(ReviewOrigin.REQUEST);
+        assertThat(locked.binding().principal()).isEqualTo("account:8");
+        assertThat(RuntimeBinding.access(review, "review", review.getId()).accountId())
+                .isZero();
+        assertThat(locked.access().accountId()).isZero();
+        review.setOrigin(ReviewOrigin.EVENT);
+        review.setRequestedById(null);
+        assertThat(locked.access().accountId()).isZero();
+    }
+
     private JsonNode checks() {
         var checks = RuntimeProtocol.object();
         checks.putObject("experiment")
@@ -172,7 +187,7 @@ class ReviewOperationsTest {
         verify(details, never()).detail(any(), any(), any(), any(), any(), any(), anyLong());
 
         var before = UUID.randomUUID();
-        var access = RuntimeBinding.of(review, source).access("run", source);
+        var access = RuntimeBinding.access(review, "run", source);
         var step = new RunHistory.KeptStep(before, source, access, pin, "d".repeat(64));
         when(history.finishedStep(5, source, ReviewAudience.OPERATIONAL, STEP)).thenReturn(Optional.of(step));
         when(details.detail(access, before, source, pin, STEP, "d".repeat(64), access.accountId()))
