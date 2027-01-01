@@ -3,9 +3,12 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.ToolStoredRepositories.Monitored;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryRef;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
@@ -19,6 +22,20 @@ import org.springframework.transaction.annotation.Transactional;
 public class ScmMonitoredRepositoryQuery implements MonitoredRepositoryQuery {
     private final ScmItemRows items;
     private final ActiveConnections connections;
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<ItemRef, Long> repositoryIds(long workspaceId, List<Long> itemIds) {
+        Map<ItemRef, Long> found = new LinkedHashMap<>();
+        for (var row : items.findConnected(workspaceId, itemIds)) {
+            var item = row.item();
+            var kind = new ItemKind(item.getKind());
+            if (!kind.isRepository() || item.getRemoved()) continue;
+            var ref = new ItemRef(item.getWorkspaceId(), item.getId(), kind, item.getConnectionId());
+            found.put(ref, row.repository().id());
+        }
+        return Map.copyOf(found);
+    }
 
     @Override
     @Transactional(readOnly = true)

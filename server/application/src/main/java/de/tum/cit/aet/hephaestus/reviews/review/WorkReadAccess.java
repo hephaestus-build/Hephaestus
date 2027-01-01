@@ -9,12 +9,14 @@ import de.tum.cit.aet.hephaestus.work.evidence.CopiedItems;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Source;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -38,6 +40,7 @@ public class WorkReadAccess implements ReadableWork {
     private final ReviewRepository reviews;
     private final WorkItems rows;
     private final CopiedItems copied;
+    private final MonitoredRepositoryQuery monitored;
 
     /** The review whose evidence a reader opens, or no review where only the work is named. */
     @NamedInterface(name = "review", propagate = false)
@@ -89,6 +92,11 @@ public class WorkReadAccess implements ReadableWork {
             found.putAll(next);
             level = next.values().stream().toList();
         }
+        var roots = found.values().stream()
+                .filter(item -> item.kind().isRepository())
+                .map(ItemRef::itemId)
+                .toList();
+        var repositoryIds = monitored.repositoryIds(workspaceId, roots);
         var allowed = new HashSet<Reviewed>();
         var unproven = new HashSet<Reviewed>();
         Map<Source, Set<Feature>> grants = null;
@@ -102,7 +110,7 @@ public class WorkReadAccess implements ReadableWork {
             var owner = repository(item, found::get, parentIds);
             if (owner == null) continue;
             if (grants == null) grants = repositories.features(workspaceId, accountId);
-            switch (decide(item, owner, grants, includesEvidence)) {
+            switch (decide(item, owner, repositoryIds, grants, includesEvidence)) {
                 case ALLOWED -> allowed.add(request);
                 case ONLY_WITHOUT_ISSUES -> unproven.add(request);
                 case REFUSED -> {}
@@ -140,7 +148,8 @@ public class WorkReadAccess implements ReadableWork {
                 ? null
                 : items.find(workspaceId, repositoryId).orElse(null);
         if (owner == null) return false;
-        return switch (decide(item, owner, repositories.features(workspaceId, accountId), true)) {
+        var repositoryIds = monitored.repositoryIds(workspaceId, List.of(owner.itemId()));
+        return switch (decide(item, owner, repositoryIds, repositories.features(workspaceId, accountId), true)) {
             case ALLOWED -> true;
             case ONLY_WITHOUT_ISSUES ->
                 withoutIssues(workspaceId, Set.of(request)).contains(request);
@@ -171,8 +180,14 @@ public class WorkReadAccess implements ReadableWork {
     }
 
     /** A result names the reviewed item but can also quote linked issues, so a reader of it can need the issues too. */
-    private Decision decide(ItemRef work, ItemRef owner, Map<Source, Set<Feature>> grants, boolean includesEvidence) {
-        var repository = owner.itemId();
+    private Decision decide(
+            ItemRef work,
+            ItemRef owner,
+            Map<ItemRef, Long> repositoryIds,
+            Map<Source, Set<Feature>> grants,
+            boolean includesEvidence) {
+        var repository = repositoryIds.get(owner);
+        if (repository == null || !Objects.equals(work.sourceTool(), owner.sourceTool())) return Decision.REFUSED;
         var descriptor = descriptors.descriptorFor(work.kind()).orElse(null);
         if (work.connectionId() == null
                 || !work.connectionId().equals(owner.connectionId())

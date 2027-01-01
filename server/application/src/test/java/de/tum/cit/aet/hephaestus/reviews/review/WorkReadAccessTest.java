@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -20,6 +21,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.RepositoryItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Source;
@@ -53,12 +55,16 @@ class WorkReadAccessTest extends BaseUnitTest {
     private final PullRequestItemDescriptor change = new PullRequestItemDescriptor();
     private final ItemDescriptorRegistry descriptors =
             new ItemDescriptorRegistry(List.of(change, new IssueItemDescriptor(), new RepositoryItemDescriptor()));
-    private final WorkReadAccess access = new WorkReadAccess(items, repositories, descriptors, reviews, rows, copied);
+    private final MonitoredRepositoryQuery monitored = mock();
+    private final WorkReadAccess access =
+            new WorkReadAccess(items, repositories, descriptors, reviews, rows, copied, monitored);
 
     @BeforeEach
     void setUp() {
         when(items.findAlsoRemoved(eq(WORKSPACE), anyLong())).thenReturn(Optional.empty());
-        item(REPOSITORY_ITEM, "github.repository");
+        when(rows.repositoryItemId(WORKSPACE, PULL_REQUEST)).thenReturn(REPOSITORY_ITEM);
+        when(rows.repositoryItemId(WORKSPACE, REPOSITORY_ITEM)).thenReturn(REPOSITORY_ITEM);
+        repository(new ItemRef(WORKSPACE, REPOSITORY_ITEM, new ItemKind("github.repository"), 7L));
     }
 
     @Test
@@ -82,10 +88,14 @@ class WorkReadAccessTest extends BaseUnitTest {
         var request = new ItemRef(WORKSPACE, PULL_REQUEST, new ItemKind("github.pull_request"), 23L);
         var repository = new ItemRef(WORKSPACE, REPOSITORY_ITEM, new ItemKind("github.repository"), 23L);
         when(items.findAlsoRemoved(WORKSPACE, PULL_REQUEST)).thenReturn(Optional.of(request));
-        when(items.findAlsoRemoved(WORKSPACE, REPOSITORY_ITEM)).thenReturn(Optional.of(repository));
+        repository(repository);
         var ids = Set.of(PULL_REQUEST, REPOSITORY_ITEM);
         var reviews = Set.of(new Reviewed(null, PULL_REQUEST), new Reviewed(null, REPOSITORY_ITEM));
-        when(items.findAll(WORKSPACE, ids)).thenReturn(Map.of(PULL_REQUEST, request, REPOSITORY_ITEM, repository));
+        batch(ids, Map.of(PULL_REQUEST, request, REPOSITORY_ITEM, repository));
+        when(repositories.features(WORKSPACE, READER)).thenReturn(Map.of(new Source(23, REPOSITORY_ITEM), Feature.ALL));
+        assertThat(access.permits(WORKSPACE, new Reviewed(null, PULL_REQUEST), READER))
+                .isFalse();
+        assertThat(access.readable(WORKSPACE, reviews, READER)).isEmpty();
         when(repositories.features(WORKSPACE, READER)).thenReturn(Map.of(new Source(23, REPOSITORY + 1), Feature.ALL));
         assertThat(access.permits(WORKSPACE, new Reviewed(null, PULL_REQUEST), READER))
                 .as("the same connection, another repository")
@@ -116,13 +126,19 @@ class WorkReadAccessTest extends BaseUnitTest {
         item(PULL_REQUEST, "github.pull_request");
         when(repositories.features(WORKSPACE, READER))
                 .thenReturn(Map.of(new Source(7, REPOSITORY), Feature.ALL, new Source(22, REPOSITORY), Feature.ALL));
-        when(items.findAlsoRemoved(WORKSPACE, REPOSITORY_ITEM))
-                .thenReturn(
-                        Optional.of(new ItemRef(WORKSPACE, REPOSITORY_ITEM, new ItemKind("github.repository"), 22L)));
+        repository(new ItemRef(WORKSPACE, REPOSITORY_ITEM, new ItemKind("github.repository"), 22L));
         assertThat(access.permits(WORKSPACE, new Reviewed(null, PULL_REQUEST), READER))
                 .isFalse();
 
-        item(REPOSITORY_ITEM, "github.pull_request_review");
+        var cycle = new ItemRef(WORKSPACE, PULL_REQUEST, change.kind(), 7L);
+        when(items.findAll(eq(WORKSPACE), eq(Set.of(PULL_REQUEST)), anyMap())).thenAnswer(call -> {
+            Map<Long, Long> parents = call.getArgument(2);
+            parents.put(PULL_REQUEST, PULL_REQUEST);
+            return Map.of(PULL_REQUEST, cycle);
+        });
+        assertThat(access.readableAttempts(WORKSPACE, Set.of(PULL_REQUEST), READER))
+                .isEmpty();
+        when(rows.repositoryItemId(WORKSPACE, PULL_REQUEST)).thenReturn(null);
         assertThat(access.permits(WORKSPACE, new Reviewed(null, PULL_REQUEST), READER))
                 .isFalse();
     }
@@ -149,7 +165,7 @@ class WorkReadAccessTest extends BaseUnitTest {
         var issue = new ItemRef(WORKSPACE, 52, new ItemKind("github.issue"), 7L);
         var pull = new ItemRef(WORKSPACE, PULL_REQUEST, new ItemKind("github.pull_request"), 7L);
         var ids = Set.of(REPOSITORY_ITEM, PULL_REQUEST, 52L);
-        when(items.findAll(WORKSPACE, ids)).thenReturn(Map.of(REPOSITORY_ITEM, root, PULL_REQUEST, pull, 52L, issue));
+        batch(ids, Map.of(REPOSITORY_ITEM, root, PULL_REQUEST, pull, 52L, issue));
         var cases = new CaseRepositoryAccess(repositories, mock(ProductReferenceQuery.class), descriptors);
         for (var missing : Feature.values()) {
             var available = EnumSet.complementOf(EnumSet.of(missing));
@@ -185,8 +201,8 @@ class WorkReadAccessTest extends BaseUnitTest {
     void shouldOpenOnlyTheReviewsWhoseCopyWasMadeWithoutAnIssueWhenIssuesAreOff() {
         var root = new ItemRef(WORKSPACE, REPOSITORY_ITEM, new ItemKind("github.repository"), 7L);
         var pull = new ItemRef(WORKSPACE, PULL_REQUEST, change.kind(), 7L);
-        when(items.findAll(WORKSPACE, Set.of(PULL_REQUEST))).thenReturn(Map.of(PULL_REQUEST, pull));
-        when(items.findAll(WORKSPACE, Set.of(REPOSITORY_ITEM))).thenReturn(Map.of(REPOSITORY_ITEM, root));
+        batch(Set.of(PULL_REQUEST), Map.of(PULL_REQUEST, pull));
+        batch(Set.of(REPOSITORY_ITEM), Map.of(REPOSITORY_ITEM, root));
         item(PULL_REQUEST, "github.pull_request");
         var source = new Source(7, REPOSITORY);
         when(repositories.features(WORKSPACE, READER))
@@ -264,6 +280,22 @@ class WorkReadAccessTest extends BaseUnitTest {
                 assertThat(matched).as("%s daily=%s", signal, daily).isEqualTo(unmatched);
             }
         }
+    }
+
+    private void repository(ItemRef root) {
+        when(items.findAlsoRemoved(WORKSPACE, REPOSITORY_ITEM)).thenReturn(Optional.of(root));
+        when(items.find(WORKSPACE, REPOSITORY_ITEM)).thenReturn(Optional.of(root));
+        when(monitored.repositoryIds(WORKSPACE, List.of(REPOSITORY_ITEM))).thenReturn(Map.of(root, REPOSITORY));
+    }
+
+    private void batch(Set<Long> ids, Map<Long, ItemRef> found) {
+        when(items.findAll(eq(WORKSPACE), eq(ids), anyMap())).thenAnswer(call -> {
+            Map<Long, Long> parents = call.getArgument(2);
+            for (long id : ids) {
+                if (id != REPOSITORY_ITEM) parents.put(id, REPOSITORY_ITEM);
+            }
+            return found;
+        });
     }
 
     private void item(long id, String kind) {
