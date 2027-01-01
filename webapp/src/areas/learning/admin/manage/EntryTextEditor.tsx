@@ -23,7 +23,7 @@ import { hasText } from "@/lib/text";
 import type { DraftContent } from "./learning-api";
 
 /** The limits that the server enforces on the text of an entry. */
-const MAX_NAME_LENGTH = 128;
+export const MAX_NAME_LENGTH = 128;
 const MAX_SUMMARY_LENGTH = 300;
 
 /** The description that a new picture line starts with. The admin replaces it before saving. */
