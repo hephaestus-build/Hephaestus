@@ -58,7 +58,7 @@ void test("identity seeding uses the migrated PostgreSQL ownership and erasure c
 			);
 			assert.deepEqual(linked.rows, [{ account_id: "986601" }]);
 			const actor = await database.query<{ login: string }>(
-				'SELECT login FROM provider_user WHERE id=$1',
+				"SELECT login FROM provider_user WHERE id=$1",
 				[userId],
 			);
 			assert.deepEqual(actor.rows, [{ login: "available-actor" }]);

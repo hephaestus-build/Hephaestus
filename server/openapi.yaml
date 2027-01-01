@@ -22105,10 +22105,11 @@ paths:
             \ review.refused.workspace-inactive, review.refused.practices-disabled,\
             \ review.refused.requested-reviews-disabled, review.refused.practices-not-eligible,\
             \ review.refused.out-of-review-scope, review.refused.bot-work, review.refused.commit-author-unknown,\
-            \ review.refused.commits-unreadable or review.refused.own-ai-choice. work-unreadable:\
-            \ work-unreadable.item-removed, work-unreadable.item-not-visible, work-unreadable.version-unavailable,\
-            \ work-unreadable.source-too-large or work-unreadable.unreadable-file-kind.\
-            \ Accept codes that the client does not know"
+            \ review.refused.commits-unreadable, review.refused.no-ai-choice or review.refused.own-ai-choice.\
+            \ work-unreadable: work-unreadable.item-removed, work-unreadable.item-not-visible,\
+            \ work-unreadable.version-unavailable, work-unreadable.source-too-large\
+            \ or work-unreadable.unreadable-file-kind. Accept codes that the client\
+            \ does not know"
         "4XX":
           content:
             application/problem+json:
@@ -37190,15 +37191,21 @@ components:
     FigmaSelection:
       type: object
       properties:
+        files:
+          type: integer
+          format: int32
         id:
           type: string
           format: uuid
+        name:
+          type: string
         scope:
           type: string
         workspaceVisible:
           type: boolean
       required:
       - id
+      - name
       - scope
     FileNote:
       type: object
@@ -48826,6 +48833,8 @@ components:
       - NO_ACTIVE_PRACTICE
       - REVIEW_MODEL_UNBOUND
       - MEMBER_AI_DECLINED
+      - MEMBER_AI_NOT_CHOSEN
+      - REQUESTER_UNLINKED
       - PERSON_DATA_ERASED
       - FEEDBACK_MODE_OFF
       - SUBJECT_UNLINKED
@@ -51340,6 +51349,7 @@ components:
           - commits
           - messages
           - documents
+          - files
           example: pullRequests
         label:
           type: string
@@ -51356,8 +51366,8 @@ components:
       - label
     SyncResourceState:
       type: object
-      description: One synced resource (repository / channel / collection) — unified
-        read-model row
+      description: One synced resource (repository / channel / collection / file /
+        folder) — unified read-model row
       properties:
         backfillCompletedThrough:
           type: string
@@ -51384,8 +51394,7 @@ components:
           description: "How old lastSyncedAt is, measured against the schedule of\
             \ the connection"
         id:
-          type: integer
-          format: int64
+          type: string
           description: The integration's own row id
         itemCount:
           type: integer
@@ -51424,6 +51433,8 @@ components:
       - REPOSITORY
       - CHANNEL
       - COLLECTION
+      - FILE
+      - FOLDER
     Target:
       type: object
       properties:

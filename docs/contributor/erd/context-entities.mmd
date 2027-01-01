@@ -70,7 +70,7 @@ erDiagram
         TEXT to_version
     }
 
-    User {
+    ProviderUser {
         BIGINT id PK
         TIMESTAMPTZ created_at
         TIMESTAMPTZ updated_at
@@ -80,7 +80,9 @@ erDiagram
         VARCHAR(255) login
         VARCHAR(255) name
         VARCHAR(255) type
-        BIGINT native_id UK "NOT NULL"
+        VARCHAR(255) provider_user_key UK "NOT NULL"
+        VARCHAR(255) provider_team_id UK "NOT NULL"
+        BIGINT native_number
         BIGINT server_id FK,UK "NOT NULL"
     }
 
@@ -99,13 +101,13 @@ erDiagram
     Connection ||--o{ ItemConnection : references
     Item ||--o{ ItemConnection : references
     ItemConnection ||--o{ ItemConnection : references
-    User ||--o{ ItemEvent : has
+    ProviderUser ||--o{ ItemEvent : references
     Item ||--o{ ItemEvent : has
     Account ||--o{ ItemEvent : references
     Workspace ||--o{ ItemEvent : has
     ItemConnection ||--o{ ItemRelation : references
     Item ||--o{ ItemRelation : references
-    IntegrationServer ||--o{ User : has
+    IntegrationServer ||--o{ ProviderUser : has
 
     %% Styling
     classDef primaryEntity stroke-width:2px
@@ -117,4 +119,4 @@ erDiagram
     class Connection referenceEntity
     class IntegrationServer referenceEntity
     class Workspace referenceEntity
-    class User primaryEntity
+    class ProviderUser primaryEntity

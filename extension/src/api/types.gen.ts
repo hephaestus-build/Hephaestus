@@ -4569,7 +4569,9 @@ export type FigmaReturn = {
 };
 
 export type FigmaSelection = {
+	files?: number;
 	id: string;
+	name: string;
 	scope: string;
 	workspaceVisible?: boolean;
 };
@@ -12249,7 +12251,8 @@ export type SyncResourceCount = {
 		| "reviewComments"
 		| "commits"
 		| "messages"
-		| "documents";
+		| "documents"
+		| "files";
 	/**
 	 * Display name
 	 */
@@ -12261,7 +12264,7 @@ export type SyncResourceCount = {
 };
 
 /**
- * One synced resource (repository / channel / collection) — unified read-model row
+ * One synced resource (repository / channel / collection / file / folder) — unified read-model row
  */
 export type SyncResourceState = {
 	/**
@@ -12287,7 +12290,7 @@ export type SyncResourceState = {
 	/**
 	 * The integration's own row id
 	 */
-	id: number;
+	id: string;
 	/**
 	 * Headline mirrored item count — the rollup of `counts`
 	 */
@@ -12315,7 +12318,7 @@ export type SyncResourceState = {
 	upstreamCount?: number;
 };
 
-export type SyncResourceStateType = "REPOSITORY" | "CHANNEL" | "COLLECTION";
+export type SyncResourceStateType = "REPOSITORY" | "CHANNEL" | "COLLECTION" | "FILE" | "FOLDER";
 
 export type Target = {
 	id: number;
@@ -33669,7 +33672,7 @@ export type RequestReviewData = {
 
 export type RequestReviewErrors = {
 	/**
-	 * Hephaestus cannot review this item. The problem type and the label code name the cause. review-refused: review.refused.no-practice, review.refused.workspace-inactive, review.refused.practices-disabled, review.refused.requested-reviews-disabled, review.refused.practices-not-eligible, review.refused.out-of-review-scope, review.refused.bot-work, review.refused.commit-author-unknown, review.refused.commits-unreadable or review.refused.own-ai-choice. work-unreadable: work-unreadable.item-removed, work-unreadable.item-not-visible, work-unreadable.version-unavailable, work-unreadable.source-too-large or work-unreadable.unreadable-file-kind. Accept codes that the client does not know
+	 * Hephaestus cannot review this item. The problem type and the label code name the cause. review-refused: review.refused.no-practice, review.refused.workspace-inactive, review.refused.practices-disabled, review.refused.requested-reviews-disabled, review.refused.practices-not-eligible, review.refused.out-of-review-scope, review.refused.bot-work, review.refused.commit-author-unknown, review.refused.commits-unreadable, review.refused.no-ai-choice or review.refused.own-ai-choice. work-unreadable: work-unreadable.item-removed, work-unreadable.item-not-visible, work-unreadable.version-unavailable, work-unreadable.source-too-large or work-unreadable.unreadable-file-kind. Accept codes that the client does not know
 	 */
 	422: ProblemDetail;
 	/**

@@ -81,8 +81,7 @@ public class ModelControllerAdvice {
 
     @ExceptionHandler(LlmConnectionInUseException.class)
     ProblemDetail handleConnectionInUse(LlmConnectionInUseException exception) {
-        return conflict(
-                ProblemType.LLM_CONNECTION_IN_USE, "LLM connection is in use", exception.getMessage());
+        return conflict(ProblemType.LLM_CONNECTION_IN_USE, "LLM connection is in use", exception.getMessage());
     }
 
     @ExceptionHandler(LlmModelInUseException.class)
@@ -98,8 +97,7 @@ public class ModelControllerAdvice {
 
     @ExceptionHandler(LlmModelSlugConflictException.class)
     ProblemDetail handleModelSlugConflict(LlmModelSlugConflictException exception) {
-        return conflict(
-                ProblemType.LLM_MODEL_SLUG_CONFLICT, "LLM model slug conflict", exception.getMessage());
+        return conflict(ProblemType.LLM_MODEL_SLUG_CONFLICT, "LLM model slug conflict", exception.getMessage());
     }
 
     @ExceptionHandler(LlmModelUpstreamIdConflictException.class)

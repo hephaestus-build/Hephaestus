@@ -26,7 +26,7 @@ erDiagram
     }
 
     Connection["Connection · Context connections"]
-    User["User · Context entities"]
+    ProviderUser["ProviderUser · Context entities"]
     Workspace["Workspace · Organizations"]
 
     %% Relationships
@@ -35,7 +35,7 @@ erDiagram
     Workspace ||--o{ WorkspaceSyncState : has
 
     %% Many-to-Many relationships
-    User }o--o{ ActivityAutomation : has
+    ProviderUser }o--o{ ActivityAutomation : has
     Workspace }o--o{ ActivityAutomation : has
 
     %% Styling
@@ -45,5 +45,5 @@ erDiagram
     classDef referenceEntity stroke-dasharray:5 5
 
     class Connection referenceEntity
-    class User referenceEntity
+    class ProviderUser referenceEntity
     class Workspace referenceEntity

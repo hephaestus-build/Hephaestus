@@ -9184,9 +9184,16 @@ export const FigmaReturnSchema = {
 export const FigmaSelectionSchema = {
 	type: "object",
 	properties: {
+		files: {
+			type: "integer",
+			format: "int32",
+		},
 		id: {
 			type: "string",
 			format: "uuid",
+		},
+		name: {
+			type: "string",
 		},
 		scope: {
 			type: "string",
@@ -9195,7 +9202,7 @@ export const FigmaSelectionSchema = {
 			type: "boolean",
 		},
 	},
-	required: ["id", "scope"],
+	required: ["id", "name", "scope"],
 } as const;
 
 export const FileNoteSchema = {
@@ -23323,6 +23330,8 @@ export const ReviewRequestReasonSchema = {
 		"NO_ACTIVE_PRACTICE",
 		"REVIEW_MODEL_UNBOUND",
 		"MEMBER_AI_DECLINED",
+		"MEMBER_AI_NOT_CHOSEN",
+		"REQUESTER_UNLINKED",
 		"PERSON_DATA_ERASED",
 		"FEEDBACK_MODE_OFF",
 		"SUBJECT_UNLINKED",
@@ -26347,6 +26356,7 @@ export const SyncResourceCountSchema = {
 				"commits",
 				"messages",
 				"documents",
+				"files",
 			],
 			example: "pullRequests",
 		},
@@ -26367,7 +26377,8 @@ export const SyncResourceCountSchema = {
 
 export const SyncResourceStateSchema = {
 	type: "object",
-	description: "One synced resource (repository / channel / collection) — unified read-model row",
+	description:
+		"One synced resource (repository / channel / collection / file / folder) — unified read-model row",
 	properties: {
 		backfillCompletedThrough: {
 			type: "string",
@@ -26396,8 +26407,7 @@ export const SyncResourceStateSchema = {
 			description: "How old lastSyncedAt is, measured against the schedule of the connection",
 		},
 		id: {
-			type: "integer",
-			format: "int64",
+			type: "string",
 			description: "The integration's own row id",
 		},
 		itemCount: {
@@ -26436,7 +26446,7 @@ export const SyncResourceStateSchema = {
 
 export const SyncResourceStateTypeSchema = {
 	type: "string",
-	enum: ["REPOSITORY", "CHANNEL", "COLLECTION"],
+	enum: ["REPOSITORY", "CHANNEL", "COLLECTION", "FILE", "FOLDER"],
 } as const;
 
 export const TargetSchema = {

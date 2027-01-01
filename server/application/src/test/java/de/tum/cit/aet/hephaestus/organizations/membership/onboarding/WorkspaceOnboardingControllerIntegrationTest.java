@@ -474,7 +474,8 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
     }
 
     /** The status of a skip that waits for the row while {@code change} commits. */
-    private int skipWhileTheRowChanges(Workspace workspace, ProviderUser user, Consumer<Membership> change) throws Exception {
+    private int skipWhileTheRowChanges(Workspace workspace, ProviderUser user, Consumer<Membership> change)
+            throws Exception {
         long accountId = accountId(user);
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             var skipping = Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {

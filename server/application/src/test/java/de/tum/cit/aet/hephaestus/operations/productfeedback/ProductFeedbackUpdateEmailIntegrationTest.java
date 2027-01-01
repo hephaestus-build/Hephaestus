@@ -185,7 +185,9 @@ class ProductFeedbackUpdateEmailIntegrationTest extends BaseIntegrationTest {
             case "unsubscribed", "resubscribed" -> {
                 subscriptions.unsubscribe(subscriptions
                         .unsubscribeToken(
-                                accountId(reporter), NotificationSubscriptionKind.PRODUCT_FEEDBACK_UPDATES, Instant.now())
+                                accountId(reporter),
+                                NotificationSubscriptionKind.PRODUCT_FEEDBACK_UPDATES,
+                                Instant.now())
                         .orElseThrow());
                 if (change.equals("resubscribed")) {
                     var current = subscriptions.get(accountId(reporter));

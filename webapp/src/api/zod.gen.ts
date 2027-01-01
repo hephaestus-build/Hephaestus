@@ -1842,7 +1842,13 @@ export const zFigmaReturn = z.object({
 });
 
 export const zFigmaSelection = z.object({
+	files: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
 	id: z.uuid(),
+	name: z.string(),
 	scope: z.string(),
 	workspaceVisible: z.boolean().optional(),
 });
@@ -6823,12 +6829,19 @@ export const zSyncResourceCount = z.object({
 		"commits",
 		"messages",
 		"documents",
+		"files",
 	]),
 	label: z.string(),
 	lastSyncedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 });
 
-export const zSyncResourceStateType = z.enum(["REPOSITORY", "CHANNEL", "COLLECTION"]);
+export const zSyncResourceStateType = z.enum([
+	"REPOSITORY",
+	"CHANNEL",
+	"COLLECTION",
+	"FILE",
+	"FOLDER",
+]);
 
 export const zTarget = z.object({
 	id: z.int(),
@@ -9573,7 +9586,7 @@ export const zStagedCard = z.object({
 });
 
 /**
- * One synced resource (repository / channel / collection) — unified read-model row
+ * One synced resource (repository / channel / collection / file / folder) — unified read-model row
  */
 export const zSyncResourceState = z.object({
 	backfillCompletedThrough: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
@@ -9585,7 +9598,7 @@ export const zSyncResourceState = z.object({
 	counts: z.array(zSyncResourceCount),
 	externalId: z.string(),
 	freshness: zSyncFreshness,
-	id: z.int(),
+	id: z.string(),
 	itemCount: z.int().optional(),
 	lastError: z.string().optional(),
 	lastSyncedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
