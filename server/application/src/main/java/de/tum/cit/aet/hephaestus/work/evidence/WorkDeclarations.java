@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -76,7 +77,7 @@ public class WorkDeclarations {
         var active = connections.active(workspaceId);
         var declarations = declared(active.values());
         var result = new HashMap<Long, Declaration>();
-        var ambiguous = new java.util.HashSet<Long>();
+        var ambiguous = new HashSet<Long>();
         for (var row : items.items(workspaceId, itemIds)) {
             if (!itemIds.contains(row.id()) || row.removedAt() != null || row.connectionId() == null) continue;
             for (var declaration : declarations) {
