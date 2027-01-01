@@ -61,6 +61,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.TokenCheck.Question;
 import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabTokenCheck;
@@ -214,6 +215,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     private static final Long NATIVE_NOTE_ID = 4406174L;
     private static final long GROUP_ID = 42L;
     private static final long OTHER_GROUP_ID = 777L;
+    private static final long TOKEN_ACCOUNT_ID = 41L;
     private static final long WEBHOOK_ID = 99L;
     private static final String NESTED_PROJECT = "hephaestustest/test-subgroup/nested-demo";
     private static final long NESTED_PROJECT_ID = 777L;
@@ -439,6 +441,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
         PublicAddressRows.belongTo(jdbc, publicApiUrls);
         startClaimers();
+        workspaceRepositoryMonitorService = fixtureSql.asWorkspaceCaller(workspaceRepositoryMonitorService);
         doReturn(confirmed()).when(tokenCheck).check(any());
         when(memberSync.sync(anyLong())).thenReturn(new GroupSync.Result(0, true, null, true));
 
@@ -474,7 +477,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         // test arranged for the project read of the workspace.
         var workspaceOf = new ConcurrentHashMap<GitLabCalls.Access, Long>();
         doAnswer(invocation -> {
-                    var access = (GitLabCalls.Access) invocation.callRealMethod();
+                    // A sync job first asks GitLab whose token it has.
+                    var access = GitLabCallsFixture.ownedBy(
+                            TOKEN_ACCOUNT_ID, (GitLabCalls.Access) invocation.callRealMethod());
                     workspaceOf.put(access, invocation.getArgument(0));
                     return access;
                 })
@@ -1745,8 +1750,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
 
     /** Changes the selection as the workspace admin's PATCH does. */
     private RepositorySelection selectProjects(Workspace target, RepositorySelection selection) {
-        return gitLabRepositorySelectionService.updateGitLabRepositorySelection(
-                WorkspaceContext.fromWorkspace(target, Set.of(), null), connectionId(target), selection);
+        return OrganizationJobs.workspace(target.getId())
+                .call(() -> gitLabRepositorySelectionService.updateGitLabRepositorySelection(
+                        WorkspaceContext.fromWorkspace(target, Set.of(), null), connectionId(target), selection));
     }
 
     private List<ConfigAuditRows.Row> selectionChanges(Workspace target) {

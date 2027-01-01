@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlDo
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.reactive.function.client.ExchangeFunction;
 import org.springframework.web.reactive.function.client.WebClient;
 
@@ -85,6 +86,17 @@ public final class GitLabCallsFixture {
         return mock(GitLabCalls.Access.class, withSettings().stubOnly().defaultAnswer(call -> {
             boolean asksGraphQl = call.getMethod().getName().equals("graphQl");
             return delegatesTo(asksGraphQl ? graphQl : access).answer(call);
+        }));
+    }
+
+    /** The same access, but the test says which GitLab account owns its token. GitLab is not asked. */
+    public static GitLabCalls.Access ownedBy(long account, GitLabCalls.Access access) {
+        return mock(GitLabCalls.Access.class, withSettings().stubOnly().defaultAnswer(call -> {
+            boolean asksOwner =
+                    call.getMethod().getName().equals("read") && call.getArgument(1) == GitLabTransport.Account.class;
+            return asksOwner
+                    ? ResponseEntity.ok(new GitLabTransport.Account(account))
+                    : delegatesTo(access).answer(call);
         }));
     }
 
