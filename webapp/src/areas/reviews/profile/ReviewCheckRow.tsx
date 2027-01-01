@@ -23,7 +23,7 @@ import {
 	UNTRUSTED_MARKDOWN_PROSE,
 	UntrustedMarkdown,
 } from "@/components/patterns/content/UntrustedMarkdown";
-import { SectionLabel } from "@/components/patterns/page/SectionLabel";
+import { sectionTitleVariants } from "@/components/patterns/page/Section";
 import { definitionFor, statusToneClass } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import {
@@ -70,7 +70,7 @@ interface DetailSectionProps {
 function DetailSection({ label, className, children }: DetailSectionProps) {
 	return (
 		<div className={cn("flex min-w-0 flex-col gap-1.5", className)}>
-			<SectionLabel as="span">{label}</SectionLabel>
+			<span className={cn(sectionTitleVariants({ size: "label" }))}>{label}</span>
 			{children}
 		</div>
 	);

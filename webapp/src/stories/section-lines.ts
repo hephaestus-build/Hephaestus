@@ -54,7 +54,7 @@ function stackSections(root: HTMLElement): HTMLElement[] {
 /**
  * Asserts that every child of the stack is a section headed at `level`, at the one section size,
  * and that its subsections are a step below it at the subsection size, 14 px: a `Section size="sm"`
- * at 500, or a block's label (`Section` with size label, `SectionLabel`) at 600.
+ * at 500, or a block's label (`Section` with size label) at 600.
  */
 export async function expectSectionHeadings(root: HTMLElement, level: 2 | 3 = 3) {
 	const sections = stackSections(root);

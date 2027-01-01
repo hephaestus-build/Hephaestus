@@ -1,9 +1,10 @@
+import { cn } from "cn";
 import type { CardProblem } from "@/api/types.gen";
 import {
 	UNTRUSTED_MARKDOWN_PROSE,
 	UntrustedMarkdown,
 } from "@/components/patterns/content/UntrustedMarkdown";
-import { SectionLabel } from "@/components/patterns/page/SectionLabel";
+import { sectionTitleVariants } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { InlineLink } from "@/components/ui/inline-link";
 import { LoadingRegion } from "@/components/ui/loading-region";
@@ -242,7 +243,7 @@ function Problems({ problems }: { problems: CardProblem[] }) {
 	}
 	return (
 		<div className="flex flex-col gap-1">
-			<SectionLabel>Problems in the copy</SectionLabel>
+			<span className={cn(sectionTitleVariants({ size: "label" }))}>Problems in the copy</span>
 			<ul className="flex flex-col gap-1 text-sm">
 				{problems.map((problem) => (
 					<li key={problem.problemId} className="break-words">
