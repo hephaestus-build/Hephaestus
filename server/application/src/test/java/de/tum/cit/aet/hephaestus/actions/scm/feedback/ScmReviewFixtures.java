@@ -106,7 +106,7 @@ public final class ScmReviewFixtures {
             reviewedBy.putArray("limits");
             definition.put("criteria", "Break work into trackable steps.");
             definition.putNull("script");
-            definition.put("lineNotes", false);
+            definition.put("commentAtPlace", false);
             var guidance = definition.putObject("guidance");
             for (String key : new String[] {"whyItMatters", "whatGoodLooksLike", "goingWell", "visual", "guide"})
                 guidance.putNull(key);

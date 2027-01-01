@@ -1778,7 +1778,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
 
     private long authoredVersion(Workspace workspace, String slug, long accountId) {
         var kind = new ItemKind("github.pull_request");
-        var definition = DefinitionTestFixtures.withLineNotes(
+        var definition = DefinitionTestFixtures.withCommentAtPlace(
                 DefinitionTestFixtures.withReviewOn(
                         DefinitionTestFixtures.definition(kind, slug, "Check the authored practice.", null),
                         new ReviewOn(List.of(), Map.of())),
