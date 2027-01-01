@@ -6330,15 +6330,15 @@ export const getFigJamBoardResponseTransformer = async (
 	return data;
 };
 
-const figmaFileListSchemaResponseTransformer = (data: any) => {
-	data.files = data.files.map((item: any) => admittedWorkItemSchemaResponseTransformer(item));
+const cursorPageDtoAdmittedWorkItemSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => admittedWorkItemSchemaResponseTransformer(item));
 	return data;
 };
 
 export const listFigmaFilesResponseTransformer = async (
 	data: any,
 ): Promise<ListFigmaFilesResponse> => {
-	data = figmaFileListSchemaResponseTransformer(data);
+	data = cursorPageDtoAdmittedWorkItemSchemaResponseTransformer(data);
 	return data;
 };
 
