@@ -84,7 +84,7 @@ class SessionComments {
     }
 
     List<Offer> offers(long ws, long item) {
-        var current = current(ws, item, Optional.empty(), "", false).orElse(null);
+        var current = current(ws, item, Optional.empty(), "", "").orElse(null);
         if (current == null) return List.of();
         var result = new ArrayList<Offer>();
         current.offers().stream()
@@ -134,7 +134,7 @@ class SessionComments {
 
     /** A live read of the shared session's own comments. A saved action does not prove that its text still stands. */
     List<Comment> delivered(long workspace, long item) {
-        var current = current(workspace, item, Optional.empty(), "", false).orElse(null);
+        var current = current(workspace, item, Optional.empty(), "", "").orElse(null);
         if (current == null) return List.of();
         var client = clients.open(new Receiver(workspace, current.owner().connection()));
         if (!client.principal().equals(current.owner())) return List.of();
