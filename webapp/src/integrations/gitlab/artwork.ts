@@ -4,12 +4,7 @@ import {
 	GitLabCommentIcon,
 	GitLabReviewListIcon,
 } from "@/components/icons/gitlab-icons";
-import {
-	nativeViews,
-	type Glyph,
-	type Artwork,
-	type NativeState,
-} from "@/integrations/define-integration";
+import type { Glyph, Artwork, NativeState } from "@/integrations/define-integration";
 import {
 	issue,
 	state,
@@ -146,7 +141,6 @@ export const adapter = {
 		return { default: WorkSummary };
 	}),
 	...tool,
-	...nativeViews(async () => import("@/integrations/gitlab/components/Preview")),
 
 	kind(kind: string, traits?: readonly { code: string }[]) {
 		return kind === "gitlab.merge_request" && traits?.some((t) => t.code === "DRAFT") === true

@@ -53,6 +53,8 @@ class SharedStoreKeyArchTest extends HephaestusArchitectureTest {
                     "GitHubHistoricalBackfillService.repositoryCooldowns",
                     "GitLabHistoricalBackfillService.continuations",
                     "GitLabHistoricalBackfillService.repositoryCooldowns",
+                    // Each organization has its own public usage switch. The key is its OrganizationContext.
+                    "PublicUsagePolicyService.lastKnownAllowed",
                     "SyncJobOutcomes.unsettled",
                     "SyncJobService.activeHandles",
                     "TokenRenewer.seen"),

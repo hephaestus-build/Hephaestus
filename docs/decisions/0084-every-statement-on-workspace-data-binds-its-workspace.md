@@ -1,6 +1,6 @@
 # ADR 0084: Every statement on workspace data binds its workspace, and a shared mirror binds it through the monitored scope
 
-**Status:** Accepted
+**Status:** Superseded by [0206](0206-the-application-connection-checks-sql-and-postgresql-enforces-row-scope.md)
 **Date:** 2026-11-10
 **Authors:** Felix T.J. Dietrich
 

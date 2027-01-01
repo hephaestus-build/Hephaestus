@@ -10,7 +10,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions;
+import de.tum.cit.aet.hephaestus.actions.spi.IntegrationActions;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Location;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;

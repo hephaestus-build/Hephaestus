@@ -10,7 +10,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationEvents;
 import de.tum.cit.aet.hephaestus.connections.integrations.DeliveryId;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
@@ -56,7 +55,7 @@ class GitHubObjectionTest {
         Integration<?, ?, GitHubObservations.Change, ?> integration = mock();
         when(integration.provider()).thenReturn("github");
         when(integration.listen()).thenReturn(new GitHubObservations());
-        var routing = mock(IntegrationEvents.Routing.class);
+        var routing = mock(EventRouter.Routing.class);
         var owner = new Requests.Principal(1, 2, 3, "github", "", "5");
         var receiver = new Requests.Receiver(1, 2);
         var client = mock(Requests.ConnectionClient.class);

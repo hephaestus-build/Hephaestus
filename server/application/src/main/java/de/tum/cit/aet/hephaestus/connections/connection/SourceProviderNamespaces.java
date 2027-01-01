@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,13 +20,14 @@ public class SourceProviderNamespaces {
     private final PersonDataCopyFence copies;
     private final IdentityProviderLookup.Registration registration;
     private final IdentityProviderLookup servers;
-    private final WorkspaceApps apps;
+    private final ObjectProvider<WorkspaceApps> apps;
 
     @Transactional(propagation = Propagation.MANDATORY)
     public long appServer(Connection connection) {
         var kind = connection.getKind();
         var origin = connection.getConfig().sourceOrigin(kind).orElseThrow();
-        return apps.server(connection.getWorkspaceId(), kind, Objects.requireNonNull(connection.getAppId()), origin)
+        return apps.getObject()
+                .server(connection.getWorkspaceId(), kind, Objects.requireNonNull(connection.getAppId()), origin)
                 .orElseThrow(() -> new IllegalStateException("The selected app cannot serve this connection."));
     }
 

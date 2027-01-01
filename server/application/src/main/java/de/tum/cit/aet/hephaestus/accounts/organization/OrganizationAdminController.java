@@ -9,7 +9,8 @@ import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider.ProviderType;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.LoginProviderAdminController.CreateLoginProviderRequestDTO;
-import de.tum.cit.aet.hephaestus.accounts.organization.FirstAdminLookup.FirstAdminCandidateDTO;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.PublicProfileLookup;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import io.swagger.v3.oas.annotations.Operation;
@@ -23,6 +24,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -42,7 +44,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class OrganizationAdminController {
     private final OrganizationAdministration administration;
-    private final FirstAdminLookup lookup;
+    private final PublicProfileLookup lookup;
+
+    public record FirstAdminCandidateDTO(
+            @NonNull String subject,
+            @NonNull String username,
+            @Nullable String name,
+            @Nullable String avatarUrl) {}
 
     public record PendingFirstAdminDTO(
             @NonNull ProviderType type, @NonNull String baseUrl) {}
@@ -56,7 +64,9 @@ public class OrganizationAdminController {
             @RequestParam ProviderType type,
             @RequestParam @NotBlank @Size(max = 512) String baseUrl,
             @RequestParam @NotBlank @Size(max = 255) String username) {
-        return ResponseEntity.ok(lookup.lookup(type, baseUrl, username));
+        var profile = lookup.lookup(IdentityProviderType.valueOf(type.name()), baseUrl, username);
+        return ResponseEntity.ok(new FirstAdminCandidateDTO(
+                profile.subject(), profile.username(), profile.name(), profile.avatarUrl()));
     }
 
     @GetMapping("/{id}/first-admin")

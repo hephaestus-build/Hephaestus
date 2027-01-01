@@ -341,7 +341,6 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL host pairing requests",
             "PostgreSQL installed-client sessions",
             "PostgreSQL instance-administration records",
-            "PostgreSQL lists of work",
             "PostgreSQL notification subscriptions",
             "PostgreSQL operation history",
             "PostgreSQL outbox",

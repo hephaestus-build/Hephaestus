@@ -1,6 +1,6 @@
+import mark from "@docs-brand/figma-plugin-icon-128.png?inline";
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
-import mark from "@/brand/hephaestus-small.png?inline";
 import { FileContent } from "./FileContent";
 
 const frame = { kind: "FRAME", place: "6:7", content: "FRAME Checkout" } as const;
@@ -25,7 +25,7 @@ export const RenderedFrame = meta.story({
 			image: {
 				mimeType: "image/png",
 				data: mark.slice(mark.indexOf(",") + 1),
-				sha256: "bb81e4f87ebc0a1676280a72083fdccfb96b25393a256b2693fb31a5fe975896",
+				sha256: "1f42f0f676a51d3d15632bdc24f75f1892f3444a32e148c063a767903f5b33f3",
 			},
 		},
 	},

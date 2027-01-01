@@ -3,11 +3,11 @@ package de.tum.cit.aet.hephaestus.connections.integrations;
 import org.springframework.modulith.NamedInterface;
 
 /**
- * The phase a sync runner is currently in — the machine token behind {@link SyncProgress#phase()}.
+ * The phase a sync runner is currently in — the code behind {@link SyncProgress#phase()}.
  *
  * <p>Multi-phase syncs (org → repositories → issues → pull requests → teams) are otherwise
  * indistinguishable from the outside: the job reports a moving item count with no indication of
- * <em>what</em> is moving. The token lets the UI render a phase chip and highlight the active step;
+ * <em>what</em> is moving. The code lets the UI render a phase chip and highlight the active step;
  * {@link SyncProgress#currentStep()} carries the human sentence.
  *
  * <p>Each integration reports only the phases it actually has. Nothing here is mandatory.
@@ -38,14 +38,14 @@ public enum SyncPhase {
     /** Outline collections. */
     COLLECTIONS("collections");
 
-    private final String token;
+    private final String code;
 
-    SyncPhase(String token) {
-        this.token = token;
+    SyncPhase(String code) {
+        this.code = code;
     }
 
-    /** Stable wire token — this is what lands in the job's {@code progress} JSONB, not {@link #name()}. */
-    public String token() {
-        return token;
+    /** Stable code in the progress JSON of the job. */
+    String code() {
+        return code;
     }
 }

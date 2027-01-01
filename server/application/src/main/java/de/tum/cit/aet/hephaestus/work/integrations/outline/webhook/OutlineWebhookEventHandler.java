@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Resource;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineWebhookEvents;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineWebhookEvents.Payload;
 import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationEvents;
+import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -49,7 +50,7 @@ public class OutlineWebhookEventHandler implements EventHandler {
             Integration<?, ?, Payload, ?> integration,
             ObjectMapper mapper,
             TransactionTemplate transactions,
-            IntegrationEvents.Routing routing,
+            EventRouter.Routing routing,
             Outline access,
             OutlineDocumentSyncService syncService,
             OutlineMirrorRetentionService retention,

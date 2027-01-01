@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceApps;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle;
@@ -35,6 +36,7 @@ class BoundClients implements ConnectionClients {
     private final ConnectionRepository connections;
     private final CredentialReader credentials;
     private final WorkspaceLocks workspaces;
+    private final ConnectionLocks locks;
     private final ObjectProvider<WorkspaceApps> apps;
     private final TransactionTemplate transactions;
     private final ObjectProvider<ProviderTransport> transports;
@@ -44,7 +46,7 @@ class BoundClients implements ConnectionClients {
 
     private record Grant(
             Receiver receiver,
-            String kind,
+            IntegrationKind kind,
             String provider,
             long server,
             URI origin,
@@ -85,7 +87,7 @@ class BoundClients implements ConnectionClients {
                 throw new SecurityException("Connection credential unavailable");
             return new Grant(
                     receiver,
-                    kind.name(),
+                    kind,
                     provider,
                     server,
                     origin,
@@ -105,13 +107,13 @@ class BoundClients implements ConnectionClients {
 
     private boolean holds(Grant grant, boolean syncing) {
         var receiver = grant.receiver();
-        if (!workspaces.holdActive(receiver.workspaceId())) return false;
-        var revision = connections.shareGrant(
+        var revision = locks.shareRevision(
                 receiver.workspaceId(),
-                receiver.connectionId(),
-                grant.kind(),
-                grant.version().lifecycle(),
-                grant.version().credential());
+                new ConnectionFencingToken(
+                        receiver.connectionId(),
+                        grant.kind(),
+                        grant.version().lifecycle(),
+                        grant.version().credential()));
         if (revision.isEmpty() || !appAvailable(receiver, grant.config())) return false;
         if (revision.orElseThrow() == grant.revision()) return true;
         // A sync checks each selection at the point where it saves that read. A name or permission change

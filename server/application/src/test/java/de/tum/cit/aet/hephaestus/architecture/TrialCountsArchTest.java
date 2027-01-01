@@ -27,7 +27,7 @@ class TrialCountsArchTest extends HephaestusArchitectureTest {
             // The filter that every selection starts with, in the same class, admits only the reader's own trials.
             "ReviewQueriesImpl#count",
             // Numbers the reviews that recorded a result about a developer, and a trial records none.
-            "ResultQueriesImpl#placesOnWork",
+            "CheckQueriesImpl#placesOnWork",
             // The board reviews that one member asked for on one captured version, and a trial is never one.
             "ReviewRepository#countRetriableOfBoard",
             // The progress of exactly the reviews that the caller read and may see. A trial shows its own progress too.

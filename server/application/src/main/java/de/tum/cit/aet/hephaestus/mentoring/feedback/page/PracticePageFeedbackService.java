@@ -38,7 +38,10 @@ public class PracticePageFeedbackService {
 
     @Transactional(readOnly = true)
     public List<PracticePageCardDTO> getOwnPracticePageFeedback(long workspaceId) {
-        long reader = currentDeveloperLookup.currentDeveloperIdElseThrow();
+        return ownFeedback(workspaceId, currentDeveloperLookup.currentDeveloperIdElseThrow());
+    }
+
+    private List<PracticePageCardDTO> ownFeedback(long workspaceId, long reader) {
         var cards = delivered.read(workspaceId, reader);
         if (cards.isEmpty()) return List.of();
         var practices = basis.practices(
@@ -110,7 +113,7 @@ public class PracticePageFeedbackService {
         if (developerIds.isEmpty()) return Map.of();
         long reader = currentDeveloperLookup.currentDeveloperIdElseThrow();
         if (!developerIds.contains(reader)) return Map.of();
-        var count = getOwnPracticePageFeedback(workspaceId).stream()
+        var count = ownFeedback(workspaceId, reader).stream()
                 .filter(card -> card instanceof PracticePageFeedbackDTO feedback && feedback.closedAt() == null)
                 .count();
         return Map.of(reader, Math.toIntExact(count));

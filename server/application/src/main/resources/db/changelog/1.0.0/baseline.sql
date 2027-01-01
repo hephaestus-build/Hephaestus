@@ -3337,7 +3337,10 @@ BEGIN
                 OR split_part(t.news_id, '|', 2) = ANY(people)
                 OR EXISTS (SELECT FROM unnest(t.touches) x WHERE public.plan_text_names(x, people));
     WHEN 'person_quiet' THEN
-        RETURN QUERY SELECT to_jsonb(t) FROM public.person_quiet t WHERE t.account_id = reader;
+        RETURN QUERY SELECT to_jsonb(t) || jsonb_build_object('due_at', m.due_at)
+            FROM public.person_quiet t JOIN public.agreed_moment m
+              ON m.workspace_id = t.workspace_id AND m.id = t.moment_id
+            WHERE t.account_id = reader;
     WHEN 'send_pass' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.send_pass t
             WHERE t.sender = 'personal:' || t.workspace_id || '/' || reader;

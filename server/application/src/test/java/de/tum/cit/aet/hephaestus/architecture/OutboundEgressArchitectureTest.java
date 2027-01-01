@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.actions.spi.ScmCommentReplySink;
 import de.tum.cit.aet.hephaestus.actions.spi.SummaryCommentWriter;
 import de.tum.cit.aet.hephaestus.actions.spi.ThreadResolutionWriter;
 import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubAppCalls;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubUserTokens;
@@ -329,8 +330,10 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
             .areNotAnnotatedWith(EgressExempt.class)
             .and()
             .areNotAssignableTo(GitHubCalls.Access.class)
+            .and()
+            .doNotHaveFullyQualifiedName(Requests.WritePermit.class.getName())
             .should()
-            .callMethodWhere(target(owner(assignableTo(GitLabCalls.Access.class)
+            .callMethodWhere(target(owner(assignableTo(Requests.RestWrite.class)
                             .or(assignableTo(GitHubCalls.Rest.class))
                             .or(assignableTo(GitHubAppCalls.class))))
                     .and(target(name("send"))))

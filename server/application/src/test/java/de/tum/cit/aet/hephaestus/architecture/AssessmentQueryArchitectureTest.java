@@ -75,6 +75,19 @@ class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
             .flatMap(type -> relationNames(type).map(name -> Map.entry(name, checkColumns(type))))
             .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue, CheckColumns::merge));
 
+    // A qualified provider table can share a name with an assessment (github.review and public.review).
+    // Only a known mapping disambiguates it. Unqualified names and unknown schemas keep the conservative check.
+    private static final Map<String, Boolean> SCHEMA_TABLES = classes.stream()
+            .filter(type -> type.isAnnotatedWith(Entity.class) && type.isAnnotatedWith(Table.class))
+            .filter(type -> !type.getAnnotationOfType(Table.class).schema().isBlank())
+            .collect(Collectors.toUnmodifiableMap(
+                    type -> {
+                        var table = type.getAnnotationOfType(Table.class);
+                        return sqlName(table.schema() + "." + table.name());
+                    },
+                    type -> type.isAnnotatedWith(RawCheckAccess.class),
+                    Boolean::logicalOr));
+
     private record CheckColumns(Set<String> fields, Set<String> metadata) {
         private static final CheckColumns NONE = new CheckColumns(Set.of(), Set.of());
 
@@ -166,6 +179,17 @@ class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
     })
     void shouldRejectRawFieldsAndRelations(String table, String field) {
         assertThat(readsChecks("SELECT t." + field + " FROM " + table + " t")).isTrue();
+    }
+
+    @Test
+    void distinguishesProviderReviewsFromAssessmentsInTheSameQuery() {
+        assertThat(readsChecks("SELECT r.state FROM github.review r")).isFalse();
+        assertThat(readsChecks("SELECT r.* FROM \"github\" . \"review\" r")).isFalse();
+        assertThat(readsChecks("SELECT r.report FROM public.review r")).isTrue();
+        assertThat(readsChecks("SELECT r.report FROM other.review r")).isTrue();
+        assertThat(readsChecks("SELECT r.report FROM github.review g JOIN public.review r ON r.workspace_id=g.id")).isTrue();
+        assertThat(readsChecks("SELECT g.state FROM github.review g JOIN public.review r ON r.workspace_id=g.id"))
+                .isFalse();
     }
 
     @Test
@@ -346,6 +370,8 @@ class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
                 String name = sqlName(qualified.substring(qualified.lastIndexOf('.') + 1));
                 String alias = relation.group("alias");
                 var columns = CHECK_RELATIONS.get(name);
+                if (columns != null && Boolean.FALSE.equals(SCHEMA_TABLES.get(sqlName(qualified).replaceAll("\\s", ""))))
+                    columns = null;
                 if (columns != null) {
                     protectedRelation = true;
                     int select = block.projection();

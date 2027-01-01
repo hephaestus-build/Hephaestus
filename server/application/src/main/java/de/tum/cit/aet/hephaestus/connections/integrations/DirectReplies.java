@@ -40,7 +40,7 @@ public interface DirectReplies {
 
         @Override
         public String toString() {
-            return "Personal reply";
+            return "Delivery[redacted]";
         }
     }
 }

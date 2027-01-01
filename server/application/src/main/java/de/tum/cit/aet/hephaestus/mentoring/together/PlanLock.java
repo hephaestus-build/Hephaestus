@@ -44,7 +44,7 @@ class PlanLock {
     private final PlanEntryRepository entryRows;
     private final SendIntentRepository intentRows;
     private final EndedSessionRepository endedRows;
-    private final PersonQuietRepository quietRows;
+    private final QuietTimes quietTimes;
     private final Clock clock;
     private final ApplicationEventPublisher events;
 
@@ -299,9 +299,7 @@ class PlanLock {
             Long account = entry.getAccountId();
             return account != null
                     && !serious(entry)
-                    && !quietRows
-                            .among(workspaceId, List.of(account), clock.instant())
-                            .isEmpty();
+                    && quietTimes.until(workspaceId, account, clock.instant()) != null;
         }
 
         /** A public comment makes an unsolicited private reminder unnecessary. */

@@ -425,8 +425,8 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                 workspaceId, Objects.requireNonNull(mirrored.getItemId()), DocumentEvents.DOCUMENT, second.getId());
         var allowed = new ItemRef(
                 workspaceId, Objects.requireNonNull(other.getItemId()), DocumentEvents.DOCUMENT, second.getId());
-        assertThat(sources.document(restricted)).isEqualTo(SourceSuppression.PERSON_RESTRICTED);
-        assertThat(sources.document(allowed)).isEqualTo(SourceSuppression.NONE);
+        assertThat(sources.cause(restricted)).isEqualTo(SourceSuppression.PERSON_RESTRICTED);
+        assertThat(sources.cause(allowed)).isEqualTo(SourceSuppression.NONE);
         assertThat(documents.searchByRelevance(
                         workspaceId, outlineSources.active(workspaceId).getFirst(), "needle", 1))
                 .extracting(OutlineDocument::getId)

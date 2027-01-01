@@ -16,7 +16,6 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,7 +29,7 @@ class OrganizationAdministration {
     private final CustomerOrganizationRepository organizations;
     private final LoginProviderService providers;
     private final IdentityProviderLookup.Registration servers;
-    private final JdbcClient jdbc;
+    private final OrganizationRows rows;
     private final TransactionTemplate transactions;
     private final AuthEventLogger audit;
 
@@ -52,9 +51,7 @@ class OrganizationAdministration {
         }
         requireSubject(signIn.type(), subject);
         var install = providers.prepareFirstSignIn(signIn);
-        long id = jdbc.sql("SELECT nextval(pg_get_serial_sequence('organization','id'))")
-                .query(Long.class)
-                .single();
+        long id = rows.nextId();
         var target = new OrganizationContext(id, host, false);
         return target.enrollFromFirstHost(() -> Objects.requireNonNull(transactions.execute(status -> {
             var first = organizations.findByFirstTrue().orElseThrow();
@@ -65,15 +62,11 @@ class OrganizationAdministration {
                         HttpStatus.CONFLICT,
                         "Choose a host that is separate from the other organizations’ passkey domains.");
             }
-            jdbc.sql("INSERT INTO organization(id,name,host) VALUES (?,?,?)")
-                    .params(id, name.strip(), host)
-                    .update();
+            rows.insert(id, name.strip(), host);
             recordAssignment(actor, true);
             var provider = install.install(
                     (type, url) -> servers.createIdentityProvider(IdentityProviderType.valueOf(type), url));
-            jdbc.sql("INSERT INTO first_admin(server_id,subject) VALUES (?,?)")
-                    .params(provider.getServerId(), subject)
-                    .update();
+            rows.designate(provider.getServerId(), subject);
             recordLocal(AuthEvent.EventType.ORGANIZATION_CREATED);
             return organizations.findById(id).orElseThrow();
         })));
@@ -96,31 +89,17 @@ class OrganizationAdministration {
 
     public Optional<PendingFirstAdminDTO> pending(long id) {
         return target(id)
-                .enrollFromFirstHost(() -> Objects.requireNonNull(transactions.execute(status -> pendingServer())));
-    }
-
-    private Optional<PendingFirstAdminDTO> pendingServer() {
-        return jdbc.sql("""
-            SELECT p.type,p.base_url FROM first_admin a JOIN login_provider p
-              ON p.organization_id=a.organization_id AND p.server_id=a.server_id
-             WHERE a.organization_id=current_organization()
-            """)
-                .query((row, index) -> new PendingFirstAdminDTO(
-                        ProviderType.valueOf(Objects.requireNonNull(row.getString("type"))),
-                        Objects.requireNonNull(row.getString("base_url"))))
-                .optional();
+                .enrollFromFirstHost(
+                        () -> Objects.requireNonNull(transactions.execute(status -> rows.pendingServer())));
     }
 
     public void assign(long actor, long id, String subject) {
         target(id)
                 .enrollFromFirstHost(() -> transactions.execute(status -> {
-                    var pending = pendingServer().orElseThrow(OrganizationAdministration::alreadyAssigned);
+                    var pending = rows.pendingServer().orElseThrow(OrganizationAdministration::alreadyAssigned);
                     requireSubject(pending.type(), subject);
                     recordAssignment(actor, false);
-                    if (jdbc.sql("UPDATE first_admin SET subject=? WHERE organization_id=current_organization()")
-                                    .param(subject)
-                                    .update()
-                            != 1) throw alreadyAssigned();
+                    if (rows.reassign(subject) != 1) throw alreadyAssigned();
                     return true;
                 }));
     }
@@ -130,14 +109,7 @@ class OrganizationAdministration {
     }
 
     private void recordAssignment(long actor, boolean created) {
-        jdbc.sql("SELECT set_config('hephaestus.first_admin_actor', ?, true)")
-                .param(Long.toString(actor))
-                .query(String.class)
-                .single();
-        if (!jdbc.sql("SELECT audit_first_admin(?)")
-                .param(created)
-                .query(Boolean.class)
-                .single()) {
+        if (!rows.recordAssignment(actor, created)) {
             throw new AccessDeniedException("Only an instance admin can assign the first administrator.");
         }
         recordLocal(AuthEvent.EventType.FIRST_ADMIN_ASSIGNED);
