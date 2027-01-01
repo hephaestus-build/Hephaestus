@@ -78,7 +78,7 @@ class SendPlacesTest extends BaseUnitTest {
                         "GITHUB",
                         "COMMENT",
                         8,
-                        "scm.pull_request",
+                        "github.pull_request",
                         "1#7",
                         outcome,
                         "IC_1",
@@ -90,7 +90,7 @@ class SendPlacesTest extends BaseUnitTest {
     private void onGitHub() {
         lenient()
                 .when(work.items(WS, Set.of(ITEM)))
-                .thenReturn(List.of(new WorkItems.Stored(ITEM, "scm.pull_request", null)));
+                .thenReturn(List.of(new WorkItems.Stored(ITEM, "github.pull_request", null, null, null, null)));
         lenient()
                 .when(labels.labels(eq(WS), any()))
                 .thenReturn(Map.of(ITEM, new ItemLabel(ITEM, "#7", "Upload", "pull request", 7, "a/b", URL, null)));

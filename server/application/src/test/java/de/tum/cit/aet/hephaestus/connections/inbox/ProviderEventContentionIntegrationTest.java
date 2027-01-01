@@ -24,8 +24,8 @@ import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
@@ -36,7 +36,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -96,9 +95,6 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private RepositoryRepository repositories;
-
-    @Autowired
-    private ItemIndexService items;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -675,10 +671,15 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
     void shouldHandleTheEventOnceWhenItsStepLosesTheRepositoryOrItsCommitADeadlock(boolean atCommit) throws Exception {
         String unique = UUID.randomUUID().toString();
         Workspace target = workspaceWithSource("lost-step-" + unique);
-        long repositoryId = repository("fixture/" + unique);
-        long itemId = items.importRoot(
-                        new ItemRegistration(target.getId(), new ItemKind("scm.repository"), repositoryId, null),
-                        WorkspaceTestFixtures.sourceId(target.getId()))
+        var repository = repository("fixture/" + unique);
+        long repositoryId = Objects.requireNonNull(repository.getId());
+        long connection = WorkspaceTestFixtures.sourceId(target.getId());
+        long itemId = WorkFixtures.supply(
+                        target.getId(),
+                        connection,
+                        new ItemKind(ItemKind.GITHUB_REPOSITORY),
+                        Long.toString(repository.getNativeId()),
+                        null)
                 .itemId();
         String subject = "github.fixture." + unique + ".issues";
         var claimed = claimedFirst(target, subject);
@@ -747,7 +748,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    private long repository(String name) {
+    private Repository repository(String name) {
         var provider = providers
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseGet(() -> providers.saveAndFlush(
@@ -762,7 +763,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         repository.setVisibility(Repository.Visibility.PUBLIC);
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
-        return Objects.requireNonNull(repositories.saveAndFlush(repository).getId());
+        return repositories.saveAndFlush(repository);
     }
 
     private @Nullable String titleOf(long itemId) {

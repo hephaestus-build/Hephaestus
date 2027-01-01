@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -97,7 +98,7 @@ class AnotherLookIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
         jdbc.update(
                 "UPDATE github.pull_request SET head_sha=? WHERE id=?",
                 "c".repeat(40),
-                scenario.item().getSourceId());
+                StoredWorkFixtures.mirrorId(jdbc, workspace, scenario.item().getId()));
 
         assertThat(ask("call-1", null, QUESTION)).isEqualTo(asked);
         assertThat(refusal(ask("call-2", all().getFirst().getItemVersion(), "Is the new helper used?")))
