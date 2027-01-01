@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.github;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
@@ -521,9 +522,10 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @BeforeEach
-    void connectGitHub() {
+    void connectGitHub(@Autowired IdentityRepository identities) {
         provider = ensureGitHubProvider();
         reader = user("reader");
+        TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identities, reader);
         workspace = createWorkspace("readers", "Readers", "readers", AccountType.ORG, reader);
         connectActivitySource(workspace, provider);
     }

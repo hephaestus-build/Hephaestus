@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.project;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
@@ -104,9 +105,10 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private User reader = new User();
 
     @BeforeEach
-    void connectGitLab() {
+    void connectGitLab(@Autowired IdentityRepository identities) {
         gitLab = ensureGitLabProvider();
         reader = user("project-reader");
+        TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identities, reader);
         workspace = createWorkspace("project-readers", "Readers", "readers", AccountType.ORG, reader);
         connectActivitySource(workspace, gitLab);
     }
