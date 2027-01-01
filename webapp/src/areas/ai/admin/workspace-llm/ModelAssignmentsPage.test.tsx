@@ -5,7 +5,11 @@ import type { ModelAssignment, AvailableLlmModel } from "@/api/types.gen";
 
 import { renderWithRouter } from "@/test/router-harness";
 
-import { ModelAssignmentsPage, type ModelAssignmentsPageProps } from "./ModelAssignmentsPage";
+import {
+	bindingTargetKey,
+	ModelAssignmentsPage,
+	type ModelAssignmentsPageProps,
+} from "./ModelAssignmentsPage";
 
 const inHouseModel: AvailableLlmModel = {
 	dataHandlingTier: "IN_HOUSE",
@@ -83,7 +87,18 @@ function row(purpose: string, title: string): Scope {
 
 const reviewsInHouse = () => row("Practice reviews", "In-house");
 
-const saveButton = (scope: Scope) => scope.getByRole("button", { name: /^Save assignment/u });
+const saveReviews = () =>
+	purposeRegion("Practice reviews").getByRole("button", {
+		name: /^Save changes/u,
+	});
+function formOf(control: HTMLElement): HTMLFormElement {
+	const form = control.closest("form");
+	if (form === null) {
+		throw new Error("The control is not in a form");
+	}
+	return form;
+}
+const useThisModel = (scope: Scope) => scope.getByRole("switch", { name: /^Use this model/u });
 const timeoutInput = (scope: Scope) =>
 	scope.getByLabelText<HTMLInputElement>(/^Timeout \(seconds\)/u);
 
@@ -138,16 +153,104 @@ describe("ModelAssignmentsPage", () => {
 
 		const inHouse = reviewsInHouse();
 		inHouse.getByText(/GPT Test/u);
-		expect(
-			inHouse.getByRole("switch", { name: /^Use this model/u }).getAttribute("aria-checked"),
-		).toBe("true");
+		expect(useThisModel(inHouse).getAttribute("aria-checked")).toBe("true");
 
-		fireEvent.click(saveButton(inHouse));
+		fireEvent.click(useThisModel(inHouse));
+		fireEvent.click(saveReviews());
 
-		expect(onSave).toHaveBeenCalledWith(
+		expect(onSave).toHaveBeenCalledExactlyOnceWith(
 			{ purpose: "PRACTICE_REVIEW", tier: "IN_HOUSE" },
-			expect.objectContaining({ instanceModelId: 20, enabled: true }),
+			expect.objectContaining({ instanceModelId: 20, enabled: false }),
 		);
+	});
+
+	it("offers Save only while a field differs from the saved assignment", () => {
+		const { onSave } = renderPage();
+		const inHouse = reviewsInHouse();
+
+		expect(saveReviews().getAttribute("aria-disabled")).toBe("true");
+		fireEvent.click(saveReviews());
+		expect(onSave).not.toHaveBeenCalled();
+
+		fireEvent.click(useThisModel(inHouse));
+		expect(saveReviews().getAttribute("aria-disabled")).toBeNull();
+
+		fireEvent.click(useThisModel(inHouse));
+		expect(saveReviews().getAttribute("aria-disabled")).toBe("true");
+	});
+
+	it("sends no save while a tier of the purpose is being cleared", () => {
+		const { onSave } = renderPage({
+			pendingWrites: new Map([
+				[bindingTargetKey({ purpose: "PRACTICE_REVIEW", tier: "CLOUD" }), "CLEAR"],
+			]),
+		});
+		fireEvent.click(useThisModel(reviewsInHouse()));
+
+		expect(saveReviews().getAttribute("aria-disabled")).toBe("true");
+		fireEvent.submit(formOf(saveReviews()));
+
+		expect(onSave).not.toHaveBeenCalled();
+	});
+
+	it("saves each tier that changed with one Save, and no tier that did not", () => {
+		const cloudBinding: ModelAssignment = {
+			...inHouseBinding,
+			dataHandlingTier: "CLOUD",
+			instanceModelId: cloudModel.id,
+			servedTiers: [],
+		};
+		const undeclaredBinding: ModelAssignment = {
+			...cloudBinding,
+			dataHandlingTier: "UNDECLARED",
+		};
+		const { onSave } = renderPage({
+			bindings: [inHouseBinding, cloudBinding, undeclaredBinding],
+		});
+
+		fireEvent.click(useThisModel(reviewsInHouse()));
+		fireEvent.click(useThisModel(row("Practice reviews", "Cloud")));
+		fireEvent.click(saveReviews());
+
+		expect(onSave).toHaveBeenCalledTimes(2);
+		expect(onSave).toHaveBeenNthCalledWith(
+			1,
+			{ purpose: "PRACTICE_REVIEW", tier: "IN_HOUSE" },
+			expect.objectContaining({ enabled: false }),
+		);
+		expect(onSave).toHaveBeenNthCalledWith(
+			2,
+			{ purpose: "PRACTICE_REVIEW", tier: "CLOUD" },
+			expect.objectContaining({ enabled: false }),
+		);
+	});
+
+	it("shows what the server stored when a save lands, and keeps the change of another tier", () => {
+		const cloudBinding: ModelAssignment = {
+			...inHouseBinding,
+			dataHandlingTier: "CLOUD",
+			instanceModelId: cloudModel.id,
+			servedTiers: [],
+		};
+		const { rerender } = renderAt({ bindings: [inHouseBinding, cloudBinding] });
+		fireEvent.click(useThisModel(reviewsInHouse()));
+		fireEvent.click(useThisModel(row("Practice reviews", "Cloud")));
+
+		// The server kept the In-house assignment in use, whatever the field said.
+		rerender(
+			<Page
+				bindings={[inHouseBinding, cloudBinding]}
+				saveRevisions={{
+					[bindingTargetKey({ purpose: "PRACTICE_REVIEW", tier: "IN_HOUSE" })]: 1,
+				}}
+			/>,
+		);
+
+		expect(useThisModel(reviewsInHouse()).getAttribute("aria-checked")).toBe("true");
+		expect(useThisModel(row("Practice reviews", "Cloud")).getAttribute("aria-checked")).toBe(
+			"false",
+		);
+		expect(saveReviews().getAttribute("aria-disabled")).toBeNull();
 	});
 
 	it("exposes the advanced settings as a disclosure", () => {
@@ -170,7 +273,7 @@ describe("ModelAssignmentsPage", () => {
 
 		fireEvent.click(inHouse.getByRole("button", { name: /^Advanced/u }));
 		fireEvent.change(timeoutInput(inHouse), { target: { value: "" } });
-		fireEvent.click(saveButton(inHouse));
+		fireEvent.click(saveReviews());
 
 		inHouse.getByText("Enter a number of seconds.");
 		expect(timeoutInput(inHouse).getAttribute("aria-invalid")).toBe("true");
@@ -184,13 +287,13 @@ describe("ModelAssignmentsPage", () => {
 		fireEvent.click(inHouse.getByRole("button", { name: /^Advanced/u }));
 		const timeout = timeoutInput(inHouse);
 		fireEvent.change(timeout, { target: { value: "5" } });
-		fireEvent.click(saveButton(inHouse));
+		fireEvent.click(saveReviews());
 
 		inHouse.getByText("Enter a whole number of seconds, 30 or more.");
 		expect(onSave).not.toHaveBeenCalled();
 
 		fireEvent.change(timeout, { target: { value: "45" } });
-		fireEvent.click(saveButton(inHouse));
+		fireEvent.click(saveReviews());
 
 		expect(onSave).toHaveBeenCalledWith(
 			{ purpose: "PRACTICE_REVIEW", tier: "IN_HOUSE" },
@@ -205,7 +308,7 @@ describe("ModelAssignmentsPage", () => {
 		fireEvent.click(inHouse.getByRole("button", { name: /^Advanced/u }));
 		const timeout = timeoutInput(inHouse);
 		fireEvent.change(timeout, { target: { value: "14400" } });
-		fireEvent.click(saveButton(inHouse));
+		fireEvent.click(saveReviews());
 
 		inHouse.getByText(
 			"One attempt of a review stops after three hours, so enter 10800 seconds or less.",
@@ -214,7 +317,7 @@ describe("ModelAssignmentsPage", () => {
 		expect(onSave).not.toHaveBeenCalled();
 
 		fireEvent.change(timeout, { target: { value: "10800" } });
-		fireEvent.click(saveButton(inHouse));
+		fireEvent.click(saveReviews());
 
 		expect(onSave).toHaveBeenCalledWith(
 			{ purpose: "PRACTICE_REVIEW", tier: "IN_HOUSE" },
@@ -231,7 +334,7 @@ describe("ModelAssignmentsPage", () => {
 		fireEvent.click(inHouse.getByRole("button", { name: /^Advanced/u }));
 		expect(inHouse.queryByLabelText(/^Timeout \(seconds\)/u)).toBeNull();
 
-		fireEvent.click(saveButton(inHouse));
+		fireEvent.click(saveReviews());
 
 		inHouse.getByText("Enter a number of seconds.");
 		expect(document.activeElement).toBe(timeoutInput(inHouse));

@@ -8,6 +8,11 @@ import {
 	type BindingReadiness,
 	bindingReadiness,
 } from "@/areas/ai/vocabulary/binding-readiness-defs";
+import {
+	MODEL_PURPOSE_DEFS,
+	type ModelPurpose,
+	UNKNOWN_MODEL_PURPOSE_DEF,
+} from "@/areas/ai/vocabulary/model-purpose-defs";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import {
@@ -89,46 +94,208 @@ function limitErrors(limits: ReturnType<ReturnType<typeof runLimitsSchema>["safe
 // A refusal belongs to the rejected model; changing the model must clear that refusal.
 function refusalOf(
 	saveError: string | undefined,
-	submitted: ModelSelection | null,
+	submitted: ModelSelection | undefined,
 	selection: ModelSelection | null,
 ): string | undefined {
-	const sameModel =
-		submitted !== null &&
-		selection !== null &&
-		submitted.scope === selection.scope &&
-		submitted.id === selection.id;
-	return sameModel ? saveError : undefined;
+	return submitted !== undefined && sameSelection(submitted, selection) ? saveError : undefined;
+}
+
+function sameSelection(a: ModelSelection | null, b: ModelSelection | null): boolean {
+	return a?.scope === b?.scope && a?.id === b?.id;
+}
+
+/** One tier of a purpose: its saved assignment and what the route knows about its writes. */
+export interface TierAssignment {
+	tier: DataHandlingTier;
+	binding?: ModelAssignment;
+	/** Changes when a write of this tier lands. The fields then show what the server returned. */
+	revision: number;
+	pendingWrite?: BindingWrite;
+	/** The server's refusal of the last save of this tier, worded by the route. */
+	saveError?: string;
+	/** The model of another tier that serves the members of this tier now, as a sentence. */
+	serving?: ReactNode;
+}
+
+interface TierValues {
+	selection: ModelSelection | null;
+	enabled: boolean;
+	timeoutSeconds: string;
+}
+
+/** What an admin changed in one tier and not yet saved, with the revision that it changed. */
+interface TierDraft extends TierValues {
+	revision: number;
+}
+
+function savedValues(binding: ModelAssignment | undefined, maxTimeout: number): TierValues {
+	return {
+		selection: bindingToSelection(binding),
+		enabled: binding?.enabled ?? true,
+		timeoutSeconds: String(binding?.timeoutSeconds ?? maxTimeout),
+	};
+}
+
+function sameValues(a: TierValues, b: TierValues): boolean {
+	return (
+		sameSelection(a.selection, b.selection) &&
+		a.enabled === b.enabled &&
+		a.timeoutSeconds === b.timeoutSeconds
+	);
 }
 
 interface ModelAssignmentEditorProps {
-	target: BindingTarget;
-	binding?: ModelAssignment;
+	purpose: ModelPurpose;
+	tiers: readonly TierAssignment[];
 	availableModels: AvailableLlmModel[];
 	ownProviderAllowed: boolean;
 	practiceReviewsOff: boolean;
-	pendingWrite?: BindingWrite;
-	saveError?: string;
 	onSave: (target: BindingTarget, body: ModelAssignmentRequest) => void;
 	onTurnOff: (target: BindingTarget) => void;
 }
 
+/**
+ * The assignments of one purpose, a tier each, with one Save for all of them. Save sends only the
+ * tiers that changed, each in its own request, because the server stores each tier on its own.
+ */
 export function ModelAssignmentEditor({
-	target,
-	binding,
+	purpose,
+	tiers,
 	availableModels,
 	ownProviderAllowed,
 	practiceReviewsOff,
-	pendingWrite,
-	saveError,
 	onSave,
 	onTurnOff,
 }: ModelAssignmentEditorProps) {
+	const [drafts, setDrafts] = useState<Partial<Record<DataHandlingTier, TierDraft>>>({});
+	const [submitted, setSubmitted] = useState<Partial<Record<DataHandlingTier, ModelSelection>>>({});
+	const [showErrors, setShowErrors] = useState(false);
+	const ceiling = timeoutCeiling(purpose);
+	const { title } = definitionFor(MODEL_PURPOSE_DEFS, purpose, UNKNOWN_MODEL_PURPOSE_DEF);
+
+	const rows = tiers.map((row) => {
+		const saved = savedValues(row.binding, ceiling.max);
+		const draft = drafts[row.tier];
+		// A draft of an earlier revision describes an assignment that the server has replaced.
+		const values = draft?.revision === row.revision ? draft : saved;
+		// A tier without a model has nothing to save, whatever its other fields hold.
+		const dirty = values.selection !== null && !sameValues(values, saved);
+		const limits = runLimitsSchema(ceiling).safeParse({ timeoutSeconds: values.timeoutSeconds });
+		return { ...row, saved, values, dirty, limits };
+	});
+	const dirtyRows = rows.filter((row) => row.dirty);
+	const saving = tiers.some((row) => row.pendingWrite === "SAVE");
+	// A tier that is being cleared must not be saved in the same moment.
+	const canSave = dirtyRows.length > 0 && tiers.every((row) => row.pendingWrite === undefined);
+
+	const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
+		event.preventDefault();
+		// The button stays focusable, so the browser itself does not stop a submit.
+		if (!canSave) {
+			return;
+		}
+		if (dirtyRows.some((row) => !row.limits.success)) {
+			flushSync(() => setShowErrors(true));
+			event.currentTarget.reportValidity();
+			return;
+		}
+		setShowErrors(false);
+		for (const { tier, values, limits } of dirtyRows) {
+			const { selection } = values;
+			if (selection === null || !limits.success) {
+				continue;
+			}
+			setSubmitted((previous) => ({ ...previous, [tier]: selection }));
+			onSave(
+				{ purpose, tier },
+				{
+					instanceModelId: selection.scope === "SHARED" ? selection.id : undefined,
+					workspaceModelId: selection.scope === "WORKSPACE" ? selection.id : undefined,
+					timeoutSeconds: limits.data.timeoutSeconds,
+					enabled: values.enabled,
+				},
+			);
+		}
+	};
+
+	return (
+		<form onSubmit={handleSubmit} noValidate>
+			<div className="divide-y border-t">
+				{rows.map(({ tier, binding, revision, saved, values, dirty, limits, ...row }) => (
+					<TierFields
+						key={tier}
+						purpose={purpose}
+						tier={tier}
+						binding={binding}
+						pendingWrite={row.pendingWrite}
+						serving={row.serving}
+						values={values}
+						onChange={(next) => {
+							const edited = { ...values, ...next };
+							setDrafts((previous) => ({
+								...previous,
+								// Fields that are back at the saved values are no change: they follow the server again.
+								[tier]: sameValues(edited, saved) ? undefined : { ...edited, revision },
+							}));
+						}}
+						refusal={refusalOf(row.saveError, submitted[tier], values.selection)}
+						timeoutError={
+							showErrors && dirty ? limitErrors(limits)?.timeoutSeconds?.[0] : undefined
+						}
+						availableModels={availableModels}
+						ownProviderAllowed={ownProviderAllowed}
+						practiceReviewsOff={practiceReviewsOff}
+						onClear={() => onTurnOff({ purpose, tier })}
+					/>
+				))}
+			</div>
+			<div className="flex justify-end border-t pt-4">
+				{/* A form without a change has nothing to save. The reader who pressed Save keeps the focus. */}
+				<Button pending={saving} type="submit" size="sm" disabled={!canSave} focusableWhenDisabled>
+					{saving ? "Saving…" : "Save changes"}
+					<span className="sr-only"> to {title}</span>
+				</Button>
+			</div>
+		</form>
+	);
+}
+
+interface TierFieldsProps extends Pick<
+	TierAssignment,
+	"tier" | "binding" | "pendingWrite" | "serving"
+> {
+	purpose: ModelPurpose;
+	values: TierValues;
+	onChange: (next: Partial<TierValues>) => void;
+	refusal?: string;
+	timeoutError?: string;
+	availableModels: AvailableLlmModel[];
+	ownProviderAllowed: boolean;
+	practiceReviewsOff: boolean;
+	onClear: () => void;
+}
+
+function TierFields({
+	purpose,
+	tier,
+	binding,
+	pendingWrite,
+	serving,
+	values,
+	onChange,
+	refusal,
+	timeoutError,
+	availableModels,
+	ownProviderAllowed,
+	practiceReviewsOff,
+	onClear,
+}: TierFieldsProps) {
 	const pending = pendingWrite !== undefined;
-	const { purpose, tier } = target;
 	const rowId = useId();
 	const headingId = `${rowId}-heading`;
 	const modelId = `${rowId}-model`;
 	const timeoutId = `${rowId}-timeout`;
+	const modelLabelId = `${rowId}-model-label`;
 
 	const undeclared = tier === "UNDECLARED";
 	const tierLabel = definitionFor(DATA_HANDLING_DEFS, tier, UNKNOWN_DATA_HANDLING_DEF).label;
@@ -144,60 +311,26 @@ export function ModelAssignmentEditor({
 		boundModel !== undefined && pickerTier !== undefined && boundModel.dataHandlingTier !== tier;
 	const hintShown = boundModelMoved || noModels;
 
-	const [selection, setSelection] = useState<ModelSelection | null>(bindingToSelection(binding));
-	const [submitted, setSubmitted] = useState<ModelSelection | null>(null);
-	const refusal = refusalOf(saveError, submitted, selection);
-	const [enabled, setEnabled] = useState(binding?.enabled ?? true);
-	const ceiling = timeoutCeiling(purpose);
-	const [timeoutSeconds, setTimeoutSeconds] = useState(() =>
-		String(binding?.timeoutSeconds ?? ceiling.max),
-	);
+	const { selection, enabled, timeoutSeconds } = values;
 	const [showAdvanced, setShowAdvanced] = useState(false);
-	const [showErrors, setShowErrors] = useState(false);
-	const limits = runLimitsSchema(ceiling).safeParse({ timeoutSeconds });
-	const fieldErrors = limitErrors(limits);
-	const modelError = showErrors && !selection ? "Choose the model this runs on." : null;
-	const timeoutError = showErrors ? fieldErrors?.timeoutSeconds?.[0] : undefined;
-
-	const modelLabelId = `${rowId}-model-label`;
-
-	const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
-		event.preventDefault();
-		if (!selection || !limits.success) {
-			flushSync(() => {
-				setShowErrors(true);
-				if (!limits.success) {
-					setShowAdvanced(true);
-				}
-			});
-			event.currentTarget.reportValidity();
-			return;
-		}
-		setSubmitted(selection);
-		onSave(target, {
-			instanceModelId: selection.scope === "SHARED" ? selection.id : undefined,
-			workspaceModelId: selection.scope === "WORKSPACE" ? selection.id : undefined,
-			timeoutSeconds: limits.data.timeoutSeconds,
-			enabled,
-		});
-	};
 
 	// Every row repeats the same controls, so each control names its row for a screen reader.
 	const forRow = <span className="sr-only"> for {tierLabel}</span>;
 
 	return (
-		<div role="group" aria-labelledby={headingId} className="space-y-3 py-4 last:pb-0">
+		<div role="group" aria-labelledby={headingId} className="space-y-3 py-4">
 			<TierEditorHeading
 				id={headingId}
 				purpose={purpose}
 				tier={tier}
+				serving={serving}
 				readiness={binding && !practiceReviewsOff ? bindingReadiness(binding) : null}
 			/>
-			<form onSubmit={handleSubmit} noValidate className="space-y-2">
-				{/* Picker, switch and buttons on one line from `md`; the switch and buttons sit level
+			<div className="space-y-2">
+				{/* Picker, switch and button on one line from `md`; the switch and button sit level
 				    with the picker, below its label, whatever hint grows under it. */}
 				<div className="grid items-start gap-x-6 gap-y-4 md:grid-cols-[minmax(0,32rem)_auto_1fr]">
-					<Field invalid={Boolean(modelError ?? refusal)}>
+					<Field invalid={hasText(refusal)}>
 						<FieldLabel id={modelLabelId}>Model{forRow}</FieldLabel>
 						<ModelPicker
 							required
@@ -206,7 +339,7 @@ export function ModelAssignmentEditor({
 							availableModels={availableModels}
 							tier={pickerTier}
 							value={selection}
-							onChange={setSelection}
+							onChange={(next) => onChange({ selection: next })}
 							disabled={pending || noModels}
 						/>
 						{hintShown && (
@@ -218,7 +351,6 @@ export function ModelAssignmentEditor({
 								ownProviderAllowed={ownProviderAllowed}
 							/>
 						)}
-						{modelError && <FieldError match>{modelError}</FieldError>}
 						{hasText(refusal) && <FieldError match>{refusal}</FieldError>}
 					</Field>
 
@@ -226,20 +358,30 @@ export function ModelAssignmentEditor({
 						<FieldLabel>Use this model{forRow}</FieldLabel>
 						<Switch
 							checked={selection != null && enabled}
-							onCheckedChange={setEnabled}
+							onCheckedChange={(next) => onChange({ enabled: next })}
 							disabled={pending || selection == null}
 						/>
 					</Field>
 
-					<RowActions
-						bound={binding !== undefined}
-						pendingWrite={pendingWrite}
-						forRow={forRow}
-						onClear={() => onTurnOff(target)}
-					/>
+					{binding !== undefined && (
+						<div className="flex justify-end md:mt-7 md:h-8">
+							<Button
+								pending={pendingWrite === "CLEAR"}
+								type="button"
+								variant="outline"
+								size="sm"
+								onClick={onClear}
+								disabled={pending}
+							>
+								{pendingWrite === "CLEAR" ? "Clearing…" : "Clear assignment"}
+								{forRow}
+							</Button>
+						</div>
+					)}
 				</div>
 
-				<Collapsible open={showAdvanced} onOpenChange={setShowAdvanced}>
+				{/* An error in a closed panel could not take the focus, so the error keeps it open. */}
+				<Collapsible open={showAdvanced || hasText(timeoutError)} onOpenChange={setShowAdvanced}>
 					<CollapsibleTrigger
 						render={
 							<Button type="button" variant="ghost" size="sm" className="group/adv -ml-2">
@@ -255,11 +397,13 @@ export function ModelAssignmentEditor({
 						<FieldSet className="pt-2 pb-2">
 							<FieldLegend variant="label">Limits</FieldLegend>
 							<FieldGroup>
-								<Field invalid={Boolean(timeoutError)}>
+								<Field invalid={hasText(timeoutError)}>
 									<FieldLabel>Timeout (seconds){forRow}</FieldLabel>
 									<NumberInput
 										value={timeoutSeconds === "" ? null : Number(timeoutSeconds)}
-										onValueChange={(next) => setTimeoutSeconds(next === null ? "" : String(next))}
+										onValueChange={(next) =>
+											onChange({ timeoutSeconds: next === null ? "" : String(next) })
+										}
 										disabled={pending}
 									>
 										<NumberInputControl
@@ -274,7 +418,7 @@ export function ModelAssignmentEditor({
 						</FieldSet>
 					</CollapsibleContent>
 				</Collapsible>
-			</form>
+			</div>
 		</div>
 	);
 }
@@ -283,10 +427,11 @@ interface TierEditorHeadingProps {
 	id: string;
 	purpose: BindingTarget["purpose"];
 	tier: DataHandlingTier;
+	serving?: ReactNode;
 	readiness: BindingReadiness | null;
 }
 
-function TierEditorHeading({ id, purpose, tier, readiness }: TierEditorHeadingProps) {
+function TierEditorHeading({ id, purpose, tier, serving, readiness }: TierEditorHeadingProps) {
 	const { label, icon: TierIcon } = definitionFor(
 		DATA_HANDLING_DEFS,
 		tier,
@@ -300,6 +445,7 @@ function TierEditorHeading({ id, purpose, tier, readiness }: TierEditorHeadingPr
 					{label}
 				</h4>
 				<p className="text-sm text-muted-foreground">{bindingAudience(purpose, tier)}</p>
+				{serving !== undefined && <p className="text-sm text-muted-foreground">{serving}</p>}
 			</div>
 			{readiness && <StatusBadge def={BINDING_READINESS_DEFS[readiness]} />}
 		</div>
@@ -365,38 +511,6 @@ function ModelHint({
 				? "Ask an instance admin, or add one to a provider under Your providers."
 				: "Ask an instance admin to share one."}
 		</FieldDescription>
-	);
-}
-
-interface RowActionsProps {
-	bound: boolean;
-	pendingWrite?: BindingWrite;
-	forRow: ReactNode;
-	onClear: () => void;
-}
-
-function RowActions({ bound, pendingWrite, forRow, onClear }: RowActionsProps) {
-	const pending = pendingWrite !== undefined;
-	return (
-		<div className="flex flex-wrap items-center justify-end gap-2 md:mt-7 md:h-8">
-			{bound && (
-				<Button
-					pending={pendingWrite === "CLEAR"}
-					type="button"
-					variant="outline"
-					size="sm"
-					onClick={onClear}
-					disabled={pending}
-				>
-					{pendingWrite === "CLEAR" ? "Clearing…" : "Clear assignment"}
-					{forRow}
-				</Button>
-			)}
-			<Button pending={pendingWrite === "SAVE"} type="submit" size="sm" disabled={pending}>
-				{pendingWrite === "SAVE" ? "Saving…" : "Save assignment"}
-				{forRow}
-			</Button>
-		</div>
 	);
 }
 

@@ -183,10 +183,13 @@ function row(purpose: PurposeTitle, title: string = UNDECLARED): HTMLElement {
 const rowSummary = (purpose: PurposeTitle) =>
 	screen.getByRole("button", { name: rowName(purpose) }).textContent;
 
-const saveButton = (purpose: PurposeTitle, title: string = UNDECLARED) =>
-	within(row(purpose, title)).getByRole<HTMLButtonElement>("button", {
-		name: /^(?:Save assignment|Saving…)/u,
+/** One Save for the tiers of a purpose. It reads "Saving…" while a save of the purpose runs. */
+const saveButton = (purpose: PurposeTitle) =>
+	within(purposeRegion(purpose)).getByRole<HTMLButtonElement>("button", {
+		name: /^(?:Save changes|Saving…)/u,
 	});
+const saveEnded = async (purpose: PurposeTitle) =>
+	waitFor(() => expect(saveButton(purpose).textContent).toMatch(/^Save changes/u));
 const clearButton = (scope: HTMLElement) =>
 	within(scope).getByRole("button", { name: /^Clear assignment/u });
 const advancedButton = (scope: HTMLElement) =>
@@ -194,7 +197,9 @@ const advancedButton = (scope: HTMLElement) =>
 const timeoutInput = (scope: HTMLElement) =>
 	within(scope).getByLabelText<HTMLInputElement>(/^Timeout \(seconds\)/u);
 const setTimeoutTo = (scope: HTMLElement, value: string) => {
-	fireEvent.click(advancedButton(scope));
+	if (advancedButton(scope).getAttribute("aria-expanded") !== "true") {
+		fireEvent.click(advancedButton(scope));
+	}
 	fireEvent.change(timeoutInput(scope), { target: { value } });
 };
 const waitsOn = (button: HTMLElement) => button.getAttribute("aria-disabled");
@@ -202,7 +207,7 @@ const waitsOn = (button: HTMLElement) => button.getAttribute("aria-disabled");
 const pickerOf = (scope: HTMLElement) => within(scope).getByRole("combobox");
 
 describe("the assignments of the workspace", () => {
-	it("save each on its own row, and show every tier as the server routes it once the save lands", async () => {
+	it("save each purpose on its own, and show every tier as the server routes it once the save lands", async () => {
 		const user = userEvent.setup();
 		const slowSave = deferred();
 		const reviewSaves = serve("put", REVIEW_ASSIGNMENT, async () => {
@@ -221,19 +226,25 @@ describe("the assignments of the workspace", () => {
 			binding("CONVERSATION", 21, "CLOUD"),
 		]);
 
-		fireEvent.click(saveButton("Practice reviews", "In-house"));
+		// Nothing changed yet, so Save sends nothing.
+		expect(waitsOn(saveButton("Practice reviews"))).toBe("true");
+		fireEvent.click(saveButton("Practice reviews"));
+		setTimeoutTo(row("Practice reviews", "In-house"), "700");
+		fireEvent.click(saveButton("Practice reviews"));
 		await waitFor(() => expect(reviewSaves.requests).toHaveLength(1));
-		expect(waitsOn(saveButton("Practice reviews", "In-house"))).toBe("true");
+		// Only the tier that changed is sent.
+		expect(reviewSaves.requests[0]?.url.searchParams.get("dataHandlingTier")).toBe("IN_HOUSE");
+		expect(saveButton("Practice reviews").textContent).toMatch(/^Saving…/u);
+		expect(waitsOn(saveButton("Practice reviews"))).toBe("true");
 		// The other tier of the same purpose stays editable.
-		expect(saveButton("Practice reviews", "Cloud").disabled).toBe(false);
-		expect(waitsOn(saveButton("Practice reviews", "Cloud"))).toBeNull();
 		expect(pickerOf(row("Practice reviews", "Cloud")).hasAttribute("disabled")).toBe(false);
-		fireEvent.click(saveButton("Ask Hephaestus", "In-house"));
+		setTimeoutTo(row("Ask Hephaestus", "In-house"), "450");
+		fireEvent.click(saveButton("Ask Hephaestus"));
 		await waitFor(() => expect(conversationSaves.requests).toHaveLength(1));
-		await waitFor(() => expect(waitsOn(saveButton("Ask Hephaestus", "In-house"))).toBeNull());
-		expect(waitsOn(saveButton("Practice reviews", "In-house"))).toBe("true");
+		await saveEnded("Ask Hephaestus");
+		expect(saveButton("Practice reviews").textContent).toMatch(/^Saving…/u);
 		slowSave.resolve();
-		await waitFor(() => expect(waitsOn(saveButton("Practice reviews", "In-house"))).toBeNull());
+		await saveEnded("Practice reviews");
 		expect(reviewSaves.requests).toHaveLength(1);
 		await readsSettled(queryClient);
 
@@ -243,7 +254,7 @@ describe("the assignments of the workspace", () => {
 		const reload = holdAssignments(assignments, [binding("CONVERSATION", 20, "IN_HOUSE"), off]);
 		const cloud = row("Ask Hephaestus", "Cloud");
 		await user.click(within(cloud).getByRole("switch", { name: /^Use this model/u }));
-		await user.click(saveButton("Ask Hephaestus", "Cloud"));
+		await user.click(saveButton("Ask Hephaestus"));
 		await reload.asked();
 		expect(rowSummary("Ask Hephaestus")).toContain("Cloud: GPT Other");
 		reload.release();
@@ -266,14 +277,15 @@ describe("the assignments of the workspace", () => {
 		const compatible = await screen.findByRole("option", { name: /GPT Other/u });
 		expect(screen.queryByRole("option", { name: /GPT Test/u })).toBeNull();
 		await user.click(compatible);
-		await user.click(saveButton("Practice reviews", "Cloud"));
+		setTimeoutTo(row("Practice reviews", "Cloud"), "800");
+		await user.click(saveButton("Practice reviews"));
 		await waitFor(() => expect(saves.requests).toHaveLength(1));
 		expect(saves.requests[0]?.url.searchParams.get("dataHandlingTier")).toBe("CLOUD");
-		await waitFor(() => expect(waitsOn(saveButton("Practice reviews", "Cloud"))).toBeNull());
+		await saveEnded("Practice reviews");
 		await readsSettled(queryClient);
 
+		// The row shows what the server stored, not what the admin typed.
 		const shown = row("Practice reviews", "Cloud");
-		fireEvent.click(advancedButton(shown));
 		expect(timeoutInput(shown).value).toBe("900");
 		const afterClear = holdAssignments(assignments, [inHouse]);
 		await user.click(clearButton(shown));
@@ -296,24 +308,23 @@ describe("the assignments of the workspace", () => {
 		).toStrictEqual(["CLOUD"]);
 		const cleared = row("Practice reviews", "Cloud");
 		expect(pickerOf(cleared).textContent).toContain("Select a model");
-		fireEvent.click(advancedButton(cleared));
 		expect(timeoutInput(cleared).value).toBe("10,800");
 		expect(pickerOf(row("Practice reviews", "In-house")).textContent).toContain("GPT Test");
 
-		const saved = { ...inHouse, timeoutSeconds: 700, ready: false };
-		saves.answer = ok(saved);
-		const afterSave = holdAssignments(assignments, [saved]);
+		const stored = { ...inHouse, timeoutSeconds: 700, ready: false };
+		saves.answer = ok(stored);
+		const afterSave = holdAssignments(assignments, [stored]);
 		setTimeoutTo(row("Practice reviews", "In-house"), "700");
-		fireEvent.click(saveButton("Practice reviews", "In-house"));
+		fireEvent.click(saveButton("Practice reviews"));
 		await afterSave.asked();
 		expect(saves.requests[1]?.body).toMatchObject({ instanceModelId: 20, timeoutSeconds: 700 });
-		expect(saveButton("Practice reviews", "In-house").textContent).toMatch(/^Saving…/u);
+		expect(saveButton("Practice reviews").textContent).toMatch(/^Saving…/u);
 		expect(screen.queryByText("Not ready")).toBeNull();
 		afterSave.release();
 		await screen.findByText("Not ready");
-		const reseeded = row("Practice reviews", "In-house");
-		fireEvent.click(advancedButton(reseeded));
-		expect(timeoutInput(reseeded).value).toBe("700");
+		expect(timeoutInput(row("Practice reviews", "In-house")).value).toBe("700");
+		// The fields show what the server stored, so nothing is left to save.
+		expect(waitsOn(saveButton("Practice reviews"))).toBe("true");
 	});
 
 	it("keep the server's refusal on the row that sent it", async () => {
@@ -328,7 +339,8 @@ describe("the assignments of the workspace", () => {
 		await renderModelsRoute([binding("PRACTICE_REVIEW", 20, "IN_HOUSE")]);
 		const inHouse = () => row("Practice reviews", "In-house");
 
-		fireEvent.click(saveButton("Practice reviews", "In-house"));
+		setTimeoutTo(inHouse(), "700");
+		fireEvent.click(saveButton("Practice reviews"));
 		// A tier that the server names is said in the page's own words.
 		await within(inHouse()).findByText("This model is declared as Cloud. Assign it under Cloud.");
 		expect(pickerOf(inHouse()).getAttribute("aria-invalid")).toBe("true");
@@ -340,7 +352,7 @@ describe("the assignments of the workspace", () => {
 			[400, "This model cannot run practice reviews. Choose another model."],
 		] as const) {
 			saves.answer = failed(status, { detail });
-			fireEvent.click(saveButton("Practice reviews", "In-house"));
+			fireEvent.click(saveButton("Practice reviews"));
 			await within(inHouse()).findByText(detail);
 			expect(pickerOf(inHouse()).getAttribute("aria-invalid")).toBe("true");
 		}
@@ -379,7 +391,7 @@ describe("the assignments of the workspace", () => {
 		await user.click(saveButton("Practice reviews"));
 		await waitFor(() => expect(saves.requests).toHaveLength(1));
 		expect(saves.requests[0]?.body).toMatchObject({ instanceModelId: 21, timeoutSeconds: 900 });
-		await waitFor(() => expect(waitsOn(saveButton("Practice reviews"))).toBeNull());
+		await saveEnded("Practice reviews");
 		await readsSettled(queryClient);
 
 		setTimeoutTo(row("Practice reviews"), "950");
@@ -563,7 +575,7 @@ it("updates navigation and the conversation after adding and clearing an Ask Hep
 
 		await user.click(pickerOf(row("Ask Hephaestus", title)));
 		await user.click(await screen.findByRole("option", { name: modelName }));
-		await user.click(saveButton("Ask Hephaestus", title));
+		await user.click(saveButton("Ask Hephaestus"));
 		await waitFor(() => expect(mentoringAddress()).toBe(CONVERSATION), ROUTE_RENDER_WAIT);
 		await user.click(screen.getByRole("link", { name: "Mentoring" }));
 		await screen.findByRole("textbox", { name: "Message Hephaestus" }, ROUTE_RENDER_WAIT);

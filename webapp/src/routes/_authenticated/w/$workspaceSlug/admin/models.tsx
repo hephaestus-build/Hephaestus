@@ -205,8 +205,10 @@ function ModelsContainer() {
 		onSuccess: async (_data, { target }) => {
 			await invalidateBindings();
 			bumpSaveRevision(target);
+			// One Save can send several tiers of a purpose. They report as one.
 			toast.success(
 				`Assignment saved for ${definitionFor(MODEL_PURPOSE_DEFS, target.purpose, UNKNOWN_MODEL_PURPOSE_DEF).title}`,
+				{ id: `assignment-saved:${target.purpose}` },
 			);
 		},
 		onError: (error, { target }) => {

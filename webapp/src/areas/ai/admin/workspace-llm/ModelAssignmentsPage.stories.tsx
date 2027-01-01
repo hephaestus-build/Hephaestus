@@ -32,6 +32,8 @@ function row(purpose: Scope, title: string): Scope {
 	return within(purpose.getByRole("group", { name: title }));
 }
 
+const saveButton = (purpose: Scope) => purpose.getByRole("button", { name: /^Save changes/u });
+
 async function openAdvanced(rowScope: Scope) {
 	await userEvent.click(rowScope.getByRole("button", { name: /^Advanced/u }));
 }
@@ -284,8 +286,11 @@ export const SlotRejected = meta.story({
 		},
 	},
 	play: async ({ canvas, args }) => {
-		const inHouse = row(await openPurpose(canvas, "Practice reviews"), "In-house");
-		await userEvent.click(inHouse.getByRole("button", { name: /^Save assignment/u }));
+		const reviews = await openPurpose(canvas, "Practice reviews");
+		const inHouse = row(reviews, "In-house");
+		await userEvent.click(inHouse.getByRole("switch", { name: /^Use this model/u }));
+		await userEvent.click(saveButton(reviews));
+		await expect(args.onSave).toHaveBeenCalledOnce();
 		await expect(args.onSave).toHaveBeenCalledWith(
 			{ purpose: "PRACTICE_REVIEW", tier: "IN_HOUSE" },
 			expect.objectContaining({ instanceModelId: 2 }),
@@ -422,9 +427,8 @@ export const ProjectReviewsDisabled = meta.story({
 		const reviews = await openPurpose(canvas, "Practice reviews");
 		await expect(reviews.queryByText("Not ready")).toBeNull();
 		await expect(reviews.queryByRole("alert")).toBeNull();
-		await expect(
-			row(reviews, "In-house").getByRole("button", { name: /^Save assignment/u }),
-		).toBeEnabled();
+		// An assignment can be prepared while reviews are off.
+		await expect(row(reviews, "In-house").getByRole("combobox")).toBeEnabled();
 		await expect(trigger(canvas, "Ask Hephaestus")).toHaveAccessibleName(
 			expect.stringContaining(`In-house: none Cloud: none ${statusLabel("NOT_SET")}`),
 		);
@@ -452,18 +456,14 @@ export const Saving = meta.story({
 	play: async ({ canvas }) => {
 		const reviews = within(canvas.getByRole("region", { name: "Practice reviews" }));
 		const inHouse = row(reviews, "In-house");
-		await expect(inHouse.getByRole("button", { name: "Saving… for In-house" })).toHaveAttribute(
-			"aria-disabled",
-			"true",
-		);
+		await expect(
+			reviews.getByRole("button", { name: "Saving… to Practice reviews" }),
+		).toHaveAttribute("aria-disabled", "true");
 		await expect(inHouse.getByRole("button", { name: /^Clear assignment/u })).toBeDisabled();
-		await expect(
-			row(reviews, "Cloud").getByRole("button", { name: /^Save assignment/u }),
-		).toBeEnabled();
+		// The other tier of the purpose, and the other purpose, stay editable.
+		await expect(row(reviews, "Cloud").getByRole("combobox")).toBeEnabled();
 		const conversations = await openPurpose(canvas, "Ask Hephaestus");
-		await expect(
-			row(conversations, "In-house").getByRole("button", { name: /^Save assignment/u }),
-		).toBeEnabled();
+		await expect(conversations.queryByRole("button", { name: /^Saving…/u })).toBeNull();
 	},
 });
 
@@ -481,7 +481,7 @@ export const Clearing = meta.story({
 			"aria-disabled",
 			"true",
 		);
-		await expect(inHouse.getByRole("button", { name: /^Save assignment/u })).toBeDisabled();
+		await expect(inHouse.getByRole("combobox")).toBeDisabled();
 		await expect(
 			row(reviews, "Cloud").getByRole("button", { name: /^Clear assignment/u }),
 		).toBeEnabled();
@@ -525,12 +525,13 @@ export const AdvancedDisclosure = meta.story({
 
 export const InvalidRunLimit = meta.story({
 	play: async ({ args, canvas }) => {
-		const inHouse = row(await openPurpose(canvas, "Practice reviews"), "In-house");
+		const reviews = await openPurpose(canvas, "Practice reviews");
+		const inHouse = row(reviews, "In-house");
 		await openAdvanced(inHouse);
 
 		const timeout = inHouse.getByLabelText(/^Timeout \(seconds\)/u);
 		await userEvent.clear(timeout);
-		await userEvent.click(inHouse.getByRole("button", { name: /^Save assignment/u }));
+		await userEvent.click(saveButton(reviews));
 
 		await expect(timeout).toHaveAttribute("aria-invalid", "true");
 		await expect(timeout).toHaveAccessibleDescription("Enter a number of seconds.");
@@ -548,7 +549,7 @@ export const MobileReflow = meta.story({
 	play: async ({ canvas }) => {
 		const reviews = await openPurpose(canvas, "Practice reviews");
 		await expectNoPageOverflow();
-		const save = row(reviews, "In-house").getByRole("button", { name: /^Save assignment/u });
+		const save = saveButton(reviews);
 		// Vertical page scrolling is expected; saving must not need horizontal scrolling.
 		save.scrollIntoView({ block: "center" });
 		await expectControlOnScreen(save);
@@ -571,6 +572,15 @@ export const InUse = meta.story({
 				`In-house: ${inHouseModel.displayName} Cloud: ${inHouseModel.displayName} In-house`,
 			),
 		);
+
+		// The opened row names the same model for Cloud as the closed row, and says where it comes from.
+		const reviews = await openPurpose(canvas, "Practice reviews");
+		await expect(
+			row(reviews, "Cloud").getByText(/^Members who chose Cloud now get/u),
+		).toHaveTextContent(
+			`Members who chose Cloud now get ${inHouseModel.displayName} from the In-house assignment.`,
+		);
+		await expect(row(reviews, "In-house").queryByText(/^Members who chose .* now get/u)).toBeNull();
 	},
 });
 
@@ -591,7 +601,7 @@ export const RefreshFailed = meta.story({
 		await expect(inHouse.getByRole("combobox", { name: /In-house/u })).toHaveTextContent(
 			"Local Llama",
 		);
-		await expect(inHouse.getByRole("button", { name: /^Save assignment/u })).toBeEnabled();
+		await expect(inHouse.getByRole("combobox", { name: /In-house/u })).toBeEnabled();
 	},
 });
 

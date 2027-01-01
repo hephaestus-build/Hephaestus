@@ -41,6 +41,7 @@ import {
 	DATA_HANDLING_DEFS,
 	DATA_HANDLING_TIERS,
 	MEMBER_AI_CHOICE_DEFS,
+	UNKNOWN_DATA_HANDLING_DEF,
 } from "@/components/practice-vocabulary/data-handling-defs";
 import {
 	Accordion,
@@ -52,7 +53,7 @@ import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 
 import { BudgetExhaustedAlert } from "@/areas/ai/admin/usage/BudgetExhaustedAlert";
-import { ModelAssignmentEditor, modelOf } from "./ModelAssignmentEditor";
+import { ModelAssignmentEditor, modelOf, type TierAssignment } from "./ModelAssignmentEditor";
 
 export interface BindingTarget {
 	purpose: ModelPurpose;
@@ -196,7 +197,8 @@ export function ModelAssignmentsPage({
 				{state.status === "loading" && <PurposeGroupsSkeleton />}
 				{state.status === "ready" && (
 					<>
-						<PurposeGroups workspaceSlug={workspaceSlug} {...ready} />
+						{/* The unsaved changes belong to one workspace. */}
+						<PurposeGroups key={workspaceSlug} workspaceSlug={workspaceSlug} {...ready} />
 						{providerPanel}
 					</>
 				)}
@@ -436,12 +438,36 @@ function PurposeGroupSection({
 	);
 }
 
+/** A fallback, or the one review model: its tier is not the column's, and the page says so. */
+function servedByAnotherTier({ column, binding }: TierCell): boolean {
+	return binding !== undefined && binding.dataHandlingTier !== column.tier;
+}
+
+/** The opened row says which model the closed row shows for a tier that has none of its own in use. */
+function ServingNote({
+	cell: { column, model },
+	from,
+}: {
+	cell: TierCell;
+	from: DataHandlingTier;
+}) {
+	return (
+		<>
+			Members who chose {column.label} now get{" "}
+			<span className="font-medium text-foreground">
+				{model?.displayName ?? "a model no longer offered here"}
+			</span>{" "}
+			from the {definitionFor(DATA_HANDLING_DEFS, from, UNKNOWN_DATA_HANDLING_DEF).label}{" "}
+			assignment.
+		</>
+	);
+}
+
 // Screen readers need the tier label because table headers may not be read with cells.
 function TierCellView({ cell, off }: { cell: TierCell; off: boolean }) {
 	const { column, binding, model } = cell;
 	const ColumnIcon = column.icon;
-	// A fallback, or the one review model: the cell says so when its tier is not the column's.
-	const otherTier = binding !== undefined && binding.dataHandlingTier !== column.tier;
+	const otherTier = servedByAnotherTier(cell);
 	return (
 		<span
 			className={cn(
@@ -458,7 +484,13 @@ function TierCellView({ cell, off }: { cell: TierCell; off: boolean }) {
 				<>
 					<CellModel model={model} />
 					{off && <span className="sr-only"> (not used while practice reviews are off)</span>}
-					{otherTier && <DataHandlingMark tier={binding.dataHandlingTier} />}
+					{otherTier && (
+						<DataHandlingMark
+							tier={binding.dataHandlingTier}
+							label="visible"
+							className="shrink-0"
+						/>
+					)}
 				</>
 			)}
 			{binding === undefined && (
@@ -510,6 +542,27 @@ function PurposeRow({
 		purpose,
 		UNKNOWN_MODEL_PURPOSE_DEF,
 	);
+	const tiers = DATA_HANDLING_TIERS.flatMap((tier): TierAssignment[] => {
+		const key = bindingTargetKey({ purpose, tier });
+		const binding = bindings.find((candidate) => candidate.dataHandlingTier === tier);
+		// No AI choice allows an undeclared model, so it serves no conversation. Keep an unused
+		// assignment editable so the admin can clear it.
+		if (tier === "UNDECLARED" && purpose === "CONVERSATION" && binding === undefined) {
+			return [];
+		}
+		const cell = cells.find((candidate) => candidate.column.tier === tier);
+		const from = cell && servedByAnotherTier(cell) ? cell.binding?.dataHandlingTier : undefined;
+		return [
+			{
+				tier,
+				binding,
+				revision: saveRevisions?.[key] ?? 0,
+				pendingWrite: pendingWrites.get(key),
+				saveError: saveErrors?.[key],
+				serving: cell && from ? <ServingNote cell={cell} from={from} /> : undefined,
+			},
+		];
+	});
 	return (
 		<AccordionItem value={purpose} ref={rowRef} className="relative scroll-mt-24">
 			{linked && <span aria-hidden className="absolute inset-y-0 left-0 w-0.5 bg-brand" />}
@@ -549,32 +602,15 @@ function PurposeRow({
 				className="flex flex-col gap-6 px-4 pt-2 pb-6 [&_p:not(:last-child)]:mb-0"
 			>
 				<p className="max-w-2xl text-muted-foreground">{description}</p>
-				<div className="divide-y border-t">
-					{DATA_HANDLING_TIERS.map((tier) => {
-						const target: BindingTarget = { purpose, tier };
-						const key = bindingTargetKey(target);
-						const binding = bindings.find((candidate) => candidate.dataHandlingTier === tier);
-						// No AI choice allows an undeclared model, so it serves no conversation. Keep an unused
-						// assignment editable so the admin can clear it.
-						if (tier === "UNDECLARED" && purpose === "CONVERSATION" && binding === undefined) {
-							return null;
-						}
-						return (
-							<ModelAssignmentEditor
-								key={`${key}:${saveRevisions?.[key] ?? 0}`}
-								target={target}
-								binding={binding}
-								availableModels={availableModels}
-								ownProviderAllowed={ownProviderAllowed}
-								practiceReviewsOff={off}
-								pendingWrite={pendingWrites.get(key)}
-								saveError={saveErrors?.[key]}
-								onSave={onSave}
-								onTurnOff={onTurnOff}
-							/>
-						);
-					})}
-				</div>
+				<ModelAssignmentEditor
+					purpose={purpose}
+					tiers={tiers}
+					availableModels={availableModels}
+					ownProviderAllowed={ownProviderAllowed}
+					practiceReviewsOff={off}
+					onSave={onSave}
+					onTurnOff={onTurnOff}
+				/>
 			</AccordionContent>
 		</AccordionItem>
 	);
