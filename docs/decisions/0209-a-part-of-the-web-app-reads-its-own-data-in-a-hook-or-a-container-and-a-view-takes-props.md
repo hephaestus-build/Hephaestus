@@ -3,13 +3,13 @@
 **Status:** Accepted
 **Date:** 2027-01-01
 **Authors:** Hephaestus maintainers
-**Amends:** [ADR 0191](0191-each-area-of-the-webapp-has-its-own-folder-and-areas-do-not-import-each-other.md) (where an area reads its data)
+**Builds on:** [ADR 0208](0208-the-web-app-groups-code-by-module-and-part.md) (a part keeps its queries, mutations and cache rules)
 
 ## Context
 
-ADR 0191 sorted the web app by subject. The reads and writes did not follow.
-A route file read the data of its page, or a file in the `hooks` folder of the area read it for the route.
-The check allowed a read in an area only in the folders `hooks` and `lib`, which sort by kind again.
+ADR 0208 keeps the reads and writes of a feature in its part. It does not say which file of a part can reach the network.
+Before it, a route file read the data of its page, or a file in the `hooks` folder of the area read it for the route.
+The check allowed a read in an area only in the folders `hooks` and `lib`, which sort by kind and not by part.
 So the code of one page was in three places: the route, the folder of hooks, and the part with its views.
 Two routes that show the same part each repeated its reads.
 
