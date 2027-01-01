@@ -2651,7 +2651,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         transactions.executeWithoutResult(status -> journal.record(
                 recoveryEntry,
                 PrivacyJournalKind.MEMBERSHIP_ENDED,
-                Map.of("workspaceId", recoveryWorkspaceId, "accountId", targetId)));
+                Map.of("workspaceId", recoveryWorkspaceId, "accountId", targetId, "endedBy", "ADMIN")));
         // An admin's request about the person: its address and browser are the admin's.
         jdbc.update(
                 "INSERT INTO auth_event(id,account_id,acting_account_id,event_type,result,ip_inet,user_agent,occurred_at)"

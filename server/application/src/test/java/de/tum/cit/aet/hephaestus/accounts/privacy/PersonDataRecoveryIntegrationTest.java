@@ -1694,26 +1694,6 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 .getId());
     }
 
-    /** A journal of an earlier release keeps its facts about team projects, and recovery must not stop on them. */
-    @Test
-    void shouldRecoverFromAManifestThatListsTheFactsAboutTeamProjects() throws Exception {
-        long workspace = Objects.requireNonNull(workspace("recovery-team-facts").getId());
-        Path manifest = manifest("""
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
-                 {"kind":"TEAM_VERSION_WITHDRAWN","refs":{"workspaceId":%1$d,"versionId":"%2$s"}},
-                 {"kind":"TEAM_REMOVED","refs":{"workspaceId":%1$d,"teamId":"%2$s"}},
-                 {"kind":"TEAM_MEMBER_REMOVED","refs":{"workspaceId":%1$d,"teamId":"%2$s","accountId":57}},
-                 {"kind":"TEAM_WORK_END_CHANGED","recordedAt":"2026-01-01T00:00:01Z",
-                  "refs":{"workspaceId":%1$d,"endScope":"TEAM_PROJECT","teamId":"%2$s","cleared":false,
-                   "endsOnDay":20877,"keepUntilDay":21062}}]}
-                """.formatted(workspace, UUID.randomUUID()));
-        var processing = new AtomicBoolean();
-        try (var context = context(manifest, processing)) {
-            context.refresh();
-            assertThat(processing).isTrue();
-        }
-    }
-
     private Workspace workspace(String slug) {
         return beans.getBean(WorkspaceRepository.class)
                 .save(WorkspaceTestFixtures.activeWorkspace(

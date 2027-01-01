@@ -132,8 +132,7 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                                   AND r."teamId" IS NOT DISTINCT FROM p."teamId"
                             ) OR (t.kind = 'SLACK_PARTICIPANT_WITHDRAWN' AND p."providerType" = 'SLACK'
                                   AND p."serverUrl" = 'https://slack.com'
-                                  AND (t.refs->'slackUserIds' @> to_jsonb(p.subject)
-                                       OR p.subject = t.refs->>'slackUserId')
+                                  AND t.refs->'slackUserIds' @> to_jsonb(p.subject)
                                   AND p."teamId" = t.refs->>'slackTeamId')
                         )
                         """,

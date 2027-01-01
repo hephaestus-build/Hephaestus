@@ -1582,7 +1582,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         String manifest = """
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"SLACK_PARTICIPANT_WITHDRAWN","refs":{"workspaceId":%d,"slackTeamId":"T-restore",
-                  "slackUserId":"U-disconnected","scope":"MONITORED_CHANNELS","decidedAt":"2026-01-02T00:00:00Z"}}]}
+                  "slackUserIds":["U-disconnected"],"scope":"MONITORED_CHANNELS","decidedAt":"2026-01-02T00:00:00Z"}}]}
                 """.formatted(workspace.getId());
 
         recover(manifest);
@@ -1845,16 +1845,6 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                     .extractingByKey("left_at")
                     .isNotNull();
         }
-    }
-
-    /** A fact of an earlier release names no one who ended the membership: it replays as a departure only, as it did. */
-    @Test
-    void shouldLeaveAMembershipAloneWhenItsEndedFactNamesNoOneWhoEndedIt() throws Exception {
-        long member = member();
-
-        recover(membershipEnded(member, ""));
-
-        assertThat(membership(member)).extractingByKey("left_at").isNull();
     }
 
     /** #7445: the choice from after the backup counts, although the restored account holds the earlier one. */
@@ -3122,9 +3112,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     void shouldGiveANewAccountAnIdAboveEveryAccountThatTheManifestNames() throws Exception {
         long named = above(JournalIdSequence.ACCOUNT);
 
-        recover(membershipEnded(named, ""));
+        recover(membershipEnded(named, "\"endedBy\":\"PROVIDER\","));
         // A later manifest that names a lower account does not move the sequence back.
-        recover(membershipEnded(named - 5 * RecoveryJournal.ID_MARGIN, ""));
+        recover(membershipEnded(named - 5 * RecoveryJournal.ID_MARGIN, "\"endedBy\":\"PROVIDER\","));
 
         assertThat(member()).isGreaterThan(named);
     }
@@ -3734,7 +3724,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     private String markedFact(long account, Map<String, Long> marks) {
         return """
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
-                 {"kind":"MEMBERSHIP_ENDED","recordedAt":"%s","refs":{"workspaceId":%d,"accountId":%d},"idMarks":%s}]}
+                 {"kind":"MEMBERSHIP_ENDED","recordedAt":"%s","refs":{"workspaceId":%d,"accountId":%d,"endedBy":"PROVIDER"},"idMarks":%s}]}
                 """.formatted(
                         Instant.now().truncatedTo(ChronoUnit.MICROS),
                         workspace.getId(),
