@@ -117,11 +117,31 @@ export const RemovePicture = meta.story({
 
 		await expect(canvas.getByRole("textbox", { name: "Page" })).toHaveValue("");
 		await expect(canvas.queryByRole("list", { name: "Pictures" })).toBeNull();
+		// The button that had the focus is gone with its row: "Add picture" takes it.
+		await waitFor(async () => {
+			await expect(canvas.getByRole("button", { name: "Add picture" })).toHaveFocus();
+		});
 		await expect(args.onChange).toHaveBeenLastCalledWith({
 			...practiceText,
 			page: null,
 			pictures: [],
 		});
+	},
+});
+
+/**
+ * The text box stops at 12,000 characters. A picture line that would pass that limit is not written,
+ * and the picture is not added.
+ */
+export const NoRoomForThePictureLine = meta.story({
+	args: { value: { ...practiceText, page: "a".repeat(11_990), pictures: [] } },
+	play: async ({ args, canvasElement, canvas }) => {
+		chooseFile(canvasElement, svgFile("Split order.svg"));
+
+		await expect(await canvas.findByRole("alert")).toHaveTextContent(
+			"The page has no room for the line of “Split order.svg”. Shorten the page, then add the picture again.",
+		);
+		await expect(args.onChange).not.toHaveBeenCalled();
 	},
 });
 

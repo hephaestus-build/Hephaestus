@@ -1,6 +1,6 @@
 import { deepEqual } from "@tanstack/react-router";
 import { Library, MoreHorizontal } from "lucide-react";
-import { type ReactElement, type ReactNode, useState } from "react";
+import { type ReactElement, type ReactNode, useId, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { figureDescription } from "@/areas/learning/material/admin/practice-guidance-draft";
@@ -33,13 +33,14 @@ import {
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
 import { accountName } from "@/domain/people/account-name";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import type { PanelState } from "@/lib/panel-state";
 import { andList, countOf, hasText } from "@/lib/text";
 
 import {
-	ENTRY_TEXT_FIELD_IDS,
 	type EntryPageView,
 	EntryTextEditor,
+	entryTextFieldIds,
 	PICTURE_PLACEHOLDER,
 } from "./EntryTextEditor";
 import { EntryVersionList, type EntryVersionListProps } from "./EntryVersionList";
@@ -55,6 +56,20 @@ import { type ListChange, MaterialCompetenciesDialog } from "./MaterialCompetenc
 
 /** The write of this entry that is on its way. */
 export type EntryWrite = "SAVE" | "PUBLISH" | "DISCARD" | "COMPETENCIES" | "STATE";
+
+/** A text for the server, with the draft that the admin read before the first change. */
+export interface EntryTextWrite {
+	content: DraftContent;
+	/** `null`: the entry had no draft then. */
+	expectedRevision: number | null;
+}
+
+/** What the admin changed and what the change started from. The page holds none while it shows the server's text. */
+interface TextEdit {
+	revision: number | null;
+	base: DraftContent;
+	text: DraftContent;
+}
 
 export interface LearningEntryManagePageProps {
 	/** The way back to the list. */
@@ -79,15 +94,19 @@ export interface LearningEntryManagePageProps {
 	refusal: { write: "SAVE" | "PUBLISH"; reason: string } | null;
 	/** A link without content to the comparison of the catalog's new text with ours. */
 	releaseLink: ReactElement;
-	onSaveDraft: (content: DraftContent) => void;
-	/** Saves the text if it has changes, then shows it to members. */
-	onPublish: (content: DraftContent) => void;
-	/** Runs after the admin said yes. */
-	onDiscardDraft: () => void;
-	/** After a conflict: saves this text over what the server has now. */
-	onSaveOver: (content: DraftContent) => void;
-	/** After a conflict: reads what the server has now. The page drops the admin's text. */
-	onLoadLatest: () => void;
+	/**
+	 * Answers whether the server took the draft. On `true` the page drops the admin's text and shows
+	 * what `state` holds, so answer only after `state` has the server's text.
+	 */
+	onSaveDraft: (write: EntryTextWrite) => Promise<boolean>;
+	/** Saves the text if it has `changes`, then shows it to members. Answers whether it is published. */
+	onPublish: (write: EntryTextWrite & { changes: boolean }) => Promise<boolean>;
+	/** Runs after the admin said yes. Answers whether the draft is gone. */
+	onDiscardDraft: (expectedRevision: number) => Promise<boolean>;
+	/** After a conflict: saves this text over what the server has now. Answers whether it is saved. */
+	onSaveOver: (content: DraftContent) => Promise<boolean>;
+	/** After a conflict: reads what the server has now. On `true` the page drops the admin's text. */
+	onLoadLatest: () => Promise<boolean>;
 	/** Answers whether the change is saved. */
 	onSetCompetencies: (material: ManagedEntry, competencies: ListChange) => Promise<boolean>;
 	/** Runs at once. The host offers Undo. */
@@ -179,36 +198,55 @@ function EntryText({
 	content: DraftContent;
 	versionPending: boolean;
 }) {
-	const [edited, setEdited] = useState<DraftContent | null>(null);
+	const id = useId();
+	const headingId = `${id}-heading`;
+	const fieldIds = entryTextFieldIds(id);
+	const [edit, setEdit] = useState<TextEdit | null>(null);
 	const [view, setView] = useState<EntryPageView>("write");
 	// The count remounts the summary, so a second refused press announces the same problems again.
 	const [refused, setRefused] = useState(NOT_REFUSED);
 	const [discarding, setDiscarding] = useState(false);
 	const [choosing, setChoosing] = useState(false);
-	// A saved text comes back as `content`. From then on it is no change.
-	if (edited !== null && deepEqual(edited, content)) {
-		setEdited(null);
-	}
-	const shown = edited ?? content;
-	const isDirty = edited !== null;
+	// Each of these buttons leaves the page when its write succeeds.
+	const keepFocusAfterSaveOver = useFocusOnLeave(headingId);
+	const keepFocusAfterLoad = useFocusOnLeave(headingId);
+	const keepFocusAfterDiscard = useFocusOnLeave(headingId);
+
+	const shown = edit?.text ?? content;
+	const isDirty = edit !== null;
+	// A refresh can bring a newer draft while the admin writes. The text belongs to the draft that
+	// the admin read, so the server can refuse it instead of replacing the newer one.
+	const readRevision = edit === null ? (entry.draft?.revision ?? null) : edit.revision;
 	const busy = pending !== null || versionPending;
 	const unsavedChanges = useUnsavedChanges({
 		isDirty,
-		disabled: pending !== null,
 		// The default says "Your draft": here a draft is what the server already holds.
 		description: "The changes that you did not save will be lost if you leave.",
 	});
 	const isCompetency = entry.kind === "COMPETENCY";
 
+	const change = (text: DraftContent) => {
+		const from = edit ?? { revision: entry.draft?.revision ?? null, base: content };
+		setEdit(deepEqual(text, from.base) ? null : { ...from, text });
+	};
+	// The admin's text goes only when the server has answered: then the page shows the server's text.
+	const settle = async (answer: Promise<boolean>) => {
+		const sent = edit;
+		if (await answer) {
+			setEdit((current) => (current === sent ? null : current));
+			setRefused(NOT_REFUSED);
+		}
+	};
+
 	// A draft holds unfinished work, so it needs only its name. A publication needs the whole text.
-	const toPublish = publishProblems(shown, isCompetency, () => setView("write"));
-	const toSave = toPublish.filter(({ fieldId }) => fieldId === ENTRY_TEXT_FIELD_IDS.name);
+	const toPublish = publishProblems(shown, isCompetency, fieldIds, () => setView("write"));
+	const toSave = toPublish.filter(({ fieldId }) => fieldId === fieldIds.name);
 	const problemsOf = { save: toSave, publish: toPublish };
 	const shownProblems = refused.count > 0 ? problemsOf[refused.write] : [];
 	const problemOf = (fieldId: string) =>
 		shownProblems.find((problem) => problem.fieldId === fieldId)?.message;
 
-	const send = (kind: "save" | "publish", write: (content: DraftContent) => void) => {
+	const send = (kind: "save" | "publish", write: () => Promise<boolean>) => {
 		const [first] = problemsOf[kind];
 		if (first) {
 			// The summary mounts above the field, so it is in the page before the field scrolls into view.
@@ -216,8 +254,9 @@ function EntryText({
 			focusFormError(first);
 			return;
 		}
-		write(shown);
+		void settle(write());
 	};
+	const written = { content: shown, expectedRevision: readRevision };
 
 	return (
 		<>
@@ -225,6 +264,7 @@ function EntryText({
 			{unsavedChanges.dialog}
 			<PageHeader
 				back={back}
+				headingId={headingId}
 				title={entry.name}
 				status={
 					(entry.state !== "ACTIVE" || entry.origin === "CHANGED_HERE") && (
@@ -269,7 +309,7 @@ function EntryText({
 				onSubmit={(event) => {
 					event.preventDefault();
 					if (conflict === null) {
-						send("save", onSaveDraft);
+						send("save", async () => onSaveDraft(written));
 					}
 				}}
 			>
@@ -286,23 +326,23 @@ function EntryText({
 									</p>
 									<div className="mt-3 flex flex-wrap gap-2">
 										<Button
+											ref={keepFocusAfterSaveOver}
 											type="button"
 											size="sm"
 											pending={pending === "SAVE"}
 											disabled={busy}
-											onClick={() => send("save", onSaveOver)}
+											onClick={() => send("save", async () => onSaveOver(shown))}
 										>
 											{conflict.reason === "CHANGED" ? "Save mine" : "Save as a new draft"}
 										</Button>
 										<Button
+											ref={keepFocusAfterLoad}
 											type="button"
 											variant="outline"
 											size="sm"
 											disabled={busy}
 											onClick={() => {
-												setEdited(null);
-												setRefused(NOT_REFUSED);
-												onLoadLatest();
+												void settle(onLoadLatest());
 											}}
 										>
 											{conflict.reason === "CHANGED" ? "Load theirs" : "Load the published text"}
@@ -336,8 +376,9 @@ function EntryText({
 								)}
 							</div>
 							<div className="flex shrink-0 flex-wrap gap-2">
-								{entry.state !== "DRAFT" && entry.draft !== null && (
+								{entry.state !== "DRAFT" && readRevision !== null && (
 									<Button
+										ref={keepFocusAfterDiscard}
 										type="button"
 										variant="quiet"
 										pending={pending === "DISCARD"}
@@ -358,9 +399,11 @@ function EntryText({
 								<Button
 									type="button"
 									pending={pending === "PUBLISH"}
-									disabled={busy || !(isDirty || entry.draft !== null)}
+									disabled={busy || !(isDirty || readRevision !== null)}
 									data-agent-confirm="Publish this text. Members see it at once."
-									onClick={() => send("publish", onPublish)}
+									onClick={() =>
+										send("publish", async () => onPublish({ ...written, changes: isDirty }))
+									}
 								>
 									Publish
 								</Button>
@@ -371,27 +414,26 @@ function EntryText({
 				<FormErrorSummary key={refused.count} errors={shownProblems} />
 				<fieldset disabled={pending !== null} className="contents">
 					<EntryTextEditor
+						id={id}
 						value={shown}
-						onChange={setEdited}
+						onChange={change}
 						view={view}
 						onViewChange={setView}
 						errors={{
-							name: problemOf(ENTRY_TEXT_FIELD_IDS.name),
-							summary: problemOf(ENTRY_TEXT_FIELD_IDS.summary),
-							page: problemOf(ENTRY_TEXT_FIELD_IDS.page),
+							name: problemOf(fieldIds.name),
+							summary: problemOf(fieldIds.summary),
+							page: problemOf(fieldIds.page),
 						}}
 					/>
 				</fieldset>
 			</form>
 			<ConfirmDialog
-				subject={discarding ? entry : null}
+				subject={discarding && readRevision !== null ? { name: entry.name, readRevision } : null}
 				title={({ name }) => `Discard the draft of ${name}?`}
 				description="The draft is deleted, with the changes that you did not save. The published text stays as it is."
 				confirmLabel="Discard draft"
-				onConfirm={() => {
-					setEdited(null);
-					setRefused(NOT_REFUSED);
-					onDiscardDraft();
+				onConfirm={(draft) => {
+					void settle(onDiscardDraft(draft.readRevision));
 				}}
 				onClose={() => setDiscarding(false)}
 			/>
@@ -412,22 +454,26 @@ const NOT_REFUSED: { count: number; write: "save" | "publish" } = { count: 0, wr
 /** A problem and, for the line beside Publish, what the text still needs. */
 type TextProblem = FormError & { missing: string };
 
+/** The server's limit for the description of a picture. */
+const MAX_PICTURE_DESCRIPTION_LENGTH = 300;
+
 /** Why the text cannot be published, in the order of the fields. */
 function publishProblems(
 	content: DraftContent,
 	isCompetency: boolean,
+	fieldIds: ReturnType<typeof entryTextFieldIds>,
 	revealPage: () => void,
 ): TextProblem[] {
 	const page = content.page ?? "";
-	const inPage = { fieldId: ENTRY_TEXT_FIELD_IDS.page, reveal: revealPage };
+	const inPage = { fieldId: fieldIds.page, reveal: revealPage };
 	const problems: (TextProblem | false)[] = [
 		!hasText(content.name) && {
-			fieldId: ENTRY_TEXT_FIELD_IDS.name,
+			fieldId: fieldIds.name,
 			message: "Enter a name.",
 			missing: "a name",
 		},
 		!hasText(content.summary) && {
-			fieldId: ENTRY_TEXT_FIELD_IDS.summary,
+			fieldId: fieldIds.summary,
 			message: "Enter a summary.",
 			missing: "a summary",
 		},
@@ -437,32 +483,51 @@ function publishProblems(
 				message: "Write the page. Only a competency can have none.",
 				missing: "a page",
 			},
-		...content.pictures.map(
-			({ fileName }) =>
-				figureDescription(page, fileName) === undefined && {
+		// The description as Markdown reads it: text in a code example is no picture line.
+		...content.pictures.map(({ fileName }): TextProblem | false => {
+			const description = figureDescription(page, fileName);
+			if (description === undefined) {
+				return {
 					...inPage,
 					message: `Show ${fileName} in the page with a description, or remove it.`,
 					missing: `a place in the page for ${fileName}`,
-				},
-		),
-		page.includes(`![${PICTURE_PLACEHOLDER}](`) && {
-			...inPage,
-			message: `Replace “${PICTURE_PLACEHOLDER}” with what the picture shows.`,
-			missing: "a description of each picture",
-		},
+				};
+			}
+			if (description === PICTURE_PLACEHOLDER) {
+				return {
+					...inPage,
+					message: `Replace “${PICTURE_PLACEHOLDER}” with what ${fileName} shows.`,
+					missing: `a description of ${fileName}`,
+				};
+			}
+			return (
+				description.length > MAX_PICTURE_DESCRIPTION_LENGTH && {
+					...inPage,
+					message: `Shorten the description of ${fileName} to ${MAX_PICTURE_DESCRIPTION_LENGTH} characters.`,
+					missing: `a shorter description of ${fileName}`,
+				}
+			);
+		}),
 	];
 	return problems.filter((problem) => problem !== false);
 }
 
-/** Where members find the entry. */
+const isInUse = ({ state }: LearningRef) => state === "ACTIVE";
+
+/** What the entry is and where it stands. Members find only an entry in use. */
 function placeOf(entry: ManagedEntry) {
 	if (entry.kind === "COMPETENCY") {
 		return `Competency with ${countOf(entry.material.length, "practice", "practices")}.`;
 	}
 	const kind = learningKindName(entry.kind);
-	return entry.competencies.length === 0
-		? `${kind} under no competency. Members find it under Other.`
-		: `${kind} under ${andList.format(entry.competencies.map(({ name }) => name))}.`;
+	const place =
+		entry.competencies.length === 0
+			? `${kind} under no competency.`
+			: `${kind} under ${andList.format(entry.competencies.map(({ name }) => name))}.`;
+	// Members see material under Other while none of its competencies is in use.
+	return isInUse(entry) && !entry.competencies.some(isInUse)
+		? `${place} Members find it under Other.`
+		: place;
 }
 
 function conflictTitle({ reason, updatedBy, updatedAt }: DraftConflict) {
@@ -487,17 +552,18 @@ function DraftNote({ entry, isDirty }: { entry: ManagedEntry; isDirty: boolean }
 		return "You have changes that are not saved.";
 	}
 	if (entry.draft === null) {
+		// An archived entry is not on Learning, and it still opens from what names it.
 		return entry.state === "ARCHIVED"
-			? "This is the published text. Members do not see it while it is archived."
+			? "This is the published text. An earlier Check or Finding still opens it."
 			: "Members see this text.";
 	}
 	return (
 		<>
 			Draft saved <RelativeTime value={entry.draft.updatedAt} />
 			{entry.draft.updatedBy !== null && ` by ${accountName(entry.draft.updatedBy)}`}.{" "}
-			{entry.state === "ACTIVE"
-				? "Members see the published text until you publish this one."
-				: "Members do not see it."}
+			{entry.state === "DRAFT" && "Members do not see it."}
+			{entry.state === "ACTIVE" && "Members see the published text until you publish this one."}
+			{entry.state === "ARCHIVED" && "An earlier Check or Finding still opens the published text."}
 		</>
 	);
 }

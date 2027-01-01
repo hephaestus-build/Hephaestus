@@ -1,5 +1,7 @@
-import { expect, fn, userEvent } from "storybook/test";
+import { expect, fn, userEvent, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
+
+import { Stateful } from "@/stories/stateful";
 
 import { EntryVersionList } from "./EntryVersionList";
 import { entryVersions } from "./learning-fixtures";
@@ -26,6 +28,42 @@ export const Default = meta.story({
 
 		await userEvent.click(canvas.getByRole("button", { name: "Use this version 2" }));
 		await expect(args.onUse).toHaveBeenCalledWith(entryVersions[1]);
+	},
+});
+
+/**
+ * The version that an admin uses is in use at once, and its button goes. The heading of the list
+ * takes the focus that the button had.
+ */
+export const UseAnEarlierVersion = meta.story({
+	render: (args) => (
+		<Stateful initial={3}>
+			{(inUse, use) => (
+				<EntryVersionList
+					{...args}
+					state={{
+						status: "ready",
+						versions: entryVersions.map((version) => ({
+							...version,
+							current: version.number === inUse,
+						})),
+					}}
+					onUse={(version) => {
+						args.onUse(version);
+						use(version.number);
+					}}
+				/>
+			)}
+		</Stateful>
+	),
+	play: async ({ canvas }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Use this version 2" }));
+
+		await expect(canvas.queryByRole("button", { name: "Use this version 2" })).toBeNull();
+		await expect(canvas.getByRole("button", { name: "Use this version 3" })).toBeVisible();
+		await waitFor(async () => {
+			await expect(canvas.getByRole("heading", { name: "Versions" })).toHaveFocus();
+		});
 	},
 });
 

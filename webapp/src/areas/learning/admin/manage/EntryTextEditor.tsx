@@ -1,5 +1,5 @@
 import { ImagePlusIcon, Trash2Icon } from "lucide-react";
-import { useRef, useState } from "react";
+import { type RefObject, useId, useRef, useState } from "react";
 
 import {
 	figureDescription,
@@ -17,6 +17,7 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import { hasText } from "@/lib/text";
 
 import type { DraftContent } from "./learning-api";
@@ -28,16 +29,16 @@ const MAX_SUMMARY_LENGTH = 300;
 /** The description that a new picture line starts with. The admin replaces it before saving. */
 export const PICTURE_PLACEHOLDER = "Describe the picture";
 
-/** The ids of the controls, for a message that leads to its field. */
-export const ENTRY_TEXT_FIELD_IDS = {
-	name: "learning-entry-name",
-	summary: "learning-entry-summary",
-	page: "learning-entry-page",
-};
+/** The ids of the controls of the editor with this `id`, for a message that leads to its field. */
+export function entryTextFieldIds(id: string) {
+	return { name: `${id}-name`, summary: `${id}-summary`, page: `${id}-page` };
+}
 
 export type EntryPageView = "write" | "preview";
 
 export interface EntryTextEditorProps {
+	/** Base for the ids of the controls: `entryTextFieldIds`. Set it to lead a message to a field. */
+	id?: string;
 	/** The text being written. A page without text is `null`. */
 	value: DraftContent;
 	onChange: (value: DraftContent) => void;
@@ -61,6 +62,7 @@ export interface EntryTextEditorProps {
  * lines out of the page, so the page and the pictures cannot drift apart.
  */
 export function EntryTextEditor({
+	id,
 	value,
 	onChange,
 	view,
@@ -70,7 +72,11 @@ export function EntryTextEditor({
 	// Where the admin last left the cursor in the page. Unset until then, so a picture added to a page
 	// that nobody has clicked into goes to the end and not to the top.
 	const cursor = useRef<number>(undefined);
+	const pictures = useRef<HTMLDivElement>(null);
 	const [pictureError, setPictureError] = useState<string>();
+	const generatedId = useId();
+	const base = id ?? generatedId;
+	const fieldIds = entryTextFieldIds(base);
 	const page = value.page ?? "";
 	const full = value.pictures.length >= MAX_GUIDE_FIGURES;
 
@@ -81,6 +87,13 @@ export function EntryTextEditor({
 		// Removing a picture shortens the page under a cursor that stayed where it was.
 		const at = Math.min(cursor.current ?? page.length, page.length);
 		const next = insertBlock(page, line, at);
+		// The text box stops the admin at the limit, and a line written for the admin must stop there too.
+		if (next.length > MAX_GUIDE_LENGTH) {
+			setPictureError(
+				`The page has no room for the line of “${uploadedName}”. Shorten the page, then add the picture again.`,
+			);
+			return;
+		}
 		// After the new line, so a second picture follows the first and does not land above it.
 		cursor.current = next.indexOf(line, at) + line.length;
 		onChange({ ...value, page: next, pictures: [...value.pictures, { fileName, svg }] });
@@ -100,7 +113,7 @@ export function EntryTextEditor({
 			<Field invalid={hasText(errors?.name)}>
 				<FieldLabel>Name</FieldLabel>
 				<Input
-					id={ENTRY_TEXT_FIELD_IDS.name}
+					id={fieldIds.name}
 					ref={(control) => control?.setCustomValidity(errors?.name ?? "")}
 					value={value.name}
 					onChange={(event) => onChange({ ...value, name: event.target.value })}
@@ -113,7 +126,7 @@ export function EntryTextEditor({
 			<Field invalid={hasText(errors?.summary)}>
 				<FieldLabel>Summary</FieldLabel>
 				<Textarea
-					id={ENTRY_TEXT_FIELD_IDS.summary}
+					id={fieldIds.summary}
 					ref={(control) => control?.setCustomValidity(errors?.summary ?? "")}
 					value={value.summary}
 					onChange={(event) => onChange({ ...value, summary: event.target.value })}
@@ -140,7 +153,7 @@ export function EntryTextEditor({
 					</div>
 					<TabsContent value="write">
 						<Textarea
-							id={ENTRY_TEXT_FIELD_IDS.page}
+							id={fieldIds.page}
 							ref={(control) => control?.setCustomValidity(errors?.page ?? "")}
 							value={page}
 							onChange={(event) => {
@@ -171,55 +184,85 @@ export function EntryTextEditor({
 				{hasText(errors?.page) && <FieldError match>{errors.page}</FieldError>}
 			</Field>
 
-			<div className="space-y-3">
+			<div ref={pictures} className="space-y-3">
 				<SvgFileInput
 					onRead={addPicture}
 					onError={setPictureError}
-					aria-describedby={`learning-entry-pictures-description${
-						hasText(pictureError) ? " learning-entry-pictures-error" : ""
+					aria-describedby={`${base}-pictures-description${
+						hasText(pictureError) ? ` ${base}-pictures-error` : ""
 					}`}
 					disabled={full}
 				>
 					<ImagePlusIcon data-icon="inline-start" aria-hidden />
 					Add picture
 				</SvgFileInput>
-				<FieldDescription id="learning-entry-pictures-description">
+				<FieldDescription id={`${base}-pictures-description`}>
 					{full
 						? `A page shows at most ${MAX_GUIDE_FIGURES} pictures. Remove one to add another.`
 						: `Adds an SVG picture and a line that shows it at the cursor. Replace “${PICTURE_PLACEHOLDER}” with what the picture shows.`}
 				</FieldDescription>
 				{hasText(pictureError) && (
-					<FieldError match role="alert" id="learning-entry-pictures-error">
+					<FieldError match role="alert" id={`${base}-pictures-error`}>
 						{pictureError}
 					</FieldError>
 				)}
 				{value.pictures.length > 0 && (
 					<ul aria-label="Pictures" className="grid gap-3 sm:grid-cols-2">
 						{value.pictures.map(({ fileName, svg }) => (
-							<li key={fileName} className="flex min-w-0 items-start gap-3 rounded-lg border p-2">
-								<PracticeVisual
-									svg={svg}
-									alt={figureDescription(page, fileName) ?? `Picture ${fileName}`}
-									className="w-28 shrink-0"
-								/>
-								<div className="min-w-0 flex-1 space-y-1">
-									<p className="truncate font-mono text-xs">{fileName}</p>
-									<Button
-										type="button"
-										variant="quiet"
-										size="sm"
-										aria-label={`Remove picture ${fileName}`}
-										onClick={() => removePicture(fileName)}
-									>
-										<Trash2Icon data-icon="inline-start" aria-hidden />
-										Remove
-									</Button>
-								</div>
-							</li>
+							<PictureRow
+								key={fileName}
+								fileName={fileName}
+								svg={svg}
+								description={figureDescription(page, fileName)}
+								pictures={pictures}
+								onRemove={() => removePicture(fileName)}
+							/>
 						))}
 					</ul>
 				)}
 			</div>
 		</div>
+	);
+}
+
+function PictureRow({
+	fileName,
+	svg,
+	description,
+	pictures,
+	onRemove,
+}: {
+	fileName: string;
+	svg: string;
+	description: string | undefined;
+	/** The region with "Add picture" first: it takes the focus when this row goes. */
+	pictures: RefObject<HTMLElement | null>;
+	onRemove: () => void;
+}) {
+	const keepFocusOnPictures = useFocusOnLeave(
+		() => pictures.current?.querySelector("button") ?? null,
+	);
+	return (
+		<li className="flex min-w-0 items-start gap-3 rounded-lg border p-2">
+			<PracticeVisual
+				svg={svg}
+				alt={description ?? `Picture ${fileName}`}
+				className="w-28 shrink-0"
+			/>
+			<div className="min-w-0 flex-1 space-y-1">
+				<p className="truncate font-mono text-xs">{fileName}</p>
+				<Button
+					ref={keepFocusOnPictures}
+					type="button"
+					variant="quiet"
+					size="sm"
+					aria-label={`Remove picture ${fileName}`}
+					onClick={onRemove}
+				>
+					<Trash2Icon data-icon="inline-start" aria-hidden />
+					Remove
+				</Button>
+			</div>
+		</li>
 	);
 }

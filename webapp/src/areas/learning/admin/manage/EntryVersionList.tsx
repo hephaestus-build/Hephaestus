@@ -1,3 +1,5 @@
+import { type RefObject, useRef } from "react";
+
 import { EntryPageMarkdown } from "@/areas/learning/material/guidance/EntryPageMarkdown";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { Section } from "@/components/patterns/page/Section";
@@ -16,6 +18,7 @@ import {
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
 import { accountName } from "@/domain/people/account-name";
+import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
@@ -37,12 +40,14 @@ export interface EntryVersionListProps {
  * an earlier text and brings it back.
  */
 export function EntryVersionList({ state, pendingNumber, disabled, onUse }: EntryVersionListProps) {
+	const heading = useRef<HTMLHeadingElement>(null);
 	if (state.status === "ready" && state.versions.length === 0) {
 		return null;
 	}
 	return (
 		<Section
 			level={2}
+			headingRef={heading}
 			title="Versions"
 			description="Each published text, newest first. Members see the version in use."
 		>
@@ -96,17 +101,13 @@ export function EntryVersionList({ state, pendingNumber, disabled, onUse }: Entr
 							</ItemContent>
 							{!version.current && (
 								<ItemActions>
-									<Button
-										variant="outline"
-										size="sm"
+									<UseVersionButton
+										number={version.number}
+										heading={heading}
 										pending={pendingNumber === version.number}
 										disabled={disabled || pendingNumber !== null}
-										data-agent-confirm={`Show version ${version.number} to members.`}
-										onClick={() => onUse(version)}
-									>
-										Use this version
-										<span className="sr-only"> {version.number}</span>
-									</Button>
+										onUse={() => onUse(version)}
+									/>
 								</ItemActions>
 							)}
 						</Item>
@@ -114,5 +115,36 @@ export function EntryVersionList({ state, pendingNumber, disabled, onUse }: Entr
 				</ItemGroup>
 			)}
 		</Section>
+	);
+}
+
+function UseVersionButton({
+	number,
+	heading,
+	pending,
+	disabled,
+	onUse,
+}: {
+	number: number;
+	/** The button goes when its version is in use. The heading of the list takes the focus then. */
+	heading: RefObject<HTMLElement | null>;
+	pending: boolean;
+	disabled: boolean;
+	onUse: () => void;
+}) {
+	const keepFocusOnList = useFocusOnLeave(heading);
+	return (
+		<Button
+			ref={keepFocusOnList}
+			variant="outline"
+			size="sm"
+			pending={pending}
+			disabled={disabled}
+			data-agent-confirm={`Show version ${number} to members.`}
+			onClick={onUse}
+		>
+			Use this version
+			<span className="sr-only"> {number}</span>
+		</Button>
 	);
 }
