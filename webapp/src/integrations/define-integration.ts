@@ -78,8 +78,10 @@ export interface Tool {
 	publicHost?: string;
 	/** A page can name these without workspace options. The labels confer no capabilities. */
 	nouns?: ReadonlyMap<string, WorkNoun>;
-	/** Tools configured in General instead of the workspace connection catalog. */
-	generalSettings?: readonly string[];
+	/** Other names that open the tool in Integrations. */
+	connectionKeywords?: readonly string[];
+	/** Internal storage states need not be states in the tool. */
+	hideState?: (kind: string, code: string) => boolean;
 }
 
 /** How a tool draws the content of one item, and what that content says about it. */
@@ -139,8 +141,6 @@ export interface LibraryAdapter extends Tool {
 	places?: string;
 	/** A product can name a specific editor for its own work links. */
 	openIn?: (kind: string) => string | undefined;
-	/** Internal storage states need not be states in the tool. */
-	hideState?: (kind: string, code: string) => boolean;
 }
 
 export interface NativeActivity {

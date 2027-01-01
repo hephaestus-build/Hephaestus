@@ -72,10 +72,10 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
         assertThatThrownBy(() -> validator.validate(10L, kind, definition))
                 .isInstanceOf(InvalidInputException.class)
                 .hasMessageContaining("private practice page");
-        when(sources.commentsOn(nativeKind)).thenReturn(true);
-        validator.validate(10L, kind, definition);
-        when(sources.commentsOn(nativeKind)).thenReturn(false);
         when(selected.destinations()).thenReturn(Set.of(CopyCapability.PRACTICE_PAGE));
+        validator.validate(10L, kind, definition);
+        when(selected.destinations()).thenReturn(Set.of());
+        when(sources.commentsOn(nativeKind)).thenReturn(true);
         validator.validate(10L, kind, definition);
     }
 

@@ -93,7 +93,8 @@ class WorkReadAccessTest extends BaseUnitTest {
         var reviews = Set.of(new Reviewed(null, PULL_REQUEST), new Reviewed(null, REPOSITORY_ITEM));
         batch(ids, Map.of(PULL_REQUEST, request, REPOSITORY_ITEM, repository));
         when(repositories.features(WORKSPACE, READER)).thenReturn(Map.of(new Source(23, REPOSITORY_ITEM), Feature.ALL));
-        assertThat(access.permits(WORKSPACE, new Reviewed(null, PULL_REQUEST), READER)).isFalse();
+        assertThat(access.permits(WORKSPACE, new Reviewed(null, PULL_REQUEST), READER))
+                .isFalse();
         assertThat(access.readable(WORKSPACE, reviews, READER)).isEmpty();
         when(repositories.features(WORKSPACE, READER)).thenReturn(Map.of(new Source(23, REPOSITORY + 1), Feature.ALL));
         assertThat(access.permits(WORKSPACE, new Reviewed(null, PULL_REQUEST), READER))
@@ -135,7 +136,8 @@ class WorkReadAccessTest extends BaseUnitTest {
             parents.put(PULL_REQUEST, PULL_REQUEST);
             return Map.of(PULL_REQUEST, cycle);
         });
-        assertThat(access.readableAttempts(WORKSPACE, Set.of(PULL_REQUEST), READER)).isEmpty();
+        assertThat(access.readableAttempts(WORKSPACE, Set.of(PULL_REQUEST), READER))
+                .isEmpty();
         when(rows.repositoryItemId(WORKSPACE, PULL_REQUEST)).thenReturn(null);
         assertThat(access.permits(WORKSPACE, new Reviewed(null, PULL_REQUEST), READER))
                 .isFalse();

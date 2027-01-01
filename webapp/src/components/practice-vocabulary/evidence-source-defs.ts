@@ -20,6 +20,8 @@ import {
 import { definitionFor, type StatusDef } from "@/components/patterns/status/status-def";
 
 import type { EvidenceCitation } from "@/api/types.gen";
+import { ITEM_KIND } from "@/lib/item-kinds";
+import { isAvailableReference, type ProviderReference } from "@/lib/item-reference";
 
 /** Code coordinates name source lines; object coordinates belong to serialized context, not the source UI. */
 export type EvidenceLocator = "code" | "object";
@@ -30,10 +32,37 @@ export interface EvidenceSourceDef extends StatusDef {
 	workKind?: string;
 }
 
+/** Evidence can name a shared SCM artifact while the work names its native provider. */
+export function evidenceArtwork(
+	reference: ProviderReference | undefined,
+	source?: EvidenceSourceDef,
+) {
+	const kind = source?.workKind;
+	if (!isAvailableReference(reference) || kind === undefined) {
+		return { kind, provider: undefined };
+	}
+	const { provider } = reference.origin;
+	if (reference.kind.startsWith("github.") || reference.kind.startsWith("gitlab.")) {
+		if (kind === "change") {
+			return {
+				kind: provider === "GITLAB" ? ITEM_KIND.mergeRequest : ITEM_KIND.pullRequest,
+				provider,
+			};
+		}
+		if (kind === "issue") {
+			return { kind: provider === "GITLAB" ? ITEM_KIND.workItem : ITEM_KIND.issue, provider };
+		}
+		if (kind.startsWith("scm.")) {
+			return { kind, provider };
+		}
+	}
+	return { kind, provider: reference.kind === kind ? provider : undefined };
+}
+
 /** sourceKind is an open wire string; use evidenceSourceDef for its unknown-kind fallback. */
 const EVIDENCE_SOURCE_DEFS: Record<string, EvidenceSourceDef> = {
 	"scm.pull-request.core": {
-		workKind: "github.pull_request",
+		workKind: "change",
 		label: "The reviewed work itself",
 		icon: GitPullRequestIcon,
 		badgeVariant: "outline",
@@ -74,7 +103,7 @@ const EVIDENCE_SOURCE_DEFS: Record<string, EvidenceSourceDef> = {
 		locator: "code",
 	},
 	"scm.issue.core": {
-		workKind: "github.issue",
+		workKind: "issue",
 		label: "The issue itself",
 		icon: CircleDotIcon,
 		badgeVariant: "outline",

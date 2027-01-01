@@ -9,7 +9,7 @@ it.each([
 	["GITLAB", "gitlab.project", "projects"],
 	["SLACK", "chat.channel", "channels"],
 	["OUTLINE", "docs.collection", "collections"],
-	["FIGMA", "design.board", "boards"],
+	["FIGMA", "figma.file", "files"],
 ])("uses the %s scope for settings and empty sync results", async (provider, kind, plural) => {
 	const source = workSourceSettings(provider);
 	expect(source.scope?.many).toBe(plural);

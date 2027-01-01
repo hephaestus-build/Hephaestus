@@ -39,6 +39,7 @@ export const ACCOUNT_ROUTES = {
 		url: "/product-feedback",
 		heading: "Feedback you sent",
 	},
+	"/_authenticated/figma/access": { url: "/figma/access", heading: "Practices" },
 	"/_authenticated/our-work": { url: "/our-work", heading: "Goals and preferences" },
 	"/_authenticated/integrations": {
 		url: "/integrations",

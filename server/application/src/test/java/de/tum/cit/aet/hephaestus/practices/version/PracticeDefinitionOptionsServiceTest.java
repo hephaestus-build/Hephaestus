@@ -86,6 +86,7 @@ class PracticeDefinitionOptionsServiceTest extends BaseUnitTest {
         var registry = mock(WorkDeclarations.class);
         when(registry.commentsOn(new ItemKind(ItemKind.GITHUB_PULL_REQUEST))).thenReturn(true);
         when(registry.commentsOn(new ItemKind(ItemKind.DOCUMENT))).thenReturn(true);
+        when(registry.commentsOn(new ThreadItemDescriptor().kind())).thenReturn(false);
         var result = new PracticeDefinitionOptionsService(items, registry, mock(ItemEventCoverage.class)).options(null);
         assertThat(result.itemTypes())
                 .extracting(PracticeItemTypeOptionDTO::kind, PracticeItemTypeOptionDTO::feedbackOnWork)
