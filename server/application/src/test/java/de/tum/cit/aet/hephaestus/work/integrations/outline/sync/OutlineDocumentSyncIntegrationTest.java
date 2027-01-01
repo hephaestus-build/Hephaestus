@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.outline.sync;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doReturn;
@@ -62,6 +63,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.OutlineApiClient;
+import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.OutlineApiClient.OutlineIdentity;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.OutlineClientModels;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.model.OutlineDocumentModel;
@@ -148,6 +151,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
@@ -185,6 +189,12 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
     private static final Instant T3 = Instant.parse("2026-03-01T00:00:00Z");
     private static final OutlineUser AUTHOR = OutlineClientModels.user("user-1", "Ada Lovelace");
     private static final String V2_BODY = "# Alpha v2";
+
+    @MockitoBean(enforceOverride = true)
+    private OutlineApiClient transport;
+
+    @Autowired
+    private OrganizationJobs organizations;
 
     @Autowired
     private OutlineContent outlineApiClient;
@@ -318,6 +328,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
     void setUp() {
         reset(outlineApiClient, outlineWebhookClient);
         OutlineWebhookTestFixtures.acceptsSubscriptions(outlineWebhookClient);
+        when(transport.validateToken(eq(SERVER_URL), anyString()))
+                .thenReturn(new OutlineIdentity("team-1", "Design", "owner"));
         databaseTestUtils.cleanDatabase();
         fixtureSql.first().bind().run(this::registerSource);
     }
@@ -404,7 +416,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
     void shouldFindNothingThroughTheOldReferenceAfterTheWorkspaceConnectedAnotherTeam() {
         var held = grant();
         retireConnection();
-        long other = otherTeam(ConnectionState.ACTIVE);
+        long other = otherTeam();
 
         assertThat(access.accepts(held, Outline.Check.CURRENT)).isFalse();
         assertThat(access.access(workspaceId, connectionId)).isEmpty();
@@ -414,8 +426,11 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
     @Test
     void shouldKeepWorkingAfterTheWorkspaceDisconnectedAnotherTeam() {
         saveBody(connectionId, COLLECTION_ID, "current body");
-        long former = otherTeam(ConnectionState.DISCONNECTED);
+        long former = otherTeam();
         saveBody(former, COLLECTION_ID, "former body");
+        var retired = storedConnection(former);
+        ConnectionFixtures.reachState(retired, ConnectionState.DISCONNECTED);
+        connectionRepository.saveAndFlush(retired);
 
         syncService.refreshDocument(grant(), "documents.delete", DOC_ONE, docOneNotice(), EventSteps.untracked());
 
@@ -430,11 +445,10 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
                 .getBodyMarkdown();
     }
 
-    private long otherTeam(ConnectionState state) {
+    private long otherTeam() {
         var other = new Connection(
                 workspaceId, IntegrationKind.OUTLINE, new OutlineConfig("https://other.example.test", "team-2"));
         ConnectionFixtures.reachState(other, ConnectionState.ACTIVE);
-        if (state != ConnectionState.ACTIVE) ConnectionFixtures.reachState(other, state);
         long id = connectionRepository.saveAndFlush(other).getId();
         WorkFixtures.registerServer(workspaceId, id);
         return id;
@@ -672,7 +686,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
     void shouldKeepTheEventsAndTheDocumentOfAnotherConnectionWithTheSameNumber() {
         registerRoute();
         saveBody(connectionId, COLLECTION_ID, "delete this body");
-        long other = otherTeam(ConnectionState.ACTIVE);
+        long other = otherTeam();
         saveBody(other, COLLECTION_ID, "keep this body");
         long edit = received("documents.update", DOC_ONE, COLLECTION_ID, T1);
         long editAtOther = received("documents.update", DOC_ONE, COLLECTION_ID, T1);
@@ -828,34 +842,27 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void shouldWaitForTheWorkspaceAndRecheckSuspensionBeforeWriting(boolean suspend) throws Exception {
+    void shouldSkipALockedWorkspaceAndRecheckSuspensionOnRetry(boolean suspend) {
         var queued = grant();
-        var started = new CountDownLatch(1);
-        var write = transactions.execute(status -> {
+        var attempts = new AtomicInteger();
+        Runnable write = () -> mirrorWriter.upsertDocument(
+                queued,
+                DOC_TWO,
+                T1,
+                doc -> {
+                    attempts.incrementAndGet();
+                    doc.setCollectionId(COLLECTION_ID);
+                    doc.setCreatedBySubject("waiting-author");
+                    doc.setCreatedByName("Author");
+                },
+                EventSteps.untracked());
+        transactions.executeWithoutResult(status -> {
             var workspace = workspaceRepository.findByIdForUpdate(workspaceId).orElseThrow();
-            var waiter = new AtomicInteger();
-            var pending = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(() ->
-                    Optional.ofNullable(mirrorWriter.upsertDocument(
-                            queued,
-                            DOC_TWO,
-                            T1,
-                            doc -> {
-                                doc.setCollectionId(COLLECTION_ID);
-                                doc.setCreatedBySubject("waiting-author");
-                                doc.setCreatedByName("Author");
-                                waiter.set(Objects.requireNonNull(
-                                        eventJdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
-                                started.countDown();
-                            },
-                            EventSteps.untracked()))));
-            await(started);
-            // Poll on the lock holder's transaction so the blocker must be this workspace lock.
-            Awaitility.await()
-                    .pollInSameThread()
-                    .atMost(Duration.ofSeconds(10))
-                    .until(() -> Boolean.TRUE.equals(eventJdbc.queryForObject(
-                            "SELECT pg_backend_pid() = ANY(pg_blocking_pids(?))", Boolean.class, waiter.get())));
-            // Take the next purge lock without waiting. The writer must still be before it.
+            var pending = CompletableFuture.runAsync(OrganizationJobs.capture(write));
+            // The mirror must skip a locked workspace before taking the connection or inserting the item.
+            assertThatThrownBy(() -> pending.get(5, TimeUnit.SECONDS))
+                    .hasCauseInstanceOf(ObjectOptimisticLockingFailureException.class);
+            assertThat(attempts.get()).isEqualTo(2);
             assertThat(eventJdbc.queryForObject(
                             "SELECT id FROM connection WHERE workspace_id = ? AND id = ? FOR UPDATE NOWAIT",
                             Long.class,
@@ -863,16 +870,14 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
                             connectionId))
                     .isEqualTo(connectionId);
             if (suspend) lifecycle.suspendWorkspace(workspace.getWorkspaceSlug());
-            return pending;
         });
-        var result = Objects.requireNonNull(write).get(30, TimeUnit.SECONDS);
-        if (suspend) {
-            assertThat(result).isEmpty();
-            assertThat(documentRepository.findSnapshotByDocumentId(workspaceId, connectionId, DOC_TWO))
-                    .isEmpty();
-        } else {
-            assertThat(result).isPresent();
-        }
+        assertThat(documentRepository.findSnapshotByDocumentId(workspaceId, connectionId, DOC_TWO))
+                .isEmpty();
+        write.run();
+        assertThat(documentRepository
+                        .findSnapshotByDocumentId(workspaceId, connectionId, DOC_TWO)
+                        .isPresent())
+                .isEqualTo(!suspend);
     }
 
     @Test
@@ -977,7 +982,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
         var source = new Cleanup(grant(), onlyCollection());
         CompletableFuture<Void> mark = CompletableFuture.runAsync(
                 OrganizationJobs.capture(() -> mirrorWriter.markCollectionDeleted(source, EventSteps.untracked())));
-        awaitRowLockWait("UPDATE", "outline.document");
+        awaitRowLockWait("UPDATE", "outline.document", mark);
         assertThat(onlyCollection().getState())
                 .as("the mark waits for the documents")
                 .isEqualTo(MirrorState.ENABLED);
@@ -1633,9 +1638,11 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
                             document.setTitle("Written during the removal");
                         },
                         EventSteps.untracked()))));
-        awaitRowLockWait("FOR SHARE", "outline.collection");
-
-        release.countDown();
+        try {
+            awaitRowLockWait("FOR SHARE", "outline.collection", write);
+        } finally {
+            release.countDown();
+        }
         removal.get(30, TimeUnit.SECONDS);
 
         assertThat(write.get(30, TimeUnit.SECONDS)).isEmpty();
@@ -1644,14 +1651,14 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
     }
 
     /**
-     * G2 for a document the mirror already holds: the write changes the row in memory, then waits on the registration,
-     * not on the row. It then writes nothing. A flush before the share would lock the row first and wait on the removal
-     * that holds it.
+     * With an existing item, withdrawal also holds the connection. A writer must skip that lock before flushing the
+     * document. Once withdrawal commits, retrying the same update must not recreate it.
      */
     @Test
     void shouldSkipAnExistingDocumentOfACollectionThatARunningRemovalErases() throws Exception {
+        var queued = grant();
         mirrorWriter.upsertDocument(
-                grant(),
+                queued,
                 DOC_ONE,
                 T1,
                 document -> {
@@ -1674,23 +1681,26 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
                     await(release);
                 })));
         await(held);
-        var write = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(
-                () -> Optional.ofNullable(mirrorWriter.upsertDocument(
-                        grant(),
-                        DOC_ONE,
-                        T2,
-                        document -> {
-                            document.setCollectionId(COLLECTION_ID);
-                            document.setTitle("Changed during the removal");
-                            document.setOutlineUpdatedAt(T2);
-                        },
-                        EventSteps.untracked()))));
-        awaitRowLockWait("FOR SHARE", "outline.collection");
-
-        release.countDown();
+        var attempts = new AtomicInteger();
+        Consumer<OutlineDocument> edit = document -> {
+            attempts.incrementAndGet();
+            document.setCollectionId(COLLECTION_ID);
+            document.setTitle("Changed during the removal");
+            document.setOutlineUpdatedAt(T2);
+        };
+        try {
+            var write = CompletableFuture.runAsync(OrganizationJobs.capture(
+                    () -> mirrorWriter.upsertDocument(queued, DOC_ONE, T2, edit, EventSteps.untracked())));
+            assertThatThrownBy(() -> write.get(5, TimeUnit.SECONDS))
+                    .hasCauseInstanceOf(ObjectOptimisticLockingFailureException.class);
+            assertThat(attempts.get()).isEqualTo(2);
+        } finally {
+            release.countDown();
+        }
         removal.get(30, TimeUnit.SECONDS);
 
-        assertThat(write.get(30, TimeUnit.SECONDS)).isEmpty();
+        assertThat(mirrorWriter.upsertDocument(queued, DOC_ONE, T2, edit, EventSteps.untracked()))
+                .isNull();
         assertThat(documentRepository.findSnapshotByDocumentId(workspaceId, connectionId, DOC_ONE))
                 .isEmpty();
     }
@@ -1811,9 +1821,13 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
     }
 
     /** Waits until a backend waits on a row lock in a statement that has both texts. */
-    private void awaitRowLockWait(String lock, String table) {
+    private void awaitRowLockWait(String lock, String table, CompletableFuture<?> pending) {
         Awaitility.await()
                 .atMost(Duration.ofSeconds(30))
+                .failFast("The writer finished before waiting for its lock", () -> {
+                    if (pending.isCompletedExceptionally()) pending.join();
+                    return pending.isDone();
+                })
                 .until(() -> Objects.requireNonNullElse(
                                 eventJdbc.queryForObject(
                                         "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
@@ -2266,7 +2280,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
         }
 
         private void assertHeldForReplay(long delivery) {
-            assertThat(consumer.claimAndHandle()).isTrue();
+            assertThat(StoredEventHandling.claimOne(consumer, organizations)).isTrue();
             assertThat(eventJdbc.queryForMap(
                             "SELECT state, error_class FROM provider_event WHERE workspace_id = ? AND id = ?",
                             workspaceId,
@@ -2287,7 +2301,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
             when(outlineApiClient.text(any(), eq(Part.MARKDOWN), eq(DOC_ONE), any()))
                     .thenReturn(new Text(V2_BODY));
 
-            assertThat(consumer.claimAndHandle()).isTrue();
+            assertThat(StoredEventHandling.claimOne(consumer, organizations)).isTrue();
 
             verify(outlineApiClient).text(any(), eq(Part.DOCUMENT), eq(DOC_ONE), any());
             assertThat(fixture(() -> bodyOf(connectionId))).isEqualTo(V2_BODY);
@@ -2313,7 +2327,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
                 return id;
             });
 
-            assertThat(consumer.claimAndHandle()).isTrue();
+            assertThat(StoredEventHandling.claimOne(consumer, organizations)).isTrue();
             assertThat(fixture(() -> activity.findByWorkspaceIdAndConnectionId(workspaceId, connectionId)))
                     .isEmpty();
 

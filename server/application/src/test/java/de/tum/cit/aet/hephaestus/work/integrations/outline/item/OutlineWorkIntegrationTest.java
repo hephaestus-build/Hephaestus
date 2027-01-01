@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Doc
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Revision;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
@@ -189,6 +190,10 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         var reader = new SourceOperations.Access(workspace.getId(), accountId(user), "review", "review", 1, "PERSONAL");
         var other = new SourceOperations.Access(workspace.getId(), accountId(peer), "review", "review", 1, "PERSONAL");
+        OrganizationJobs.workspace(workspace.getId()).run(() -> checkEvidence(reader, other, id));
+    }
+
+    private void checkEvidence(SourceOperations.Access reader, SourceOperations.Access other, String id) {
         var snapshot = operations.capture(reader, id, null).orElseThrow();
         assertThat(snapshot.sections()).singleElement().satisfies(section -> {
             assertThat(section.scope()).isEqualTo("document");
@@ -287,6 +292,11 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long mine = accountId(user);
         long theirs = accountId(peer);
         long space = workspace.getId();
+        OrganizationJobs.workspace(space).run(() -> checkActivity(connection, mine, theirs));
+    }
+
+    private void checkActivity(Connection connection, long mine, long theirs) {
+        long space = connection.getWorkspaceId();
         long writerLink = link(connection, mine, "writer");
         long peerLink = link(connection, theirs, "peer");
         var place = collection(connection);
@@ -469,6 +479,7 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         link(connection, accountId(user), "writer");
         var place = collection(connection);
         var now = collections.databaseNow();
+        var caller = OrganizationJobs.workspace(workspace.getId());
         var shared = publish(connection, place, "shared", null, now, List.of());
         var other = publish(connection, place, "other", null, now, List.of());
         update(
@@ -480,20 +491,25 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 workspace.getId(),
                 "DELETE FROM outline.document_user WHERE workspace_id=? AND document_id=?",
                 workspace.getId(),
-                Objects.requireNonNull(documents.mirrorId(other)));
+                caller.call(() -> Objects.requireNonNull(documents.mirrorId(other))));
 
-        var parts = itemReaders.bind(workspace.getId(), connection.getId(), accountId(user), ItemReaders.Purpose.VIEW);
+        var parts = caller.call(() ->
+                itemReaders.bind(workspace.getId(), connection.getId(), accountId(user), ItemReaders.Purpose.VIEW));
         var kind = DocumentEvents.DOCUMENT.value();
         var body = new ItemParts.Address(kind, text(shared.itemId()), "body", Optional.empty(), Optional.of("3"));
-        assertThat(parts.find(new ItemParts.Find(kind, "", new ItemParts.Page(0, 10)))
-                        .items())
-                .containsExactly(body);
-        var content = (ItemParts.Content) parts.open(body);
-        assertThat(content.value().parts()).extracting(part -> part.content()).containsExactly(TITLE, BODY);
-        assertThat(parts.describe(body).orElseThrow().parts()).doesNotContainKey("collection");
-        assertThat(parts.open(
-                        new ItemParts.Address(kind, text(other.itemId()), "body", Optional.empty(), Optional.of("3"))))
-                .isEqualTo(ItemParts.Gap.REFUSED);
+        caller.run(() -> {
+            assertThat(parts.find(new ItemParts.Find(kind, "", new ItemParts.Page(0, 10)))
+                            .items())
+                    .containsExactly(body);
+            var content = (ItemParts.Content) parts.open(body);
+            assertThat(content.value().parts())
+                    .extracting(part -> part.content())
+                    .containsExactly(TITLE, BODY);
+            assertThat(parts.describe(body).orElseThrow().parts()).doesNotContainKey("collection");
+            assertThat(parts.open(new ItemParts.Address(
+                            kind, text(other.itemId()), "body", Optional.empty(), Optional.of("3"))))
+                    .isEqualTo(ItemParts.Gap.REFUSED);
+        });
 
         read("/collections", true).expectBody().jsonPath("$").isEmpty();
         read("/documents?collection=" + place.getId(), true).expectStatus().isNotFound();
@@ -518,8 +534,8 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 workspace.getId(),
                 "DELETE FROM outline.document_user WHERE workspace_id=? AND document_id=?",
                 workspace.getId(),
-                Objects.requireNonNull(documents.mirrorId(shared)));
-        assertThat(parts.open(body)).isEqualTo(ItemParts.Gap.REFUSED);
+                caller.call(() -> Objects.requireNonNull(documents.mirrorId(shared))));
+        assertThat(caller.call(() -> parts.open(body))).isEqualTo(ItemParts.Gap.REFUSED);
         read("/documents/" + shared.itemId(), true).expectStatus().isNotFound();
     }
 
@@ -734,14 +750,17 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long me = accountId(user);
         // The choice changes in the middle of a read. What the read still asks is of the moment that admitted the
         // document.
-        var same = shelves.read(workspace.getId(), me, shelf -> {
-            CompletableFuture.runAsync(() -> accountRepository.saveAndFlush(editor))
-                    .join();
-            return references.references(
-                    workspace.getId(),
-                    me,
-                    shelf.documents().stream().map(OutlineShelves.Shelved::item).toList());
-        });
+        var same = OrganizationJobs.workspace(workspace.getId())
+                .call(() -> shelves.read(workspace.getId(), me, shelf -> {
+                    CompletableFuture.runAsync(OrganizationJobs.capture(() -> accountRepository.saveAndFlush(editor)))
+                            .join();
+                    return references.references(
+                            workspace.getId(),
+                            me,
+                            shelf.documents().stream()
+                                    .map(OutlineShelves.Shelved::item)
+                                    .toList());
+                }));
         assertThat(same).hasValueSatisfying(shown -> assertThat(shown).hasSize(1));
         read("/collections", true).expectBody().jsonPath("$").isEmpty();
         read("/documents?collection=" + collection.getId(), true).expectStatus().isNotFound();
@@ -828,39 +847,42 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var inDocs = publish(docs, collection(docs), "export", null, now, List.of());
         var forLead = publish(docs, collection(docs, "handbook", "lead"), "handover", null, now, List.of());
 
-        var range = new TimeRange(now.minusSeconds(200000), now);
-        var everything = new Query(space, mine, range, false, null, null, 20);
-        assertThat(reader.activity(everything))
-                .extracting(entry -> entry.item())
-                .containsExactlyInAnyOrder(inWiki, forLead);
-        assertThat(reader.activity(new Query(space, mine, range, false, null, null, 1)))
-                .singleElement()
-                .isEqualTo(reader.activity(everything).getFirst());
-        assertThat(reader.activity(new Query(space, theirs, range, false, null, null, 20)))
-                .extracting(entry -> entry.item())
-                .containsExactly(inDocs);
-        var happened = reader.activity(space, mine, range.from(), range.to());
-        assertThat(happened.incomplete()).isEmpty();
-        assertThat(happened.events()).extracting(event -> event.item()).containsOnly(inWiki, forLead);
-        var proven = reader.activity(space, theirs, range.from(), range.to());
-        assertThat(proven.events()).extracting(event -> event.item()).containsOnly(inDocs);
-        // This person has no account in the wiki, so the answer names it as a gap.
-        assertThat(proven.incomplete())
-                .extracting(origin -> origin.sourceKey())
-                .containsExactly(wiki.getId().toString());
-        assertThat(reader.places(space, mine))
-                .filteredOn(place -> "COLLECTION".equals(place.kind()))
-                .extracting(place -> place.reference().origin().sourceKey())
-                .containsExactlyInAnyOrder(wiki.getId().toString(), docs.getId().toString());
-        assertThat(reader.forMember(space, mine)).hasSize(2);
-        assertThat(reader.forMember(space, theirs)).hasSize(1);
+        OrganizationJobs.workspace(space).run(() -> {
+            var range = new TimeRange(now.minusSeconds(200000), now);
+            var everything = new Query(space, mine, range, false, null, null, 20);
+            assertThat(reader.activity(everything))
+                    .extracting(entry -> entry.item())
+                    .containsExactlyInAnyOrder(inWiki, forLead);
+            assertThat(reader.activity(new Query(space, mine, range, false, null, null, 1)))
+                    .singleElement()
+                    .isEqualTo(reader.activity(everything).getFirst());
+            assertThat(reader.activity(new Query(space, theirs, range, false, null, null, 20)))
+                    .extracting(entry -> entry.item())
+                    .containsExactly(inDocs);
+            var happened = reader.activity(space, mine, range.from(), range.to());
+            assertThat(happened.incomplete()).isEmpty();
+            assertThat(happened.events()).extracting(event -> event.item()).containsOnly(inWiki, forLead);
+            var proven = reader.activity(space, theirs, range.from(), range.to());
+            assertThat(proven.events()).extracting(event -> event.item()).containsOnly(inDocs);
+            // This person has no account in the wiki, so the answer names it as a gap.
+            assertThat(proven.incomplete())
+                    .extracting(origin -> origin.sourceKey())
+                    .containsExactly(wiki.getId().toString());
+            assertThat(reader.places(space, mine))
+                    .filteredOn(place -> "COLLECTION".equals(place.kind()))
+                    .extracting(place -> place.reference().origin().sourceKey())
+                    .containsExactlyInAnyOrder(
+                            wiki.getId().toString(), docs.getId().toString());
+            assertThat(reader.forMember(space, mine)).hasSize(2);
+            assertThat(reader.forMember(space, theirs)).hasSize(1);
 
-        assertThat(projection.searchDocuments(space, mine, "export", 10))
-                .extracting(ProjectedDocument::mirrorId)
-                .containsExactlyInAnyOrder(documents.mirrorId(inWiki), documents.mirrorId(forLead));
-        assertThat(projection.searchDocuments(space, theirs, "export", 10))
-                .extracting(ProjectedDocument::mirrorId)
-                .containsExactly(documents.mirrorId(inDocs));
+            assertThat(projection.searchDocuments(space, mine, "export", 10))
+                    .extracting(ProjectedDocument::mirrorId)
+                    .containsExactlyInAnyOrder(documents.mirrorId(inWiki), documents.mirrorId(forLead));
+            assertThat(projection.searchDocuments(space, theirs, "export", 10))
+                    .extracting(ProjectedDocument::mirrorId)
+                    .containsExactly(documents.mirrorId(inDocs));
+        });
 
         // The addresses of the documents answer the same way.
         read("/documents", true)
@@ -959,34 +981,36 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     jdbc, connection, doc, Objects.requireNonNull(collectionReaders.get(place.getId())));
         });
         if (!revisions.isEmpty()) {
-            var grant = sources.access(workspace, connection.getId()).orElseThrow();
-            transactions.executeWithoutResult(status -> activity.replace(
-                    grant,
-                    listing,
-                    OutlineDocumentSnapshot.of(doc),
-                    doc.getVersion() + 1,
-                    Optional.of(List.of(
-                            new Comment(
-                                    "root",
-                                    null,
-                                    "peer",
-                                    now.minusSeconds(700),
-                                    now.minusSeconds(700),
-                                    "Opening",
-                                    null,
-                                    null,
-                                    null),
-                            new Comment(
-                                    "reply",
-                                    "root",
-                                    "writer",
-                                    now.minusSeconds(600),
-                                    now.minusSeconds(600),
-                                    "Reply",
-                                    null,
-                                    null,
-                                    null))),
-                    Optional.of(revisions)));
+            OrganizationJobs.workspace(workspace).run(() -> {
+                var grant = sources.access(workspace, connection.getId()).orElseThrow();
+                transactions.executeWithoutResult(status -> activity.replace(
+                        grant,
+                        listing,
+                        OutlineDocumentSnapshot.of(doc),
+                        doc.getVersion() + 1,
+                        Optional.of(List.of(
+                                new Comment(
+                                        "root",
+                                        null,
+                                        "peer",
+                                        now.minusSeconds(700),
+                                        now.minusSeconds(700),
+                                        "Opening",
+                                        null,
+                                        null,
+                                        null),
+                                new Comment(
+                                        "reply",
+                                        "root",
+                                        "writer",
+                                        now.minusSeconds(600),
+                                        now.minusSeconds(600),
+                                        "Reply",
+                                        null,
+                                        null,
+                                        null))),
+                        Optional.of(revisions)));
+            });
         }
         return new ItemRef(
                 workspace, Objects.requireNonNull(doc.getItemId()), DocumentEvents.DOCUMENT, connection.getId());
