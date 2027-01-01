@@ -374,11 +374,13 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
                     .hasSize(2);
             messages.eraseAccount(targetId);
         });
-        assertThat(jdbc.queryForList("SELECT id FROM personal_message_place WHERE workspace_id=?", UUID.class, ws))
-                .containsExactly(foreign);
-        assertThat(jdbc.queryForList(
-                        "SELECT place_id FROM personal_message_delivery WHERE workspace_id=?", UUID.class, ws))
-                .containsExactly(foreign);
+        WorkspaceTestFixtures.inWorkspace(jdbc, ws, rows -> {
+            assertThat(rows.queryForList("SELECT id FROM personal_message_place WHERE workspace_id=?", UUID.class, ws))
+                    .containsExactly(foreign);
+            assertThat(rows.queryForList(
+                            "SELECT place_id FROM personal_message_delivery WHERE workspace_id=?", UUID.class, ws))
+                    .containsExactly(foreign);
+        });
     }
 
     /** A direct message of this account in Slack, with the answer that Slack confirmed. */
