@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.security.SecretBinding;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemImports;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -13,6 +14,7 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
+import org.mockito.Mockito;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -142,6 +144,11 @@ public final class WorkFixtures {
                 .single();
     }
 
+    // Row fixtures run without a Spring context. Erasure tests use the injected ItemImports.
+    private static ItemImports selections(JdbcClient jdbc) {
+        return new ItemImports(jdbc, Mockito.mock(ItemEventService.class));
+    }
+
     public static ItemRef supply(
             long workspaceId, long connectionId, ItemKind kind, String nativeId, @Nullable Long parentItemId) {
         return write(jdbc -> {
@@ -153,12 +160,12 @@ public final class WorkFixtures {
                     .params(workspaceId, connectionId)
                     .query((row, index) -> new ConnectionVersion(row.getLong(1), row.getLong(2)))
                     .single();
-            return new ItemImports(jdbc).supply(owner, version, kind, nativeId, parentItemId);
+            return selections(jdbc).supply(owner, version, kind, nativeId, parentItemId);
         });
     }
 
     public static boolean withdraw(long workspaceId, long connectionId, long itemId) {
-        return write(jdbc -> new ItemImports(jdbc).withdraw(source(jdbc, workspaceId, connectionId), itemId));
+        return write(jdbc -> selections(jdbc).withdraw(source(jdbc, workspaceId, connectionId), itemId));
     }
 
     /** A real sync needs the server before it supplies its first item. */

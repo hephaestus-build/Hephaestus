@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(propagation = Propagation.MANDATORY)
 public class ItemImports {
     private final JdbcClient jdbc;
+    private final ItemEventService events;
 
     public void words(ItemRef item, String text) {
         jdbc.sql("""
@@ -144,13 +145,21 @@ public class ItemImports {
         jdbc.sql("DELETE FROM item_connection WHERE workspace_id=? AND connection_id=? AND item_id=?")
                 .params(workspace, connection, itemId)
                 .update();
-        jdbc.sql("""
-                UPDATE item i SET acting_connection_id=NULLIF(i.acting_connection_id,?),
-                    removed_at=CASE WHEN NOT EXISTS (
-                        SELECT FROM item_connection c WHERE c.workspace_id=i.workspace_id AND c.item_id=i.id)
-                        THEN statement_timestamp() ELSE i.removed_at END
-                WHERE i.workspace_id=? AND i.id=ANY(CAST(? AS bigint[]))
-                """).params(connection, workspace, ids.toArray(Long[]::new)).update();
+        var removed = jdbc.sql("""
+                WITH withdrawn AS (
+                    UPDATE item i SET acting_connection_id=NULLIF(i.acting_connection_id,?),
+                        removed_at=CASE WHEN NOT EXISTS (
+                            SELECT FROM item_connection c WHERE c.workspace_id=i.workspace_id AND c.item_id=i.id)
+                            THEN statement_timestamp() END
+                    WHERE i.workspace_id=? AND i.id=ANY(CAST(? AS bigint[]))
+                    RETURNING i.id, i.removed_at
+                )
+                SELECT id FROM withdrawn WHERE removed_at IS NOT NULL ORDER BY id
+                """)
+                .params(connection, workspace, ids.toArray(Long[]::new))
+                .query(Long.class)
+                .list();
+        for (long id : removed) events.forgetEvidence(workspace, id);
         return true;
     }
 }

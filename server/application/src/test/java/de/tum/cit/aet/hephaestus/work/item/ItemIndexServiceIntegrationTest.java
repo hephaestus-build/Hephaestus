@@ -40,11 +40,14 @@ import de.tum.cit.aet.hephaestus.connections.integrations.notebook.Notebook.Visi
 import de.tum.cit.aet.hephaestus.connections.integrations.notebook.NotebookProvider;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemImports;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.api.ItemText;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.work.item.ItemRelations.Inventory;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -112,6 +115,47 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ActionExecutor executor;
+
+    @Test
+    void shouldForgetEvidenceOnlyForItemsThatLoseTheirLastConnection(@Autowired SharedEventRecorder events) {
+        long workspace = workspace();
+        var first = connected(workspace, IdentityProviderType.GITHUB, 42);
+        var second = connected(workspace, IdentityProviderType.GITHUB, 43);
+        var root = open(first, new ItemKind(ItemKind.GITHUB_REPOSITORY), "root", null);
+        var copy = open(second, root.kind(), "root", null);
+        var change = open(first, new ItemKind(ItemKind.GITHUB_PULL_REQUEST), "123", root);
+        open(second, change.kind(), "123", copy);
+        var review = open(first, new ItemKind(ItemKind.GITHUB_PULL_REQUEST_REVIEW), "456", change);
+        var jdbc = new JdbcTemplate(dataSource);
+        transactions.executeWithoutResult(status -> {
+            for (var item : List.of(change, review)) {
+                jdbc.update("""
+                    INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by,evidence)
+                    VALUES(gen_random_uuid(),?,?,?,'v1',now(),'WEBHOOK','{"body":"private"}'::jsonb)
+                    """, workspace, item.itemId(), item.kind().value() + ".opened");
+            }
+            assertThat(imports.withdraw(first.toRef(), root.itemId())).isTrue();
+            assertThat(events.of(SourceErased.class, SourceErased::workspaceId, workspace))
+                    .containsExactly(new SourceErased(workspace, SourceDependencies.item(workspace, review.itemId())));
+            assertThat(jdbc.queryForList("""
+                    SELECT coalesce(evidence->>'body', evidence->>'unretained') FROM item_event
+                    WHERE workspace_id=? AND item_id IN (?,?) ORDER BY item_id
+                    """, String.class, workspace, change.itemId(), review.itemId()))
+                    .containsExactly("private", "REMOVED");
+            assertThat(imports.withdraw(second.toRef(), copy.itemId())).isTrue();
+            assertThat(events.of(SourceErased.class, SourceErased::workspaceId, workspace))
+                    .extracting(SourceErased::dependency)
+                    .containsExactlyInAnyOrder(
+                            SourceDependencies.item(workspace, root.itemId()),
+                            SourceDependencies.item(workspace, change.itemId()),
+                            SourceDependencies.item(workspace, review.itemId()));
+            assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM item_event WHERE workspace_id=? AND item_id IN (?,?)
+                    AND evidence='{"unretained":"REMOVED"}'::jsonb
+                    """, Long.class, workspace, change.itemId(), review.itemId()))
+                    .isEqualTo(2L);
+        });
+    }
 
     @ParameterizedTest
     @EnumSource(
