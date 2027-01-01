@@ -155,6 +155,8 @@ export const reviewIds: Readonly<Record<string, string>> = {
 	LevelPending: "PT-92",
 	StepIndicator: "PT-94",
 	LevelStates: "PT-96",
+	ShareRing: "PT-97",
+	ViewManageSwitch: "PT-98",
 	"loading-region": "UI-70",
 	Foundations: "DS-01",
 	Library: "DS-02",
