@@ -4633,11 +4633,6 @@ CREATE TABLE github.issue_assignee (
     user_id bigint NOT NULL
 );
 
-CREATE TABLE github.issue_blocking (
-    blocked_issue_id bigint NOT NULL,
-    blocking_issue_id bigint NOT NULL
-);
-
 CREATE TABLE github.issue_label (
     issue_id bigint NOT NULL,
     label_id bigint NOT NULL
@@ -5132,11 +5127,6 @@ CREATE TABLE gitlab.issue (
 CREATE TABLE gitlab.issue_assignee (
     issue_id bigint NOT NULL,
     user_id bigint NOT NULL
-);
-
-CREATE TABLE gitlab.issue_blocking (
-    blocked_issue_id bigint NOT NULL,
-    blocking_issue_id bigint NOT NULL
 );
 
 CREATE TABLE gitlab.issue_label (
@@ -8690,9 +8680,6 @@ ALTER TABLE ONLY github.installation
 ALTER TABLE ONLY github.issue_assignee
     ADD CONSTRAINT issue_assignee_pkey PRIMARY KEY (issue_id, user_id);
 
-ALTER TABLE ONLY github.issue_blocking
-    ADD CONSTRAINT issue_blocking_pkey PRIMARY KEY (blocked_issue_id, blocking_issue_id);
-
 ALTER TABLE ONLY github.issue_label
     ADD CONSTRAINT issue_label_pkey PRIMARY KEY (issue_id, label_id);
 
@@ -8848,9 +8835,6 @@ ALTER TABLE ONLY gitlab."group"
 
 ALTER TABLE ONLY gitlab.issue_assignee
     ADD CONSTRAINT issue_assignee_pkey PRIMARY KEY (issue_id, user_id);
-
-ALTER TABLE ONLY gitlab.issue_blocking
-    ADD CONSTRAINT issue_blocking_pkey PRIMARY KEY (blocked_issue_id, blocking_issue_id);
 
 ALTER TABLE ONLY gitlab.issue_label
     ADD CONSTRAINT issue_label_pkey PRIMARY KEY (issue_id, label_id);
@@ -9863,8 +9847,6 @@ CREATE INDEX idx_issue_assignee_user_id ON github.issue_assignee USING btree (us
 
 CREATE INDEX idx_issue_author_id ON github.issue USING btree (author_id);
 
-CREATE INDEX idx_issue_blocking_blocking_id ON github.issue_blocking USING btree (blocking_issue_id);
-
 CREATE INDEX idx_issue_closed_by_id ON github.issue USING btree (closed_by_id);
 
 CREATE INDEX idx_issue_issue_type_id ON github.issue USING btree (issue_type_id);
@@ -9978,8 +9960,6 @@ CREATE INDEX idx_group_parent ON gitlab."group" USING btree (parent_group_id);
 CREATE INDEX idx_issue_assignee_user ON gitlab.issue_assignee USING btree (user_id);
 
 CREATE INDEX idx_issue_author ON gitlab.issue USING btree (author_id);
-
-CREATE INDEX idx_issue_blocking_blocking ON gitlab.issue_blocking USING btree (blocking_issue_id);
 
 CREATE INDEX idx_issue_closed_by ON gitlab.issue USING btree (closed_by_id);
 
@@ -11120,12 +11100,6 @@ ALTER TABLE ONLY github.issue_assignee
 ALTER TABLE ONLY github.issue
     ADD CONSTRAINT fk_issue_author FOREIGN KEY (author_id) REFERENCES public."user"(id);
 
-ALTER TABLE ONLY github.issue_blocking
-    ADD CONSTRAINT fk_issue_blocking_blocked_issue FOREIGN KEY (blocked_issue_id) REFERENCES github.issue(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY github.issue_blocking
-    ADD CONSTRAINT fk_issue_blocking_blocking_issue FOREIGN KEY (blocking_issue_id) REFERENCES github.issue(id) ON DELETE CASCADE;
-
 ALTER TABLE ONLY github.issue
     ADD CONSTRAINT fk_issue_closed_by FOREIGN KEY (closed_by_id) REFERENCES public."user"(id);
 
@@ -11380,12 +11354,6 @@ ALTER TABLE ONLY gitlab.issue_assignee
 
 ALTER TABLE ONLY gitlab.issue
     ADD CONSTRAINT fk_issue_author FOREIGN KEY (author_id) REFERENCES public."user"(id);
-
-ALTER TABLE ONLY gitlab.issue_blocking
-    ADD CONSTRAINT fk_issue_blocking_blocked_issue FOREIGN KEY (blocked_issue_id) REFERENCES gitlab.issue(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY gitlab.issue_blocking
-    ADD CONSTRAINT fk_issue_blocking_blocking_issue FOREIGN KEY (blocking_issue_id) REFERENCES gitlab.issue(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY gitlab.issue
     ADD CONSTRAINT fk_issue_closed_by FOREIGN KEY (closed_by_id) REFERENCES public."user"(id);
@@ -13038,8 +13006,6 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.issue TO hephaestus_app;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.issue_assignee TO hephaestus_app;
 
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.issue_blocking TO hephaestus_app;
-
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.issue_label TO hephaestus_app;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.issue_type TO hephaestus_app;
@@ -13105,8 +13071,6 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE gitlab.group_member TO hephaestus_app
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE gitlab.issue TO hephaestus_app;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE gitlab.issue_assignee TO hephaestus_app;
-
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE gitlab.issue_blocking TO hephaestus_app;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE gitlab.issue_label TO hephaestus_app;
 
@@ -13991,6 +13955,8 @@ CREATE TABLE public.item_relation (
         REFERENCES public.item(workspace_id, id) ON DELETE CASCADE
 );
 
+CREATE UNIQUE INDEX uq_item_relation_native ON public.item_relation (workspace_id, connection_id, from_item_id, kind, to_item_id)
+    WHERE kind IN ('blocks', 'related', 'duplicate', 'closes');
 CREATE UNIQUE INDEX uq_item_relation_parent ON public.item_relation (workspace_id, connection_id, from_item_id)
     WHERE kind = 'parent';
 CREATE INDEX idx_item_relation_source ON public.item_relation (workspace_id, connection_id, from_item_id, kind);
