@@ -250,8 +250,10 @@ class AdmittedSourceOperationsTest {
         var answer = operations.capture(personal, "9", null).orElseThrow();
         verify(members, times(2))
                 .mayServe(new Members.Work(1, new Members.People(Set.of(7L)), ServingUse.PERSONAL_QUESTION, NOW));
-        assertThat(operations.permits(personal, "9", "v2", review.dependencies())).isFalse();
-        assertThat(operations.permits(personal, "9", "v2", answer.dependencies())).isTrue();
+        assertThat(operations.permits(personal, "9", "v2", review.dependencies()))
+                .isFalse();
+        assertThat(operations.permits(personal, "9", "v2", answer.dependencies()))
+                .isTrue();
         var peer = new Access(1, 8, "personal", "conversation", 1, "PERSONAL");
         assertThat(operations.permits(peer, "9", "v2", answer.dependencies())).isFalse();
         var system = new Access(1, 0, "personal", "conversation", 1, "PERSONAL");
@@ -453,8 +455,7 @@ class AdmittedSourceOperationsTest {
         assertThat(operations.permitsCase(admin, "9", accounts, session)).isFalse();
         assertThat(operations.permitsCase(admin, "9", accounts, copy.subList(1, copy.size())))
                 .isFalse();
-        assertThat(operations.permitsCase(
-                        new Access(1, 8, "case", "case-id", 1, "OPERATIONAL"), "9", accounts, copy))
+        assertThat(operations.permitsCase(new Access(1, 8, "case", "case-id", 1, "OPERATIONAL"), "9", accounts, copy))
                 .isFalse();
         assertThat(operations.permitsCase(REVIEW, "9", accounts, copy)).isFalse();
 

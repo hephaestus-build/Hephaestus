@@ -4,10 +4,10 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.FeedbackRetentionPropertie
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
-import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Comparator;

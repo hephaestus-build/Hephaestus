@@ -112,10 +112,12 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
 
     @Test
     void shouldUseTheParentOfTheSelectedCopyAndDropAProofForAnUnselectedConnection() {
-        var row = new Candidate(4, 2, KIND.value(), TOOL.name(), new Long[] {7L, 8L}, new Long[] {1L, 9L},
-                null, null, null);
+        var row = new Candidate(
+                4, 2, KIND.value(), TOOL.name(), new Long[] {7L, 8L}, new Long[] {1L, 9L}, null, null, null);
         assertThat(row.ref().connectionId()).isNull();
-        when(reader.preview(4, 9, List.of(row.ref()))).thenReturn(Map.of(2L, preview(8))).thenReturn(Map.of(2L, preview(6)));
+        when(reader.preview(4, 9, List.of(row.ref())))
+                .thenReturn(Map.of(2L, preview(8)))
+                .thenReturn(Map.of(2L, preview(6)));
         var visible = admission.admit(4, 9, List.of(row)).getFirst();
         assertThat(visible.ref().connectionId()).isEqualTo(8L);
         assertThat(visible.parentId()).isEqualTo(9L);
@@ -337,8 +339,10 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
     @Test
     void shouldWithholdASubmissionReplacedBetweenAdmissionAndTheResponse() {
         var kind = ItemKind.CAPTURED_BOARD;
-        var original = new Candidate(4, 101, kind, null, new Long[0], new Long[0], UUID.randomUUID(), Instant.EPOCH, "Earlier");
-        var changed = new Candidate(4, 101, kind, null, new Long[0], new Long[0], UUID.randomUUID(), Instant.EPOCH, "Later");
+        var original = new Candidate(
+                4, 101, kind, null, new Long[0], new Long[0], UUID.randomUUID(), Instant.EPOCH, "Earlier");
+        var changed =
+                new Candidate(4, 101, kind, null, new Long[0], new Long[0], UUID.randomUUID(), Instant.EPOCH, "Later");
         when(words.submission(kind))
                 .thenReturn(Optional.of(new ItemOrigins.Submission(
                         "submission:DRAW", "DRAW", "Draw", new ItemOrigins.Name("board", "boards"))));

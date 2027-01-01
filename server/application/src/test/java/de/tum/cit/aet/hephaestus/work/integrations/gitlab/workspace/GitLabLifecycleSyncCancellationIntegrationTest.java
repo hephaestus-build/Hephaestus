@@ -354,15 +354,22 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     void shouldListWorkAgainThatTheUpgradeLeftWithoutItsWords(boolean reconnected) {
         int last = 12;
         var owner = PostgreSQLTestContainer.ownerJdbc();
-        String shown = "SELECT f.kind, substr(f.reference, 2) AS iid, f.visible, f.title, f.url, p.login,"
-                + " n.native_id AS note, n.body, writer.login AS writer FROM gitlab.item_facts f"
-                + " LEFT JOIN gitlab.item_people w ON w.source_id = f.source_id AND w.role = 'AUTHOR'"
-                + " LEFT JOIN \"user\" p ON p.id = w.user_id"
-                + " LEFT JOIN gitlab.note n ON n.issue_id = f.source_id OR n.merge_request_id = f.source_id"
-                + " LEFT JOIN \"user\" writer ON writer.id = n.author_id WHERE f.repository_id = " + first.getId()
-                + " ORDER BY f.kind, f.source_id, n.native_id";
+        String shown = """
+                SELECT f.kind,CAST(f.iid AS text) AS iid,
+                       f.title IS NOT NULL AND f.web_url IS NOT NULL AND NOT f.authored_text_erased AS visible,
+                       f.title,f.web_url AS url,p.login,n.native_id AS note,n.body,writer.login AS writer
+                FROM (
+                    SELECT 'gitlab.work_item' AS kind,id,project_id,iid,title,web_url,author_id,authored_text_erased FROM gitlab.issue
+                    UNION ALL
+                    SELECT 'gitlab.merge_request',id,project_id,iid,title,web_url,author_id,authored_text_erased FROM gitlab.merge_request
+                ) f LEFT JOIN "user" p ON p.id=f.author_id
+                LEFT JOIN gitlab.note n ON (f.kind='gitlab.work_item' AND n.issue_id=f.id)
+                    OR (f.kind='gitlab.merge_request' AND n.merge_request_id=f.id)
+                LEFT JOIN "user" writer ON writer.id=n.author_id WHERE f.project_id=?
+                ORDER BY f.kind,f.id,n.native_id
+                """;
         readWork(issueWriter, mergeRequestWriter, null, last);
-        var before = owner.queryForList(shown);
+        var before = owner.queryForList(shown, first.getId());
         assertThat(before)
                 .hasSize(2 * last)
                 .allSatisfy(work -> assertThat(work)
@@ -398,14 +405,14 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
             }
         }
         assertThat(progress.waitingItems(workspace.getId())).isEqualTo(2 * (last - 2));
-        var upgraded = owner.queryForList(shown);
+        var upgraded = owner.queryForList(shown, first.getId());
         assertThat(upgraded).allSatisfy(work -> assertThat(work).containsEntry("visible", false));
 
         var asked = readWork(issueWriter, mergeRequestWriter, AFTER_THE_LAST_CHANGE, last);
 
         assertThat(asked).hasSize(2 * (last - 2)).doesNotHaveDuplicates();
         assertThat(progress.waitingItems(workspace.getId())).isZero();
-        var after = owner.queryForList(shown);
+        var after = owner.queryForList(shown, first.getId());
         assertThat(after)
                 .filteredOn(work -> !Set.of("2", "3", "4").contains(work.get("iid")))
                 .isEqualTo(before.stream()

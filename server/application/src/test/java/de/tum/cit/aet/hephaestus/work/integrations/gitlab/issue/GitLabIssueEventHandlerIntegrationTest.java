@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.testconfig.AcrossWorkspaces;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemWrite;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.ProcessingContext;
@@ -156,9 +155,6 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate fixtureJdbc;
-
-    @Autowired
-    private ItemIndexService fixtureItems;
 
     @Autowired
     private PeopleRegistry fixturePeople;
@@ -670,8 +666,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             return Objects.requireNonNull(transactionTemplate.execute(status -> {
                 var current = issueRepository.findWithProjectById(issue.getId()).orElseThrow();
                 var at = Instant.now();
-                var recorded = new ScmReviewFixtures(
-                                fixtureJdbc, fixtureItems, fixturePeople, transactionTemplate, objectMapper)
+                var recorded = new ScmReviewFixtures(fixtureJdbc, fixturePeople, transactionTemplate, objectMapper)
                         .result(
                                 savedWorkspace.getId(),
                                 Objects.requireNonNull(savedWorkspace.getMembershipConnectionId()),

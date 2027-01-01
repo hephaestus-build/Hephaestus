@@ -9,20 +9,20 @@ import {
 	validators,
 	type ReadInput,
 	type ReadName,
-} from "../src/contract/work.ts";
+} from "#src/contract/work.ts";
 
-test("the server and all callers use the same generated input schemas", () => {
+void test("the server and all callers use the same generated input schemas", () => {
 	const file = new URL(
 		"../../server/application/src/main/resources/contracts/work-reads.json",
 		import.meta.url,
 	);
 	assert.equal(
 		readFileSync(file, "utf8"),
-		JSON.stringify(
+		`${JSON.stringify(
 			{ inputs: readSchemas, page: readResults.find, open: readResults.open },
 			null,
 			"\t",
-		) + "\n",
+		)}\n`,
 	);
 });
 
@@ -37,7 +37,7 @@ const calls = {
 for (const name of ["find", "open", "search", "follow"] as const) {
 	const { check } = validators[name];
 	const input = calls[name];
-	test(`${name} accepts new vocabulary without giving the caller authority`, () => {
+	void test(`${name} accepts new vocabulary without giving the caller authority`, () => {
 		assert.ok(check(input));
 		assert.ok(!check({}));
 		for (const key of [
@@ -53,7 +53,7 @@ for (const name of ["find", "open", "search", "follow"] as const) {
 	});
 }
 
-test("refuse blank names, large filters, invalid cursors and coerced booleans", () => {
+void test("refuse blank names, large filters, invalid cursors and coerced booleans", () => {
 	assert.ok(validators.open.check({ ...part, cursor: "next" }));
 	assert.ok(!validators.open.check({ ...part, part: " " }));
 	assert.ok(!validators.find.check({ ...calls.find, filter: "x".repeat(1025) }));
@@ -61,9 +61,11 @@ test("refuse blank names, large filters, invalid cursors and coerced booleans", 
 	assert.ok(!validators.follow.check({ ...calls.follow, incoming: "true" }));
 });
 
-test("the results distinguish an unknown name from a verified empty selection", () => {
+void test("the results distinguish an unknown name from a verified empty selection", () => {
 	const missed = { state: "gap", reason: "unsupported", field: "part", valid: ["minutes"] };
-	for (const result of Object.values(readResults)) assert.ok(compile(result).check(missed));
+	for (const result of Object.values(readResults)) {
+		assert.ok(compile(result).check(missed));
+	}
 	const empty = { state: "candidates", items: [], completeAt: "agenda-1" };
 	assert.ok(compile(readResults.find).check(empty));
 	assert.ok(!compile(readResults.open).check(empty));

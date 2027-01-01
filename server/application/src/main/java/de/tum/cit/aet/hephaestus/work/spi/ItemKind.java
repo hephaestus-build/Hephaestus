@@ -56,8 +56,14 @@ public record ItemKind(String value) {
 
     public boolean isRepositoryWork() {
         return switch (value) {
-            case GITHUB_REPOSITORY, GITHUB_ISSUE, GITHUB_PULL_REQUEST, GITHUB_PULL_REQUEST_REVIEW, GITHUB_DISCUSSION,
-                    GITLAB_PROJECT, GITLAB_WORK_ITEM, GITLAB_MERGE_REQUEST -> true;
+            case GITHUB_REPOSITORY,
+                    GITHUB_ISSUE,
+                    GITHUB_PULL_REQUEST,
+                    GITHUB_PULL_REQUEST_REVIEW,
+                    GITHUB_DISCUSSION,
+                    GITLAB_PROJECT,
+                    GITLAB_WORK_ITEM,
+                    GITLAB_MERGE_REQUEST -> true;
             default -> false;
         };
     }

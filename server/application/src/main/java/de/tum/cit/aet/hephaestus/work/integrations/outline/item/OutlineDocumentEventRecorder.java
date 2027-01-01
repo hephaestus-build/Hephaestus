@@ -7,11 +7,11 @@ import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
-import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -55,7 +55,7 @@ public class OutlineDocumentEventRecorder {
             return Optional.empty();
         long workspaceId = grant.workspaceId();
         if (!attempt.claim("outline.document.event." + document.id())) return Optional.empty();
-        var item = documents.selected(workspaceId,grant.connectionId(),document.id());
+        var item = documents.selected(workspaceId, grant.connectionId(), document.id());
         if (item.isEmpty()) return Optional.empty();
         var version = document.itemVersion(hash);
         Instant nativeTime = switch (outlineEventName == null ? "" : outlineEventName) {

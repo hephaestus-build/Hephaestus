@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.issue;
 
-import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -10,8 +9,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueTypeDTO;
@@ -29,7 +28,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueEvidenceVersion;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
@@ -99,9 +97,6 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SharedEventRecorder eventListener;
-
-    @Autowired
-    private ItemIndexService items;
 
     @Autowired
     private IssueEvidenceVersion issueVersions;
@@ -398,7 +393,10 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
             var issue = issueRepository
                     .findByRepositoryIdAndNumber(testRepository.getId(), 42)
                     .orElseThrow();
-            var holder = StoredWorkFixtures.selectPlace(testWorkspace.getId(), WorkspaceTestFixtures.sourceId(testWorkspace.getId()), testRepository.getId());
+            var holder = StoredWorkFixtures.selectPlace(
+                    testWorkspace.getId(),
+                    WorkspaceTestFixtures.sourceId(testWorkspace.getId()),
+                    testRepository.getId());
             var item = StoredWorkFixtures.selectWork(testWorkspace.getId(), holder.itemId(), issue.getId());
             jdbc.update("""
                     INSERT INTO github.comment(native_id,provider_id,issue_id,body,html_url,created_at)

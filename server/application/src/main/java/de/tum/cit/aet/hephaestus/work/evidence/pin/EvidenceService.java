@@ -59,7 +59,8 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
             ArtifactIndex index,
             @Nullable EvidenceObjects objects,
             PersonDataCopyFence fence,
-            Clock clock, Retention retention) {
+            Clock clock,
+            Retention retention) {
         this.sources = sources;
         this.index = index;
         this.objects = objects;
@@ -224,7 +225,8 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
             check(access, metadata);
             // Only a personal resolve has no Review or Case to release it.
             var expires = access.ownerKind().equals("personal")
-                    ? clock.instant().plus(Duration.ofDays(retention.traceDays())) : null;
+                    ? clock.instant().plus(Duration.ofDays(retention.traceDays()))
+                    : null;
             // Reserve the random address before PUT, so a lost response leaves a discoverable copy.
             if (!index.begin(workspace, key, id, expires, metadata)) throw new IllegalStateException("Capture pending");
             // The first object becomes ready last. A reader never sees a copy whose other objects are missing.
@@ -250,7 +252,8 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
     }
 
     /** Each object has its own row with the same people, sources and expiry, so an erasure finds all of them. */
-    private void putPart(long workspace, String key, @Nullable Instant expires, ArtifactIndex.Metadata capture, byte[] bytes) {
+    private void putPart(
+            long workspace, String key, @Nullable Instant expires, ArtifactIndex.Metadata capture, byte[] bytes) {
         var id = UUID.randomUUID();
         var metadata = new ArtifactIndex.Metadata(
                 capture.requestDigest(),

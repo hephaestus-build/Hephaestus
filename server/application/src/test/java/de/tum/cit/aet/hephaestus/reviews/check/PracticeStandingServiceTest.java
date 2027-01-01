@@ -473,7 +473,6 @@ class PracticeStandingServiceTest {
                 view.check(), view.practice(), view.version(), view.review(), view.item(), view.freshness(), mode);
     }
 
-
     private void withFreshness(UUID checkId, Freshness freshness) {
         var view = data.stream()
                 .filter(candidate -> candidate.check().id().equals(checkId))

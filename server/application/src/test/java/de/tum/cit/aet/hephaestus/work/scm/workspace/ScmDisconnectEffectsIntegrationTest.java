@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
-import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import static de.tum.cit.aet.hephaestus.connections.connection.DisconnectErasureCheck.WORDS;
 import static de.tum.cit.aet.hephaestus.connections.connection.DisconnectErasureCheck.insert;
 
@@ -15,13 +14,12 @@ import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.AppIn
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.Kept;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -62,9 +60,6 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Autowired
     private ConnectedProjectRepository connectedProjects;
-
-    @Autowired
-    private ItemIndexService index;
 
     @Autowired
     private JdbcTemplate jdbc;

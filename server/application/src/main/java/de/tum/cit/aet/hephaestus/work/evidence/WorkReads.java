@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.evidence;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders.Purpose;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Matches;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Authorized;
@@ -9,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Candidates;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Find;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Follow;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Matches;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Search;
 import java.util.List;
 import java.util.Optional;
@@ -26,7 +26,12 @@ public interface WorkReads {
     /** Invoke outside the event transaction. Retry with the same cause until the provider confirms the revision. */
     Capture captureChanges(long workspaceId, long connectionId, UUID cause, Address changes);
 
-    enum Owner { WORK, FINDING, CASE, TRACE }
+    enum Owner {
+        WORK,
+        FINDING,
+        CASE,
+        TRACE
+    }
 
     record Read(Authorized reader, UUID cause, Owner owner) {}
 

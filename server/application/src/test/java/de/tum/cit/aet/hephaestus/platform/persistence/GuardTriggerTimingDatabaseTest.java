@@ -22,9 +22,7 @@ import org.junit.jupiter.api.Test;
 @Tag("database")
 class GuardTriggerTimingDatabaseTest {
     private static final Map<String, String> BEFORE_UPDATE_TRIGGERS = Map.ofEntries(
-            Map.entry(
-                    "account.account_status_narrows_authority",
-                    "raises the account generation by setting NEW.authority_generation"),
+            Map.entry("account.account_authority", "raises the account generation by setting NEW.authority_generation"),
             Map.entry(
                     "workspace.workspace_status_narrows_authority",
                     "raises the workspace generation by setting NEW.authority_generation"),
@@ -53,9 +51,6 @@ class GuardTriggerTimingDatabaseTest {
             Map.entry(
                     "user.trg_user_keeps_erasure_tombstone",
                     "keeps an erased person's tombstone by setting NEW.login and clearing the profile"),
-            Map.entry(
-                    "item_person.trg_item_person_skips_erased_user",
-                    "skips an erased person's row by returning NULL; no foreign key references the table"),
             Map.entry(
                     "item_event.trg_item_event_actor_skips_erased_user",
                     "clears an erased actor by setting NEW.actor_user_id; no writer names an unchanged key column"),
@@ -204,8 +199,8 @@ class GuardTriggerTimingDatabaseTest {
     void shouldEndAReaderListingWithoutWaitingForTheConnectionLock() throws Exception {
         var database = PracticeDatabase.withHistory("prod");
         PracticeDatabase.execute(database, """
-                INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
-                    VALUES (997114,'proof-times','Proof times','proof-times','ORG','ACTIVE');
+                INSERT INTO workspace(organization_id,id,slug,display_name,account_login,account_type,status)
+                    VALUES (978000,997114,'proof-times','Proof times','proof-times','ORG','ACTIVE');
                 INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,server_url,origin,
                                        github_installation_id,config)
                     VALUES (997114,997114,'GITHUB','997114','ACTIVE','https://github.com','https://github.com',
@@ -215,7 +210,7 @@ class GuardTriggerTimingDatabaseTest {
                         proof_access_generation,proof_generation_at,proof_changed_at)
                     SELECT 997114,997114,997114,id,'[]','course/proof-times',997114,'RESTRICTED','PROVEN',
                            'READERS_LISTED',997114,1,'2000-01-01','2000-01-01'
-                    FROM identity_provider WHERE type='GITHUB' AND server_url='https://github.com';
+                    FROM integration_server WHERE type='GITHUB' AND server_url='https://github.com';
                 INSERT INTO github.repository_access(workspace_id,connected_repository_id,provider_id,reader_native_id)
                     SELECT workspace_id,id,provider_id,11 FROM github.connected_repository WHERE id=997114;
                 """);

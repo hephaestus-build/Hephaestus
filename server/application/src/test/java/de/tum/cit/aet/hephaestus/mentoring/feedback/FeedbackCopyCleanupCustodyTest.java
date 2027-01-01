@@ -105,8 +105,9 @@ class FeedbackCopyCleanupCustodyTest {
         when(row.getItemId()).thenReturn(5L);
         when(feedback.findByWorkspaceIdAndIdIn(anyLong(), any())).thenReturn(List.of(row));
         when(work.items(WORKSPACE, Set.of(5L)))
-                .thenReturn(List.of(new WorkItems.Stored(5, "scm.pull_request", null)));
-        when(labels.labels(WORKSPACE, List.of(new ItemRef(WORKSPACE, 5, new ItemKind("scm.pull_request"), null))))
+                .thenReturn(List.of(new WorkItems.Stored(5, ItemKind.GITHUB_PULL_REQUEST, null, 27L, 3L, null)));
+        when(labels.labels(
+                        WORKSPACE, List.of(new ItemRef(WORKSPACE, 5, new ItemKind(ItemKind.GITHUB_PULL_REQUEST), 27L))))
                 .thenReturn(Map.of(
                         5L,
                         new ItemLabel(

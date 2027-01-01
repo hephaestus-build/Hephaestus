@@ -18,10 +18,10 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
+import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.StepDetails;
@@ -52,8 +52,8 @@ class StepDetailTest {
     private final EvidenceObjects objects = spy(new InMemoryEvidenceObjects());
     private final SourceOperations sources = mock(SourceOperations.class);
     private final PersonDataCopyFence fence = mock(PersonDataCopyFence.class);
-    private final EvidenceService evidence =
-            new EvidenceService(sources, index, objects, fence, Clock.fixed(now, ZoneOffset.UTC), new Retention(24, 90));
+    private final EvidenceService evidence = new EvidenceService(
+            sources, index, objects, fence, Clock.fixed(now, ZoneOffset.UTC), new Retention(24, 90));
     private final StepDetails details = new StepDetailService(evidence, index, fence, Clock.fixed(now, ZoneOffset.UTC));
     private JsonNode pin;
 

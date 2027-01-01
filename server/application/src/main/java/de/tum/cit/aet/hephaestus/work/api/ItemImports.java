@@ -36,38 +36,50 @@ public class ItemImports {
                   AND lifecycle_generation=? AND credentials_generation=? FOR SHARE
                 """)
                 .params(workspace, connection, tool, version.lifecycle(), version.credential())
-                .query(Long.class).optional().orElseThrow(() -> new IllegalStateException("Connection changed"));
+                .query(Long.class)
+                .optional()
+                .orElseThrow(() -> new IllegalStateException("Connection changed"));
         if (parentItemId != null) {
             if (jdbc.sql("""
                     SELECT item_id FROM item_connection
                     WHERE workspace_id=? AND connection_id=? AND item_id=? FOR KEY SHARE
                     """)
                     .params(workspace, connection, parentItemId)
-                    .query(Long.class).optional().isEmpty()) throw new IllegalStateException("Parent not selected");
+                    .query(Long.class)
+                    .optional()
+                    .isEmpty()) throw new IllegalStateException("Parent not selected");
         }
         // A separate statement sees a concurrent insertion after ON CONFLICT waits for its commit.
         jdbc.sql("""
                 INSERT INTO item(workspace_id,server_id,source_tool,kind,native_id,created_at)
                 VALUES (?,?,?,?,?,statement_timestamp())
                 ON CONFLICT (workspace_id,server_id,source_tool,kind,native_id) DO NOTHING
-                """)
-                .params(workspace, server, tool, kind.value(), nativeId).update();
+                """).params(workspace, server, tool, kind.value(), nativeId).update();
         long item = jdbc.sql("""
                 SELECT id FROM item WHERE workspace_id=? AND server_id=? AND source_tool=? AND kind=? AND native_id=?
                 FOR UPDATE
                 """)
-                .params(workspace, server, tool, kind.value(), nativeId).query(Long.class).single();
-        if (parentItemId != null && item == parentItemId) throw new IllegalArgumentException("An item cannot own itself");
+                .params(workspace, server, tool, kind.value(), nativeId)
+                .query(Long.class)
+                .single();
+        if (parentItemId != null && item == parentItemId)
+            throw new IllegalArgumentException("An item cannot own itself");
         int inserted = jdbc.sql("""
                 INSERT INTO item_connection(workspace_id,connection_id,item_id,server_id,source_tool,parent_item_id)
                 VALUES (?,?,?,?,?,?) ON CONFLICT (workspace_id,connection_id,item_id) DO NOTHING
                 """)
-                .params(workspace, connection, item, server, tool).param(parentItemId).update();
+                .params(workspace, connection, item, server, tool)
+                .param(parentItemId)
+                .update();
         if (inserted == 0) {
             boolean sameParent = jdbc.sql("""
                     SELECT parent_item_id IS NOT DISTINCT FROM CAST(? AS bigint) FROM item_connection
                     WHERE workspace_id=? AND connection_id=? AND item_id=?
-                    """).param(parentItemId).params(workspace, connection, item).query(Boolean.class).single();
+                    """)
+                    .param(parentItemId)
+                    .params(workspace, connection, item)
+                    .query(Boolean.class)
+                    .single();
             if (!sameParent) throw new IllegalStateException("Withdraw the old copy before moving the item");
         } else {
             // The first selection chooses the root. A second copy can never take over a pin.
@@ -81,7 +93,12 @@ public class ItemImports {
                                    AND parent.id=? AND parent.acting_connection_id=?)
                             THEN ? ELSE i.acting_connection_id END
                     WHERE i.workspace_id=? AND i.id=?
-                    """).param(parentItemId).param(connection).param(parentItemId).params(connection, connection, workspace, item).update();
+                    """)
+                    .param(parentItemId)
+                    .param(connection)
+                    .param(parentItemId)
+                    .params(connection, connection, workspace, item)
+                    .update();
         }
         return new ItemRef(workspace, item, kind, connection);
     }
@@ -92,7 +109,10 @@ public class ItemImports {
         long connection = source.connectionId();
         // Exclude suppliers while collecting the descendants that can lose their last copy.
         if (jdbc.sql("SELECT id FROM connection WHERE workspace_id=? AND id=? AND kind=? FOR UPDATE")
-                .params(workspace, connection, source.kind().name()).query(Long.class).optional().isEmpty()) return false;
+                .params(workspace, connection, source.kind().name())
+                .query(Long.class)
+                .optional()
+                .isEmpty()) return false;
         var ids = jdbc.sql("""
                 WITH RECURSIVE selected(item_id) AS (
                     SELECT item_id FROM item_connection WHERE workspace_id=? AND connection_id=? AND item_id=?
@@ -102,10 +122,14 @@ public class ItemImports {
                 )
                 SELECT i.id FROM item i JOIN selected s ON i.id=s.item_id
                 WHERE i.workspace_id=? ORDER BY i.id FOR UPDATE OF i
-                """).params(workspace, connection, itemId, workspace, connection, workspace).query(Long.class).list();
+                """)
+                .params(workspace, connection, itemId, workspace, connection, workspace)
+                .query(Long.class)
+                .list();
         if (ids.isEmpty()) return false;
         jdbc.sql("DELETE FROM item_connection WHERE workspace_id=? AND connection_id=? AND item_id=?")
-                .params(workspace, connection, itemId).update();
+                .params(workspace, connection, itemId)
+                .update();
         jdbc.sql("""
                 UPDATE item i SET acting_connection_id=NULLIF(i.acting_connection_id,?),
                     removed_at=CASE WHEN NOT EXISTS (

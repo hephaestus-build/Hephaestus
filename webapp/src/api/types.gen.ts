@@ -192,6 +192,7 @@ export type AdminAccountView = {
 	appRole: AccountAppRole;
 	displayName?: string;
 	id?: number;
+	organizationAdmin: boolean;
 	primaryEmail?: string;
 	status: AccountStatus;
 };
@@ -483,7 +484,6 @@ export type AuthAuditAccount = {
 };
 
 export type AuthEventEventType =
-	| "USER_VIEW"
 	| "LOGIN"
 	| "PASSKEY_CHANGED"
 	| "PASSKEY_VERIFIED"
@@ -501,17 +501,16 @@ export type AuthEventEventType =
 	| "PERSON_DATA_EXPORTED"
 	| "PERSON_DATA_ERASURE_REQUESTED"
 	| "APP_ROLE_CHANGED"
+	| "ORGANIZATION_ROLE_CHANGED"
 	| "ACCOUNT_STATUS_CHANGED"
 	| "RESEARCH_CONSENT_REVOKED"
 	| "WORKSPACE_ELEVATION"
 	| "INSTANCE_EVENT_REPLAYED"
-	| "INSTALLATION_EVENT_REPLAYED"
 	| "GITHUB_INSTALLATION_ADOPTED"
 	| "GITHUB_INSTALLATION_DECLINED"
 	| "WORKSPACE_OWNER_CHANGE"
 	| "WORKSPACE_DELETION"
 	| "PROVIDER_RESOURCE_RELEASE"
-	| "PRACTICE_REPOSITORY_CHANGE"
 	| "WORKSPACE_LLM_CONNECTION_CHANGE"
 	| "WORKSPACE_TOKEN_REPLACEMENT"
 	| "WORKSPACE_TOKEN_CONNECTION"
@@ -536,9 +535,7 @@ export type AuthEventEventType =
 	| "PROVIDER_CHANGES_HELD"
 	| "OPERATOR_STATEMENT_CHANGED"
 	| "PERSON_DATA_NAMESPACE_REMEDIED"
-	| "PUBLIC_ACTIVITY_CHANGED"
 	| "PUBLIC_USAGE_CHANGED"
-	| "PUBLIC_USAGE_WITHDRAWN"
 	| "PRODUCT_FEEDBACK_DESTINATIONS_CHANGED"
 	| "PRODUCT_FEEDBACK_CLEANUP_CONFIRMED"
 	| "PRODUCT_FEEDBACK_FILED_BY_ADMIN"
@@ -568,8 +565,6 @@ export type AuthEventView = {
 	occurredAt: Date;
 	result: string;
 	userAgent?: string;
-	viewedAccountId?: number;
-	viewedActorId?: number;
 	workspaceId?: number;
 };
 
@@ -1324,16 +1319,10 @@ export type ConfigAuditEntityType =
 	| "PROVIDER_RESOURCE_RELEASE"
 	| "PRACTICE_REVIEW_SETTINGS"
 	| "MODEL_ASSIGNMENT"
-	| "AGENT_BINDING"
-	| "AGENT_CONFIG"
-	| "AI_CONFIG_BINDING"
 	| "WORKSPACE_ROLE"
 	| "ACTIVITY_AUTOMATION"
 	| "WORKSPACE_FEATURES"
 	| "MENTORING_PLAN"
-	| "TEAM_PROJECT"
-	| "TEAM_WORK_RETENTION"
-	| "TEAM_PROJECT_WORK_END"
 	| "PROJECT_SELECTION"
 	| "MEMBER_CONNECTION"
 	| "REPOSITORY_CONNECTION"
@@ -1342,17 +1331,13 @@ export type ConfigAuditEntityType =
 	| "WORKSPACE_TOKEN"
 	| "WORKSPACE_VISIBILITY"
 	| "WORKSPACE_SUPPORT_RESOURCES"
-	| "PRACTICE_ACTIVE"
 	| "PRACTICE_USAGE"
 	| "PRACTICE_DEFINITION"
 	| "PRACTICE_GROUP"
-	| "PRACTICE_REPOSITORY"
 	| "CATALOG_PRACTICE"
 	| "CATALOG_GROUP"
 	| "WORKSPACE_INSTANCE_LLM_BUDGET"
 	| "WORKSPACE_OWN_PROVIDER_LLM_BUDGET"
-	| "WORKSPACE_LLM_BUDGET"
-	| "WORKSPACE_BYO_LLM_BUDGET"
 	| "REVIEW_BATCH"
 	| "REVIEW_SCHEDULE"
 	| "FEEDBACK_DELIVERY_RECHECK"
@@ -1865,6 +1850,13 @@ export type ConnectionRepositoryList = {
 	repositories: Array<ConnectionRepository>;
 };
 
+export type ConnectionReviews = {
+	/**
+	 * Allow Hephaestus to comment, reply, react and edit its own comments on this connection.
+	 */
+	enabled: boolean;
+};
+
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
@@ -2116,6 +2108,10 @@ export type ConversationAnswerUse = {
 	refs: Array<ConversationAnswerRef>;
 };
 
+export type ConversationChange = {
+	archived: boolean;
+};
+
 /**
  * One message of a Hephaestus conversation
  */
@@ -2254,6 +2250,10 @@ export type ConversationLink = {
  */
 export type ConversationLinkKind = string;
 
+export type ConversationPosition = {
+	position: number;
+};
+
 /**
  * How far the developer read their Hephaestus conversation
  */
@@ -2318,6 +2318,11 @@ export type ConversationSubject = {
 export type ConversationSubmission = {
 	question: ConversationEntry;
 	turn: ConversationTurn;
+};
+
+export type ConversationSummary = {
+	archived: boolean;
+	id: string;
 };
 
 /**
@@ -3052,8 +3057,8 @@ export type CursorPageDtoGitLabProject = {
 /**
  * One page of a list that a client reads forward with a cursor
  */
-export type CursorPageDtoMentorActivity = {
-	content: Array<MentorActivity>;
+export type CursorPageDtoHephaestusActivity = {
+	content: Array<HephaestusActivity>;
 	/**
 	 * Pass as cursor to read the next page; absent on the last page
 	 */
@@ -3063,8 +3068,8 @@ export type CursorPageDtoMentorActivity = {
 /**
  * One page of a list that a client reads forward with a cursor
  */
-export type CursorPageDtoMentorMatch = {
-	content: Array<MentorMatch>;
+export type CursorPageDtoMessageMatch = {
+	content: Array<MessageMatch>;
 	/**
 	 * Pass as cursor to read the next page; absent on the last page
 	 */
@@ -3085,8 +3090,30 @@ export type CursorPageDtoMyReview = {
 /**
  * One page of a list that a client reads forward with a cursor
  */
+export type CursorPageDtoOutlineCollectionMember = {
+	content: Array<OutlineCollectionMember>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
 export type CursorPageDtoOutlineDocumentRow = {
 	content: Array<OutlineDocumentRow>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export type CursorPageDtoOutlineGroupMember = {
+	content: Array<OutlineGroupMember>;
 	/**
 	 * Pass as cursor to read the next page; absent on the last page
 	 */
@@ -5137,6 +5164,25 @@ export type GroupRef = {
 export type GuidanceSource = "RULE_BASED";
 
 /**
+ * An action by Hephaestus or a change that you made
+ */
+export type HephaestusActivity = {
+	/**
+	 * What Hephaestus did, or what you changed
+	 */
+	action?: string;
+	at: string;
+	conversation?: string;
+	kind: string;
+	position: number;
+	reason?: string;
+	/**
+	 * What started it, such as you, an event or a message
+	 */
+	source: string;
+};
+
+/**
  * Why a quote has no words here: the reader cannot open the quoted work in its tool now.
  */
 export type HiddenQuote = {
@@ -5237,11 +5283,11 @@ export type HostBoardReviewStarted = {
 };
 
 /**
- * One review of a board, with the feedback that the Mentor wrote from it.
+ * One review of a board, with the feedback that Hephaestus wrote from it.
  */
 export type HostBoardReviewSummary = {
 	/**
-	 * True once nothing more comes: the review has closed and the Mentor writes no feedback from it any more. A host then stops reading it again.
+	 * True once nothing more comes: the review has closed and Hephaestus writes no feedback from it any more. A host then stops reading it again.
 	 */
 	closed: boolean;
 	createdAt: Date;
@@ -5467,21 +5513,14 @@ export type Identity = {
 export type IdentityProviderUse = string;
 
 /**
- * One row per provider. <code>use</code> distinguishes sign-in from account linking. <code>providerType</code> drives the SPA's icon choice. <code>baseUrl</code> is the OAuth
- * instance origin (scheme + host[:port]) of the authorization endpoint, so the workspace-creation wizard can match a
- * target instance to its login. For an OpenID Connect provider it is the exact issuer, path included, so Connected
- * accounts can match it to a linked identity's provider.
- *
- * <p><b>baseUrl is the OAuth origin, not the SCM API origin.</b> For GitLab rows the OAuth origin and the API origin
- * coincide (e.g. <code>https://gitlab.example.com</code>). For a GitHub row it is <code>https://github.com</code> (the OAuth
- * host), NOT <code>https://api.github.com</code>; the workspace wizard matches GitLab self-hosted origins only and never
- * relies on the GitHub value. Do not treat this as an SCM API base URL.
+ * The server ID identifies a registration's server. The URL is the OAuth origin, or the exact OIDC issuer.
  */
 export type IdentityProviderView = {
 	baseUrl?: string;
 	displayName?: string;
 	providerType?: string;
 	registrationId?: string;
+	serverId?: number;
 	use: IdentityProviderUse;
 };
 
@@ -5498,6 +5537,7 @@ export type IdentityView = {
 	linkedAt?: Date;
 	providerType: string;
 	reference: ProviderReference;
+	serverId?: number;
 	subject: string;
 	use?: IdentityProviderUse;
 	username?: string;
@@ -5971,6 +6011,7 @@ export type LineageKind = "ITEM" | "REVIEW" | "CHECK" | "PROBLEM" | "FEEDBACK";
  * A provider instance the current user is linked to: its type and server-url origin, or an OIDC provider's issuer.
  */
 export type LinkedProvider = {
+	serverId?: number;
 	serverUrl?: string;
 	type?: string;
 };
@@ -6627,64 +6668,6 @@ export type MembershipRoleSource = "PROVIDER" | "PERSON";
 export type MembershipWorkspaceRole = "OWNER" | "ADMIN" | "MEMBER";
 
 /**
- * One thing that happened with your Mentor, or that it did
- */
-export type MentorActivity = {
-	/**
-	 * What the Mentor did, or what you changed
-	 */
-	action?: string;
-	at: string;
-	conversation?: string;
-	kind: string;
-	position: number;
-	reason?: string;
-	/**
-	 * What started it, such as you, an event or a message
-	 */
-	source: string;
-};
-
-export type MentorConversation = {
-	archived: boolean;
-	id: string;
-};
-
-export type MentorConversationChange = {
-	archived: boolean;
-};
-
-export type MentorMatch = {
-	at: string;
-	conversation: string;
-	entryId: string;
-	parentEntryId?: string;
-	roomId?: string;
-};
-
-export type MentorNote = {
-	id: string;
-	/**
-	 * Whether you wrote the note
-	 */
-	own: boolean;
-	revision: number;
-	text: string;
-};
-
-export type MentorNoteChange = {
-	/**
-	 * The revision that you change. Absent for a new note
-	 */
-	expectedRevision?: number;
-	text: string;
-};
-
-export type MentorPosition = {
-	position: number;
-};
-
-/**
  * A Mentoring Plan as the admins of its workspace see it.
  */
 export type MentoringPlan = {
@@ -6813,6 +6796,14 @@ export type Message = {
 	state: string;
 	stoppedRun?: string;
 	text: string;
+};
+
+export type MessageMatch = {
+	at: string;
+	conversation: string;
+	entryId: string;
+	parentEntryId?: string;
+	roomId?: string;
 };
 
 /**
@@ -7377,6 +7368,10 @@ export type OperatorStatementSettings = {
 	supportResources?: string;
 };
 
+export type OrganizationAdminRequest = {
+	granted: boolean;
+};
+
 export type OutcomeVector = {
 	couldNotDetermine: number;
 	doesNotApply: number;
@@ -7384,7 +7379,45 @@ export type OutcomeVector = {
 	notMet: number;
 };
 
+/**
+ * One way in which an account can open a collection. It explains access and gives none
+ */
+export type OutlineAccessSource = {
+	accountKey: string;
+	/**
+	 * The group that gives the permission. Absent for a permission of the person's own
+	 */
+	groupId?: string;
+	/**
+	 * Absent if it is not known
+	 */
+	permission?: ToolRole;
+};
+
+export type OutlineCollectionAccess = {
+	/**
+	 * The group that gives the permission. Absent for a permission of the person's own
+	 */
+	groupId?: string;
+	/**
+	 * The collection
+	 */
+	id: string;
+	/**
+	 * Absent if it is not known
+	 */
+	permission?: ToolRole;
+};
+
 export type OutlineCollectionAction = "pause" | "resume" | "end";
+
+export type OutlineCollectionMember = {
+	/**
+	 * One for each way in which an account of the person can open the collection
+	 */
+	accessSources: Array<OutlineAccessSource>;
+	person: Person;
+};
 
 export type OutlineCollectionReading = "importing" | "reading" | "paused" | "failed" | "not_found";
 
@@ -7462,7 +7495,10 @@ export type OutlineDocumentPage = {
 
 export type OutlineDocumentRow = {
 	author?: VisibleReference;
-	collectionId: string;
+	/**
+	 * Absent if you can open the document but not its collection
+	 */
+	collectionId?: string;
 	id: string;
 	/**
 	 * The last edit, also if its author is not shown
@@ -7489,6 +7525,23 @@ export type OutlineDocumentRow = {
 	unresolvedSince?: Date;
 };
 
+export type OutlineGroup = {
+	id: string;
+	name: string;
+	/**
+	 * The host of the Outline server
+	 */
+	server: string;
+};
+
+export type OutlineGroupMember = {
+	/**
+	 * The accounts of the person that are in the group
+	 */
+	accountKeys: Array<string>;
+	person: Person;
+};
+
 /**
  * What happened to the documents that you may open and that match the filter. Each number has the query that lists exactly its documents
  */
@@ -7512,6 +7565,19 @@ export type OutlineInsights = {
 	 * Documents with an unresolved comment; absent if the filter asks for documents without one
 	 */
 	unresolved?: WorkCount;
+};
+
+/**
+ * Where one account of a person is on Outline, as far as you can see
+ */
+export type OutlineMemberships = {
+	accountKey: string;
+	collections: Array<OutlineCollectionAccess>;
+	/**
+	 * The groups that the account is in
+	 */
+	groupIds: Array<string>;
+	personKey: string;
 };
 
 export type OutlineRevision = {
@@ -7884,6 +7950,24 @@ export type PersonalAiSettings = {
 export type PersonalAiState = "CHOOSE_AI" | "AI_OFF" | "CONFIRM_SCOPE" | "NOT_SET_UP" | "READY";
 
 export type PersonalModelProblem = "DISABLED" | "PRICE_INCOMPLETE" | "LIMITS_UNKNOWN";
+
+export type PersonalNote = {
+	id: string;
+	/**
+	 * Whether you wrote the note
+	 */
+	own: boolean;
+	revision: number;
+	text: string;
+};
+
+export type PersonalNoteChange = {
+	/**
+	 * The revision that you change. Absent for a new note
+	 */
+	expectedRevision?: number;
+	text: string;
+};
 
 export type Phase = {
 	detail?: string;
@@ -8372,7 +8456,6 @@ export type PracticePageFeedback = {
 	preparedAt: Date;
 	readAt: Date | null;
 	response: FeedbackResponse | null;
-	unverifiedHistory: boolean;
 	whatGoodLooksLike: string | null;
 	whyItMatters: string | null;
 	withdrawn: boolean;
@@ -10083,7 +10166,6 @@ export type ReviewCheckDetail = {
 	currentness: Currentness;
 	evidence: CheckEvidence | null;
 	evidenceHidden: boolean;
-	evidenceVersion: number;
 	example: CheckExample | null;
 	explanation: string | null;
 	facts: WorkflowFacts | null;
@@ -10212,12 +10294,11 @@ export type ReviewFeedback = {
 	state: FeedbackState;
 	stopReason: FeedbackStopReason | null;
 	textHidden: boolean;
-	unverifiedHistory: boolean;
 	withdrawn: boolean;
 };
 
 /**
- * The feedback of one review or check, per state. The mentor counts it (<code>ReviewFeedbackCounts</code>).
+ * The feedback of one review or check, per state. The personal counts it (<code>ReviewFeedbackCounts</code>).
  */
 export type ReviewFeedbackCounts = {
 	delivered: number;
@@ -10263,7 +10344,6 @@ export type ReviewFeedbackDetail = {
 	state: FeedbackState;
 	stopReason: FeedbackStopReason | null;
 	textHidden: boolean;
-	unverifiedHistory: boolean;
 	withdrawn: boolean;
 };
 
@@ -14877,7 +14957,6 @@ export type ReviewCheckDetailWritable = {
 	currentness: Currentness;
 	evidence: CheckEvidenceWritable | null;
 	evidenceHidden: boolean;
-	evidenceVersion: number;
 	example: CheckExampleWritable | null;
 	explanation: string | null;
 	facts: WorkflowFacts | null;
@@ -18839,6 +18918,36 @@ export type AdminUpdateUserResponses = {
 
 export type AdminUpdateUserResponse = AdminUpdateUserResponses[keyof AdminUpdateUserResponses];
 
+export type SetOrganizationAdminData = {
+	body: OrganizationAdminRequest;
+	path: {
+		id: number;
+	};
+	query?: never;
+	url: "/admin/users/{id}/organization-admin";
+};
+
+export type SetOrganizationAdminErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SetOrganizationAdminError =
+	SetOrganizationAdminErrors[keyof SetOrganizationAdminErrors];
+
+export type SetOrganizationAdminResponses = {
+	/**
+	 * OK
+	 */
+	200: unknown;
+};
+
 export type AdminRevokeUserSessionsData = {
 	body?: never;
 	path: {
@@ -22034,7 +22143,7 @@ export type CreateWorkspaceErrors = {
 	 */
 	400: ProblemDetail;
 	/**
-	 * Only an instance admin may create a workspace here, or the account needs a recent sign-in
+	 * Only an organization admin may create a workspace here, or the account needs a recent sign-in
 	 */
 	403: ProblemDetail;
 	/**
@@ -22405,6 +22514,44 @@ export type ChooseActionSettingResponses = {
 
 export type ChooseActionSettingResponse =
 	ChooseActionSettingResponses[keyof ChooseActionSettingResponses];
+
+export type GetHephaestusActivityData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		cursor?: string;
+	};
+	url: "/workspaces/{workspaceSlug}/activity";
+};
+
+export type GetHephaestusActivityErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetHephaestusActivityError =
+	GetHephaestusActivityErrors[keyof GetHephaestusActivityErrors];
+
+export type GetHephaestusActivityResponses = {
+	/**
+	 * OK
+	 */
+	200: CursorPageDtoHephaestusActivity;
+};
+
+export type GetHephaestusActivityResponse =
+	GetHephaestusActivityResponses[keyof GetHephaestusActivityResponses];
 
 export type ListMentoringPlansData = {
 	body?: never;
@@ -26296,6 +26443,80 @@ export type ReadResponses = {
 
 export type ReadResponse = ReadResponses[keyof ReadResponses];
 
+export type GetConnectionReviewsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		id: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{id}/reviews";
+};
+
+export type GetConnectionReviewsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetConnectionReviewsError =
+	GetConnectionReviewsErrors[keyof GetConnectionReviewsErrors];
+
+export type GetConnectionReviewsResponses = {
+	/**
+	 * OK
+	 */
+	200: ConnectionReviews;
+};
+
+export type GetConnectionReviewsResponse =
+	GetConnectionReviewsResponses[keyof GetConnectionReviewsResponses];
+
+export type SetConnectionReviewsData = {
+	body: ConnectionReviews;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		id: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{id}/reviews";
+};
+
+export type SetConnectionReviewsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SetConnectionReviewsError =
+	SetConnectionReviewsErrors[keyof SetConnectionReviewsErrors];
+
+export type SetConnectionReviewsResponses = {
+	/**
+	 * OK
+	 */
+	200: ConnectionReviews;
+};
+
+export type SetConnectionReviewsResponse =
+	SetConnectionReviewsResponses[keyof SetConnectionReviewsResponses];
+
 export type DeleteConversationData = {
 	body?: never;
 	path: {
@@ -26707,7 +26928,7 @@ export type ListConversationsResponses = {
 	/**
 	 * OK
 	 */
-	200: Array<MentorConversation>;
+	200: Array<ConversationSummary>;
 };
 
 export type ListConversationsResponse =
@@ -26744,7 +26965,7 @@ export type OpenConversationResponses = {
 	/**
 	 * OK
 	 */
-	200: MentorConversation;
+	200: ConversationSummary;
 };
 
 export type OpenConversationResponse = OpenConversationResponses[keyof OpenConversationResponses];
@@ -26782,13 +27003,13 @@ export type SearchMessagesResponses = {
 	/**
 	 * OK
 	 */
-	200: CursorPageDtoMentorMatch;
+	200: CursorPageDtoMessageMatch;
 };
 
 export type SearchMessagesResponse = SearchMessagesResponses[keyof SearchMessagesResponses];
 
 export type ArchiveOrReopenData = {
-	body: MentorConversationChange;
+	body: ConversationChange;
 	path: {
 		/**
 		 * Workspace slug
@@ -26817,7 +27038,7 @@ export type ArchiveOrReopenResponses = {
 	/**
 	 * OK
 	 */
-	200: MentorConversation;
+	200: ConversationSummary;
 };
 
 export type ArchiveOrReopenResponse = ArchiveOrReopenResponses[keyof ArchiveOrReopenResponses];
@@ -27238,7 +27459,7 @@ export type PreviewHostCaptureErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * Nothing would be stored: the workspace takes no board reviews (board-reviews-off), the account has not chosen yet which AI may work with it (no-ai-choice), its own AI choice allows no review here (own-ai-choice), or the account's stored boards reached the limit, and deleting one makes room (capture-storage-full)
+	 * Nothing would be stored: the workspace takes no board reviews (board-reviews-off), the account has not chosen yet which AI may work with it (no-ai-choice), or its own AI choice allows no review here (own-ai-choice)
 	 */
 	409: ProblemDetail;
 	/**
@@ -27357,7 +27578,7 @@ export type SubmitHostCaptureErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * Nothing was stored: the requestKey stored other work (request-key-reused), another change is in progress (submission-busy), or the workspace takes no board reviews (board-reviews-off), the account has not chosen yet which AI may work with it (no-ai-choice), its own AI choice allows no review here (own-ai-choice), or the account's stored boards reached the limit, and deleting one makes room (capture-storage-full)
+	 * Nothing was stored: the requestKey stored other work (request-key-reused), another change is in progress (submission-busy), or the workspace takes no board reviews (board-reviews-off), the account has not chosen yet which AI may work with it (no-ai-choice), or its own AI choice allows no review here (own-ai-choice)
 	 */
 	409: ProblemDetail;
 	/**
@@ -28303,149 +28524,6 @@ export type AppointWorkspaceOwnerResponses = {
 export type AppointWorkspaceOwnerResponse =
 	AppointWorkspaceOwnerResponses[keyof AppointWorkspaceOwnerResponses];
 
-export type GetMentorActivityData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: {
-		cursor?: string;
-	};
-	url: "/workspaces/{workspaceSlug}/mentor/activity";
-};
-
-export type GetMentorActivityErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetMentorActivityError = GetMentorActivityErrors[keyof GetMentorActivityErrors];
-
-export type GetMentorActivityResponses = {
-	/**
-	 * OK
-	 */
-	200: CursorPageDtoMentorActivity;
-};
-
-export type GetMentorActivityResponse =
-	GetMentorActivityResponses[keyof GetMentorActivityResponses];
-
-export type ListNotesData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/mentor/notes";
-};
-
-export type ListNotesErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListNotesError = ListNotesErrors[keyof ListNotesErrors];
-
-export type ListNotesResponses = {
-	/**
-	 * OK
-	 */
-	200: Array<MentorNote>;
-};
-
-export type ListNotesResponse = ListNotesResponses[keyof ListNotesResponses];
-
-export type RemoveNoteData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		id: string;
-	};
-	query: {
-		expectedRevision: number;
-	};
-	url: "/workspaces/{workspaceSlug}/mentor/notes/{id}";
-};
-
-export type RemoveNoteErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type RemoveNoteError = RemoveNoteErrors[keyof RemoveNoteErrors];
-
-export type RemoveNoteResponses = {
-	/**
-	 * OK
-	 */
-	200: MentorPosition;
-};
-
-export type RemoveNoteResponse = RemoveNoteResponses[keyof RemoveNoteResponses];
-
-export type SaveNoteData = {
-	body: MentorNoteChange;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		id: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/mentor/notes/{id}";
-};
-
-export type SaveNoteErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type SaveNoteError = SaveNoteErrors[keyof SaveNoteErrors];
-
-export type SaveNoteResponses = {
-	/**
-	 * OK
-	 */
-	200: MentorPosition;
-};
-
-export type SaveNoteResponse = SaveNoteResponses[keyof SaveNoteResponses];
-
 export type ListOwnMentoringPlansData = {
 	body?: never;
 	path: {
@@ -28976,6 +29054,112 @@ export type RepeatMyCheckResponses = {
 };
 
 export type RepeatMyCheckResponse = RepeatMyCheckResponses[keyof RepeatMyCheckResponses];
+
+export type ListNotesData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/notes";
+};
+
+export type ListNotesErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListNotesError = ListNotesErrors[keyof ListNotesErrors];
+
+export type ListNotesResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<PersonalNote>;
+};
+
+export type ListNotesResponse = ListNotesResponses[keyof ListNotesResponses];
+
+export type RemoveNoteData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		id: string;
+	};
+	query: {
+		expectedRevision: number;
+	};
+	url: "/workspaces/{workspaceSlug}/notes/{id}";
+};
+
+export type RemoveNoteErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type RemoveNoteError = RemoveNoteErrors[keyof RemoveNoteErrors];
+
+export type RemoveNoteResponses = {
+	/**
+	 * OK
+	 */
+	200: ConversationPosition;
+};
+
+export type RemoveNoteResponse = RemoveNoteResponses[keyof RemoveNoteResponses];
+
+export type SaveNoteData = {
+	body: PersonalNoteChange;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		id: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/notes/{id}";
+};
+
+export type SaveNoteErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SaveNoteError = SaveNoteErrors[keyof SaveNoteErrors];
+
+export type SaveNoteResponses = {
+	/**
+	 * OK
+	 */
+	200: ConversationPosition;
+};
+
+export type SaveNoteResponse = SaveNoteResponses[keyof SaveNoteResponses];
 
 export type ListWorkspaceNoticesData = {
 	body?: never;
@@ -36652,6 +36836,47 @@ export type ListOutlineReadableCollectionsResponses = {
 export type ListOutlineReadableCollectionsResponse =
 	ListOutlineReadableCollectionsResponses[keyof ListOutlineReadableCollectionsResponses];
 
+export type ListOutlineCollectionMembersData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		id: string;
+	};
+	query?: {
+		q?: string;
+		cursor?: string;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/work/outline/collections/{id}/members";
+};
+
+export type ListOutlineCollectionMembersErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListOutlineCollectionMembersError =
+	ListOutlineCollectionMembersErrors[keyof ListOutlineCollectionMembersErrors];
+
+export type ListOutlineCollectionMembersResponses = {
+	/**
+	 * OK
+	 */
+	200: CursorPageDtoOutlineCollectionMember;
+};
+
+export type ListOutlineCollectionMembersResponse =
+	ListOutlineCollectionMembersResponses[keyof ListOutlineCollectionMembersResponses];
+
 export type ListOutlineDocumentsData = {
 	body?: never;
 	path: {
@@ -36795,6 +37020,82 @@ export type GetOutlineComparisonResponses = {
 export type GetOutlineComparisonResponse =
 	GetOutlineComparisonResponses[keyof GetOutlineComparisonResponses];
 
+export type ListOutlineGroupsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/work/outline/groups";
+};
+
+export type ListOutlineGroupsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListOutlineGroupsError = ListOutlineGroupsErrors[keyof ListOutlineGroupsErrors];
+
+export type ListOutlineGroupsResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<OutlineGroup>;
+};
+
+export type ListOutlineGroupsResponse =
+	ListOutlineGroupsResponses[keyof ListOutlineGroupsResponses];
+
+export type ListOutlineGroupMembersData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		id: string;
+	};
+	query?: {
+		q?: string;
+		cursor?: string;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/work/outline/groups/{id}/members";
+};
+
+export type ListOutlineGroupMembersErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListOutlineGroupMembersError =
+	ListOutlineGroupMembersErrors[keyof ListOutlineGroupMembersErrors];
+
+export type ListOutlineGroupMembersResponses = {
+	/**
+	 * OK
+	 */
+	200: CursorPageDtoOutlineGroupMember;
+};
+
+export type ListOutlineGroupMembersResponse =
+	ListOutlineGroupMembersResponses[keyof ListOutlineGroupMembersResponses];
+
 export type GetOutlineInsightsData = {
 	body?: never;
 	path: {
@@ -36858,6 +37159,44 @@ export type GetOutlineInsightsResponses = {
 
 export type GetOutlineInsightsResponse =
 	GetOutlineInsightsResponses[keyof GetOutlineInsightsResponses];
+
+export type ListOutlineMembershipsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query: {
+		person: Array<string>;
+	};
+	url: "/workspaces/{workspaceSlug}/work/outline/memberships";
+};
+
+export type ListOutlineMembershipsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListOutlineMembershipsError =
+	ListOutlineMembershipsErrors[keyof ListOutlineMembershipsErrors];
+
+export type ListOutlineMembershipsResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<OutlineMemberships>;
+};
+
+export type ListOutlineMembershipsResponse =
+	ListOutlineMembershipsResponses[keyof ListOutlineMembershipsResponses];
 
 export type GetWorkOverviewData = {
 	body?: never;

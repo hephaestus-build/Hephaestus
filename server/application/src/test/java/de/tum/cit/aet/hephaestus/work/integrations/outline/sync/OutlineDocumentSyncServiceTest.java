@@ -198,7 +198,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                         : Optional.empty());
         return new OutlineMirrorWriter(new OutlineMirrorTransactions(
                 OutlineClientFixture.sources(access),
-                mock(ItemImports.class, org.mockito.Mockito.RETURNS_DEEP_STUBS),
+                mock(ItemImports.class, Mockito.RETURNS_DEEP_STUBS),
                 locks,
                 mock(SyncRunFence.class),
                 documentRepository,

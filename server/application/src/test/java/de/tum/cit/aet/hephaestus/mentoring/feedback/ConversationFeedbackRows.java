@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentoring.feedback;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /** Feedback that an answer in Slack showed in an earlier release, as the upgrade to the runtime leaves it. */
@@ -17,8 +18,7 @@ public final class ConversationFeedbackRows {
                         workspaceId,
                         WorkFixtures.active(workspaceId, selectedKind),
                         selectedKind,
-                        Long.toString(
-                                java.util.concurrent.ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)),
+                        Long.toString(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)),
                         null)
                 .itemId();
         UUID review = UUID.randomUUID();

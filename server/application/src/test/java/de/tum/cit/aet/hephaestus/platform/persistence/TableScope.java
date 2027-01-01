@@ -181,7 +181,6 @@ enum TableScope {
                         "gitlab.group",
                         "item_connection",
                         "item_relation",
-                        "item_person",
                         "llm_model_workspace_grant",
                         "mcp_client_grant",
                         "membership",

@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding;
 import de.tum.cit.aet.hephaestus.reviews.spi.StandingBasis;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.IssueCommentRepository;
@@ -115,12 +116,12 @@ class PracticeStandingReplacementIntegrationTest extends AbstractCheckAdmissionI
         assertNotProcessed();
     }
 
-
     @Test
     void shouldRefuseConversationOverAnotherContributorsNoAiChoice() {
         var check = admit(CheckOutcome.MET, itemVersion);
         assertThat(processingSnapshot().dto().standing()).isEqualTo(PracticeStanding.STRENGTH);
-        var pull = pulls.findById(Objects.requireNonNull(scenario.item().getSourceId()))
+        var pull = pulls.findById(StoredWorkFixtures.mirrorId(
+                        jdbc, scenario.workspace().getId(), scenario.item().getId()))
                 .orElseThrow();
         var contributor = data.member(scenario.workspace().getId());
         var provider = providers.findById(pull.getProviderId()).orElseThrow();
@@ -164,7 +165,8 @@ class PracticeStandingReplacementIntegrationTest extends AbstractCheckAdmissionI
         var before = snapshot();
         assertThat(before.liveRuns()).extracting(view -> view.check().id()).containsExactly(live.getId());
 
-        var pull = pulls.findById(Objects.requireNonNull(scenario.item().getSourceId()))
+        var pull = pulls.findById(StoredWorkFixtures.mirrorId(
+                        jdbc, scenario.workspace().getId(), scenario.item().getId()))
                 .orElseThrow();
         pull.setBody("Another change.");
         pulls.saveAndFlush(pull);

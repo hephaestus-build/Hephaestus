@@ -18,19 +18,27 @@ class SlackThreadMessagesImpl implements SlackThreadMessages {
 
     @Override
     @Transactional
-    public void upsertOnMessage(long workspaceId, String teamId, String slackChannelId, String slackThreadTs,
-            String slackTs, @Nullable Long authorAccountId) {
+    public void upsertOnMessage(
+            long workspaceId,
+            String teamId,
+            String slackChannelId,
+            String slackThreadTs,
+            String slackTs,
+            @Nullable Long authorAccountId) {
         var item = jdbc.sql("""
                 SELECT c.id,c.lifecycle_generation,c.credentials_generation
                 FROM slack.channel ch JOIN connection c
                     ON (c.workspace_id,c.id)=(ch.workspace_id,ch.connection_id)
                 WHERE ch.workspace_id=? AND ch.slack_team_id=? AND ch.slack_channel_id=?
                   AND c.state='ACTIVE' AND c.kind='SLACK' FOR SHARE OF c
-                """).params(workspaceId,teamId,slackChannelId)
-                .query((row,index) -> imports.supply(
+                """)
+                .params(workspaceId, teamId, slackChannelId)
+                .query((row, index) -> imports.supply(
                         new WorkspaceConnectionRef(IntegrationKind.SLACK, workspaceId, teamId, row.getLong(1)),
                         new ConnectionVersion(row.getLong(2), row.getLong(3)),
-                        ThreadEvents.THREAD, SlackThreadRemoval.place(teamId, slackChannelId, slackThreadTs), null))
+                        ThreadEvents.THREAD,
+                        SlackThreadRemoval.place(teamId, slackChannelId, slackThreadTs),
+                        null))
                 .single();
 
         // Slack timestamps have fixed-width seconds and microseconds, so string order is chronological.
@@ -55,8 +63,15 @@ class SlackThreadMessagesImpl implements SlackThreadMessages {
                 WHEN CAST(:authorAccountId AS bigint) IS NULL OR CAST(:authorAccountId AS bigint) = ANY(thread.participant_account_ids)
                 THEN thread.participant_account_ids
                 ELSE array_append(thread.participant_account_ids, CAST(:authorAccountId AS bigint)) END
-        """).param("workspaceId", workspaceId).param("connectionId", item.connectionId()).param("itemId", item.itemId())
-                .param("teamId", teamId).param("slackChannelId", slackChannelId).param("slackThreadTs", slackThreadTs)
-                .param("slackTs",slackTs).param("authorAccountId",authorAccountId).update();
+        """)
+                .param("workspaceId", workspaceId)
+                .param("connectionId", item.connectionId())
+                .param("itemId", item.itemId())
+                .param("teamId", teamId)
+                .param("slackChannelId", slackChannelId)
+                .param("slackThreadTs", slackThreadTs)
+                .param("slackTs", slackTs)
+                .param("authorAccountId", authorAccountId)
+                .update();
     }
 }

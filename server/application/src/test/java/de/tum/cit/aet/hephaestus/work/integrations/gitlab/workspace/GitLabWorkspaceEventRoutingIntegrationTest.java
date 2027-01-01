@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace;
 
-import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -85,10 +84,10 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.OfflineNetwork;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabDescendantGroupResponse;
@@ -123,7 +122,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.GitLabRepositoryS
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.GitLabScopeSync;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryAlreadyMonitoredException;
@@ -304,9 +302,6 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConnectionProblemRecorder connectionProblems;
-
-    @Autowired
-    private ItemIndexService itemWriter;
 
     @Autowired
     private ConnectionRepository connectionRepository;
@@ -1202,8 +1197,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         Project project = discoveredRepository();
         long projectId = project.getNativeId();
         long item = issueWithWords(connected, projectId);
-        long issue = Objects.requireNonNull(
-                eventJdbc.queryForObject("SELECT source_id FROM item WHERE id=?", Long.class, item));
+        long issue = StoredWorkFixtures.mirrorId(eventJdbc, connected.getId(), item);
         long own = connectionId(connected);
         var hook = registeredHooks.getLast();
         var second = new Connection(
@@ -1301,7 +1295,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow()
                 .getId();
         long item = Objects.requireNonNull(eventJdbc.queryForObject(
-                "SELECT id FROM item WHERE workspace_id=? AND source_id=? AND kind='scm.issue'",
+                "SELECT i.id FROM item i JOIN gitlab.issue w ON w.provider_id=i.server_id AND CAST(w.native_id AS text)=i.native_id WHERE i.workspace_id=? AND w.id=? AND i.kind='gitlab.work_item'",
                 Long.class,
                 connected.getId(),
                 issue));
@@ -1314,8 +1308,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         connectProject(target, connection, project.getPathWithNamespace(), project.getNativeId());
         long root = StoredWorkFixtures.selectPlace(target.getId(), connection, project.getId())
                 .itemId();
-        return StoredWorkFixtures.selectWork(target.getId(), root, issue)
-                .itemId();
+        return StoredWorkFixtures.selectWork(target.getId(), root, issue).itemId();
     }
 
     private void addWords(Workspace target, long item) {
@@ -1939,7 +1932,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow()
                 .getId();
         ReviewSettingsFixtures.select(workspaceId, ReviewScopeMode.SELECTED, ReviewScopeMode.ALL);
-        long repositoryItemId = StoredWorkFixtures.selectPlace(workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), project.getId())
+        long repositoryItemId = StoredWorkFixtures.selectPlace(
+                        workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), project.getId())
                 .itemId();
         practiceReviewRepositoryTargetRepository.save(
                 new ReviewScopeRepository(workspaceId, repositoryItemId, List.of()));
@@ -2077,11 +2071,11 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     private Optional<Long> shownItem(Workspace target, Project project) {
         return jdbc
                 .query(
-                        "SELECT id FROM item WHERE workspace_id = ? AND kind = ? AND source_id = ? AND removed_at IS NULL",
+                        "SELECT id FROM item WHERE workspace_id=? AND server_id=? AND native_id=? AND kind='gitlab.project' AND removed_at IS NULL",
                         (row, number) -> row.getLong(1),
                         target.getId(),
-                        ScmItemEvents.REPOSITORY.value(),
-                        project.getId())
+                        project.getProviderId(),
+                        Long.toString(project.getNativeId()))
                 .stream()
                 .findFirst();
     }

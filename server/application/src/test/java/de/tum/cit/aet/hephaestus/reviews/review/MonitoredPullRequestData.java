@@ -79,9 +79,11 @@ public class MonitoredPullRequestData {
     /** Another pull request through the same repository connection and author. */
     @Transactional
     public ReviewIntegrationData.Scenario another(ReviewIntegrationData.Scenario seed) {
-        var first = pulls.findById(Objects.requireNonNull(jdbc.queryForObject("""
+        var first = pulls.findById(Objects.requireNonNull(jdbc.queryForObject(
+                        """
                 SELECT id FROM github.pull_request WHERE provider_id=? AND CAST(native_id AS text)=?
-                """,Long.class,seed.item().getServerId(),seed.item().getNativeId()))).orElseThrow();
+                """, Long.class, seed.item().getServerId(), seed.item().getNativeId())))
+                .orElseThrow();
         var repository = first.getRepository();
         var place = new Place(
                 true,
@@ -109,7 +111,7 @@ public class MonitoredPullRequestData {
                 ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
                 "PUBLIC");
         StoredWorkFixtures.connect(jdbc, workspaceId, connectionId, place);
-        return pullRequest(seed,place,author,1,connectionId);
+        return pullRequest(seed, place, author, 1, connectionId);
     }
 
     private ReviewIntegrationData.Scenario pullRequest(
@@ -117,7 +119,7 @@ public class MonitoredPullRequestData {
         var work = StoredWorkFixtures.work(jdbc, place, true, number, "Standing work", "A monitored change.");
         if (author != null)
             jdbc.update("UPDATE " + work.table() + " SET author_id = ? WHERE id = ?", author.getId(), work.id());
-        var item = work.select(seed.workspace().getId(),connectionId);
+        var item = work.select(seed.workspace().getId(), connectionId);
         return new ReviewIntegrationData.Scenario(
                 seed.workspace(),
                 seed.account(),

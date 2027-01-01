@@ -1,12 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.integrations.scm;
 
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
-
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
@@ -14,6 +11,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewThreadContentSour
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredChange;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredDiscussion;
@@ -304,11 +302,12 @@ public class ChangeDiscussion {
     public Map<Long, ItemRef> admitted(
             ItemRef owner, ItemKind kind, long parent, List<Long> sources, SourceUsePurpose purpose) {
         if (sources.isEmpty()) return Map.of();
-        var connection=owner.connectionId();
-        if(connection==null) return Map.of();
-        var rows=selected.children(owner.workspaceId(),connection,parent,kind.value(),sources.toArray(Long[]::new));
-        var ids = new HashMap<ItemRef,Long>();
-        for(var row:rows) ids.put(new ItemRef(owner.workspaceId(),row.itemId(),kind,connection),row.rowId());
+        var connection = owner.connectionId();
+        if (connection == null) return Map.of();
+        var rows =
+                selected.children(owner.workspaceId(), connection, parent, kind.value(), sources.toArray(Long[]::new));
+        var ids = new HashMap<ItemRef, Long>();
+        for (var row : rows) ids.put(new ItemRef(owner.workspaceId(), row.itemId(), kind, connection), row.rowId());
         var refs = List.copyOf(ids.keySet());
         Map<Long, ItemRef> allowed = new HashMap<>();
         var checks = access.prepareChecks(refs, purpose, SourceReadAudience.PROCESSING);

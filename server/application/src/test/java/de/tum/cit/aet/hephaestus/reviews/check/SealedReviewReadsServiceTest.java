@@ -86,7 +86,7 @@ class SealedReviewReadsServiceTest extends BaseUnitTest {
         lenient().when(removals.held(eq(Removals.Held.CHECK), any())).thenReturn(Set.of());
         var item = new ItemRef(WORKSPACE, ITEM, new ItemKind(ItemKind.CAPTURED_BOARD), null);
         lenient()
-                .when(items.findSource(WORKSPACE, ItemKind.CAPTURED_BOARD, BOARD))
+                .when(items.findSubmission(WORKSPACE, ItemKind.CAPTURED_BOARD, BOARD))
                 .thenReturn(Optional.of(item));
         lenient()
                 .when(items.findAllIndexed(WORKSPACE, List.of(ITEM)))

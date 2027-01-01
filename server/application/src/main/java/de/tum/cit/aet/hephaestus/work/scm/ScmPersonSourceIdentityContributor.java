@@ -1,13 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.scm;
 
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
-
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.PersonSourceScope;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
@@ -84,7 +82,7 @@ public class ScmPersonSourceIdentityContributor implements SourcePeople {
                         AND p.id=v.pull_request_id
                     WHERE child.workspace_id=? AND child.kind='github.pull_request_review' AND v.id=?
                         AND parent.kind='github.pull_request' AND p.id=?
-                    """,(rs,row)->rs.getLong(1),workspaceId,sourceId,review.changeId());
+                    """, (rs, row) -> rs.getLong(1), workspaceId, sourceId, review.changeId());
             return parents.isEmpty()
                     ? List.of()
                     : identitiesForSource(workspaceId, ScmItemEvents.PULL_REQUEST.value(), parents.getFirst());
@@ -244,7 +242,7 @@ public class ScmPersonSourceIdentityContributor implements SourcePeople {
     /** Those of the sources that the workspace holds an item of. */
     private Set<Long> indexed(long workspaceId, String itemKind, Collection<Long> sourceIds) {
         if (sourceIds.isEmpty()) return Set.of();
-        return selections.held(workspaceId,itemKind,sourceIds.toArray(Long[]::new));
+        return selections.held(workspaceId, itemKind, sourceIds.toArray(Long[]::new));
     }
 
     /** The issues and pull requests among {@code items} whose repository is connected to the workspace. */

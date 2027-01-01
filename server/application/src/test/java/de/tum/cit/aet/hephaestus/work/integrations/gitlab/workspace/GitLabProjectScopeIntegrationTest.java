@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace;
 
-import de.tum.cit.aet.hephaestus.connections.integrations.SyncExecutionHandle;
-import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
@@ -39,6 +37,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitL
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabInstanceProperties;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabProofFixture;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -77,6 +76,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryScopeProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider;
+import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
@@ -541,7 +541,11 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
         Project stopped = repository(source, NATIVE_ID, NAME);
         syncTargets.reconcileSyncTargetIdentity(monitor(own, NATIVE_ID).getId(), NATIVE_ID, NAME);
         long root = itemWriter
-                .findNative(own.getId(), source.getId(), new ItemKind(ItemKind.GITLAB_PROJECT), Long.toString(NATIVE_ID))
+                .findNative(
+                        own.getId(),
+                        Objects.requireNonNull(source.getId()),
+                        new ItemKind(ItemKind.GITLAB_PROJECT),
+                        Long.toString(NATIVE_ID))
                 .orElseThrow();
         monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
         assertThat(projects.findById(stopped.getId())).isPresent();
@@ -1580,7 +1584,10 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     private ItemRef item(Workspace workspace, GitLabIssue issue, @Nullable Long connectionId) {
         var sourceRepository = Objects.requireNonNull(issue.getProject());
-        var repository = StoredWorkFixtures.selectPlace(workspace.getId(), connectionId == null ? WorkspaceTestFixtures.sourceId(workspace.getId()) : connectionId, sourceRepository.getId());
+        var repository = StoredWorkFixtures.selectPlace(
+                workspace.getId(),
+                connectionId == null ? WorkspaceTestFixtures.sourceId(workspace.getId()) : connectionId,
+                sourceRepository.getId());
         return StoredWorkFixtures.selectWork(workspace.getId(), repository.itemId(), issue.getId());
     }
 

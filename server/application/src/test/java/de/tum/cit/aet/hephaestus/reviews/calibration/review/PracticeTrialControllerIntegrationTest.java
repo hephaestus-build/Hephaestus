@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
@@ -418,7 +419,10 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
                     Objects.requireNonNull(jdbc.queryForObject(
                             "SELECT project_id FROM gitlab.merge_request WHERE id=?",
                             Long.class,
-                            scenario.item().getSourceId())));
+                            StoredWorkFixtures.mirrorId(
+                                    jdbc,
+                                    scenario.workspace().getId(),
+                                    scenario.item().getId()))));
         String connected =
                 type == IdentityProviderType.GITHUB ? "github.connected_repository" : "gitlab.connected_project";
         jdbc.update(

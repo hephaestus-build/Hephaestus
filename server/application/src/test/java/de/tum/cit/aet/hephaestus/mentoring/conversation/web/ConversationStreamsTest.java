@@ -91,7 +91,8 @@ class ConversationStreamsTest {
     @Test
     void shouldLimitTheOpenPagesOfOnePersonAndOpenNoneWhileTheServerStops() throws Exception {
         answers(null);
-        for (int page = 0; page < ConversationStreams.MAX_PER_PERSON; page++) streams.open(11, 7, "main", first, emitter());
+        for (int page = 0; page < ConversationStreams.MAX_PER_PERSON; page++)
+            streams.open(11, 7, "main", first, emitter());
         var more = emitter();
         assertThatThrownBy(() -> streams.open(11, 7, "main", first, more))
                 .isInstanceOfSatisfying(

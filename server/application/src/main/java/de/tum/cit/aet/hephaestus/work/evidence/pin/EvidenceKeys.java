@@ -38,8 +38,8 @@ final class EvidenceKeys {
         if (access.accountId() <= 0
                 || !access.audience().equals(EvidenceQuery.text(body, "audience"))
                 || !body.path("owner").equals(EvidenceService.JSON.valueToTree(owner))
-                || (access.ownerKind().equals("personal") && !access.ownerId().equals(Long.toString(access.accountId()))))
-            throw new SecurityException();
+                || (access.ownerKind().equals("personal")
+                        && !access.ownerId().equals(Long.toString(access.accountId())))) throw new SecurityException();
         return new CanonicalDigest()
                 .add("session")
                 .add(EvidenceService.JSON.writeValueAsString(access))

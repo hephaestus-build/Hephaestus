@@ -7,7 +7,8 @@ import org.springframework.data.repository.Repository;
 
 interface GitLabWorkRepository extends Repository<Item, Long> {
     record Origin(
-            long workId, long repositoryId,
+            long workId,
+            long repositoryId,
             long providerId,
             long projectId,
             long nativeId,

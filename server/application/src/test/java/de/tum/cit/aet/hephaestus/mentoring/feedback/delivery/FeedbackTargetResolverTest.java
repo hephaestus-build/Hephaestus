@@ -57,7 +57,7 @@ class FeedbackTargetResolverTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        stored(new WorkItems.Stored(2, "scm.pull_request", null));
+        stored(new WorkItems.Stored(2, "github.pull_request", null, null, null, null));
         when(reviews.target(1L, reviewId))
                 .thenReturn(Optional.of(new DeliveryTarget(
                         2L, "v1", null, ReviewOrigin.EVENT, ReviewKind.ITEM, MissingNode.getInstance())));
@@ -66,7 +66,7 @@ class FeedbackTargetResolverTest extends BaseUnitTest {
 
     @Test
     void shouldStopForWorkThatIsRemovedOrUnknownInTheWorkspace() {
-        stored(new WorkItems.Stored(2, "scm.pull_request", Instant.EPOCH));
+        stored(new WorkItems.Stored(2, "github.pull_request", Instant.EPOCH, null, null, null));
         assertReason(() -> resolver.resolve(feedback), FeedbackStopReason.ITEM_GONE);
 
         stored();
