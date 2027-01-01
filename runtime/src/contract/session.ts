@@ -101,6 +101,9 @@ export type Input =
 			effect: "NOTE" | "TURN" | "REVIEW" | "RECHECK" | "CLARIFY" | "WAKE";
 			version?: Id;
 			message?: Id;
+			messagePart?: Id;
+			messageMember?: Id;
+			messageVersion?: Id;
 			thread?: Id;
 			parent?: Id;
 			findings?: readonly { check: Id; finding: Id; version: Id }[];
