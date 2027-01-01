@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.Mess
 import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationContextFence;
@@ -58,7 +59,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMes
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService.SlackConversationInfo;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackHistory;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.sync.status.SlackIntegrationSyncRunner;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.sync.status.SlackSync;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -75,6 +76,7 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRequests;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRuns;
+import de.tum.cit.aet.hephaestus.work.sync.SyncTestSchedules;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
@@ -195,7 +197,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
 
     private final SlackRosterIdentityResolver identities = mock(SlackRosterIdentityResolver.class);
     private final MessageTeams teams = mock(MessageTeams.class);
-    private SlackIntegrationSyncRunner runner;
+    private SlackSync runner;
     private final SlackMessageService slack = mock(SlackMessageService.class);
 
     /** The channel's history as Slack holds it now; a read returns the messages of its range. */
@@ -286,7 +288,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
                 reconciler,
                 properties,
                 Clock.systemUTC());
-        runner = new SlackIntegrationSyncRunner(
+        runner = new SlackSync(
                 sync,
                 mock(SlackChannelMetadataRefresher.class),
                 mock(SlackChannelMemberSync.class),
@@ -432,7 +434,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
                 requests,
                 transactions,
                 new TaskExecutorAdapter(Runnable::run),
-                List.of(runner),
+                SyncTestSchedules.of(sources, Map.of(IntegrationKind.SLACK, runner)),
                 new SimpleMeterRegistry());
         final SlackChannelSyncRequest listener = new SlackChannelSyncRequest(teams, channels, queue);
 
@@ -473,8 +475,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
         var properties = new SlackSyncProperties("-", 10, 15, Duration.ZERO, true, 5, true, 10);
         var metadata = new SlackChannelMetadataRefresher(writes, channels, slack, consentService);
         var historySync = mock(SlackChannelHistorySyncService.class);
-        runner = new SlackIntegrationSyncRunner(
-                historySync, metadata, mock(SlackChannelMemberSync.class), teams, channels, properties);
+        runner = new SlackSync(historySync, metadata, mock(SlackChannelMemberSync.class), teams, channels, properties);
         when(slack.lookupConversationDetailed(workspaceId, CHANNEL)).thenAnswer(call -> {
             var old = connectionRows.findById(connection.connectionId()).orElseThrow();
             ConnectionFixtures.reachState(old, ConnectionState.DISCONNECTED);
@@ -560,7 +561,8 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
         verify(slack).fetchMemberPage(eq(connection), eq(CHANNEL), any(), anyInt());
         verify(slack, times(2)).fetchHistoryPage(eq(connection), eq("C2"), anyString(), anyString(), any(), anyInt());
         verify(slack).fetchHistoryPage(eq(connection), eq("C3"), anyString(), anyString(), any(), anyInt());
-        assertThat(runner.sourcesWait(workspaceId, connection.connectionId())).isFalse();
+        assertThat(runner.sourcesWait(new Receiver(workspaceId, connection.connectionId())))
+                .isFalse();
     }
 
     private void stopDuringPage(Server first, String id, String oldest, HistoryPage retry) {
@@ -736,7 +738,8 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
         assertThat(onlyJob().getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED_WITH_WARNINGS);
         assertThat(channels.findById(channel.getId()).orElseThrow().getLastSyncError())
                 .isNotBlank();
-        assertThat(runner.sourcesWait(workspaceId, connection.connectionId())).isFalse();
+        assertThat(runner.sourcesWait(new Receiver(workspaceId, connection.connectionId())))
+                .isFalse();
     }
 
     @Test
@@ -752,12 +755,14 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
         addChannel(OTHER_TEAM, "C2");
         var failed = addChannel(TEAM, "C3");
         channels.recordHistorySyncError(workspaceId, failed.getSlackChannelId(), "Failed");
-        assertThat(runner.sourcesWait(workspaceId, connection.connectionId())).isTrue();
+        assertThat(runner.sourcesWait(new Receiver(workspaceId, connection.connectionId())))
+                .isTrue();
 
         new Server().queue.tick();
 
         assertThat(onlyJob().getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED);
-        assertThat(runner.sourcesWait(workspaceId, connection.connectionId())).isFalse();
+        assertThat(runner.sourcesWait(new Receiver(workspaceId, connection.connectionId())))
+                .isFalse();
         verify(slack, never()).fetchHistoryPage(eq(connection), eq("C2"), anyString(), anyString(), any(), anyInt());
         verify(slack, never()).fetchHistoryPage(eq(connection), eq("C3"), anyString(), anyString(), any(), anyInt());
     }
