@@ -3,7 +3,7 @@ import { type ErrorComponentProps, useRouter } from "@tanstack/react-router";
 import { PageError, type PageErrorProps } from "@/components/patterns/status/PageError";
 import { problemIsRetryable, problemStatusOf, requestIdOf } from "@/lib/problem-detail";
 
-import { isStaleBuildError } from "./stale-build";
+import { isStaleBuildError } from "@/runtime/errors/stale-build";
 
 /**
  * What a route shows when its guard, its loader or its component throws.

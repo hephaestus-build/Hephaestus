@@ -185,6 +185,3 @@ lib/hooks/use-evidence.ts imports domain/evidence/readers.ts | Separate the prod
 lib/page-tools/openable-pages.ts imports app/shell/commands/command-list.ts | Pass the shell dependency from the route.
 lib/running-build.ts imports domain/items/source-links.ts | Separate the product rule from the shared helper.
 routes/_authenticated/w/$workspaceSlug/admin/integrations/-FigmaConnection.tsx imports integrations/figma/components/FileSelection.tsx | Keep tool details behind the integration lookup or connection controls.
-runtime/errors/RouteError.tsx imports components/patterns/status/PageError.tsx | Move the view into the layer that renders it.
-runtime/route-code.ts imports domain/navigation/navigation-entry.ts | Separate the product rule from the shared helper.
-runtime/route-code.ts imports domain/navigation/page-view.ts | Separate the product rule from the shared helper.
