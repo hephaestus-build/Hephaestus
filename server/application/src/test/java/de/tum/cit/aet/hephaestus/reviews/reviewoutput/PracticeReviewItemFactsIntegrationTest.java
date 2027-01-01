@@ -71,7 +71,7 @@ class PracticeReviewItemFactsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldListOnlyWorkspaceItemsAndApplyTheKindFilter() {
         data.scenario();
-        get("/practices/items?itemKind=scm.pull_request")
+        get("/practices/items?itemKind=github.pull_request")
                 .expectStatus()
                 .isOk()
                 .expectBody()
@@ -79,7 +79,7 @@ class PracticeReviewItemFactsIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(1)
                 .jsonPath("$.content[0].id")
                 .isEqualTo(scenario.item().getId().toString());
-        get("/practices/items?itemKind=scm.repository")
+        get("/practices/items?itemKind=github.repository")
                 .expectStatus()
                 .isOk()
                 .expectBody()

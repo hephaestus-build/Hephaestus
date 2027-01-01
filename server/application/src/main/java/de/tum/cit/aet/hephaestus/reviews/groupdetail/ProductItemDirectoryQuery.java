@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.Objects;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
@@ -24,7 +25,14 @@ public class ProductItemDirectoryQuery {
     private final ProductReferenceQuery references;
 
     public Page<ItemRefDTO> list(long workspaceId, @Nullable String kind, Pageable pageable) {
-        var selected = kind == null ? null : new ItemKind(kind).value();
+        return page(workspaceId, kind == null ? null : Set.of(new ItemKind(kind).value()), pageable);
+    }
+
+    public Page<ItemRefDTO> repositories(long workspaceId, Pageable pageable) {
+        return page(workspaceId, Set.of(ItemKind.GITHUB_REPOSITORY, ItemKind.GITLAB_PROJECT), pageable);
+    }
+
+    private Page<ItemRefDTO> page(long workspaceId, @Nullable Set<String> selected, Pageable pageable) {
         var request = pageable.isPaged() ? pageable : PageRequest.of(0, Integer.MAX_VALUE);
         var result = items.directory(workspaceId, selected, request.getPageNumber(), request.getPageSize());
         var page = new PageImpl<>(result.ids(), pageable, result.total());
