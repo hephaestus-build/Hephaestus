@@ -2,14 +2,14 @@ import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 import * as x from "@/integrations/slack/foundations/fixtures";
 
-import { slackSurface } from "@/stories/integrations/slack-surface";
+import { partDocs, sampleSurface } from "@/integrations/slack/foundations/Lifecycle/notes";
 import { Avatar } from "./Avatar";
 
 const meta = preview.meta({
 	component: Avatar,
 	args: { person: x.iza },
-	decorators: [slackSurface],
-	parameters: { layout: "centered" },
+	decorators: [sampleSurface],
+	parameters: { layout: "centered", docs: partDocs("Avatar") },
 });
 export const Default = meta.story();
 export const Active = meta.story({ args: { presence: "Active" } });

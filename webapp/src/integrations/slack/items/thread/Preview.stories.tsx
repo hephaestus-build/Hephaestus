@@ -5,11 +5,13 @@ import * as x from "@/integrations/slack/foundations/fixtures";
 import { NativePreview } from "./Preview";
 import { messageReference } from "./reference-fixtures";
 
+import { partDocs } from "@/integrations/slack/foundations/Lifecycle/notes";
+
 const meta = preview.meta({
 	component: NativePreview,
 	args: { ...x.messageTarget },
 	subcomponents: { ItemReference },
-	parameters: { layout: "padded" },
+	parameters: { layout: "padded", docs: partDocs("MessagePreview") },
 });
 const inHephaestus = () => <ItemReference {...messageReference("preview")} />;
 export const Default = meta.story({ render: inHephaestus });

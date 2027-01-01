@@ -13,6 +13,10 @@ The illustration uses #1D1C1D for text, #F6F6F6 behind a highlighted message and
 The [compact example](https://slack.zendesk.com/hc/article_attachments/32818630763155) puts the time before the name.
 The [dark mode image](https://d34u8crftukxnk.cloudfront.net/slackpress/prod/sites/6/Dark-Mode-Transparent.png) in [Slack’s desktop announcement](https://slack.com/blog/productivity/dark-mode-for-slack-desktop) supplied #1A1D21 and #D1D2D3.
 The [mention example](https://slack.zendesk.com/hc/article_attachments/32816823866003) shows a dotted outline and question mark.
+The [Activity demonstration](https://slack.zendesk.com/hc/article_attachments/48480204365459) shows the photo and event icon in each view.
+The [modal illustration](https://docs.slack.dev/assets/images/modal-errors-33e61a7c021c14a6f24f451787f1b5ff.png) shows 36 px inputs and a validation message under the field at half resolution.
+The [App Home diagram](https://docs.slack.dev/assets/images/app_home_abstract-f4c341508b05b02d5fb0aac5a7ad61ba.png) shows the tab order.
+The [huddle demonstration](https://slack.zendesk.com/hc/article_attachments/32816824300051) shows a shared screen alongside participants.
 The story examples use newer message spacing and larger reply portraits.
 Other colors and the size of controls in the illustrations are estimates.
 

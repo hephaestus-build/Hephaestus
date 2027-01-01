@@ -1,13 +1,13 @@
 import preview from "#.storybook/preview";
 
-import { slackSurface } from "@/stories/integrations/slack-surface";
+import { partDocs, sampleSurface } from "@/integrations/slack/foundations/Lifecycle/notes";
 import { Mention } from "./Mention";
 
 const meta = preview.meta({
 	component: Mention,
 	args: { text: "@Iza Mora" },
-	decorators: [slackSurface],
-	parameters: { layout: "centered" },
+	decorators: [sampleSurface],
+	parameters: { layout: "centered", docs: partDocs("Mention") },
 });
 export const Default = meta.story();
 export const Attention = meta.story({ args: { kind: "attention" } });

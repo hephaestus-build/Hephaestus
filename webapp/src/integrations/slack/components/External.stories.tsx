@@ -1,13 +1,13 @@
 import preview from "#.storybook/preview";
 
-import { slackSurface } from "@/stories/integrations/slack-surface";
+import { partDocs, sampleSurface } from "@/integrations/slack/foundations/Lifecycle/notes";
 import { External } from "./External";
 
 const meta = preview.meta({
 	component: External,
 	args: { organization: "Ridge Transit" },
-	decorators: [slackSurface],
-	parameters: { layout: "padded" },
+	decorators: [sampleSurface],
+	parameters: { layout: "padded", docs: partDocs("External") },
 });
 export const Default = meta.story();
 

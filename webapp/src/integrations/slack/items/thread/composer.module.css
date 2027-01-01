@@ -1,0 +1,105 @@
+.wrapper {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--sl-space-5);
+	container-type: inline-size;
+	inline-size: 100%;
+}
+.composer {
+	border: var(--sl-line-1) solid var(--control);
+	background: var(--input);
+	border-radius: var(--sl-radius-12);
+	min-height: var(--sl-size-composer);
+	align-content: space-between;
+	padding: var(--sl-space-12);
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--sl-space-12);
+}
+.composer[data-focused="true"] {
+	border-color: var(--sl-dialog-field-line);
+}
+.entry {
+	white-space: pre-wrap;
+}
+.composer[data-focused="true"][data-has-text="false"] .entry::before,
+.composer[data-focused="true"][data-has-text="true"] .entry::after {
+	content: "";
+	border-inline-start: var(--sl-line-1) solid var(--ink);
+}
+.placeholder {
+	color: var(--meta);
+}
+.tools,
+.media,
+.send,
+.plus,
+.box {
+	display: flex;
+	align-items: center;
+}
+.tools {
+	flex-wrap: wrap;
+	gap: var(--sl-space-12);
+	color: var(--meta);
+}
+.plus {
+	background: var(--soft);
+	border-radius: 50%;
+	padding: var(--sl-space-4);
+}
+.media {
+	border-inline-start: var(--sl-line-1) solid var(--edge);
+	gap: var(--sl-space-12);
+	padding-inline-start: var(--sl-space-10);
+}
+.send {
+	margin-inline-start: auto;
+	border-radius: var(--sl-radius-4);
+	gap: var(--sl-space-6);
+	padding: var(--sl-space-5) var(--sl-space-6);
+}
+.send svg + svg {
+	border-inline-start: var(--sl-line-1) solid currentColor;
+	padding-inline-start: var(--sl-space-3);
+}
+.composer[data-has-text="true"] .send {
+	background: var(--positive);
+	color: var(--white);
+}
+.box {
+	width: var(--sl-size-dot);
+	height: var(--sl-size-dot);
+	border: var(--sl-line-1) solid var(--meta);
+	border-radius: var(--sl-radius-3);
+	justify-content: center;
+}
+.box[data-checked="true"] {
+	background: var(--action);
+	border-color: transparent;
+	color: var(--white);
+}
+@container (max-width:18rem) {
+	.media {
+		display: none;
+	}
+	.tools {
+		gap: var(--sl-space-9);
+	}
+}
+@container (max-width:12rem) {
+	.tools > u {
+		display: none;
+	}
+}
+
+.wrapper[data-kind="reply"] .composer {
+	min-height: var(--sl-size-reply-composer);
+}
+.wrapper[data-register="compact"] .composer {
+	min-height: 0;
+	padding: var(--sl-space-6);
+}
+.wrapper[data-kind="reply"] .media {
+	display: none;
+}

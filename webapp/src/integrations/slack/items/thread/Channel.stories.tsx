@@ -4,14 +4,14 @@ import * as x from "@/integrations/slack/foundations/fixtures";
 import { SlackChannel } from "./Channel";
 import { ChannelName } from "./ChannelName";
 
-import { slackSurface } from "@/stories/integrations/slack-surface";
+import { partDocs, sampleSurface } from "@/integrations/slack/foundations/Lifecycle/notes";
 
 const meta = preview.meta({
 	component: SlackChannel,
 	subcomponents: { ChannelName },
 	args: { channel: { ...x.maps, mentions: 3 } },
-	decorators: [slackSurface],
-	parameters: { layout: "padded" },
+	decorators: [sampleSurface],
+	parameters: { layout: "padded", docs: partDocs("Channel") },
 });
 export const Default = meta.story();
 export const Private = meta.story({

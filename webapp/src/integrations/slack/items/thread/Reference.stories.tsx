@@ -1,11 +1,12 @@
 import preview from "#.storybook/preview";
 import { ItemReference } from "@/integrations/items/ItemReference";
+import { partDocs } from "@/integrations/slack/foundations/Lifecycle/notes";
 import { messageReference } from "./reference-fixtures";
 
 const meta = preview.meta({
 	component: ItemReference,
 	args: messageReference("short"),
-	parameters: { layout: "padded" },
+	parameters: { layout: "padded", docs: partDocs("Reference") },
 	render: (args) => (
 		<p className="text-sm">
 			Nell explained the change in <ItemReference {...args} />.

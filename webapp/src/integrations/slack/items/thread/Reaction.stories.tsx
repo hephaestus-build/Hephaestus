@@ -1,17 +1,17 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 import * as x from "@/integrations/slack/foundations/fixtures";
-import { SlackReactions } from "./Message";
+import { SlackReactions, ReactionDetail } from "./Message";
 import { ReactionPill } from "./Reaction";
 
-import { slackSurface } from "@/stories/integrations/slack-surface";
+import { partDocs, sampleSurface } from "@/integrations/slack/foundations/Lifecycle/notes";
 
 const meta = preview.meta({
 	component: SlackReactions,
-	subcomponents: { ReactionPill },
+	subcomponents: { ReactionPill, ReactionDetail },
 	args: { items: x.broadcast.reactions },
-	decorators: [slackSurface],
-	parameters: { layout: "padded" },
+	decorators: [sampleSurface],
+	parameters: { layout: "padded", docs: partDocs("Reaction") },
 });
 export const Default = meta.story();
 export const Empty = meta.story({ args: { items: [] } });
@@ -59,4 +59,26 @@ export const Many = meta.story({
 export const Removed = meta.story({
 	parameters: { layout: "centered" },
 	render: () => <ReactionPill reaction={{ emoji: x.emoji.heart, count: 0 }} />,
+});
+const partial = { emoji: x.emoji.eyes, count: 12 };
+export const Details = meta.story({
+	render: ({ register }) => (
+		<ReactionDetail reaction={partial} register={register} names={[x.iza.name, x.nori.name]} />
+	),
+});
+export const NoNames = meta.story({
+	render: ({ register }) => <ReactionDetail reaction={partial} register={register} names={[]} />,
+});
+export const AllNames = meta.story({
+	render: ({ register }) => (
+		<ReactionDetail
+			reaction={x.watching}
+			register={register}
+			names={[x.iza.name, x.teo.name, x.nori.name]}
+		/>
+	),
+});
+export const DetailsReflow = meta.story({
+	...Details.input,
+	globals: { viewport: { value: "reflow" } },
 });

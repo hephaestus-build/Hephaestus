@@ -1,13 +1,13 @@
 import preview from "#.storybook/preview";
 import { Mark } from "./Mark";
 
-import { slackSurface } from "@/stories/integrations/slack-surface";
+import { partDocs, sampleSurface } from "@/integrations/slack/foundations/Lifecycle/notes";
 
 const meta = preview.meta({
 	component: Mark,
 	args: { size: 32, "aria-hidden": false },
-	decorators: [slackSurface],
-	parameters: { layout: "centered" },
+	decorators: [sampleSurface],
+	parameters: { layout: "centered", docs: partDocs("Mark") },
 });
 export const Default = meta.story();
 export const Small = meta.story({ globals: { viewport: { value: "reflow" } }, args: { size: 12 } });

@@ -2,7 +2,7 @@ import preview from "#.storybook/preview";
 import * as x from "@/integrations/slack/foundations/fixtures";
 import { SlackPerson } from "./Person";
 
-import { slackSurface } from "@/stories/integrations/slack-surface";
+import { partDocs, sampleSurface } from "@/integrations/slack/foundations/Lifecycle/notes";
 
 const meta = preview.meta({
 	component: SlackPerson,
@@ -15,8 +15,8 @@ const meta = preview.meta({
 			localTime: "9:08 AM",
 		},
 	},
-	decorators: [slackSurface],
-	parameters: { layout: "padded" },
+	decorators: [sampleSurface],
+	parameters: { layout: "padded", docs: partDocs("Profile") },
 });
 export const Default = meta.story();
 export const Guest = meta.story({ args: { person: { ...x.teo, role: "Single-Channel Guest" } } });

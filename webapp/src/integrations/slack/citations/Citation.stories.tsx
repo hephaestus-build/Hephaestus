@@ -5,11 +5,13 @@ import * as x from "@/integrations/slack/foundations/fixtures";
 import { NativeEvidence } from "@/integrations/slack/items/thread/Preview";
 import { messageReference } from "@/integrations/slack/items/thread/reference-fixtures";
 
+import { partDocs } from "@/integrations/slack/foundations/Lifecycle/notes";
+
 const meta = preview.meta({
 	component: NativeEvidence,
 	args: { ...x.messageTarget },
 	subcomponents: { ItemReference },
-	parameters: { layout: "padded" },
+	parameters: { layout: "padded", docs: partDocs("MessageEvidence") },
 });
 const inHephaestus = () => <ItemReference {...messageReference("evidence")} />;
 export const Default = meta.story({ render: inHephaestus });

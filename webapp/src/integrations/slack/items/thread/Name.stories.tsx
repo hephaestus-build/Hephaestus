@@ -1,14 +1,14 @@
 import preview from "#.storybook/preview";
 import * as x from "@/integrations/slack/foundations/fixtures";
 
-import { slackSurface } from "@/stories/integrations/slack-surface";
+import { partDocs, sampleSurface } from "@/integrations/slack/foundations/Lifecycle/notes";
 import { Name } from "./Name";
 
 const meta = preview.meta({
 	component: Name,
 	args: { person: x.iza },
-	decorators: [slackSurface],
-	parameters: { layout: "centered" },
+	decorators: [sampleSurface],
+	parameters: { layout: "centered", docs: partDocs("Name") },
 });
 export const Default = meta.story();
 export const App = meta.story({ args: { person: x.app } });

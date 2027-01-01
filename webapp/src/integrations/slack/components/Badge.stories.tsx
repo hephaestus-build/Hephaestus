@@ -1,13 +1,13 @@
 import preview from "#.storybook/preview";
 
-import { slackSurface } from "@/stories/integrations/slack-surface";
+import { partDocs, sampleSurface } from "@/integrations/slack/foundations/Lifecycle/notes";
 import { Badge } from "./Badge";
 
 const meta = preview.meta({
 	component: Badge,
 	args: { kind: "App" },
-	decorators: [slackSurface],
-	parameters: { layout: "centered" },
+	decorators: [sampleSurface],
+	parameters: { layout: "centered", docs: partDocs("Badge") },
 });
 export const Default = meta.story();
 export const Workflow = meta.story({ args: { kind: "Workflow" } });

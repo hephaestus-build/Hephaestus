@@ -1,11 +1,12 @@
 import { cn } from "cn";
-import { CircleHelpIcon, MessageSquareOffIcon, Trash2Icon } from "lucide-react";
+import { CircleCheckIcon, CircleHelpIcon, MessageSquareOffIcon, Trash2Icon } from "lucide-react";
 import type { NativeState } from "@/integrations/define-integration";
 import {
 	Broadcast,
 	Channel,
 	ChannelArchive,
 	Connect,
+	Huddle,
 	Message,
 	Private,
 	Schedule,
@@ -32,4 +33,8 @@ export const channelState = {
 	private: { label: "Private channel", icon: Private, ink: cn(s.text) },
 	shared: { label: "Slack Connect", icon: Connect, ink: cn(s.text) },
 	archived: { label: "Archived", icon: ChannelArchive, ink: muted },
+} satisfies Record<string, NativeState>;
+export const huddleState = {
+	live: { label: "Huddle in progress", icon: Huddle, ink: cn(s.green) },
+	ended: { label: "Huddle ended", icon: CircleCheckIcon, ink: muted },
 } satisfies Record<string, NativeState>;
