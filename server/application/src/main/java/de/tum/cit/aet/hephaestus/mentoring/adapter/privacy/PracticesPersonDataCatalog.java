@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RunningActions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
-import de.tum.cit.aet.hephaestus.ai.contract.PersonalConversations;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.CopiedIdentityMatch;
 import de.tum.cit.aet.hephaestus.mentoring.export.ConversationAccountErasure;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCheckErasure;
@@ -91,7 +90,7 @@ import tools.jackson.databind.node.ObjectNode;
             @PersonDataStores.Dependent(table = "evidence", store = "review_check")
         })
 public class PracticesPersonDataCatalog
-        implements PersonDataCatalog.ConversationStores, PersonalConversations, ConversationAccountErasure {
+        implements PersonDataCatalog.ConversationStores, ConversationAccountErasure {
     /** Whether a finding {@code s} of the check {@code check} meets the condition, seen or not. */
     private static String aFindingOf(String check, String condition) {
         return "EXISTS(SELECT 1 FROM finding s WHERE s.workspace_id=" + check + ".workspace_id AND s.check_id=" + check
@@ -235,14 +234,6 @@ public class PracticesPersonDataCatalog
     private final ConversationContextLocks context;
     private final OwnerScope owners;
     private final ErasedPlanWords planWords;
-
-    @Override
-    public Set<UUID> reviewIds(long accountId) {
-        return Set.copyOf(jdbc.query(
-                "SELECT DISTINCT review_id FROM feedback WHERE person_account_id=:account",
-                Map.of("account", accountId),
-                (row, n) -> Objects.requireNonNull(row.getObject(1, UUID.class))));
-    }
 
     @Override
     public void eraseAccount(long accountId) {

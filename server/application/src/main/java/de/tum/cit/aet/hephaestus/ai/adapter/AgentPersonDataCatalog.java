@@ -7,14 +7,12 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingJdbcPersonDataStore;
-import de.tum.cit.aet.hephaestus.ai.contract.PersonalConversations;
 import de.tum.cit.aet.hephaestus.ai.contract.PersonalReviews;
 import de.tum.cit.aet.hephaestus.ai.contract.ReportDrafts;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -36,7 +34,6 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final PersonalReviews reviews;
-    private final PersonalConversations conversations;
     private final ReportDrafts reports;
 
     @Override
@@ -119,9 +116,8 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
         public PersonDataSelection select(PersonScope scope) {
             Long account = scope.accountId();
             var drafts = account == null ? Set.<UUID>of() : reports.draftIds(account);
-            var reviewIds = new HashSet<>(reviews.reviewIds(
-                    scope.accountId(), scope.scmArtifactIds(), scope.conversationIds(), scope.outlineDocumentIds()));
-            if (account != null) reviewIds.addAll(conversations.reviewIds(account));
+            var reviewIds = reviews.reviewIds(
+                    account, scope.scmArtifactIds(), scope.conversationIds(), scope.outlineDocumentIds());
             var parameters = new HashMap<String, Object>();
             parameters.put("reviews", new SqlArrayValue("uuid", reviewIds.toArray()));
             parameters.put("drafts", new SqlArrayValue("uuid", drafts.toArray()));
