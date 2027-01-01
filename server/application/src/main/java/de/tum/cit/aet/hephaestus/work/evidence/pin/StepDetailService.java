@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.StepDetails;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -36,7 +37,7 @@ class StepDetailService implements StepDetails {
             List<KeptDetail> continued) {
         long workspace = access.workspaceId();
         byte[] bytes = part.text().getBytes(StandardCharsets.UTF_8);
-        if (bytes.length == 0 || bytes.length > EvidenceObjects.MAX_BYTES) throw EvidenceQuery.invalid();
+        if (bytes.length == 0 || bytes.length > ObjectKey.CAPACITY) throw EvidenceQuery.invalid();
         var request =
                 new CanonicalDigest().add(part.digest()).addInt(part.parts()).add(part.text());
         for (var text : continued) request.add(text.runId().toString()).add(text.id());
@@ -48,8 +49,9 @@ class StepDetailService implements StepDetails {
             String key = EvidenceKeys.detailKey(runId, part.id(), part.part());
             var existing = index.find(workspace, key);
             UUID id = existing.map(ArtifactIndex.Stored::id).orElseGet(UUID::randomUUID);
+            ArtifactIndex.Metadata metadata;
             if (existing.isPresent()) {
-                var metadata = existing.orElseThrow().metadata();
+                metadata = existing.orElseThrow().metadata();
                 if (metadata == null) throw new IllegalArgumentException("gone");
                 if (!input.equals(metadata.requestDigest())) throw new IllegalArgumentException("conflict");
                 if (existing.orElseThrow().state().equals("ready")) return;
@@ -69,7 +71,7 @@ class StepDetailService implements StepDetails {
                         .put("id", part.id())
                         .put("digest", part.digest())
                         .put("parts", part.parts());
-                var metadata = new ArtifactIndex.Metadata(
+                metadata = new ArtifactIndex.Metadata(
                         input,
                         ArtifactIndex.DETAIL,
                         reference,
@@ -84,7 +86,15 @@ class StepDetailService implements StepDetails {
             for (var text : continued(workspace, continued)) origins.add(text.id());
             index.addPeopleOf(workspace, id, origins);
             // The reply of an earlier PUT can be lost after the bucket stored the object.
-            String version = store.recover(workspace, id).orElseGet(() -> store.put(workspace, id, bytes));
+            var recovered = store.recover(workspace, id);
+            String version;
+            if (recovered.isPresent()) {
+                version = recovered.get();
+                var kept = metadata.key().get(store, workspace, id, version, metadata.bytes());
+                if (!Arrays.equals(kept, bytes)) throw new IllegalStateException("Conflicting detail");
+            } else {
+                version = metadata.key().put(store, workspace, id, bytes);
+            }
             evidence.check(access, origin);
             // A source can be removed during the PUT. Its removal reaches this row only after `begin`.
             continued(workspace, continued);
@@ -137,11 +147,12 @@ class StepDetailService implements StepDetails {
                     return new Detail("unavailable", null);
                 parts = metadata.pin().path("parts").asInt();
                 text.append(new String(
-                        evidence.storage().get(workspace, row.id(), version, metadata.bytes()),
+                        metadata.key().get(evidence.storage(), workspace, row.id(), version, metadata.bytes()),
                         StandardCharsets.UTF_8));
             }
             String value = text.toString();
             if (!CanonicalDigest.sha256Hex(value).equals(digest)) return new Detail("unavailable", null);
+            evidence.pinned(access, reviewId, runId, pin);
             return new Detail("available", value);
         } catch (SecurityException denied) {
             return new Detail("unavailable", null);

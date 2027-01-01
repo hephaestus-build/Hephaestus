@@ -44,7 +44,10 @@ void test("reject ambiguous identity, mixed trials and traversal before reads", 
 	]) {
 		assert.equal(start.safeParse({ ...assignment, ...bad }).success, false);
 	}
+	assert.ok(query.safeParse({ op: "source", scope: "plan.fields" }).success);
 	for (const bad of [
+		{ op: "source", scope: " " },
+		{ op: "source", scope: "x".repeat(513) },
 		{ op: "list", root: "../x" },
 		{ op: "range", path: "a", from: 5, to: 1 },
 		{ op: "source", scope: "record", pin },

@@ -243,7 +243,7 @@ await test("a missing capture cannot pass any shipped check", async () => {
 	for (const key of allWorkflows) {
 		const missing = Object.fromEntries(
 			["record", "commits", "discussion", "issues", "change", "document", "decisions"].map(
-				(scope) => [scope, "withheld"],
+				(scope) => [scope, "withheld"] as const,
 			),
 		);
 		const result = await run(key, missing);

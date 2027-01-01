@@ -29,6 +29,8 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
         @Nullable
         UUID getReviewId();
 
+        byte @Nullable [] getObjectKey();
+
         String[] getSources();
 
         Long[] getPeople();
@@ -62,11 +64,13 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
             String requestKey,
             Instant expiresAt,
             String metadata,
-            @Nullable UUID reviewId) {}
+            @Nullable UUID reviewId,
+            byte[] objectKey,
+            boolean receipt) {}
 
     @NativeQuery("""
             SELECT a.id,a.expires_at AS expiresAt,a.state,a.object_version AS objectVersion,
-              CAST(a.metadata AS text) AS metadata,a.review_id AS reviewId,
+              CAST(a.metadata AS text) AS metadata,a.review_id AS reviewId,a.object_key AS objectKey,
               ARRAY(SELECT d.source_key FROM artifact_dependency d
                     WHERE d.workspace_id=a.workspace_id AND d.artifact_id=a.id AND d.source_key IS NOT NULL
                       AND d.ordinal<""" + ArtifactDependency.FIRST_ADDED + """
@@ -98,9 +102,10 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
     @Modifying
     @NativeQuery("""
             WITH inserted AS (
-                INSERT INTO artifact(workspace_id,id,request_key,state,created_at,expires_at,metadata,review_id)
-                VALUES (:workspaceId,:#{#copy.id()},:#{#copy.requestKey()},'pending',now(),:#{#copy.expiresAt()},
-                        CAST(:#{#copy.metadata()} AS jsonb),CAST(:#{#copy.reviewId()} AS uuid))
+                INSERT INTO artifact(workspace_id,id,request_key,state,created_at,expires_at,metadata,review_id,object_key)
+                VALUES (:workspaceId,:#{#copy.id()},:#{#copy.requestKey()},
+                        CASE WHEN :#{#copy.receipt()} THEN 'ready' ELSE 'pending' END,now(),:#{#copy.expiresAt()},
+                        CAST(:#{#copy.metadata()} AS jsonb),CAST(:#{#copy.reviewId()} AS uuid),:#{#copy.objectKey()})
                 ON CONFLICT (workspace_id,request_key) DO NOTHING
                 RETURNING workspace_id,id
             )
@@ -116,6 +121,13 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
             @Param("copy") Reservation copy,
             @Param("sources") String[] sources,
             @Param("accounts") Long[] accounts);
+
+    @NativeQuery("""
+            SELECT CAST(metadata->'pin' AS text) FROM artifact WHERE workspace_id=:workspaceId
+              AND state='ready' AND metadata->>'authority'=:authority AND expires_at>clock_timestamp()
+            ORDER BY created_at,id
+            """)
+    List<String> reads(@Param("workspaceId") long workspaceId, @Param("authority") String authority);
 
     /** Adds people to the copy whom it does not name yet. */
     @Modifying
@@ -150,7 +162,7 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
     @Modifying
     @NativeQuery("""
             UPDATE artifact SET state='ready',object_version=:version
-            WHERE workspace_id=:workspaceId AND id=:id AND state='pending' AND expires_at>now()
+            WHERE workspace_id=:workspaceId AND id=:id AND state='pending' AND object_key IS NOT NULL AND expires_at>clock_timestamp()
             """)
     int publish(@Param("workspaceId") long workspaceId, @Param("id") UUID id, @Param("version") String version);
 
@@ -167,7 +179,8 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
               WHERE NOT due.keep_link AND d.workspace_id=due.workspace_id AND d.artifact_id=due.id
             )
             UPDATE artifact a SET state=CASE WHEN :expired THEN 'expired' ELSE 'deleted' END,
-                   metadata=NULL,object_version=NULL,
+                   erased_at=CASE WHEN a.object_version IS NULL AND a.state='ready' THEN now() ELSE a.erased_at END,
+                   metadata=NULL,object_version=NULL,object_key=NULL,
                    review_id=CASE WHEN due.keep_link THEN a.review_id END
             FROM due WHERE a.workspace_id=due.workspace_id AND a.id=due.id
             """)

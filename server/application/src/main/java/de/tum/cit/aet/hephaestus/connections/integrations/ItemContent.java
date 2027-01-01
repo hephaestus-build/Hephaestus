@@ -3,8 +3,10 @@ package de.tum.cit.aet.hephaestus.connections.integrations;
 import java.net.URI;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.modulith.NamedInterface;
 
 /** Parts in reading order. An attachment is a native reference, never an authenticated URL. */
+@NamedInterface(name = "integrations", propagate = false)
 public record ItemContent(String item, String version, List<Part> parts) {
     public ItemContent {
         parts = List.copyOf(parts);
