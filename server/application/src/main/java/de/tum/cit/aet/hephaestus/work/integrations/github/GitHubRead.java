@@ -179,6 +179,13 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
     }
 
     @Override
+    public ImageRead image(ItemAccess<Scope> access, Address address) {
+        if (!address.part().equals("repository")) return Gap.UNSUPPORTED;
+        var row = selected(access, address).orElse(null);
+        return row == null ? Gap.REFUSED : files.image(tree(row), address);
+    }
+
+    @Override
     public Answer open(ItemAccess<Scope> access, Address address) {
         var row = selected(access, address).orElse(null);
         if (row == null) return Gap.REFUSED;

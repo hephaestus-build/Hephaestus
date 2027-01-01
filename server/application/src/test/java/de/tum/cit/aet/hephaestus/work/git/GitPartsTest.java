@@ -24,6 +24,10 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Base64;
+import java.util.Arrays;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import org.eclipse.jgit.api.Git;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -40,6 +44,11 @@ class GitPartsTest extends BaseUnitTest {
             Files.writeString(root.resolve("a.java"), "class A {}\n");
             Files.write(root.resolve("latin1.txt"), new byte[] {'n', (byte) 0xE4, 'h', '\n'});
             Files.write(root.resolve("logo.png"), new byte[] {0, 1, 2});
+            var picture = Base64.getDecoder().decode(
+                    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
+            Files.write(root.resolve("pixel.png"), picture);
+            var large = Arrays.copyOf(picture, ItemParts.MAX_IMAGE_BYTES + 1);
+            Files.write(root.resolve("large.png"), large);
             Files.createSymbolicLink(root.resolve("link.java"), Path.of("a.java"));
             repository.add().addFilepattern(".").call();
             String commit = repository
@@ -70,6 +79,15 @@ class GitPartsTest extends BaseUnitTest {
             assertThat(read.value().parts().getFirst().content()).isEqualTo("class A {}\n");
             assertThat(files.open(tree, file.at("0".repeat(40)))).isEqualTo(Gap.UNAVAILABLE);
             assertThat(files.open(tree, address)).isEqualTo(Gap.UNSUPPORTED);
+            var pixel = new Address(address.kind(), address.item(), "repository", Optional.of("pixel.png"), address.version());
+            var image = (Content) files.open(tree, pixel);
+            assertThat(image.value().parts().getFirst().kind()).isEqualTo(ItemContent.Kind.IMAGE);
+            assertThat(((ItemParts.Image) files.image(tree, pixel)).bytes()).isEqualTo(picture);
+            assertThat(files.image(tree, pixel.at("0".repeat(40)))).isEqualTo(Gap.UNAVAILABLE);
+            assertThat(files.image(tree, file)).isEqualTo(Gap.UNSUPPORTED);
+            var oversized = new Address(address.kind(), address.item(), "repository", Optional.of("large.png"), address.version());
+            assertThat(files.image(tree, oversized)).isEqualTo(Gap.TOO_LARGE);
+            assertThat(files.open(tree, oversized)).isEqualTo(Gap.TOO_LARGE);
             for (var entry : List.of("link.java", "logo.png", "latin1.txt")) {
                 var member = new Address(address.kind(), address.item(), address.part(), Optional.of(entry), address.version());
                 assertThat(files.open(tree, member)).isEqualTo(Gap.UNSUPPORTED);

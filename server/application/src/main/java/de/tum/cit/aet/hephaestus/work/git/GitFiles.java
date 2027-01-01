@@ -2,7 +2,10 @@ package de.tum.cit.aet.hephaestus.work.git;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Image;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.ImageRead;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Answer;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Candidates;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Content;
@@ -51,6 +54,36 @@ public class GitFiles {
         return mode.equals(FileMode.REGULAR_FILE) || mode.equals(FileMode.EXECUTABLE_FILE);
     }
 
+    private static boolean image(byte[] bytes) {
+        return (bytes.length >= 8 && bytes[0] == (byte) 0x89 && bytes[1] == 'P' && bytes[2] == 'N'
+                        && bytes[3] == 'G' && bytes[4] == 13 && bytes[5] == 10 && bytes[6] == 26 && bytes[7] == 10)
+                || (bytes.length >= 3 && bytes[0] == (byte) 0xff && bytes[1] == (byte) 0xd8 && bytes[2] == (byte) 0xff);
+    }
+
+    /** The path is looked up again at the opened commit. No redirect, checkout or external URL is involved. */
+    public ImageRead image(Tree tree, Address address) {
+        if (address.version().isEmpty() || address.member().isEmpty()) return Gap.UNSUPPORTED;
+        if (!tree.matches(address) || !git.isEnabled()) return Gap.UNAVAILABLE;
+        var path = address.member().orElseThrow();
+        try {
+            return Objects.requireNonNull(git.<ImageRead>read(tree.key(), repo -> {
+                try (var revisions = new RevWalk(repo);
+                        var entry = TreeWalk.forPath(repo, path,
+                                revisions.parseCommit(ObjectId.fromString(tree.head())).getTree())) {
+                    if (entry == null || !path.equals(entry.getPathString())) return Gap.UNAVAILABLE;
+                    if (!file(entry)) return Gap.UNSUPPORTED;
+                    var blob = repo.open(entry.getObjectId(0), Constants.OBJ_BLOB);
+                    if (blob.getSize() > ItemParts.MAX_IMAGE_BYTES) return Gap.TOO_LARGE;
+                    var bytes = blob.getBytes(ItemParts.MAX_IMAGE_BYTES);
+                    if (!image(bytes)) return Gap.UNSUPPORTED;
+                    return new Image(bytes);
+                }
+            }));
+        } catch (GitOperationException failure) {
+            return Gap.UNAVAILABLE;
+        }
+    }
+
     public Answer open(Tree tree, Address address) {
         if (address.member().isEmpty()) return Gap.UNSUPPORTED;
         if (!tree.matches(address) || !git.isEnabled()) return Gap.UNAVAILABLE;
@@ -64,6 +97,14 @@ public class GitFiles {
                     if (!file(entry)) return Gap.UNSUPPORTED;
                     var blob = repo.open(entry.getObjectId(0), Constants.OBJ_BLOB);
                     if (blob.getSize() > MAX_BYTES) return Gap.TOO_LARGE;
+                    try (var input = blob.openStream()) {
+                        if (image(input.readNBytes(8))) {
+                            if (blob.getSize() > ItemParts.MAX_IMAGE_BYTES) return Gap.TOO_LARGE;
+                            var part = new ItemContent.Part(path, ItemContent.Kind.IMAGE, path, List.of());
+                            return new Content(new ItemContent(address.item(), tree.head(), List.of(part)),
+                                    tree.writers(), Optional.empty());
+                        }
+                    }
                     var bytes = blob.getBytes(MAX_BYTES);
                     if (RawText.isBinary(bytes)) return Gap.UNSUPPORTED;
                     String text = new String(bytes, StandardCharsets.UTF_8);
