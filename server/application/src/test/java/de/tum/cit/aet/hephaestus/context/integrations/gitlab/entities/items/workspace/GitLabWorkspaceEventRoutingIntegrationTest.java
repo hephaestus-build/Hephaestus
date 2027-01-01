@@ -1753,9 +1753,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
             })));
             int holderPid = lockedBy.get(20, SECONDS);
             assertThat(holderPid).isPositive();
-            Future<?> add = threads.submit(
-                    OrganizationJobs.capture(() -> workspaceRepositoryMonitorService.addRepositoryToMonitor(
-                            connected.getWorkspaceSlug(), connectionId(connected), target)));
+            Future<?> add = threads.submit(OrganizationJobs.capture(() -> addByHand(connected, target)));
             // The Add has read ALL and waits on the workspace that the holder locked.
             await().pollInSameThread()
                     .atMost(Duration.ofSeconds(20))
@@ -1896,8 +1894,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .when(projectSyncService)
                 .fetchProject(workspaceId, NESTED_PROJECT);
 
-        workspaceRepositoryMonitorService.addRepositoryToMonitor(
-                connected.getWorkspaceSlug(), connectionId(connected), NESTED_PROJECT);
+        addByHand(connected, NESTED_PROJECT);
 
         // A selected workspace's Add keeps GitLab's id even with no stop or mirror to look it up.
         assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
@@ -2229,8 +2226,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
             release.countDown();
             threads.shutdownNow();
         }
-        assertThatThrownBy(() -> workspaceRepositoryMonitorService.addRepositoryToMonitor(
-                        connected.getWorkspaceSlug(), connectionId(connected), NESTED_PROJECT))
+        assertThatThrownBy(() -> addByHand(connected, NESTED_PROJECT))
                 .isInstanceOf(RepositoryProviderNotConnectedException.class);
         assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), NESTED_PROJECT))
@@ -2257,9 +2253,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .when(projectSyncService)
                 .fetchProject(workspaceId, NESTED_PROJECT);
 
-        assertThatThrownBy(() -> workspaceRepositoryMonitorService.addRepositoryToMonitor(
-                        connected.getWorkspaceSlug(), connectionId(connected), renamed))
-                .isInstanceOf(RepositoryAlreadyMonitoredException.class);
+        assertThatThrownBy(() -> addByHand(connected, renamed)).isInstanceOf(RepositoryAlreadyMonitoredException.class);
         assertThat(connectedProjects.findByWorkspaceIdAndConnectionIdAndNativeId(
                         workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), project.getNativeId()))
                 .isPresent();
@@ -2276,9 +2270,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                         awaitUninterruptibly(release);
                     })));
             assertThat(locked.await(20, SECONDS)).isTrue();
-            Future<?> manual = threads.submit(
-                    OrganizationJobs.capture(() -> workspaceRepositoryMonitorService.addRepositoryToMonitor(
-                            connected.getWorkspaceSlug(), connectionId(connected), NESTED_PROJECT)));
+            Future<?> manual = threads.submit(OrganizationJobs.capture(() -> addByHand(connected, NESTED_PROJECT)));
             assertThatThrownBy(() -> manual.get(1, SECONDS)).isInstanceOf(TimeoutException.class);
             release.countDown();
             holder.get(20, SECONDS);
@@ -2884,6 +2876,13 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
             issue.put("project_id", projectId);
         }
         return payload;
+    }
+
+    /** As the route of the workspace, which runs in that workspace. */
+    private void addByHand(Workspace connected, String path) {
+        OrganizationJobs.workspace(connected.getId())
+                .run(() -> workspaceRepositoryMonitorService.addRepositoryToMonitor(
+                        connected.getWorkspaceSlug(), connectionId(connected), path));
     }
 
     /** Runs what a request or a job for the workspace of this test runs. */
