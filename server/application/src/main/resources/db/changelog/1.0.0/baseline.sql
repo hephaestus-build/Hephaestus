@@ -13680,7 +13680,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
     SELECT DISTINCT m.group_id
     FROM bound b
     CROSS JOIN LATERAL jsonb_to_recordset(b.person->'identities') s(provider bigint, subject text)
-    JOIN public."user" u ON u.server_id=s.provider AND u.native_id::text=s.subject
+    JOIN public.provider_user u ON u.server_id=s.provider AND u.provider_user_key=s.subject
+        AND u.provider_team_id=''
     JOIN gitlab.group_member m ON m.user_id=u.id
     JOIN gitlab."group" g ON g.id=m.group_id
     JOIN public.workspace w ON w.id=g.workspace_id AND w.organization_id=public.current_organization()
