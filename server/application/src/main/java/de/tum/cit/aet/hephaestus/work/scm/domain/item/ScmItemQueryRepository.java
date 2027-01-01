@@ -287,6 +287,12 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
             """)
     List<Child> children(long workspaceId, long connectionId, long parentId, String kind, Long[] ids);
 
+    record RootReader(long repositoryId, long connectionId) {}
+
+    @NativeQuery(
+            "SELECT place.id,c.connection_id " + ROOTS + " WHERE root.workspace_id=:workspaceId AND root.id=:itemId")
+    List<RootReader> rootReaders(long workspaceId, long itemId);
+
     record Reader(long itemId, long connectionId) {}
 
     @NativeQuery("""

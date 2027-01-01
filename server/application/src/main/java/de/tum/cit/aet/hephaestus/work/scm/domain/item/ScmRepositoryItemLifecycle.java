@@ -62,10 +62,17 @@ public class ScmRepositoryItemLifecycle {
 
     private void remove(List<ScmItemQueryRepository.Selection> selected) {
         for (var row : selected) {
-            if (imports.withdraw(row.source(), row.itemId())
-                    && selections
-                            .readers(row.workspaceId(), List.of(row.itemId()))
-                            .isEmpty()) stops.stopped(row.workspaceId(), row.itemId());
+            if (imports.withdraw(row.source(), row.itemId())) stopIfUnmonitored(row.workspaceId(), row.itemId());
+        }
+    }
+
+    /** A retained import keeps its history after monitoring stops. Serialize the last two stops on the root. */
+    private void stopIfUnmonitored(long workspaceId, long itemId) {
+        if (writer.lockIfPresent(workspaceId, itemId).isEmpty()) return;
+        if (selections.rootReaders(workspaceId, itemId).stream()
+                .noneMatch(
+                        reader -> stored.monitors(workspaceId, reader.connectionId(), reader.repositoryId(), false))) {
+            stops.stopped(workspaceId, itemId);
         }
     }
 
@@ -88,11 +95,7 @@ public class ScmRepositoryItemLifecycle {
             if (!stored.monitors(workspaceId, connectionId, repositoryId, false)) {
                 var held = selections.roots(workspaceId, connectionId, new Long[] {repositoryId});
                 if (!retainIndex) remove(held);
-                else
-                    for (var row : held) {
-                        if (stored.claimReaders(access.require(repositoryId), workspaceId)
-                                .isEmpty()) stops.stopped(workspaceId, row.itemId());
-                    }
+                else for (var row : held) stopIfUnmonitored(workspaceId, row.itemId());
                 continue;
             }
             var repository = access.claim(repositoryId);
