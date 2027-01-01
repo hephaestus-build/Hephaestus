@@ -19,8 +19,7 @@ async function long(context: number, turns: number) {
 	});
 	world.context = context;
 	world.script = ({ asked }) => ({
-		name: "reply",
-		arguments: { text: `Read ${String(asked).slice(0, 10).trim()}` },
+		words: `Read ${String(asked).slice(0, 10).trim()}`,
 	});
 	await world.open();
 	const maya = world.personal("7");
@@ -109,7 +108,7 @@ console.log("ok a model that never ends its turn");
 	await accepted(world.say("7", "Is this fine?"));
 	await world.settled("the end of a turn that failed once and was stopped once", personal);
 	const tries = new Set(world.prompts.map(({ raw }) => raw.split("Input of this turn.").length));
-	assert.ok(tries.size > 1, "the turn had more than one try");
+	assert.deepEqual([...tries], [2], "Pi retries the same input without adding a copy");
 	assert.equal(world.prompts.length, 40, "neither a try nor a stop starts the count again");
 	assert.deepEqual(world.ends, [`session:${personal}|limited`]);
 }
@@ -155,9 +154,9 @@ for (const { label, answer, most, stopped, end, reason } of [
 	{
 		label: "only writes words",
 		answer: { words: "I will think about it." },
-		most: 3,
-		// The request that a stop interrupted is no try of the model.
-		stopped: 4,
+		most: 2,
+		// One continuation. Pi retries an interrupted provider request in place.
+		stopped: 3,
 		end: "failed",
 		reason: "The turn ended without a decision.",
 	},
@@ -201,7 +200,7 @@ for (const { label, answer, most, stopped, end, reason } of [
 	await world.until("the failed turn", () => world.ends.length === 1);
 	await delay(alarm);
 	// The next of its four turns starts after a minute. `journal.test.ts` counts all of them.
-	assert.equal(world.prompts.length, 4, "three tries, and the one that the stop interrupted");
+	assert.equal(world.prompts.length, 5, "one request and four retries including the interruption");
 	assert.deepEqual(world.unfinished, []);
 }
 console.log("ok a model that fails each time waits before it is asked again, also over a restart");
@@ -351,7 +350,10 @@ console.log("ok an emergency stop ends the turn of a personal session, and nothi
 		/- 1: reply .*- 45: reply .*- 46: reply /u,
 		"nothing is lost",
 	);
-	assert.deepEqual(world.ends, [`session:${work}|decided`]);
+	assert.deepEqual(world.ends, [
+		...Array.from({ length: 45 }, () => `session:${work}|stopped`),
+		`session:${work}|decided`,
+	]);
 }
 console.log("ok an emergency stop keeps the news of a shared session, and costs it no request");
 {

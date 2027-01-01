@@ -26,7 +26,7 @@ final class EvidenceCoverage {
     private final List<Span> presented = new ArrayList<>();
     private final Map<String, PinnedSources.Entry> cited = new HashMap<>();
     private final Set<Member> listed = new HashSet<>();
-    private final Set<Member> opened = new HashSet<>();
+    private final Set<Member> openedMembers = new HashSet<>();
     private final Set<JsonNode> continuations = new HashSet<>();
 
     List<Set<UUID>> findings() {
@@ -48,7 +48,7 @@ final class EvidenceCoverage {
             if (!work.pin().equals(closure.path("pin")) || !coverage.isArray() || coverage.isEmpty()) return false;
             for (var step : coverage) checkStep(step);
             String kind = EvidenceQuery.text(closure, "kind");
-            if ((kind.equals("check") || kind.equals("checked")) && !opened.containsAll(listed)) return false;
+            if ((kind.equals("check") || kind.equals("checked")) && !openedMembers.containsAll(listed)) return false;
             return switch (kind) {
                 case "check" -> {
                     var judgment = closure.path("judgment");
@@ -122,7 +122,7 @@ final class EvidenceCoverage {
             }
             if ("opened".equals(result.path("state").asString(""))
                     && result.has("member")
-                    && "complete".equals(receipt.path("status").asString(""))) opened.add(Member.of(result));
+                    && "complete".equals(receipt.path("status").asString(""))) openedMembers.add(Member.of(result));
             if (!query.has("cursor")
                     && !query.has("member")
                     && receipt.path("status").asString().equals("complete")

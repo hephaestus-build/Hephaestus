@@ -57,31 +57,32 @@ public class SessionDeliveries {
         var input = json.createObjectNode().put("kind", "wake").put("cause", wake.cause());
         if (!wake.routed()) return Optional.of(input.put("effect", "WAKE"));
         long item = Long.parseLong(wake.session().substring("shared:".length()));
-        return news.pending(wake.workspaceId(), item, wake.cause(), wake.id())
-                .map(row -> {
-                    input.put("seen", row.number()).put("item", Long.toString(item));
-                    var stored = Objects.requireNonNull(json.readValue(row.input(), Input.class));
-                    input.put("effect", stored.effect().name());
-                    if (stored.version() != null) input.put("version", stored.version());
-                    if (stored.message() != null) input.put("message", stored.message());
-                    var address = stored.messageAddress();
-                    if (address != null) {
-                        if (!address.item().equals(Long.toString(item)))
-                            throw new SecurityException("Wrong message item");
-                        input.put("messagePart", address.part())
-                                .put("messageMember", address.member().orElseThrow())
-                                .put("messageVersion", address.version().orElseThrow());
-                    }
-                    if (stored.parent() != null) input.put("parent", stored.parent());
-                    if (stored.thread() != null) input.put("thread", stored.thread());
-                    input.set("findings", json.valueToTree(stored.findings()));
-                    return input;
-                });
+        return news.pending(wake.workspaceId(), item, wake.cause(), wake.id()).map(row -> {
+            input.put("seen", row.number()).put("item", Long.toString(item));
+            var stored = Objects.requireNonNull(json.readValue(row.input(), Input.class));
+            input.put("effect", stored.effect().name());
+            if (stored.version() != null) input.put("version", stored.version());
+            if (stored.message() != null) input.put("message", stored.message());
+            var address = stored.messageAddress();
+            if (address != null) {
+                if (!address.item().equals(Long.toString(item))) throw new SecurityException("Wrong message item");
+                input.put("messagePart", address.part())
+                        .put("messageMember", address.member().orElseThrow())
+                        .put("messageVersion", address.version().orElseThrow());
+            }
+            if (stored.parent() != null) input.put("parent", stored.parent());
+            if (stored.thread() != null) input.put("thread", stored.thread());
+            input.set("findings", json.valueToTree(stored.findings()));
+            return input;
+        });
     }
 
-    public Optional<String> question(
+    public record Question(String cause, Optional<UUID> firstDelivery) {}
+
+    public Optional<Question> question(
             long workspace, long item, long connection, UUID id, String message, String thread, String version) {
-        return news.question(workspace, item, id, connection, message, thread, version);
+        return news.question(workspace, item, id, connection, message, thread, version)
+                .map(row -> new Question(row.cause(), Optional.ofNullable(row.firstDelivery())));
     }
 
     /** The Review holds the item and its question while admitting the request. */

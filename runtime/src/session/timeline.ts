@@ -20,7 +20,6 @@ export type Posted = Said & {
 	vote?: "up" | "down";
 	deleted?: boolean;
 	turnId?: string;
-	answers?: string;
 	edited?: string;
 	change?: number;
 	copied?: Copied;

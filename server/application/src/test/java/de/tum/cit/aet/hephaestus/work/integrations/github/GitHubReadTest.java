@@ -146,8 +146,11 @@ class GitHubReadTest extends BaseUnitTest {
         var root = new Message(5, new Author(42), "Check the test", null, null, Instant.EPOCH);
         var reply = new Message(6, new Author(7), "The description explains the limit.", null, 5L, Instant.EPOCH);
         var edit = new Message(6, new Author(7), "Changed", null, 5L, Instant.EPOCH);
-        when(transport.read(GitHubRequests.MESSAGES, PULL)).thenReturn(List.of(root, reply))
-                .thenReturn(List.of(root, reply)).thenReturn(List.of(root, reply)).thenReturn(List.of(root, edit));
+        when(transport.read(GitHubRequests.MESSAGES, PULL))
+                .thenReturn(List.of(root, reply))
+                .thenReturn(List.of(root, reply))
+                .thenReturn(List.of(root, reply))
+                .thenReturn(List.of(root, edit));
         var whole = (ItemParts.Content) provider.open(access, discussion);
         assertThat(whole.gap()).isEmpty();
         assertThat(whole.value().parts()).allMatch(field -> field.byline() != null);
