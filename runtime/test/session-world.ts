@@ -141,6 +141,8 @@ export class World extends AsyncDisposableStack {
 	readonly goals: { id: string; words: string; startedBy: string; state: string }[] = [];
 	// Answers in a direct message of a tool, by key.
 	readonly sent = new Map<string, string>();
+	readonly deliveries = new Map<string, string>();
+	readonly withdrawn = new Set<string>();
 	// Comments that asked for a review and started none, on one item. `decided` holds each decision that Java kept.
 	readonly requests: { id: string; offered: boolean; decided?: boolean }[] = [];
 	otherNews = false;
@@ -329,7 +331,21 @@ export class World extends AsyncDisposableStack {
 				};
 			}
 			case "reply": {
-				this.sent.set(key, z.object({ text: z.string() }).parse(body).text);
+				const { message, text } = z
+					.object({
+						message: z.uuid(),
+						to: z.object({ kind: z.literal("tool"), connection: z.string(), channel: z.string() }),
+						answers: z.string(),
+						text: z.string().optional(),
+					})
+					.parse(body);
+				if (text === undefined) {
+					this.deliveries.delete(message);
+					this.withdrawn.add(message);
+				} else {
+					this.sent.set(key, text);
+					this.deliveries.set(message, text);
+				}
 				return { state: "pending", reason: "Waiting for the tool" };
 			}
 			case "opens": {

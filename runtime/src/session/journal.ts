@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { TurnEnd, Unfinished } from "#src/contract/boundary.ts";
+import type { Java, TurnEnd, Unfinished } from "#src/contract/boundary.ts";
 import type { Cause } from "#src/contract/review.ts";
 import type {
 	Act,
@@ -54,6 +54,8 @@ export interface Turn {
 	// The last wake that an earlier turn had read. A failed turn gives its wakes back.
 	woke: number;
 	seen: Seen;
+	// An edit addresses the original delivery even if its first receipt was lost.
+	replaces?: string;
 	asked?: Pick<
 		Said,
 		"nativeId" | "surface" | "sender" | "replyTo" | "about" | "unreadFile" | "text"
@@ -89,6 +91,7 @@ interface Cost {
 }
 // A call that the session owes Java, written in the same step as its reason.
 type Debt =
+	| { op: "reply"; key: string; body: Omit<Java["reply"]["request"], "owner" | "text"> }
 	| { op: "read"; key: string; body: Together["read"]["request"] }
 	| { op: "removed"; key: string; body: Together["removed"]["request"] }
 	| { op: "spoken"; key: string; body: Together["spoken"]["request"] }
@@ -131,7 +134,7 @@ const actor = (cause: Cause) => (cause.source === "person" ? cause.id : undefine
 // The tool of a direct message. The tool keeps what is said there, and its admins can read it. So a
 // turn there knows only what was said there. A turn in the app knows the whole conversation.
 export const toolOf = (surface: Surface | undefined) =>
-	surface?.kind === "tool" ? surface.connection : undefined;
+	surface?.kind === "tool" ? JSON.stringify([surface.connection, surface.channel]) : undefined;
 // The transcript of a turn. A direct message of a tool has its own: the app's never gets there.
 export const transcriptOf = ({ room, asked }: Turn) => {
 	const place = toolOf(asked?.surface);
@@ -150,10 +153,11 @@ const both = (one: Copied | undefined, other: Copied): Copied => ({
 			: [...new Set([...(one?.items ?? []), ...other.items])],
 });
 const locator = (surface: Extract<Said["surface"], { kind: "tool" }>, nativeId: string) =>
-	`dm:${surface.connection}:${surface.channel}:${nativeId}`;
+	JSON.stringify([surface.connection, surface.channel, nativeId]);
 
-// The name of the answer of a turn in the conversation.
-export const replyId = ({ position }: Pick<Turn, "position">) => `reply:${position}`;
+// The stable UUID also addresses the delivery in the tool.
+export const replyId = (turn: Turn) =>
+	turn.asked?.surface.kind === "tool" ? (turn.replaces ?? turn.id) : `reply:${turn.position}`;
 // All writes run inside one storage.transactionSync. Each entry, message and turn has its own row.
 export class Journal {
 	private readonly kv: SyncKvStorage;
@@ -693,10 +697,19 @@ export class Journal {
 		this.kv.put(name, [...uses]);
 	}
 	post(message: Said & Pick<Posted, "links">, uses?: number[], turn?: Turn) {
-		const position = this.next();
-		const id = crypto.randomUUID();
+		const direct = message.sender === self && message.surface.kind === "tool";
+		const prior =
+			direct && turn?.replaces !== undefined
+				? this.messages(message.conversation).find(
+						(m) => m.sender === self && m.nativeId === turn.replaces,
+					)
+				: undefined;
+		const position = prior?.position ?? this.next();
+		const id = direct ? message.nativeId : crypto.randomUUID();
 		this.kv.put(key("message:", position), {
 			...message,
+			...(direct ? { answers: turn?.asked?.nativeId, replyTo: turn?.asked?.replyTo } : {}),
+			...(prior ? { at: prior.at, edited: message.at, change: this.next() } : {}),
 			position,
 			id,
 			turnId: turn?.id,
@@ -865,35 +878,52 @@ export class Journal {
 			return m.surface.kind === "tool" && locator(m.surface, m.nativeId) === place;
 		});
 	}
-	private revise(event: Change<"edited">, cause: Cause, at: string) {
+	private revise(event: Change<"edited">, cause: Cause, at: string, request: string) {
 		const person = actor(cause);
 		requireState(person !== undefined);
 		const previous = this.fromTool(event, person);
 		if (
 			!previous ||
 			(event.text !== null &&
-				(previous.deleted === true || Number(event.revision) <= Number(previous.revision)))
+				(previous.deleted === true ||
+					!Number.isFinite(Number(event.revision)) ||
+					!(Number(event.revision) > Number(previous.revision))))
 		) {
 			return;
 		}
 		if (event.text === null) {
-			this.redact(previous.conversation, previous.nativeId);
+			this.remove([previous], false);
 		} else {
-			// The answers to the earlier words stay. No transcript and no note keeps those words,
-			// and a question that waits for its answer is answered in its new words.
+			const pending = this.pending().find((t) => t.id === previous.turnId);
+			const reply = this.messages(previous.conversation).find(
+				(m) => m.sender === self && m.turnId === previous.turnId,
+			);
+			if (pending) {
+				this.finish(pending, { state: "superseded", reason: "Edited" });
+			}
+			const { nativeId, surface, sender, replyTo, unreadFile } = previous;
+			const turn = this.enqueue(cause, previous.conversation, at, request, {
+				nativeId,
+				surface,
+				sender,
+				replyTo,
+				unreadFile,
+				text: event.text,
+			});
+			turn.replaces = reply?.nativeId ?? pending?.replaces ?? previous.turnId;
+			this.save(turn);
+			if (reply) {
+				this.blank({ ...reply, turnId: turn.id });
+			}
 			this.kv.put(key("message:", previous.position), {
 				...previous,
 				text: event.text,
 				revision: event.revision,
 				edited: at,
+				turnId: turn.id,
 				change: this.next(),
 			});
 			this.memory.lost([{ kind: "message", id: previous.nativeId }]);
-			for (const turn of this.pending()) {
-				if (turn.id === previous.turnId && turn.asked) {
-					this.save({ ...turn, asked: { ...turn.asked, text: event.text } });
-				}
-			}
 			this.reset();
 		}
 		this.record(cause, {
@@ -1076,6 +1106,28 @@ export class Journal {
 			this.remove(named, true);
 		}
 	}
+	private withdraw(message: string, to: Surface, answers?: string, replyTo?: string) {
+		if (to.kind !== "tool" || answers === undefined) {
+			return;
+		}
+		const id = `delete:${message}`;
+		if (this.owed().some((row) => row.key === id)) {
+			return;
+		}
+		this.owe({ op: "reply", key: id, body: { key: id, to, message, answers, replyTo } });
+	}
+	eraseReplies() {
+		for (const row of this.rows<Posted>("message:")) {
+			if (row.sender === self) {
+				this.withdraw(row.nativeId, row.surface, row.answers, row.replyTo);
+			}
+		}
+		for (const turn of this.pending()) {
+			if (turn.asked && turn.calls.some((c) => c.op === "reply" && c.sent === true)) {
+				this.withdraw(replyId(turn), turn.asked.surface, turn.asked.nativeId, turn.asked.replyTo);
+			}
+		}
+	}
 	// The rows of the database that name this message as a source go too.
 	private removed({
 		id,
@@ -1083,8 +1135,15 @@ export class Journal {
 		nativeId: message,
 		sender,
 		surface,
-	}: Pick<Posted, "conversation" | "nativeId" | "sender" | "surface"> & { id?: string }) {
+		answers,
+		replyTo,
+	}: Pick<Posted, "conversation" | "nativeId" | "sender" | "surface" | "answers" | "replyTo"> & {
+		id?: string;
+	}) {
 		const tool = sender === self && toolOf(surface) !== undefined;
+		if (tool) {
+			this.withdraw(message, surface, answers, replyTo);
+		}
 		this.owe({
 			op: "removed",
 			key: JSON.stringify([this.address, "removed", conversation, message]),
@@ -1120,6 +1179,8 @@ export class Journal {
 				nativeId: replyId(turn),
 				sender: self,
 				surface: asked.surface,
+				answers: asked.nativeId,
+				replyTo: asked.replyTo,
 			});
 		}
 		// The news that it took is still to be decided.
@@ -1146,7 +1207,7 @@ export class Journal {
 				break;
 			}
 			case "edited": {
-				this.revise(body, cause, at);
+				this.revise(body, cause, at, request);
 				break;
 			}
 			case "stop": {
@@ -1206,7 +1267,7 @@ export class Journal {
 				// Every personal session of the workspace hears it. One of them can have the message.
 				const message = this.fromTool(body);
 				if (message) {
-					this.redact(message.conversation, message.nativeId);
+					this.remove([message], false);
 				}
 				break;
 			}
@@ -1251,16 +1312,27 @@ export class Journal {
 	}
 	private removeMessages(named: readonly Posted[], whole: boolean) {
 		const direct = new Set(named.map((row) => row.position));
-		const removed = new Set<number>();
+		// A corrected answer keeps its original position but can depend on a later message.
+		const dependents = new Map<number, number[]>();
+		const rows = this.rows<Posted>("message:");
+		for (const row of rows) {
+			for (const source of this.kv.get<number[]>(key("uses:", row.position)) ?? []) {
+				const children = dependents.get(source) ?? [];
+				children.push(row.position);
+				dependents.set(source, children);
+			}
+		}
+		const removed = new Set(direct);
+		for (const source of removed) {
+			for (const child of dependents.get(source) ?? []) {
+				removed.add(child);
+			}
+		}
 		const ids = new Set<string>();
-
-		for (const row of this.rows<Posted>("message:")) {
-			const uses = this.kv.get<number[]>(key("uses:", row.position));
-			if (!direct.has(row.position) && uses?.some((pos) => removed.has(pos)) !== true) {
+		for (const row of rows) {
+			if (!removed.has(row.position)) {
 				continue;
 			}
-
-			removed.add(row.position);
 			ids.add(row.nativeId);
 			if (row.turnId !== undefined) {
 				ids.add(row.turnId);

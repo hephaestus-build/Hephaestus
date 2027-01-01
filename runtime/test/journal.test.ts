@@ -664,10 +664,80 @@ await test("a deleted question names its answer on the way to a tool", () => {
 	assert.deepEqual(journal.pending(), []);
 	const session = "personal:1/7";
 	assert.deepEqual(
+		journal.owed().flatMap((row) => (row.op === "reply" ? [row.body] : [])),
+		[
+			{
+				key: `delete:${turn.id}`,
+				to: surface,
+				message: turn.id,
+				answers: "asked",
+				replyTo: undefined,
+			},
+		],
+	);
+	assert.deepEqual(
 		journal.owed().flatMap(({ op, body }) => (op === "removed" ? [body] : [])),
 		[
 			{ session, conversation: "main", message: "asked" },
-			{ session, conversation: "main", message: `reply:${turn.position}`, tool: true },
+			{ session, conversation: "main", message: turn.id, tool: true },
 		],
+	);
+});
+
+await test("a corrected answer can depend on a later message in the same direct conversation", () => {
+	const kv = store();
+	const journal = new Journal(kv, "personal:1/7", standing);
+	const at = new Date().toISOString();
+	const cause = { source: "person", id: "7", at } as const;
+	const surface = { kind: "tool", connection: "17", channel: "dm" } as const;
+	const ask = (nativeId: string) => {
+		const message = {
+			conversation: "main",
+			surface,
+			sender: "7",
+			nativeId,
+			revision: "1",
+			at,
+			text: nativeId,
+			attachments: [],
+		};
+		journal.apply({ at, cause, body: { kind: "said", message } }, nativeId);
+	};
+	const respond = (text: string) => {
+		const [turn] = journal.pending();
+		assert.ok(turn);
+		journal.rests(
+			turn,
+			journal.messages("main").filter((m) => m.deleted !== true),
+			true,
+		);
+		journal.finish(turn, confirmed("delivered"), text);
+		return replyId(turn);
+	};
+	ask("question");
+	const first = respond("original");
+	ask("later");
+	const second = respond("later answer");
+	journal.apply(
+		{
+			at,
+			cause,
+			body: { kind: "edited", surface, nativeId: "question", revision: "2", text: "new words" },
+		},
+		"edit",
+	);
+	assert.equal(respond("corrected"), first);
+	assert.deepEqual(
+		journal.messages("main").map((row) => row.text),
+		["new words", "corrected", "later", "later answer"],
+	);
+	journal.apply({ at, cause, body: { kind: "unsaid", surface, nativeId: "later" } }, "delete");
+	assert.deepEqual(
+		journal.messages("main").map((row) => row.text),
+		["new words", ""],
+	);
+	assert.deepEqual(
+		journal.owed().flatMap((row) => (row.op === "reply" ? [row.body.message] : [])),
+		[first, second],
 	);
 });

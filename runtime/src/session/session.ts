@@ -507,8 +507,12 @@ export class Session extends Erasable<Env> {
 			kv.put("revoked", true);
 			await storage.deleteAlarm();
 			if (this.identity) {
-				this.journal.reset();
-				await this.reset();
+				const { journal } = this;
+				storage.transactionSync(() => {
+					journal.eraseReplies();
+					journal.reset();
+				});
+				await this.pay(new Java(this.env, at.workspace, at.address), true);
 			}
 			await this.clear("revoked");
 			return success({ state: "canceled" });
@@ -1092,11 +1096,14 @@ export class Session extends Erasable<Env> {
 	}
 	// What the session owes Java: the end of a plan entry that a personal session held, what a turn has
 	// read, and a message that is gone. Each call has its key from the step that made it owed.
-	private async pay(java: Java) {
+	private async pay(java: Java, erasing = false) {
 		const { journal } = this;
 		// A message that is gone can have an answer on its way. That call ends before Java learns it.
 		await this.reset();
 		for (const owed of journal.owed()) {
+			if (erasing && owed.op !== "reply") {
+				continue;
+			}
 			// A refusal is an answer: the same call gets it again. Only a call without an answer waits,
 			// because every turn of the session waits with it.
 			const answer = refusal.safeParse(await java.again(owed.op, owed.key, owed.body));
