@@ -373,7 +373,7 @@ it("leaves a challenge with no earlier page for the home of the workspace it was
 	await userEvent.click(await screen.findByRole("button", { name: "Not now" }, ROUTE_RENDER_WAIT));
 
 	await waitFor(
-		() => expect(router.state.location.pathname).toBe("/w/tutors/conversation"),
+		() => expect(router.state.location.pathname).toBe("/w/tutors/feedback"),
 		ROUTE_RENDER_WAIT,
 	);
 });
@@ -446,7 +446,7 @@ it("leaves the developer where they went when a confirmation they left finishes 
 
 	await userEvent.click(screen.getByRole("button", { name: "Not now" }));
 	await waitFor(
-		() => expect(router.state.location.pathname).toBe("/w/tutors/conversation"),
+		() => expect(router.state.location.pathname).toBe("/w/tutors/feedback"),
 		ROUTE_RENDER_WAIT,
 	);
 	held.resolve();
@@ -457,7 +457,7 @@ it("leaves the developer where they went when a confirmation they left finishes 
 	});
 
 	// The late acceptance stands, but it does not take the developer back to the page they left.
-	expect(router.state.location.pathname).toBe("/w/tutors/conversation");
+	expect(router.state.location.pathname).toBe("/w/tutors/feedback");
 });
 
 it("does not continue an earlier confirmation to the destination of a newer challenge", async () => {
@@ -547,9 +547,9 @@ it("goes home instead of to another site after a confirmation", async () => {
 		await screen.findByRole("button", { name: "Confirm with passkey" }, ROUTE_RENDER_WAIT),
 	);
 
-	// Home sends a member to Mentoring in their first workspace.
+	// Home sends a member who chose No AI to Feedback in their first workspace.
 	await waitFor(
-		() => expect(router.state.location.pathname).toBe("/w/acme/conversation"),
+		() => expect(router.state.location.pathname).toBe("/w/acme/feedback"),
 		ROUTE_RENDER_WAIT,
 	);
 });
