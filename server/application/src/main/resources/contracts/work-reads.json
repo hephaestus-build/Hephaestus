@@ -277,7 +277,8 @@
 							"refused",
 							"too_large",
 							"unsupported",
-							"incomplete"
+							"incomplete",
+							"unresolved"
 						]
 					},
 					"completeAt": {
@@ -302,7 +303,8 @@
 							"refused",
 							"too_large",
 							"unsupported",
-							"incomplete"
+							"incomplete",
+							"unresolved"
 						]
 					},
 					"field": {
@@ -504,7 +506,8 @@
 							"refused",
 							"too_large",
 							"unsupported",
-							"incomplete"
+							"incomplete",
+							"unresolved"
 						]
 					}
 				},
@@ -536,7 +539,8 @@
 							"refused",
 							"too_large",
 							"unsupported",
-							"incomplete"
+							"incomplete",
+							"unresolved"
 						]
 					},
 					"field": {

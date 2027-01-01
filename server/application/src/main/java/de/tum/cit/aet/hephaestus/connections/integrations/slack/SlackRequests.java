@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.connections.integrations.slack;
 
 import com.slack.api.model.Message;
-import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Server;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Change;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Read;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.WritePermit;
 import java.util.List;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -44,7 +44,7 @@ public final class SlackRequests {
         }
     }
 
-    public record Write(Destination thread, String stamp, String value, String marker, ProviderWriteGuard guard) {
+    public record Write(Destination thread, String stamp, String value, String marker, WritePermit permit) {
         @Override
         public String toString() {
             return "Slack write";
