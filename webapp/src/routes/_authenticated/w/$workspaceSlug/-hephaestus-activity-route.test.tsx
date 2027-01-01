@@ -1,7 +1,8 @@
+import { focusManager } from "@tanstack/react-query";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { beforeAll, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, it } from "vitest";
 
 import { OPENS_CONVERSATION } from "@/lib/agent-confirm";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
@@ -67,6 +68,8 @@ beforeEach(() => {
 		),
 	);
 });
+
+afterEach(() => focusManager.setFocused(undefined));
 
 async function open(tab?: string) {
 	renderRouteAt(path);
@@ -167,8 +170,10 @@ it("keeps the reader's words when the note changed meanwhile, and shows what it 
 	await user.clear(text);
 	await user.type(text, "Mine.");
 	await user.click(screen.getByRole("button", { name: "Save note" }));
-	await screen.findByText("We could not save your note");
-	await screen.findByText(/It now says: “Prefers short answers\.”/u);
+	await screen.findByText("This note changed while you edited it");
+	screen.getByText(/It now says: “Prefers short answers\.”/u);
+	// One message for one refusal, and none that tells the reader to reload the page over their words.
+	expect(screen.queryByText("We could not save your note")).toBeNull();
 	expect(text).toHaveProperty("value", "Mine.");
 	await user.click(screen.getByRole("button", { name: "Save note" }));
 	await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
@@ -228,6 +233,129 @@ it("deletes a note only after the reader confirms, and says when that fails", as
 	);
 	await screen.findByText("No notes yet");
 	expect(sent).toStrictEqual(["n1?expectedRevision=1", "n1?expectedRevision=1"]);
+});
+
+/** The next read of the notes fails, as it does while the server is down. */
+const nextNotesReadFails = () =>
+	server.use(http.get("*/workspaces/acme/notes", unavailable, { once: true }));
+
+it("keeps the words and says that the save failed when the notes cannot be read again either", async () => {
+	server.use(
+		http.put("*/workspaces/acme/notes/:id", () => {
+			nextNotesReadFails();
+			return unavailable();
+		}),
+	);
+	const user = await open("Notes");
+	await user.click(await screen.findByRole("button", { name: "Edit note 1" }));
+	await user.type(screen.getByRole("textbox", { name: "Note" }), " Always.");
+	await user.click(screen.getByRole("button", { name: "Save note" }));
+	await screen.findByText("We could not save your note");
+	await screen.findByText("Couldn’t refresh your notes");
+	expect(screen.getByRole("textbox", { name: "Note" })).toHaveProperty(
+		"value",
+		"Prefers one example over a list. Always.",
+	);
+	expect(screen.queryByText("We could not load your notes")).toBeNull();
+
+	// The failure belongs to the form that sent the text, not to the next one.
+	await user.click(screen.getByRole("button", { name: "Cancel" }));
+	await user.click(screen.getByRole("button", { name: "Edit note 1" }));
+	expect(screen.getByRole("textbox", { name: "Note" })).toHaveProperty(
+		"value",
+		"Prefers one example over a list.",
+	);
+	expect(screen.queryByText("We could not save your note")).toBeNull();
+});
+
+it("keeps the words of a note that was deleted meanwhile, and saves them as a new note", async () => {
+	server.use(
+		http.put("*/workspaces/acme/notes/:id", async ({ params, request }) => {
+			sent.push(String(params.id), await request.json());
+			return HttpResponse.json({ position: 9 });
+		}),
+	);
+	server.use(
+		http.put(
+			"*/workspaces/acme/notes/:id",
+			() => {
+				notes = [];
+				return HttpResponse.json({ status: 409 }, { status: 409 });
+			},
+			{ once: true },
+		),
+	);
+	const user = await open("Notes");
+	await user.click(await screen.findByRole("button", { name: "Edit note 1" }));
+	await user.type(screen.getByRole("textbox", { name: "Note" }), " Always.");
+	await user.click(screen.getByRole("button", { name: "Save note" }));
+	await screen.findByText("This note was deleted while you edited it");
+	screen.getByText("Save keeps your words as a new note.");
+	expect(screen.queryByText("We could not save your note")).toBeNull();
+	expect(screen.getByRole("textbox", { name: "Note" })).toHaveProperty(
+		"value",
+		"Prefers one example over a list. Always.",
+	);
+
+	await user.click(screen.getByRole("button", { name: "Save note" }));
+	await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
+	expect(sent[0]).toMatch(/^[\da-f-]{36}$/u);
+	expect(sent[1]).toStrictEqual({ text: "Prefers one example over a list. Always." });
+});
+
+it("says that a change is saved when the list cannot show it yet", async () => {
+	server.use(
+		http.put("*/workspaces/acme/notes/:id", () => {
+			notes = [{ id: "n1", revision: 2, own: true, text: "Prefers two examples." }];
+			nextNotesReadFails();
+			return HttpResponse.json({ position: 9 });
+		}),
+	);
+	const user = await open("Notes");
+	await user.click(await screen.findByRole("button", { name: "Edit note 1" }));
+	const text = screen.getByRole("textbox", { name: "Note" });
+	await user.clear(text);
+	await user.type(text, "Prefers two examples.");
+	await user.click(screen.getByRole("button", { name: "Save note" }));
+	await screen.findByText("Your change is saved, but this list does not show it yet");
+	expect(screen.queryByRole("textbox")).toBeNull();
+	screen.getByText("Prefers one example over a list.");
+
+	await user.click(screen.getByRole("button", { name: "Retry" }));
+	await screen.findByText("Prefers two examples.");
+	expect(screen.queryByText(/this list does not show it yet/u)).toBeNull();
+
+	// The list has the change now, so a later failed read is only a failed read.
+	nextNotesReadFails();
+	focusManager.setFocused(false);
+	focusManager.setFocused(true);
+	await screen.findByText("Couldn’t refresh your notes");
+});
+
+it("says only that the notes did not refresh when no change is missing from them", async () => {
+	const user = await open("Notes");
+	await screen.findByRole("button", { name: "Edit note 1" });
+	nextNotesReadFails();
+	// The reader comes back to the tab of the browser, and the page reads its data again.
+	focusManager.setFocused(false);
+	focusManager.setFocused(true);
+	await screen.findByText("Couldn’t refresh your notes");
+	screen.getByText("Prefers one example over a list.");
+	await user.click(screen.getByRole("button", { name: "Retry" }));
+	await waitFor(() => expect(screen.queryByText("Couldn’t refresh your notes")).toBeNull());
+});
+
+it("keeps a note that the reader is writing while another tab is open", async () => {
+	const user = await open("Notes");
+	await user.click(await screen.findByRole("button", { name: "Add note" }));
+	await user.type(screen.getByRole("textbox", { name: "New note" }), "Ask before a rewrite.");
+	await user.click(screen.getByRole("tab", { name: "Tools" }));
+	await screen.findByRole("list", { name: "Connected tools" });
+	await user.click(screen.getByRole("tab", { name: "Notes" }));
+	expect(screen.getByRole("textbox", { name: "New note" })).toHaveProperty(
+		"value",
+		"Ask before a rewrite.",
+	);
 });
 
 it("lists the conversations without their threads, archives one and searches the messages", async () => {

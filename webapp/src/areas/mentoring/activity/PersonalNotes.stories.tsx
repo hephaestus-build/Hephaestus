@@ -1,8 +1,10 @@
+import { useState } from "react";
 import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import type { PersonalNote } from "@/api/types.gen";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { KEPT_NOTE, NOTES, OWN_NOTE } from "./fixtures";
-import { PersonalNotes } from "./PersonalNotes";
+import { PersonalNotes, type PersonalNotesProps } from "./PersonalNotes";
 
 const meta = preview.meta({
 	component: PersonalNotes,
@@ -34,6 +36,8 @@ export const Editing = meta.story({
 		const text = canvas.getByRole("textbox", { name: "Note" });
 		await expect(text).toHaveFocus();
 		await expect(text).toHaveValue(OWN_NOTE.text);
+		// One form at a time, so that a second one cannot replace what the reader writes in the first.
+		await expect(canvas.getByRole("button", { name: "Edit note 1" })).toBeDisabled();
 		// Nothing changed yet, so there is nothing to save.
 		await expect(canvas.getByRole("button", { name: "Save note" })).toBeDisabled();
 		await userEvent.clear(text);
@@ -75,7 +79,10 @@ export const EditCancelled = meta.story({
 	},
 });
 
-/** The server refused the text. The form stays open with the reader's words and says why. */
+/**
+ * The server refused the text. The form stays open with the reader's words and says why. The next
+ * form starts without that message.
+ */
 export const CouldNotSave = meta.story({
 	args: {
 		onSave: fn(async () => false),
@@ -84,10 +91,91 @@ export const CouldNotSave = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Edit note 2" }));
 		const text = canvas.getByRole("textbox", { name: "Note" });
+		await expect(canvas.queryByText("We could not save your note")).toBeNull();
 		await userEvent.type(text, " Also in reviews.");
 		await userEvent.click(canvas.getByRole("button", { name: "Save note" }));
 		await expect(canvas.getByText("We could not save your note")).toBeVisible();
 		await expect(text).toHaveValue(`${OWN_NOTE.text} Also in reviews.`);
+		await userEvent.click(canvas.getByRole("button", { name: "Cancel" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Edit note 2" }));
+		await expect(canvas.queryByText("We could not save your note")).toBeNull();
+	},
+});
+
+/** The server refuses the save because the note is no longer what the reader opened, and the next read is `after`. */
+function SaveRefused({ after, ...args }: PersonalNotesProps & { after: PersonalNote[] }) {
+	const [refused, setRefused] = useState<unknown>();
+	return (
+		<PersonalNotes
+			{...args}
+			state={{ status: "ready", notes: refused === undefined ? NOTES : after }}
+			change={
+				refused === undefined
+					? undefined
+					: { id: OWN_NOTE.id, action: "save", pending: false, error: refused }
+			}
+			onSave={async (text, note) => {
+				setRefused({ status: 409 });
+				return args.onSave(text, note);
+			}}
+		/>
+	);
+}
+
+/**
+ * Hephaestus wrote the note again while the reader changed it. The form keeps the reader's words,
+ * shows what the note says now, and Save sends the words for that newer note.
+ */
+export const ChangedWhileEditing = meta.story({
+	args: { onSave: fn(async () => false) },
+	render: (args) => (
+		<SaveRefused
+			{...args}
+			after={[
+				KEPT_NOTE,
+				{ ...OWN_NOTE, revision: OWN_NOTE.revision + 1, text: "Small pull requests." },
+			]}
+		/>
+	),
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Edit note 2" }));
+		await userEvent.type(canvas.getByRole("textbox", { name: "Note" }), " Also in reviews.");
+		await userEvent.click(canvas.getByRole("button", { name: "Save note" }));
+		await expect(await canvas.findByText("This note changed while you edited it")).toBeVisible();
+		await expect(canvas.getByText(/It now says: “Small pull requests\.”/u)).toBeVisible();
+		await expect(canvas.queryByText("We could not save your note")).toBeNull();
+		await userEvent.click(canvas.getByRole("button", { name: "Save note" }));
+		await expect(args.onSave).toHaveBeenLastCalledWith(
+			`${OWN_NOTE.text} Also in reviews.`,
+			expect.objectContaining({ revision: OWN_NOTE.revision + 1 }),
+		);
+	},
+});
+
+/**
+ * Hephaestus deleted the note while the reader changed it. The words stay in a form above the
+ * list, and Save keeps them as a new note.
+ */
+export const DeletedWhileEditing = meta.story({
+	args: { onSave: fn(async () => false) },
+	render: (args) => <SaveRefused {...args} after={[KEPT_NOTE]} />,
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Edit note 2" }));
+		await userEvent.type(canvas.getByRole("textbox", { name: "Note" }), " Also in reviews.");
+		await userEvent.click(canvas.getByRole("button", { name: "Save note" }));
+		await expect(
+			await canvas.findByText("This note was deleted while you edited it"),
+		).toBeVisible();
+		await expect(canvas.queryByText("We could not save your note")).toBeNull();
+		await expect(canvas.getByRole("textbox", { name: "Note" })).toHaveValue(
+			`${OWN_NOTE.text} Also in reviews.`,
+		);
+		await expect(canvas.getAllByRole("listitem")).toHaveLength(1);
+		await userEvent.click(canvas.getByRole("button", { name: "Save note" }));
+		await expect(args.onSave).toHaveBeenLastCalledWith(
+			`${OWN_NOTE.text} Also in reviews.`,
+			undefined,
+		);
 	},
 });
 
@@ -140,6 +228,71 @@ export const CouldNotLoad = meta.story({
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeVisible();
 	},
 });
+
+/** The notes could not be read again. The list stays as it was read last, and says so. */
+export const CouldNotRefresh = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			notes: NOTES,
+			refreshFailure: { error: new Error("offline"), pending: false, onRetry: fn() },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Couldn’t refresh your notes")).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Retry" })).toBeVisible();
+		await expect(canvas.getAllByRole("listitem")).toHaveLength(2);
+	},
+});
+
+/** The server took the change, but the list is older than it. The page says that nothing is lost. */
+export const SavedButNotShownYet = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			notes: NOTES,
+			refreshFailure: { error: new Error("offline"), pending: false, onRetry: fn() },
+			isMissingSavedChange: true,
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("Your change is saved, but this list does not show it yet"),
+		).toBeVisible();
+		await expect(canvas.queryByText("Couldn’t refresh your notes")).toBeNull();
+	},
+});
+
+/** A later read is refused, so the list leaves. A note that the reader writes stays above the message. */
+export const CouldNotLoadWhileWriting = meta.story({
+	render: (args) => <NotesLostWhileWriting {...args} />,
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Add note" }));
+		await userEvent.type(canvas.getByRole("textbox", { name: "New note" }), "Ask first.");
+		await userEvent.click(canvas.getByRole("button", { name: "Lose the notes" }));
+		await expect(canvas.getByText("You do not have access to your notes")).toBeVisible();
+		await expect(canvas.getByRole("textbox", { name: "New note" })).toHaveValue("Ask first.");
+	},
+});
+
+const onRetry = fn();
+
+function NotesLostWhileWriting(args: PersonalNotesProps) {
+	const [lost, setLost] = useState(false);
+	return (
+		<div className="flex flex-col gap-4">
+			<PersonalNotes
+				{...args}
+				state={
+					lost ? { status: "error", error: { status: 403 }, pending: false, onRetry } : args.state
+				}
+			/>
+			<button type="button" className="self-start text-sm underline" onClick={() => setLost(true)}>
+				Lose the notes
+			</button>
+		</div>
+	);
+}
 
 export const LongNoteOnAPhone = meta.story({
 	globals: { viewport: { value: "reflow" } },

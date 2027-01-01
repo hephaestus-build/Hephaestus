@@ -41,7 +41,10 @@ export function HephaestusActivityPage({
 				</TabsList>
 				<TabsContent value="activity">{activity}</TabsContent>
 				<TabsContent value="conversations">{conversations}</TabsContent>
-				<TabsContent value="notes">{notes}</TabsContent>
+				{/* Stays in the page behind another tab, so that a note the reader is writing is still there on return. */}
+				<TabsContent value="notes" keepMounted>
+					{notes}
+				</TabsContent>
 				<TabsContent value="tools">{tools}</TabsContent>
 			</Tabs>
 		</PageLayout>

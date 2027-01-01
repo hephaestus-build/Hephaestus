@@ -1,19 +1,22 @@
-import { NotebookPenIcon, PlusIcon } from "lucide-react";
+import { InfoIcon, NotebookPenIcon, PlusIcon } from "lucide-react";
 import { useId, useState } from "react";
 
 import type { PersonalNote } from "@/api/types.gen";
 import { ConfirmDialogContent } from "@/components/patterns/forms/ConfirmDialog";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup } from "@/components/ui/item";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import type { PanelState } from "@/lib/panel-state";
+import { problemStatusOf } from "@/lib/problem-detail";
+import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
 /** The server's limit for the text of a note. */
 const NOTE_MAX_LENGTH = 16_384;
@@ -27,46 +30,61 @@ export interface NoteChange {
 }
 
 export interface PersonalNotesProps {
-	state: PanelState<{ notes: PersonalNote[] }>;
+	state: PanelState<{
+		notes: PersonalNote[];
+		/** The notes could not be read again, so the list shows the last read. */
+		refreshFailure?: RefreshFailure;
+		/** The server took a change after the last read, so the list does not show it. */
+		isMissingSavedChange?: boolean;
+	}>;
 	change?: NoteChange;
 	/** Saves a new note, or new text for `note`. Resolves to whether the server took it. */
 	onSave: (text: string, note?: PersonalNote) => Promise<boolean>;
 	onDelete: (note: PersonalNote) => void;
 }
 
+/** What the reader writes in the open form. It lives above the list, so that no read can remove it. */
+interface Draft {
+	/** The note as it was when the reader opened it. Absent for a new note. */
+	note?: PersonalNote;
+	text: string;
+	/** Whether this form sent its text. An error of an earlier form is not this form's error. */
+	isSent: boolean;
+}
+
 /** The notes that Hephaestus and the reader keep for later answers, each with its own Edit and Delete. */
 export function PersonalNotes({ state, change, onSave, onDelete }: PersonalNotesProps) {
 	const id = useId();
-	const [adding, setAdding] = useState(false);
-	if (state.status === "error") {
-		return (
-			<QueryErrorAlert
-				error={state.error}
-				title="We could not load your notes"
-				pending={state.pending}
-				onRetry={state.onRetry}
-			/>
-		);
-	}
-	if (state.status === "loading") {
-		return (
-			<LoadingRegion label="Loading notes…">
-				<ItemGroup variant="outline" render={<ul />} className="max-w-3xl">
-					{[0, 1].map((row) => (
-						<Item key={row} render={<li />} variant="row">
-							<ItemContent>
-								<Skeleton className="h-4 w-full max-w-md" />
-								<Skeleton className="h-3 w-32" />
-							</ItemContent>
-						</Item>
-					))}
-				</ItemGroup>
-			</LoadingRegion>
-		);
-	}
+	const [draft, setDraft] = useState<Draft>();
+	const notes = state.status === "ready" ? state.notes : undefined;
+	const edited = notes?.find((note) => note.id === draft?.note?.id);
+	const isDeleted = notes !== undefined && draft?.note !== undefined && edited === undefined;
 	const busy = change?.pending === true;
+	const form = draft !== undefined && (
+		<NoteForm
+			draft={draft}
+			current={edited}
+			isDeleted={isDeleted}
+			pending={change?.pending === true && change.action === "save"}
+			error={draft.isSent && change?.action === "save" ? change.error : undefined}
+			regionId={id}
+			onTextChange={(text) => setDraft({ ...draft, text })}
+			onSubmit={() => {
+				setDraft({ ...draft, isSent: true });
+				// A note that is gone cannot take new text, so the words go into a new note.
+				void onSave(draft.text.trim(), isDeleted ? undefined : (edited ?? draft.note)).then(
+					(saved) => {
+						if (saved) {
+							setDraft(undefined);
+						}
+					},
+				);
+			}}
+			onClose={() => setDraft(undefined)}
+		/>
+	);
 	const add = (
-		<Button size="sm" disabled={busy} onClick={() => setAdding(true)}>
+		<Button size="sm" disabled={busy} onClick={() => setDraft({ text: "", isSent: false })}>
 			<PlusIcon data-icon="inline-start" />
 			Add note
 		</Button>
@@ -83,17 +101,42 @@ export function PersonalNotes({ state, change, onSave, onDelete }: PersonalNotes
 					Hephaestus read them, and no admin can open them in the app. You can add a note, and
 					change or delete each one.
 				</p>
-				{state.notes.length > 0 && !adding && add}
+				{notes !== undefined && notes.length > 0 && draft === undefined && add}
 			</div>
-			{adding && (
-				<NoteForm
-					change={change?.id === undefined ? change : undefined}
-					regionId={id}
-					onSave={onSave}
-					onClose={() => setAdding(false)}
+			{edited === undefined && form}
+			{state.status === "error" && (
+				<QueryErrorAlert
+					error={state.error}
+					title="We could not load your notes"
+					pending={state.pending}
+					onRetry={state.onRetry}
 				/>
 			)}
-			{state.notes.length === 0 && !adding && (
+			{state.status === "loading" && (
+				<LoadingRegion label="Loading notes…">
+					<ItemGroup variant="outline" render={<ul />}>
+						{[0, 1].map((row) => (
+							<Item key={row} render={<li />} variant="row">
+								<ItemContent>
+									<Skeleton className="h-4 w-full max-w-md" />
+									<Skeleton className="h-3 w-32" />
+								</ItemContent>
+							</Item>
+						))}
+					</ItemGroup>
+				</LoadingRegion>
+			)}
+			{state.status === "ready" && state.refreshFailure !== undefined && (
+				<QueryErrorAlert
+					title={
+						state.isMissingSavedChange === true
+							? "Your change is saved, but this list does not show it yet"
+							: "Couldn’t refresh your notes"
+					}
+					{...state.refreshFailure}
+				/>
+			)}
+			{notes?.length === 0 && draft === undefined && (
 				<EmptyState
 					icon={<NotebookPenIcon />}
 					title="No notes yet"
@@ -101,56 +144,47 @@ export function PersonalNotes({ state, change, onSave, onDelete }: PersonalNotes
 					action={add}
 				/>
 			)}
-			{state.notes.length > 0 && (
+			{notes !== undefined && notes.length > 0 && (
 				<ItemGroup variant="outline" render={<ul />} aria-label="Notes">
-					{state.notes.map((note, index) => (
-						<NoteRow
-							key={note.id}
-							note={note}
-							name={`note ${index + 1}`}
-							change={change?.id === note.id ? change : undefined}
-							busy={busy}
-							regionId={id}
-							onSave={onSave}
-							onDelete={onDelete}
-						/>
-					))}
+					{notes.map((note, index) =>
+						note === edited ? (
+							<Item key={note.id} render={<li />} variant="row">
+								<ItemContent>{form}</ItemContent>
+							</Item>
+						) : (
+							<NoteRow
+								key={note.id}
+								note={note}
+								name={`note ${index + 1}`}
+								change={change?.id === note.id ? change : undefined}
+								disabled={busy || draft !== undefined}
+								regionId={id}
+								onEdit={() => setDraft({ note, text: note.text, isSent: false })}
+								onDelete={onDelete}
+							/>
+						),
+					)}
 				</ItemGroup>
 			)}
 		</div>
 	);
 }
 
-interface NoteRowProps extends Pick<PersonalNotesProps, "onSave" | "onDelete"> {
+interface NoteRowProps extends Pick<PersonalNotesProps, "onDelete"> {
 	note: PersonalNote;
 	/** "note 2": what the row's actions are named after, because a note has no title. */
 	name: string;
 	change: NoteChange | undefined;
-	/** A change of any note is in flight. */
-	busy: boolean;
+	/** A change is in flight, or a form is open whose words another form would replace. */
+	disabled: boolean;
 	/** Where focus goes when the control that had it leaves. */
 	regionId: string;
+	onEdit: () => void;
 }
 
-function NoteRow({ note, name, change, busy, regionId, onSave, onDelete }: NoteRowProps) {
+function NoteRow({ note, name, change, disabled, regionId, onEdit, onDelete }: NoteRowProps) {
 	const deleteRef = useFocusOnLeave(regionId);
-	const [editing, setEditing] = useState(false);
 	const [confirming, setConfirming] = useState(false);
-	if (editing) {
-		return (
-			<Item render={<li />} variant="row">
-				<ItemContent>
-					<NoteForm
-						note={note}
-						change={change}
-						regionId={regionId}
-						onSave={onSave}
-						onClose={() => setEditing(false)}
-					/>
-				</ItemContent>
-			</Item>
-		);
-	}
 	return (
 		<Item render={<li />} variant="row" aria-busy={change?.pending}>
 			<ItemContent>
@@ -165,8 +199,8 @@ function NoteRow({ note, name, change, busy, regionId, onSave, onDelete }: NoteR
 					variant="outline"
 					size="sm"
 					aria-label={`Edit ${name}`}
-					disabled={busy}
-					onClick={() => setEditing(true)}
+					disabled={disabled}
+					onClick={onEdit}
 				>
 					Edit
 				</Button>
@@ -175,7 +209,7 @@ function NoteRow({ note, name, change, busy, regionId, onSave, onDelete }: NoteR
 					variant="ghost"
 					size="sm"
 					aria-label={`Delete ${name}`}
-					disabled={busy}
+					disabled={disabled}
 					onClick={() => setConfirming(true)}
 				>
 					Delete
@@ -194,41 +228,49 @@ function NoteRow({ note, name, change, busy, regionId, onSave, onDelete }: NoteR
 	);
 }
 
-interface NoteFormProps extends Pick<PersonalNotesProps, "onSave"> {
-	/** The note to change. Absent for a new note. */
-	note?: PersonalNote;
-	change: NoteChange | undefined;
+interface NoteFormProps {
+	draft: Draft;
+	/** The note as the list has it now. Absent for a new note and for a note that the list does not have. */
+	current: PersonalNote | undefined;
+	/** The list was read and no longer has the note that the reader changes. */
+	isDeleted: boolean;
+	pending: boolean;
+	/** Why the server did not take the text that this form sent. */
+	error: unknown;
 	regionId: string;
+	onTextChange: (text: string) => void;
+	onSubmit: () => void;
 	onClose: () => void;
 }
 
-function NoteForm({ note, change, regionId, onSave, onClose }: NoteFormProps) {
+function NoteForm({
+	draft,
+	current,
+	isDeleted,
+	pending,
+	error,
+	regionId,
+	onTextChange,
+	onSubmit,
+	onClose,
+}: NoteFormProps) {
 	const cancelRef = useFocusOnLeave(regionId);
 	const saveRef = useFocusOnLeave(regionId);
-	const [text, setText] = useState(note?.text ?? "");
-	const [startedFrom] = useState(note?.revision);
-	const pending = change?.pending === true;
-	const ready = text.trim().length > 0 && text !== note?.text;
-	// Hephaestus can change a note while the reader edits it. Save then replaces what it wrote.
-	const changedMeanwhile = note !== undefined && note.revision !== startedFrom;
+	const ready = draft.text.trim().length > 0 && (isDeleted || draft.text !== current?.text);
+	const isChanged = current !== undefined && current.revision !== draft.note?.revision;
 	return (
 		<form
 			className="flex w-full flex-col gap-3"
 			aria-busy={pending}
 			onSubmit={(event) => {
 				event.preventDefault();
-				if (!ready || pending) {
-					return;
+				if (ready && !pending) {
+					onSubmit();
 				}
-				void onSave(text.trim(), note).then((saved) => {
-					if (saved) {
-						onClose();
-					}
-				});
 			}}
 		>
 			<Field>
-				<FieldLabel>{note === undefined ? "New note" : "Note"}</FieldLabel>
+				<FieldLabel>{draft.note === undefined ? "New note" : "Note"}</FieldLabel>
 				<Textarea
 					// oxlint-disable-next-line jsx-a11y/no-autofocus -- The reader just opened this form to write in it, and the button that opened it is gone.
 					autoFocus
@@ -236,18 +278,30 @@ function NoteForm({ note, change, regionId, onSave, onClose }: NoteFormProps) {
 					required
 					maxLength={NOTE_MAX_LENGTH}
 					disabled={pending}
-					value={text}
-					onChange={(event) => setText(event.target.value)}
+					value={draft.text}
+					onChange={(event) => onTextChange(event.target.value)}
 				/>
-				{changedMeanwhile && (
-					<FieldDescription>
-						This note changed while you edited it. It now says: “{note.text}” Save replaces that
-						text with yours.
-					</FieldDescription>
-				)}
 			</Field>
-			{change?.action === "save" && change.error !== undefined && (
-				<QueryErrorAlert error={change.error} title="We could not save your note" />
+			{/* Hephaestus can change or delete a note while the reader edits it. */}
+			{isChanged && (
+				<Alert variant="warning" urgent>
+					<InfoIcon />
+					<AlertTitle>This note changed while you edited it</AlertTitle>
+					<AlertDescription>
+						It now says: “{current.text}” Save replaces that text with yours.
+					</AlertDescription>
+				</Alert>
+			)}
+			{isDeleted && (
+				<Alert variant="warning" urgent>
+					<InfoIcon />
+					<AlertTitle>This note was deleted while you edited it</AlertTitle>
+					<AlertDescription>Save keeps your words as a new note.</AlertDescription>
+				</Alert>
+			)}
+			{/* The server refuses text for an older note with a conflict, and the alert above says what to do about it. */}
+			{error !== undefined && !((isChanged || isDeleted) && problemStatusOf(error) === 409) && (
+				<QueryErrorAlert error={error} title="We could not save your note" />
 			)}
 			<div className="flex flex-wrap justify-end gap-2">
 				<Button

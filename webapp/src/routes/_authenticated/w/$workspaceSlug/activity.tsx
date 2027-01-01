@@ -18,9 +18,10 @@ import { PersonalNotes } from "@/areas/mentoring/activity/PersonalNotes";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { OPENS_CONVERSATION } from "@/lib/agent-confirm";
 import { pageHead } from "@/lib/page-title";
-import { panelState } from "@/lib/panel-state";
+import { lastReadState, panelState, readRetry } from "@/lib/panel-state";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { nextCursorOf } from "@/runtime/tanstack-query/list-pages";
+import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/activity")({
 	head: pageHead("Hephaestus activity"),
@@ -91,7 +92,9 @@ type NoteWrite =
 
 function Notes() {
 	const path = Route.useParams();
-	const notes = useQuery({ ...listNotesOptions({ path }), ...personal });
+	const options = listNotesOptions({ path });
+	const notes = useQuery({ ...options, ...personal });
+	useQueryReadRefusal(options.queryKey, notes.isError, notes.error);
 	const write = useMutation({
 		gcTime: 0,
 		mutationFn: async (change: NoteWrite) => {
@@ -116,7 +119,12 @@ function Notes() {
 	});
 	return (
 		<PersonalNotes
-			state={panelState(notes, (data) => ({ status: "ready" as const, notes: data }))}
+			state={lastReadState(notes, (data) => ({
+				status: "ready" as const,
+				notes: data,
+				refreshFailure: notes.isError ? { error: notes.error, ...readRetry(notes) } : undefined,
+				isMissingSavedChange: write.isSuccess && notes.dataUpdatedAt < write.submittedAt,
+			}))}
 			change={
 				write.variables !== undefined && (write.isPending || write.isError)
 					? {
