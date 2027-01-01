@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Objects;
 import java.util.Base64;
 import java.util.Arrays;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
@@ -115,8 +116,8 @@ class GitPartsTest extends BaseUnitTest {
         assertThat(all.writers()).containsExactlyInAnyOrder(writer, contributor);
         var byline = all.value().parts().getFirst().byline();
         assertThat(byline).isNotNull();
-        assertThat(java.util.Objects.requireNonNull(byline).writer()).isEqualTo(writer);
-        assertThat(one.value().parts()).allMatch(field -> java.util.Objects.equals(byline, field.byline()));
+        assertThat(Objects.requireNonNull(byline).writer()).isEqualTo(writer);
+        assertThat(one.value().parts()).allMatch(field -> Objects.equals(byline, field.byline()));
         assertThat(one.value().parts()).extracting(part -> part.content()).containsExactly(
                 sha, "Rename it", "1", Instant.EPOCH.toString(), "after", "before", "1", "2");
         assertThat(members.open(root.at("different"), root.version())).isEqualTo(Gap.UNAVAILABLE);

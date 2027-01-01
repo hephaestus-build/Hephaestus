@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -100,7 +101,7 @@ class GitHubReadTest extends BaseUnitTest {
                 ItemKind.GITHUB_PULL_REQUEST, "node", PULL.repository(), PULL.number(), 7, 8, "head", "now", "Fix", "", Set.of(), "OPEN", Instant.EPOCH, null, null, null, "base");
         when(selection.one(access, "44", true)).thenReturn(Optional.of(work));
         when(selection.one(access, "44", false)).thenReturn(Optional.of(work));
-        when(selection.times(work)).thenReturn(java.util.Map.of("review:6", new GitHubSelection.Times(Instant.EPOCH, null)));
+        when(selection.times(work)).thenReturn(Map.of("review:6", new GitHubSelection.Times(Instant.EPOCH, null)));
         var description = (ItemParts.Content) provider.open(access, work.address());
         assertThat(description.value().parts()).extracting(part -> part.place())
                 .containsExactly("title", "body", "state", "createdAt");

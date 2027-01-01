@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabWorkReque
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -83,7 +84,7 @@ class GitLabReadTest extends BaseUnitTest {
         var client = new Requests.ConnectionClient(OWNER, transport, new GitLabIntegration().reads());
         when(clients.open(OWNER)).thenReturn(client);
         when(selection.one(access, WORK.id(), false)).thenReturn(Optional.of(WORK));
-        when(selection.times(WORK)).thenReturn(java.util.Map.of("note:6", new GitLabSelection.Times(Instant.EPOCH, null)));
+        when(selection.times(WORK)).thenReturn(Map.of("note:6", new GitLabSelection.Times(Instant.EPOCH, null)));
         var description = (ItemParts.Content) provider.open(access, WORK.address());
         assertThat(description.value().parts()).extracting(part -> part.place())
                 .containsExactly("title", "body", "state", "createdAt");
