@@ -14,23 +14,23 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
+import de.tum.cit.aet.hephaestus.connections.integrations.SyncRun;
 import de.tum.cit.aet.hephaestus.connections.integrations.UnconfirmedAction;
 import de.tum.cit.aet.hephaestus.connections.integrations.calls.ProviderLimits;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaApi;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaApi.Node;
+import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaCatalog;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.client.FigmaTransport;
 import java.net.URI;
-import de.tum.cit.aet.hephaestus.connections.integrations.SyncRun;
-import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaCatalog;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.UUID;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -107,9 +107,7 @@ class FigmaCourseTest {
         var opened = FigmaFileContent.frame(
                 client, "9", new Node(link.key(), link.node().orElseThrow(), "41"), false);
         assertThat(opened.gap()).isEmpty();
-        assertThat(opened.value().parts())
-                .extracting(part -> part.place())
-                .containsExactly("6:7", "6:8", "6:9");
+        assertThat(opened.value().parts()).extracting(part -> part.place()).containsExactly("6:7", "6:8", "6:9");
         assertThat(opened.value().parts().get(2).content()).contains("Button");
         var picture = FigmaFileContent.frame(client, "9", FRAME, true);
         assertThat(picture.value().parts()).singleElement().satisfies(part -> {
@@ -118,7 +116,8 @@ class FigmaCourseTest {
             assertThat(part.content()).isEqualTo("FRAME Pay");
             assertThat(part.links()).isEmpty();
         });
-        assertThat(client.send(FigmaApi.IMAGE,FRAME)).containsExactly(Base64.getDecoder().decode(PNG));
+        assertThat(client.send(FigmaApi.IMAGE, FRAME))
+                .containsExactly(Base64.getDecoder().decode(PNG));
         assertThat(calls).hasSize(7);
         for (var call : calls) {
             assertThat(call.method().name()).isEqualTo("GET");
@@ -131,12 +130,14 @@ class FigmaCourseTest {
     @Test
     void refusesForeignRenderHostsAndRedirects() {
         var client = connected();
-        answer(IMAGE.replace("figma-alpha-api.s3.us-west-2.amazonaws.com","figma.com.example"));
-        assertThatThrownBy(() -> client.send(FigmaApi.IMAGE,FRAME)).isInstanceOf(FigmaApi.Failure.class);
+        answer(IMAGE.replace("figma-alpha-api.s3.us-west-2.amazonaws.com", "figma.com.example"));
+        assertThatThrownBy(() -> client.send(FigmaApi.IMAGE, FRAME)).isInstanceOf(FigmaApi.Failure.class);
         assertThat(calls).hasSize(2);
         answer(IMAGE);
-        replies.add(ClientResponse.create(HttpStatus.FOUND).header("Location","https://other.example/image").build());
-        assertThatThrownBy(() -> client.send(FigmaApi.IMAGE,FRAME)).isInstanceOf(FigmaApi.Failure.class);
+        replies.add(ClientResponse.create(HttpStatus.FOUND)
+                .header("Location", "https://other.example/image")
+                .build());
+        assertThatThrownBy(() -> client.send(FigmaApi.IMAGE, FRAME)).isInstanceOf(FigmaApi.Failure.class);
         assertThat(calls).hasSize(4);
     }
 
@@ -158,16 +159,19 @@ class FigmaCourseTest {
     void shouldNotInferAbsenceFromAnOversizedPictureOrALimit() {
         var client = connected();
         replies.add(ClientResponse.create(HttpStatus.valueOf(413)).build());
-        assertThatThrownBy(() -> client.send(FigmaApi.IMAGE, FRAME)).isInstanceOfSatisfying(FigmaApi.Failure.class,
-                failure -> assertThat(FigmaFileContent.gap(failure)).isEqualTo(Gap.TOO_LARGE));
+        assertThatThrownBy(() -> client.send(FigmaApi.IMAGE, FRAME))
+                .isInstanceOfSatisfying(
+                        FigmaApi.Failure.class,
+                        failure -> assertThat(FigmaFileContent.gap(failure)).isEqualTo(Gap.TOO_LARGE));
         replies.add(ClientResponse.create(HttpStatus.TOO_MANY_REQUESTS)
                 .header("Retry-After", "90")
                 .build());
         for (int i = 0; i < 2; i++)
             assertThatThrownBy(() -> client.send(FigmaApi.FILE, "abc123"))
                     .isInstanceOf(ProviderReply.ThrottleException.class);
-        assertThat(calls).extracting(request -> request.url().getPath())
-                .containsExactly("/v1/me","/v1/images/abc123","/v1/files/abc123");
+        assertThat(calls)
+                .extracting(request -> request.url().getPath())
+                .containsExactly("/v1/me", "/v1/images/abc123", "/v1/files/abc123");
     }
 
     @Test
@@ -208,13 +212,16 @@ class FigmaCourseTest {
 
     @Test
     void describesTheCanvasRegionAndNeverUsesAnIdForAMissingHandle() {
-        var note = json.readTree(ROOT.replace("\"handle\":\"Reviewer\"","\"handle\":null").replace(
-                "\"node_id\":\"6:7\",\"node_offset\":{\"x\":0,\"y\":0}",
-                "\"x\":-5,\"y\":7,\"region_width\":30,\"region_height\":20"));
-        var content = new FigmaFileComments(1,List.of(note)).content("9");
+        var note = json.readTree(ROOT.replace("\"handle\":\"Reviewer\"", "\"handle\":null")
+                .replace(
+                        "\"node_id\":\"6:7\",\"node_offset\":{\"x\":0,\"y\":0}",
+                        "\"x\":-5,\"y\":7,\"region_width\":30,\"region_height\":20"));
+        var content = new FigmaFileComments(1, List.of(note)).content("9");
         var part = content.value().parts().getFirst();
         assertThat(part.content()).contains("Canvas at (-5, 7) · 30 × 20 · pin at bottom-right");
-        assertThat(part.byline()).isNotNull().satisfies(author -> assertThat(author.name()).isNull());
+        assertThat(part.byline())
+                .isNotNull()
+                .satisfies(author -> assertThat(author.name()).isNull());
         assertThat(content.writers()).extracting(writer -> writer.subject()).containsExactly("writer");
     }
 
@@ -264,7 +271,9 @@ class FigmaCourseTest {
         assertThat(thread.writers()).hasSize(2);
         assertThat(thread.value().parts()).extracting(part -> part.place()).containsExactly("100", "101");
         var question = thread.value().parts().getLast();
-        assertThat(question.content()).contains("Frame 6:7 at (0, 0)", "Which button?").doesNotContain("node_offset");
+        assertThat(question.content())
+                .contains("Frame 6:7 at (0, 0)", "Which button?")
+                .doesNotContain("node_offset");
         assertThat(question.byline()).isNotNull().satisfies(author -> {
             assertThat(author.writer().subject()).isEqualTo("author");
             assertThat(author.name()).isEqualTo("Sam");
@@ -367,19 +376,26 @@ class FigmaCourseTest {
                 {"file":{"name":"Pay","editorType":"figma","version":"41","last_touched_at":"2027-01-01T10:00:00Z"}}
                 """;
         answer(metadata);
-        var page = client.send(FigmaApi.LIST,new SyncRun.FullPageRequest("figma.file",
-                new SyncRun.ListKey(UUID.randomUUID().toString(),"folder:987"),Optional.empty()));
+        var page = client.send(
+                FigmaApi.LIST,
+                new SyncRun.FullPageRequest(
+                        "figma.file",
+                        new SyncRun.ListKey(UUID.randomUUID().toString(), "folder:987"),
+                        Optional.empty()));
         assertThat(page.ids()).containsExactly("folder:987/abc123");
         assertThat(page.content()).extracting(FigmaCatalog.File::version).containsExactly("41");
         answer("""
                 {"name":"Checkout","files":[]}
                 """);
-        assertThat(client.send(FigmaApi.RECHECK,page.ids().getFirst()))
+        assertThat(client.send(FigmaApi.RECHECK, page.ids().getFirst()))
                 .isEqualTo(new SyncRun.Gone<FigmaCatalog.File>("folder:987/abc123"));
-        assertThat(calls).extracting(request -> request.url().getPath())
-                .containsExactly("/v1/me","/v2/folders/987/files","/v1/files/abc123/meta","/v2/folders/987/files");
+        assertThat(calls)
+                .extracting(request -> request.url().getPath())
+                .containsExactly("/v1/me", "/v2/folders/987/files", "/v1/files/abc123/meta", "/v2/folders/987/files");
         replies.add(ClientResponse.create(HttpStatus.FORBIDDEN).build());
-        assertThatThrownBy(() -> client.send(FigmaApi.RECHECK,page.ids().getFirst()))
-                .isInstanceOfSatisfying(FigmaApi.Failure.class,failure -> assertThat(failure.reason()).isEqualTo(FigmaApi.Reason.REFUSED));
+        assertThatThrownBy(() -> client.send(FigmaApi.RECHECK, page.ids().getFirst()))
+                .isInstanceOfSatisfying(
+                        FigmaApi.Failure.class,
+                        failure -> assertThat(failure.reason()).isEqualTo(FigmaApi.Reason.REFUSED));
     }
 }

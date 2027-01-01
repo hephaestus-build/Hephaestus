@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.UUID;
 
 public interface FigmaScopes {
-    Map<UUID,String> selected(Receiver receiver);
+    Map<UUID, String> selected(Receiver receiver);
+
     record Changed(Receiver receiver) {}
 }

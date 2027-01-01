@@ -12,29 +12,53 @@ import java.util.Set;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-@Configuration(proxyBeanMethods=false)
+@Configuration(proxyBeanMethods = false)
 @ConditionalOnServerRole
 class FigmaIntegration implements Integration.Connect, Integration.Listen<FigmaEvent> {
     @Bean
-    Integration<File,List<File>,FigmaEvent,FigmaFiles.Access> figma(FigmaRead read,FigmaFiles files) {
-        return new Integration<>(this,read,FigmaFiles.Access::new,this,
-                FigmaActions.declarations((owner,item) -> files.shared(owner,item).map(FigmaFiles.Selected::key)));
+    Integration<File, List<File>, FigmaEvent, FigmaFiles.Access> figma(FigmaRead read, FigmaFiles files) {
+        return new Integration<>(
+                this,
+                read,
+                FigmaFiles.Access::new,
+                this,
+                FigmaActions.declarations(
+                        (owner, item) -> files.shared(owner, item).map(FigmaFiles.Selected::key)));
     }
 
-    @Override public String provider() { return "figma"; }
+    @Override
+    public String provider() {
+        return "figma";
+    }
 
-    @Override public Integration.Server inspect(Requests.ConnectionClient client) {
+    @Override
+    public Integration.Server inspect(Requests.ConnectionClient client) {
         if (!client.principal().integration().equals(provider())) throw new SecurityException("Wrong connection");
-        return new Integration.Server(FigmaApi.ORIGIN,Optional.empty(),client.principal().account(),
-                Set.of("file_content:read","file_metadata:read","file_comments:read","file_comments:write","file_versions:read"),
-                Set.of(Integration.Operation.COMMENT,Integration.Operation.REPLY,Integration.Operation.REACT));
+        return new Integration.Server(
+                FigmaApi.ORIGIN,
+                Optional.empty(),
+                client.principal().account(),
+                Set.of(
+                        "file_content:read",
+                        "file_metadata:read",
+                        "file_comments:read",
+                        "file_comments:write",
+                        "file_versions:read"),
+                Set.of(Integration.Operation.COMMENT, Integration.Operation.REPLY, Integration.Operation.REACT));
     }
 
-    @Override public Set<Requests.Read<?,?>> reads() { return FigmaApi.READS; }
-
-    @Override public Set<Observation.Kind> reports() {
-        return Set.of(Observation.Kind.VERSION,Observation.Kind.MESSAGE_ADDED);
+    @Override
+    public Set<Requests.Read<?, ?>> reads() {
+        return FigmaApi.READS;
     }
 
-    @Override public List<Observation> translate(FigmaEvent verified) { return verified.observations(); }
+    @Override
+    public Set<Observation.Kind> reports() {
+        return Set.of(Observation.Kind.VERSION, Observation.Kind.MESSAGE_ADDED);
+    }
+
+    @Override
+    public List<Observation> translate(FigmaEvent verified) {
+        return verified.observations();
+    }
 }

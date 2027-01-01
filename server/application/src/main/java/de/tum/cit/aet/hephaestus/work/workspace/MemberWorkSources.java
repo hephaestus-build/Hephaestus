@@ -48,17 +48,18 @@ public class MemberWorkSources {
             var kind = IntegrationKind.of(source.type());
             if (kind == null) continue;
             // Figma has no team login. This exposes the connection for access checks, never a file.
-            boolean visible = kind.equals(IntegrationKind.FIGMA) || (kind.family() == IntegrationFamily.SCM
-                    ? readable.contains(source.connectionId())
-                    : !source.teamId().isBlank()
-                            && current.stream()
-                                    .noneMatch(other -> other.connectionId() != source.connectionId()
-                                            && other.type() == source.type()
-                                            && other.origin().equals(source.origin())
-                                            && other.teamId().equals(source.teamId()))
-                            && links.stream()
-                                    .anyMatch(link -> source.teamId().equals(link.providerTeamId())
-                                            && matches(byId.get(link.providerId()), source)));
+            boolean visible = kind.equals(IntegrationKind.FIGMA)
+                    || (kind.family() == IntegrationFamily.SCM
+                            ? readable.contains(source.connectionId())
+                            : !source.teamId().isBlank()
+                                    && current.stream()
+                                            .noneMatch(other -> other.connectionId() != source.connectionId()
+                                                    && other.type() == source.type()
+                                                    && other.origin().equals(source.origin())
+                                                    && other.teamId().equals(source.teamId()))
+                                    && links.stream()
+                                            .anyMatch(link -> source.teamId().equals(link.providerTeamId())
+                                                    && matches(byId.get(link.providerId()), source)));
             if (visible)
                 sources.computeIfAbsent(kind, _ -> new ArrayList<>())
                         .add(ProviderReference.Origin.connection(source.connectionId(), kind, source.origin())

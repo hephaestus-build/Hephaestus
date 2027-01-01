@@ -5,9 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.connections.integrations.figma.connection.ConnectFigmaRequestDTO;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
+import de.tum.cit.aet.hephaestus.connections.integrations.figma.connection.ConnectFigmaRequestDTO;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.ConnectGitHubRequestDTO;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.ReconnectGitLabRequestDTO;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.ConnectOutlineRequestDTO;

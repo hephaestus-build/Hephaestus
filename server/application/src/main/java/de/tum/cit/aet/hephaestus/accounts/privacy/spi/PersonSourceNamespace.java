@@ -12,8 +12,7 @@ public record PersonSourceNamespace(String providerType, String serverUrl) {
 
     public PersonSourceNamespace {
         var type = IdentityProviderType.valueOf(providerType);
-        if (type == IdentityProviderType.OIDC
-                || type.sourceOrigin(serverUrl).isEmpty())
+        if (type == IdentityProviderType.OIDC || type.sourceOrigin(serverUrl).isEmpty())
             throw new IllegalArgumentException("A source namespace requires its exact provider type and origin");
     }
 }

@@ -11,9 +11,14 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Table(schema = "figma", name = "file", uniqueConstraints = {
-    @UniqueConstraint(name = "uk_figma_file", columnNames = {"workspace_id", "connection_id", "item_id"})
-})
+@Table(
+        schema = "figma",
+        name = "file",
+        uniqueConstraints = {
+            @UniqueConstraint(
+                    name = "uk_figma_file",
+                    columnNames = {"workspace_id", "connection_id", "item_id"})
+        })
 class FigmaFile {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -40,10 +45,10 @@ class FigmaFile {
     @Column(nullable = false)
     private String version;
 
-    @Column(name = "comments_checked_at",nullable = false)
+    @Column(name = "comments_checked_at", nullable = false)
     private Instant commentsCheckedAt;
 
-    @Column(name = "reported_version",nullable = false)
+    @Column(name = "reported_version", nullable = false)
     private String reportedVersion;
 
     @Column(name = "last_touched_at", nullable = false)

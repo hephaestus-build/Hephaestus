@@ -8,10 +8,17 @@ import jakarta.persistence.UniqueConstraint;
 import java.util.UUID;
 
 @Entity
-@Table(schema = "figma", name = "selection", uniqueConstraints = {
-    @UniqueConstraint(name = "uk_figma_selection", columnNames = {"workspace_id", "connection_id", "scope"}),
-    @UniqueConstraint(name = "uk_figma_selection_id", columnNames = {"workspace_id", "connection_id", "id"})
-})
+@Table(
+        schema = "figma",
+        name = "selection",
+        uniqueConstraints = {
+            @UniqueConstraint(
+                    name = "uk_figma_selection",
+                    columnNames = {"workspace_id", "connection_id", "scope"}),
+            @UniqueConstraint(
+                    name = "uk_figma_selection_id",
+                    columnNames = {"workspace_id", "connection_id", "id"})
+        })
 class FigmaSelection {
     @Id
     private UUID id;

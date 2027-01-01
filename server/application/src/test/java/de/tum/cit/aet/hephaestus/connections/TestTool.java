@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections;
 
-import de.tum.cit.aet.hephaestus.connections.integrations.figma.connection.FigmaConfig;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
@@ -12,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.integrations.HeldResources;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderResource.ResourceType;
+import de.tum.cit.aet.hephaestus.connections.integrations.figma.connection.FigmaConfig;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;

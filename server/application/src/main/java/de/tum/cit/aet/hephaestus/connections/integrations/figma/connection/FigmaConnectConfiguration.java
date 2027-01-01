@@ -12,8 +12,14 @@ import org.springframework.context.annotation.Configuration;
 class FigmaConnectConfiguration {
     @Bean
     ConnectableTool figmaTool() {
-        return new ConnectableTool(IntegrationKind.FIGMA, true, Set.of("/webhooks/figma/**"),
-                new ConnectableTool.ScopeWordsDTO("file", "files"), false, true, false);
+        return new ConnectableTool(
+                IntegrationKind.FIGMA,
+                true,
+                Set.of("/webhooks/figma/**"),
+                new ConnectableTool.ScopeWordsDTO("file", "files"),
+                false,
+                true,
+                false);
     }
 
     @Bean

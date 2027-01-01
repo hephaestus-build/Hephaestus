@@ -19,8 +19,11 @@ record FigmaData(IntegrationRows rows) implements IntegrationTables {
     public List<IntegrationTable> tables() {
         return List.of(
                 connection("figma.selection", internal("scope", "workspace_visible")),
-                item("figma.file", internal("selection_id", "revision", "editor_type", "last_touched_at", "version"), shared("name")),
-                rows.linked("figma.member_grant","workspace_id","connection_id"),
-                rows.linked("figma.file_access","workspace_id","connection_id","item_id","expires_at"));
+                item(
+                        "figma.file",
+                        internal("selection_id", "revision", "editor_type", "last_touched_at", "version"),
+                        shared("name")),
+                rows.linked("figma.member_grant", "workspace_id", "connection_id"),
+                rows.linked("figma.file_access", "workspace_id", "connection_id", "item_id", "expires_at"));
     }
 }

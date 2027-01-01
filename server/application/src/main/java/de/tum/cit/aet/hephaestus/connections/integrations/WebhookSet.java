@@ -46,7 +46,7 @@ public record WebhookSet(
             @Nullable String ownershipHash,
             @Nullable String subscription) {
         public Hook(UUID id, @Nullable Long projectId, String nativeId, @Nullable String ownershipHash) {
-            this(id,projectId,nativeId,ownershipHash,null);
+            this(id, projectId, nativeId, ownershipHash, null);
         }
 
         public Hook {
@@ -62,7 +62,10 @@ public record WebhookSet(
     }
 
     public WebhookSet {
-        hooks = hooks.stream().sorted(Comparator.comparingLong(Hook::project).thenComparing(h -> Objects.toString(h.subscription(),""))).toList();
+        hooks = hooks.stream()
+                .sorted(Comparator.comparingLong(Hook::project)
+                        .thenComparing(h -> Objects.toString(h.subscription(), "")))
+                .toList();
         if (hooks.isEmpty() != (registration == null) || hooks.isEmpty() != (target == null)) {
             throw new IllegalArgumentException("Webhooks belong to a registration, and a registration has webhooks");
         }
@@ -70,11 +73,15 @@ public record WebhookSet(
         boolean named = hooks.stream().anyMatch(hook -> hook.subscription() != null);
         if (hooks.stream().map(Hook::id).distinct().count() != hooks.size())
             throw new IllegalArgumentException("Duplicate webhook");
-        if (named && (target != Target.SUBSCRIPTION || route == null || route.isBlank()
-                || hooks.stream().anyMatch(hook -> hook.subscription() == null)
-                || hooks.stream().map(Hook::subscription).distinct().count() != hooks.size()
-                || hooks.stream().map(Hook::nativeId).distinct().count() != hooks.size()))
-            throw new IllegalArgumentException("Each subscription needs a distinct name and provider ID on the registration route");
+        if (named
+                && (target != Target.SUBSCRIPTION
+                        || route == null
+                        || route.isBlank()
+                        || hooks.stream().anyMatch(hook -> hook.subscription() == null)
+                        || hooks.stream().map(Hook::subscription).distinct().count() != hooks.size()
+                        || hooks.stream().map(Hook::nativeId).distinct().count() != hooks.size()))
+            throw new IllegalArgumentException(
+                    "Each subscription needs a distinct name and provider ID on the registration route");
         if (hooks.stream().anyMatch(hook -> (hook.projectId() != null) != projects)
                 || (!named && hooks.stream().mapToLong(Hook::project).distinct().count() != hooks.size())) {
             throw new IllegalArgumentException(
@@ -86,13 +93,16 @@ public record WebhookSet(
     }
 
     public boolean admits(String nativeId, String receivedRoute) {
-        return target == Target.SUBSCRIPTION && receivedRoute.equals(route)
+        return target == Target.SUBSCRIPTION
+                && receivedRoute.equals(route)
                 && hooks.stream().anyMatch(hook -> hook.nativeId().equals(nativeId));
     }
 
     /** The group webhook or the single unnamed subscription. */
     public Optional<Hook> single() {
-        return target == Target.PROJECT ? Optional.empty() : hooks.stream().filter(h -> h.subscription() == null).findFirst();
+        return target == Target.PROJECT
+                ? Optional.empty()
+                : hooks.stream().filter(h -> h.subscription() == null).findFirst();
     }
 
     /** The project webhooks. */
@@ -123,7 +133,12 @@ public record WebhookSet(
                 route,
                 hooks.stream()
                         .map(held -> held.id().equals(hook) && held.ownershipHash() == null
-                                ? new Hook(held.id(), held.projectId(), held.nativeId(), ownershipHash, held.subscription())
+                                ? new Hook(
+                                        held.id(),
+                                        held.projectId(),
+                                        held.nativeId(),
+                                        ownershipHash,
+                                        held.subscription())
                                 : held)
                         .toList());
     }
