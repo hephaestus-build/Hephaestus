@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.ElementAnchor;
@@ -30,7 +31,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.test.context.TestComponent;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -43,7 +43,6 @@ import org.springframework.transaction.annotation.Transactional;
  * of the tables.
  */
 @TestComponent
-@RequiredArgsConstructor
 public class BoardStorageData {
     /** The element that a captured document holds and a check cites. */
     public static final String ELEMENT = "1:2";
@@ -55,6 +54,17 @@ public class BoardStorageData {
     private final ReviewIntegrationData data;
     private final StoredChecks storedChecks;
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
+
+    public BoardStorageData(
+            @FixtureSql.Rows JdbcClient jdbc,
+            ItemIndexService index,
+            ReviewIntegrationData data,
+            StoredChecks storedChecks) {
+        this.jdbc = jdbc;
+        this.index = index;
+        this.data = data;
+        this.storedChecks = storedChecks;
+    }
 
     public record BoardReview(
             long boardId, UUID sourceKey, UUID versionId, long itemId, UUID reviewId, UUID checkId, UUID problemId) {}

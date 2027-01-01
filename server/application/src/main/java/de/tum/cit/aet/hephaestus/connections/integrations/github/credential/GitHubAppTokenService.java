@@ -345,25 +345,6 @@ public class GitHubAppTokenService implements GitHubApp, InstallationTokens {
     private record AccountIdentity(
             long id, String login, @Nullable String type) {}
 
-    /** Deletes an installation with the App JWT. A missing installation is already deleted. */
-    public void deleteInstallation(long installationId) {
-        if (!isAppConfigured()) {
-            throw new IllegalStateException("GitHub App credentials not configured.");
-        }
-        try {
-            app.send(LONGEST, HttpMethod.DELETE, Void.class, "/app/installations/{installationId}", installationId);
-        } catch (WebClientResponseException.NotFound e) {
-            // Desired state already reached.
-        } catch (WebClientResponseException e) {
-            throw new UncheckedIOException(new IOException(
-                    "GitHub API error deleting installation " + installationId + ": " + e.getStatusCode(), e));
-        } catch (RuntimeException e) {
-            throw new UncheckedIOException(new IOException("GitHub error deleting installation " + installationId, e));
-        } finally {
-            forget(installationId);
-        }
-    }
-
     // DTOs
 
     /** What GitHub answered to the last request for a token of an installation. */

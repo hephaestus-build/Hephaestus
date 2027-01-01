@@ -22,6 +22,7 @@ import org.mockito.ArgumentMatchers;
 import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 @Tag("unit")
@@ -44,7 +45,8 @@ class PrivacyJournalShippingTest {
 
         var meters = new SimpleMeterRegistry();
         try {
-            var shipping = new PrivacyJournalShipping(jdbc, mapper, Optional.of(bucket), meters);
+            var shipping = new PrivacyJournalShipping(
+                    jdbc, mapper, Optional.of(bucket), meters, mock(TransactionTemplate.class));
             assertThatThrownBy(() -> shipping.confirm(id)).isInstanceOf(JournalPendingException.class);
             shipping.confirm(id);
         } finally {

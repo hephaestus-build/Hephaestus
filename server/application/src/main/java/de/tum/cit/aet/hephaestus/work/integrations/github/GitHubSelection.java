@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.work.git.GitChanges;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
@@ -15,6 +14,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.ItemMembers;
 import de.tum.cit.aet.hephaestus.work.ItemMembers.Member;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
+import de.tum.cit.aet.hephaestus.work.git.GitChanges;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
@@ -98,7 +98,8 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
         }
 
         GitChanges.Change change() {
-            return new GitChanges.Change(receiver, IntegrationKind.GITHUB, repositoryId, repository, number, base, version, writers);
+            return new GitChanges.Change(
+                    receiver, IntegrationKind.GITHUB, repositoryId, repository, number, base, version, writers);
         }
 
         @Override
@@ -275,21 +276,30 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
     record Times(@Nullable Instant createdAt, @Nullable Instant resolvedAt) {}
 
     public Map<String, Times> times(Work work) {
-        var query = ItemKind.GITHUB_PULL_REQUEST.equals(work.kind())
-                ? jdbc.sql("""
+        var query = ItemKind.GITHUB_PULL_REQUEST.equals(work.kind()) ? jdbc.sql("""
                 SELECT 'issue:' || c.native_id AS member,c.created_at,NULL AS resolved_at
-                FROM github.comment c WHERE c.pull_request_id=? AND NOT c.authored_text_erased
+                FROM github.comment c
+                JOIN active_connection a ON a.provider_id=c.provider_id AND a.workspace_id=:workspace
+                  AND a.connection_id=:connection AND a.kind='GITHUB'
+                WHERE c.pull_request_id=:row AND NOT c.authored_text_erased
                 UNION ALL
                 SELECT 'review:' || c.native_id,c.created_at,t.resolved_at
                 FROM github.review_comment c JOIN github.review_thread t ON t.id=c.thread_id
                   AND t.pull_request_id=c.pull_request_id
-                WHERE c.pull_request_id=? AND NOT c.authored_text_erased
-                """).params(work.row(), work.row())
-                : jdbc.sql("""
+                JOIN active_connection a ON a.provider_id=c.provider_id AND a.workspace_id=:workspace
+                  AND a.connection_id=:connection AND a.kind='GITHUB'
+                WHERE c.pull_request_id=:row AND NOT c.authored_text_erased
+                """) : jdbc.sql("""
                 SELECT 'issue:' || c.native_id AS member,c.created_at,NULL::timestamptz AS resolved_at
-                FROM github.comment c WHERE c.issue_id=? AND NOT c.authored_text_erased
-                """).param(work.row());
+                FROM github.comment c
+                JOIN active_connection a ON a.provider_id=c.provider_id AND a.workspace_id=:workspace
+                  AND a.connection_id=:connection AND a.kind='GITHUB'
+                WHERE c.issue_id=:row AND NOT c.authored_text_erased
+                """);
         return query
+                .param("workspace", work.receiver().workspaceId())
+                .param("connection", work.receiver().connectionId())
+                .param("row", work.row())
                 .query((row, index) -> Map.entry(
                         row.getString("member"), new Times(instant(row, "created_at"), instant(row, "resolved_at"))))
                 .list()

@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Person;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Sources;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
@@ -34,7 +35,12 @@ class ReviewsDataOwnerTest extends BaseUnitTest {
         when(occasions.contributors()).thenReturn(occasion);
         when(cases.resultsWithoutMakers(person)).thenReturn(Set.of(result));
         var reviews = new ReviewsDataOwner(
-                new ObjectMapper(), cases, people, occasions, mock(BoardReviewExportAdapter.class));
+                new PersonDataRows(),
+                new ObjectMapper(),
+                cases,
+                people,
+                occasions,
+                mock(BoardReviewExportAdapter.class));
 
         assertThat(reviews.find(new Sources(person)))
                 .isEqualTo(new Person(person.withEvidence(List.of(known), List.of(result))));

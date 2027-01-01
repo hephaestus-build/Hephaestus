@@ -72,7 +72,7 @@ public class SlackGrants implements MessageRequests {
                 grant.connectionId(),
                 grant.lifecycleGeneration(),
                 grant.purpose());
-        return Objects.requireNonNull(stored.token(), "A grant names a connection that stores a token");
+        return Objects.requireNonNull(stored.bearer(), "A grant names a connection that stores a token");
     }
 
     private static WorkspaceConnectionRef ref(long workspaceId, long connectionId, String teamId) {

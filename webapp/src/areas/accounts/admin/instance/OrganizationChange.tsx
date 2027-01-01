@@ -33,7 +33,7 @@ const consequences = {
 	EMERGENCY:
 		"You will have workspace admin access for one hour. The organization’s admins can see who requested access, when and why.",
 };
-export type OrganizationChangeProps = {
+export interface OrganizationChangeProps {
 	organization: OrganizationView;
 	action: OrganizationChangeKind;
 	pending: boolean;
@@ -42,7 +42,7 @@ export type OrganizationChangeProps = {
 	onChange: (body: ChangeOrganizationRequest) => void;
 	onStart: (workspaceId: number, reason: string) => void;
 	teams: PanelState<{ workspaces: Target[] }>;
-};
+}
 
 export function OrganizationChange({
 	organization,
@@ -71,15 +71,20 @@ export function OrganizationChange({
 			className="grid gap-4"
 			onSubmit={(event) => {
 				event.preventDefault();
-				if (pending || blocked) return;
+				if (pending || blocked) {
+					return;
+				}
 				if (action === "EMERGENCY") {
-					if (team) onStart(team.id, reason.trim());
-				} else
+					if (team) {
+						onStart(team.id, reason.trim());
+					}
+				} else {
 					onChange({
 						version: organization.version,
 						action,
 						...(rename ? { name: name.trim() } : {}),
 					});
+				}
 			}}
 		>
 			<div className="space-y-1">
@@ -116,7 +121,7 @@ export function OrganizationChange({
 									<FieldLabel id={label}>Workspace</FieldLabel>
 									<Select
 										items={teams.workspaces.map((w) => ({
-											label: w.name + " · " + w.slug,
+											label: `${w.name} · ${w.slug}`,
 											value: String(w.id),
 										}))}
 										value={chosen || null}
@@ -141,7 +146,7 @@ export function OrganizationChange({
 						))}
 				</>
 			)}
-			{error && (
+			{error !== undefined && error.length > 0 && (
 				<p role="alert" className="text-sm text-destructive">
 					{error}
 				</p>

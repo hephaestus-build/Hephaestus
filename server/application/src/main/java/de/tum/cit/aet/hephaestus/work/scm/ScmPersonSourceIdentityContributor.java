@@ -54,8 +54,8 @@ public class ScmPersonSourceIdentityContributor implements SourcePeople.Indexed 
         var ids = items.stream().map(ItemRef::itemId).distinct().toList();
         if (ids.isEmpty()) return Map.of();
         for (var row : selections.nodes(workspaceId, ids)) {
-            var item = new ItemRef(
-                    row.getWorkspaceId(), row.getId(), new ItemKind(row.getKind()), row.getConnectionId());
+            var item =
+                    new ItemRef(row.getWorkspaceId(), row.getId(), new ItemKind(row.getKind()), row.getConnectionId());
             found.put(item, row.getRowId());
         }
         return found;

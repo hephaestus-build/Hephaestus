@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.operations.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataRows;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ProductfeedbackPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ReportDeletion;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureAccountErasureAdapter;
@@ -19,11 +20,12 @@ final class InstanceDataOwner implements DataOwner {
     private final ResearchDisclosureAccountErasureAdapter research;
 
     InstanceDataOwner(
+            PersonDataRows operations,
             ProductfeedbackPersonDataCatalog productfeedback,
             ResearchDisclosurePersonDataCatalog researchDisclosure,
             ReportDeletion feedback,
             ResearchDisclosureAccountErasureAdapter research) {
-        local = OwnedStores.of(productfeedback, researchDisclosure);
+        local = OwnedStores.of(operations, productfeedback, researchDisclosure);
         this.feedback = feedback;
         this.research = research;
     }

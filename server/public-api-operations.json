@@ -192,7 +192,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/slack/me/personal-context",
+		"operation": "DELETE /workspaces/{workspaceSlug}/slack/me/direct-messages",
 		"access": "internal"
 	},
 	{
@@ -1052,10 +1052,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/feedback/{feedbackId}/decisions",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/health",
 		"access": "internal"
 	},
@@ -1101,10 +1097,6 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/{reviewId}",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/feedback-checks",
 		"access": "internal"
 	},
 	{
@@ -1908,14 +1900,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "POST /workspaces/{workspaceSlug}/practices/reviews/feedback/{feedbackId}/recheck",
-		"access": "internal"
-	},
-	{
-		"operation": "POST /workspaces/{workspaceSlug}/practices/reviews/feedback/{feedbackId}/retry",
-		"access": "internal"
-	},
-	{
 		"operation": "POST /workspaces/{workspaceSlug}/practices/reviews/checks/{checkId}/marks",
 		"access": "internal"
 	},
@@ -2177,7 +2161,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "PUT /workspaces/{workspaceSlug}/slack/me/personal-context",
+		"operation": "PUT /workspaces/{workspaceSlug}/slack/me/direct-messages",
 		"access": "internal"
 	},
 	{
@@ -2533,6 +2517,26 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /admin/installation-apps",
+		"access": "internal"
+	},
+	{
+		"operation": "DELETE /admin/installation-apps/{id}",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /admin/installation-apps/{id}",
+		"access": "internal"
+	},
+	{
+		"operation": "DELETE /admin/llm/installation-budget",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /admin/llm/installation-budget",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /admin/integration-apps",
 		"access": "internal"
 	},
@@ -2554,6 +2558,30 @@
 	},
 	{
 		"operation": "PATCH /workspaces/{workspaceSlug}/integration-apps/{id}",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /admin/organizations/{id}",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /admin/organizations/{organizationId}/emergency-access",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /admin/organizations/{organizationId}/emergency-access/{workspaceId}",
+		"access": "internal"
+	},
+	{
+		"operation": "DELETE /admin/organizations/{organizationId}/emergency-access/{workspaceId}/{grantId}",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /admin/workspaces/{workspaceId}/emergency-access",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/work/items/{itemId}/history",
 		"access": "internal"
 	}
 ]

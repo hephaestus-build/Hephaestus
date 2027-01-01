@@ -7,8 +7,6 @@ WORK artifact
 ACCOUNTS event_publication
 WORK captured_version
 MENTORING feedback_response
-DELIVERY feedback_thread_resolution_actor
-MENTORING feedback_thread_resolution
 MENTORING slack_reply_deletion
 MENTORING work_copy_generation
 MENTORING feedback_copy
@@ -22,7 +20,6 @@ REVIEWS evidence_author
 MENTORING review
 MENTORING review_batch
 MENTORING review_schedule
-MENTORING card_command
 MENTORING feedback_decision
 MENTORING review_feedback
 MENTORING review_item
@@ -38,7 +35,7 @@ AI llm_usage_event
 WORK activity_automation
 MENTORING slack_message
 MENTORING slack_thread
-MENTORING slack_personal_context_grant
+MENTORING slack_direct_message_grant
 MENTORING slack_channel_consent_event
 MENTORING slack_participant_consent
 MENTORING slack_channel_member

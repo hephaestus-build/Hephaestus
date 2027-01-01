@@ -1,20 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
-import de.tum.cit.aet.hephaestus.work.evidence.SourceContractVersion;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
-import java.util.UUID;
-import java.util.function.BiFunction;
 import org.jspecify.annotations.Nullable;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 
 public interface ItemSource {
     boolean supports(ItemRef item);
@@ -55,57 +44,5 @@ public interface ItemSource {
      */
     default boolean refusedForNow(ItemRef item) {
         return false;
-    }
-
-    /** Captures what {@code pinned} names; a request with an event ID captures what that occasion retained. */
-    CaptureContribution capture(ItemSnapshot pinned, CaptureRequest request);
-
-    JsonNode record(ItemSnapshot pinned, Map<String, byte[]> capturedFiles);
-
-    /**
-     * The fingerprints that a capture of {@code current} would record now for these record sources: each source read
-     * alone, under the occasion that the capture read. A source that this server cannot read now has no fingerprint, so
-     * the comparison is unverifiable, never current. A capture of an event review
-     * reads its occasion's record, and the mirror's later status is not that record, so a read without the occasion
-     * would find unchanged work changed.
-     *
-     * @param stored a capture that reads only what this server stores, with no provider call, so that a page load or a
-     *     locked transaction never waits on a provider. It runs in its own transaction, or in the caller's.
-     */
-    static Map<SourceKind, String> recordFingerprints(
-            BiFunction<ItemSnapshot, CaptureRequest, CaptureContribution> stored,
-            ItemSnapshot current,
-            Set<SourceKind> kinds,
-            @Nullable UUID occasion,
-            ObjectMapper mapper) {
-        var fingerprints = new HashMap<SourceKind, String>();
-        for (var kind : kinds) {
-            var fingerprint = recordFingerprint(mapper, kind, stored.apply(current, recordRequest(kind, occasion)));
-            if (fingerprint != null) fingerprints.put(kind, fingerprint);
-        }
-        return Map.copyOf(fingerprints);
-    }
-
-    /** The request of {@link #recordFingerprints} that reads {@code kind} alone, under {@code occasion}. */
-    static CaptureRequest recordRequest(SourceKind kind, @Nullable UUID occasion) {
-        return new CaptureRequest(
-                new UUID(0, 0),
-                new UUID(0, 0),
-                0,
-                Set.of(kind),
-                SourceContractVersion.VERSION,
-                3,
-                Set.of(kind),
-                occasion);
-    }
-
-    /** The fingerprint of {@code kind} in its {@link #recordRequest} contribution, which it releases. */
-    static @Nullable String recordFingerprint(ObjectMapper mapper, SourceKind kind, CaptureContribution contribution) {
-        var cleanup = contribution.cleanup();
-        try (cleanup) {
-            return SourceFingerprint.of(mapper, kind, contribution);
-        } catch (Exception failure) {
-            throw new IllegalStateException("Could not release the current source read", failure);
-        }
     }
 }

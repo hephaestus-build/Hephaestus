@@ -146,8 +146,8 @@ jobs:
       TEST_TIER: architecture
     steps: *verification-steps
 
-  server-github-course:
-    name: GitHub course
+  server-courses:
+    name: Integration courses
     if: inputs.should_skip != 'true' && inputs.application_server_changed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -180,20 +180,20 @@ jobs:
       - uses: ./.github/actions/postgres-image
         with:
           phase: wait
-      - name: Verify the GitHub course
+      - name: Verify the integration courses
         env:
           HEPHAESTUS_TEST_POSTGRES_IMAGE: hephaestus-postgres:ci
           TESTCONTAINERS_RYUK_DISABLED: "true"
-        run: vp run test:server:github
+        run: vp run test:server:courses
       - name: Retain the failed course trace
         if: failure()
         uses: ./.github/actions/upload-artifact-retry
         with:
           required: "false"
-          name: github-course-trace-${{ github.run_attempt }}
+          name: integration-course-traces-${{ github.run_attempt }}
           path: |
-            server/application/build/course-failures/github-*/*.jsonl
-            server/application/build/course-failures/github-*/workerd/model.jsonl
+            server/application/build/course-failures/*/*.jsonl
+            server/application/build/course-failures/*/workerd/model.jsonl
           retention-days: 7
           if-no-files-found: warn
 

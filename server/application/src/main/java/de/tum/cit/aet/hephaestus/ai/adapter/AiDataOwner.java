@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.ai.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataRows;
 import de.tum.cit.aet.hephaestus.ai.spi.ModelSettingsAttribution;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
@@ -14,8 +15,8 @@ final class AiDataOwner implements DataOwner {
     private final OwnedStores local;
     private final ModelSettingsAttribution settings;
 
-    AiDataOwner(AgentPersonDataCatalog catalog, ModelSettingsAttribution settings) {
-        local = OwnedStores.of(catalog);
+    AiDataOwner(PersonDataRows operations, AgentPersonDataCatalog catalog, ModelSettingsAttribution settings) {
+        local = OwnedStores.of(operations, catalog);
         this.settings = settings;
     }
 

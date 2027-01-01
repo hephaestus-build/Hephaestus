@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.mentoring.review;
 
-import de.tum.cit.aet.hephaestus.mentoring.feedback.DeliveredFeedback;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.DeliveredFeedback;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
@@ -47,6 +47,7 @@ class DeliveredWorkFeedbackServiceTest extends BaseUnitTest {
         assertThat(service.get(1, "https://example.test/item").feedback()).isEmpty();
         verifyNoInteractions(ledger);
     }
+
     ItemRefDTO item() {
         return new ItemRefDTO("7", "github.pull_request", null, null, ProviderReference.UNAVAILABLE);
     }

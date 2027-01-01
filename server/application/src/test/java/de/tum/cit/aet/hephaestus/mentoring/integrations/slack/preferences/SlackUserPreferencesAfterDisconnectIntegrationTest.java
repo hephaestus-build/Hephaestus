@@ -11,21 +11,20 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackBasisRepository;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackParticipantConsentService;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.StoredChecks;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
-import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
-import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -50,16 +49,14 @@ import org.springframework.test.web.reactive.server.WebTestClient;
  * A person who disconnected Slack can still withdraw the use of their channel messages on the settings page, which
  * erases what the App Home opt-out erases. Allowing them again needs Slack connected again.
  */
-class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspaceIntegrationTest {
+class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspaceIntegrationTest
+        implements ServiceWorkspace {
     private static final AtomicLong TEAMS = new AtomicLong(System.nanoTime() % 1_000_000);
     private static final String CHANNEL = "CPREFS";
     private static final String SLACK_USER = "UOWNER";
 
     @Autowired
     private WebTestClient http;
-
-    @Autowired
-    private JdbcTemplate jdbc;
 
     @Autowired
     @FixtureSql.Rows
@@ -96,10 +93,10 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
     private CheckRepository checks;
 
     @Autowired
-    private FeedbackRepository feedbacks;
+    private FeedbackResponseRepository responses;
 
     @Autowired
-    private FeedbackBasisRepository bases;
+    private StoredChecks stored;
 
     private Workspace workspace;
     private long account;
@@ -112,6 +109,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         User owner = persistUser("prefs-owner-" + System.nanoTime());
         workspace = createWorkspace("prefs-" + System.nanoTime(), "Prefs", "prefs-org", AccountType.ORG, owner);
         User member = persistUser("personal");
+        TestUserFactory.ensureAccountForUser(fixtureSql, accountRepository, identities, member);
         ensureMembership(workspace, member, Membership.WorkspaceRole.MEMBER);
         account = accountId(member);
         User other = persistUser("prefs-other-" + System.nanoTime());
@@ -128,7 +126,6 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
     }
 
     @Test
-    @WithMentorUser
     void shouldListTheWorkspaceAndEraseWhatTheAppHomeErasesWhenTheDisconnectedPersonTurnsMessagesOff() {
         long thread = insertThread(account, otherAccount);
         insertMessage("own.1", account, SLACK_USER);
@@ -142,7 +139,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         assertThat(listed).singleElement().satisfies(entry -> {
             assertThat(entry.slackAccountConnected()).isFalse();
             assertThat(entry.channelMessagesAllowed()).isTrue();
-            assertThat(entry.personalContext().granted()).isFalse();
+            assertThat(entry.directMessagesAllowed()).isFalse();
         });
 
         var answer = Objects.requireNonNull(patch(false)
@@ -159,10 +156,10 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         assertThat(messageTimestamps()).containsExactly("other.1");
         assertThat(participants(thread)).containsExactly(otherAccount);
         Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
-            assertThat(feedbacks.findById(own.feedbackId())).isEmpty();
+            assertThat(responses.findById(own.responseId())).isEmpty();
             assertThat(checks.findById(own.checkId())).isEmpty();
         });
-        assertThat(feedbacks.findById(others.feedbackId())).isPresent();
+        assertThat(responses.findById(others.responseId())).isPresent();
         assertThat(checks.findById(others.checkId())).isPresent();
         assertThat(preferencesOfTeam()).singleElement().satisfies(entry -> {
             assertThat(entry.slackAccountConnected()).isFalse();
@@ -171,7 +168,6 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
     }
 
     @Test
-    @WithMentorUser
     void shouldEraseThePersonsMessagesWhileTheDataOfTheRemovedAppWaits() {
         insertMessage("own.1", account, SLACK_USER);
         insertMessage("other.1", otherAccount, "UOTHER");
@@ -191,7 +187,6 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
     }
 
     @Test
-    @WithMentorUser
     void shouldRefuseAllowingMessagesWhileSlackIsDisconnected() {
         patch(false).expectStatus().isOk();
 
@@ -202,7 +197,6 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
     }
 
     @Test
-    @WithMentorUser
     void shouldWithdrawTheConnectedAndTheDisconnectedSlackUserOfTheAccountWhenThePersonConnectedSlackAgain() {
         link("UNEW", account, null);
 
@@ -218,7 +212,6 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
     }
 
     @Test
-    @WithMentorUser
     void shouldShowMessageUseOnWhileOneDisconnectedSlackUserIsInUseAndTurnTheRestOff() {
         link("UNEWER", account, Instant.now());
         insertMessage("own.1", null, SLACK_USER);
@@ -246,7 +239,6 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
     }
 
     @Test
-    @WithMentorUser
     void shouldKeepWithdrawalWhenAnOldPageTriesToAllowMessagesAfterReauthorization() {
         link("UNEW", account, null);
         patch(false).expectStatus().isOk();
@@ -264,7 +256,6 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
     }
 
     @Test
-    @WithMentorUser
     void shouldAllowOnlyTheConnectedSlackUserAndKeepTheOptOutThatADisconnectedSlackUserMadeInSlack() {
         link("UNEW", account, null);
         consentService.recordChannelMessageOptOut(workspace.getId(), team, List.of(SLACK_USER), null, Instant.now());
@@ -289,7 +280,6 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
     }
 
     @Test
-    @WithMentorUser
     void shouldAnswerMessageUseOnWhenALaterChoiceInSlackKeepsOneSlackUserInUse() {
         link("UNEW", account, null);
         consentService.recordChannelMessageOptIn(
@@ -315,7 +305,6 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
     }
 
     @Test
-    @WithMentorUser
     void shouldNotOfferTheSlackUserThatAnotherAccountNowHolds() {
         link(SLACK_USER, otherAccount, null);
         insertMessage("moved.1", otherAccount, SLACK_USER);
@@ -329,7 +318,6 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
     }
 
     @Test
-    @WithMentorUser
     void shouldNotOfferTheSlackUserThatAnotherAccountHoldsThroughANewerDisconnectedLink() {
         link(SLACK_USER, otherAccount, Instant.now());
 
@@ -341,7 +329,6 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
     }
 
     @Test
-    @WithMentorUser
     void shouldTurnOffEveryDisconnectedSlackUserThatTheAccountHoldsInTheTeam() {
         link("UNEWER", account, Instant.now());
         insertMessage("newer.1", null, "UNEWER");
@@ -362,7 +349,6 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
     }
 
     @Test
-    @WithMentorUser
     void shouldTurnOffFiveSlackUsersWithOnePrivacyFactSoTheAnswerReportsWhatItCommitted() {
         var others = List.of("UHELD1", "UHELD2", "UHELD3", "UHELD4");
         others.forEach(slackUserId -> link(slackUserId, account, Instant.now()));
@@ -389,7 +375,6 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
     }
 
     @Test
-    @WithMentorUser
     void shouldTurnOffAnOlderDisconnectedSlackUserThatTheAccountStillHoldsWhenAnotherAccountHoldsTheNewerOne() {
         link("UNEWER", account, Instant.now());
         link("UNEWER", otherAccount, Instant.now());
@@ -450,7 +435,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
     private WebTestClient.ResponseSpec patch(boolean allowed, @Nullable String revision) {
         return http.patch()
                 .uri("/workspaces/{slug}/slack/me/preferences", workspace.getWorkspaceSlug())
-                .headers(TestAuthUtils.withCurrentUser())
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + account))
                 .bodyValue(
                         revision == null
                                 ? Map.of("channelMessagesAllowed", allowed)
@@ -461,7 +446,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
     private List<WorkspaceSlackPreferencesDTO> preferencesOfTeam() {
         var all = Objects.requireNonNull(http.get()
                 .uri("/user/slack/preferences")
-                .headers(TestAuthUtils.withCurrentUser())
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + account))
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -473,19 +458,9 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
                 .toList();
     }
 
-    private SlackThreadTestSupport.BoundConversation bind(Practice practice, long thread, long about) {
-        return SlackThreadTestSupport.seedBoundConversation(
-                reviews,
-                assignments,
-                reviewItems,
-                jdbc,
-                checks,
-                feedbacks,
-                bases,
-                workspace.getId(),
-                practice,
-                thread,
-                about);
+    private SlackThreadTestSupport.ThreadCheck bind(Practice practice, long thread, long about) {
+        return SlackThreadTestSupport.seedThreadCheck(
+                reviews, assignments, reviewItems, fixtureRows, stored, workspace.getId(), practice, thread, about);
     }
 
     private void insertMessage(String slackTs, @Nullable Long authorAccountId, String authorSlackUserId) {
@@ -531,5 +506,10 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
                 (rs, n) -> (Long[]) rs.getArray(1).getArray(),
                 thread);
         return List.of(Objects.requireNonNull(ids));
+    }
+
+    @Override
+    public long serviceWorkspaceId() {
+        return workspace.getId();
     }
 }

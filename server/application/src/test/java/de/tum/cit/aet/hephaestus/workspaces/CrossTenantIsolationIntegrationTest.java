@@ -8,10 +8,15 @@ import static org.mockito.Mockito.doReturn;
 import com.jayway.jsonpath.JsonPath;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
+import de.tum.cit.aet.hephaestus.mentoring.runtime.PersonalSessionOperations;
+import de.tum.cit.aet.hephaestus.mentoring.together.EntryKey;
+import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
+import de.tum.cit.aet.hephaestus.mentoring.together.People;
+import de.tum.cit.aet.hephaestus.mentoring.together.Place;
+import de.tum.cit.aet.hephaestus.mentoring.together.TogetherCalls;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.runtime.RunCallFixtures;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.ToolRows;
@@ -43,6 +48,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.reactive.server.StatusAssertions;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -64,7 +70,19 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
     private JdbcTemplate jdbc;
 
     @Autowired
-    private CheckRepository practiceCheckRepository;
+    private ReviewIntegrationData data;
+
+    @Autowired
+    private ItemPlans plans;
+
+    @Autowired
+    private TogetherCalls together;
+
+    @Autowired
+    private FindingRepository findings;
+
+    @MockitoBean
+    private PersonalSessionOperations sessions;
 
     @Autowired
     private TeamRepository teamRepository;
@@ -116,10 +134,20 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
     private TenantData seed(Workspace ws) {
         String slug = "practice-" + ws.getWorkspaceSlug();
         var work = modelFixtures.work(ws, slug, "github.pull_request", 1L);
-        var check = modelFixtures.check(work, accountId(overlapUser), "Result in " + ws.getWorkspaceSlug());
-        var feedback = modelFixtures.feedback(
-                check, FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, "Advice in " + ws.getWorkspaceSlug());
-        return new TenantData(slug, check.getId(), feedback.getId(), UUID.randomUUID());
+        var author = accountId(overlapUser);
+        String words = "Feedback in " + ws.getWorkspaceSlug();
+        var check = modelFixtures.checkWithProblem(work, author, words, words);
+        var finding = findings.findSeen(check.getWorkspaceId(), List.of(check.getId()))
+                .getFirst();
+        var entry = new EntryKey(finding.requireProblemId(), People.person(author), Place.PRIVATE);
+        plans.reviewCompleted(
+                check.getWorkspaceId(),
+                check.getItemId(),
+                "review:" + check.getReviewId(),
+                Objects.requireNonNull(check.getRevision()),
+                List.of(ItemPlans.ProblemUpdate.found(entry.problem(), entry.person(), true, false, words, List.of())));
+        data.answer(check.getWorkspaceId(), author, check.getItemId(), entry, words, together, sessions);
+        return new TenantData(slug, check.getId(), finding.getId(), UUID.randomUUID());
     }
 
     private Organization linkSyncedOrg(Workspace ws, IdentityProvider provider) {
@@ -349,10 +377,6 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         @Test
         @WithMentorUser
         void adviceOnTheDetailReadComesOnlyFromThisWorkspace() {
-            UUID localFeedback = bindFeedback(
-                    tenantA.practiceCheckId(), "Feedback in tenant A", Instant.parse("2026-01-01T00:00:00Z"));
-            UUID foreignFeedback = bindFeedback(
-                    tenantB.practiceCheckId(), "Feedback in tenant B", Instant.parse("2026-02-01T00:00:00Z"));
 
             webTestClient
                     .get()
@@ -368,21 +392,14 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
                     .jsonPath("$.feedback[*].id")
                     .value(ids -> assertThat(ids)
                             .asInstanceOf(InstanceOfAssertFactories.LIST)
-                            .contains(localFeedback.toString())
-                            .doesNotContain(foreignFeedback.toString()));
+                            .contains(tenantA.feedbackId().toString())
+                            .doesNotContain(tenantB.feedbackId().toString()));
         }
-    }
-
-    private UUID bindFeedback(UUID checkId, String body, Instant createdAt) {
-        var check = practiceCheckRepository.findById(checkId).orElseThrow();
-        return modelFixtures
-                .feedback(check, FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, body, createdAt)
-                .getId();
     }
 
     @Nested
     @DisplayName("Feedback reactions")
-    class FeedbackFeedbackResponses {
+    class FeedbackResponses {
 
         @Test
         @WithMentorUser

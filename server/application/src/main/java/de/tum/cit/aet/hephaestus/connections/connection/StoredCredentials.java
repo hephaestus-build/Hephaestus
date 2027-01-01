@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.St
 import de.tum.cit.aet.hephaestus.connections.contract.Connection.Grant;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.AccessToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
@@ -99,14 +100,14 @@ public class StoredCredentials {
                 purpose);
     }
 
-    /** Check the client before reading the credential and the destination before giving it the token. */
+    /** Check both the client and the destination before reading the credential. */
     public Optional<BearerToken> requireToken(
             Grant grant,
             IntegrationKind client,
             ConnectionPurpose purpose,
             Predicate<StoredConnection> sameDestination) {
         return Optional.ofNullable(
-                require(grant, client, purpose, sameDestination).token());
+                require(grant, client, purpose, sameDestination).bearer());
     }
 
     /** The grant must still name this client, credential and destination. */
@@ -117,8 +118,13 @@ public class StoredCredentials {
             Predicate<StoredConnection> sameDestination) {
         var source = grant.connection();
         if (!client.path().equals(source.tool())) throw new ConnectionEndedException(source.workspaceId());
-        return require(source.workspaceId(), ConnectionFencingToken.from(grant), purpose)
-                .at(sameDestination);
+        var began = ConnectionFencingToken.from(grant);
+        return next(
+                source.workspaceId(),
+                began.connectionId(),
+                connection -> connection.fencingToken().equals(began)
+                        && sameDestination.test(StoredConnection.of(connection)),
+                purpose);
     }
 
     private StoredCredential next(
@@ -166,13 +172,13 @@ public class StoredCredentials {
         return Optional.of(new StoredCredential(StoredConnection.of(connection), token(connection, purpose)));
     }
 
-    private @Nullable BearerToken token(Connection connection, ConnectionPurpose purpose) {
+    private @Nullable AccessToken token(Connection connection, ConnectionPurpose purpose) {
         if (!connection.getConfig().credentialUse().carriesRequests()) return null;
         var stored = purpose.recordsReadability()
                 ? credentials.credentialsOf(connection)
                 : credentials.readWithoutRecording(connection);
-        return stored.filter(BearerToken.class::isInstance)
-                .map(BearerToken.class::cast)
+        return stored.filter(AccessToken.class::isInstance)
+                .map(AccessToken.class::cast)
                 .orElse(null);
     }
 
@@ -182,7 +188,12 @@ public class StoredCredentials {
      * @param token null when none is stored, and for a GitHub App, which uses a token of its installation
      */
     public record StoredCredential(
-            StoredConnection connection, @Nullable BearerToken token) {
+            StoredConnection connection, @Nullable AccessToken token) {
+        /** A client that accepts only bearer credentials must not receive an OAuth renewal secret. */
+        public @Nullable BearerToken bearer() {
+            return token instanceof BearerToken bearer ? bearer : null;
+        }
+
         public StoredCredential at(Predicate<StoredConnection> sameDestination) {
             if (!sameDestination.test(connection)) throw new ConnectionEndedException(connection.workspaceId());
             return this;

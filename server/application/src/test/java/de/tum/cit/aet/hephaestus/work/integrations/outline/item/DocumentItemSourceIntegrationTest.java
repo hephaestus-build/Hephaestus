@@ -14,9 +14,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestriction;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAiChoices;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -30,11 +27,8 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentContentSource;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Access;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
@@ -47,7 +41,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
@@ -55,7 +48,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -66,7 +58,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -86,12 +77,6 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private OutlineOperations operations;
-
-    @Autowired
-    private PersonDataCopyRecorder recorder;
-
-    @Autowired
-    private PersonAiChoices choices;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -222,7 +207,8 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.saveInWorkspace(fixture.item().workspaceId(), documents, document);
 
         var rollbackOnly = new TransactionTemplate(transactions).execute(status -> {
-            assertThatThrownBy(() -> resolver.capture(pinned, request())).isInstanceOf(ItemCaptureException.class);
+            assertThatThrownBy(() -> resolver.pin(pinned.item(), pinned.version()))
+                    .isInstanceOf(ItemCaptureException.class);
             return status.isRollbackOnly();
         });
 
@@ -297,188 +283,8 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
     }
 
-    @Test
-    void aContextualCollaboratorsAccountChoiceWithholdsTheWholePinnedDocument() {
-        var fixture = readableDocument("https://wiki.example.com");
-        assertThat(resolver.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
-                .isTrue();
-        var pinned = resolver.pin(fixture.item(), null);
-        var captured = resolver.capture(pinned, request());
-        assertThat(new String(
-                        Objects.requireNonNull(captured.files().get(DocumentContentSource.BODY_KEY)),
-                        StandardCharsets.UTF_8))
-                .isEqualTo("Complete document body");
-        assertThat(pinned.roles())
-                .singleElement()
-                .satisfies(role -> assertThat(role.identity().teamId()).isEqualTo(fixture.teamId()));
-        var collaborator = accounts.findById(fixture.collaboratorId()).orElseThrow();
-        collaborator.setAiChoice(AiChoice.NO_AI);
-        collaborator.setAiChoiceAt(Instant.now());
-        accounts.saveAndFlush(collaborator);
-        assertThat(resolver.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
-                .isFalse();
-        var withheld = resolver.capture(pinned, request());
-        assertThat(withheld.files()).isEmpty();
-        assertThat(withheld.completeness()).isEmpty();
-        assertThat(withheld.stateOverrides())
-                .containsEntry(
-                        DocumentContentSource.SOURCE,
-                        new SourceCaptureState.Redacted(SourceAbsenceReason.ACCESS_NOT_PERMITTED));
-    }
-
-    private enum WriterCase {
-        NO_ACCOUNT(false),
-        UNCLAIMED_ACCOUNT(false),
-        NO_CHOICE(false),
-        ANOTHER_CHOICE(false),
-        NO_AI(true),
-        NO_AI_BEHIND_A_DISABLED_LINK(true),
-        NO_AI_AT_ANOTHER_ADDRESS_OF_THE_TEAM(true),
-        NO_AI_IN_ANOTHER_TEAM(false),
-        JOINED_AN_ACCOUNT_WITH_AN_OLDER_NO_AI(true),
-        LINKED_TO_TWO_ACCOUNTS(true),
-        BLOCKED_WITH_NO_AI(true),
-        ERASED(true),
-        ERASED_WITHOUT_A_TEAM(true),
-        ERASED_BY_ANOTHER_IDENTITY(true),
-        ACCOUNT_BEING_DELETED(true),
-        DELETED_AT_ANOTHER_ADDRESS_OF_THE_TEAM(false);
-
-        private final boolean refuses;
-
-        WriterCase(boolean refuses) {
-            this.refuses = refuses;
-        }
-    }
-
-    /**
-     * The check before a call refuses a writer exactly when a new capture does not hold their words.
-     */
-    @ParameterizedTest
-    @EnumSource(WriterCase.class)
-    void aNewCaptureHoldsOnlyTheWritersThatTheCheckBeforeACallPermits(WriterCase given) {
-        var fixture = readableDocument("https://wiki.example.com");
-        var pinned = resolver.pin(fixture.item(), null);
-        var before = writersOfACapture(pinned);
-        assertThat(before).extracting(PersonCopyIdentity::subject).containsExactlyInAnyOrder("creator", "collaborator");
-        assertThat(choices.anyRefusesAi(before)).isFalse();
-
-        arrange(given, fixture);
-
-        var again = writersOfACapture(pinned);
-        if (given.refuses) assertThat(again).isEmpty();
-        else assertThat(again).containsExactlyInAnyOrderElementsOf(before);
-        assertThat(choices.anyRefusesAi(before)).isEqualTo(given.refuses);
-    }
-
-    private void arrange(WriterCase given, ReadableDocument fixture) {
-        long writer = fixture.collaboratorId();
-        long provider = fixture.providerId();
-        String team = fixture.teamId();
-        Objects.requireNonNull(entities).flush();
-        switch (given) {
-            case NO_CHOICE -> {}
-            case NO_ACCOUNT -> fixtureRows.update("DELETE FROM identity WHERE account_id=?", writer);
-            case UNCLAIMED_ACCOUNT -> {
-                fixtureRows.update("DELETE FROM identity WHERE account_id=?", writer);
-                link(Account.unclaimed("Writer"), provider, "collaborator", team);
-            }
-            case ANOTHER_CHOICE -> choose(writer, AiChoice.CLOUD);
-            case NO_AI -> choose(writer, AiChoice.NO_AI);
-            case NO_AI_BEHIND_A_DISABLED_LINK -> {
-                choose(writer, AiChoice.NO_AI);
-                fixtureRows.update("UPDATE identity SET disabled_at=now() WHERE account_id=?", writer);
-            }
-            case NO_AI_AT_ANOTHER_ADDRESS_OF_THE_TEAM ->
-                choose(anotherAccount(outline("https://docs.example.com"), team), AiChoice.NO_AI);
-            case NO_AI_IN_ANOTHER_TEAM -> choose(anotherAccount(provider, "other-" + team), AiChoice.NO_AI);
-            case JOINED_AN_ACCOUNT_WITH_AN_OLDER_NO_AI -> {
-                var older = accounts.saveAndFlush(new Account("Older"));
-                choose(Objects.requireNonNull(older.getId()), AiChoice.NO_AI);
-                fixtureRows.update("UPDATE identity SET account_id=? WHERE account_id=?", older.getId(), writer);
-            }
-            case LINKED_TO_TWO_ACCOUNTS -> anotherAccount(outline("https://WIKI.example.com:443/"), team);
-            case BLOCKED_WITH_NO_AI -> {
-                choose(writer, AiChoice.NO_AI);
-                status(writer, Account.Status.BLOCKED);
-            }
-            case ERASED -> restrict(provider, "collaborator", team);
-            case ERASED_WITHOUT_A_TEAM -> restrict(provider, "collaborator", "");
-            case ERASED_BY_ANOTHER_IDENTITY -> {
-                long other = outline("https://docs.example.com");
-                link(accounts.findById(writer).orElseThrow(), other, "former", team);
-                restrict(other, "former", team);
-            }
-            case ACCOUNT_BEING_DELETED -> status(writer, Account.Status.DELETING);
-            case DELETED_AT_ANOTHER_ADDRESS_OF_THE_TEAM ->
-                status(anotherAccount(outline("https://docs.example.com"), team), Account.Status.DELETING);
-        }
-        Objects.requireNonNull(entities).clear();
-    }
-
-    /** Another account that links the collaborator's user ID. */
-    private long anotherAccount(long provider, String team) {
-        return link(new Account("Other"), provider, "collaborator", team);
-    }
-
-    private long link(Account account, long provider, String subject, String team) {
-        var saved = accounts.saveAndFlush(account);
-        var identity = new Identity();
-        identity.setAccount(saved);
-        identity.setProviderId(provider);
-        identity.setProviderUserKey(subject);
-        identity.setProviderTeamId(team);
-        identity.setLinkedVia(Identity.LinkedVia.ROSTER);
-        identities.saveAndFlush(identity);
-        return Objects.requireNonNull(saved.getId());
-    }
-
-    private long outline(String url) {
-        return Objects.requireNonNull(providers
-                .findByTypeAndServerUrl(IdentityProviderType.OUTLINE, url)
-                .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, url)))
-                .getId());
-    }
-
     private void choose(long accountId, AiChoice choice) {
         fixtureRows.update("UPDATE account SET ai_choice=?,ai_choice_at=now() WHERE id=?", choice.name(), accountId);
-    }
-
-    private void status(long accountId, Account.Status status) {
-        fixtureRows.update("UPDATE account SET status=? WHERE id=?", status.name(), accountId);
-    }
-
-    private void restrict(long provider, String subject, String team) {
-        var erased = new IdentityRestriction();
-        erased.setProviderId(provider);
-        erased.setProviderUserKey(subject);
-        erased.setProviderTeamId(team);
-        erased.setKind(IdentityRestriction.Kind.ERASED);
-        var entityManager = Objects.requireNonNull(entities);
-        entityManager.persist(erased);
-        entityManager.flush();
-    }
-
-    /** An expected difference: a block is no choice about AI. */
-    @Test
-    void aBlockWithholdsTheDocumentThatTheCheckBeforeACallStillPermits() {
-        var fixture = readableDocument("https://wiki.example.com");
-        var pinned = resolver.pin(fixture.item(), null);
-        var before = writersOfACapture(pinned);
-
-        Objects.requireNonNull(entities).flush();
-        status(fixture.collaboratorId(), Account.Status.BLOCKED);
-        Objects.requireNonNull(entities).clear();
-
-        assertThat(writersOfACapture(pinned)).isEmpty();
-        assertThat(choices.anyRefusesAi(before)).isFalse();
-    }
-
-    private List<PersonCopyIdentity> writersOfACapture(ItemSnapshot pinned) {
-        try (var copied = recorder.begin()) {
-            resolver.capture(pinned, request());
-            return copied.writers();
-        }
     }
 
     /** The facts page of a document reads this state, so it must not tell what a person chose. */
@@ -550,7 +356,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
 
     private void checkHumanStanding(ReadableDocument fixture) {
         var human = SourceReadAudience.HUMAN_RECORDED_STANDING;
-        var pinned = resolver.pin(fixture.item(), null);
+        assertThat(resolver.pin(fixture.item(), null).item()).isEqualTo(fixture.item());
         var collaborator = accounts.findById(fixture.collaboratorId()).orElseThrow();
         collaborator.setAiChoice(AiChoice.NO_AI);
         collaborator.setAiChoiceAt(Instant.now());
@@ -564,7 +370,6 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(resolver.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))
                 .isTrue();
         // The human read opens no capture: the document body stays withheld.
-        assertThat(resolver.capture(pinned, request()).files()).isEmpty();
 
         long foreignWorkspace = workspaces
                 .save(WorkspaceTestFixtures.activeWorkspace("doc-human-" + UUID.randomUUID()))
@@ -624,11 +429,6 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.saveInWorkspace(fixture.item().workspaceId(), documents, document);
         assertThat(resolver.permits(fixture.item(), SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .isTrue();
-        var captured = resolver.capture(resolver.pin(fixture.item(), null), request());
-        assertThat(new String(
-                        Objects.requireNonNull(captured.files().get(DocumentContentSource.BODY_KEY)),
-                        StandardCharsets.UTF_8))
-                .contains("Complete document body");
     }
 
     @Test
@@ -647,8 +447,6 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         identities.saveAndFlush(nativeIdentity);
         assertThat(resolver.permits(fixture.item(), SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .isTrue();
-        var captured = resolver.capture(resolver.pin(fixture.item(), null), request());
-        assertThat(captured.files()).containsKey(DocumentContentSource.BODY_KEY);
         long foreignWorkspace = workspaces
                 .save(WorkspaceTestFixtures.activeWorkspace("doc-foreign-" + UUID.randomUUID()))
                 .getId();
@@ -711,17 +509,12 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         return accountId;
     }
 
-    private static CaptureRequest request() {
-        return new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(DocumentContentSource.SOURCE), "3.5.0", 3);
-    }
-
     private record ReadableDocument(ItemRef item, long collaboratorId, long providerId, String teamId) {}
 
     @Test
     void equivalentProviderSpellingCannotBypassKnownCollaboratorNoAi() {
         var fixture = readableDocument("https://wiki.example.com");
-        var pinned = resolver.pin(fixture.item(), null);
+        assertThat(resolver.pin(fixture.item(), null).item()).isEqualTo(fixture.item());
         var document = documents
                 .findByWorkspaceIdAndId(
                         fixture.item().workspaceId(), Objects.requireNonNull(documents.mirrorId(fixture.item())))
@@ -741,13 +534,6 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(resolver.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isFalse();
         assertUnavailable(fixture.item(), ItemCaptureCode.ITEM_NOT_VISIBLE);
-        var capture = resolver.capture(pinned, request());
-        assertThat(capture.files()).isEmpty();
-        assertThat(capture.citableTexts()).isEmpty();
-        assertThat(capture.stateOverrides())
-                .containsEntry(
-                        DocumentContentSource.SOURCE,
-                        new SourceCaptureState.Redacted(SourceAbsenceReason.ACCESS_NOT_PERMITTED));
     }
 
     @Test

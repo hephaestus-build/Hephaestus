@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.web;
 
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
 import de.tum.cit.aet.hephaestus.accounts.access.RequireOrganizationAdmin;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
@@ -37,7 +36,6 @@ public class OrganizationAppController {
     private final IntegrationAppService apps;
 
     @GetMapping
-    @RateLimitExempt(reason = "Reads app settings without contacting a provider.")
     @Operation(operationId = "listOrganizationApps", summary = "List apps registered for this organization")
     public ResponseEntity<AppRegistrationsDTO> list() {
         return ResponseEntity.ok(apps.list(Administration.ORGANIZATION));
@@ -46,7 +44,6 @@ public class OrganizationAppController {
     @PostMapping
     @RequiresRecentSignIn
     @Audited(ledger = AuditLedger.AUTH_EVENT, type = "INTEGRATION_APP_CHANGED")
-    @RateLimitExempt(reason = "Stores credentials locally without contacting a provider.")
     @Operation(operationId = "registerOrganizationApp", summary = "Register an app for this organization")
     public ResponseEntity<IntegrationAppDTO> create(@Valid @RequestBody RegisterAppDTO body) {
         return ResponseEntity.status(HttpStatus.CREATED).body(apps.create(Administration.ORGANIZATION, body));
@@ -55,7 +52,6 @@ public class OrganizationAppController {
     @PatchMapping("/{id}")
     @RequiresRecentSignIn
     @Audited(ledger = AuditLedger.AUTH_EVENT, type = "INTEGRATION_APP_CHANGED")
-    @RateLimitExempt(reason = "Updates local settings without contacting a provider.")
     @Operation(
             operationId = "updateOrganizationApp",
             summary = "Change credentials, disable or enable an app for this organization")

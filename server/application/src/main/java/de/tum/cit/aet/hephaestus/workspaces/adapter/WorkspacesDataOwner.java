@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.workspaces.adapter;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataRows;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.host.adapter.HostPairingPersonDataCatalog;
@@ -22,13 +23,14 @@ final class WorkspacesDataOwner implements DataOwner {
     private final AccountMembershipQuery memberships;
 
     WorkspacesDataOwner(
+            PersonDataRows operations,
             ObjectMapper mapper,
             WorkspacePersonDataCatalog workspace,
             HostPairingPersonDataCatalog hostPairing,
             AccountMembershipQuery memberships,
             WorkspaceLifecycleService personalSpace,
             WorkspaceOnboardingLifecycle onboarding) {
-        local = OwnedStores.of(workspace, hostPairing);
+        local = OwnedStores.of(operations, workspace, hostPairing);
         this.mapper = mapper;
         this.memberships = memberships;
         this.personalSpace = personalSpace;

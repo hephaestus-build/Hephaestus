@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.actions.action;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.actions.action.thread.ThreadMessageAdapter;
 import de.tum.cit.aet.hephaestus.actions.adapter.ReviewCommandReplyAdapter;
 import de.tum.cit.aet.hephaestus.actions.notification.email.EmailAdapter;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendAction;
@@ -41,7 +40,6 @@ public final class ActionTestSupport {
             IssueActions.KIND,
             FeedbackSendAdapter.KIND,
             ReviewCommandReplyAdapter.KIND,
-            ThreadMessageAdapter.KIND,
             SlackMessageAdapter.POST,
             SlackMessageAdapter.NOTICE,
             SlackChannelJoinActions.KIND,

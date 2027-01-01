@@ -34,7 +34,7 @@ public record DisconnectEffects(List<Erased> erased, List<Kept> kept, List<Provi
         CHANNELS,
         /** What people wrote to Hephaestus at the provider, and its replies there. */
         DIRECT_MESSAGES,
-        /** Each person's permission to use their personal context at the provider. */
+        /** Permissions that people gave for contact or access at the provider. */
         CONTEXT_PERMISSIONS,
         /** The mirrored documents. */
         DOCUMENTS,

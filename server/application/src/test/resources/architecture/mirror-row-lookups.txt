@@ -76,7 +76,6 @@ work.scm.domain.item.DeliveredCommentLookupService#findForPullRequest -> StoredW
 work.scm.domain.item.ScmItemRows#atAddress -> StoredWorkReader#numbered | HELD the workspace monitors the repository, and only its own items are returned
 work.scm.domain.item.ScmItemRows#join -> StoredWorkReader#repositories | HELD the ids come from items of the workspace
 work.scm.domain.item.ScmItemRows#join -> StoredWorkReader#sources | HELD the ids come from items of the workspace
-work.scm.domain.item.ScmLinkedWork#closingLinks -> StoredWorkReader#closings | CHECKED each row of a link needs an item of the workspace, and the reader needs a right to it
 work.scm.domain.item.ScmRepositoryAccess#claim -> StoredWorkReader#claimForIndex | CHECKED the method first checks that the workspace monitors the repository
 work.scm.privacy.GitRepositoryHistoryPersonDataStore#export -> StoredWorkReader#repositories | NO_REQUEST an export of a person names the repositories of their own commits
 work.scm.workspace.ExcludedRepositoryWithdrawalService#withdrawHoldings -> StoredWorkReader#repositoryId | NO_REQUEST an instance admin excluded the repository from every workspace
@@ -121,7 +120,6 @@ work.scm.domain.item.ScmRangeAuthors#read -> ScmContributorQueryRepository#commi
 work.scm.domain.item.ScmRangeAuthors#resolve -> ScmContributorQueryRepository#addressOwners | HELD the addresses come from the commits of the prepared range; the answer is users of its provider only
 work.scm.domain.item.ScmRangeAuthors#resolve -> ScmContributorQueryRepository#providerOf | HELD the preparer returned the range after it checked that the workspace monitors the repository
 work.integrations.gitlab.GitLabChanges#read -> MergeRequestRepository#findById | HELD the origin query over the workspace returned the merge request
-work.integrations.gitlab.GitLabClosingIssues#fetchMissing -> MergeRequestRepository#findWithClosingIssuesById | HELD the caller pinned an item of its workspace, and the read goes on only if that connection still admits the project
 work.integrations.gitlab.GitLabWorkHistory#history -> GitLabWorkRowsRepository#history | HELD the reader has the right to the item of its workspace that names the row
 work.integrations.gitlab.GitLabWorkHistory#replies -> GitLabWorkRowsRepository#replies | HELD the reader has the right to the item of its workspace that names the row
 work.integrations.gitlab.GitLabWorkRows#commitAuthors -> GitLabWorkRowsRepository#commitAuthors | HELD the reader has the right to the item of its workspace that names the row
@@ -131,7 +129,6 @@ work.integrations.gitlab.GitLabWorkRows#reviewers -> GitLabWorkRowsRepository#re
 work.integrations.gitlab.GitLabWorkRows#work -> GitLabWorkRowsRepository#findChange | HELD the reader has the right to the item of its workspace that names the row
 work.integrations.gitlab.GitLabWorkRows#work -> GitLabWorkRowsRepository#findIssue | HELD the reader has the right to the item of its workspace that names the row
 work.integrations.gitlab.monitoring.ConnectionProjectService#rows -> ProjectRepository#findAllByProviderIdAndNativeIdIn | HELD the projects that the connection of the workspace includes name the ids
-work.integrations.gitlab.monitoring.GitLabPendingItemVersion#complete -> MergeRequestRepository#findWithProjectById | HELD the source id comes from an item of the workspace, and the read goes on only if that connection still admits the project
 work.scm.domain.item.ScmItemSourceAccess$Read#repository -> StoredWorkReader#repository | CHECKED the access authorizes the workspace for the repository of the item's source
 work.scm.domain.item.ScmItemSourceAccess$Read#review -> StoredWorkReader#review | CHECKED the access authorizes the workspace for the repository of the item's source
 work.scm.domain.item.EvidenceAdapter#locate -> StoredWorkReader#numbered | CHECKED the workspace monitors the repository and the adapter checks the connection again on the item

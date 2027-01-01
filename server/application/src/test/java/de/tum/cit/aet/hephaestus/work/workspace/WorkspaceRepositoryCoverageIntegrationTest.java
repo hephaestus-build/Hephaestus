@@ -248,28 +248,21 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRespectAnUnassignedExclusionOnInstallationEventsAndFullSync() {
+    void installationEventAndFullSyncAgreeWhenOnlyTheInstallationIdentifiesTheWorkspace() {
         var workspace = persistWorkspace(RepositorySelection.ALL);
-        long id = workspace.getId();
-        var project = snapshot(92L, "HephaestusTest/excluded", "excluded", true);
-        // An earlier release wrote it. Nothing writes a stop of a GitHub repository now.
-        var owner = PostgreSQLTestContainer.ownerJdbc();
-        owner.update("""
-                INSERT INTO github.stopped_repository (workspace_id,provider_id,native_id)
-                SELECT ?,id,92 FROM integration_server WHERE type='GITHUB' AND server_url='https://github.com'
-                """, id);
+        var project = snapshot(92L, "HephaestusTest/added", "added", true);
+
+        assertThat(OrganizationJobs.currentWorkspace()).isEmpty();
         workspaceRepositoryMonitorService.ensureRepositoryAndMonitorFromSnapshot(
                 INSTALLATION_ID, project, Instant.now());
-        assertThat(repositoryToMonitorRepository.findByWorkspaceId(id)).isEmpty();
+        var monitor = repositoryToMonitorRepository.findByWorkspaceId(workspace.getId());
+        assertThat(monitor).extracting(ConnectedRepository::getNativeId).containsExactly(92L);
+
         repositoryEnumerator.returns(List.of(project));
         workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(INSTALLATION_ID, null, true);
-        assertThat(repositoryToMonitorRepository.findByWorkspaceId(id)).isEmpty();
-
-        owner.update("DELETE FROM github.stopped_repository WHERE workspace_id=? AND native_id=92", id);
-        workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(INSTALLATION_ID, null, true);
-        assertThat(repositoryToMonitorRepository.findByWorkspaceId(id))
-                .extracting(ConnectedRepository::getNativeId)
-                .containsExactly(92L);
+        assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
+                .extracting(ConnectedRepository::getId)
+                .containsExactly(monitor.getFirst().getId());
     }
 
     @Test

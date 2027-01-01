@@ -265,7 +265,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                             c.getId(),
                             "provider_id",
                             Objects.requireNonNull(jdbc.queryForObject(
-                                    "SELECT provider_id FROM workspace_source_provider WHERE workspace_id=? AND connection_id=?",
+                                    "SELECT provider_id FROM active_connection WHERE kind IN ('GITHUB','GITLAB') AND workspace_id=? AND connection_id=?",
                                     Long.class,
                                     c.getWorkspaceId(),
                                     c.getId())),

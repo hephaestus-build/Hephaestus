@@ -8,7 +8,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -24,7 +23,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.capture.ThreadCaptureSource;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadMessageRow;
@@ -34,32 +32,21 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThread
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadItemDescriptor;
-import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.util.HexFormat;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
 
 class ThreadItemSourceTest extends BaseUnitTest {
@@ -84,14 +71,7 @@ class ThreadItemSourceTest extends BaseUnitTest {
                 mock(People.class),
                 mock(GitProviderRegistry.class),
                 mock(SlackParticipantConsentGate.class));
-        source = new ThreadItemSource(
-                threads,
-                messages,
-                projector,
-                new ThreadCaptureSource(mapper, projector, threads, connections),
-                providers,
-                mapper,
-                connections);
+        source = new ThreadItemSource(threads, messages, projector, providers, mapper, connections);
     }
 
     private static WorkspaceConnectionRef connection(String team, long id) {
@@ -100,6 +80,9 @@ class ThreadItemSourceTest extends BaseUnitTest {
 
     private SlackThreadRepository.SettledCandidateRow readableThread() {
         allowCapture();
+        lenient()
+                .when(connections.findActive(7L))
+                .thenReturn(messageUse(connection("T1", 21L)).allowed());
         lenient().when(connections.findUse(7L, 21L)).thenReturn(messageUse(connection("T1", 21L)));
         var candidate = mock(SlackThreadRepository.SettledCandidateRow.class);
         lenient().when(candidate.getSlackChannelId()).thenReturn("C1");
@@ -149,11 +132,6 @@ class ThreadItemSourceTest extends BaseUnitTest {
             assertThat(role.identity().subject()).isEqualTo("U1");
             assertThat(role.identity().teamId()).isEqualTo("T1");
         });
-        var captured = source.capture(pinned, request());
-        assertThat(mapper.readTree(Objects.requireNonNull(captured.files().get(ThreadCaptureSource.OUTPUT_KEY)))
-                        .path("messages")
-                        .size())
-                .isEqualTo(2);
     }
 
     @Test
@@ -163,59 +141,7 @@ class ThreadItemSourceTest extends BaseUnitTest {
         var pinned = source.pin(item, null);
         when(messages.findThreadMessages(anyLong(), any(), any(), any(), any()))
                 .thenReturn(List.of(turn("Edited", "U1", 55L), turn("Second", "U1", 55L)));
-        assertThatThrownBy(() -> source.capture(pinned, request())).isInstanceOf(ItemCaptureException.class);
-    }
-
-    @Test
-    void shouldWithholdAllBytesWhenAnyParticipantLosesConsentAfterPinning() {
-        readyThread();
-        allowCapture();
-        var pinned = source.pin(item, null);
-        when(messages.countReadableTurns(7L, "T1", "C1", "1700000000.000000")).thenReturn(1L);
-        var captured = source.capture(pinned, request());
-        assertThat(captured.files()).isEmpty();
-        assertThat(captured.completeness()).isEmpty();
-        assertThat(captured.citableTexts()).isEmpty();
-        assertThat(captured.stateOverrides())
-                .containsEntry(
-                        ThreadCaptureSource.SOURCE,
-                        new SourceCaptureState.Redacted(SourceAbsenceReason.CONSENT_NOT_ACTIVE));
-    }
-
-    @Test
-    void shouldRegisterEveryTurnAndRecordWithTheExactUnescapedCapturedText() throws Exception {
-        readyThread();
-        allowCapture();
-        String first = "Ada said \"review it\".\nZażółć 🚀";
-        when(messages.findThreadMessages(anyLong(), any(), any(), any(), any()))
-                .thenReturn(List.of(turn(first, "U1", 55L), turn("Second", "U1", 55L)));
-        var captured = source.capture(source.pin(item, null), request());
-        var record = captured.citableTexts().stream()
-                .filter(text -> text.path().equals("context/conversation_thread.json"))
-                .findFirst()
-                .orElseThrow();
-        assertThat(record.stagedPath()).isEqualTo(ThreadCaptureSource.OUTPUT_KEY);
-        for (int index = 0; index < 2; index++) {
-            String path = "context/conversation_thread.json#/messages/" + index + "/text";
-            var message = captured.citableTexts().stream()
-                    .filter(text -> text.path().equals(path))
-                    .findFirst()
-                    .orElseThrow();
-            assertThat(captured.files().get(message.stagedPath()))
-                    .isEqualTo((index == 0 ? first : "Second").getBytes(StandardCharsets.UTF_8));
-        }
-        assertThat(captured.citableTexts()).hasSize(captured.files().size());
-        assertThat(captured.citableTexts().stream().map(CitableText::path).toList())
-                .doesNotHaveDuplicates();
-        for (var candidate : captured.citableTexts()) {
-            assertThat(candidate.source()).isEqualTo(ThreadCaptureSource.SOURCE.value());
-            assertThat(candidate.side()).isEqualTo(CitationSide.NEW);
-            assertThat(candidate.commit()).isNull();
-            byte[] staged = Objects.requireNonNull(captured.files().get(candidate.stagedPath()));
-            assertThat(candidate.sha256())
-                    .isEqualTo(HexFormat.of()
-                            .formatHex(MessageDigest.getInstance("SHA-256").digest(staged)));
-        }
+        assertThatThrownBy(() -> source.pin(item, pinned.version())).isInstanceOf(ItemCaptureException.class);
     }
 
     @Test
@@ -347,7 +273,7 @@ class ThreadItemSourceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldPinTheActiveConnectionAndCaptureTheThread() {
+    void shouldPinTheActiveConnection() {
         readyThread();
         allowCapture();
         assertThat(source.permits(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
@@ -356,7 +282,6 @@ class ThreadItemSourceTest extends BaseUnitTest {
         assertThat(Objects.requireNonNull(pinned.integration()).providerAccountId())
                 .isEqualTo("T1");
         assertThat(Objects.requireNonNull(pinned.integration()).connectionId()).isEqualTo(21L);
-        assertThat(source.capture(pinned, request()).files()).containsKey(ThreadCaptureSource.OUTPUT_KEY);
     }
 
     @Test
@@ -477,41 +402,5 @@ class ThreadItemSourceTest extends BaseUnitTest {
         assertThat(source.permits(item, SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .isFalse();
         verifyNoInteractions(messages);
-    }
-
-    @Test
-    void shouldReturnTheGovernedThreadRecordWithoutReadingCurrentProviderState() {
-        readyThread();
-        allowCapture();
-        var pinned = source.pin(item, null);
-        var captured = source.capture(pinned, request());
-        clearInvocations(threads, messages, connections, providers);
-        var record = source.record(pinned, captured.files());
-        assertThat(record.path("messages").path(0).path("text").asString()).isEqualTo("First");
-        assertThat(record)
-                .isEqualTo(
-                        mapper.readTree(Objects.requireNonNull(captured.files().get(ThreadCaptureSource.OUTPUT_KEY))));
-        verifyNoInteractions(threads, messages, connections, providers);
-        assertThatThrownBy(() -> source.record(pinned, Map.of()))
-                .isInstanceOfSatisfying(
-                        ItemCaptureException.class,
-                        failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.SOURCE_NOT_READY));
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"", "[]", "null", "not json", "{} {}"})
-    void shouldRefuseMissingOrMalformedCapturedThreadRecords(String bytes) {
-        readyThread();
-        var pinned = source.pin(item, null);
-        assertThatThrownBy(() -> source.record(
-                        pinned, Map.of(ThreadCaptureSource.OUTPUT_KEY, bytes.getBytes(StandardCharsets.UTF_8))))
-                .isInstanceOfSatisfying(
-                        ItemCaptureException.class,
-                        failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.SOURCE_NOT_READY));
-    }
-
-    private static CaptureRequest request() {
-        return new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(ThreadCaptureSource.SOURCE), "3.5.0", 3);
     }
 }

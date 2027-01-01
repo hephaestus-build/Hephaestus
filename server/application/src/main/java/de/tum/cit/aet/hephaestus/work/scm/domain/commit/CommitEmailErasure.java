@@ -53,9 +53,13 @@ public class CommitEmailErasure {
      * a commit whose writer looked for the address before the admission and commits after it.
      */
     public void removeUnlinked(PersonScope person) {
-        erasedAddresses.beingErased(person, erasures::unlinkedAddresses).forEach((providerId, found) -> {
+        // The restriction and provider lookups need the organization of the request. Each write batch still commits
+        // alone.
+        var matches = Objects.requireNonNull(
+                transactions.execute(status -> erasedAddresses.beingErased(person, erasures::unlinkedAddresses)));
+        matches.forEach((providerId, found) -> {
             for (String address : found)
-                if (addresses.isNobodyElses(providerId, address))
+                if (Boolean.TRUE.equals(transactions.execute(status -> addresses.isNobodyElses(providerId, address))))
                     inBatches(providerId, address, NO_COMMIT, commitIds -> {
                         int marked = erasures.markUnlinkedPlacesOfEmail(commitIds, address, clock.instant());
                         erasures.deleteUnlinkedContributorsWithEmail(commitIds, address);

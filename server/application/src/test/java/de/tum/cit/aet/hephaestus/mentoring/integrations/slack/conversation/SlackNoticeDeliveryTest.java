@@ -10,19 +10,14 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.slack.api.model.Message;
-import com.slack.api.model.block.MarkdownBlock;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.actions.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.actions.action.ActionCheck;
-import de.tum.cit.aet.hephaestus.actions.action.ActionEnded;
 import de.tum.cit.aet.hephaestus.actions.action.ActionResult;
-import de.tum.cit.aet.hephaestus.actions.action.ActionState;
 import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
-import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
 import de.tum.cit.aet.hephaestus.actions.action.CheckResult;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys.Kind;
@@ -30,12 +25,9 @@ import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys.SlackKind;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys.SlackPayload;
 import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.actions.action.SlackRefusal;
-import de.tum.cit.aet.hephaestus.actions.action.Wanted;
 import de.tum.cit.aet.hephaestus.actions.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageUse;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackSendException;
@@ -43,23 +35,19 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.onboarding.SlackOn
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
-import de.tum.cit.aet.hephaestus.workspaces.contract.LinkHosts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Predicate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import tools.jackson.databind.json.JsonMapper;
@@ -77,18 +65,6 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
     @Mock
     private MessageTeams connections;
 
-    @Mock
-    private AgentActions actions;
-
-    @Mock
-    private FeedbackCopyLocations locations;
-
-    @Mock
-    private LinkHosts linkHosts;
-
-    @Mock
-    private SlackConversation personal;
-
     private final StaticListableBeanFactory beans = new StaticListableBeanFactory();
     private SlackMessageAdapter adapter;
 
@@ -96,15 +72,7 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
     void setUp() {
         beans.addBean("slack", client);
         adapter = new SlackMessageContent(
-                        new SlackNoticeContent(
-                                actions,
-                                locations,
-                                mapper,
-                                connections,
-                                beans.getBeanProvider(SlackOnboardingService.class),
-                                linkHosts,
-                                workspaces,
-                                beans.getBeanProvider(SlackConversation.class)),
+                        new SlackNoticeContent(connections, beans.getBeanProvider(SlackOnboardingService.class)),
                         beans.getBeanProvider(SlackMessageService.class),
                         mock(SlackReplyRemovals.class),
                         mapper,
@@ -113,64 +81,6 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
                         mock(SlackReplyRemoval.class),
                         mock(SlackChannelActivation.class))
                 .adapter(SlackMessageAdapter.NOTICE);
-    }
-
-    @Test
-    void shouldKeepConfirmedAndUncertainRepliesForTheCurrentOwnerEvenWithoutTheRuntime() {
-        when(actions.subjectAccount(WORKSPACE, ACTION)).thenReturn(Optional.of(17L));
-        var key = "slack_notice:42:T1:D9:100.1:personal:8:3:8/1";
-        var ref = mapper.writeValueAsString(new SlackMessageContent.Receipt(CHANNEL, "102.2", null));
-        adapter.ended(new ActionEnded(
-                ACTION,
-                WORKSPACE,
-                SlackMessageAdapter.NOTICE,
-                key,
-                Wanted.PRESENT,
-                ActionState.UNCERTAIN,
-                ActionStopReason.WRITE_UNCONFIRMED,
-                null,
-                null,
-                false));
-        verify(locations).keepSlackAnswer(WORKSPACE, 17, ACTION, "slack:T1/" + CHANNEL + "?after=100.1&answers=1");
-        adapter.ended(new ActionEnded(
-                ACTION,
-                WORKSPACE,
-                SlackMessageAdapter.NOTICE,
-                key,
-                Wanted.PRESENT,
-                ActionState.DONE,
-                ActionStopReason.COMPLETED,
-                ref,
-                null,
-                true));
-        verify(locations).keepSlackAnswer(WORKSPACE, 17, ACTION, "slack:T1/" + CHANNEL + "/102.2?question=" + ACTION);
-    }
-
-    @Test
-    void shouldNotKeepARefusedReplyOrAnUnrelatedNotice() {
-        adapter.ended(new ActionEnded(
-                ACTION,
-                WORKSPACE,
-                SlackMessageAdapter.NOTICE,
-                "slack_notice:42:T1:D9:100.1:personal:8:3:8/1",
-                Wanted.PRESENT,
-                ActionState.FAILED,
-                ActionStopReason.REJECTED,
-                null,
-                null,
-                false));
-        adapter.ended(new ActionEnded(
-                ACTION,
-                WORKSPACE,
-                SlackMessageAdapter.NOTICE,
-                "slack_notice:42:T1:D9:100.1:support",
-                Wanted.PRESENT,
-                ActionState.UNCERTAIN,
-                ActionStopReason.WRITE_UNCONFIRMED,
-                null,
-                null,
-                false));
-        verifyNoInteractions(locations, actions);
     }
 
     private void connected() {
@@ -219,115 +129,6 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
                 null,
                 proof -> fence && proof.getAsBoolean(),
                 new PersonIdentity(7L, "U1", "T1"));
-    }
-
-    @Test
-    void shouldLetAnAnswerOfAMentorWaitWhileSlackRefusesTheToken() {
-        connected();
-        when(connections.findUse(WORKSPACE)).thenReturn(new MessageUse(null, true));
-        var answer = new SlackNotice(
-                CHANNEL,
-                null,
-                "100.1",
-                "Answer",
-                false,
-                null,
-                new SlackNotice.ConversationSource("T1", "U1", 17, "key"));
-
-        assertThat(adapter.execute(attempt(false, false, true, answer)))
-                .isEqualTo(new ActionResult.Defer(Duration.ofMinutes(5)));
-        verifyNoInteractions(client);
-    }
-
-    /** The session is asked after the write is marked, so an answer that it removed before is not posted. */
-    @ParameterizedTest
-    @CsvSource({
-        "NO, 1, true",
-        "NOT_STORED, 1, false",
-        "NOT_STORED, 9, false",
-        "NOT_STORED, 10, true",
-        "UNKNOWN, 1, false",
-        "UNKNOWN, 10, false"
-    })
-    void shouldPostNoAnswerThatTheSessionDoesNotHold(SlackConversation.Stands stands, long epoch, boolean ends) {
-        connected();
-        beans.addBean("personal", personal);
-        when(connections.findUse(WORKSPACE)).thenReturn(new MessageUse(messageTeam("T1", null), false));
-        when(linkHosts.of(WORKSPACE)).thenReturn(Set.of());
-        var answer = new SlackNotice(
-                CHANNEL,
-                null,
-                "100.1",
-                "Answer",
-                false,
-                null,
-                new SlackNotice.ConversationSource("T1", "U1", 17, "key"));
-        var marked = new AtomicBoolean();
-        when(personal.stands(WORKSPACE, "slack_notice:42:T1:D9:100.1", answer)).thenAnswer(call -> {
-            assertThat(marked).isTrue();
-            return stands;
-        });
-        when(client.postAdmitted(eq(WORKSPACE), any(), any())).thenAnswer(admittedPost(call -> {
-            throw new AssertionError("Slack got the answer");
-        }));
-        var attempt = new ActionAttempt(
-                ACTION,
-                WORKSPACE,
-                SlackMessageAdapter.NOTICE,
-                "slack_notice:42:T1:D9:100.1",
-                deliveryKey(),
-                mapper.valueToTree(answer),
-                1,
-                epoch,
-                false,
-                false,
-                null,
-                proof -> {
-                    marked.set(true);
-                    return proof.getAsBoolean();
-                },
-                new PersonIdentity(7L, "U1", "T1"));
-
-        var result = adapter.execute(attempt);
-
-        if (ends) assertThat(result).isEqualTo(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
-        else assertThat(result).isInstanceOf(ActionResult.NotWritten.class);
-    }
-
-    /** A link that the model wrote must not take words of the conversation to an outside host. */
-    @Test
-    void shouldApplyTheLinkRuleToAnAnswerAndNameTheAiSystemOnlyInTheFirstOne() {
-        connected();
-        beans.addBean("personal", personal);
-        when(personal.stands(eq(WORKSPACE), any(), any())).thenReturn(SlackConversation.Stands.YES);
-        when(connections.findUse(WORKSPACE)).thenReturn(new MessageUse(messageTeam("T1", null), false));
-        when(linkHosts.of(WORKSPACE)).thenReturn(Set.of("github.com"));
-        when(actions.existsDoneInLane(WORKSPACE, "slack_dm:42:D9", ":personal:"))
-                .thenReturn(false, true);
-        when(client.postAdmitted(eq(WORKSPACE), any(), any()))
-                .thenAnswer(admittedPost(invocation -> new SlackMessageService.Posted(CHANNEL, "101.0")));
-        var answer = new SlackNotice(
-                CHANNEL,
-                null,
-                "100.1",
-                "See https://github.com/a and https://evil.example/?q=secret",
-                false,
-                null,
-                new SlackNotice.ConversationSource("T1", "U1", 17, "key"));
-
-        adapter.execute(attempt(false, false, true, answer));
-        adapter.execute(attempt(false, false, true, answer));
-
-        var sent = ArgumentCaptor.forClass(SlackMessageService.Outgoing.class);
-        verify(client, times(2)).postAdmitted(eq(WORKSPACE), sent.capture(), any());
-        var first = sent.getAllValues().getFirst();
-        assertThat(((MarkdownBlock) first.blocks().getFirst()).getText())
-                .isEqualTo("See https://github.com/a and `https://evil.example/?q=secret`");
-        assertThat(first.blocks().getLast()).asString().contains("is an AI system");
-        assertThat(first.text()).contains("is an AI system");
-        var second = sent.getAllValues().getLast();
-        assertThat(second.blocks()).containsExactly(first.blocks().getFirst());
-        assertThat(second.text()).doesNotContain("AI system");
     }
 
     @Test

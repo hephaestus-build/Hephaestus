@@ -301,6 +301,18 @@ public class PracticeModelTestFixtures {
                 person.madeChange());
     }
 
+    /** A response belongs to one Finding, even after its delivery is withdrawn. */
+    public static UUID response(JdbcTemplate rows, ReviewCheck check, String comment) {
+        UUID id = UUID.randomUUID();
+        int written = rows.update("""
+                INSERT INTO feedback_response(id, workspace_id, feedback_id, resolution, comment)
+                SELECT ?, workspace_id, id, 'DISAGREE', ? FROM finding
+                WHERE workspace_id=? AND check_id=?
+                """, id, comment, check.getWorkspaceId(), check.getId());
+        if (written != 1) throw new IllegalStateException("Expected a single Finding.");
+        return id;
+    }
+
     @Transactional
     public Feedback feedback(ReviewCheck check, FeedbackDestination destination, FeedbackState state, String body) {
         return feedback(check, destination, state, body, Instant.now());

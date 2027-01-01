@@ -33,12 +33,15 @@ const stateLabels = { ACTIVE: "Active", SUSPENDED: "Suspended", ERASING: "Schedu
 
 function choices(row: OrganizationView): OrganizationChangeKind[] {
 	switch (row.state) {
-		case "ERASING":
+		case "ERASING": {
 			return ["CANCEL_ERASURE"];
-		case "SUSPENDED":
+		}
+		case "SUSPENDED": {
 			return ["RESUME", "REQUEST_ERASURE"];
-		case "ACTIVE":
+		}
+		case "ACTIVE": {
 			return row.first ? ["RENAME", "EMERGENCY"] : ["RENAME", "SUSPEND", "EMERGENCY"];
+		}
 	}
 }
 
@@ -80,11 +83,9 @@ export function OrganizationsCard({
 								{...state.refreshFailure}
 							/>
 						)}
-						{change ? (
-							<OrganizationChange {...change} />
-						) : enrollment ? (
-							<OrganizationEnrollmentForm {...enrollment} />
-						) : (
+						{change && <OrganizationChange {...change} />}
+						{!change && enrollment && <OrganizationEnrollmentForm {...enrollment} />}
+						{!change && !enrollment && (
 							<>
 								{state.organizations.length === 0 ? (
 									<p className="text-sm text-muted-foreground">No organizations yet.</p>
@@ -127,7 +128,7 @@ export function OrganizationsCard({
 															size="sm"
 															type="button"
 															variant="outline"
-															aria-label={changeLabels[option] + " · " + organization.name}
+															aria-label={`${changeLabels[option]} · ${organization.name}`}
 															disabled={checkingId !== undefined}
 															onClick={() => onSelect(organization, option)}
 														>

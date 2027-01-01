@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -200,6 +201,7 @@ class SlackChannelRemovalLockOrderIntegrationTest extends AbstractWorkspaceInteg
         connections.saveAndFlush(connection);
         var channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(workspaceId);
+        channel.setServerId(WorkFixtures.slackServer(workspaceId));
         channel.setSlackChannelId(CHANNEL);
         channel.setConnectionId(connection.getId());
         channel.setSlackTeamId(team);
@@ -269,6 +271,7 @@ class SlackChannelRemovalLockOrderIntegrationTest extends AbstractWorkspaceInteg
     private SlackMonitoredChannel activeChannel(String channelId) {
         var channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(workspaceId);
+        channel.setServerId(WorkFixtures.slackServer(workspaceId));
         channel.setSlackTeamId("T1");
         channel.setSlackChannelId(channelId);
         channel.setConsentState(ConsentState.ACTIVE);

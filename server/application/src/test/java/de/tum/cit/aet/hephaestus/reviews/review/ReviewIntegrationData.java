@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.ai.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.mentoring.runtime.PersonalSessionOperations;
 import de.tum.cit.aet.hephaestus.mentoring.together.Answer;
 import de.tum.cit.aet.hephaestus.mentoring.together.EntryKey;
 import de.tum.cit.aet.hephaestus.mentoring.together.Intent;
@@ -12,6 +13,7 @@ import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends;
 import de.tum.cit.aet.hephaestus.mentoring.together.Place;
 import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
+import de.tum.cit.aet.hephaestus.mentoring.together.TogetherCalls;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
@@ -77,12 +79,14 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestComponent;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
 
 @TestComponent
 @RequiredArgsConstructor
@@ -117,6 +121,48 @@ public class ReviewIntegrationData {
     private final FindingRepository findings;
 
     private final FixtureSql fixtureSql;
+
+    /** The personal session claims its Finding and confirms a message available on its timeline. */
+    public ArrayNode answer(
+            long ws,
+            long author,
+            long item,
+            EntryKey entry,
+            String words,
+            TogetherCalls together,
+            PersonalSessionOperations sessions) {
+        var personal = Sessions.personal(ws, author);
+        var take = json.createObjectNode()
+                .put("item", Long.toString(item))
+                .put("personal", personal)
+                .put("token", "answer")
+                .put("asked", true);
+        take.putArray("entries").add(entry.text());
+        var taken = together.call(ws, personal, "take", "take-1", take, null);
+        if (taken.required("evidence").size() != 1) throw new IllegalStateException("Expected one Finding.");
+        UUID receipt = UUID.randomUUID();
+        var spoken = json.createObjectNode()
+                .put("item", Long.toString(item))
+                .put("personal", personal)
+                .put("token", "answer")
+                .put("outcome", "said")
+                .put("text", words)
+                .put("receipt", receipt.toString());
+        together.call(ws, personal, "spoken", "spoken-1", spoken, null);
+        var query = json.createObjectNode().put("op", "timeline").put("section", "entries");
+        query.putArray("ids").add(receipt.toString());
+        var transcript = json.createObjectNode();
+        var entries = transcript.putArray("entries");
+        entries.addObject()
+                .put("id", receipt.toString())
+                .put("kind", "ANSWER")
+                .put("surface", "APP")
+                .put("text", words)
+                .put("createdAt", Instant.now().toString())
+                .put("deleted", false);
+        Mockito.when(sessions.inspect(ws, author, query)).thenReturn(transcript);
+        return entries;
+    }
 
     public UUID commentAt(ReviewCheck check, Instant at) {
         long ws = check.getWorkspaceId();

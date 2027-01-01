@@ -188,9 +188,9 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     @Query(value = """
         SELECT DISTINCT workspace_id
         FROM review_check WHERE recorded_at<=:cutoff UNION SELECT DISTINCT workspace_id FROM review
-        WHERE origin='TRIAL' AND report IS NOT NULL AND completed_at<=:trialCutoff ORDER BY workspace_id
+        WHERE origin='TRIAL' AND report IS NOT NULL AND completed_at<=:cutoff ORDER BY workspace_id
         """, nativeQuery = true)
-    List<Long> workspacesWithExpiredProof(Instant cutoff, Instant trialCutoff);
+    List<Long> workspacesWithExpiredProof(Instant cutoff);
 
     /**
      * Clears the report of each trial that ended at or before the cutoff: the report is what cites someone's work. The

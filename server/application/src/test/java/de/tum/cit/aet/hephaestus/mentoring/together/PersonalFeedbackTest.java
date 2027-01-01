@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentoring.together;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
@@ -22,6 +23,30 @@ import org.junit.jupiter.api.Test;
 
 @Tag("unit")
 class PersonalFeedbackTest {
+    @Test
+    void openingThePageMarksOnlyTheDeliveryShownBeforeACorrection() {
+        var entries = mock(PlanEntryRepository.class);
+        var clock = Clock.fixed(Instant.EPOCH, ZoneOffset.UTC);
+        var plans = new ItemPlans(mock(), mock(), mock(), mock(), entries, mock(), mock(), clock);
+        var key = new EntryKey(UUID.randomUUID(), "7", Place.PRIVATE);
+        var finding = UUID.randomUUID();
+        var group = new EntryKey(key.problem(), "7", Place.WORK);
+        var own = new PlanEntry(1, 11, key);
+        var shared = new PlanEntry(1, 11, group);
+        own.pin(finding);
+        own.receipt("private", Instant.EPOCH);
+        shared.pin(finding);
+        shared.receipt("edited", Instant.EPOCH.plusSeconds(5));
+        when(entries.delivered(1, 7, Entry.State.SAID)).thenReturn(List.of(own, shared));
+        var shown = Set.of(
+                new ItemPlans.Delivery(11, key, finding, "private", Instant.EPOCH),
+                new ItemPlans.Delivery(11, group, finding, "edited", Instant.EPOCH));
+
+        assertThat(plans.openPage(1, 7, shown)).isEmpty();
+
+        verify(entries).opened(1, 7, List.of(own.getId()), Instant.EPOCH);
+    }
+
     @Test
     void oneConfirmedTakeCanStartAMessageWhileItsPrivateFindingStillStands() {
         var clock = Clock.fixed(Instant.EPOCH, ZoneOffset.UTC);

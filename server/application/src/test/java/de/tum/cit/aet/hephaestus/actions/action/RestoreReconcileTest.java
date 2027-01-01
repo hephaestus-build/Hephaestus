@@ -30,7 +30,6 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackConse
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackConsentAnnouncement;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackNotice;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackNoticeActions;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackReplyRemovals;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelConsentEvent;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel;
@@ -593,7 +592,6 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         "SLACK_CONSENT, SOURCE_TIME, false,",
         "WORK_COMMENT, TARGET, false, POST",
         "WORK_COMMENT, NOT_NEEDED, false, RETRACT",
-        "WORK_THREAD, NOT_NEEDED, false,",
         "SLACK_JOIN, NOT_NEEDED, false,",
         "EMAIL, NOT_NEEDED, false,",
         "REVIEW_COMMAND_REPLY, NOT_NEEDED, false,"
@@ -626,14 +624,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         long workspaceId = workspace();
         var providers = mock(GitProviderRegistry.class);
         when(providers.resolveProviderId(anyString(), anyString())).thenReturn(1L);
-        var notices = new SlackNoticeActions(
-                actions,
-                revisions,
-                mapper,
-                providers,
-                mock(ActionNames.class),
-                mock(SlackReplyRemovals.class),
-                event -> {});
+        var notices = new SlackNoticeActions(actions, revisions, mapper, providers);
         String channel = "D" + UUID.randomUUID();
         String ts = SlackTs.ofInstant(heldSince.minusSeconds(1));
 

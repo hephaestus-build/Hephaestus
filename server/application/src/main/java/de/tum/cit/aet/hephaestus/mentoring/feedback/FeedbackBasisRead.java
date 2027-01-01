@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.reviews.check.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.check.QuotesInText;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -35,6 +36,7 @@ public class FeedbackBasisRead {
     private final FeedbackViews views;
     private final QuotesInText quotes;
     private final SessionComments comments;
+    private final ItemDescriptorRegistry descriptors;
 
     record Snapshot(
             Message message,
@@ -43,7 +45,7 @@ public class FeedbackBasisRead {
             @Nullable String body) {}
 
     /** A comment can cover several Findings. One unavailable or changed source hides all its text. */
-    Map<UUID, Snapshot> readAll(long ws, List<Message> rows, QuoteAccess access) {
+    public Map<UUID, Snapshot> readAll(long ws, List<Message> rows, QuoteAccess access) {
         var ids = rows.stream().map(Message::checkId).collect(Collectors.toSet());
         var live = new HashMap<Long, List<SessionComments.Comment>>();
         var byFinding = new HashMap<UUID, SessionComments.Comment>();
@@ -81,7 +83,7 @@ public class FeedbackBasisRead {
                 var link = links.get(UUID.fromString(ref.finding()));
                 return check != null
                         && check.itemId() == row.itemId()
-                        && ref.version().value().equals(check.revision())
+                        && DeliveredFeedback.sameVersion(descriptors, row.itemKind(), check, ref.version())
                         && link != null
                         && link.check().equals(id)
                         && staff.contains(id)
@@ -105,7 +107,7 @@ public class FeedbackBasisRead {
         return result;
     }
 
-    FeedbackBasisDTO bound(long ws, Snapshot snapshot) {
+    public FeedbackBasisDTO bound(long ws, Snapshot snapshot) {
         var row = snapshot.message();
         var permitted = snapshot.permitted() ? Set.of(row.checkId()) : Set.<UUID>of();
         var bound = views.bound(ws, List.of(snapshot.check()), permitted, List.of(row.checkId()))

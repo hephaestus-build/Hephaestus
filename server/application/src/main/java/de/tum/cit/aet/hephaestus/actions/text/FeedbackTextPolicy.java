@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -20,15 +21,17 @@ import org.commonmark.node.HtmlBlock;
 import org.commonmark.node.HtmlInline;
 import org.commonmark.node.Image;
 import org.commonmark.node.Link;
+import org.commonmark.node.LinkReferenceDefinition;
 import org.commonmark.node.Paragraph;
 import org.commonmark.node.SoftLineBreak;
 import org.commonmark.node.Text;
 import org.commonmark.parser.Parser;
+import org.commonmark.renderer.markdown.MarkdownRenderer;
 import org.jspecify.annotations.Nullable;
 
 /**
  * The text policy for model-written feedback and actions on every destination. Hephaestus places line notes and adds its own
- * links, so a composed text carries no link that a cited quote of the work did not supply, no provider mention, no raw
+ * links. A reply can cite work its readers can open. Feedback can cite links in its evidence. Neither can contain a provider mention, raw
  * HTML, no image and no hidden or bidirectional control character.
  * Nor does a text repeat a key, token or password of a known form that the work holds: a comment, a message and a page
  * live longer than the committed secret. Code spans and code blocks render as text, so they may quote code; Slack
@@ -128,6 +131,49 @@ public final class FeedbackTextPolicy {
             supplied = known;
         }
         return known;
+    }
+
+    public static Set<String> links(String text) {
+        return Set.copyOf(Reading.of(text).links);
+    }
+
+    /** The shared reader has checked these exact addresses, not other pages on the same hosts. */
+    public static FeedbackTextPolicy forReply(Set<String> readable) {
+        var policy = new FeedbackTextPolicy(Stream::empty);
+        policy.supplied = Set.copyOf(readable);
+        return policy;
+    }
+
+    /** Keep the label, including inline formatting. The caller checks the resulting text again. */
+    public static String withoutUnreadableLinks(String text, Set<String> readable) {
+        var document = MARKDOWN.parse(text);
+        document.accept(new AbstractVisitor() {
+            @Override
+            public void visit(Link link) {
+                visitChildren(link);
+                if (readable.contains(link.getDestination())) return;
+                while (link.getFirstChild() != null) link.insertBefore(link.getFirstChild());
+                link.unlink();
+            }
+
+            @Override
+            public void visit(LinkReferenceDefinition definition) {
+                if (!readable.contains(definition.getDestination())) definition.unlink();
+            }
+
+            @Override
+            public void visit(Text node) {
+                var bare = BARE_LINK.matcher(node.getLiteral());
+                node.setLiteral(bare.replaceAll(match -> {
+                    var url = trimmed(match.group());
+                    return Matcher.quoteReplacement(
+                            readable.contains(url)
+                                    ? match.group()
+                                    : "link unavailable" + match.group().substring(url.length()));
+                }));
+            }
+        });
+        return MarkdownRenderer.builder().build().render(document).strip();
     }
 
     /** A bare link ends before trailing punctuation, and before a closing parenthesis that it does not open. */

@@ -96,20 +96,19 @@ const comments: Record<string, unknown>[] = [];
 const edits: string[] = [];
 const unknown = new Set<string>();
 
-function graphOperation(raw: string) {
-	const { query } = asRecord(parseJson(raw), "GitHub GraphQL request");
-	if (
-		typeof query === "string" &&
-		query.includes("pr12: pullRequest(number: 12)") &&
-		query.includes("...PullRequestCommits")
-	) {
+function graphOperation(query: string) {
+	if (query.includes("...CommitEnrichmentFields")) {
+		return "CommitEnrichmentFields";
+	}
+	if (query.includes("pr12: pullRequest(number: 12)") && query.includes("...PullRequestCommits")) {
 		return "PullRequestCommits";
 	}
-	return /^\s*query\s+(?<name>\w+)/mu.exec(asString(query, "query"))?.groups?.name ?? "unnamed";
+	return /^\s*query\s+(?<name>\w+)/mu.exec(query)?.groups?.name ?? "unnamed";
 }
 
 function graph(raw: string): unknown {
-	const operation = graphOperation(raw);
+	const query = asString(asRecord(parseJson(raw), "GitHub GraphQL request").query, "query");
+	const operation = graphOperation(query);
 	const empty = { nodes: [], totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null } };
 	const project = {
 		id: repository.node_id,
@@ -148,6 +147,40 @@ function graph(raw: string): unknown {
 		remaining: 4900,
 		resetAt: new Date(Date.now() + 3_600_000).toISOString(),
 	};
+	if (
+		[
+			"GetRepository",
+			"GetRepositoryCollaborators",
+			"GetRepositoryLabels",
+			"GetRepositoryMilestones",
+			"GetRepositoryIssueNumbers",
+			"GetRepositoryPullRequestNumbers",
+			"GetRepositoryIssueCount",
+			"GetRepositoryIssues",
+			"GetIssueDependencies",
+			"GetSubIssuesForRepository",
+			"GetRepositoryPullRequestLatestUpdate",
+			"GetRepositoryPullRequests",
+		].includes(operation)
+	) {
+		return {
+			data: {
+				rateLimit,
+				repository: {
+					...project,
+					issues: empty,
+					pullRequests: empty,
+					labels: empty,
+					milestones: empty,
+					collaborators: {
+						totalCount: 1,
+						pageInfo: empty.pageInfo,
+						edges: [{ permission: "WRITE", node: writer }],
+					},
+				},
+			},
+		};
+	}
 	switch (operation) {
 		case "GetOrganization":
 		case "GetOrganizationMembers":
@@ -173,35 +206,40 @@ function graph(raw: string): unknown {
 				},
 			};
 		}
-		case "GetRepository":
-		case "GetRepositoryCollaborators":
-		case "GetRepositoryLabels":
-		case "GetRepositoryMilestones":
-		case "GetRepositoryIssueNumbers":
-		case "GetRepositoryPullRequestNumbers":
-		case "GetRepositoryIssueCount":
-		case "GetRepositoryIssues":
-		case "GetIssueDependencies":
-		case "GetSubIssuesForRepository":
-		case "GetRepositoryPullRequestLatestUpdate":
-		case "GetRepositoryPullRequests": {
-			return {
-				data: {
-					rateLimit,
-					repository: {
-						...project,
-						issues: empty,
-						pullRequests: empty,
-						labels: empty,
-						milestones: empty,
-						collaborators: {
-							totalCount: 1,
-							pageInfo: empty.pageInfo,
-							edges: [{ permission: "WRITE", node: writer }],
-						},
-					},
-				},
+		case "CommitEnrichmentFields": {
+			const commits: Record<string, unknown> = {};
+			const person = {
+				name: writer.name,
+				email: "42+writer@users.noreply.github.com",
+				user: { login: writer.login, databaseId: writer.databaseId },
 			};
+			for (const match of query.matchAll(
+				/(?<alias>commit\d+): object\(oid: "(?<oid>[a-f0-9]{40})"\) \{ \.\.\.CommitEnrichmentFields \}/gu,
+			)) {
+				const alias = asString(match.groups?.alias, "commit alias");
+				const oid = asString(match.groups?.oid, "commit id");
+				const changed = oid === pull.head.sha;
+				assert.ok(changed || oid === pull.base.sha);
+				commits[alias] = {
+					oid,
+					url: `${repository.html_url}/commit/${oid}`,
+					authoredDate: now,
+					committedDate: now,
+					messageHeadline: changed ? "Set the default limit" : "Base",
+					messageBody: "",
+					additions: changed ? 1 : 0,
+					deletions: 0,
+					changedFilesIfAvailable: changed ? 1 : 0,
+					parents: changed ? { totalCount: 1, nodes: [{ oid: pull.base.sha }] } : empty,
+					authors: { ...empty, totalCount: 1, nodes: [person] },
+					committer: person,
+					associatedPullRequests: changed
+						? { ...empty, totalCount: 1, nodes: [{ number: pull.number }] }
+						: empty,
+				};
+			}
+			assert.ok(Object.keys(commits).length > 0);
+			return { data: { rateLimit, repository: commits } };
 		}
 		case "PullRequestCommits": {
 			const person = { email: "writer@example.org", user: { databaseId: writer.databaseId } };

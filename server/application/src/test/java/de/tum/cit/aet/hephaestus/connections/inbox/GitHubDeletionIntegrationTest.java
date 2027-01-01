@@ -4,7 +4,6 @@ import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedReposi
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -19,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitH
 import de.tum.cit.aet.hephaestus.connections.integrations.github.webhook.GitHubSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.deleteditem.DeletedItemKind;
@@ -243,11 +243,16 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
                             0, false, false, 0, 0, 0, 0, now(), now()
                         FROM github.issue WHERE repository_id = ?
                         """, repository().getId())).isOne();
-        StoredWorkFixtures.closes(workspaceId,
+        StoredWorkFixtures.closes(
+                workspaceId,
                 Objects.requireNonNull(jdbc.queryForObject(
-                        "SELECT id FROM github.pull_request WHERE repository_id=? AND number=4711", Long.class, repository().getId())),
+                        "SELECT id FROM github.pull_request WHERE repository_id=? AND number=4711",
+                        Long.class,
+                        repository().getId())),
                 Objects.requireNonNull(jdbc.queryForObject(
-                        "SELECT id FROM github.issue WHERE repository_id=?", Long.class, repository().getId())));
+                        "SELECT id FROM github.issue WHERE repository_id=?",
+                        Long.class,
+                        repository().getId())));
 
         String deleted = receive("issues", deletion(Item.ISSUE));
         handleAll();

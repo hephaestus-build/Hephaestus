@@ -39,7 +39,6 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ReviewFeedbackCounts counts;
 
-
     @Autowired
     @FixtureSql.Rows
     private JdbcClient fixtureRows;
@@ -118,7 +117,9 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
         var foreign = data.inAnotherWorkspace(local);
         data.commentAt(data.operationalCheck(foreign, CheckOutcome.NOT_MET, from), from);
         for (int i = 0; i < 4; i++) {
-            data.commentAt(data.operationalCheck(data.onOtherWork(local), CheckOutcome.NOT_MET, from.minusSeconds(1), from), from);
+            data.commentAt(
+                    data.operationalCheck(data.onOtherWork(local), CheckOutcome.NOT_MET, from.minusSeconds(1), from),
+                    from);
         }
 
         // All four reviews started yesterday. Even the zero for reviews started today is withheld.
@@ -132,7 +133,8 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
         assertThat(stillFour.buckets().getFirst().reviews()).isNull();
         assertThat(stillFour.practices().getFirst().feedback()).isNull();
 
-        data.commentAt(data.operationalCheck(data.onOtherWork(local), CheckOutcome.NOT_MET, from.minusSeconds(1), from), from);
+        data.commentAt(
+                data.operationalCheck(data.onOtherWork(local), CheckOutcome.NOT_MET, from.minusSeconds(1), from), from);
         var shown = overview.overview(workspaceId, range);
         assertThat(shown.buckets().getFirst().checks()).isEqualTo(5);
         assertThat(shown.buckets().getFirst().feedback()).isEqualTo(5);
@@ -191,7 +193,6 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
         assertThat(ids).hasSize(2);
         var first = checks.findByIdAndWorkspaceId(ids.getFirst(), workspaceId).orElseThrow();
         var second = checks.findByIdAndWorkspaceId(ids.getLast(), workspaceId).orElseThrow();
-
 
         var figures = counts.overview(workspaceId, from, to, new Long[] {from.getEpochSecond()});
         assertThat(figures.reviewsByPractice()).isEqualTo(Map.of(first.getPracticeId(), 1, second.getPracticeId(), 1));

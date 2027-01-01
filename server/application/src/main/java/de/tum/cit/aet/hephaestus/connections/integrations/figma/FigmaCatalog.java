@@ -20,6 +20,11 @@ public final class FigmaCatalog {
         public String id() {
             return scope + "/" + key;
         }
+
+        @Override
+        public String toString() {
+            return "File";
+        }
     }
 
     public record Selection(String name, List<String> keys) {

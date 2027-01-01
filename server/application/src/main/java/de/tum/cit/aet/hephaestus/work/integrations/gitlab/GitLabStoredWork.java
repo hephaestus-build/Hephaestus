@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.label.GitLabLabel;
@@ -24,6 +22,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRevision;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWork;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.ToolStoredRepositories;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.ToolStoredWork;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -64,7 +63,9 @@ class GitLabStoredWork implements ToolStoredWork, ToolStoredRepositories {
 
     @Override
     public List<StoredIssue> closedBy(ItemRef change) {
-        return issues.findClosedBy(change.workspaceId(), change.connectionId(), change.itemId()).stream().map(this::stored).toList();
+        return issues.findClosedBy(change.workspaceId(), change.connectionId(), change.itemId()).stream()
+                .map(this::stored)
+                .toList();
     }
 
     @Override

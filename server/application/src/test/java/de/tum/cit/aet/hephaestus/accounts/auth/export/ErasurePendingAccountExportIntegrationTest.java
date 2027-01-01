@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.export;
 
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
@@ -21,7 +19,9 @@ import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.FeedbackExportAdapter;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.testconfig.EmptyConversationHistory;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SessionStores;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
@@ -144,7 +144,6 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
         FAILED
     }
 
-
     @ParameterizedTest
     @EnumSource(Active.class)
     void shouldLeaveOutTheTextOfFrozenFeedbackWhileTheErasureIsActive(Active state) {
@@ -191,8 +190,10 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
         assertExpired(first, teammate);
         long second = readyExport(teammate);
         assertThat(payload(second, teammate)).contains(RESPONSE);
-        jdbc.update("UPDATE feedback_response SET comment='[erased]' WHERE workspace_id=? AND feedback_id=?",
-                workspace.getId(), derived);
+        jdbc.update(
+                "UPDATE feedback_response SET comment='[erased]' WHERE workspace_id=? AND feedback_id=?",
+                workspace.getId(),
+                derived);
         assertExpired(second, teammate);
         assertThat(read(untouched, reader).getStatus()).isEqualTo(AccountExport.Status.READY);
     }
@@ -210,7 +211,6 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
                     assertThat(row.withdrawn()).isTrue();
                 });
     }
-
 
     @Test
     void shouldExpireTheReadyExportWhenAnAdministratorAdmitsTheErasure() {
@@ -438,8 +438,10 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
 
     private void assertFrozen(long id) {
         var file = mapper.readTree(payload(id, teammate));
-        assertThat(file.path("feedbackReceived").path(0).path("erasurePending").asBoolean()).isTrue();
-        assertThat(file.path("feedbackReceived").path(1).path("erasurePending").asBoolean()).isFalse();
+        assertThat(file.path("feedbackReceived").path(0).path("erasurePending").asBoolean())
+                .isTrue();
+        assertThat(file.path("feedbackReceived").path(1).path("erasurePending").asBoolean())
+                .isFalse();
         assertThat(file.toString()).contains(RESPONSE).doesNotContain(DERIVED, OWN);
     }
 
@@ -486,11 +488,10 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
 
     /** What the export holds, read in a transaction, as the worker reads it under the owner's fence. */
     private List<FeedbackExportAdapter.Received> received() {
-        return Objects.requireNonNull(
-                new TransactionTemplate(transactionManager).execute(status -> {
-                    ownerScope.ofJob(teammate);
-                    return feedbackExport.received(teammate);
-                }));
+        return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
+            ownerScope.ofJob(teammate);
+            return feedbackExport.received(teammate);
+        }));
     }
 
     private long seedExport(long accountId) {

@@ -209,6 +209,37 @@ public class WorkTools {
         }
     }
 
+    /** Use the same destination and place checks as a shared read that follows a link. */
+    public Set<String> readableLinks(long workspace, long item, long connection, Set<String> links) {
+        if (links.isEmpty()) return Set.of();
+        try {
+            var root = selected(workspace, item).filter(row -> Objects.equals(row.connectionId(), connection));
+            if (root.isEmpty()) return Set.of();
+            var destination =
+                    readers.shared(workspace, connection, root.orElseThrow().kind(), Long.toString(item));
+            var reader = destination.reader();
+            if (!reader.covers(destination.address())) return Set.of();
+            var linked = readers.linked(reader);
+            var readable = new TreeSet<String>();
+            for (var link : links.stream().sorted().limit(20).toList()) {
+                if (link.length() > 2048) continue;
+                try {
+                    var uri = URI.create(link);
+                    if (uri.isAbsolute()
+                            && linked.stream()
+                                    .anyMatch(source -> source.resolve(uri).isPresent())) readable.add(link);
+                } catch (IllegalArgumentException | SecurityException unavailable) {
+                    // A malformed or hidden place leaves other citations usable.
+                }
+            }
+            return reader.covers(destination.address()) && root.equals(selected(workspace, item))
+                    ? Set.copyOf(readable)
+                    : Set.of();
+        } catch (SecurityException unavailable) {
+            return Set.of();
+        }
+    }
+
     public JsonNode shared(long workspace, long item, UUID cause, String operation, JsonNode input) {
         try {
             var root = selected(workspace, item).orElseThrow(SecurityException::new);
@@ -407,8 +438,7 @@ public class WorkTools {
                     var relation = input.required("relation").asString();
                     var names = relations(declaration);
                     if (!names.containsKey(relation)) yield unknown("relation", new TreeSet<>(names.keySet()));
-                    if (compare && (relation.equals("links") || relation.equals("mentions")))
-                        yield gap(Gap.INCOMPLETE);
+                    if (compare && (relation.equals("links") || relation.equals("mentions"))) yield gap(Gap.INCOMPLETE);
                     yield list(
                             connections,
                             work.follow(
@@ -453,7 +483,8 @@ public class WorkTools {
                         query);
         var result = list(connections, matches);
         if (!query.filter().isBlank() && matches.gap().equals(Optional.of(Gap.INCOMPLETE))) {
-            var skipped = Objects.requireNonNull(first.kinds().get(query.kind())).notSearched();
+            var skipped =
+                    Objects.requireNonNull(first.kinds().get(query.kind())).notSearched();
             if (!skipped.isEmpty()) result.set("notSearched", JSON.valueToTree(skipped));
         }
         return result;

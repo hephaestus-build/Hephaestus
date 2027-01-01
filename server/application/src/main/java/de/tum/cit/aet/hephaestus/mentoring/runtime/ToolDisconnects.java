@@ -255,7 +255,8 @@ public class ToolDisconnects {
     private void each(long workspace, LongFunction<List<String>> addresses, Consumer<String> act) {
         var done = new HashSet<String>();
         ResponseStatusException open = null;
-        // An account claim can move a history to another personal session meanwhile, so the rows are read until none is new.
+        // An account claim can move a history to another personal session meanwhile, so the rows are read until none is
+        // new.
         var there = read(workspace, addresses);
         while (!done.containsAll(there)) {
             for (String address : there) {

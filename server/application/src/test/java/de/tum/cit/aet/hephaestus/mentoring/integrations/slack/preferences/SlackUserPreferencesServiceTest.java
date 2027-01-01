@@ -8,7 +8,6 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -21,11 +20,10 @@ import de.tum.cit.aet.hephaestus.accounts.authority.spi.AccountGenerations;
 import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.StoredTeam;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackDirectMessageGrants;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackParticipantConsentRepository;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackPersonalContextGrant;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackPersonalContextGrantRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackParticipantConsentService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.authority.spi.BindingGenerations;
@@ -68,7 +66,7 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
     private Workspaces workspaceSummaryQuery;
 
     @Mock
-    private SlackPersonalContextGrantRepository grants;
+    private SlackDirectMessageGrants grants;
 
     @Mock
     private MessageHistory history;
@@ -146,7 +144,7 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
         order.verify(history).findStored(1L);
         order.verify(bindings).holdActive(1L, 17L);
         order.verify(history).findStored(1L);
-        order.verify(grants).findByWorkspaceIdAndAccountId(1L, ACCOUNT_ID);
+        order.verify(grants).allows(1L, ACCOUNT_ID, 17L, "U1");
     }
 
     @Test
@@ -158,17 +156,9 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
                 .thenReturn(List.of(new AccountMembershipQuery.MembershipView(
                         1L, "acme", "Hephaestus", AccountMembershipQuery.Role.MEMBER)));
         when(history.findStored(1L)).thenReturn(List.of(slackConnection()));
-        var old = mock(SlackPersonalContextGrant.class);
-        when(old.getTermsVersion()).thenReturn(SlackPersonalContextGrant.TERMS_VERSION);
-        when(old.getTeamId()).thenReturn("T1");
-        when(old.getSlackUserId()).thenReturn("U1");
-        when(old.getConnectionId()).thenReturn(16L);
-        when(grants.findByWorkspaceIdAndAccountId(1L, ACCOUNT_ID)).thenReturn(List.of(old));
-
-        var personal =
-                service.listForAccount(ACCOUNT_ID).workspaces().getFirst().personalContext();
-        assertThat(personal.granted()).isFalse();
-        assertThat(personal.grantedAt()).isNull();
+        assertThat(service.listForAccount(ACCOUNT_ID).workspaces().getFirst().directMessagesAllowed())
+                .isFalse();
+        verify(grants).allows(1L, ACCOUNT_ID, 17L, "U1");
     }
 
     @Test

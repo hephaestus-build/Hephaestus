@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
-import de.tum.cit.aet.hephaestus.reviews.check.PageReadSnapshot;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.FeedbackCopyDTO;
@@ -10,6 +9,7 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.response.FeedbackResponses;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.check.PageReadSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.check.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReasonCountDTO;
 import java.util.List;
@@ -19,8 +19,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @ConditionalOnServerRole
@@ -32,8 +32,7 @@ public class FeedbackReadService {
     private final FeedbackResponseRepository responses;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
-    public Page<ReviewFeedbackDTO> list(
-            long workspaceId, FeedbackQueryFilter filter, Pageable pageable) {
+    public Page<ReviewFeedbackDTO> list(long workspaceId, FeedbackQueryFilter filter, Pageable pageable) {
         return listRead.list(workspaceId, filter, pageable);
     }
 
@@ -67,17 +66,53 @@ public class FeedbackReadService {
         var row = snapshot.message();
         var copy = new FeedbackCopyDTO(
                 DeliveredFeedback.copyId(workspaceId, row.itemId(), row.receipt()),
-                FeedbackCopyKind.SUMMARY, 0, snapshot.body(), null, null, null, null,
+                FeedbackCopyKind.SUMMARY,
+                0,
+                snapshot.body(),
+                null,
+                null,
+                null,
+                null,
                 row.withdrawn() ? FeedbackCopyState.RETRACTED : FeedbackCopyState.POSTED,
-                null, null, null, row.deliveredAt(), null, null, summary.textHidden() ? FeedbackCopyReadback.UNKNOWN : null);
-        var response = snapshot.permitted() ? responses.findCurrent(workspaceId, id)
-                .filter(FeedbackResponse::isAdminsMayRead).map(FeedbackResponses::dto).orElse(null) : null;
+                null,
+                null,
+                null,
+                row.deliveredAt(),
+                null,
+                null,
+                summary.textHidden() ? FeedbackCopyReadback.UNKNOWN : null);
+        var response = snapshot.permitted()
+                ? responses
+                        .findCurrent(workspaceId, id)
+                        .filter(FeedbackResponse::isAdminsMayRead)
+                        .map(FeedbackResponses::dto)
+                        .orElse(null)
+                : null;
         return new ReviewFeedbackDetailDTO(
-                summary.id(), summary.reviewId(), summary.item(), summary.person(), summary.destination(),
-                summary.state(), summary.stopReason(), summary.location(), summary.replacesId(),
-                summary.createdAt(), summary.deliveredAt(), summary.bodyPreview(), summary.bodyTruncated(),
-                summary.textHidden(), summary.checkCount(), summary.copyCounts(), summary.withdrawn(), null,
-                snapshot.body(), response, List.of(basisRead.bound(workspaceId, snapshot)), List.of(copy),
-                List.of(), List.of(), List.of());
+                summary.id(),
+                summary.reviewId(),
+                summary.item(),
+                summary.person(),
+                summary.destination(),
+                summary.state(),
+                summary.stopReason(),
+                summary.location(),
+                summary.replacesId(),
+                summary.createdAt(),
+                summary.deliveredAt(),
+                summary.bodyPreview(),
+                summary.bodyTruncated(),
+                summary.textHidden(),
+                summary.checkCount(),
+                summary.copyCounts(),
+                summary.withdrawn(),
+                null,
+                snapshot.body(),
+                response,
+                List.of(basisRead.bound(workspaceId, snapshot)),
+                List.of(copy),
+                List.of(),
+                List.of(),
+                List.of());
     }
 }

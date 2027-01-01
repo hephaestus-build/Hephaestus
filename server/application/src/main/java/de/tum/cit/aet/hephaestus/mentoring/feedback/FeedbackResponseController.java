@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.FeedbackResponseRequestDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -36,6 +38,7 @@ public class FeedbackResponseController {
 
     private final FeedbackResponseService responseService;
 
+    @RateLimited(RateLimit.WORK_READ)
     @PutMapping("/{feedbackId}/response")
     @Operation(
             operationId = "replaceOwnFeedbackResponse",
@@ -62,6 +65,7 @@ public class FeedbackResponseController {
         return ResponseEntity.ok(responseService.replaceResponse(workspaceContext, feedbackId, request));
     }
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/{feedbackId}/response")
     @Operation(operationId = "getOwnFeedbackResponse", summary = "Get the current feedback response")
     @ApiResponse(responseCode = "200", description = "Complete current response returned")
@@ -75,6 +79,7 @@ public class FeedbackResponseController {
     }
 
     @RecentSignInExempt(reason = "takes back the developer's own answer, which they can give again")
+    @RateLimited(RateLimit.WORK_READ)
     @DeleteMapping("/{feedbackId}/response")
     @Operation(operationId = "clearOwnFeedbackResponse", summary = "Clear the response to delivered feedback")
     @ApiResponse(responseCode = "200", description = "Complete cleared response returned")

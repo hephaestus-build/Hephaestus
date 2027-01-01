@@ -803,7 +803,12 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
                 key,
                 verified.onlyRemoves(),
                 new ProviderEvent.Details(
-                        null, new ProviderEvent.Subscription("key/route"), verified.about(), Map.of(), connectionId),
+                        null,
+                        null,
+                        new ProviderEvent.Subscription("key/route"),
+                        verified.about(),
+                        Map.of(),
+                        connectionId),
                 content)));
         return Objects.requireNonNull(eventJdbc.queryForObject(
                 "SELECT id FROM provider_event WHERE workspace_id = ? AND delivery_key = ?",

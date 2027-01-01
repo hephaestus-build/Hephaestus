@@ -1,14 +1,14 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.reviews.check.CheckVisibilityPolicy;
-import de.tum.cit.aet.hephaestus.reviews.check.CheckFactsQuery;
-import de.tum.cit.aet.hephaestus.reviews.check.CheckCommunicationRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckCommunicationRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckFactsQuery;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.check.PageReadSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminMembership;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -179,8 +179,8 @@ public class ReviewSignals {
         var ids =
                 attempts.stream().map(Attempt::checkId).filter(Objects::nonNull).collect(Collectors.toSet());
         if (ids.isEmpty()) return Map.of();
-        var permitted = visibility.permitsHistory(
-                ws, checks.facts(ws, ids), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+        var permitted =
+                visibility.permitsHistory(ws, checks.facts(ws, ids), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
         if (permitted.isEmpty()) return Map.of();
         owners.keepWorkspaceJob(ws);
         return communication.matchingAnswers(ws, permitted, signal.name(), PageRequest.ofSize(MAX_ROWS + 1)).stream()

@@ -209,7 +209,9 @@ public class GitHubPullRequestReviewCommentProcessor {
             Long commentId, @Nullable String nodeId, GitHubPullRequestDTO pull, @NonNull ProcessingContext context) {
         long repository = Objects.requireNonNull(context.repository()).getId();
         deletedItems.add(repository, DeletedItemKind.REVIEW_COMMENT, List.of(commentId));
-        var parent = prRepository.findByRepositoryIdAndNumber(repository, pull.number()).orElse(null);
+        var parent = prRepository
+                .findByRepositoryIdAndNumber(repository, pull.number())
+                .orElse(null);
         if (parent == null || !Objects.equals(parent.getNativeId(), pull.getDatabaseId())) return;
         commentRepository.deleteOnPullRequest(commentId, Objects.requireNonNull(context.providerId()), parent.getId());
         eventPublisher.publishEvent(

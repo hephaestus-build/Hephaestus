@@ -82,7 +82,7 @@ public class ReleaseHistory {
     @EventListener(ApplicationReadyEvent.class)
     public void onApplicationReady() {
         ready.set(true);
-        report();
+        recordRunningRelease();
     }
 
     /**
@@ -94,7 +94,11 @@ public class ReleaseHistory {
     @InstallationJob("The installation has one history of releases.")
     @Scheduled(initialDelayString = "PT1M", fixedDelayString = "PT1M")
     @WorkspaceAgnostic("Release history is instance-wide; it names no tenant")
-    public synchronized void report() {
+    public void report() {
+        recordRunningRelease();
+    }
+
+    private synchronized void recordRunningRelease() {
         // Generating the API spec boots without the schema.
         if (!ready.get() || environment.matchesProfiles("specs")) return;
         if (rollouts == null && recorded.get() != null) return;

@@ -1,4 +1,7 @@
+import { useQuery } from "@tanstack/react-query";
 import { PlusIcon } from "lucide-react";
+import { listModelAssignmentsOptions } from "@/api/@tanstack/react-query.gen";
+import { reviewModelServes } from "@/components/practice-vocabulary/review-readiness";
 
 import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
 
@@ -30,6 +33,17 @@ import type { ConnectionLevelProps } from "./-RepositoryConnection";
 
 const CHANNEL = { one: "channel", many: "channels" };
 
+function useReviewModel(workspaceSlug: string, enabled: boolean) {
+	const models = useQuery({ ...listModelAssignmentsOptions({ path: { workspaceSlug } }), enabled });
+	if (models.isError) {
+		return "unknown";
+	}
+	if (models.isPending) {
+		return "loading";
+	}
+	return reviewModelServes(models.data) ? "ready" : "missing";
+}
+
 export function SlackConnection({
 	workspaceSlug: slug,
 	connectionId,
@@ -38,6 +52,7 @@ export function SlackConnection({
 }: ConnectionLevelProps) {
 	const slack = useSlackIntegration(slug, { connectionId });
 	const { channels } = slack;
+	const reviewModel = useReviewModel(slug, channels.activating != null);
 	const unnoticed = channels.channels.filter(needsReadersNotice);
 	const cleanupId = slack.cleanupConnectionId ?? connectionId;
 	const { hasConnection } = slack;
@@ -50,7 +65,7 @@ export function SlackConnection({
 	// An installed app that works is managed last. Anything else is the next step, so it stands first.
 	const appWorks =
 		app.state === "connected" &&
-		!app.appUnavailable &&
+		app.appUnavailable !== true &&
 		app.problem === undefined &&
 		(app.scopeCheck.status !== "ready" ||
 			(app.scopeCheck.accepted && app.scopeCheck.missingScopes.length === 0)) &&
@@ -150,6 +165,7 @@ export function SlackConnection({
 						/>
 						<ActivateChannelDialog
 							channel={channels.activating ?? null}
+							reviewModel={reviewModel}
 							onOpenChange={(open) => {
 								if (!open) {
 									channels.onActivatingChange(undefined);

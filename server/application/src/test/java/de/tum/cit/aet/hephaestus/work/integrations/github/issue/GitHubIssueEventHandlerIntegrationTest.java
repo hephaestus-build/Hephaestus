@@ -4,15 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
-import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuetype.IssueType;
@@ -400,7 +400,8 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             Issue afterClose = issueRepository.findById(parent.getId()).orElseThrow();
             assertThat(afterClose.getSubIssuesTotal()).isEqualTo(3);
             assertThat(afterClose.getSubIssuesCompleted()).isNull();
-            var closedChildren = OrganizationJobs.workspace(workspaceId).call(() -> issueRepository.countChildrenByParentIssueId(parentId, workspaceId));
+            var closedChildren = OrganizationJobs.workspace(workspaceId)
+                    .call(() -> issueRepository.countChildrenByParentIssueId(parentId, workspaceId));
             assertThat(closedChildren.getTotal()).isEqualTo(1);
             assertThat(closedChildren.getCompleted()).isEqualTo(1);
 
@@ -408,8 +409,8 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             Issue afterReopen = issueRepository.findById(parent.getId()).orElseThrow();
             assertThat(afterReopen.getSubIssuesTotal()).isEqualTo(3);
             assertThat(afterReopen.getSubIssuesCompleted()).isNull();
-            var reopenedChildren =
-                    OrganizationJobs.workspace(workspaceId).call(() -> issueRepository.countChildrenByParentIssueId(parentId, workspaceId));
+            var reopenedChildren = OrganizationJobs.workspace(workspaceId)
+                    .call(() -> issueRepository.countChildrenByParentIssueId(parentId, workspaceId));
             assertThat(reopenedChildren.getTotal()).isEqualTo(1);
             assertThat(reopenedChildren.getCompleted()).isZero();
         }

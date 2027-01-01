@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
-import java.util.Objects;
 import de.tum.cit.aet.hephaestus.mentoring.handler.events.MentoringEventHandling;
+import java.util.Objects;
 import tools.jackson.databind.JsonNode;
 
 /** Handles one type of Slack event with one call. */

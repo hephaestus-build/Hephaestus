@@ -236,7 +236,8 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
                 kind.relations(),
                 independent,
                 authored,
-                kind.localRelations(), kind.notSearched()));
+                kind.localRelations(),
+                kind.notSearched()));
     }
 
     private boolean declared(Address address) {

@@ -6,8 +6,10 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataErasure;
 import de.tum.cit.aet.hephaestus.connections.connection.ErasureProgress;
 import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.Kept;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelConsentEventRepository;
+import de.tum.cit.aet.hephaestus.mentoring.runtime.PersonalMessagePlaces;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Duration;
@@ -33,6 +35,7 @@ class SlackSessionErasure implements ConnectionDataErasure {
 
     private final SlackChannelConsentEventRepository consentEvents;
     private final ToolDisconnects mentors;
+    private final PersonalMessagePlaces places;
     private final ConversationContextLocks context;
 
     @Override
@@ -60,6 +63,7 @@ class SlackSessionErasure implements ConnectionDataErasure {
     public ErasureProgress erase(WorkspaceConnectionRef ref) {
         long workspaceId = ref.workspaceId();
         context.requireExcluded(workspaceId);
+        places.erase(new Receiver(workspaceId, ref.connectionId()));
         // Without a team, no message was admitted over this connection.
         String team = ref.providerAccountId();
         if (team != null) mentors.forgetTool(workspaceId, team);

@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.Messag
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationContextFence;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.capture.ThreadCaptureSource;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
@@ -28,16 +27,13 @@ import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.docs.item.DocumentContentSource;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.OutlinePersonSourceIdentityContributor;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineDocumentPermission;
-import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineDocumentProjector;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.identity.OutlinePersonSubjects;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.item.DocumentItemSource;
 import jakarta.persistence.EntityManagerFactory;
-import java.time.Clock;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -88,7 +84,6 @@ class ChatDocsRoleStartupTest extends BaseUnitTest {
                         DocumentItemDescriptor.class,
                         ThreadItemSource.class,
                         DocumentItemSource.class,
-                        ThreadCaptureSource.class,
                         OutlineDocumentPermission.class,
                         OutlinePersonSourceIdentityContributor.class,
                         OutlinePersonSubjects.class,
@@ -108,7 +103,6 @@ class ChatDocsRoleStartupTest extends BaseUnitTest {
                 .withBean(ChannelReaders.class, () -> mock(ChannelReaders.class))
                 .withBean(TransactionOperations.class, TransactionOperations::withoutTransaction)
                 .withBean(OutlineDocumentRepository.class, () -> mock(OutlineDocumentRepository.class))
-                .withBean(OutlineDocumentProjector.class, () -> mock(OutlineDocumentProjector.class))
                 .withBean(AgentActions.class, () -> mock(AgentActions.class))
                 .withBean(Outline.class, () -> mock(Outline.class))
                 .withBean(EntityManagerFactory.class, () -> mock(EntityManagerFactory.class))
@@ -118,10 +112,7 @@ class ChatDocsRoleStartupTest extends BaseUnitTest {
                 .withBean(PersonIdentityResolver.class, () -> mock(PersonIdentityResolver.class))
                 .withBean(Removals.class, () -> mock(Removals.class))
                 .withBean(OutlineOriginPolicy.class, () -> new OutlineOriginPolicy(Set.of()))
-                .withBean(ObjectMapper.class, JsonMapper::new)
-                .withBean(
-                        DocumentContentSource.class,
-                        () -> new DocumentContentSource(JsonMapper.builder().build(), Clock.systemUTC()));
+                .withBean(ObjectMapper.class, JsonMapper::new);
         runner.withBean(ConversationFeedbackErasure.class, () -> mock(ConversationFeedbackErasure.class))
                 .withBean(ConversationContextFence.class, () -> mock(ConversationContextFence.class))
                 .withBean(SlackConversationIdentityResolver.class, () -> mock(SlackConversationIdentityResolver.class))
@@ -132,8 +123,7 @@ class ChatDocsRoleStartupTest extends BaseUnitTest {
                             .hasSingleBean(ThreadItemSource.class)
                             .hasSingleBean(DocumentItemSource.class)
                             .hasSingleBean(OutlineDocumentPermission.class)
-                            .hasSingleBean(OutlinePersonSourceIdentityContributor.class)
-                            .hasSingleBean(ThreadCaptureSource.class);
+                            .hasSingleBean(OutlinePersonSourceIdentityContributor.class);
                     assertThat(context).hasSingleBean(SlackPersonErasureService.class);
                 });
     }

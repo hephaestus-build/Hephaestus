@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAiChoices;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -44,9 +43,6 @@ class LinkedPersonAiChoicesIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ScmCaptureConsent capture;
-
-    @Autowired
-    private PersonDataCopyRecorder recorder;
 
     @Autowired
     private PeopleRegistryService people;
@@ -99,7 +95,7 @@ class LinkedPersonAiChoicesIntegrationTest extends BaseIntegrationTest {
         arrange(given, provider);
         var words = new ScmCaptureConsent.Contributor(new PersonIdentity(provider, subject, null), gitLab(gitLabUrl));
 
-        assertThat(capture.admits(words)).as("the capture reads the words").isEqualTo(!given.refuses);
+        assertThat(capture.mayRead(words)).as("AI may read the words").isEqualTo(!given.refuses);
         assertThat(choices.anyRefusesAi(List.of(words.copy()))).isEqualTo(given.refuses);
         assertThat(choices.permittedWriters(List.of(words.copy())).contains(words.copy()))
                 .isEqualTo(!given.refuses && given != Case.BLOCKED);
@@ -156,31 +152,23 @@ class LinkedPersonAiChoicesIntegrationTest extends BaseIntegrationTest {
                 link.getAccount().getId());
     }
 
-    /** Else a review that a check sent back would come back with the same words, and the check would refuse it again. */
     @ParameterizedTest
     @EnumSource(
             value = IdentityProviderType.class,
             names = {"GITHUB", "GITLAB"})
-    void shouldFindNoWriterOfANewCaptureThatItRefuses(IdentityProviderType type) {
+    void shouldRefuseANewReadAfterTheWriterWithdrawsPermission(IdentityProviderType type) {
         String url = type == IdentityProviderType.GITHUB ? "https://github.com" : gitLabUrl;
         long provider = provider(type, url);
         var words = new ScmCaptureConsent.Contributor(
                 new PersonIdentity(provider, subject, null), new PersonCopyIdentity(type.name(), url, subject, null));
-        var before = writersOfACapture(words);
-        assertThat(before).containsExactly(words.copy());
+        var before = List.of(words.copy());
+        assertThat(capture.mayRead(words)).isTrue();
         assertThat(choices.anyRefusesAi(before)).isFalse();
 
         linked(provider, null, AiChoice.NO_AI);
 
         assertThat(choices.anyRefusesAi(before)).isTrue();
-        assertThat(writersOfACapture(words)).isEmpty();
-    }
-
-    private List<PersonCopyIdentity> writersOfACapture(ScmCaptureConsent.Contributor words) {
-        try (var copied = recorder.begin()) {
-            capture.admits(words);
-            return copied.writers();
-        }
+        assertThat(capture.mayRead(words)).isFalse();
     }
 
     @Test

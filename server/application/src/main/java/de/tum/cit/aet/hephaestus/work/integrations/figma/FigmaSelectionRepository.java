@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaCatalog.File;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaNotice;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -65,6 +64,8 @@ class FigmaSelectionRepository {
         return jdbc.sql("""
                 SELECT f.item_id,f.comments_checked_at,statement_timestamp(),f.reported_version
                 FROM figma.file f JOIN item i ON i.workspace_id=f.workspace_id AND i.id=f.item_id
+                JOIN active_connection c ON c.workspace_id=f.workspace_id AND c.connection_id=f.connection_id
+                    AND c.kind='FIGMA' AND i.server_id=c.provider_id AND i.source_tool=c.kind AND i.kind='figma.file'
                 JOIN figma.selection s ON s.workspace_id=f.workspace_id AND s.connection_id=f.connection_id AND s.id=f.selection_id
                 WHERE f.workspace_id=? AND f.connection_id=? AND f.selection_id=? AND f.version=? AND i.native_id=? AND s.workspace_visible
                 """)
@@ -101,7 +102,7 @@ class FigmaSelectionRepository {
                 .isPresent();
     }
 
-    Saved store(long workspace, long connection, long item, UUID selection, File file) {
+    Optional<Saved> store(long workspace, long connection, long item, UUID selection, File file) {
         int changed = jdbc.sql("""
                 INSERT INTO figma.file AS f(workspace_id,connection_id,item_id,selection_id,name,editor_type,version,last_touched_at,revision,comments_checked_at,reported_version)
                 VALUES (?,?,?,?,?,?,?,?,1,statement_timestamp(),?)
@@ -124,20 +125,21 @@ class FigmaSelectionRepository {
                         Timestamp.from(file.touched()),
                         file.version())
                 .update();
-        if (changed > 0) return Saved.STORED;
+        if (changed > 0) return Optional.of(Saved.STORED);
         var current = jdbc.sql(
                         "SELECT selection_id,version FROM figma.file WHERE workspace_id=? AND connection_id=? AND item_id=?")
                 .params(workspace, connection, item)
                 .query((row, index) -> Map.entry(row.getObject(1, UUID.class), row.getString(2)))
                 .single();
-        if (!current.getKey().equals(selection))
-            throw new InvalidInputException("This file is already included. Remove the other selection first.");
-        return file.version().equals(current.getValue()) ? Saved.UNCHANGED : Saved.STALE;
+        if (!current.getKey().equals(selection)) return Optional.empty();
+        return Optional.of(file.version().equals(current.getValue()) ? Saved.UNCHANGED : Saved.STALE);
     }
 
     Optional<Long> removal(WorkspaceConnectionRef source, UUID selection, SyncRun.ConfirmedRemoval removal) {
         return jdbc.sql("""
                 SELECT f.item_id FROM figma.file f JOIN item i ON i.workspace_id=f.workspace_id AND i.id=f.item_id
+                JOIN active_connection c ON c.workspace_id=f.workspace_id AND c.connection_id=f.connection_id
+                    AND c.kind='FIGMA' AND i.server_id=c.provider_id AND i.source_tool=c.kind AND i.kind='figma.file'
                 JOIN figma.selection s ON s.workspace_id=f.workspace_id AND s.connection_id=f.connection_id AND s.id=f.selection_id
                 WHERE f.workspace_id=? AND f.connection_id=? AND f.selection_id=? AND f.revision=?
                   AND s.scope || '/' || i.native_id=? FOR UPDATE OF f
@@ -152,11 +154,11 @@ class FigmaSelectionRepository {
     Optional<Before> selected(Receiver receiver, FigmaNotice notice) {
         return jdbc.sql("""
                 SELECT c.lifecycle_generation,c.credentials_generation,f.item_id,f.revision,s.workspace_visible
-                FROM figma.selection s JOIN connection c ON c.workspace_id=s.workspace_id AND c.id=s.connection_id
+                FROM figma.selection s JOIN active_connection c ON c.workspace_id=s.workspace_id AND c.connection_id=s.connection_id
                 LEFT JOIN figma.file f ON f.workspace_id=s.workspace_id AND f.connection_id=s.connection_id
                     AND f.selection_id=s.id AND f.item_id IN
-                       (SELECT id FROM item WHERE workspace_id=s.workspace_id AND server_id=c.server_id AND kind='figma.file' AND native_id=?)
-                WHERE s.workspace_id=? AND s.connection_id=? AND s.id=? AND s.scope=? AND c.kind='FIGMA' AND c.state='ACTIVE'
+                       (SELECT id FROM item WHERE workspace_id=s.workspace_id AND server_id=c.provider_id AND kind='figma.file' AND native_id=?)
+                WHERE s.workspace_id=? AND s.connection_id=? AND s.id=? AND s.scope=? AND c.kind='FIGMA'
                 """)
                 .params(
                         notice.file(),
@@ -217,7 +219,7 @@ class FigmaSelectionRepository {
 
     ConnectionVersion version(long workspace, long connectionId) {
         return jdbc.sql(
-                        "SELECT lifecycle_generation,credentials_generation FROM connection WHERE workspace_id=? AND id=? AND kind='FIGMA' AND state='ACTIVE'")
+                        "SELECT lifecycle_generation,credentials_generation FROM active_connection WHERE workspace_id=? AND connection_id=? AND kind='FIGMA'")
                 .params(workspace, connectionId)
                 .query((row, index) -> new ConnectionVersion(row.getLong(1), row.getLong(2)))
                 .optional()
@@ -236,14 +238,6 @@ class FigmaSelectionRepository {
                         selection.scope(),
                         selection.workspaceVisible())
                 .update();
-    }
-
-    void hold(long workspace, long connectionId) {
-        var owner = jdbc.sql("SELECT id FROM connection WHERE workspace_id=? AND id=? AND kind='FIGMA' FOR UPDATE")
-                .params(workspace, connectionId)
-                .query(Long.class)
-                .optional();
-        if (owner.isEmpty()) throw new EntityNotFoundException("Figma connection", connectionId);
     }
 
     List<Long> files(long workspace, long connectionId, UUID selection) {

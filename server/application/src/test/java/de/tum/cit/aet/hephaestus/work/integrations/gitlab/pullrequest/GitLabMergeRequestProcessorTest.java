@@ -12,7 +12,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemIdentity;
@@ -38,6 +37,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.GitLabDeletedI
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.dto.GitLabMergeRequestEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.user.GitLabUserService;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
@@ -550,7 +550,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
 
             assertThat(row.getHeadPipelineStatus()).isEqualTo("failed");
             assertThat(row.getHeadPipelineSha()).isEqualTo("d".repeat(40));
-            verify(index).closes(anyLong(), anyLong(), anyLong(), any(), eq("closesIssues"), eq(List.of(closed.getId())));
+            verify(index)
+                    .closes(anyLong(), anyLong(), anyLong(), any(), eq("closesIssues"), eq(List.of(closed.getId())));
             // The one that is not stored counts, so the list does not look whole.
             assertThat(row.currentClosingIssuesListed()).isEqualTo(2);
             row.setDescription("Other words.");

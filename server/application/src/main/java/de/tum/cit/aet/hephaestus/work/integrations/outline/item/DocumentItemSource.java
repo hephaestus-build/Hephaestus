@@ -5,15 +5,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.docs.item.DocumentContentSource;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineDocumentPermission;
-import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineDocumentProjector;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentSnapshot;
@@ -43,10 +37,6 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.DeserializationFeature;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 
 @Component
 @ConditionalOnServerRole
@@ -54,9 +44,6 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
     private final OutlineDocumentRepository documents;
-    private final OutlineDocumentProjector projection;
-    private final DocumentContentSource content;
-    private final ObjectMapper mapper;
     private final Outline activeServers;
     private final OutlineDocumentPermission permission;
 
@@ -271,129 +258,5 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
         if (requested != null && !requested.equals(pinned.version()))
             throw new ItemCaptureException(ItemCaptureCode.VERSION_UNAVAILABLE, "Document version changed");
         return pinned;
-    }
-
-    @Override
-    public JsonNode record(ItemSnapshot pinned, Map<String, byte[]> capturedFiles) {
-        var integration = pinned.integration();
-        if (!supports(pinned.item())
-                || integration == null
-                || !IntegrationKind.OUTLINE.equals(integration.kind())
-                || pinned.item().workspaceId() != integration.workspaceId()
-                || !Objects.equals(pinned.item().connectionId(), integration.connectionId()))
-            throw new ItemCaptureException(
-                    ItemCaptureCode.ITEM_NOT_VISIBLE, "Captured document source does not match the pinned item");
-        byte[] bytes = capturedFiles.get(DocumentContentSource.METADATA_KEY);
-        if (bytes == null)
-            throw new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "Captured document record is unavailable");
-        try {
-            JsonNode record = mapper.reader()
-                    .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
-                    .readTree(bytes);
-            if (!record.isObject())
-                throw new ItemCaptureException(
-                        ItemCaptureCode.SOURCE_NOT_READY, "Captured document record must be an object");
-            if (!Long.toString(pinned.item().itemId()).equals(record.path("id").asString())
-                    || !Objects.requireNonNull(pinned.item().connectionId())
-                            .toString()
-                            .equals(record.path("connectionId").asString()))
-                throw new ItemCaptureException(ItemCaptureCode.STORED_RECORD_INVALID, "Wrong document record");
-            return record;
-        } catch (JacksonException failure) {
-            throw new ItemCaptureException(
-                    ItemCaptureCode.SOURCE_NOT_READY, "Captured document record is invalid", failure);
-        }
-    }
-
-    @Override
-    @Transactional(readOnly = true, noRollbackFor = ItemCaptureException.class)
-    public CaptureContribution capture(ItemSnapshot pinned, CaptureRequest request) {
-        var integration = pinned.integration();
-        if (!supports(pinned.item())
-                || integration == null
-                || !IntegrationKind.OUTLINE.equals(integration.kind())
-                || pinned.item().workspaceId() != integration.workspaceId()
-                || !Objects.equals(pinned.item().connectionId(), integration.connectionId()))
-            throw new ItemCaptureException(
-                    ItemCaptureCode.ITEM_NOT_VISIBLE, "Document source does not match the pinned item");
-        if (!request.sources().contains(DocumentContentSource.SOURCE))
-            return content.capture(request, pinned.version(), null, new byte[0], null, SourceAbsenceReason.NOT_FOUND);
-        Long mirrorId = documents.mirrorId(pinned.item());
-        if (mirrorId == null)
-            throw new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "Document source id is required");
-        if (!owns(pinned.item(), mirrorId) || !permission.permits(pinned.item().workspaceId(), mirrorId))
-            return withheld(SourceAbsenceReason.ACCESS_NOT_PERMITTED);
-        var readable = readable(pinned.item(), mirrorId);
-        if (readable.isEmpty()) {
-            return documents.existsByWorkspaceIdAndId(pinned.item().workspaceId(), mirrorId)
-                    ? withheld(SourceAbsenceReason.ACCESS_NOT_PERMITTED)
-                    : CaptureContribution.unavailable(
-                            Set.of(DocumentContentSource.SOURCE), SourceAbsenceReason.NOT_FOUND);
-        }
-        var doc = readable.get();
-        if (doc.isDeleted())
-            return CaptureContribution.unavailable(Set.of(DocumentContentSource.SOURCE), SourceAbsenceReason.NOT_FOUND);
-        if (!snapshot(pinned.item(), doc).version().equals(pinned.version())
-                || !snapshot(pinned.item(), doc).roles().equals(pinned.roles()))
-            throw new ItemCaptureException(ItemCaptureCode.VERSION_UNAVAILABLE, "Document version changed");
-        var projected = projection
-                .documentById(pinned.item().workspaceId(), mirrorId)
-                .orElseThrow(() ->
-                        new ItemCaptureException(ItemCaptureCode.CONSENT_WITHHELD, "Document evidence is withheld"));
-        if (projected.mirrorId() != mirrorId || !doc.getDocumentId().equals(projected.documentId()))
-            return withheld(SourceAbsenceReason.ACCESS_NOT_PERMITTED);
-        var metadata = mapper.createObjectNode();
-        metadata.put("id", Long.toString(pinned.item().itemId()));
-        metadata.put("connectionId", Long.toString(doc.getConnectionId()));
-        metadata.put("title", doc.getTitle());
-        metadata.put("documentId", doc.getDocumentId());
-        metadata.put("collectionId", doc.getCollectionId());
-        if (doc.getOutlineRevision() != null) metadata.put("revision", doc.getOutlineRevision());
-        metadata.put("collection", projected.collectionName());
-        metadata.put("collectionSlug", doc.getCollectionSlug());
-        metadata.put("slug", doc.getSlug());
-        metadata.put("createdBy", projected.createdByName());
-        metadata.put(
-                "createdByAccountId",
-                projected.createdByAccountId() == null
-                        ? null
-                        : projected.createdByAccountId().toString());
-        metadata.put("updatedBy", projected.updatedByName());
-        metadata.put(
-                "updatedByAccountId",
-                projected.updatedByAccountId() == null
-                        ? null
-                        : projected.updatedByAccountId().toString());
-        metadata.put(
-                "createdAt",
-                projected.createdAt() == null ? null : projected.createdAt().toString());
-        metadata.put(
-                "updatedAt",
-                projected.updatedAt() == null ? null : projected.updatedAt().toString());
-        metadata.put("archived", doc.getArchivedAt() != null);
-        return content.capture(
-                request,
-                pinned.version(),
-                projected.bodyMarkdown(),
-                mapper.writeValueAsBytes(metadata),
-                doc.getOutlineUpdatedAt(),
-                SourceAbsenceReason.REVIEW_VERSION_UNAVAILABLE);
-    }
-
-    private static CaptureContribution withheld(SourceAbsenceReason reason) {
-        return new CaptureContribution(
-                Map.of(),
-                Map.of(),
-                Map.of(),
-                Map.of(),
-                Map.of(),
-                Map.of(),
-                Map.of(DocumentContentSource.SOURCE, new SourceCaptureState.Redacted(reason)),
-                Map.of(),
-                null,
-                Map.of(),
-                List.of(),
-                List.of(),
-                List.of());
     }
 }

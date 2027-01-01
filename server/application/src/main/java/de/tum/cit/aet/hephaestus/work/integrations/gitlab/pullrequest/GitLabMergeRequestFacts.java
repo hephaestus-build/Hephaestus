@@ -350,6 +350,13 @@ public final class GitLabMergeRequestFacts {
     @JsonIgnoreProperties(ignoreUnknown = true)
     private record ThreadRead(String id, List<@Nullable Note> notes) {}
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record VersionEntry(
+            long id,
+            @JsonProperty("base_commit_sha") @Nullable String base,
+            @JsonProperty("start_commit_sha") @Nullable String start,
+            @JsonProperty("head_commit_sha") @Nullable String head) {}
+
     /** Only later replies in the cited discussion. Chronology alone says nothing about whether a finding was fixed. */
     public Optional<Discussion> discussion(String id, long noteId, ScmDiffVersion reviewed, Instant resultAt) {
         if (!id.matches("[0-9a-f]{40,64}")
@@ -362,7 +369,7 @@ public final class GitLabMergeRequestFacts {
                 || !reviewed.base().equals(current.diffRefs().base())
                 || !reviewed.head().equals(current.diffRefs().head())
                 || !reviewed.start().equals(current.diffRefs().start())) return Optional.empty();
-        var versions = access.<List<GitLabDiffVersionSource.@Nullable Entry>>read(
+        var versions = access.<List<@Nullable VersionEntry>>read(
                         TIMEOUT,
                         new ParameterizedTypeReference<>() {},
                         REQUEST + "/versions?per_page={limit}",

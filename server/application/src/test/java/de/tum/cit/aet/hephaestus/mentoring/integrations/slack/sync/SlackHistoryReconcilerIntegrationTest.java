@@ -65,6 +65,7 @@ import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
@@ -316,6 +317,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
     private SlackMonitoredChannel active(long workspace, String team) {
         SlackMonitoredChannel monitored = new SlackMonitoredChannel();
         monitored.setWorkspaceId(workspace);
+        monitored.setServerId(WorkFixtures.slackServer(workspace));
         monitored.setConnectionId(SlackThreadTestSupport.connect(connectionRows, workspace, team)
                 .connection()
                 .connectionId());
@@ -462,6 +464,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
     private SlackMonitoredChannel addChannel(String team, String id) {
         var added = new SlackMonitoredChannel();
         added.setWorkspaceId(workspaceId);
+        added.setServerId(WorkFixtures.slackServer(workspaceId));
         added.setSlackTeamId(team);
         if (team.equals(connection.teamId())) added.setConnectionId(connection.connectionId());
         added.setSlackChannelId(id);

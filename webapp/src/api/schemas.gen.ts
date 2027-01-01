@@ -1032,6 +1032,8 @@ export const AuthEventEventTypeSchema = {
 		"APP_ROLE_CHANGED",
 		"ORGANIZATION_ROLE_CHANGED",
 		"ORGANIZATION_CREATED",
+		"ORGANIZATION_CHANGED",
+		"EMERGENCY_ACCESS_CHANGED",
 		"FIRST_ADMIN_ASSIGNED",
 		"ACCOUNT_STATUS_CHANGED",
 		"RESEARCH_CONSENT_REVOKED",
@@ -1109,6 +1111,10 @@ export const AuthEventViewSchema = {
 		},
 		elevatedViaInstanceAdmin: {
 			type: "boolean",
+		},
+		emergencyAccessId: {
+			type: "integer",
+			format: "int64",
 		},
 		eventType: {
 			type: "string",
@@ -2183,6 +2189,26 @@ export const CatalogPracticeUpdateSchema = {
 	required: ["definition", "groupSlug", "kind", "position", "workflow"],
 } as const;
 
+export const ChangeOrganizationRequestSchema = {
+	type: "object",
+	properties: {
+		action: {
+			$ref: "#/components/schemas/OrganizationAdminOrganizationAction",
+		},
+		name: {
+			type: "string",
+			maxLength: 255,
+			minLength: 0,
+		},
+		version: {
+			type: "integer",
+			format: "int64",
+			minimum: 0,
+		},
+	},
+	required: ["action", "version"],
+} as const;
+
 export const ChangePracticeStateRequestSchema = {
 	type: "object",
 	description:
@@ -3157,6 +3183,10 @@ export const ConfigAuditEntryViewSchema = {
 		elevatedViaInstanceAdmin: {
 			type: "boolean",
 			description: "whether the actor reached this workspace by instance-admin elevation",
+		},
+		emergencyAccessId: {
+			type: "integer",
+			format: "int64",
 		},
 		entityId: {
 			type: "string",
@@ -5600,6 +5630,9 @@ export const CurrentUserViewSchema = {
 				$ref: "#/components/schemas/LinkedProvider",
 			},
 		},
+		organizationSuspended: {
+			type: "boolean",
+		},
 		primaryEmail: {
 			type: "string",
 		},
@@ -6132,6 +6165,24 @@ export const CursorPageDTOSlackThreadRowSchema = {
 	required: ["content"],
 } as const;
 
+export const CursorPageDTOSourceOccurrenceSchema = {
+	type: "object",
+	description: "One page of a list that a client reads forward with a cursor",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/SourceOccurrence",
+			},
+		},
+		nextCursor: {
+			type: "string",
+			description: "Pass as cursor to read the next page; absent on the last page",
+		},
+	},
+	required: ["content"],
+} as const;
+
 export const CursorPageDTOTestCaseSchema = {
 	type: "object",
 	description: "One page of a list that a client reads forward with a cursor",
@@ -6553,6 +6604,40 @@ export const EmailTestResponseSchema = {
 	required: ["outcome"],
 } as const;
 
+export const EmergencyGrantSchema = {
+	type: "object",
+	properties: {
+		actorId: {
+			type: "integer",
+			format: "int64",
+		},
+		endedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		expiresAt: {
+			type: "string",
+			format: "date-time",
+		},
+		id: {
+			type: "integer",
+			format: "int64",
+		},
+		reason: {
+			type: "string",
+		},
+		startedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		workspaceId: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["actorId", "expiresAt", "id", "reason", "startedAt", "workspaceId"],
+} as const;
+
 export const EmergencyStopSchema = {
 	type: "object",
 	properties: {
@@ -6570,6 +6655,28 @@ export const EmergencyStopSchema = {
 		},
 	},
 	required: ["engaged", "etag"],
+} as const;
+
+export const EmergencyVisitSchema = {
+	type: "object",
+	properties: {
+		expiresAt: {
+			type: "string",
+			format: "date-time",
+		},
+		grantId: {
+			type: "integer",
+			format: "int64",
+		},
+		organizationId: {
+			type: "integer",
+			format: "int64",
+		},
+		organizationName: {
+			type: "string",
+		},
+	},
+	required: ["expiresAt", "grantId", "organizationId", "organizationName"],
 } as const;
 
 export const ErasedNamespaceSchema = {
@@ -8458,7 +8565,6 @@ export const FeedbackStopReasonSchema = {
 		"REPEATS_DELIVERED_NOTE",
 		"REACTED_DISAGREE",
 		"REACTED_NOT_APPLICABLE",
-		"CONVERSATION_EXPIRED",
 		"DELIVERY_UNCONFIRMED",
 		"ITEM_GONE",
 		"ITEM_NOT_VISIBLE",
@@ -10430,19 +10536,15 @@ export const GitLabWorkPageSchema = {
 	required: ["detail", "history", "work"],
 } as const;
 
-export const GrantSlackPersonalContextRequestSchema = {
+export const GrantSlackDirectMessageRequestSchema = {
 	type: "object",
-	description: "The retention and export terms that the person read before they granted.",
 	properties: {
 		bindingRevision: {
 			type: "string",
-		},
-		termsVersion: {
-			type: "integer",
-			format: "int32",
+			pattern: "[a-f0-9]{64}",
 		},
 	},
-	required: ["termsVersion"],
+	required: ["bindingRevision"],
 } as const;
 
 export const GroupDefinitionSchema = {
@@ -11943,7 +12045,7 @@ export const ItemFactsSchema = {
 
 export const ItemPartsGapSchema = {
 	type: "string",
-	enum: ["UNAVAILABLE", "REFUSED", "TOO_LARGE", "UNSUPPORTED", "INCOMPLETE"],
+	enum: ["UNAVAILABLE", "UNRESOLVED", "REFUSED", "TOO_LARGE", "UNSUPPORTED", "INCOMPLETE"],
 } as const;
 
 export const ItemRefSchema = {
@@ -14499,6 +14601,11 @@ export const OperatorStatementSettingsSchema = {
 	required: ["etag"],
 } as const;
 
+export const OrganizationAdminOrganizationActionSchema = {
+	type: "string",
+	enum: ["RENAME", "SUSPEND", "RESUME", "REQUEST_ERASURE", "CANCEL_ERASURE"],
+} as const;
+
 export const OrganizationAdminRequestSchema = {
 	type: "object",
 	properties: {
@@ -14538,6 +14645,10 @@ export const OrganizationUsageSchema = {
 export const OrganizationViewSchema = {
 	type: "object",
 	properties: {
+		eraseAfter: {
+			type: "string",
+			format: "date-time",
+		},
 		first: {
 			type: "boolean",
 		},
@@ -14554,8 +14665,12 @@ export const OrganizationViewSchema = {
 		state: {
 			$ref: "#/components/schemas/OrganizationState",
 		},
+		version: {
+			type: "integer",
+			format: "int64",
+		},
 	},
-	required: ["first", "host", "id", "name", "state"],
+	required: ["first", "host", "id", "name", "state", "version"],
 } as const;
 
 export const OutcomeVectorSchema = {
@@ -23858,11 +23973,6 @@ export const ReviewTimingSchema = {
 		asked: {
 			$ref: "#/components/schemas/ReviewTimingStage",
 		},
-		feedbackWithheldAsMerged: {
-			type: ["null", "integer"],
-			format: "int64",
-			description: "Null when the feedback comes from 1 to 4 reviews",
-		},
 		finished: {
 			$ref: "#/components/schemas/ReviewTimingStage",
 		},
@@ -23916,9 +24026,6 @@ export const ReviewTimingSchema = {
 		queue: {
 			$ref: "#/components/schemas/ReviewTimingStage",
 		},
-		read: {
-			$ref: "#/components/schemas/ReviewTimingStage",
-		},
 		to: {
 			type: "string",
 			format: "date-time",
@@ -23955,7 +24062,6 @@ export const ReviewTimingSchema = {
 	},
 	required: [
 		"asked",
-		"feedbackWithheldAsMerged",
 		"finished",
 		"finishedAfterMerge",
 		"finishedAfterMergeStartedByMerge",
@@ -23966,7 +24072,6 @@ export const ReviewTimingSchema = {
 		"posted",
 		"preparation",
 		"queue",
-		"read",
 		"to",
 		"total",
 		"totalShares",
@@ -25839,29 +25944,6 @@ export const SlackOptOutSchema = {
 	required: ["name", "optedOutAt", "slackUserId"],
 } as const;
 
-export const SlackPersonalContextSchema = {
-	type: "object",
-	description:
-		"The owner's grant to use their personal context in the DMs of this workspace's Slack app.",
-	properties: {
-		granted: {
-			type: "boolean",
-			description: "whether a grant under the current terms is active",
-		},
-		grantedAt: {
-			type: "string",
-			format: "date-time",
-			description: "when the active grant was given",
-		},
-		termsVersion: {
-			type: "integer",
-			format: "int32",
-			description: "the current retention and export terms",
-		},
-	},
-	required: ["granted", "termsVersion"],
-} as const;
-
 export const SlackReadersNoticeSchema = {
 	type: "object",
 	description: "The notice that tells a channel who can read it in Hephaestus",
@@ -26084,6 +26166,18 @@ export const StandingSchema = {
 export const StandingBasisSchema = {
 	type: "string",
 	enum: ["CURRENT_REVIEWS", "EARLIER_REVIEWS", "EARLIER_REVIEWS_CRITERIA_UNKNOWN"],
+} as const;
+
+export const StartEmergencyAccessSchema = {
+	type: "object",
+	properties: {
+		reason: {
+			type: "string",
+			maxLength: 500,
+			minLength: 0,
+		},
+	},
+	required: ["reason"],
 } as const;
 
 export const StartTrialRequestSchema = {
@@ -26512,6 +26606,23 @@ export const SyncResourceStateSchema = {
 export const SyncResourceStateTypeSchema = {
 	type: "string",
 	enum: ["REPOSITORY", "CHANNEL", "COLLECTION"],
+} as const;
+
+export const TargetSchema = {
+	type: "object",
+	properties: {
+		id: {
+			type: "integer",
+			format: "int64",
+		},
+		name: {
+			type: "string",
+		},
+		slug: {
+			type: "string",
+		},
+	},
+	required: ["id", "name", "slug"],
 } as const;
 
 export const TeamRefSchema = {
@@ -30343,6 +30454,9 @@ export const WorkspaceSchema = {
 			type: "string",
 			description: "Human-readable name of the workspace",
 		},
+		emergencyAccess: {
+			$ref: "#/components/schemas/EmergencyVisit",
+		},
 		eraseAfter: {
 			type: "string",
 			format: "date-time",
@@ -31471,13 +31585,13 @@ export const WorkspaceSlackPreferencesSchema = {
 		bindingRevision: {
 			type: "string",
 			description:
-				"Send this value when you allow channel messages or grant personal context. Reload if it changes.",
+				"Send this value when you allow channel messages or let Hephaestus message you first. Reload if it changes.",
 		},
 		channelMessagesAllowed: {
 			type: "boolean",
 		},
-		personalContext: {
-			$ref: "#/components/schemas/SlackPersonalContext",
+		directMessagesAllowed: {
+			type: "boolean",
 		},
 		removed: {
 			type: "boolean",
@@ -31503,7 +31617,7 @@ export const WorkspaceSlackPreferencesSchema = {
 		},
 	},
 	required: [
-		"personalContext",
+		"directMessagesAllowed",
 		"removed",
 		"slackAccountConnected",
 		"slackTeamId",

@@ -3,17 +3,16 @@ package de.tum.cit.aet.hephaestus.work.integrations.github.subissue;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
-import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHIssue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHSubIssuesSummary;
@@ -25,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryR
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredIssue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.math.BigInteger;
 import java.time.Instant;
 import java.util.List;
@@ -94,8 +94,7 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
         allowedChildNode.setParent(node(allowedParent, current.getNameWithOwner()));
         var page = List.of(childNode, allowedChildNode);
 
-        int linked =
-                page(current, page);
+        int linked = page(current, page);
 
         assertSoftly(softly -> {
             softly.assertThat(parentId(child)).isEmpty();
@@ -105,8 +104,7 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
 
         // A missing destination cannot displace the last parent this connection could read.
         StoredWorkFixtures.parent(workspace, child.getId(), allowedParent.getId());
-        int unresolved =
-                page(current, page);
+        int unresolved = page(current, page);
 
         assertThat(parentId(child)).contains(allowedParent.getId());
         assertThat(unresolved).isZero();
@@ -115,8 +113,7 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
         unreadableParent.setFullDatabaseId(BigInteger.valueOf(Objects.requireNonNull(foreignParent.getNativeId())));
         unreadableParent.setNumber(foreignParent.getNumber());
         childNode.setParent(unreadableParent);
-        int unreadable =
-                page(current, page);
+        int unreadable = page(current, page);
 
         assertThat(parentId(child)).contains(allowedParent.getId());
         assertThat(unreadable).isZero();
@@ -125,8 +122,7 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
         var mirroredRepository = repository(github, foreignRepository.getNativeId(), parentPath);
         var mirroredParent = issue(mirroredRepository, foreignParent.getNativeId(), foreignParent.getNumber());
 
-        int recovered =
-                page(current, page);
+        int recovered = page(current, page);
 
         assertThat(parentId(child)).contains(mirroredParent.getId());
         assertThat(parentId(allowedChild)).contains(allowedParent.getId());
@@ -227,8 +223,9 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
     /** The counts that a review reads. */
     private StoredIssue.@Nullable Children progress(Issue parent) {
         long id = Objects.requireNonNull(parent.getId());
-        return Objects.requireNonNull(
-                        OrganizationJobs.workspace(workspace).call(() -> transactions.execute(status -> storedWork.issue(id).orElseThrow())))
+        return Objects.requireNonNull(OrganizationJobs.workspace(workspace)
+                        .call(() -> transactions.execute(
+                                status -> storedWork.issue(id).orElseThrow())))
                 .children();
     }
 
@@ -245,8 +242,9 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
     }
 
     private int page(Repository repository, List<GHIssue> nodes) {
-        return OrganizationJobs.workspace(workspace).call(() -> Objects.requireNonNull(
-                transactions.execute(status -> service.processIssueNodes(nodes, repository, workspace))));
+        return OrganizationJobs.workspace(workspace)
+                .call(() -> Objects.requireNonNull(
+                        transactions.execute(status -> service.processIssueNodes(nodes, repository, workspace))));
     }
 
     private Repository repository(IdentityProvider provider, long nativeId, String path) {
@@ -261,8 +259,11 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
         if (provider.getType() == IdentityProviderType.GITHUB) {
             if (workspace == 0) {
                 long installation = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
-                var builder = WorkspaceTestFixtures.installationWorkspace(installation, path.substring(0, path.indexOf('/')));
-                workspace = WorkspaceTestFixtures.persistInstallationWorkspace(workspaces, connections, builder, installation).getId();
+                var builder =
+                        WorkspaceTestFixtures.installationWorkspace(installation, path.substring(0, path.indexOf('/')));
+                workspace = WorkspaceTestFixtures.persistInstallationWorkspace(
+                                workspaces, connections, builder, installation)
+                        .getId();
             }
             StoredWorkFixtures.connectRepository(workspace, saved);
         }

@@ -27,22 +27,42 @@ final class RecordedGit extends GitRepositoryManager {
     final String base;
     final String head;
 
-    RecordedGit(GitRepositoryProperties properties, GitRepositoryLockManager locks, FabricLayout layout,
-            GuardedGitTransport transports, MeterRegistry meters, @Value("${recording.git.origin}") String origin)
+    RecordedGit(
+            GitRepositoryProperties properties,
+            GitRepositoryLockManager locks,
+            FabricLayout layout,
+            GuardedGitTransport transports,
+            MeterRegistry meters,
+            @Value("${recording.git.origin}") String origin)
             throws IOException, GitAPIException {
         super(properties, locks, layout, transports, meters);
         this.origin = origin;
         var remote = layout.root().resolveSibling("remote");
         local = remote.toString();
-        var author = new PersonIdent("Writer", origin.startsWith("https://github.com/")
-                ? "42+writer@users.noreply.github.com" : "writer@example.org");
-        try (var source = Git.init().setInitialBranch("main").setDirectory(remote.toFile()).call()) {
+        var author = new PersonIdent(
+                "Writer",
+                origin.startsWith("https://github.com/") ? "42+writer@users.noreply.github.com" : "writer@example.org");
+        try (var source = Git.init()
+                .setInitialBranch("main")
+                .setDirectory(remote.toFile())
+                .call()) {
             GitTestFixtures.disableSigning(source.getRepository());
-            base = source.commit().setMessage("Base").setAllowEmpty(true).setAuthor(author).setCommitter(author).call().name();
+            base = source.commit()
+                    .setMessage("Base")
+                    .setAllowEmpty(true)
+                    .setAuthor(author)
+                    .setCommitter(author)
+                    .call()
+                    .name();
             source.checkout().setCreateBranch(true).setName("limit").call();
             Files.writeString(remote.resolve("limits.ts"), "const limit = input || 10;\n");
             source.add().addFilepattern("limits.ts").call();
-            head = source.commit().setMessage("Set the default limit").setAuthor(author).setCommitter(author).call().name();
+            head = source.commit()
+                    .setMessage("Set the default limit")
+                    .setAuthor(author)
+                    .setCommitter(author)
+                    .call()
+                    .name();
         }
     }
 
@@ -57,12 +77,14 @@ final class RecordedGit extends GitRepositoryManager {
     }
 
     @Override
-    public void ensureRepository(RepositoryKey repository, String url, @Nullable GitCredential credential, BooleanSupplier abandoned) {
+    public void ensureRepository(
+            RepositoryKey repository, String url, @Nullable GitCredential credential, BooleanSupplier abandoned) {
         super.ensureRepository(repository, recording(url), null, abandoned);
     }
 
     @Override
-    public boolean fetchRemoteCommit(RepositoryKey repository, String url, String ref, String sha, @Nullable GitCredential credential) {
+    public boolean fetchRemoteCommit(
+            RepositoryKey repository, String url, String ref, String sha, @Nullable GitCredential credential) {
         return super.fetchRemoteCommit(repository, recording(url), ref, sha, null);
     }
 }

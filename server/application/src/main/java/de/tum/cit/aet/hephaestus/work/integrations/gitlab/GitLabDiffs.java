@@ -18,6 +18,7 @@ final class GitLabDiffs {
 
     private static final int PAGE = 100;
     private static final int MAX_FILES = 1000;
+
     private static int count(Revision revision) {
         // GitLab caps changes_count at "1000+". A capped count cannot certify the last page.
         String count = revision.count();
@@ -35,8 +36,7 @@ final class GitLabDiffs {
             if (files.size() != expected) continue;
             var paths = new HashSet<String>();
             for (var file : files)
-                if (file.path() == null || file.path().isBlank() || !paths.add(file.path()))
-                    throw new Unread();
+                if (file.path() == null || file.path().isBlank() || !paths.add(file.path())) throw new Unread();
             return files;
         }
         throw new Unread();
@@ -45,10 +45,10 @@ final class GitLabDiffs {
     private static final class Unread extends RuntimeException {
         @Serial
         private static final long serialVersionUID = 1L;
-
     }
 
-    static Optional<Position> position(ReadClient client, Subject subject, long nativeId, String revision, String place) {
+    static Optional<Position> position(
+            ReadClient client, Subject subject, long nativeId, String revision, String place) {
         int split = place.lastIndexOf("#L");
         if (!subject.mergeRequest() || split <= 0 || !place.substring(split + 2).matches("[1-9][0-9]{0,8}"))
             return Optional.empty();

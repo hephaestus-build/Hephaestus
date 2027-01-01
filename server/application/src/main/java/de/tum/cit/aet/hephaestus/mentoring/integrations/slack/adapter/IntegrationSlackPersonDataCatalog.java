@@ -159,8 +159,10 @@ public class IntegrationSlackPersonDataCatalog
                     "t.author_account_id = :account OR EXISTS (SELECT 1 FROM jsonb_to_recordset(CAST(:identities"
                             + " AS jsonb)) AS i(\"providerId\" bigint,subject text,\"teamId\" text) JOIN"
                             + " integration_server_view p ON p.id=i.\"providerId\" WHERE p.type='SLACK' AND"
-                            + " p.server_url='https://slack.com' AND p.id=(SELECT server_id FROM connection"
-                            + " WHERE workspace_id=t.workspace_id AND id=t.connection_id AND kind='SLACK')"
+                            + " p.server_url='https://slack.com' AND EXISTS (SELECT 1 FROM slack.channel ch"
+                            + " WHERE ch.workspace_id=t.workspace_id AND ch.connection_id=t.connection_id"
+                            + " AND ch.slack_team_id=t.slack_team_id AND ch.slack_channel_id=t.slack_channel_id"
+                            + " AND ch.server_id=p.id)"
                             + " AND i.subject=t.author_slack_user_id AND"
                             + " i.\"teamId\"=t.slack_team_id)",
                     "id,workspace_id,slack_team_id,slack_channel_id,slack_ts,slack_thread_ts,author_slack_user_id,text,edited_at,deleted_at,ingested_at,author_account_id,current_details",

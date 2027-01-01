@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
-import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
@@ -20,14 +19,12 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthrea
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.spi.ReviewThreadChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -66,9 +63,6 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
 
     @Autowired
     private ObjectMapper objectMapper;
-
-    @Autowired
-    private ScmMirroredThreadStateQuery states;
 
     @Autowired
     @FixtureSql.Rows
@@ -361,7 +355,7 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
     }
 
     @Test
-    void shouldRecordTheNodeIdAndAnnounceTheChangeWhenAThreadStoredWithoutOneIsResolved() throws Exception {
+    void shouldRecordTheNodeIdWhenAThreadStoredWithoutOneIsResolved() throws Exception {
         GitHubPullRequestReviewThreadEventDTO event = loadPayload("pull_request_review_thread.resolved");
         var copy = unresolvedThreadFor(event);
         copy.setNodeId(event.thread().nodeId());
@@ -376,9 +370,6 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
                 INSERT INTO github.review_comment(native_id,provider_id,pull_request_id,thread_id,line,original_line)
                 VALUES (?,?,?,?,1,1)
                 """, replyId, copy.getProviderId(), testPullRequest.getId(), thread.getId());
-        var root = StoredWorkFixtures.selectPlace(
-                workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), testRepository.getId());
-        var item = StoredWorkFixtures.selectWork(workspace.getId(), root.itemId(), testPullRequest.getId());
 
         handleIn(workspace.getId(), handler, event);
 
@@ -388,19 +379,6 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
                         assertThat(stored.getNodeId()).isEqualTo(event.thread().nodeId()));
         assertThat(threadRepository.findById(copy.getId()).orElseThrow().getState())
                 .isEqualTo(PullRequestReviewThread.State.UNRESOLVED);
-        assertThat(states.resolved(
-                        required(workspace.getId()),
-                        List.of(required(item.itemId())),
-                        List.of(event.thread().nodeId())))
-                .containsEntry(event.thread().nodeId(), true);
-        assertThat(publications.stream(ReviewThreadChangedEvent.class, ReviewThreadChangedEvent::itemId, item.itemId()))
-                .singleElement()
-                .satisfies(changed -> {
-                    assertThat(changed.threadRef()).isEqualTo(event.thread().nodeId());
-                    assertThat(changed.resolved()).isTrue();
-                    assertThat(changed.actor())
-                            .isEqualTo(String.valueOf(required(event.sender()).getDatabaseId()));
-                });
     }
 
     @Test

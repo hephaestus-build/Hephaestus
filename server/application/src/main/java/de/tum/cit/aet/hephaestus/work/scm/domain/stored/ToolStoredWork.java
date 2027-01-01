@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.stored;
 
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;

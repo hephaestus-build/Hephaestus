@@ -1,19 +1,19 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
-import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPersonDTO;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackQueryRepository.Message;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackQueryRepository.Message;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.FeedbackCopyCountsDTO;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.ReviewFeedbackDTO;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackLocation;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.reviews.check.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPersonDTO;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -70,8 +70,7 @@ public class FeedbackListReadQuery {
         return mapper.writeValueAsString(parameter);
     }
 
-    public Page<ReviewFeedbackDTO> list(
-            long workspaceId, FeedbackQueryFilter filter, Pageable pageable) {
+    public Page<ReviewFeedbackDTO> list(long workspaceId, FeedbackQueryFilter filter, Pageable pageable) {
         owners.keepWorkspaceJob(workspaceId);
         var request = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
         var filterJson = parameter(workspaceId, filter);
@@ -87,33 +86,48 @@ public class FeedbackListReadQuery {
 
     record Detail(ReviewFeedbackDTO summary, FeedbackBasisRead.Snapshot snapshot) {}
 
-    Message message(long ws, UUID id) {
+    public Message message(long ws, UUID id) {
         owners.keepWorkspaceJob(ws);
         return queries.message(ws, id).orElseThrow(() -> new EntityNotFoundException("Feedback", id.toString()));
     }
 
-    Detail detail(long ws, UUID id, QuoteAccess access) {
+    public Detail detail(long ws, UUID id, QuoteAccess access) {
         var rows = List.of(message(ws, id));
         var snapshot = Objects.requireNonNull(basis.readAll(ws, rows, access).get(id));
         return new Detail(references(ws, rows).summary(snapshot.message(), snapshot.body()), snapshot);
     }
 
     private References references(long ws, List<Message> rows) {
-        var items = references.items(ws, rows.stream().map(Message::itemId).distinct().toList());
-        var persons = references.developers(ws, rows.stream().map(Message::person)
-                .filter(Objects::nonNull).distinct().toList());
+        var items = references.items(
+                ws, rows.stream().map(Message::itemId).distinct().toList());
+        var persons = references.developers(
+                ws,
+                rows.stream()
+                        .map(Message::person)
+                        .filter(Objects::nonNull)
+                        .distinct()
+                        .toList());
         return new References(items, persons);
     }
 
     private record References(Map<Long, ItemRefDTO> items, Map<Long, ReviewPersonDTO> persons) {
         ReviewFeedbackDTO summary(Message row, @Nullable String body) {
             return new ReviewFeedbackDTO(
-                    row.id(), row.reviewId(), items.get(row.itemId()),
+                    row.id(),
+                    row.reviewId(),
+                    items.get(row.itemId()),
                     row.person() == null ? null : persons.get(row.person()),
-                    FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, null, FeedbackLocation.valueOf(row.location()),
-                    null, row.deliveredAt(), row.deliveredAt(),
+                    FeedbackDestination.ON_WORK,
+                    FeedbackState.DELIVERED,
+                    null,
+                    FeedbackLocation.valueOf(row.location()),
+                    null,
+                    row.deliveredAt(),
+                    row.deliveredAt(),
                     body == null ? null : body.substring(0, Math.min(body.length(), PREVIEW_LENGTH)),
-                    body != null && body.length() > PREVIEW_LENGTH, body == null && !row.withdrawn(), 1,
+                    body != null && body.length() > PREVIEW_LENGTH,
+                    body == null && !row.withdrawn(),
+                    1,
                     new FeedbackCopyCountsDTO(0, 0, row.withdrawn() ? 0 : 1, 0, 0, row.withdrawn() ? 1 : 0),
                     row.withdrawn());
         }

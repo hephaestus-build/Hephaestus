@@ -249,6 +249,7 @@ export { adoptGroupMutation } from "./react-query/adoptGroup.gen";
 export { adoptPracticeMutation } from "./react-query/adoptPractice.gen";
 export { allowInstallationAppMutation } from "./react-query/allowInstallationApp.gen";
 export { allowMyProductFeedbackPublicMutation } from "./react-query/allowMyProductFeedbackPublic.gen";
+export { allowSlackDirectMessagesMutation } from "./react-query/allowSlackDirectMessages.gen";
 export { appointWorkspaceOwnerMutation } from "./react-query/appointWorkspaceOwner.gen";
 export { approveHostPairingMutation } from "./react-query/approveHostPairing.gen";
 export { approveMcpConsentRequestMutation } from "./react-query/approveMcpConsentRequest.gen";
@@ -274,6 +275,7 @@ export { calibrationWorkflowMutation } from "./react-query/calibrationWorkflow.g
 export { callbackGetOptions, callbackGetQueryKey } from "./react-query/callbackGet.gen";
 export { cancelErasureMutation } from "./react-query/cancelErasure.gen";
 export { cancelReviewMutation } from "./react-query/cancelReview.gen";
+export { changeOrganizationMutation } from "./react-query/changeOrganization.gen";
 export {
 	checkFigmaSelectionOptions,
 	checkFigmaSelectionQueryKey,
@@ -351,6 +353,7 @@ export { endConnectionChannelMutation } from "./react-query/endConnectionChannel
 export { endConnectionCollectionMutation } from "./react-query/endConnectionCollection.gen";
 export { endConnectionProjectMutation } from "./react-query/endConnectionProject.gen";
 export { endConnectionRepositoryMutation } from "./react-query/endConnectionRepository.gen";
+export { endEmergencyAccessMutation } from "./react-query/endEmergencyAccess.gen";
 export { exchangeClientSignInMutation } from "./react-query/exchangeClientSignIn.gen";
 export { exchangeMcpTokenMutation } from "./react-query/exchangeMcpToken.gen";
 export { fileAllSavedProductFeedbackMutation } from "./react-query/fileAllSavedProductFeedback.gen";
@@ -721,6 +724,12 @@ export {
 	getWorkflowTestReportOptions,
 	getWorkflowTestReportQueryKey,
 } from "./react-query/getWorkflowTestReport.gen";
+export {
+	getWorkHistoryInfiniteOptions,
+	getWorkHistoryInfiniteQueryKey,
+	getWorkHistoryOptions,
+	getWorkHistoryQueryKey,
+} from "./react-query/getWorkHistory.gen";
 export { getWorkItemOptions, getWorkItemQueryKey } from "./react-query/getWorkItem.gen";
 export { getWorkOverviewOptions, getWorkOverviewQueryKey } from "./react-query/getWorkOverview.gen";
 export { getWorkspaceOptions, getWorkspaceQueryKey } from "./react-query/getWorkspace.gen";
@@ -740,7 +749,6 @@ export {
 	getWorkspaceSupportResourcesOptions,
 	getWorkspaceSupportResourcesQueryKey,
 } from "./react-query/getWorkspaceSupportResources.gen";
-export { grantSlackPersonalContextMutation } from "./react-query/grantSlackPersonalContext.gen";
 export { includeConnectionChannelsMutation } from "./react-query/includeConnectionChannels.gen";
 export { includeConnectionCollectionsMutation } from "./react-query/includeConnectionCollections.gen";
 export { includeConnectionProjectsMutation } from "./react-query/includeConnectionProjects.gen";
@@ -832,15 +840,19 @@ export {
 	listConversationsQueryKey,
 } from "./react-query/listConversations.gen";
 export {
+	listEmergencyAccessOptions,
+	listEmergencyAccessQueryKey,
+} from "./react-query/listEmergencyAccess.gen";
+export {
+	listEmergencyWorkspacesOptions,
+	listEmergencyWorkspacesQueryKey,
+} from "./react-query/listEmergencyWorkspaces.gen";
+export {
 	listFailedEventsInfiniteOptions,
 	listFailedEventsInfiniteQueryKey,
 	listFailedEventsOptions,
 	listFailedEventsQueryKey,
 } from "./react-query/listFailedEvents.gen";
-export {
-	listFeedbackDecisionsOptions,
-	listFeedbackDecisionsQueryKey,
-} from "./react-query/listFeedbackDecisions.gen";
 export {
 	listFigJamBoardsInfiniteOptions,
 	listFigJamBoardsInfiniteQueryKey,
@@ -1154,10 +1166,6 @@ export {
 	listReviewFeedbackQueryKey,
 } from "./react-query/listReviewFeedback.gen";
 export {
-	listReviewFeedbackChecksOptions,
-	listReviewFeedbackChecksQueryKey,
-} from "./react-query/listReviewFeedbackChecks.gen";
-export {
 	listReviewItemsInfiniteOptions,
 	listReviewItemsInfiniteQueryKey,
 	listReviewItemsOptions,
@@ -1293,7 +1301,6 @@ export { publishPracticeVersionsMutation } from "./react-query/publishPracticeVe
 export { purgeWorkspaceMutation } from "./react-query/purgeWorkspace.gen";
 export { putPracticeVersionsInUseMutation } from "./react-query/putPracticeVersionsInUse.gen";
 export { readOptions, readQueryKey } from "./react-query/read.gen";
-export { recheckFeedbackDeliveryMutation } from "./react-query/recheckFeedbackDelivery.gen";
 export { recordResearchRemovalsMutation } from "./react-query/recordResearchRemovals.gen";
 export { recoverPasskeysMutation } from "./react-query/recoverPasskeys.gen";
 export { redeemHostPairingMutation } from "./react-query/redeemHostPairing.gen";
@@ -1350,13 +1357,11 @@ export {
 	resolveWorkAcrossWorkspacesQueryKey,
 } from "./react-query/resolveWorkAcrossWorkspaces.gen";
 export { resolveWorkLinkOptions, resolveWorkLinkQueryKey } from "./react-query/resolveWorkLink.gen";
-export { retryFeedbackMutation } from "./react-query/retryFeedback.gen";
 export { retryProductFeedbackFilingMutation } from "./react-query/retryProductFeedbackFiling.gen";
 export { revokeFigmaAccessMutation } from "./react-query/revokeFigmaAccess.gen";
 export { revokeMcpClientGrantMutation } from "./react-query/revokeMcpClientGrant.gen";
 export { revokeOtherSessionsMutation } from "./react-query/revokeOtherSessions.gen";
 export { revokeSessionMutation } from "./react-query/revokeSession.gen";
-export { revokeSlackPersonalContextMutation } from "./react-query/revokeSlackPersonalContext.gen";
 export { revokeWorkspaceJoinLinkMutation } from "./react-query/revokeWorkspaceJoinLink.gen";
 export { runWorkflowTestsMutation } from "./react-query/runWorkflowTests.gen";
 export { saveFeedbackPreferenceMutation } from "./react-query/saveFeedbackPreference.gen";
@@ -1392,10 +1397,12 @@ export { setReviewScheduleEnabledMutation } from "./react-query/setReviewSchedul
 export { setTestCaseExpectationMutation } from "./react-query/setTestCaseExpectation.gen";
 export { settleFeedbackSendMutation } from "./react-query/settleFeedbackSend.gen";
 export { signInWithPasskeyMutation } from "./react-query/signInWithPasskey.gen";
+export { startEmergencyAccessMutation } from "./react-query/startEmergencyAccess.gen";
 export { startFigmaAccessMutation } from "./react-query/startFigmaAccess.gen";
 export { startPracticeComparisonMutation } from "./react-query/startPracticeComparison.gen";
 export { startPracticeTrialMutation } from "./react-query/startPracticeTrial.gen";
 export { stopMyReviewMutation } from "./react-query/stopMyReview.gen";
+export { stopSlackDirectMessagesMutation } from "./react-query/stopSlackDirectMessages.gen";
 export { submitConversationTurnMutation } from "./react-query/submitConversationTurn.gen";
 export { submitHostCaptureMutation } from "./react-query/submitHostCapture.gen";
 export { submitInstanceProductFeedbackMutation } from "./react-query/submitInstanceProductFeedback.gen";

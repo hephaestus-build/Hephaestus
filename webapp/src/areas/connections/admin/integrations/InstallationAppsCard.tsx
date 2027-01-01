@@ -66,19 +66,18 @@ export function InstallationAppsCard({
 							</Button>
 						</div>
 					))}
-				{error && (
+				{error !== undefined && (
 					<p role="alert" className="text-sm text-destructive">
 						{error}
 					</p>
 				)}
 				<ConfirmDialog
 					subject={withdraw}
-					title={(app) => "Withdraw access to the " + providerName(app.kind) + " app?"}
+					title={(app) => `Withdraw access to the ${providerName(app.kind)} app?`}
 					description={(app) =>
-						app.serverUrl +
-						" · " +
-						app.clientId +
-						". Sign-ins and connections that use this app will stop for this organization. Accounts stay. Allow the same app again to resume connections that still have valid access."
+						`${app.serverUrl} · ${
+							app.clientId
+						}. Sign-ins and connections that use this app will stop for this organization. Accounts stay. Allow the same app again to resume connections that still have valid access.`
 					}
 					confirmLabel="Withdraw access"
 					onConfirm={(app) => onChoose(app.id, false)}

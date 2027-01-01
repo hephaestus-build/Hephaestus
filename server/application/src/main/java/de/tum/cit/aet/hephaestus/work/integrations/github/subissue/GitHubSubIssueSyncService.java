@@ -4,9 +4,6 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 import static de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier.rethrowIfStopped;
 import static de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncConstants.LARGE_PAGE_SIZE;
 
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.Related;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -14,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.contract.Connection.Grant;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Arguments;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Page;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubRepositoryNameParser;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
@@ -31,6 +29,8 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryR
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.Related;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.spi.ListRead.Stop;
@@ -142,7 +142,11 @@ public class GitHubSubIssueSyncService {
         var parent = issueRepository.findById(parentIssueId).orElse(null);
         if (child == null || parent == null) return;
         if (context.scopeId() == null) return;
-        var change = index.parent(context.scopeId(), child.getRepository().getId(), subIssueId, child.getUpdatedAt(),
+        var change = index.parent(
+                context.scopeId(),
+                child.getRepository().getId(),
+                subIssueId,
+                child.getUpdatedAt(),
                 isLink ? new Related(parentIssueId, parent.getRepository().getId()) : null,
                 isLink ? null : parentIssueId);
         boolean relationshipChanged = change.changed();
@@ -162,8 +166,10 @@ public class GitHubSubIssueSyncService {
     @Transactional
     public void invalidateParentCompletionOf(long issueId) {
         var parent = OrganizationJobs.currentWorkspace()
-                .flatMap(workspace -> issueRepository.findById(issueId)
-                        .flatMap(child -> index.parentId(workspace, child.getRepository().getId(), issueId)))
+                .flatMap(workspace -> issueRepository
+                        .findById(issueId)
+                        .flatMap(child ->
+                                index.parentId(workspace, child.getRepository().getId(), issueId)))
                 .flatMap(issueRepository::findById)
                 .orElse(null);
         if (parent == null) return;
@@ -179,8 +185,10 @@ public class GitHubSubIssueSyncService {
     private boolean isStoredChildCount(Issue parent, @Nullable Integer total, @Nullable Integer completed) {
         return total != null
                 && completed != null
-                && OrganizationJobs.currentWorkspace().filter(workspace ->
-                        issueRepository.storedChildrenCount(workspace, parent.getId(), total, completed)).isPresent();
+                && OrganizationJobs.currentWorkspace()
+                        .filter(workspace ->
+                                issueRepository.storedChildrenCount(workspace, parent.getId(), total, completed))
+                        .isPresent();
     }
 
     private boolean updateParentSummary(Issue parent, @Nullable SubIssuesSummaryDTO summary) {
@@ -327,10 +335,14 @@ public class GitHubSubIssueSyncService {
             if (graphQlIssue.getParent() != null) {
                 linkedCount += processParentRelationship(graphQlIssue, repository, scopeId);
             } else if (graphQlIssue.getFullDatabaseId() != null) {
-                issueRepository.findByRepositoryIdAndNumber(repository.getId(), graphQlIssue.getNumber())
-                        .filter(child -> Objects.equals(child.getNativeId(), graphQlIssue.getFullDatabaseId().longValue()))
+                issueRepository
+                        .findByRepositoryIdAndNumber(repository.getId(), graphQlIssue.getNumber())
+                        .filter(child -> Objects.equals(
+                                child.getNativeId(),
+                                graphQlIssue.getFullDatabaseId().longValue()))
                         .ifPresent(child -> {
-                            var move = index.parent(scopeId, repository.getId(), child.getId(), child.getUpdatedAt(), null, null);
+                            var move = index.parent(
+                                    scopeId, repository.getId(), child.getId(), child.getUpdatedAt(), null, null);
                             if (move.changed() && move.previous() != null) {
                                 issueRepository.findById(move.previous()).ifPresent(previous -> {
                                     updateParentSummary(previous, null);
@@ -382,8 +394,13 @@ public class GitHubSubIssueSyncService {
             return 0;
         }
 
-        var move = index.parent(scopeId, repository.getId(), subIssue.getId(), subIssue.getUpdatedAt(),
-                new Related(parent.getId(), parent.getRepository().getId()), null);
+        var move = index.parent(
+                scopeId,
+                repository.getId(),
+                subIssue.getId(),
+                subIssue.getUpdatedAt(),
+                new Related(parent.getId(), parent.getRepository().getId()),
+                null);
         if (!move.changed()) return 0;
         if (move.previous() != null) {
             issueRepository.findById(move.previous()).ifPresent(previous -> {

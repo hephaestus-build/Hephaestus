@@ -168,7 +168,7 @@ class DestinationService {
         });
         // After the save commits: a failure here must not lose the setting, and the repair run tries again.
         withdraw();
-        refreshSnapshot();
+        readPublicIssues();
         return get();
     }
 
@@ -239,6 +239,10 @@ class DestinationService {
     @SchedulerLock(name = "product-feedback-snapshot", lockAtMostFor = "PT10M", lockAtLeastFor = "PT1M")
     @WorkspaceAgnostic("The instance's one destination row; no workspace")
     void refreshSnapshot() {
+        readPublicIssues();
+    }
+
+    private void readPublicIssues() {
         String name = settings.current().getPublicRepository();
         if (name == null) return;
         try {

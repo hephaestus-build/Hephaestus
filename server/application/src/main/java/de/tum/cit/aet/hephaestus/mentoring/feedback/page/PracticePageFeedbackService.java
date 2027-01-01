@@ -15,11 +15,13 @@ import de.tum.cit.aet.hephaestus.reviews.check.trend.WorkResolution;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -36,12 +38,12 @@ public class PracticePageFeedbackService {
     private final CurrentDeveloperLookup currentDeveloperLookup;
     private final Clock clock;
 
-    @Transactional(readOnly = true)
+    @Transactional
     public List<PracticePageCardDTO> getOwnPracticePageFeedback(long workspaceId) {
-        return ownFeedback(workspaceId, currentDeveloperLookup.currentDeveloperIdElseThrow());
+        return ownFeedback(workspaceId, currentDeveloperLookup.currentDeveloperIdElseThrow(), true);
     }
 
-    private List<PracticePageCardDTO> ownFeedback(long workspaceId, long reader) {
+    private List<PracticePageCardDTO> ownFeedback(long workspaceId, long reader, boolean open) {
         var cards = delivered.read(workspaceId, reader);
         if (cards.isEmpty()) return List.of();
         var practices = basis.practices(
@@ -58,6 +60,15 @@ public class PracticePageFeedbackService {
                         .toList());
         var answers = responses.findCurrentForFeedbackIds(workspaceId, evidence.keySet()).stream()
                 .collect(Collectors.toMap(FeedbackResponse::getFeedbackId, FeedbackResponses::dto));
+        var opened = open
+                ? delivered.openPage(
+                        workspaceId,
+                        reader,
+                        cards.stream()
+                                .filter(card ->
+                                        practices.containsKey(card.check().practiceId()))
+                                .toList())
+                : Map.<UUID, Instant>of();
         List<PracticePageCardDTO> page = new ArrayList<>();
         for (var card : cards) {
             var check = card.check();
@@ -87,7 +98,7 @@ public class PracticePageFeedbackService {
                     List.of(new PracticePageEvidenceDTO(
                             check.id(), check.reviewId(), card.item(), check.summary(), check.recordedAt())),
                     card.at(),
-                    null,
+                    opened.get(card.id()),
                     WorkResolution.CLEAN_NEEDED,
                     resolution.cleanWork().stream()
                             .filter(work -> references.containsKey(work.itemId()))
@@ -113,7 +124,7 @@ public class PracticePageFeedbackService {
         if (developerIds.isEmpty()) return Map.of();
         long reader = currentDeveloperLookup.currentDeveloperIdElseThrow();
         if (!developerIds.contains(reader)) return Map.of();
-        var count = ownFeedback(workspaceId, reader).stream()
+        var count = ownFeedback(workspaceId, reader, false).stream()
                 .filter(card -> card instanceof PracticePageFeedbackDTO feedback && feedback.closedAt() == null)
                 .count();
         return Map.of(reader, Math.toIntExact(count));

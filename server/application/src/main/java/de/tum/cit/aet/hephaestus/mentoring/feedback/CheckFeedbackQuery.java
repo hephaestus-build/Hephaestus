@@ -1,14 +1,14 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
-import de.tum.cit.aet.hephaestus.reviews.check.QuoteAccess;
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.reviews.check.QuotesInText;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.response.FeedbackResponses;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.response.FeedbackResponseRepository;
-import de.tum.cit.aet.hephaestus.reviews.check.CheckComment;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.response.FeedbackResponses;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckComment;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckFeedback;
+import de.tum.cit.aet.hephaestus.reviews.check.QuoteAccess;
+import de.tum.cit.aet.hephaestus.reviews.check.QuotesInText;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.OwnFeedbackRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import java.util.ArrayList;
@@ -40,8 +40,10 @@ class CheckFeedbackQuery implements CheckFeedback, CheckComment {
                 .filter(card -> checkIds.contains(card.check().id()))
                 .toList();
         if (cards.isEmpty()) return Map.of();
-        var latest = responses.findCurrentForFeedbackIds(
-                        workspaceId, cards.stream().map(DeliveredFeedback.Card::id).toList())
+        var latest = responses
+                .findCurrentForFeedbackIds(
+                        workspaceId,
+                        cards.stream().map(DeliveredFeedback.Card::id).toList())
                 .stream()
                 .collect(Collectors.toMap(FeedbackResponse::getFeedbackId, FeedbackResponses::dto));
         Map<UUID, List<OwnFeedbackRefDTO>> byCheck = new HashMap<>();
@@ -74,19 +76,26 @@ class CheckFeedbackQuery implements CheckFeedback, CheckComment {
     public Map<UUID, String> guidance(long workspaceId, long developerId, Set<UUID> ids, QuoteAccess access) {
         if (ids.isEmpty()) return Map.of();
         var cards = delivered.read(workspaceId, developerId);
-        var basis = cards.stream().collect(Collectors.groupingBy(
-                card -> card.delivery().receipt(),
-                Collectors.mapping(card -> card.check().id(), Collectors.toList())));
+        var basis = cards.stream()
+                .collect(Collectors.groupingBy(
+                        card -> card.delivery().receipt(),
+                        Collectors.mapping(card -> card.check().id(), Collectors.toList())));
         var newest = new HashMap<UUID, DeliveredFeedback.Card>();
         for (var card : cards) {
             var id = card.check().id();
             if (ids.contains(id)) newest.putIfAbsent(id, card);
         }
-        var words = quotes.of(workspaceId, newest.entrySet().stream()
-                .collect(Collectors.toMap(Map.Entry::getKey, row -> basis.get(row.getValue().delivery().receipt()))),
+        var words = quotes.of(
+                workspaceId,
+                newest.entrySet().stream()
+                        .collect(Collectors.toMap(
+                                Map.Entry::getKey,
+                                row -> basis.get(row.getValue().delivery().receipt()))),
                 access);
-        return newest.entrySet().stream().collect(Collectors.toMap(
-                Map.Entry::getKey,
-                row -> Objects.requireNonNull(words.get(row.getKey())).shown(row.getValue().text())));
+        return newest.entrySet().stream()
+                .collect(Collectors.toMap(
+                        Map.Entry::getKey,
+                        row -> Objects.requireNonNull(words.get(row.getKey()))
+                                .shown(row.getValue().text())));
     }
 }

@@ -124,11 +124,7 @@ class AgentPersonDataCatalogDatabaseTest {
         var lateFeedback = mock(FeedbackCheckErasure.class);
         var products = products(jdbc, mapper, lateFeedback);
         var runtime = new AgentPersonDataCatalog(
-                jdbc,
-                mapper,
-                new ReviewPersonalSources(jdbc, sources(jdbc)),
-                products,
-                new ReportPersonalSources(jdbc));
+                jdbc, mapper, new ReviewPersonalSources(jdbc, sources(jdbc)), new ReportPersonalSources(jdbc));
         var stores = new ArrayList<PersonDataContributor>(runtime.contributors());
         stores.addAll(products.contributors());
         var frozen = stores.stream()
@@ -373,11 +369,7 @@ class AgentPersonDataCatalogDatabaseTest {
     private static AgentPersonDataCatalog catalog(NamedParameterJdbcTemplate jdbc, SourceItems sources) {
         var mapper = JsonMapper.builder().findAndAddModules().build();
         return new AgentPersonDataCatalog(
-                jdbc,
-                mapper,
-                new ReviewPersonalSources(jdbc, sources),
-                products(jdbc, mapper, mock(FeedbackCheckErasure.class)),
-                new ReportPersonalSources(jdbc));
+                jdbc, mapper, new ReviewPersonalSources(jdbc, sources), new ReportPersonalSources(jdbc));
     }
 
     private static List<UUID> reviewIds(Integer... numbers) {

@@ -1,12 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 
-import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -22,6 +21,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
@@ -153,7 +153,8 @@ class GitLabSyncCallCountTest extends BaseUnitTest {
     private List<SyncResult> sync(CountingGitLab gitlab, Duration timeout) {
         server.setDispatcher(gitlab);
         var calls = calls();
-        var links = new GitLabIssueDependencySyncService(issueRepository, projects, calls, mock(ScmWorkItemIndex.class), admission);
+        var links = new GitLabIssueDependencySyncService(
+                issueRepository, projects, calls, mock(ScmWorkItemIndex.class), admission);
         return List.of(
                 labelSync(calls, timeout).syncLabels(WORKSPACE, project),
                 links.syncDependenciesForRepository(WORKSPACE, project));

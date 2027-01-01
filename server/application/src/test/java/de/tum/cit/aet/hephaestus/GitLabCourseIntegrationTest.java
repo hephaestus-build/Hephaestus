@@ -9,9 +9,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -63,8 +63,8 @@ class GitLabCourseIntegrationTest {
     private int server;
 
     @Test
-    void reviewsTheFailedTestOfTheMergeResultAndCorrectsItsAnswer()
-            throws IOException, InterruptedException {
-        COURSE.run(server, directory, Map.of("COURSE_GIT_HEAD", git.head, "COURSE_GIT_BASE", git.base));
+    void reviewsTheFailedTestOfTheMergeResultAndCorrectsItsAnswer() throws IOException, InterruptedException {
+        COURSE.assertCourseCompletes(
+                server, directory, Map.of("COURSE_GIT_HEAD", git.head, "COURSE_GIT_BASE", git.base));
     }
 }

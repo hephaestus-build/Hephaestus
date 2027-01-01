@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -541,9 +542,10 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
     void shouldEndAStoppedSlackConsentNoticeInItsChannel() {
         raise();
         jdbc.update(
-                "INSERT INTO slack.channel (workspace_id, slack_team_id, slack_channel_id, consent_state,"
-                        + " created_at) VALUES (?, 'T-restore', 'C-restore', 'ACTIVATING', now())",
-                team.getId());
+                "INSERT INTO slack.channel (workspace_id, server_id, slack_team_id, slack_channel_id, consent_state,"
+                        + " created_at) VALUES (?, ?, 'T-restore', 'C-restore', 'ACTIVATING', now())",
+                team.getId(),
+                WorkFixtures.slackServer(team.getId()));
         long request = Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO slack.channel_consent_event (workspace_id, slack_channel_id, from_state, to_state)"
                         + " VALUES (?, 'C-restore', 'PENDING', 'ACTIVATING') RETURNING id",

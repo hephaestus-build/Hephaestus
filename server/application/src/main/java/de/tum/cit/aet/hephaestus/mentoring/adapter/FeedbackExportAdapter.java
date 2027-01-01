@@ -31,11 +31,20 @@ public class FeedbackExportAdapter implements ConversationContent {
 
     public List<Received> received(long accountId) {
         var received = feedback.findReceived(accountId);
-        var frozen = removals.heldInSnapshot(Removals.Held.CHECK,
-                received.stream().map(FeedbackExportRepository.Received::getCheckId).distinct().toList());
+        var frozen = removals.heldInSnapshot(
+                Removals.Held.CHECK,
+                received.stream()
+                        .map(FeedbackExportRepository.Received::getCheckId)
+                        .distinct()
+                        .toList());
         return received.stream()
-                .map(row -> new Received(row.getWorkspace(), row.getFindingId(), row.getPlace(), row.getDeliveredAt(),
-                        row.getWithdrawn(), frozen.contains(row.getCheckId())))
+                .map(row -> new Received(
+                        row.getWorkspace(),
+                        row.getFindingId(),
+                        row.getPlace(),
+                        row.getDeliveredAt(),
+                        row.getWithdrawn(),
+                        frozen.contains(row.getCheckId())))
                 .toList();
     }
 
@@ -52,8 +61,13 @@ public class FeedbackExportAdapter implements ConversationContent {
                 .toList();
     }
 
-    public record Received(String workspace, UUID findingId, String place, Instant deliveredAt,
-            boolean withdrawn, boolean erasurePending) {}
+    public record Received(
+            String workspace,
+            UUID findingId,
+            String place,
+            Instant deliveredAt,
+            boolean withdrawn,
+            boolean erasurePending) {}
 
     public record Response(
             String workspace,

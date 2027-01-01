@@ -1200,6 +1200,6 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
     private @Nullable BearerToken tokenOf(Connection connection) {
         return credentials
                 .require(connection.getWorkspaceId(), connection.fencingToken(), ConnectionPurpose.WORK)
-                .token();
+                .bearer();
     }
 }

@@ -5,8 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
-import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
@@ -18,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubRepositoryPagesFixture;
@@ -29,6 +28,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRe
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -90,7 +90,6 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private GitHubIssueProcessor processor;
-
 
     @Autowired
     private SyncSchedulerProperties schedulerProperties;
@@ -214,7 +213,8 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
         var foreign = repository(gitlab, nativeId + 1, target);
         var sibling = repository(github, nativeId + 2, siblingPath);
         var service = service(Map.of(
-                "known-blocker", page(nativeId + 2, node(siblingPath, nativeId + 12, 9, List.of())),
+                "known-blocker",
+                page(nativeId + 2, node(siblingPath, nativeId + 12, 9, List.of())),
                 "source",
                 page(
                         nativeId,
@@ -257,7 +257,8 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
         var foreign = repository(gitlab, nativeId + 1, target);
         var correct = repository(github, nativeId + 1, target);
         var service = service(Map.of(
-                "blocker", page(nativeId + 1, node(target, nativeId + 11, 8, List.of())),
+                "blocker",
+                page(nativeId + 1, node(target, nativeId + 11, 8, List.of())),
                 "source",
                 page(
                         nativeId,
@@ -359,8 +360,10 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
         assertThat(issues.findById(Objects.requireNonNull(sibling.getNativeId())))
                 .isEmpty();
         var service = service(Map.of(
-                "blocker", page(nativeId + 2, node(blockerPath, incomingNativeId, 8, List.of())),
-                "sibling-blocker", page(nativeId + 3, node(siblingPath, nativeId + 12, 9, List.of())),
+                "blocker",
+                page(nativeId + 2, node(blockerPath, incomingNativeId, 8, List.of())),
+                "sibling-blocker",
+                page(nativeId + 3, node(siblingPath, nativeId + 12, 9, List.of())),
                 "source",
                 page(
                         nativeId,

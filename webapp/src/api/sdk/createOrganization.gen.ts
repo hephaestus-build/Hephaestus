@@ -3,6 +3,7 @@
 import type { RequestResult } from "../client";
 import { client } from "../client.gen";
 import type { Options } from "../sdk.gen";
+import { createOrganizationResponseTransformer } from "../transformers.gen";
 import type {
 	CreateOrganizationData,
 	CreateOrganizationErrors,
@@ -20,6 +21,7 @@ export const createOrganization = <ThrowOnError extends boolean = false>(
 		CreateOrganizationErrors,
 		ThrowOnError
 	>({
+		responseTransformer: createOrganizationResponseTransformer,
 		security: [
 			{
 				key: "bearerAuth",

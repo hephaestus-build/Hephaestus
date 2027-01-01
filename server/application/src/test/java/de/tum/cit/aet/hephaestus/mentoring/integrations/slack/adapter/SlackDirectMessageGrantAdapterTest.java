@@ -1,0 +1,49 @@
+package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.adapter;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageUse;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.EndedConnections;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackDirectMessageGrants;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.time.Instant;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+class SlackDirectMessageGrantAdapterTest extends BaseUnitTest {
+    @Test
+    void checksTheCurrentSenderMembershipAndLinkEvenIfTheRowStillExists() {
+        var grants = mock(SlackDirectMessageGrants.class);
+        var identities = mock(AccountIdentityQuery.class);
+        var teams = mock(MessageTeams.class);
+        var members = mock(AccountMembershipQuery.class);
+        var permission = new SlackDirectMessageGrantAdapter(
+                grants, identities, teams, members, mock(EndedConnections.class), mock(GitProviderRegistry.class));
+        var owner = new Principal(9, 3, 5, "slack", "T1", "UHEPH");
+        var token = new ConnectionFencingToken(3, IntegrationKind.SLACK, 1, 1);
+        when(teams.findUse(9, 3))
+                .thenReturn(new MessageUse(new MessageTeam(9, "T1", "UHEPH", token, Instant.EPOCH), false));
+        when(members.isActiveMember(9, 7)).thenReturn(true);
+        when(identities.resolveActiveAccountId(5L, "ULEE", "T1")).thenReturn(Optional.of(7L));
+        assertThat(permission.allows(owner, 7, "ULEE")).isFalse();
+        when(grants.hold(9, 7, 3, "ULEE")).thenReturn(true);
+        assertThat(permission.allows(owner, 7, "ULEE")).isTrue();
+        assertThat(permission.allows(new Principal(9, 3, 5, "slack", "T1", "UOLD"), 7, "ULEE"))
+                .isFalse();
+        when(members.isActiveMember(9, 7)).thenReturn(false);
+        assertThat(permission.allows(owner, 7, "ULEE")).isFalse();
+        when(members.isActiveMember(9, 7)).thenReturn(true);
+        when(identities.resolveActiveAccountId(5L, "ULEE", "T1")).thenReturn(Optional.of(8L));
+        assertThat(permission.allows(owner, 7, "ULEE")).isFalse();
+    }
+}

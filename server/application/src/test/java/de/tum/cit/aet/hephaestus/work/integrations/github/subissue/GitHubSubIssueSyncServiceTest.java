@@ -8,8 +8,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.Related;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -27,6 +25,8 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.Related;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.math.BigInteger;
@@ -47,7 +47,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 class GitHubSubIssueSyncServiceTest extends BaseUnitTest {
     @Mock
     private ScmWorkItemIndex index;
-
 
     private static final long REPO_ID = 5L;
     private static final long PARENT_ROW_ID = 7L;
@@ -95,7 +94,8 @@ class GitHubSubIssueSyncServiceTest extends BaseUnitTest {
                 syncSchedulerProperties,
                 issueProcessor,
                 SourceWritesFixture.over(new TransactionTemplate(transactionManager)),
-                index, mock(ApplicationEventPublisher.class),
+                index,
+                mock(ApplicationEventPublisher.class),
                 GitHubRepositoryPagesFixture.reads(mock(GitHubContent.class)));
         repository = new Repository();
         repository.setId(REPO_ID);

@@ -546,6 +546,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         SlackMonitoredChannel channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(workspaceId);
+        channel.setServerId(WorkFixtures.slackServer(workspaceId));
         channel.setConnectionId(connectionId);
         channel.setSlackTeamId("T1");
         channel.setSlackChannelId(channelId);

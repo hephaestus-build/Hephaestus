@@ -23,14 +23,14 @@ public record OutlineDeliveryFixture(OutlineDeliveryProof proof, long workspaceI
     }
 
     public static ProviderEvent.Details subscription(String route, List<String> about) {
-        return new ProviderEvent.Details(null, new ProviderEvent.Subscription(route), about, Map.of(), null);
+        return new ProviderEvent.Details(null, null, new ProviderEvent.Subscription(route), about, Map.of(), null);
     }
 
     public static ProviderEvent stored(long connectionId, String subject, byte[] payload, Instant at) {
         return new ProviderEvent(
                 subject,
                 new ProviderEvent.Details(
-                        null, new ProviderEvent.Subscription("key/route"), List.of(), Map.of(), connectionId),
+                        null, null, new ProviderEvent.Subscription("key/route"), List.of(), Map.of(), connectionId),
                 payload,
                 at);
     }

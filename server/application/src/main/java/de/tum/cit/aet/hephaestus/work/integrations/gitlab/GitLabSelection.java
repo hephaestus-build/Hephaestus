@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.work.git.GitChanges;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
@@ -17,6 +16,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.ItemMembers;
 import de.tum.cit.aet.hephaestus.work.ItemMembers.Member;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
+import de.tum.cit.aet.hephaestus.work.git.GitChanges;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
@@ -114,7 +114,8 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
         }
 
         GitChanges.Change change() {
-            return new GitChanges.Change(receiver, IntegrationKind.GITLAB, repositoryId, path, iid, base, version, writers);
+            return new GitChanges.Change(
+                    receiver, IntegrationKind.GITLAB, repositoryId, path, iid, base, version, writers);
         }
 
         @Override
@@ -129,8 +130,8 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                    upper(w.state) AS state, w.created_at, w.closed_at, w.merged_at, w.merged_by_author,w.base_sha,
                    a.native_id AS author, a.type AS author_type, c.connection_id, i.acting_connection_id=c.connection_id AS acting
             FROM item i JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
-            JOIN workspace_source_provider active ON active.workspace_id=c.workspace_id
-                AND active.connection_id=c.connection_id AND active.provider_id=i.server_id
+            JOIN active_connection active ON active.workspace_id=c.workspace_id
+                AND active.connection_id=c.connection_id AND active.provider_id=i.server_id AND active.kind='GITLAB'
             JOIN item root ON root.workspace_id=c.workspace_id AND root.id=c.parent_item_id
                 AND root.kind='gitlab.project' AND root.removed_at IS NULL
             JOIN gitlab.project r ON r.provider_id=root.server_id AND CAST(r.native_id AS text)=root.native_id
@@ -386,20 +387,25 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
     record Times(@Nullable Instant createdAt, @Nullable Instant resolvedAt, boolean onCode) {}
 
     public Map<String, Times> times(Work work) {
-        var query = ItemKind.GITLAB_MERGE_REQUEST.equals(work.kind())
-                ? jdbc.sql("""
+        var query = ItemKind.GITLAB_MERGE_REQUEST.equals(work.kind()) ? jdbc.sql("""
                 SELECT 'note:' || c.native_id AS member,c.created_at,t.resolved_at,
                        c.new_path IS NOT NULL OR c.old_path IS NOT NULL AS on_code
                 FROM gitlab.note c JOIN gitlab.discussion t ON t.id=c.discussion_id
-                WHERE c.merge_request_id=? AND t.merge_request_id=?
-                """).params(work.row(), work.row())
-                : jdbc.sql("""
+                JOIN active_connection a ON a.provider_id=c.provider_id AND a.workspace_id=:workspace
+                  AND a.connection_id=:connection AND a.kind='GITLAB'
+                WHERE c.merge_request_id=:row AND t.merge_request_id=:row
+                """) : jdbc.sql("""
                 SELECT 'note:' || c.native_id AS member,c.created_at,t.resolved_at,
                        c.new_path IS NOT NULL OR c.old_path IS NOT NULL AS on_code
                 FROM gitlab.note c JOIN gitlab.discussion t ON t.id=c.discussion_id
-                WHERE c.issue_id=? AND t.issue_id=c.issue_id
-                """).param(work.row());
+                JOIN active_connection a ON a.provider_id=c.provider_id AND a.workspace_id=:workspace
+                  AND a.connection_id=:connection AND a.kind='GITLAB'
+                WHERE c.issue_id=:row AND t.issue_id=c.issue_id
+                """);
         return query
+                .param("workspace", work.receiver().workspaceId())
+                .param("connection", work.receiver().connectionId())
+                .param("row", work.row())
                 .query((row, index) -> Map.entry(
                         row.getString("member"),
                         new Times(instant(row, "created_at"), instant(row, "resolved_at"), row.getBoolean("on_code"))))

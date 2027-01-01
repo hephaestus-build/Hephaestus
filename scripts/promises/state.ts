@@ -308,10 +308,10 @@ export async function slackChannel(
 ): Promise<{ connection: string; channel: string }> {
 	const channel = `C${randomUUID().replaceAll("-", "").slice(0, 10).toUpperCase()}`;
 	const [row] = await query(
-		`INSERT INTO slack.channel (workspace_id, connection_id, slack_team_id, slack_channel_id, channel_name,
+		`INSERT INTO slack.channel (workspace_id, connection_id, server_id, slack_team_id, slack_channel_id, channel_name,
 			consent_state, created_at)
-		SELECT workspace_id, id, $2, $3, 'plans', 'ACTIVE', now() FROM connection
-		WHERE workspace_id = $1 AND kind = 'SLACK' AND state = 'ACTIVE'
+		SELECT workspace_id, connection_id, provider_id, $2, $3, 'plans', 'ACTIVE', now() FROM active_connection
+		WHERE workspace_id = $1 AND kind = 'SLACK' AND provider_team_id = $2
 		RETURNING connection_id`,
 		[workspace.id, team, channel],
 	);
@@ -338,14 +338,14 @@ export async function listedReaders({
 		`UPDATE gitlab.connected_project m SET visibility_class = 'RESTRICTED', proof_state = 'PROVEN',
 			proof_reason = 'READERS_LISTED', readers_synced_at = now(),
 			proof_connection_id = source.connection_id, proof_access_generation = source.repository_access_generation
-		FROM workspace_source_provider source WHERE source.workspace_id = m.workspace_id
+		FROM active_connection source WHERE source.workspace_id = m.workspace_id
 			AND source.connection_id = m.connection_id AND source.provider_id = m.provider_id AND m.workspace_id = $1`,
 		[id],
 	);
 	await query(
 		`INSERT INTO gitlab.project_access (workspace_id, connected_project_id, provider_id, reader_native_id)
 		SELECT m.workspace_id, m.id, source.provider_id, reader
-		FROM gitlab.connected_project m JOIN workspace_source_provider source USING (workspace_id, connection_id, provider_id)
+		FROM gitlab.connected_project m JOIN active_connection source USING (workspace_id, connection_id, provider_id)
 			CROSS JOIN unnest($2::bigint[]) AS reader
 		WHERE m.workspace_id = $1
 		ON CONFLICT DO NOTHING`,

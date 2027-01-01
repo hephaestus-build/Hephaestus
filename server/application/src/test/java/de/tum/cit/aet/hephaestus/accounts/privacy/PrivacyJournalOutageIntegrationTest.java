@@ -437,7 +437,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         var meters = new SimpleMeterRegistry();
         try {
-            var replicaWithoutBucket = new PrivacyJournalShipping(jdbc, mapper, Optional.empty(), meters);
+            var replicaWithoutBucket = new PrivacyJournalShipping(jdbc, mapper, Optional.empty(), meters, transactions);
             assertThat(replicaWithoutBucket.erasurePending(id)).isTrue();
             assertThat(replicaWithoutBucket.accountErasurePending(accountId)).isTrue();
             assertThatThrownBy(() -> new PrivacyJournalReply(replicaWithoutBucket).invoke(() -> {

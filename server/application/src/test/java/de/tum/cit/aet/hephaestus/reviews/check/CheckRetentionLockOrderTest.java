@@ -7,7 +7,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.FeedbackRetentionProperties;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -43,29 +42,31 @@ class CheckRetentionLockOrderTest extends BaseUnitTest {
         var check = mock(ReviewCheck.class);
         when(check.getReviewId()).thenReturn(review);
         when(check.getItemId()).thenReturn(11L);
-        when(checks.expiredUnreferencedIds(eq(WORKSPACE), any(), anyInt())).thenReturn(List.of(candidate));
+        when(checks.expiredIds(eq(WORKSPACE), any(), anyInt())).thenReturn(List.of(candidate));
         when(checks.findByWorkspaceIdAndIdIn(WORKSPACE, List.of(candidate))).thenReturn(List.of(check));
         when(reviews.lockByIdAndWorkspaceId(review, WORKSPACE)).thenReturn(Optional.of(mock(Review.class)));
         when(checks.lockInIdOrder(eq(WORKSPACE), any())).thenReturn(List.of(candidate));
-        when(checks.withoutFeedbackBasis(eq(WORKSPACE), any())).thenReturn(List.of(candidate));
+        when(checks.stillExpired(eq(WORKSPACE), any(), any())).thenReturn(List.of(candidate));
+        var erasure = mock(FeedbackErasure.class);
         var service = new CheckRetentionService(
                 reviews,
                 checks,
                 problems,
                 items,
-                mock(FeedbackErasure.class),
-                new FeedbackRetentionProperties(Duration.ofDays(400)),
+                erasure,
+                mock(OwnerScope.class),
                 new Retention(24, 90),
                 mock(PlatformTransactionManager.class),
                 Clock.systemUTC());
 
         service.purgeWorkspace(WORKSPACE, Instant.now());
 
-        var order = inOrder(reviews, items, checks);
+        var order = inOrder(reviews, items, checks, erasure);
         order.verify(reviews).lockByIdAndWorkspaceId(review, WORKSPACE);
         order.verify(items).lock(WORKSPACE, 11L);
         order.verify(checks).lockInIdOrder(eq(WORKSPACE), any());
-        order.verify(checks).withoutFeedbackBasis(eq(WORKSPACE), any());
-        order.verify(checks).deleteWithoutFeedbackBasis(eq(WORKSPACE), any());
+        order.verify(erasure).holdPlans(eq(WORKSPACE), any());
+        order.verify(checks).stillExpired(eq(WORKSPACE), any(), any());
+        order.verify(checks).deleteExpired(eq(WORKSPACE), any());
     }
 }

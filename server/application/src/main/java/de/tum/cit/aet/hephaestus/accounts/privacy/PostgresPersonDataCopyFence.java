@@ -203,7 +203,8 @@ public class PostgresPersonDataCopyFence implements PersonDataCopyFence {
     }
 
     private void requireReadCommitted() {
-        if (!"read committed".equals(jdbc.queryForObject("SELECT current_setting('transaction_isolation')", String.class)))
+        if (!"read committed"
+                .equals(jdbc.queryForObject("SELECT current_setting('transaction_isolation')", String.class)))
             throw new IllegalStateException("Copy admission requires a READ_COMMITTED transaction");
     }
 

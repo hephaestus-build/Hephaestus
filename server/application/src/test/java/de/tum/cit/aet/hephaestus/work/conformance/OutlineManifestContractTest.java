@@ -20,12 +20,10 @@ import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.Outline
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook.OutlineSubjectParser;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
-import de.tum.cit.aet.hephaestus.work.docs.item.DocumentContentSource;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineDocumentAccess;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineDocumentPermission;
-import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineDocumentProjector;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.item.DocumentItemSource;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.manifest.OutlineManifest;
@@ -34,7 +32,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import tools.jackson.databind.ObjectMapper;
 
 /**
  * Constructed as enabled: the suite's rules are about wiring a disabled deployment lacks, not about
@@ -96,13 +93,7 @@ class OutlineManifestContractTest extends ReadOnlyManifestContractTest implement
                 mock(People.class),
                 removals,
                 new OutlineOriginPolicy(Set.of(origin())));
-        var reader = new DocumentItemSource(
-                documents,
-                mock(OutlineDocumentProjector.class),
-                mock(DocumentContentSource.class),
-                new ObjectMapper(),
-                connections,
-                permission);
+        var reader = new DocumentItemSource(documents, connections, permission);
         return new Read(
                 reader,
                 DocumentEvents.DOCUMENT,

@@ -72,7 +72,7 @@ public class SlackThreadEventScheduler {
 
     @Bean
     @ConditionalOnEvaluation
-    EvaluationClockStep slackThreadClockStep(ObjectProvider<SlackThreadEventScheduler> schedule) {
+    static EvaluationClockStep slackThreadClockStep(ObjectProvider<SlackThreadEventScheduler> schedule) {
         return instant -> schedule.getObject().sweepNow();
     }
 

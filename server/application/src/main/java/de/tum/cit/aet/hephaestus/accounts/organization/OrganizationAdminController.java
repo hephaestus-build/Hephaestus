@@ -66,8 +66,8 @@ public class OrganizationAdminController {
             @RequestParam @NotBlank @Size(max = 512) String baseUrl,
             @RequestParam @NotBlank @Size(max = 255) String username) {
         var profile = lookup.lookup(IdentityProviderType.valueOf(type.name()), baseUrl, username);
-        return ResponseEntity.ok(new FirstAdminCandidateDTO(
-                profile.subject(), profile.username(), profile.name(), profile.avatarUrl()));
+        return ResponseEntity.ok(
+                new FirstAdminCandidateDTO(profile.subject(), profile.username(), profile.name(), profile.avatarUrl()));
     }
 
     @GetMapping("/{id}/first-admin")

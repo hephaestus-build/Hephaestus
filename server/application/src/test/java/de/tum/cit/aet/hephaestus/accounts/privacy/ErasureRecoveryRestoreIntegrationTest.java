@@ -52,7 +52,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredMemberships;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredNamespaceErasures;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredPeople;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredPersonalContextGrants;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredRecordDeletions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredRepositoryRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredResearch;
@@ -82,10 +81,9 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitH
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackBasisRepository;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackConversation;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackDirectChanges;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelErasure;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackRetentionPurger;
@@ -95,11 +93,13 @@ import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.StoredChecks;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.testconfig.DatabaseTestUtils;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
 import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
@@ -310,10 +310,14 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     private CheckRepository checks;
 
     @Autowired
-    private FeedbackRepository feedbacks;
+    private FeedbackResponseRepository responses;
 
     @Autowired
-    private FeedbackBasisRepository feedbackBases;
+    private StoredChecks stored;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @Autowired
     private LoginProviderService loginProviders;
@@ -977,21 +981,24 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                         address,
                         workspace.getId(),
                         ownerAccount);
-        var held = new HashSet<>(Set.of(ts));
+        var conversation = UUID.nameUUIDFromBytes((workspace.getId() + "/T-restore").getBytes(StandardCharsets.UTF_8));
+        var place = UUID.nameUUIDFromBytes((conversation + "/D-restore/" + ts).getBytes(StandardCharsets.UTF_8))
+                .toString();
+        var held = new HashSet<>(Set.of(place));
         doAnswer(call -> {
                     assertThat(call.<String>getArgument(2)).isEqualTo("session:" + address);
                     var input = call.<JsonNode>getArgument(5).required("body");
                     assertThat(input.required("kind").asString()).isEqualTo("unsaid");
-                    assertThat(input.at("/surface/connection").asString()).isEqualTo("T-restore");
-                    assertThat(input.at("/surface/channel").asString()).isEqualTo("D-restore");
+                    assertThat(input.at("/surface/conversation").asString()).isEqualTo(conversation.toString());
+                    assertThat(input.at("/surface/place").asString()).isEqualTo(place);
                     held.remove(input.required("nativeId").asString());
                     return mapper.readTree("{\"ok\":true,\"value\":{\"position\":1}}");
                 })
                 .when(beans.getBean(RuntimeClient.class))
                 .post(eq("event"), anyLong(), anyString(), anyString(), anyString(), any());
         var backup = Backup.of(jdbc, workspace.getId());
-        beans.getBean(SlackConversation.class)
-                .revise(workspace.getId(), new SlackConversation.Message("T-restore", "D-restore", ts), "", null, null);
+        beans.getBean(SlackDirectChanges.class)
+                .changed(workspace.getId(), "T-restore", "D-restore", ts, SlackDirectChanges.Change.DELETE);
         assertThat(held).isEmpty();
         var fact = jdbc.queryForMap(
                 "SELECT entry_id, recorded_at, refs::text AS refs FROM privacy_journal"
@@ -999,7 +1006,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 ts);
 
         backup.restore();
-        held.add(ts);
+        held.add(place);
         recover("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"entryId":"%s","kind":"SLACK_MESSAGE_CHANGED","recordedAt":"%s","refs":%s}]}
@@ -1068,10 +1075,11 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         String root = "1700000010.000100";
         String reply = "1700000011.000100";
         jdbc.update(
-                "INSERT INTO slack.channel (workspace_id, connection_id, slack_team_id, slack_channel_id, consent_state,"
+                "INSERT INTO slack.channel (workspace_id, server_id, connection_id, slack_team_id, slack_channel_id, consent_state,"
                         + " consent_announced_at, created_at)"
-                        + " VALUES (?, ?, 'T-restore', 'C-restore', 'ACTIVE', '2023-11-01T00:00:00Z', '2023-11-01T00:00:00Z')",
+                        + " VALUES (?, ?, ?, 'T-restore', 'C-restore', 'ACTIVE', '2023-11-01T00:00:00Z', '2023-11-01T00:00:00Z')",
                 ws,
+                WorkFixtures.slackServer(ws),
                 slack.getId());
         long first = slackMessage(root, "Words of the first message");
         long stored = slackMessage(reply, "Words of a reply");
@@ -1142,9 +1150,10 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldEraseAgainASlackChannelThatARestoreBroughtBack() throws Exception {
         jdbc.update(
-                "INSERT INTO slack.channel (workspace_id, connection_id, slack_team_id, slack_channel_id, consent_state, created_at)"
-                        + " VALUES (?, ?, 'T-restore', 'C-erased', 'ACTIVE', '2025-12-31T00:00:00Z')",
+                "INSERT INTO slack.channel (workspace_id, server_id, connection_id, slack_team_id, slack_channel_id, consent_state, created_at)"
+                        + " VALUES (?, ?, ?, 'T-restore', 'C-erased', 'ACTIVE', '2025-12-31T00:00:00Z')",
                 workspace.getId(),
+                WorkFixtures.slackServer(workspace.getId()),
                 WorkFixtures.active(workspace.getId(), ThreadEvents.THREAD));
         // A session could look at a channel that had consent, so the erasure also covers the looks still open after it.
         jdbc.update(
@@ -1191,9 +1200,10 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldEndAgainWhatASessionSaidAfterSlackDeletedTheChannel() throws Exception {
         jdbc.update(
-                "INSERT INTO slack.channel (workspace_id, connection_id, slack_team_id, slack_channel_id, consent_state, created_at)"
-                        + " VALUES (?, ?, 'T-restore', 'C-erased', 'ACTIVE', '2025-12-31T00:00:00Z')",
+                "INSERT INTO slack.channel (workspace_id, server_id, connection_id, slack_team_id, slack_channel_id, consent_state, created_at)"
+                        + " VALUES (?, ?, ?, 'T-restore', 'C-erased', 'ACTIVE', '2025-12-31T00:00:00Z')",
                 workspace.getId(),
+                WorkFixtures.slackServer(workspace.getId()),
                 WorkFixtures.active(workspace.getId(), ThreadEvents.THREAD));
         jdbc.update(
                 "INSERT INTO slack.channel_consent_event (workspace_id, slack_channel_id, to_state, created_at)"
@@ -1239,11 +1249,15 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     @Test
     void shouldPreserveTheNewConsentPeriodWhenTheSameChannelErasureReplays() throws Exception {
-        jdbc.update("""
+        jdbc.update(
+                """
                 INSERT INTO slack.channel
-                    (workspace_id, connection_id, slack_team_id, slack_channel_id, consent_state, created_at)
-                VALUES (?, ?, 'T-restore', 'C-erased', 'ACTIVE', '2025-12-31T00:00:00Z')
-                """, workspace.getId(), WorkFixtures.active(workspace.getId(), ThreadEvents.THREAD));
+                    (workspace_id, server_id, connection_id, slack_team_id, slack_channel_id, consent_state, created_at)
+                VALUES (?, ?, ?, 'T-restore', 'C-erased', 'ACTIVE', '2025-12-31T00:00:00Z')
+                """,
+                workspace.getId(),
+                WorkFixtures.slackServer(workspace.getId()),
+                WorkFixtures.active(workspace.getId(), ThreadEvents.THREAD));
         long earlier = slackMessage("1700000003.000300", "Earlier consent");
         jdbc.update("UPDATE slack.message SET slack_channel_id = 'C-erased' WHERE id = ?", earlier);
         String manifest = """
@@ -1483,14 +1497,12 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long stayingWaiting = waitingSlackEventBy("T-restore", "U-staying");
         long otherTeam = waitingSlackEventBy("T-other", "U-opted-out");
         long thread = slackThread("1700000203." + System.nanoTime() % 1_000_000, linked);
-        var conversation = SlackThreadTestSupport.seedBoundConversation(
+        var conversation = SlackThreadTestSupport.seedThreadCheck(
                 reviews,
                 assignments,
                 reviewItems,
-                jdbc,
-                checks,
-                feedbacks,
-                feedbackBases,
+                fixtureRows,
+                stored,
                 workspace.getId(),
                 SlackThreadTestSupport.newPractice(practiceVersions, workspace, "restore-practice"),
                 thread,
@@ -1504,8 +1516,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(slackMessagesOf("U-opted-out"))
                 .as("the restore brought the words back")
                 .isOne();
-        assertThat(feedbacks.findById(conversation.feedbackId()))
-                .as("the restore brought the conversation feedback back")
+        assertThat(responses.findById(conversation.responseId()))
+                .as("the restore brought the response back")
                 .isPresent();
 
         recover(manifest);
@@ -1525,8 +1537,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                         workspace.getId()))
                 .as("the opt-outs are stored again, so ingestion skips the participants")
                 .containsExactlyInAnyOrder("U-opted-out", "U-also-opted-out");
-        assertThat(feedbacks.findById(conversation.feedbackId()))
-                .as("the feedback about the linked account is erased, as the live opt-out erases it")
+        assertThat(responses.findById(conversation.responseId()))
+                .as("the response by the linked account is erased, as the live opt-out erases it")
                 .isEmpty();
         assertThat(checks.findById(conversation.checkId())).isEmpty();
         assertThat(threadParticipants(thread))
@@ -1569,14 +1581,12 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         jdbc.update("UPDATE identity SET disabled_at = now() WHERE provider_user_key = 'U-disconnected'"
                 + " AND provider_team_id = 'T-restore'");
         long thread = slackThread("1700000303." + System.nanoTime() % 1_000_000, linked);
-        var conversation = SlackThreadTestSupport.seedBoundConversation(
+        var conversation = SlackThreadTestSupport.seedThreadCheck(
                 reviews,
                 assignments,
                 reviewItems,
-                jdbc,
-                checks,
-                feedbacks,
-                feedbackBases,
+                fixtureRows,
+                stored,
                 workspace.getId(),
                 SlackThreadTestSupport.newPractice(practiceVersions, workspace, "restore-off"),
                 thread,
@@ -1589,7 +1599,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
         recover(manifest);
 
-        assertThat(feedbacks.findById(conversation.feedbackId())).isEmpty();
+        assertThat(responses.findById(conversation.responseId())).isEmpty();
         assertThat(checks.findById(conversation.checkId())).isEmpty();
         assertThat(threadParticipants(thread)).doesNotContain(linked);
     }
@@ -2996,7 +3006,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     private boolean admits(ScmCaptureConsent consent, User developer) {
         return Boolean.TRUE.equals(new TransactionTemplate(transactions)
-                .execute(status -> consent.admits(
+                .execute(status -> consent.mayRead(
                         consent.contributorsFor(List.of(developer)).apply(developer))));
     }
 
@@ -3061,22 +3071,29 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     void shouldRevokeRestoredSlackGrantsEvenWithoutLaterFacts() throws Exception {
         var slack = ConnectionFixtures.slack(workspace.getId(), new SlackConfig("T-restore", null, null));
         long connectionId = Objects.requireNonNull(connections.save(slack).getId());
-        long grant = Objects.requireNonNull(
-                jdbc.queryForObject("""
-                INSERT INTO slack.personal_context_grant
-                    (workspace_id,account_id,connection_id,team_id,slack_user_id,generation,terms_version,granted_at)
-                VALUES (?,?,?,'T-restore','UTARGET',1,1,now()) RETURNING id
-                """, Long.class, workspace.getId(), ownerAccount, connectionId));
+        WorkspaceTestFixtures.inWorkspace(
+                fixtureRows,
+                workspace.getId(),
+                rows -> assertThat(rows.update("""
+                INSERT INTO slack.direct_message_grant
+                    (workspace_id,account_id,connection_id,slack_user_id,granted_at)
+                VALUES (?,?,?,'UTARGET',now())
+                """, workspace.getId(), ownerAccount, connectionId))
+                        .isOne());
 
         recover("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":true,"facts":[]}
                 """);
 
-        assertThat(jdbc.queryForObject(
-                        "SELECT revoked_at IS NOT NULL FROM slack.personal_context_grant WHERE id=?",
-                        Boolean.class,
-                        grant))
-                .isTrue();
+        WorkspaceTestFixtures.inWorkspace(
+                fixtureRows,
+                workspace.getId(),
+                rows -> assertThat(rows.queryForObject(
+                                "SELECT count(*) FROM slack.direct_message_grant WHERE workspace_id=? AND account_id=?",
+                                Long.class,
+                                workspace.getId(),
+                                ownerAccount))
+                        .isZero());
     }
 
     /** No fact names a withdrawn confirmation, so a recovery asks each person again. */
@@ -3388,9 +3405,10 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long edited = slackMessage("1700000001.000100", "Words before the edit");
         long deleted = slackMessage("1700000002.000200", "Words before the delete");
         jdbc.update(
-                "INSERT INTO slack.channel (workspace_id, connection_id, slack_team_id, slack_channel_id, consent_state, created_at)"
-                        + " VALUES (?, ?, 'T-restore', 'C-erased', 'ACTIVE', '2025-12-31T00:00:00Z')",
+                "INSERT INTO slack.channel (workspace_id, server_id, connection_id, slack_team_id, slack_channel_id, consent_state, created_at)"
+                        + " VALUES (?, ?, ?, 'T-restore', 'C-erased', 'ACTIVE', '2025-12-31T00:00:00Z')",
                 workspace.getId(),
+                WorkFixtures.slackServer(workspace.getId()),
                 WorkFixtures.active(workspace.getId(), ThreadEvents.THREAD));
         long inChannel = slackMessage("1700000003.000300", "Words in a channel that is later erased");
         jdbc.update("UPDATE slack.message SET slack_channel_id = 'C-erased' WHERE id = ?", inChannel);
@@ -3860,7 +3878,6 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                                     beans.getBean(RestoredSlackChannelErasures.class),
                                     beans.getBean(RestoredSlackMessageChanges.class),
                                     beans.getBean(RestoredAccounts.class),
-                                    beans.getBean(RestoredPersonalContextGrants.class),
                                     new RecoveryPeople(
                                             resolver,
                                             beans.getBean(Removals.class),

@@ -16,9 +16,9 @@ export const getOwnDeliveredWorkFeedbackQueryKey = (
 ) => createQueryKey("getOwnDeliveredWorkFeedback", options, false, ["Practice feedback"]);
 
 /**
- * The caller's recorded feedback comments on this work
+ * Your feedback comments on this work
  *
- * Read-only metadata for up to 50 in-context pieces of feedback addressed to the caller with recorded provider comments, newest delivery first. Uses the exact connected-provider work lookup. Only recorded successful deliveries are included, even when the remaining delivery failed. Incomplete reviews omit draft practice metadata. No bodies, private conversations or replaced feedback; admin status does not broaden the recipient. Permalinks are recorded provider links, not live existence checks.
+ * Up to 50 Findings with confirmed comments that Hephaestus can still read on this work, newest first. The response omits comment text and personal conversations.
  */
 export const getOwnDeliveredWorkFeedbackOptions = (
 	options: Options<GetOwnDeliveredWorkFeedbackData>,

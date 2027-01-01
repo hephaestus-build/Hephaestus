@@ -38,6 +38,23 @@ function serveWorkspace() {
 	serve("get", "*/workspaces/acme/connections", ok([]));
 }
 const id = "c07c38f8-382e-4110-ac85-040b5f712ef4";
+function serveScope(page: string) {
+	if (page === workspace) {
+		serveWorkspace();
+	}
+	if (page === organization) {
+		serve("get", "*/user", ok({ ...currentUser, appRole: "USER", roles: ["organization_admin"] }));
+	}
+}
+function signature(required: boolean) {
+	return required ? { nativeAppId: "A001", signingSecret: "test-signature" } : {};
+}
+async function enterSigningSecret(user: ReturnType<typeof userEvent.setup>, required: boolean) {
+	if (required) {
+		await user.type(screen.getByLabelText("App ID"), "A001");
+		await user.type(screen.getByLabelText("Signing secret"), "test-signature");
+	}
+}
 const cases = [
 	{
 		page: instance,
@@ -74,10 +91,10 @@ describe("Integration app settings", () => {
 			const app = { id, kind, serverUrl, enabled: true, allowed: false, clientId: "test-client" };
 			const path = "*/admin/installation-apps";
 			const list = serve("get", path, ok([app]));
-			const allow = serve("put", path + "/" + id, signInAgain);
+			const allow = serve("put", `${path}/${id}`, signInAgain);
 			const withdraw = serve(
 				"delete",
-				path + "/" + id,
+				`${path}/${id}`,
 				failed(409, { detail: "The app changed." }),
 			);
 			renderRouteAt(organization);
@@ -109,13 +126,7 @@ describe("Integration app settings", () => {
 		"registers and withdraws $title at the selected scope",
 		async ({ page, path, title, kind, serverUrl }) => {
 			const user = userEvent.setup();
-			if (page === workspace) serveWorkspace();
-			if (page === organization)
-				serve(
-					"get",
-					"*/user",
-					ok({ ...currentUser, appRole: "USER", roles: ["organization_admin"] }),
-				);
+			serveScope(page);
 			const signingSecret = kind === "SLACK";
 			const providers = [
 				{ kind, serverUrls: [serverUrl], signingSecret, scopes: ["read"], optionalScopes: [] },
@@ -134,21 +145,14 @@ describe("Integration app settings", () => {
 			};
 			const list = serve("get", path, ok({ providers, apps: [] }));
 			const create = serve("post", path, signInAgain);
-			const update = serve("patch", path + "/" + id, failed(409, { detail: "The app changed." }));
+			const update = serve("patch", `${path}/${id}`, failed(409, { detail: "The app changed." }));
 			const client = renderRouteAt(page);
 			await user.click(
-				await screen.findByRole(
-					"button",
-					{ name: "Register " + title + " app" },
-					ROUTE_RENDER_WAIT,
-				),
+				await screen.findByRole("button", { name: `Register ${title} app` }, ROUTE_RENDER_WAIT),
 			);
 			await user.type(screen.getByLabelText("Client ID"), "example-client");
 			await user.type(screen.getByLabelText("Client secret"), "test-credential");
-			if (signingSecret) {
-				await user.type(screen.getByLabelText("App ID"), "A001");
-				await user.type(screen.getByLabelText("Signing secret"), "test-signature");
-			}
+			await enterSigningSecret(user, signingSecret);
 			const submit = screen.getByRole("button", { name: "Register app" });
 			await user.click(submit);
 			await dismissConfirmAccess();
@@ -163,7 +167,7 @@ describe("Integration app settings", () => {
 				clientId: "example-client",
 				clientSecret: "test-credential",
 				optionalScopes: [],
-				...(signingSecret ? { nativeAppId: "A001", signingSecret: "test-signature" } : {}),
+				...signature(signingSecret),
 			});
 			expect(
 				JSON.stringify(

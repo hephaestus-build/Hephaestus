@@ -139,11 +139,18 @@ export interface SlackTurnState {
 	post: string | null;
 }
 
-/** The `ts` in the receipt that the outbox keeps of the reply; null while the outbox has none. */
-export function slackReplyTs(receipt: string): string | null {
-	return receipt.trim() === ""
-		? null
-		: asString(asRecord(parseJson(receipt), "Slack receipt").ts, "Slack receipt ts");
+/** The personal session uses the place and revision as the request ID for this turn. */
+export function slackReceipt(row: string) {
+	if (!row.trim()) {
+		return null;
+	}
+	const receipt = asRecord(parseJson(row), "personal delivery");
+	const place = asString(receipt.place, "Slack place");
+	const revision = asString(receipt.revision, "Slack revision");
+	return {
+		requestId: `direct:${place}/${revision}`,
+		replyTs: receipt.ts === null ? null : asString(receipt.ts, "Slack receipt ts"),
+	};
 }
 
 /** The owner sees this delivery once Slack confirmed the post. */

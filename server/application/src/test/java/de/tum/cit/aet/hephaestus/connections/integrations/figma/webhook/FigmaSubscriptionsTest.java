@@ -4,13 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.RemovalCredentials;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials.StoredCredential;
+import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.OAuthToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderResource;
@@ -23,6 +26,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSetup.Plan;
 import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSetup.Reason;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaScopes;
+import de.tum.cit.aet.hephaestus.connections.integrations.figma.client.FigmaWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.connection.FigmaConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.figma.connection.FigmaHeldResources;
 import java.time.Instant;
@@ -41,7 +45,8 @@ class FigmaSubscriptionsTest {
     private static final String ENDPOINT = "https://work.example/webhooks/figma/registered";
     private final JsonMapper json = JsonMapper.builder().build();
     private final FigmaScopes scopes = mock();
-    private final ConnectionService connections = mock();
+    private final StoredCredentials connections = mock();
+    private final ConnectionFencingToken expected = new ConnectionFencingToken(2, IntegrationKind.FIGMA, 3, 7);
     private final FigmaWebhookClient client = mock();
     private final InstanceWebhooks instance = mock();
     private final FigmaDeliveries deliveries =
@@ -85,13 +90,9 @@ class FigmaSubscriptionsTest {
 
     @Test
     void deselectingOneFileKeepsBothSubscriptionsOnTheOtherAndRejectsAnOldBinding() {
-        var connection = mock(Connection.class);
-        when(connection.getKind()).thenReturn(IntegrationKind.FIGMA);
-        when(connection.getState()).thenReturn(ConnectionState.ACTIVE);
-        when(connection.getLifecycleGeneration()).thenReturn(3L, 4L);
-        when(connection.getCredentialsGeneration()).thenReturn(7L);
-        when(connections.findInWorkspace(1, 2)).thenReturn(Optional.of(connection));
-        when(connections.findAccessToken(1, 2)).thenReturn(Optional.of(grant));
+        when(connections.require(1, expected, IntegrationKind.FIGMA, ConnectionPurpose.WORK))
+                .thenReturn(new StoredCredential(mock(), grant))
+                .thenThrow(new ConnectionEndedException(1));
         when(scopes.selected(new Receiver(1, 2))).thenReturn(Map.of(selection, "file:abc"));
         live("100", "abc", "FILE_COMMENT");
         live("101", "abc", "FILE_UPDATE");
@@ -103,6 +104,15 @@ class FigmaSubscriptionsTest {
             assertThat(plan.create()).isEmpty();
         });
         assertThat(setup.plan(binding, true)).isEqualTo(new Plan.Keep(Reason.NOT_USABLE));
+    }
+
+    @Test
+    void neverReadsWebhooksWithAnotherAppsGrant() {
+        var other = new OAuthToken(UUID.randomUUID(), "access", "renew", Instant.MAX);
+        when(connections.require(1, expected, IntegrationKind.FIGMA, ConnectionPurpose.WORK))
+                .thenReturn(new StoredCredential(mock(), other));
+        assertThat(setup.plan(binding, true)).isEqualTo(new Plan.Keep(Reason.NOT_USABLE));
+        verifyNoInteractions(client);
     }
 
     @Test
