@@ -12,18 +12,23 @@ import { usePendingSpinner } from "@/lib/use-pending-spinner";
  * Keep the label the same in both states. While a change is pending the switch keeps focus
  * and refuses another change. The spinner appears inside the thumb after a second.
  *
+ * A `muted` switch shows its value without the active colour and stays usable. Say in words beside
+ * it why its value has no effect now.
+ *
  * [APG switch](https://www.w3.org/WAI/ARIA/apg/patterns/switch/) · [UI SDK](https://ui-sdk.dev/docs/react/components/switch)
  */
 function Switch({
 	className,
 	size = "default",
 	pending = false,
+	muted = false,
 	readOnly = false,
 	...props
 }: Omit<ComponentProps<typeof SwitchPrimitive>, "className"> & {
 	className?: string;
 	size?: "sm" | "default";
 	pending?: boolean;
+	muted?: boolean;
 }) {
 	const showSpinner = usePendingSpinner(pending);
 	// Grow only the block axis to keep a 24 px target without covering a label or widening the page.
@@ -31,7 +36,8 @@ function Switch({
 		<SwitchPrimitive
 			data-size={size}
 			className={cn(
-				"peer group/switch relative inline-flex shrink-0 items-center rounded-full border-2 border-transparent transition-colors outline-none after:absolute after:inset-x-0 after:-inset-y-1.5 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus-halo group-has-[>[data-slot=field]]/field-label:focus-visible:ring-0 group-has-[>[data-slot=field]]/field-label:focus-visible:not-aria-invalid:border-transparent aria-invalid:border-destructive data-[size=default]:h-5 data-[size=default]:w-9 data-[size=sm]:h-4 data-[size=sm]:w-7 data-checked:bg-primary data-unchecked:bg-control-edge data-disabled:cursor-not-allowed data-disabled:opacity-50",
+				"peer group/switch relative inline-flex shrink-0 items-center rounded-full border-2 border-transparent transition-colors outline-none after:absolute after:inset-x-0 after:-inset-y-1.5 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus-halo group-has-[>[data-slot=field]]/field-label:focus-visible:ring-0 group-has-[>[data-slot=field]]/field-label:focus-visible:not-aria-invalid:border-transparent aria-invalid:border-destructive data-[size=default]:h-5 data-[size=default]:w-9 data-[size=sm]:h-4 data-[size=sm]:w-7 data-unchecked:bg-control-edge data-disabled:cursor-not-allowed data-disabled:opacity-50",
+				muted ? "data-checked:bg-muted-foreground" : "data-checked:bg-primary",
 				className,
 			)}
 			readOnly={readOnly || pending}

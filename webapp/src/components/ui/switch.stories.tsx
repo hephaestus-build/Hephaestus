@@ -23,6 +23,7 @@ const meta = preview.meta({
 		disabled: false,
 		readOnly: false,
 		pending: false,
+		muted: false,
 		onCheckedChange: fn(),
 	},
 	argTypes: { size: { control: "inline-radio", options: ["sm", "default"] } },
@@ -113,4 +114,26 @@ export const Disabled = meta.story({
 		await expect(control).not.toHaveFocus();
 		await expect(args.onCheckedChange).not.toHaveBeenCalled();
 	},
+});
+
+/** The value shows without the active colour, and the switch still changes it. */
+export const Muted = meta.story({
+	args: { muted: true, defaultChecked: true },
+	play: async ({ args, canvas, userEvent }) => {
+		const control = canvas.getByRole("switch", { checked: true });
+		await expect(getComputedStyle(control).backgroundColor).toBe(
+			themeColor(control, "muted-foreground"),
+		);
+		await userEvent.click(control);
+		await expect(control).not.toBeChecked();
+		await expect(getComputedStyle(control).backgroundColor).toBe(
+			themeColor(control, "control-edge"),
+		);
+		await expect(args.onCheckedChange).toHaveBeenCalledOnce();
+	},
+});
+
+export const MutedDarkMode = meta.story({
+	...Muted.input,
+	globals: { theme: "dark" },
 });
