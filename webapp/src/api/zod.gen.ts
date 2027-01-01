@@ -7746,6 +7746,14 @@ export const zConversationLink = z.object({
 	text: z.string().optional(),
 });
 
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoAdmittedWorkItem = z.object({
+	content: z.array(zAdmittedWorkItem),
+	nextCursor: z.string().optional(),
+});
+
 export const zFigJamBoardRow = z.object({
 	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	extent: zCapturedExtent,
@@ -7780,16 +7788,6 @@ export const zFigJamDetail = z.object({
 	sections: z.array(zFigJamSection),
 	submittedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	submittedBy: zVisibleReference.optional(),
-});
-
-export const zFigmaFileList = z.object({
-	files: z.array(zAdmittedWorkItem),
-	incomplete: z.boolean().optional(),
-	nextOffset: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.optional(),
 });
 
 export const zOutlineComment = z.object({
