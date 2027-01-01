@@ -115,11 +115,16 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
     @Transactional
     @Nullable
     public PullRequest process(GitHubPullRequestDTO dto, ProcessingContext context) {
-        return processEdited(dto, Set.of(), context);
+        return storeAndReport(dto, Set.of(), context);
     }
 
     @Transactional
     public @Nullable PullRequest processEdited(
+            GitHubPullRequestDTO dto, Set<String> fields, ProcessingContext context) {
+        return storeAndReport(dto, fields, context);
+    }
+
+    private @Nullable PullRequest storeAndReport(
             GitHubPullRequestDTO dto, Set<String> fields, ProcessingContext context) {
         PullRequest pr = processInternal(dto, null, context, Set.of(), false);
         if (pr != null

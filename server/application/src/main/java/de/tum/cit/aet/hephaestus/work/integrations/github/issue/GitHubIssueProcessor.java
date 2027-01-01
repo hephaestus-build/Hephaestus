@@ -110,11 +110,15 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
             case "milestoned", "demilestoned" -> Set.of("milestone");
             default -> Set.of();
         };
-        return processEdited(dto, fields, context);
+        return storeAndReport(dto, fields, context);
     }
 
     @Transactional
     public @Nullable Issue processEdited(GitHubIssueDTO dto, Set<String> fields, ProcessingContext context) {
+        return storeAndReport(dto, fields, context);
+    }
+
+    private @Nullable Issue storeAndReport(GitHubIssueDTO dto, Set<String> fields, ProcessingContext context) {
         Processed processed = processInternal(dto, context, true, true);
         if (processed == null) return null;
         Issue issue = processed.issue();

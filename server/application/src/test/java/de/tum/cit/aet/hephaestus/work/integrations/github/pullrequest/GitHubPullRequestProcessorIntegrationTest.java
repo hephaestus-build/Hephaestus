@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.MilestoneRep
 import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.dto.GitHubMilestoneDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.GitHubBranchRefDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.GitHubPullRequestDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
@@ -1355,7 +1356,7 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest impl
                     null,
                     null,
                     null,
-                    null,
+                    new GitHubBranchRefDTO("topic", "b".repeat(40), null),
                     null,
                     null,
                     null, // reviewDecision

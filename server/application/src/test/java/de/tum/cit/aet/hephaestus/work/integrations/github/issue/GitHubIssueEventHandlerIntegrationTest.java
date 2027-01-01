@@ -346,7 +346,7 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                             reopened.issueType(),
                             reopened.changes()));
             assertThat(Objects.requireNonNull(eventListener
-                                    .inRepository(ScmDomainEvent.IssueUpdated.class, testRepository.getId())
+                                    .inRepository(ScmDomainEvent.IssueReopened.class, testRepository.getId())
                                     .getFirst()
                                     .context())
                             .actorUserId())
