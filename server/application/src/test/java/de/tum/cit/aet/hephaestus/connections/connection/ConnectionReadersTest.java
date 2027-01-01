@@ -26,7 +26,7 @@ class ConnectionReadersTest {
         when(readers.bind(1, 3, 5, ItemReaders.Purpose.VIEW)).thenReturn(one);
         when(readers.bind(1, 3, 6, ItemReaders.Purpose.VIEW)).thenReturn(two);
         when(one.visibility(target)).thenReturn(Optional.of("full"));
-        when(two.visibility(target)).thenReturn(Optional.of("full"), Optional.of("redacted"), Optional.empty());
+        when(two.visibility(target)).thenReturn(Optional.of("full")).thenReturn(Optional.of("redacted")).thenReturn(Optional.empty());
         var audience = ConnectionReaders.sharing(origin, destination, readers);
         assertThat(audience.covers(3, target, "full", true, true)).isFalse();
         when(origin.audience(destination)).thenReturn(Optional.of(Set.of(5L, 6L)));

@@ -66,7 +66,7 @@ class ItemEvidenceTest {
     private final ItemReaders bindings = mock(ItemReaders.class);
     private final ItemEvidence evidence = new ItemEvidence(bindings, index, fence, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), objects);
     private final NotebookProvider provider = spy(new NotebookProvider(new HashMap<>(Map.of("3", new Note(
-            "3", "book", "author", "The @chosen words" + " ".repeat(1100), Instant.EPOCH, "v1", true)), mock(NotebookTables.class));
+            "3", "book", "author", "The @chosen words" + " ".repeat(1100), Instant.EPOCH, "v1", true))), mock(NotebookTables.class)));
     private long blocked = -1;
     private boolean crash;
 
