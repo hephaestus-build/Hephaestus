@@ -218,6 +218,19 @@ const installation = {
 
 /** Instance administration: every page under `/admin`. */
 export const instanceHandlers = [
+	http.get("*/admin/installation-apps", () =>
+		HttpResponse.json([
+			{
+				id: "f1653b3d-a2f4-4df2-af93-28bcfbd2b1ad",
+				kind: "SLACK",
+				serverUrl: "https://slack.com",
+				clientId: "test-client",
+				enabled: true,
+				allowed: false,
+			},
+		]),
+	),
+	http.get("*/admin/integration-apps", () => HttpResponse.json({ apps: [], providers: [] })),
 	http.get("*/admin/settings/silent-mode", () =>
 		HttpResponse.json({ engaged: false, etag: '"1"' }),
 	),
