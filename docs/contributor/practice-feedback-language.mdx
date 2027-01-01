@@ -389,9 +389,9 @@ The page checks the receipt and the current access to the work.
 A plan alone cannot supply the words.
 A private answer leaves the decision to comment on the work open.
 
-A disagreement does not change a Check or a standing by itself.
+A disagreement alone does not change a Check.
 It closes the card on the developer's practice page without resolving the feedback (`FeedbackClosedBy.DISAGREED`). Taking it back opens the card again, unless something else also closed it.
-The next review, the standings, the trends and the list of profile changes do not read this closure. Only the developer's own number of open cards leaves the card out.
+Closing the card does not change the criterion status. Only the developer's own number of open cards leaves the card out.
 
 With a disagreement, the developer can also remove the copies on the reviewed work that rest on a problem of the card.
 A **removal** is no withdrawal: it records no feedback decision, and nobody can restore the copy.
@@ -410,7 +410,7 @@ Removing a usefulness answer does not remove the developer's disagreement.
 | **Figma account** | A sign-in identity that Hephaestus recognizes by its Figma user ID. Use **Continue with Figma** for sign-in and **Connect Figma** to add it to an existing account. | Figma handle as an identifier |
 | **Figma file** | A Figma design or FigJam board that an admin includes in a workspace connection. The admin selects who can read the file in Work. | |
 | **Board submission** | A copy of a FigJam selection that a member sent for a review with the plugin. The plugin keeps a random **board key** on the page. Every current member of the workspace who opens the plugin on the board can read its board feedback. | captured board, personal board, team board |
-| **Board review** | A review of a board, with practices that the member who asks chooses. Its Checks name no person and count in no standing, trend or total. The review itself is in the number of reviews that admins see. | private review, team review |
+| **Board review** | A review of a board, with practices that the member who asks chooses. Its Checks name no person. The review itself is in the number of reviews that admins see. | private review, team review |
 | **Board key** | The random key that the plugin keeps on a board. It finds the board's reviews and feedback. | source key in UI text |
 | **Board feedback** | The one feedback that the Mentor writes from a board review, for everybody who opens the board. A review does not give feedback. | team feedback, private feedback |
 | **Connector end** | Where a connector of a board ends. It is at an element of the board, **free** (attached to nothing), or **outside**. Outside is at something that the sent board does not hold. An end that the sent board does not name as free is outside. | dangling end, loose end |
@@ -428,16 +428,16 @@ Removing a usefulness answer does not remove the developer's disagreement.
 | **Hephaestus** | The name of the AI mentor in each workspace. | agent, mentor, the mentor, your mentor, assistant |
 | **AI mentor** | The product category of Hephaestus, always written with "AI". Use Hephaestus as the name in product text. [What the category claims](#what-the-category-claims) limits its use. | mentor (alone, for the product), your mentor, coach, companion |
 | **Example of feedback** | A made-up pull request with its feedback card, its review and the revised work. It has a page of its own that says it is an example. A person opens it from the public start page without signing in. | demo, sample feedback, guided tour, product tour, walkthrough |
-| **Practice profile** | The person’s practice standing, changes, and feedback. In the app, use **Practices** for the page and **Yours** for the tab. | practice dashboard, standings page |
-| **Practice page** | The page for one practice within the developer's Practice profile. |  |
-| **Standing** | Needs attention, Mixed feedback or Going well, read from the newest eligible decided work. A change to the work keeps its last decision until a newer review decides again. A Check recorded while the practice's feedback mode was Off or On request is not eligible. | score, grade, rating |
-| **No standing yet** | What a developer surface shows for a practice or group without a standing in the window. The practice did not apply to the work, no review decided it, or the Check may no longer be shown. It is not a fourth standing. **Not reviewed** (above, under Checks) is an item/practice pair, not this label. | Not reviewed, Nothing to report yet, not applicable |
-| **Early read** | A standing based on fewer than three decided pieces of work. | preliminary score, provisional grade |
-| **Workspace practices** | The page that counts, for each practice, the developers with current Checks and the outcomes of those Checks, without naming a developer. | course comparison, course figures, cohort view, benchmark, leaderboard |
-| **Current Check** | A Check from the last 90 days, recorded under the practice's current version, that nobody marked incorrect. Only current Checks count on Workspace practices. | recent Check, valid Check |
-| **No current Checks** | What the Workspace practices page shows for a practice or group with no current Check. Older or unverifiable Checks can exist. | no data, no Checks yet, missing |
-| **Typical range** | The middle half of the developers' values in a selected window. | percentile, quartile range, average, norm |
-| **Learning goal** | What a person wants to get better at, on the page **Goals and preferences**. It belongs to the account, and the private answers in the app use it in each workspace. | personal goal, Our work, mentor page, dashboard |
+| **Profile** | A private page with feedback, development areas, goals, reflections and preferences. | practice dashboard, scorecard |
+| **Competency** | A skill that a person can develop, such as testing. | practice group |
+| **Learning material** | A resource that helps a person develop one or more competencies. A practice is one kind of learning material. | criterion |
+| **Development area** | A competency that a person chose to work on. | goal |
+| **Goal** | What a person wants to achieve, in their own words. A goal can refer to a competency. | target score |
+| **Criterion** | A question that a workflow asks about work, with the possible answers and their meaning. | practice |
+| **Criterion status** | A summary of the answers to one criterion across up to eight recent items of work. | standing, grade |
+| **From Hephaestus** | The section of the profile with open and resolved feedback cards. | inbox |
+| **In focus** | The section with the competencies that the person chose and their goals, including goals without a competency. | priority list |
+| **Development areas** | The section with all competencies. The ring counts criteria. | leaderboard |
 | **Your activity** | The developer's page of work that needs them and work they did. | profile, stats |
 | **Workspace activity** | Counts and lists of work for workspace developers or one team. | leaderboard, ranking, standings |
 | **Hidden people** | The Workspace settings list of people without a membership whom an admin hid from workspace activity, where an admin shows them again. Members are shown again under Members, and teams and groups under People. | hidden contributors, blocked people |
@@ -460,10 +460,12 @@ Removing a usefulness answer does not remove the developer's disagreement.
 | **Instance operator** | The person or team that runs the deployment. |  |
 | **Workspace creation policy** | Who creates workspaces: only the admins of the organization (`ADMIN_ONLY`, the default), or every signed-in user (`SELF_SERVICE`). | creation mode |
 
-The workspace page never names developers, but small counts can disclose a person's standing.
-So it shows a count only from 5 developers, and a split shows all its parts or only its total.
-Hidden and departed members contribute to those counts, because hiding is a display choice and not a privacy control.
-The [Practice profile guide](/user/practice-profile) owns the user procedures and visibility details.
+A criterion can refer to a competency or learning material as its basis.
+A Finding can also link to a learning entry.
+Each entry collects the related evidence.
+It has no status of its own.
+Repository and workspace summaries show counts.
+The [profile guide](/user/practice-profile) explains how to read the evidence.
 
 ### Research terms
 
@@ -490,7 +492,6 @@ A destination matches a delivery strategy only by the place where feedback appea
 
 | Term | Meaning | Avoid for this concept |
 | --- | --- | --- |
-| **Profile** | What the person and Hephaestus keep about their learning, including goals, notes and feedback preferences. The API uses `/user/profile` and the export uses `PROFILE`. A goal that Hephaestus starts has `startedBy` set to `HEPHAESTUS`. |  |
 | **Personal session** | A session for one person in one workspace. |  |
 | **Shared session** | A session about one item of work. Its audience follows access to the work. |  |
 | **Conversation** | The exchange of messages between an account and Hephaestus in a workspace. The app shows all of it. A Slack direct message shows the part that the developer asked in Slack. | chat, session, chat history |
@@ -562,7 +563,7 @@ When a page shows a part, its row moves to the table of its area.
 | **Question** | What a Check asks about the work. People read the question and its answer. The word "criterion" is only for the admin who edits a Workflow. | criterion (in a Check), rule |
 | **Answer** | What a Check says: one of the options of its question, or a measured value. **Does not apply** and **Could not determine** are not answers, and no screen shows them as a problem. | result, verdict, grade, score |
 | **Strength** | A Finding that says what the work does well. It opens its evidence as a problem does. | praise, positive finding |
-| **Also noticed** | The heading over the Findings of a review that explain no Check. They count in no standing. | other findings, extras |
+| **Also noticed** | The heading over the Findings of a review that explain no Check. They do not change the status of a criterion. | other findings, extras |
 | **I disagree** | The button on a Check or a Finding that starts a Disagreement. | dispute, report, flag |
 | **Open**, **Corrected**, **Withdrawn**, **Stands**, **Question was unclear** | The states of a Disagreement. While it is open, the record counts as before. A Check is corrected and never withdrawn. Only a Finding is withdrawn. | disputed, rejected, upheld |
 | **Resolved**, **Withdrawn** (of a Finding) | A Finding that is no longer active. **Resolved**: a later version of the work no longer shows it. **Withdrawn**: Hephaestus took it back, and it no longer counts. An active Finding has no label. | fixed, closed, dismissed |
