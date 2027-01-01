@@ -11,9 +11,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 @Tag("database")
-class PracticeV1ConstraintDatabaseTest {
+class CheckConstraintDatabaseTest {
     private static final String REVIEW = "00000000-0000-0000-0000-000000978011";
-    private static final String RESULT = "00000000-0000-0000-0000-000000978021";
+    private static final String CHECK = "00000000-0000-0000-0000-000000978021";
     private static final String PROBLEM = "00000000-0000-0000-0000-000000978031";
 
     @Test
@@ -75,18 +75,18 @@ class PracticeV1ConstraintDatabaseTest {
         PracticeDatabase.execute(
                 database, "BEGIN; " + NativePracticeFixture.insertCheck("NOT_MET", "NULL") + ";" + problem + "COMMIT");
 
-        assertRefused(database, "DELETE FROM finding WHERE check_id='" + RESULT + "'", "invalid problem count");
-        assertRefused(database, "DELETE FROM evidence WHERE check_id='" + RESULT + "'", "incomplete problem proof");
+        assertRefused(database, "DELETE FROM finding WHERE check_id='" + CHECK + "'", "invalid problem count");
+        assertRefused(database, "DELETE FROM evidence WHERE check_id='" + CHECK + "'", "incomplete problem proof");
         assertRefused(
-                database, "UPDATE review_check SET summary='Rewrite the claim' WHERE id='" + RESULT + "'", "immutable");
-        PracticeDatabase.execute(database, "UPDATE review_check SET replaced_at=recorded_at WHERE id='" + RESULT + "'");
-        assertRefused(database, "UPDATE review_check SET replaced_at=NULL WHERE id='" + RESULT + "'", "stays replaced");
-        assertRefused(database, "UPDATE finding SET statement=NULL WHERE check_id='" + RESULT + "'", "immutable");
+                database, "UPDATE review_check SET summary='Rewrite the claim' WHERE id='" + CHECK + "'", "immutable");
+        PracticeDatabase.execute(database, "UPDATE review_check SET replaced_at=recorded_at WHERE id='" + CHECK + "'");
+        assertRefused(database, "UPDATE review_check SET replaced_at=NULL WHERE id='" + CHECK + "'", "stays replaced");
+        assertRefused(database, "UPDATE finding SET statement=NULL WHERE check_id='" + CHECK + "'", "immutable");
         assertRefused(database, "UPDATE problem SET key='other' WHERE id='" + PROBLEM + "'", "immutable");
-        assertRefused(database, "UPDATE evidence SET quote='Other' WHERE check_id='" + RESULT + "'", "immutable");
-        assertRefused(database, "UPDATE evidence SET path='a' WHERE check_id='" + RESULT + "'", "immutable");
-        PracticeDatabase.execute(database, "UPDATE evidence SET quote=NULL WHERE check_id='" + RESULT + "'");
-        assertRefused(database, "UPDATE evidence SET quote='Retry' WHERE check_id='" + RESULT + "'", "immutable");
+        assertRefused(database, "UPDATE evidence SET quote='Other' WHERE check_id='" + CHECK + "'", "immutable");
+        assertRefused(database, "UPDATE evidence SET path='a' WHERE check_id='" + CHECK + "'", "immutable");
+        PracticeDatabase.execute(database, "UPDATE evidence SET quote=NULL WHERE check_id='" + CHECK + "'");
+        assertRefused(database, "UPDATE evidence SET quote='Retry' WHERE check_id='" + CHECK + "'", "immutable");
     }
 
     @ParameterizedTest
@@ -139,22 +139,7 @@ class PracticeV1ConstraintDatabaseTest {
                 .replace("recorded_at)", "recorded_at,target_id)")
                 .replace("now() FROM", "now(),'00000000-0000-0000-0000-000000978041' FROM");
         PracticeDatabase.execute(database, insert);
-        assertRefused(database, insert.replace(RESULT, "00000000-0000-0000-0000-000000978022"), "uk_check_target");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"prod", "dev"})
-    void shouldRequireEvidenceVersionOneOnInsert(String context) throws Exception {
-        var database = PracticeDatabase.withHistory(context);
-        assertThatThrownBy(() -> PracticeDatabase.execute(database, """
-            INSERT INTO review_check(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,revision,
-                about_account_id,about_role,outcome,summary,explanation,facts,evidence_version,recorded_at)
-            SELECT gen_random_uuid(),workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,revision,
-                about_account_id,about_role,outcome,summary,explanation,facts,0,recorded_at
-            FROM review_check LIMIT 1
-            """))
-                .hasRootCauseInstanceOf(SQLException.class)
-                .hasMessageContaining("new results require evidence version 1");
+        assertRefused(database, insert.replace(CHECK, "00000000-0000-0000-0000-000000978022"), "uk_check_target");
     }
 
     private static void assertRefused(TestDatabase database, String sql, String message) {

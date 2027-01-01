@@ -9,12 +9,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 @Tag("database")
-class PracticeV1FreshInstallDatabaseTest {
+class PracticeSchemaDatabaseTest {
     @ParameterizedTest
     @ValueSource(strings = {"prod", "dev"})
     void shouldInstallTheFinalSchemaWhenTheDatabaseIsEmpty(String context) throws Exception {
         var database = PostgreSQLTestContainer.createDatabase(
-                "practice_v1_fresh_" + UUID.randomUUID().toString().replace("-", ""));
+                "practice_schema_" + UUID.randomUUID().toString().replace("-", ""));
         PostgreSQLTestContainer.migrateDatabase(database, context);
         assertThat(
                         PracticeDatabase.column(
