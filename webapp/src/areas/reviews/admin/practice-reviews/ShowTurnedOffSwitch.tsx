@@ -50,14 +50,16 @@ export function ShowTurnedOffSwitch({
 				{hidden !== undefined && (
 					<>
 						{" "}
-						{/* The count keeps its place while there is none, so the row of filters does not wrap when the practices arrive. */}
-						<span
-							className={cn(
-								"text-xs whitespace-nowrap text-muted-foreground tabular-nums",
-								(checked || hidden === 0) && "invisible",
-							)}
-						>
-							({hidden} hidden)
+						{/* The count keeps the place of two digits while there is none, so the row of filters does not wrap when the practices arrive. */}
+						<span className="inline-grid text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+							<span aria-hidden className="invisible col-start-1 row-start-1">
+								(00 hidden)
+							</span>
+							<span
+								className={cn("col-start-1 row-start-1", (checked || hidden === 0) && "invisible")}
+							>
+								({hidden} hidden)
+							</span>
 						</span>
 					</>
 				)}

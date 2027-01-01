@@ -27,8 +27,9 @@ export const On = meta.story({
 });
 
 /**
- * The count keeps its place while nothing is hidden, as before the practices arrive. The switch is
- * then as wide as with a count, and the row of filters around it does not wrap when one appears.
+ * The count keeps the place of two digits while nothing is hidden, as before the practices arrive.
+ * The switch is then as wide as with a count below 100, and the row of filters around it does not
+ * wrap when one appears.
  */
 export const NothingHidden = meta.story({
 	args: { hidden: 0 },
@@ -36,12 +37,15 @@ export const NothingHidden = meta.story({
 		<div className="flex flex-col items-start gap-2">
 			<ShowTurnedOffSwitch {...args} />
 			<ShowTurnedOffSwitch {...args} hidden={1} />
+			<ShowTurnedOffSwitch {...args} hidden={12} />
 		</div>
 	),
 	play: async ({ canvas }) => {
 		const none = canvas.getByRole("switch", { name: "Show turned-off practices" });
 		const one = canvas.getByRole("switch", { name: "Show turned-off practices (1 hidden)" });
+		const twelve = canvas.getByRole("switch", { name: "Show turned-off practices (12 hidden)" });
 		await expect(none.parentElement?.offsetWidth).toBe(one.parentElement?.offsetWidth);
+		await expect(none.parentElement?.offsetWidth).toBe(twelve.parentElement?.offsetWidth);
 	},
 });
 
