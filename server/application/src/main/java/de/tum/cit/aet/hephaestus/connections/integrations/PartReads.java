@@ -37,7 +37,8 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
         this(integration, grants, purpose, Optional.empty());
     }
 
-    public PartReads(Integration<?, ?, ?, A> integration, ItemReads.Grants grants, String purpose, Optional<Shared> shared) {
+    public PartReads(
+            Integration<?, ?, ?, A> integration, ItemReads.Grants grants, String purpose, Optional<Shared> shared) {
         this.shared = shared;
         provider = integration.connect().provider();
         binding = grants.check(new Request(purpose, Set.of()));
@@ -100,21 +101,29 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
     /** The caller has matched the item and version. Check the destination and the exact projection again. */
     public boolean visibleToItemReaders(Address destination, Address target, String projection) {
         if (accountId() != 0 || !purpose.equals("SHARED") || !declared(destination) || !declared(target)) return false;
-        var fields = Set.copyOf(List.of(destination.part(),target.part()));
-        return reads.read(new Request(purpose,fields), access ->
-                access.permitted().map(ids -> ids.contains(destination.item())).orElse(true)
-                        && source.visibility(access, destination).filter(value -> !value.isBlank()).isPresent()
+        var fields = Set.copyOf(List.of(destination.part(), target.part()));
+        return reads.read(
+                new Request(purpose, fields),
+                access -> access.permitted()
+                                .map(ids -> ids.contains(destination.item()))
+                                .orElse(true)
+                        && source.visibility(access, destination)
+                                .filter(value -> !value.isBlank())
+                                .isPresent()
                         && source.visibility(access, target).equals(Optional.of(projection))
-                        && !source.restricted(access,target));
+                        && !source.restricted(access, target));
     }
 
     /** Ask the connection that owns the destination. A channel can have readers outside its members. */
     public Optional<Set<Long>> audience(Address destination) {
         if (!declared(destination) || accountId() != 0) return Optional.empty();
         return reads.read(request(destination), access -> {
-            if (access.permitted().filter(ids -> !ids.contains(destination.item())).isPresent()
+            if (access.permitted()
+                            .filter(ids -> !ids.contains(destination.item()))
+                            .isPresent()
                     || source.visibility(access, destination).isEmpty()) return Optional.empty();
-            return source.audience(access, destination).map(Set::copyOf)
+            return source.audience(access, destination)
+                    .map(Set::copyOf)
                     .filter(ids -> !ids.isEmpty() && ids.stream().allMatch(id -> id > 0));
         });
     }
@@ -147,7 +156,8 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
         if (kind == null) return Optional.empty();
         var parts = new HashMap<String, String>();
         kind.parts().forEach((part, description) -> {
-            var root = part.equals(address.part()) ? address
+            var root = part.equals(address.part())
+                    ? address
                     : new Address(address.kind(), address.item(), part, Optional.empty(), address.version());
             if (visibility(root).isPresent()) parts.put(part, description);
         });
@@ -171,9 +181,10 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
             if (access.permitted().filter(ids -> !ids.contains(address.item())).isPresent()) return Optional.empty();
             var projection = source.visibility(access, address).filter(value -> !value.isBlank());
             if (accountId() != 0 || purpose.equals("WORK") || projection.isEmpty()) return projection;
-            boolean workspace = source.workspaceVisible(access, address);
-            return projection.filter(value -> shared.map(audience -> audience.covers(
-                    connectionId(), address, value, workspace, source.shareWithMembers())).orElse(workspace));
+            boolean workspace = !source.restricted(access, address) && source.workspaceVisible(access, address);
+            return projection.filter(value -> shared.map(audience ->
+                            audience.covers(connectionId(), address, value, workspace, source.shareWithMembers()))
+                    .orElse(workspace));
         });
     }
 
@@ -239,20 +250,27 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
         var source = integration.read().parts();
         if (!source.kinds().containsKey(find.kind()))
             return new ItemParts.Matches(List.of(), Optional.of(Gap.UNSUPPORTED), Optional.empty(), Optional.empty());
-        if (grants.isEmpty()) return new ItemParts.Matches(List.of(), Optional.of(Gap.UNAVAILABLE), Optional.empty(), Optional.empty());
-        var readers = grants.stream().map(grant -> new PartReads<>(integration, grant, purpose)).toList();
+        if (grants.isEmpty())
+            return new ItemParts.Matches(List.of(), Optional.of(Gap.UNAVAILABLE), Optional.empty(), Optional.empty());
+        var readers = grants.stream()
+                .map(grant -> new PartReads<>(integration, grant, purpose))
+                .toList();
         var first = readers.getFirst();
         var byConnection = new HashMap<Long, PartReads<A>>();
         for (var reader : readers) {
-            if (reader.workspaceId() != first.workspaceId() || reader.accountId() != first.accountId()
+            if (reader.workspaceId() != first.workspaceId()
+                    || reader.accountId() != first.accountId()
                     || byConnection.put(reader.connectionId(), reader) != null) throw new SecurityException();
         }
-        var result = ItemReads.together(readers.stream().map(reader -> reader.reads).toList(),
-                new Request(purpose, Set.of()), imports -> source.find(imports, find));
+        var result = ItemReads.together(
+                readers.stream().map(reader -> reader.reads).toList(),
+                new Request(purpose, Set.of()),
+                imports -> source.find(imports, find));
         checkPage(find, result.items().size(), result.next(), result.completeAt());
         for (var item : result.items()) {
             var selected = byConnection.get(item.connectionId());
-            if (selected == null || !find.kind().equals(item.address().kind())
+            if (selected == null
+                    || !find.kind().equals(item.address().kind())
                     || selected.visibility(item.address()).isEmpty()) throw new SecurityException();
         }
         return result;
@@ -260,7 +278,8 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
 
     private static void checkPage(Query query, int size, Optional<ItemParts.Page> next, Optional<String> completeAt) {
         var page = query.page();
-        if (size > page.limit() || next.filter(value -> value.offset() <= page.offset()).isPresent())
+        if (size > page.limit()
+                || next.filter(value -> value.offset() <= page.offset()).isPresent())
             throw new IllegalStateException("Invalid candidate page");
         if (completeAt.isEmpty()) return;
         var root = switch (query) {
