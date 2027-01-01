@@ -89,7 +89,8 @@ class GitLabTokenAfterDisconnectIntegrationTest extends BaseIntegrationTest {
     /** Another name of the same GitLab. */
     private static final String SECOND_ORIGIN = "https://gitlab-token-end-second.example.test";
 
-    private static final String HOOK_URL = "https://receiver.example.test/webhooks/gitlab/connections/5/key/route";
+    private static final PublicApiUrls RECEIVER =
+            new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create("https://receiver.example.test")));
 
     @Autowired
     private ConnectionRepository connections;
@@ -144,7 +145,7 @@ class GitLabTokenAfterDisconnectIntegrationTest extends BaseIntegrationTest {
                 .thenAnswer(call -> {
                     requireAccepted(call.getArgument(1));
                     Long hook = hooks.get(call.<Long>getArgument(2));
-                    return hook == null ? List.of() : List.of(new WebhookInfo(hook, HOOK_URL));
+                    return hook == null ? List.of() : List.of(new WebhookInfo(hook, hookUrl()));
                 });
         when(webhookClient.deregisterGroupWebhookWithCredentials(anyString(), anyString(), anyLong(), anyLong(), any()))
                 .thenAnswer(call -> {
@@ -178,8 +179,7 @@ class GitLabTokenAfterDisconnectIntegrationTest extends BaseIntegrationTest {
                         clients.getBeanProvider(GitLabWebhookClient.class),
                         clients.getBeanProvider(GitLabTokenRotationClient.class),
                         resources,
-                        new InstanceWebhooksFixture(new PublicApiUrls(
-                                AuthPropertiesFixture.withIssuer(URI.create("https://receiver.example.test"))))),
+                        new InstanceWebhooksFixture(RECEIVER)),
                 changesWhen(() -> addressConfirmed),
                 Clock.systemUTC());
         dispatcher = services.dispatcher(changesWhen(() -> addressConfirmed), () -> silent, new SimpleMeterRegistry());
@@ -640,7 +640,7 @@ class GitLabTokenAfterDisconnectIntegrationTest extends BaseIntegrationTest {
             webhooks.replace(
                     connection,
                     WebhookSet.NONE,
-                    ConnectionWebhookFixtures.groupHook(hook, ProviderResource.fingerprint(HOOK_URL)));
+                    ConnectionWebhookFixtures.groupHook(hook, ProviderResource.fingerprint(hookUrl())));
             return connection;
         }));
         connected.add(owner.getId());
@@ -698,6 +698,11 @@ class GitLabTokenAfterDisconnectIntegrationTest extends BaseIntegrationTest {
                 String.class,
                 owner.getWorkspaceId(),
                 owner.getId());
+    }
+
+    /** The webhook posts to the address of the organization. */
+    private static String hookUrl() {
+        return RECEIVER.originUri("/webhooks/gitlab/connections/5/key/route").toString();
     }
 
     private void requireAccepted(String sent) {

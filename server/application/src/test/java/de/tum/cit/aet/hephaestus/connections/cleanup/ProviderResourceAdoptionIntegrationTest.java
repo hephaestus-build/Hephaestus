@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.CheckedConnect;
@@ -58,7 +59,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.Slack
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
-import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -66,6 +66,8 @@ import de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.Membership;
+import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -119,9 +121,8 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
             new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create("https://receiver.example.test")));
     private static final String FAULT_MESSAGE = "a message that can hold a token";
 
-    /** The installation that a restored copy of the database was copied from. */
-    private static final PublicApiUrls ORIGINAL =
-            new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create("https://original.example.test")));
+    /** The address of the installation that a restored copy of the database was copied from. */
+    private static final String ORIGINAL = "https://original.example.test";
 
     @Autowired
     private ReplaceToken replaceToken;
@@ -171,6 +172,9 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     private AccountRepository accounts;
 
     @Autowired
+    private MembershipService memberships;
+
+    @Autowired
     private ApplicationContext beans;
 
     @PersistenceContext
@@ -178,9 +182,12 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
 
     private final List<UUID> created = new ArrayList<>();
 
-    private long admin() {
-        return Objects.requireNonNull(accounts.saveAndFlush(AccountFixtures.instanceAdmin("Connection admin"))
-                .getId());
+    private long admin(long workspaceId) {
+        long admin = Objects.requireNonNull(
+                accounts.saveAndFlush(new Account("Connection admin")).getId());
+        memberships.createMembership(
+                workspaces.findById(workspaceId).orElseThrow(), admin, Membership.WorkspaceRole.ADMIN);
+        return admin;
     }
 
     @AfterEach
@@ -194,7 +201,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("TestTool#withInstallations")
+    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#withInstallations")
     void anAcceptedLateRemovalCannotDestroyAnAdmittedReplacement(IntegrationKind kind) {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -229,7 +236,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("TestTool#withInstallations")
+    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#withInstallations")
     void aLiveOwnerInAnotherWorkspacePreventsRemoval(IntegrationKind kind) {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -463,7 +470,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("TestTool#withInstallations")
+    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#withInstallations")
     void shouldSerializeCrossWorkspaceAdoptionBehindCapturedRemoval(IntegrationKind kind) throws Exception {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -540,7 +547,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("TestTool#withInstallations")
+    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#withInstallations")
     void shouldObserveACrossWorkspaceOwnerThatCommitsBeforeRemoval(IntegrationKind kind) throws Exception {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -557,7 +564,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     @ValueSource(strings = {"GITLAB", "OUTLINE"})
     void shouldLeaveAHookAtAnotherPublicAddressAfterADisconnect(IntegrationKind kind) {
         Wire provider = new Wire(kind);
-        provider.receiver = ORIGINAL;
+        provider.copied = true;
         provider.terminal = true;
         Context context = context(provider);
         Connection owner = owner(provider, false, false, ConnectionState.DISCONNECTED);
@@ -575,7 +582,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("TestTool#withInstallations")
+    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#withInstallations")
     void shouldRetainEveryFenceWhenTheProviderHidesItsTargetBehind404(IntegrationKind kind) {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -590,7 +597,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("TestTool#withInstallations")
+    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#withInstallations")
     void shouldResumeEachAdapterAfterACrashBeforeDispatchWithoutLosingItsFence(IntegrationKind kind) {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -610,7 +617,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("TestTool#withInstallations")
+    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#withInstallations")
     void shouldRetainEachAdaptersFenceAfterACrashFollowingRemoteDispatch(IntegrationKind kind) {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -655,7 +662,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 () -> context.services()
                         .operations
                         .coordinate(context.services().resources.held(old)));
-        long admin = admin();
+        long admin = admin(old.getWorkspaceId());
         var reconnect = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(
                 () -> connectionAdmin.createInlineConnection(
                         old.getWorkspaceId(),
@@ -693,7 +700,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                     ProviderResourceOperationState.CHECKING, context.clock().instant());
             rows.saveAndFlush(operation);
         });
-        long admin = admin();
+        long admin = admin(old.getWorkspaceId());
         var moved = new CheckedConnect.Install(
                 new BearerToken("moved-credential-" + old.getId(), null),
                 new OutlineConfig("https://moved.example.test", old.getProviderAccountId()));
@@ -782,7 +789,10 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         long lifecycle = old.getLifecycleGeneration();
 
         var result = connectionAdmin.createInlineConnection(
-                old.getWorkspaceId(), kind, provider.inline(old, "restored-" + UUID.randomUUID()), admin());
+                old.getWorkspaceId(),
+                kind,
+                provider.inline(old, "restored-" + UUID.randomUUID()),
+                admin(old.getWorkspaceId()));
         Connection reconnected = result.connection();
 
         assertThat(result.created()).isFalse();
@@ -885,7 +895,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("TestTool#withInstallations")
+    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#withInstallations")
     void shouldTryARemovalAgainAfterAFaultOfHephaestusBeforeItsRequest(IntegrationKind kind) {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -928,7 +938,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("TestTool#withInstallations")
+    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#withInstallations")
     void shouldKeepTheOutcomeOpenAfterAFaultOfHephaestusThatFollowsTheRequest(IntegrationKind kind) {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -1190,7 +1200,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         final List<String> accepted = new CopyOnWriteArrayList<>();
         final Map<String, Set<String>> botMemberships = new ConcurrentHashMap<>();
         final Map<String, Boolean> botActive = new ConcurrentHashMap<>();
-        PublicApiUrls receiver = URLS;
+        boolean copied;
         boolean terminal;
         boolean crashBeforeRead;
         boolean crashAfterAccept;
@@ -1256,8 +1266,9 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         }
 
         String hookUrl(boolean fresh) {
-            return OutlineWebhookUrl.of(receiver, "key/" + (fresh ? freshRoute : oldRoute))
+            String own = OutlineWebhookUrl.of(URLS, "key/" + (fresh ? freshRoute : oldRoute))
                     .value();
+            return copied ? ORIGINAL + URI.create(own).getPath() : own;
         }
 
         CredentialBundle credential(boolean fresh) {
@@ -1310,9 +1321,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 WebhookSet set = ConnectionWebhookFixtures.subscription(
                         Long.toString(id), "key/" + (fresh ? freshRoute : oldRoute));
                 // Without a recorded URL, the route stands for the URL at this server.
-                return receiver == URLS
-                        ? set
-                        : set.withOwnership(set.single().orElseThrow().id(), ownership);
+                return copied ? set.withOwnership(set.single().orElseThrow().id(), ownership) : set;
             });
         }
 

@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.deleteditem.DeletedItemKind;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.DeletedIssues;
@@ -172,6 +173,7 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
                         .withSlug("github-deletion"),
                 INSTALLATION_ID);
         workspaceId = Objects.requireNonNull(workspace.getId());
+        WorkFixtures.registerServer(workspaceId, WorkspaceTestFixtures.sourceId(workspaceId));
         monitors.save(connectedRepository(workspace, REPOSITORY, REPOSITORY_NATIVE_ID));
     }
 
@@ -346,7 +348,8 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
         handleAll();
         assertThat(count("SELECT count(*) FROM github.connected_repository WHERE workspace_id = " + workspaceId))
                 .isZero();
-        assertThat(repositories
+        assertThat(fixtureSql
+                        .asCaller(repositories)
                         .findByNativeIdAndServerId(REPOSITORY_NATIVE_ID, serverId)
                         .isPresent())
                 .isEqualTo(mirrorStays);
@@ -386,7 +389,7 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
         long repositoryId = repository().getId();
 
         // First GitHub does not say it, so the issue only gets a mark and keeps its words.
-        var unproven = deletedIssues.findIssues(repositoryId, Set.of(), tool(false), () -> false);
+        var unproven = fixtureSql.asCaller(deletedIssues).findIssues(repositoryId, Set.of(), tool(false), () -> false);
         assertThat(unproven.issues()).isEmpty();
         mark(number);
         assertThat(storedWords()).isEqualTo(2);
@@ -397,9 +400,11 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
         jdbc.update(
                 "UPDATE github.issue SET issue_type_id = (SELECT id FROM github.issue_type WHERE native_id = 'IT_1')");
 
-        var found = deletedIssues.findIssues(repositoryId, Set.of(), tool(true), () -> false);
-        transactions.executeWithoutResult(status -> deletedIssues.erase(
-                workspaceId, repository(), IdentityProviderType.GITHUB, DeletedItemKind.ISSUE, found));
+        var found = fixtureSql.asCaller(deletedIssues).findIssues(repositoryId, Set.of(), tool(true), () -> false);
+        fixtureSql
+                .asCaller(transactions)
+                .executeWithoutResult(status -> deletedIssues.erase(
+                        workspaceId, repository(), IdentityProviderType.GITHUB, DeletedItemKind.ISSUE, found));
 
         assertThat(found.numbers()).containsExactly(number);
         var sent = change(Item.ISSUE_COMMENT, "created", WORDS).path("issue");
@@ -437,7 +442,8 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
         int number = receiveACommentedIssue();
         jdbc.update("UPDATE github.issue SET author_id = NULL, issue_type_id = NULL");
 
-        assertThat(deletedIssues
+        assertThat(fixtureSql
+                        .asCaller(deletedIssues)
                         .findIssues(repository().getId(), Set.of(), tool(true), () -> false)
                         .numbers())
                 .containsExactly(number);
@@ -455,13 +461,16 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
     }
 
     private void mark(int number) {
-        int marked = Objects.requireNonNull(transactions.execute(status ->
-                issues.tombstoneIssuesByRepositoryIdAndNumbers(repository().getId(), List.of(number), Instant.now())));
+        int marked = Objects.requireNonNull(fixtureSql
+                .asCaller(transactions)
+                .execute(status -> issues.tombstoneIssuesByRepositoryIdAndNumbers(
+                        repository().getId(), List.of(number), Instant.now())));
         assertThat(marked).isOne();
     }
 
     private Repository repository() {
-        return repositories
+        return fixtureSql
+                .asCaller(repositories)
                 .findByNativeIdAndServerId(REPOSITORY_NATIVE_ID, serverId)
                 .orElseThrow();
     }
@@ -484,7 +493,9 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
         switch (pause) {
             case SUSPENDED -> jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspaceId);
             case TOKEN_REFUSED -> {
-                problems.report(connectionId(), workspaceId, ConnectionProblemType.CREDENTIAL_REFUSED, false);
+                fixtureSql
+                        .asCaller(problems)
+                        .report(connectionId(), workspaceId, ConnectionProblemType.CREDENTIAL_REFUSED, false);
                 jdbc.update("UPDATE provider_event SET credential_wait_started_at = now() WHERE state = 'QUEUED'");
             }
         }
@@ -494,7 +505,9 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
         switch (pause) {
             case SUSPENDED -> jdbc.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", workspaceId);
             case TOKEN_REFUSED ->
-                problems.report(connectionId(), workspaceId, ConnectionProblemType.CREDENTIAL_REFUSED, true);
+                fixtureSql
+                        .asCaller(problems)
+                        .report(connectionId(), workspaceId, ConnectionProblemType.CREDENTIAL_REFUSED, true);
         }
     }
 
@@ -530,15 +543,21 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
     }
 
     private void addWorkspaceWithAToken() {
-        var second = workspaces.save(WorkspaceTestFixtures.installationWorkspace(INSTALLATION_ID, LOGIN)
-                .withSlug("github-deletion-token")
-                .build());
+        var second = fixtureSql
+                .asCaller(workspaces)
+                .save(WorkspaceTestFixtures.installationWorkspace(INSTALLATION_ID, LOGIN)
+                        .withSlug("github-deletion-token")
+                        .build());
         var connection = new Connection(
                 Objects.requireNonNull(second.getId()), IntegrationKind.GITHUB, new GitHubPatConfig(null));
         connection.setDisplayName(LOGIN);
         ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
-        connections.save(connection);
-        monitors.save(connectedRepository(second, REPOSITORY, REPOSITORY_NATIVE_ID));
+        fixtureSql.asCaller(connections).save(connection);
+        fixtureSql
+                .first()
+                .bind()
+                .run(() -> WorkFixtures.registerServer(connection.getWorkspaceId(), connection.getId()));
+        fixtureSql.asCaller(monitors).save(connectedRepository(second, REPOSITORY, REPOSITORY_NATIVE_ID));
     }
 
     /** @return the delivery key of the stored event */
