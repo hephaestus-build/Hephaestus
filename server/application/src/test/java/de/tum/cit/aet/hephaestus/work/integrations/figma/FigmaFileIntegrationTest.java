@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
@@ -96,6 +97,9 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private FigmaFileSource source;
+
+    @Autowired
+    private FigmaFileAuthors authors;
 
     @Autowired
     private IdentityRepository identities;
@@ -454,6 +458,10 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .first()
                 .bind()
                 .run(() -> OrganizationJobs.workspace(workspace).run(() -> {
+                    assertThat(authors.identitiesForSource(workspace, FigmaSync.KIND, ref.itemId()))
+                            .containsExactly(new PersonIdentity(Objects.requireNonNull(connection.getServerId()), "reader", null));
+                    assertThat(authors.sourcesOfErasedAuthors(workspace, FigmaSync.KIND, List.of(ref.itemId())))
+                            .isEmpty();
                     var snapshot = source.pin(ref, null);
                     assertThat(cases.authorize(
                                     new SourceOperations.Access(workspace, member, "case", "case1", 1, "OPERATIONAL"),
