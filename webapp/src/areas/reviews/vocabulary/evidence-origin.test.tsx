@@ -30,6 +30,17 @@ describe("Evidence on reviewed work", () => {
 		},
 	);
 
+	it.each([reviewItem, gitlabMergeRequest])(
+		"uses the native change glyph for $reference.origin.provider",
+		async ({ reference }) => {
+			const artwork = await loadArtwork(reference.origin.provider);
+			const expected = artwork?.kind?.(reference.kind);
+			expect(expected).toBeDefined();
+			const result = glyph(reference, "scm.pull-request.core");
+			await waitFor(() => expect(result.current).toBe(expected));
+		},
+	);
+
 	it("keeps other sources, unavailable work and unrelated domains neutral", () => {
 		const linked = "scm.linked-work-items";
 		const diff = "scm.pull-request.diff";

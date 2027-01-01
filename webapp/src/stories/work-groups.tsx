@@ -69,7 +69,12 @@ export const issueGroups = groupsOfCounts(
 	{
 		groups: [
 			typeGroup([issue], 180, 6, [1, 2, 0, 3]),
-			typeGroup([{ ...issue, id: "93", origin: merge.origin }], 240, 4, [2, 0, 1, 1]),
+			typeGroup(
+				[{ ...issue, id: "93", kind: "gitlab.work_item", origin: merge.origin }],
+				240,
+				4,
+				[2, 0, 1, 1],
+			),
 		],
 	},
 	{ by: "type", listLink },

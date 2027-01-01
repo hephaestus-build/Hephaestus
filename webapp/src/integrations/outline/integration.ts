@@ -20,7 +20,6 @@ export const adapter = {
 		},
 	],
 	activityNouns: new Map(Object.entries(activityNouns)),
-	hideState: (kind, code) => kind === "outline.document" && code === "ACTIVE",
 	scopeKind: "docs.collection",
 	places: "Collections",
 } satisfies LibraryAdapter;

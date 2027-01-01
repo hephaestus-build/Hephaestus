@@ -82,6 +82,8 @@ hephaestus:
         url: http://127.0.0.1:1
         token: test-runtime-credential-that-is-not-real
         port: 0
+    evidence:
+        bucket: ${HEPHAESTUS_EVIDENCE_BUCKET}
     conversation-loop:
         secret: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
     consent:
@@ -154,3 +156,10 @@ logging:
     level:
         root: WARN
         "de.tum.cit.aet.hephaestus": INFO
+
+# ApplicationCourse supplies the live bucket and credentials for tests that exercise object storage.
+HEPHAESTUS_EVIDENCE_BUCKET: test-evidence
+HEPHAESTUS_EVIDENCE_ENDPOINT: http://127.0.0.1:1
+HEPHAESTUS_EVIDENCE_REGION: us-east-1
+HEPHAESTUS_EVIDENCE_ACCESS_KEY: ${random.uuid}
+HEPHAESTUS_EVIDENCE_SECRET_KEY: ${random.uuid}

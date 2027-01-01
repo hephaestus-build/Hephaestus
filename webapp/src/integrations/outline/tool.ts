@@ -6,4 +6,5 @@ export const tool = {
 	name: "Outline",
 	mark: Mark,
 	order: 3,
+	hideState: (kind, code) => kind === "outline.document" && code === "ACTIVE",
 } satisfies Tool;
