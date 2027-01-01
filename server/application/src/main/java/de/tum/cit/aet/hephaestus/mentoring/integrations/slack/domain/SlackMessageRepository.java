@@ -318,7 +318,12 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
         WHERE t.workspace_id=:workspaceId AND t.slack_team_id=:teamId AND t.slack_channel_id=:channelId
           AND o.said->>'root'>=:oldest AND o.said->>'root'<=:latest
         """, nativeQuery = true)
-    List<OwnKey> findOwnInThreadRange(long workspaceId, String teamId, String channelId, String oldest, String latest);
+    List<OwnKey> findOwnInThreadRange(
+            @Param("workspaceId") long workspaceId,
+            @Param("teamId") String teamId,
+            @Param("channelId") String channelId,
+            @Param("oldest") String oldest,
+            @Param("latest") String latest);
 
     interface OwnKey {
         String getTs();
