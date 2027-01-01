@@ -46,6 +46,7 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
     private long providerId;
     private long person;
     private long other;
+    private long authoredChange;
 
     @BeforeEach
     void storeTheWorkOfTwoPeople(
@@ -58,7 +59,7 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
         providerId = Objects.requireNonNull(provider.getId());
         person = user();
         other = user();
-        store(person);
+        authoredChange = store(person);
         store(other);
     }
 
@@ -71,9 +72,11 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
         for (var store : personData.stores()) {
             var selection = store.select(scope);
             assertThat(selection.rows()).as(store.store()).hasSize(1);
-            assertThat(((PersonDataCatalog.Store) store).export(selection, scope))
-                    .as(store.store())
-                    .hasSize(1);
+            var exported = ((PersonDataCatalog.Store) store).export(selection, scope);
+            assertThat(exported).as(store.store()).hasSize(1);
+            if (store.store().equals("gitlab.merge_request")) {
+                assertThat(exported.getFirst().toString()).contains("work-" + person);
+            }
             assertThat(store.erase(selection, scope)).as(store.store()).isEqualTo(1);
         }
 
@@ -96,6 +99,28 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
                     .as("the text of the other person in %s", table)
                     .isEqualTo(1);
         }
+        assertRedacted();
+        syncChange(authoredChange, person);
+        assertRedacted();
+        assertThat(jdbc.queryForObject(
+                        "SELECT source_branch FROM gitlab.merge_request WHERE author_id = ?", String.class, other))
+                .isEqualTo("work-" + other);
+    }
+
+    private void assertRedacted() {
+        assertThat(jdbc.queryForObject(
+                        "SELECT source_branch IS NULL FROM gitlab.merge_request WHERE id = ?",
+                        Boolean.class,
+                        authoredChange))
+                .isTrue();
+    }
+
+    private void syncChange(long id, long user) {
+        jdbc.update("""
+                UPDATE gitlab.merge_request
+                SET source_branch = ?
+                WHERE id = ?
+                """, "work-" + user, id);
     }
 
     private long user() {
@@ -105,7 +130,7 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
     }
 
     /** One row for each store of {@link GitLabPersonData}. */
-    private void store(long user) {
+    private long store(long user) {
         String words = "words of " + user + ".";
         long group = id();
         long project = id();
@@ -168,6 +193,8 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
                 INSERT INTO gitlab.note (id, native_id, provider_id, merge_request_id, discussion_id, author_id, body)
                 VALUES (?, ?, ?, ?, ?, ?, ?)
                 """, id(), nativeId(), providerId, change, discussion, user, words);
+        syncChange(change, user);
+        return change;
     }
 
     private long id() {
