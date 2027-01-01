@@ -115,23 +115,13 @@ class PracticeV1ConstraintDatabaseTest {
     void shouldRejectCrossTenantParentsAndAnotherVersion(String context) throws Exception {
         var database = NativePracticeFixture.checkParent(context);
         PracticeDatabase.execute(database, """
-                BEGIN;
-                SET LOCAL hephaestus.organization_id = '978000';
-                INSERT INTO connection(id,workspace_id,kind,server_id,credentials_associated_data,state,config,server_url,origin)
-                VALUES (978010,978001,'GITHUB',978007,gen_random_uuid()::text,'ACTIVE','{"mode":"GITHUB_PAT"}',
-                        'https://github.com','https://github.com'),
-                       (978009,978002,'GITHUB',978007,gen_random_uuid()::text,'ACTIVE','{"mode":"GITHUB_PAT"}',
-                        'https://github.com','https://github.com');
-                INSERT INTO item_connection(workspace_id,connection_id,item_id,source_tool,server_id)
-                VALUES (978001,978010,978006,'GITHUB',978007);
-                INSERT INTO item(id,workspace_id,kind,source_tool,server_id,native_id)
-                VALUES (978008,978002,'github.pull_request_review','GITHUB',978007,'42');
-                COMMIT
-                """);
-        assertThatThrownBy(() -> PracticeDatabase.execute(database, """
-                        INSERT INTO item_connection(workspace_id,connection_id,item_id,source_tool,server_id,parent_item_id)
-                        VALUES (978002,978009,978008,'GITHUB',978007,978006)
-                        """))
+            INSERT INTO item(id,workspace_id,kind,server_id,source_tool,native_id)
+            VALUES(978009,978002,'github.repository',978007,'GITHUB','43')
+            """);
+        assertThatThrownBy(
+                        () -> PracticeDatabase.execute(
+                                database,
+                                "UPDATE item_connection SET parent_item_id=978009 WHERE workspace_id=978001 AND connection_id=978008 AND item_id=978006"))
                 .hasRootCauseInstanceOf(SQLException.class)
                 .hasMessageContaining("fk_item_connection_parent");
         assertThatThrownBy(() -> PracticeDatabase.execute(

@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import java.sql.DriverManager;
@@ -21,7 +20,7 @@ import org.junit.jupiter.api.Test;
  * The writes that the migrated schema refuses, whatever code sends them. {@link StoredTransitionQualificationTest} is
  * the other direction: the writes that it must accept.
  *
- * <p>Each write starts from the rows of {@link NativePracticeFixture#seedFeedbackParent}, in a transaction of its own
+ * <p>Each write starts from the rows of {@link NativePracticeFixture#feedbackParent}, in a transaction of its own
  * that rolls back. It names the check, key, message or SQLSTATE that refuses it, so a write that fails for another
  * reason fails the test.
  */
@@ -251,7 +250,7 @@ class StoredRefusalDatabaseTest {
                         "ck_llm_usage_event_call_failure"));
 
         assertThat(accepted(
-                        seeded("stored_refusals"),
+                        NativePracticeFixture.feedbackParent("dev"),
                         Stream.concat(REFUSALS.stream(), failures).toList()))
                 .isEmpty();
     }
@@ -273,7 +272,7 @@ class StoredRefusalDatabaseTest {
                 }
             }
         }
-        var database = seeded("final_statuses");
+        var database = NativePracticeFixture.feedbackParent("dev");
 
         assertThat(accepted(database, refused)).isEmpty();
         assertThat(accepted(database, allowed)).hasSameSizeAs(allowed).allMatch(line -> line.endsWith(": accepted"));
@@ -329,12 +328,6 @@ class StoredRefusalDatabaseTest {
 
     private static List<String> names(Enum<?>[] values) {
         return Stream.of(values).map(Enum::name).toList();
-    }
-
-    private static TestDatabase seeded(String name) {
-        var database = PostgreSQLTestContainer.createMigratedDatabase(name);
-        NativePracticeFixture.seedFeedbackParent(database);
-        return database;
     }
 
     /**

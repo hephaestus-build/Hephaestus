@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.platform.persistence;
 
+import de.tum.cit.aet.hephaestus.testconfig.NativeOrganization;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
@@ -34,8 +35,10 @@ final class NativePracticeFixture {
 
     static TestDatabase checkParent(String context) {
         var database = database(context);
-        seedParent(database);
-        return database;
+        NativeOrganization.seedWork(database);
+        var bound = NativeOrganization.bind(database);
+        seed(bound, "check-parent.sql");
+        return bound;
     }
 
     static TestDatabase feedbackParent(String context) {
@@ -44,22 +47,12 @@ final class NativePracticeFixture {
         return database;
     }
 
-    /** Seeds the feedback parent rows into an existing database. */
-    static void seedFeedbackParent(TestDatabase database) {
-        seedParent(database);
-        seedFeedback(database);
-    }
-
-    static void seedParent(TestDatabase database) {
-        seed(database, "check-parent.sql");
-    }
-
-    static void seedFeedback(TestDatabase database) {
+    private static void seedFeedback(TestDatabase database) {
         seed(database, "feedback-parent.sql");
         seed(database, "copies.sql");
     }
 
-    static void seed(TestDatabase database, String file) {
+    private static void seed(TestDatabase database, String file) {
         new ResourceDatabasePopulator(new ClassPathResource("db/practice-native/" + file))
                 .execute(new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
     }

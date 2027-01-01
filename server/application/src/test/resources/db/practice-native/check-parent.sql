@@ -1,15 +1,6 @@
 BEGIN;
-INSERT INTO organization(id, name, host) VALUES (978000, 'Native', 'native.example.test');
-SET LOCAL hephaestus.organization_id = '978000';
-INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
-VALUES(978001,'native-results','Native results','native-results','ORG','ACTIVE'),
-      (978002,'foreign-results','Foreign results','foreign-results','ORG','ACTIVE');
 INSERT INTO account(id,display_name,status) VALUES(978003,'Developer','ACTIVE');
 INSERT INTO membership(workspace_id,account_id,role) VALUES(978001,978003,'MEMBER');
-INSERT INTO integration_server(id,type,server_url)
-VALUES(978007,'GITHUB','https://github.com');
-INSERT INTO item(id,workspace_id,kind,server_id,native_id,source_tool)
-VALUES(978006,978001,'github.pull_request',978007,'42','GITHUB');
 INSERT INTO practice(id,workspace_id,slug,kind,current_version_id,feedback_mode)
 VALUES(978004,978001,'native-practice','change',978005,'AUTOMATIC');
 INSERT INTO practice_version(id,workspace_id,practice_id,number,definition)
