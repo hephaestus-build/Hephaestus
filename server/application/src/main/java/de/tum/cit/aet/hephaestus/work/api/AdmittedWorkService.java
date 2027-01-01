@@ -166,7 +166,8 @@ public class AdmittedWorkService implements OpenWork {
                     .limit(2)
                     .toList();
             return Optional.of(new Contribution(
-                    discussion(root.item(), root.accountId()), found.size() == 1 ? found.getFirst() : null));
+                    discussion(root.item(), root.accountId()),
+                    found.size() == 1 ? found.getFirst().preview() : null));
         });
         var work = opened.work();
         var detail = opened.content().detail();

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
 import static de.tum.cit.aet.hephaestus.work.spi.EvidenceReader.plain;
+import static de.tum.cit.aet.hephaestus.work.spi.WorkDetailReader.FIRST;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Visible;
@@ -53,7 +54,6 @@ import org.springframework.stereotype.Service;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ScmWorkDetail {
-    private static final Page FIRST = new Page(0, 100);
     private static final Collator NAMES = Collator.getInstance(Locale.ROOT);
     private static final Comparator<ReviewerDTO> LISTED = Comparator.comparing(ReviewerDTO::state)
             .thenComparing(reviewer -> reviewer.user().displayName(), NAMES)

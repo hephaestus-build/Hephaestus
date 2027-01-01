@@ -127,7 +127,7 @@ public class SlackActivityReader implements SourceActivityReader, WorkDetailRead
     @Override
     public Optional<Detail> detail(
             ItemRef item, long accountId, ProviderReference.Visible reference, @Nullable String revision) {
-        return history(item, accountId, reference, revision, new Page(0, 100))
+        return history(item, accountId, reference, revision, FIRST)
                 .map(page -> new Detail(page.events(), page.earlier(), null, null, null));
     }
 

@@ -249,6 +249,9 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
                 .toList();
         details.add((item, account, reference, revision) ->
                 Optional.of(new WorkDetailReader.Detail(events, false, null, null, null)));
+        var preview = work.detail(4, person, "9");
+        assertThat(preview.history()).isEqualTo(events.subList(0, 100));
+        assertThat(preview.earlier()).isTrue();
         var page = work.history(4, person, "9", "100");
         assertThat(page.content()).isEqualTo(events.subList(100, 125));
         assertThat(page.nextCursor()).isEqualTo("125");

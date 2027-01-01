@@ -9,6 +9,8 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 public interface WorkDetailReader {
+    Page FIRST = new Page(0, 100);
+
     /** Recheck this exact origin and revision. Return empty for other tools and unreadable work. */
     Optional<Detail> detail(
             ItemRef item, long accountId, ProviderReference.Visible reference, @Nullable String revision);
@@ -16,7 +18,9 @@ public interface WorkDetailReader {
     /** Each continuation has the same access checks as opening this item. */
     default Optional<HistoryPage> history(
             ItemRef item, long accountId, ProviderReference.Visible reference, @Nullable String revision, Page page) {
-        return detail(item, accountId, reference, revision).map(detail -> HistoryPage.slice(detail.history(), page));
+        return detail(item, accountId, reference, revision)
+                .filter(detail -> !detail.earlier())
+                .map(detail -> HistoryPage.slice(detail.history(), page));
     }
 
     record HistoryPage(List<SourceOccurrenceDTO> events, boolean earlier) {
@@ -33,5 +37,10 @@ public interface WorkDetailReader {
             boolean earlier,
             @Nullable PullRequestDetailDTO github,
             @Nullable MergeRequestDetailDTO gitlab,
-            @Nullable FigJamDetailDTO figma) {}
+            @Nullable FigJamDetailDTO figma) {
+        public Detail preview() {
+            if (history.size() <= FIRST.limit()) return this;
+            return new Detail(history.subList(0, FIRST.limit()), true, github, gitlab, figma);
+        }
+    }
 }
