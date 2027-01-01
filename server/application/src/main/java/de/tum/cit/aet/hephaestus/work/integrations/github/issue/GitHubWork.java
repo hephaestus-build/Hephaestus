@@ -42,6 +42,20 @@ public abstract class GitHubWork extends GitHubEntity {
     @Column(name = "native_id")
     private @Nullable Long nativeId;
 
+    @Column(name="node_id",columnDefinition="text")
+    private @Nullable String nodeId;
+
+    public boolean identify(long databaseId,@Nullable String node) {
+        if(nativeId!=null && nativeId!=databaseId) throw new IllegalStateException("GitHub work identity changed");
+        boolean changed=nativeId==null;
+        nativeId=databaseId;
+        if(node!=null && !node.isBlank() && nodeId==null) {
+            nodeId=node;
+            changed=true;
+        }
+        return changed;
+    }
+
     /** Categorical scheduling facts recorded by the SCM mirror; absent state remains unknown. */
     public Map<String, String> reviewState() {
         return state == null ? Map.of() : Map.of("state", state.name());

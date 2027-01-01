@@ -96,12 +96,12 @@ public interface ConnectedProjectRepository extends JpaRepository<ConnectedProje
             SELECT i.id AS item_id, p.id AS project_id, p.native_id, p.path_with_namespace AS path, server.server_url
             FROM public.item_connection c
             JOIN public.item i ON i.workspace_id = c.workspace_id AND i.id = c.item_id
-            JOIN gitlab.project p ON p.id = i.source_id
+            JOIN gitlab.project p ON p.provider_id=i.server_id AND CAST(p.native_id AS text)=i.native_id
             JOIN public.identity_provider_view server ON server.id = p.provider_id
             JOIN public.workspace_source_provider s ON s.workspace_id = c.workspace_id
                 AND s.connection_id = c.connection_id AND s.provider_id = p.provider_id
-            WHERE c.workspace_id = :workspaceId AND c.connection_id = :connectionId AND c.ended_at IS NULL
-                AND i.kind = 'scm.repository' AND i.source_tool = 'GITLAB' AND i.parent_id IS NULL
+            WHERE c.workspace_id = :workspaceId AND c.connection_id = :connectionId
+                AND i.kind='gitlab.project' AND c.parent_item_id IS NULL
                 AND i.removed_at IS NULL
                 AND NOT EXISTS (SELECT FROM gitlab.connected_project m WHERE m.workspace_id = c.workspace_id
                     AND m.connection_id = c.connection_id AND m.provider_id = p.provider_id
