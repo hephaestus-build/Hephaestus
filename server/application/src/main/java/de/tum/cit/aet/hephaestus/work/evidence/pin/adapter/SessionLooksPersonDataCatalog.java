@@ -36,11 +36,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
- * The workspaces where the sessions of other people can repeat this person's work. A session keeps its words in the
- * runtime, and it does not record whose work it looked at. So the store holds no rows: its selection names each
- * workspace with the time of the first work there that is the person's or names them. Its step tells the sessions to
- * end what they wrote after a look since then. The selection keeps that time, because the other steps erase what shows
- * it.
+ * Sessions can outlive their read traces. Record when a person's work first became available in each workspace
+ * before erasure removes that evidence. The runtime can then withdraw affected answers, also on a retry.
  */
 @Component
 @OwnerScope.StoredOwnerOperation
@@ -54,7 +51,7 @@ public class SessionLooksPersonDataCatalog implements PersonDataCatalog.WorkStor
     private static final String FIRST_WORK = """
             SELECT min(first) FROM (
                 SELECT min(i.created_at) AS first FROM item i
-                WHERE i.workspace_id=:workspace AND i.kind='docs.document' AND i.id=ANY(:documents)
+                WHERE i.workspace_id=:workspace AND i.id=ANY(:documents)
                 UNION ALL SELECT min(e.occurred_at) FROM item_event e
                 WHERE e.workspace_id=:workspace AND e.actor_user_id=ANY(:users)
                 UNION ALL SELECT min(v.captured_at) FROM captured_version v
