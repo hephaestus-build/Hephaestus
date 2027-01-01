@@ -27,7 +27,6 @@ const meta = preview.meta({
 		onSetLook: fn(),
 		onSetState: fn(),
 		onDelete: fn(),
-		onDownload: fn(),
 	},
 });
 

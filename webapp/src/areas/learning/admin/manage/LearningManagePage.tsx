@@ -70,8 +70,6 @@ export interface LearningManagePageProps {
 	onSetState: (entry: ManagedEntry, state: "ACTIVE" | "ARCHIVED") => void;
 	/** Asks first: a deleted entry does not come back. */
 	onDelete: (entry: ManagedEntry) => void;
-	/** Saves the entry as a ZIP archive of its files. */
-	onDownload: (entry: ManagedEntry) => void;
 }
 
 /**
@@ -172,7 +170,6 @@ function ManageList({
 	onSetLook,
 	onSetState,
 	onDelete,
-	onDownload,
 }: Omit<LearningManagePageProps, "state" | "onCreate" | "catalogLink"> & {
 	entries: readonly ManagedEntry[];
 	removedFocusId: string;
@@ -333,7 +330,6 @@ function ManageList({
 						}
 						onSetState={onSetState}
 						onDelete={onDelete}
-						onDownload={onDownload}
 					/>
 				)}
 				getEmptyLabel={(competencyKey) =>
@@ -390,7 +386,6 @@ function EntryActions({
 	onChooseCompetencies,
 	onSetState,
 	onDelete,
-	onDownload,
 }: {
 	entry: ManagedEntry;
 	move: CatalogMoveActions | CatalogEntryMoveActions;
@@ -401,8 +396,6 @@ function EntryActions({
 	onChooseCompetencies?: () => void;
 	onSetState: LearningManagePageProps["onSetState"];
 	onDelete: LearningManagePageProps["onDelete"];
-	/** Absent for a competency: its practices carry the files. */
-	onDownload?: LearningManagePageProps["onDownload"];
 }) {
 	const keepFocusOnPage = useFocusOnLeave(removedFocusId);
 	return (
@@ -423,11 +416,6 @@ function EntryActions({
 				{/* Outside the row: `CatalogMoveActions` says why. */}
 				<DropdownMenuContent align="end" container={document.body} finalFocus={move.finalFocus}>
 					<DropdownMenuItem render={editLink}>Edit</DropdownMenuItem>
-					{onDownload && (
-						<DropdownMenuItem onSelect={() => onDownload(entry)}>
-							Download as files
-						</DropdownMenuItem>
-					)}
 					{onChooseCompetencies && (
 						<DropdownMenuItem disabled={pending} onSelect={onChooseCompetencies}>
 							Choose competencies
