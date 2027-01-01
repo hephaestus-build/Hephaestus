@@ -1,10 +1,9 @@
-/** Validates the shipped source catalog and practice policies. Folder proofs are tested by the JVM. */
-import { createHash } from "node:crypto";
-import { readdir, readFile } from "node:fs/promises";
+/** Validates the shipped practice policies. Folder proofs are tested by the JVM. */
+import { readdir } from "node:fs/promises";
 import path from "node:path";
 import addFormats from "ajv-formats";
 import Ajv2020 from "ajv/dist/2020.js";
-import { asRecord, asString, at, isRecord, parseJson, readJsonFile } from "./lib/json.ts";
+import { asRecord, asString, isRecord, readJsonFile } from "./lib/json.ts";
 import { shippedPractices } from "./lib/shipped-practices.ts";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -135,23 +134,6 @@ const validateReviewedBySchema = (): void => {
 	}
 };
 
-const bytes = await readFile(path.join(directory, "catalog.json"));
-validate(
-	schemaId("item-source-catalog.schema.json"),
-	parseJson(bytes.toString("utf8")),
-	`${version}/catalog.json`,
-);
-const schema = await readSchema(
-	path.join(directory, "automated-review-readiness-report.schema.json"),
-	version,
-);
-const digest = asString(
-	at(schema, ["properties", "catalogDigest", "const"], version),
-	`${version} catalog digest`,
-);
-if (digest !== createHash("sha256").update(bytes).digest("hex")) {
-	throw new Error(`${version} readiness schema has a stale catalog digest`);
-}
 validateReviewedBySchema();
 
 const practices = shippedPractices.groups.flatMap((group) => group.practices);

@@ -177,7 +177,7 @@ class SourceFingerprintTest {
                 List.of(),
                 List.of());
         var clock = Clock.systemUTC();
-        var index = new JobFolderIndexBuilder(new ClasspathSourceCatalogRegistry(mapper), mapper, clock);
+        var index = new JobFolderIndexBuilder(ReviewDescriptors.all(), mapper, clock);
         try (var captured = index.build(new ItemKind("scm.pull_request"), Map.of(diff, contribution))) {
             var withoutFiles = new PreparedEvidence(
                     Map.of(),

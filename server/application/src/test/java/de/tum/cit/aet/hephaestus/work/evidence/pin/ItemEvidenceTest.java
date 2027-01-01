@@ -192,7 +192,7 @@ class ItemEvidenceTest {
         assertThat(review.verifies("frame", "Caption")).isTrue();
         var items = mock(WorkItems.class);
         when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "note"));
-        var tools = new WorkTools(evidence, items, bindings);
+        var tools = new WorkTools(evidence, items, bindings, mock());
         var input = EvidenceService.JSON
                 .createObjectNode()
                 .put("item", "item:3")
@@ -447,7 +447,7 @@ class ItemEvidenceTest {
     void theFourOperationsUseTheDeclarationAndRejectUnknownNamesAndBindings() throws IOException {
         var items = mock(WorkItems.class);
         when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "note"));
-        var tools = new WorkTools(evidence, items, bindings);
+        var tools = new WorkTools(evidence, items, bindings, mock());
         var input =
                 EvidenceService.JSON.createObjectNode().put("kind", "missing").put("filter", "");
         var read = read(3, "PERSONAL");
@@ -496,7 +496,7 @@ class ItemEvidenceTest {
         var read = read(3, "REVIEW");
         when(bindings.bind(1, 2, 3, ItemReaders.Purpose.REVIEW)).thenReturn(read.reader());
         var access = new PinnedSources.Access(1, 3, "run", UUID.randomUUID().toString(), 1, "PERSONAL");
-        var tools = new WorkTools(evidence, items, bindings);
+        var tools = new WorkTools(evidence, items, bindings, mock());
         var text = "a".repeat(32767) + "🔎" + "tail";
         provider.stored().put("3", new Note("3", "book", "author", text, Instant.EPOCH, "v1", true));
         var input = EvidenceService.JSON.createObjectNode().put("item", "3").put("part", "body");
@@ -549,7 +549,7 @@ class ItemEvidenceTest {
         var read = read(3, "REVIEW");
         when(bindings.bind(1, 2, 3, ItemReaders.Purpose.REVIEW)).thenReturn(read.reader());
         var access = new PinnedSources.Access(1, 3, "run", UUID.randomUUID().toString(), 1, "PERSONAL");
-        var tools = new WorkTools(evidence, items, bindings);
+        var tools = new WorkTools(evidence, items, bindings, mock());
         var input = EvidenceService.JSON.createObjectNode().put("item", "3").put("part", "book");
         var first = tools.pinned(access, read.cause(), 3, "document-revision", "open", input)
                 .result();
@@ -662,7 +662,7 @@ class ItemEvidenceTest {
         var root = ((PartReads<?>) shared.reader()).destination("note", "3");
         assertThat(root).isEqualTo(ADDRESS.at("v1"));
         when(bindings.shared(1, 2, "note", "3")).thenReturn(new ItemReaders.Destination(shared.reader(), root));
-        var tools = new WorkTools(evidence, items, bindings);
+        var tools = new WorkTools(evidence, items, bindings, mock());
         var find = EvidenceService.JSON.createObjectNode().put("kind", "note").put("filter", "");
         var token = tools.personal(1, 3, personal.cause(), "find", find)
                 .at("/items/0/item")
@@ -702,7 +702,7 @@ class ItemEvidenceTest {
     void allAudiencesDiscoverSearchAndReadAnAdditionalPartWithoutANewTool() throws IOException {
         var items = mock(WorkItems.class);
         when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "note"));
-        var tools = new WorkTools(evidence, items, bindings);
+        var tools = new WorkTools(evidence, items, bindings, mock());
         var find = EvidenceService.JSON.createObjectNode().put("kind", "note").put("filter", "");
         for (var reader : List.of(read(0, "REVIEW"), read(0, "SHARED"), read(3, "PERSONAL"))) {
             var first = tools.invoke(reader, List.of(), "find", find).at("/items/0");

@@ -36,7 +36,8 @@ final class PartReceipt {
         var opened = result.path("state").asString().equals("opened");
         var candidates = result.path("state").asString().equals("candidates");
         var id = hash.add(result.toString()).hex();
-        receipt.put("id", id).put("scope", query.path("part").asString("items"));
+        var scope = query.path("op").asString().equals("follow") ? query.path("relation") : query.path("part");
+        receipt.put("id", id).put("scope", scope.asString("items"));
         receipt.set("query", query);
         receipt.set("pin", work.pin());
         if (opened) {

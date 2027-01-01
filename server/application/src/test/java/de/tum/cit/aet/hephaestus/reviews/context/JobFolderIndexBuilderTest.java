@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.ai.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.ai.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
+import de.tum.cit.aet.hephaestus.work.evidence.ReviewDescriptors;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
@@ -45,7 +45,7 @@ class JobFolderIndexBuilderTest extends BaseUnitTest {
     private final SourceKind source = new SourceKind("docs.document.core");
 
     private JobFolderIndexBuilder builder() {
-        var registry = new ClasspathSourceCatalogRegistry(new JsonMapper());
+        var registry = ReviewDescriptors.all();
         return new JobFolderIndexBuilder(registry, new JsonMapper(), Clock.systemUTC());
     }
 
@@ -206,7 +206,7 @@ class JobFolderIndexBuilderTest extends BaseUnitTest {
     void shouldStageTheCatalogCitationCapabilitiesForTheSharedRunnerFixture() throws IOException {
         var mapper = JsonMapper.builder().build();
         var clock = Clock.fixed(Instant.parse("2026-10-14T00:00:00Z"), ZoneOffset.UTC);
-        var registry = new ClasspathSourceCatalogRegistry(mapper);
+        var registry = ReviewDescriptors.all();
         var contributions = new LinkedHashMap<SourceKind, CaptureContribution>();
         for (var kind :
                 List.of("scm.pull-request.core", "scm.pull-request.diff", "scm.repository.tree", "docs.document.core"))
@@ -245,7 +245,7 @@ class JobFolderIndexBuilderTest extends BaseUnitTest {
                 List.of(),
                 List.of(),
                 texts);
-        var prepared = new JobFolderIndexBuilder(new ClasspathSourceCatalogRegistry(mapper), mapper, clock)
+        var prepared = new JobFolderIndexBuilder(ReviewDescriptors.all(), mapper, clock)
                 .build(new ItemKind("github.pull_request"), Map.of(source, contribution));
         var fixture = mapper.createObjectNode();
         var contents = fixture.putObject("contents");

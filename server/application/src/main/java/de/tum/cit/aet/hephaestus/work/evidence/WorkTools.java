@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Opened;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Read;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Unread;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -50,8 +51,11 @@ public class WorkTools {
     private final WorkReads work;
     private final WorkItems items;
     private final ItemReaders readers;
+    private final ItemDescriptorRegistry descriptors;
 
-    public WorkTools(WorkReads work, WorkItems items, ItemReaders readers) throws IOException {
+    public WorkTools(WorkReads work, WorkItems items, ItemReaders readers, ItemDescriptorRegistry descriptors)
+            throws IOException {
+        this.descriptors = descriptors;
         this.work = work;
         this.items = items;
         this.readers = readers;
@@ -60,7 +64,14 @@ public class WorkTools {
     }
 
     /** A writer is an erasure dependency. Only the result goes to the runtime. */
-    public record Answer(JsonNode result, @JsonIgnore List<PersonIdentity> writers) {
+    public record Answer(
+            JsonNode result,
+            @JsonIgnore List<PersonIdentity> writers,
+            @JsonIgnore SourceKind source) {
+        public Answer(JsonNode result, List<PersonIdentity> writers) {
+            this(result, writers, new SourceKind("work.part"));
+        }
+
         public Answer {
             writers = List.copyOf(writers);
         }
@@ -161,9 +172,20 @@ public class WorkTools {
         var args = rootToken && input instanceof ObjectNode fields
                 ? fields.deepCopy().put("item", "item:" + item)
                 : input;
+        if (rootToken
+                && operation.equals("follow")
+                && !descriptors.permitsFollow(
+                        name,
+                        input.path("part").asString(""),
+                        input.path("relation").asString(""))) return new Answer(gap(Gap.UNSUPPORTED), List.of());
         var writers = new ArrayList<PersonIdentity>();
         var answer = invoke(read, fixed, operation, args, opened -> writers.addAll(opened.writers()));
         if (rootToken && answer instanceof ObjectNode value && value.has("item")) value.put("item", item);
+        // Linked work must never inherit the selected item's permission to send feedback.
+        if (rootToken && answer.path("state").asString("").equals("opened")) {
+            var source = descriptors.openedSource(name, input.required("part").asString());
+            if (source.isPresent()) return new Answer(answer, writers, source.get());
+        }
         return new Answer(answer, writers);
     }
 

@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
+import de.tum.cit.aet.hephaestus.work.evidence.CitationRequirement;
+import de.tum.cit.aet.hephaestus.work.evidence.ReviewPart;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
@@ -67,4 +69,15 @@ public class RepositoryItemDescriptor implements ItemDescriptor, ItemDescriptor.
                 Set.of(),
                 Set.of());
     }
+
+    @Override
+    public List<ReviewPart> reviewParts() {
+        return List.of(TREE);
+    }
+
+    static final ReviewPart TREE = new ReviewPart(
+            RepositoryTreeContentSource.KIND,
+            "repository",
+            "Repository files and history",
+            CitationRequirement.FORBIDDEN);
 }

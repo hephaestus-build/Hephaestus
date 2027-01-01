@@ -2,12 +2,13 @@ package de.tum.cit.aet.hephaestus.reviews.context;
 
 import de.tum.cit.aet.hephaestus.work.context.CaptureConsentRefusedException;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceContractVersion;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
@@ -22,13 +23,13 @@ import org.springframework.stereotype.Component;
 @Component
 public class ItemEvidenceCapture {
     private final List<ItemSource> itemSources;
-    private final ClasspathSourceCatalogRegistry catalogs;
+    private final ItemDescriptorRegistry descriptors;
     private final JobFolderIndexBuilder manifests;
 
     public ItemEvidenceCapture(
-            List<ItemSource> itemSources, ClasspathSourceCatalogRegistry catalogs, JobFolderIndexBuilder manifests) {
+            List<ItemSource> itemSources, ItemDescriptorRegistry descriptors, JobFolderIndexBuilder manifests) {
         this.itemSources = List.copyOf(itemSources);
-        this.catalogs = catalogs;
+        this.descriptors = descriptors;
         this.manifests = manifests;
     }
 
@@ -72,13 +73,12 @@ public class ItemEvidenceCapture {
                     .sorted(Comparator.comparing(SourceKind::value))
                     .toList();
             for (var kind : kinds) {
-                if (!catalogs.current().version().value().equals(request.sourceContractVersion())
-                        || !catalogs.requireSource(kind)
-                                .appliesTo(item.item().kind().value()))
+                if (!SourceContractVersion.VERSION.equals(request.sourceContractVersion())
+                        || !descriptors.sourcesFor(item.item().kind().value()).contains(kind))
                     throw new IllegalArgumentException("The requested source contract does not match the item");
             }
             var permitted = kinds.stream()
-                    .filter(kind -> catalogs.isSourceUsePermitted(kind, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
+                    .filter(kind -> descriptors.isSourceUsePermitted(kind, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
                     .collect(Collectors.toUnmodifiableSet());
             for (var kind : kinds) {
                 var contribution = permitted.contains(kind)

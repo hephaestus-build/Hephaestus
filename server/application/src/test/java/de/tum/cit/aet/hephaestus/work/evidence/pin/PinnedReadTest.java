@@ -152,14 +152,14 @@ class PinnedReadTest {
     void replaysTheAuthorizedBytesAndRequiresTheExactRelationForAnAbsence() {
         var work = fixture();
         var opened = JSON.readTree("""
-                {"state":"opened","item":"1","part":"record","version":"head",
+                {"state":"opened","item":"1","part":"description","version":"head",
                 "content":[{"kind":"text","place":"body","content":"the exact text"}]}
                 """);
         var absent = JSON.readTree("""
                 {"state":"candidates","items":[],"completeAt":"head"}
                 """);
         var open = PartReceipt.query(
-                "open", JSON.createObjectNode().put("item", "1").put("part", "record"));
+                "open", JSON.createObjectNode().put("item", "1").put("part", "description"));
         var result = PartReceipt.answer(work, open, opened);
         var step = JSON.createObjectNode().put("step", "verify");
         var page = result.at("/pages/0");
@@ -178,16 +178,18 @@ class PinnedReadTest {
         var claim = closure.putArray("evidence")
                 .addObject()
                 .put("kind", "missing")
-                .put("scope", "record")
-                .put("expected", "issue reference");
+                .put("scope", "closes")
+                .put("expected", "closes");
         claim.putArray("quotes").add(quote);
-        var input =
-                JSON.createObjectNode().put("item", "1").put("part", "record").put("relation", "issues");
+        var input = JSON.createObjectNode()
+                .put("item", "1")
+                .put("part", "description")
+                .put("relation", "closes");
         for (var args : List.of(
                 input.deepCopy().put("item", "2"),
                 input.deepCopy().put("incoming", true),
                 input.deepCopy().put("member", "subpart"),
-                input.deepCopy().put("relation", "comments"),
+                input.deepCopy().put("relation", "mentions"),
                 input)) {
             var follow = PartReceipt.query("follow", args);
             var receipt = PartReceipt.answer(work, follow, absent).required("receipt");

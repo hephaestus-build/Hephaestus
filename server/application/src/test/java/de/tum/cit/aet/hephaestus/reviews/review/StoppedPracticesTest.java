@@ -28,7 +28,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
@@ -58,11 +57,7 @@ class StoppedPracticesTest extends BaseUnitTest {
     private final PracticeWorkflows workflows = mock(PracticeWorkflows.class);
     private final StoppedPractices stopped = new StoppedPractices(
             WorkspacePortFixtures.queries(workspaces),
-            new ReviewGate(
-                    mock(ReviewPracticeQueries.class),
-                    items,
-                    new JsonMapper(),
-                    new ClasspathSourceCatalogRegistry(JsonMapper.builder().build())),
+            new ReviewGate(mock(ReviewPracticeQueries.class), items, new JsonMapper()),
             items,
             models,
             workflows);

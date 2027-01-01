@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.practices.version;
 
-import de.tum.cit.aet.hephaestus.work.evidence.WorkflowVocabulary;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogLock;
+import de.tum.cit.aet.hephaestus.work.evidence.WorkflowVocabulary;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import jakarta.persistence.EntityManager;
@@ -15,9 +15,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
@@ -95,8 +95,8 @@ public class WorkflowDrafts {
     }
 
     /** A new folder supplies its own role declarations before it has a published graph. */
-    public JsonNode declarations(Set<String> kinds, String source) {
-        return vocabulary.declarations(kinds, files.meta(source).models());
+    public JsonNode declarations(long ws, Set<String> kinds, String source) {
+        return vocabulary.declarations(ws, kinds, files.meta(source).models());
     }
 
     private static @Nullable String id(@Nullable Long value) {
@@ -153,7 +153,8 @@ public class WorkflowDrafts {
             links.put(link.getSlug(), Long.toString(link.getVersionId()));
             kinds.add(link.getKind());
         }
-        var roles = compiled == null ? List.<String>of()
+        var roles = compiled == null
+                ? List.<String>of()
                 : compiled.path("graph").path("roles").propertyNames();
         return new State(
                 active,
@@ -161,7 +162,7 @@ public class WorkflowDrafts {
                 head == null ? 0 : head.getDraftRevision(),
                 head == null ? 0 : head.getSettingRevision(),
                 Map.copyOf(links),
-                vocabulary.declarations(kinds, roles),
+                vocabulary.declarations(ws, kinds, roles),
                 selected,
                 chosen == null ? Map.of() : chosen.getFiles(),
                 compiled == null ? null : compiled.get("graph"),

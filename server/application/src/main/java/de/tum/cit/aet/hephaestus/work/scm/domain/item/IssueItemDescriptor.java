@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
+import de.tum.cit.aet.hephaestus.work.evidence.ReviewPart;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCapturedWork;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
@@ -88,5 +89,12 @@ public class IssueItemDescriptor implements ItemDescriptor, ItemDescriptor.Repos
                         Set.of("OPEN", "CLOSED"))),
                 Set.of(),
                 Set.of());
+    }
+
+    @Override
+    public List<ReviewPart> reviewParts() {
+        return List.of(
+                new ReviewPart(IssueContentSource.CORE, "description", "Issue details", false),
+                new ReviewPart(IssueContentSource.COMMENTS, "discussion", "Issue comments", true));
     }
 }

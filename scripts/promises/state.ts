@@ -7,7 +7,6 @@
  * `PG*` variables.
  */
 import { createHash, randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
 
 import { Client } from "pg";
 
@@ -799,15 +798,8 @@ export async function makeRunReadable(
 	const work = String(row.item_id);
 	const revision = String(row.item_version);
 	const version = "3.5.0";
-	const catalog = readFileSync(
-		new URL(
-			`../../server/application/src/main/resources/contracts/source-use/${version}/catalog.json`,
-			import.meta.url,
-		),
-	);
 	const binding = fields(
-		createHash("sha256").update(catalog).digest("hex"),
-		"gitlab.scm.pull_request.read",
+		"gitlab.gitlab.merge_request.read",
 		version,
 		"AUTOMATED_PRACTICE_REVIEW",
 		ws,
