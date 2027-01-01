@@ -109,7 +109,7 @@ final class ObjectKey {
     byte[] decrypt(long workspace, UUID id, byte[] sealed, int size) {
         if (size <= 0 || size > CAPACITY || sealed.length != NONCE + size + TAG) throw new IllegalStateException("Invalid evidence length");
         try {
-            return cipher(Cipher.DECRYPT_MODE, workspace, id, sealed).doFinal(sealed, NONCE, length - NONCE);
+            return cipher(Cipher.DECRYPT_MODE, workspace, id, sealed).doFinal(sealed, NONCE, sealed.length - NONCE);
         } catch (GeneralSecurityException failure) {
             throw new IllegalStateException("Cannot authenticate evidence", failure);
         }
