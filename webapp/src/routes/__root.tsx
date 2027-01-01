@@ -87,7 +87,6 @@ import { PageSectionContainer } from "./-PageSectionContainer";
 
 const PrivacyOnly = lazy(async () => import("./-PrivacyOnly"));
 const GlobalConversationPanel = lazy(async () => import("./-GlobalConversationPanel"));
-/** The first steps load after the page, for a member. */
 /** The settings load when someone opens them. */
 const SettingsContainer = lazy(async () => import("./-settings/SettingsContainer"));
 /** The restore notice loads after the page, only for someone who signed in. */

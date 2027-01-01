@@ -750,7 +750,7 @@ Examples include the presence of `data-starting-style`, an attribute's sequence 
 **A popup that mounts already open never animates in, and takes no focus.**
 UI SDK shows it at rest, with no `data-starting-style` frame, and moves no focus into it.
 A drawer level mounted by URL state hits this.
-So does a popup that a press elsewhere mounts open, such as Get started from the account menu.
+So does a popup that a press elsewhere mounts open.
 
 Mount it closed and open it one layout effect later.
 `useArrived` (`src/components/patterns/details/drawer/use-arrived.ts`) does this and explains why.

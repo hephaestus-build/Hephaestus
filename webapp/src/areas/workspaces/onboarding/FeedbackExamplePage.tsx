@@ -36,7 +36,7 @@ export interface FeedbackExamplePageProps {
 	view: FeedbackExampleView;
 	/** A link to one view of the example: a `render` slot, so each view has its own address and Back. */
 	viewLink: (view: FeedbackExampleView) => ReactElement;
-	/** A link back to the page the reader came from. */
+	/** The way out of the example. The route gives its address. */
 	leaveLink: ReactElement;
 	/** One check of the example's work as a row, open, as the reviews of the work show it. */
 	renderCheck: (result: CheckDetail) => ReactNode;
