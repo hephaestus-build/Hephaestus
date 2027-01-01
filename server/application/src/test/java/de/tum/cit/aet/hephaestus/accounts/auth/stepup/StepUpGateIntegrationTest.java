@@ -671,10 +671,11 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
                 .isEqualTo(ProblemType.STEP_UP_REQUIRED.uri().toString());
 
         var installationState = InstallationWork.bind()
-                .call(() -> Objects.requireNonNull(transactions.execute(status -> jdbc.queryForObject(
-                        "SELECT status FROM github.installation WHERE installation_id = ?",
-                        String.class,
-                        installationId))));
+                .call(() -> Objects.requireNonNull(
+                        transactions.execute(status -> Objects.requireNonNull(jdbc.queryForObject(
+                                "SELECT status FROM github.installation WHERE installation_id = ?",
+                                String.class,
+                                installationId)))));
         assertThat(installationState).isEqualTo("PENDING");
         assertThat(fixtureSql
                         .first()
