@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.connections.integrations.notebook;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Absence;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Location;
@@ -28,6 +30,7 @@ public record NotebookProvider(Map<String, Note> stored, NotebookTables tables)
         implements Integration.Connect,
                 Integration.Listen<String>,
                 Integration.Read<Note, List<Note>, Visibility>,
+                ItemParts<Visibility>,
                 AccessRule<Visibility> {
     public static final URI ORIGIN = URI.create("https://notes.example");
 
@@ -225,5 +228,56 @@ public record NotebookProvider(Map<String, Note> stored, NotebookTables tables)
                 .map(ItemContent.Part::place)
                 .filter(place::equals)
                 .findFirst();
+    }
+
+    @Override
+    public ItemParts<Visibility> parts() {
+        return this;
+    }
+
+    @Override
+    public Map<String, Kind> kinds() {
+        return Map.of("note", new Kind(Set.of("body"), Set.of("mentions")));
+    }
+
+    @Override
+    public Optional<String> visibility(ItemAccess<Visibility> access, Address address) {
+        return get(access, address.item())
+                .filter(item -> address.member().isEmpty())
+                .filter(item -> address.version().map(item.version()::equals).orElse(true))
+                .map(item -> "published");
+    }
+
+    @Override
+    public Answer open(ItemAccess<Visibility> access, Address address) {
+        var item = get(access, address.item()).orElseThrow();
+        var writer = new PersonIdentity(1, stored.get(address.item()).author(), null);
+        return new Content(item, Set.of(writer), Optional.empty());
+    }
+
+    @Override
+    public Candidates query(ItemAccess<Visibility> access, Query query) {
+        var page = query.page();
+        var matches = list(access, 0, stored.size()).stream()
+                .filter(item -> switch (query) {
+                    case Find find -> item.item().contains(find.filter());
+                    case Search search -> item.item().equals(search.root().item())
+                            && item.parts().getFirst().content().contains(search.text());
+                    case Follow follow -> {
+                        var root = get(access, follow.root().item()).orElseThrow();
+                        yield follow.incoming() ? mentions(item, root) : mentions(root, item);
+                    }
+                })
+                .skip(page.offset())
+                .limit(page.limit() + 1L)
+                .map(item -> new Address("note", item.item(), "body", Optional.empty(), Optional.of(item.version())))
+                .toList();
+        return matches.size() > page.limit()
+                ? new Candidates(matches.subList(0, page.limit()), Optional.of(Gap.INCOMPLETE))
+                : new Candidates(matches, Optional.empty());
+    }
+
+    private static boolean mentions(ItemContent from, ItemContent to) {
+        return from.parts().getFirst().content().contains("[" + to.item() + "]");
     }
 }
