@@ -65,7 +65,7 @@ class OutlineObservations {
             var revision = model.path("revision");
             if (!revision.isIntegralNumber() || !revision.canConvertToLong() || revision.longValue() != row.revision())
                 return Optional.empty();
-            subject = row.editor();
+            if (name.equals("documents.update")) subject = row.editor();
         }
         return Optional.of(new OutlineWebhookEvents.Delivery(
                 root,
