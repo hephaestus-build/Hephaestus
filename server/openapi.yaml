@@ -5494,8 +5494,10 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: The caller must administer the workspace and own the GitHub
-            account that installed the app
+          description: "The caller must administer the workspace and own the GitHub\
+            \ account that installed the app. With the problem type installation-workspace-refused,\
+            \ the code is still unused and the caller can name another workspace.\
+            \ After any other refusal by this check, the caller starts again on GitHub"
         "409":
           content:
             application/problem+json:
@@ -25340,8 +25342,8 @@ paths:
       - workspace
   /workspaces/{workspaceSlug}/status/erasure:
     delete:
-      description: "An owner keeps the closed workspace. It stays closed until the\
-        \ GitHub App is installed again on its organization, or until it is deleted."
+      description: An owner keeps the closed workspace. It stays closed until an owner
+        deletes it or sets a new erasure date and that date comes.
       operationId: cancelErasure
       parameters:
       - description: Workspace slug
@@ -25382,9 +25384,8 @@ paths:
       tags:
       - workspace
     put:
-      description: "An owner confirms that the closed workspace may be erased 30 days\
-        \ from now, unless the GitHub App is installed again on its organization first.\
-        \ A repeated confirmation keeps the first date."
+      description: An owner confirms that the closed workspace may be erased 30 days
+        from now. A repeated confirmation keeps the first date.
       operationId: scheduleErasure
       parameters:
       - description: Workspace slug
@@ -39163,8 +39164,8 @@ components:
             $ref: "#/components/schemas/InstanceTool"
         creationPolicy:
           $ref: "#/components/schemas/WorkspacePropertiesCreationPolicy"
-          description: Who may create workspaces — ADMIN_ONLY restricts creation to
-            instance admins
+          description: "Who may create workspaces: under ADMIN_ONLY, only the admins\
+            \ of the organization"
       required:
       - available
     IntegrationApp:
@@ -44882,6 +44883,7 @@ components:
       - https://docs.hephaestus.build/contributor/api-error-handling#csrf-token-rejected
       - https://docs.hephaestus.build/contributor/api-error-handling#document-refused
       - https://docs.hephaestus.build/contributor/api-error-handling#grant-invalid
+      - https://docs.hephaestus.build/contributor/api-error-handling#installation-workspace-refused
       - https://docs.hephaestus.build/contributor/api-error-handling#invalid-input
       - https://docs.hephaestus.build/contributor/api-error-handling#journal-pending
       - https://docs.hephaestus.build/contributor/api-error-handling#llm-connection-in-use
@@ -54679,10 +54681,10 @@ components:
         closingAt:
           type: string
           format: date-time
-          description: "When GitHub reported that the app installation of this workspace\
-            \ was uninstalled. The workspace stays suspended until the app is installed\
-            \ again on the same GitHub organization or personal account, or an owner\
-            \ deletes it. Null if it is not closed"
+          description: When GitHub reported that the app installation of this workspace
+            was uninstalled. The workspace stays suspended until an owner deletes
+            it or its erasure date comes. A new installation does not reopen it. Null
+            if it is not closed
         createdAt:
           type: string
           format: date-time
@@ -54701,9 +54703,8 @@ components:
         eraseAfter:
           type: string
           format: date-time
-          description: When the closed workspace is erased unless the app is installed
-            again first. An owner sets it 30 days ahead and can cancel it. Null while
-            no erasure is set
+          description: When the closed workspace is erased. An owner sets it 30 days
+            ahead and can cancel it. Null while no erasure is set
         hasRoster:
           type: boolean
         hasScmIdentity:
@@ -54959,10 +54960,10 @@ components:
         closingAt:
           type: string
           format: date-time
-          description: "When GitHub reported that the app installation of this workspace\
-            \ was uninstalled. The workspace stays suspended until the app is installed\
-            \ again on the same GitHub organization or personal account, or an owner\
-            \ deletes it. Null if it is not closed"
+          description: When GitHub reported that the app installation of this workspace
+            was uninstalled. The workspace stays suspended until an owner deletes
+            it or its erasure date comes. A new installation does not reopen it. Null
+            if it is not closed
         createdAt:
           type: string
           format: date-time
@@ -54979,9 +54980,8 @@ components:
         eraseAfter:
           type: string
           format: date-time
-          description: When the closed workspace is erased unless the app is installed
-            again first. An owner sets it 30 days ahead and can cancel it. Null while
-            no erasure is set
+          description: When the closed workspace is erased. An owner sets it 30 days
+            ahead and can cancel it. Null while no erasure is set
         id:
           type: integer
           format: int64

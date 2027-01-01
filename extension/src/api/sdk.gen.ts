@@ -14158,7 +14158,7 @@ export const updateStatus = <ThrowOnError extends boolean = false>(
 /**
  * Cancel the erasure of a closed workspace
  *
- * An owner keeps the closed workspace. It stays closed until the GitHub App is installed again on its organization, or until it is deleted.
+ * An owner keeps the closed workspace. It stays closed until an owner deletes it or sets a new erasure date and that date comes.
  */
 export const cancelErasure = <ThrowOnError extends boolean = false>(
 	options: Options<CancelErasureData, ThrowOnError>,
@@ -14178,7 +14178,7 @@ export const cancelErasure = <ThrowOnError extends boolean = false>(
 /**
  * Set the erasure date of a closed workspace
  *
- * An owner confirms that the closed workspace may be erased 30 days from now, unless the GitHub App is installed again on its organization first. A repeated confirmation keeps the first date.
+ * An owner confirms that the closed workspace may be erased 30 days from now. A repeated confirmation keeps the first date.
  */
 export const scheduleErasure = <ThrowOnError extends boolean = false>(
 	options: Options<ScheduleErasureData, ThrowOnError>,

@@ -5890,7 +5890,7 @@ export type InstanceTools = {
 	 */
 	available: Array<InstanceTool>;
 	/**
-	 * Who may create workspaces — ADMIN_ONLY restricts creation to instance admins
+	 * Who may create workspaces: under ADMIN_ONLY, only the admins of the organization
 	 */
 	creationPolicy?: WorkspacePropertiesCreationPolicy;
 };
@@ -14320,7 +14320,7 @@ export type Workspace = {
 	 */
 	boardReviewsEnabled: boolean;
 	/**
-	 * When GitHub reported that the app installation of this workspace was uninstalled. The workspace stays suspended until the app is installed again on the same GitHub organization or personal account, or an owner deletes it. Null if it is not closed
+	 * When GitHub reported that the app installation of this workspace was uninstalled. The workspace stays suspended until an owner deletes it or its erasure date comes. A new installation does not reopen it. Null if it is not closed
 	 */
 	closingAt?: string;
 	/**
@@ -14337,7 +14337,7 @@ export type Workspace = {
 	displayName: string;
 	emergencyAccess?: EmergencyVisit;
 	/**
-	 * When the closed workspace is erased unless the app is installed again first. An owner sets it 30 days ahead and can cancel it. Null while no erasure is set
+	 * When the closed workspace is erased. An owner sets it 30 days ahead and can cancel it. Null while no erasure is set
 	 */
 	eraseAfter?: string;
 	hasRoster: boolean;
@@ -14523,7 +14523,7 @@ export type WorkspaceListItem = {
 	 */
 	activitySources: Array<ProviderReference>;
 	/**
-	 * When GitHub reported that the app installation of this workspace was uninstalled. The workspace stays suspended until the app is installed again on the same GitHub organization or personal account, or an owner deletes it. Null if it is not closed
+	 * When GitHub reported that the app installation of this workspace was uninstalled. The workspace stays suspended until an owner deletes it or its erasure date comes. A new installation does not reopen it. Null if it is not closed
 	 */
 	closingAt?: string;
 	/**
@@ -14539,7 +14539,7 @@ export type WorkspaceListItem = {
 	 */
 	displayName: string;
 	/**
-	 * When the closed workspace is erased unless the app is installed again first. An owner sets it 30 days ahead and can cancel it. Null while no erasure is set
+	 * When the closed workspace is erased. An owner sets it 30 days ahead and can cancel it. Null while no erasure is set
 	 */
 	eraseAfter?: string;
 	/**
@@ -20171,7 +20171,7 @@ export type ClaimGitHubInstallationErrors = {
 	 */
 	400: ProblemDetail;
 	/**
-	 * The caller must administer the workspace and own the GitHub account that installed the app
+	 * The caller must administer the workspace and own the GitHub account that installed the app. With the problem type installation-workspace-refused, the code is still unused and the caller can name another workspace. After any other refusal by this check, the caller starts again on GitHub
 	 */
 	403: ProblemDetail;
 	/**

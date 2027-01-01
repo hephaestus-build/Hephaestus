@@ -11600,7 +11600,8 @@ export const InstanceToolsSchema = {
 		},
 		creationPolicy: {
 			$ref: "#/components/schemas/WorkspacePropertiesCreationPolicy",
-			description: "Who may create workspaces — ADMIN_ONLY restricts creation to instance admins",
+			description:
+				"Who may create workspaces: under ADMIN_ONLY, only the admins of the organization",
 		},
 	},
 	required: ["available"],
@@ -18578,6 +18579,7 @@ export const ProblemTypeSchema = {
 		"https://docs.hephaestus.build/contributor/api-error-handling#csrf-token-rejected",
 		"https://docs.hephaestus.build/contributor/api-error-handling#document-refused",
 		"https://docs.hephaestus.build/contributor/api-error-handling#grant-invalid",
+		"https://docs.hephaestus.build/contributor/api-error-handling#installation-workspace-refused",
 		"https://docs.hephaestus.build/contributor/api-error-handling#invalid-input",
 		"https://docs.hephaestus.build/contributor/api-error-handling#journal-pending",
 		"https://docs.hephaestus.build/contributor/api-error-handling#llm-connection-in-use",
@@ -30362,7 +30364,7 @@ export const WorkspaceSchema = {
 			type: "string",
 			format: "date-time",
 			description:
-				"When GitHub reported that the app installation of this workspace was uninstalled. The workspace stays suspended until the app is installed again on the same GitHub organization or personal account, or an owner deletes it. Null if it is not closed",
+				"When GitHub reported that the app installation of this workspace was uninstalled. The workspace stays suspended until an owner deletes it or its erasure date comes. A new installation does not reopen it. Null if it is not closed",
 		},
 		createdAt: {
 			type: "string",
@@ -30386,7 +30388,7 @@ export const WorkspaceSchema = {
 			type: "string",
 			format: "date-time",
 			description:
-				"When the closed workspace is erased unless the app is installed again first. An owner sets it 30 days ahead and can cancel it. Null while no erasure is set",
+				"When the closed workspace is erased. An owner sets it 30 days ahead and can cancel it. Null while no erasure is set",
 		},
 		hasRoster: {
 			type: "boolean",
@@ -30710,7 +30712,7 @@ export const WorkspaceListItemSchema = {
 			type: "string",
 			format: "date-time",
 			description:
-				"When GitHub reported that the app installation of this workspace was uninstalled. The workspace stays suspended until the app is installed again on the same GitHub organization or personal account, or an owner deletes it. Null if it is not closed",
+				"When GitHub reported that the app installation of this workspace was uninstalled. The workspace stays suspended until an owner deletes it or its erasure date comes. A new installation does not reopen it. Null if it is not closed",
 		},
 		createdAt: {
 			type: "string",
@@ -30731,7 +30733,7 @@ export const WorkspaceListItemSchema = {
 			type: "string",
 			format: "date-time",
 			description:
-				"When the closed workspace is erased unless the app is installed again first. An owner sets it 30 days ahead and can cancel it. Null while no erasure is set",
+				"When the closed workspace is erased. An owner sets it 30 days ahead and can cancel it. Null while no erasure is set",
 		},
 		id: {
 			type: "integer",

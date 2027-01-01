@@ -13,7 +13,7 @@ import type {
 /**
  * Set the erasure date of a closed workspace
  *
- * An owner confirms that the closed workspace may be erased 30 days from now, unless the GitHub App is installed again on its organization first. A repeated confirmation keeps the first date.
+ * An owner confirms that the closed workspace may be erased 30 days from now. A repeated confirmation keeps the first date.
  */
 export const scheduleErasureMutation = (
 	options?: Partial<Options<ScheduleErasureData>>,
