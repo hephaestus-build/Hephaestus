@@ -11,6 +11,9 @@ import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
@@ -19,6 +22,7 @@ import java.net.URI;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -33,6 +37,14 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
 @RequestMapping("/connections/{connectionId}/figma/access")
 @RequiredArgsConstructor
+@ApiResponse(
+        responseCode = "400",
+        description = "The account link, authorization or file confirmation is invalid",
+        content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+@ApiResponse(
+        responseCode = "403",
+        description = "The member or connection no longer has access",
+        content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
 public class FigmaAccessController {
     private final FigmaMemberAccess access;
 
@@ -58,6 +70,7 @@ public class FigmaAccessController {
 
     @PostMapping
     @RateLimited(RateLimit.PROVIDER_CALL)
+    @ApiResponse(responseCode = "200", description = "The authorization URL", useReturnTypeSchema = true)
     @Operation(operationId = "startFigmaAccess", summary = "Request permission to check your access to Figma files")
     public FigmaAuthorizationDTO start(WorkspaceContext workspace, @PathVariable long connectionId) {
         return new FigmaAuthorizationDTO(
@@ -67,6 +80,7 @@ public class FigmaAccessController {
     @PostMapping("/return")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @RateLimited(RateLimit.PROVIDER_CALL)
+    @ApiResponse(responseCode = "204", description = "The linked account granted access", content = @Content)
     @Operation(operationId = "finishFigmaAccess", summary = "Verify the Figma account that approved the request")
     public void finish(
             WorkspaceContext workspace, @PathVariable long connectionId, @Valid @RequestBody FigmaReturnDTO result) {
@@ -77,6 +91,7 @@ public class FigmaAccessController {
     @PostMapping("/files")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @RateLimited(RateLimit.PROVIDER_CALL)
+    @ApiResponse(responseCode = "204", description = "Figma confirmed access to the file", content = @Content)
     @Operation(operationId = "confirmFigmaFile", summary = "Check your access to a selected file in Figma")
     public void confirm(
             WorkspaceContext workspace, @PathVariable long connectionId, @Valid @RequestBody ConfirmFigmaFileDTO file) {
@@ -88,6 +103,7 @@ public class FigmaAccessController {
     @DeleteMapping
     @RecentSignInExempt(reason = "A member can withdraw only their own access and can authorize Figma again.")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @ApiResponse(responseCode = "204", description = "The member removed access", content = @Content)
     @Operation(
             operationId = "revokeFigmaAccess",
             summary = "Remove your file confirmations and the Figma permission from this workspace")
