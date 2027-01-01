@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.ai.usage.AdminLlmUsageReportDTO.OrganizationUsa
 import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEventRepository.OrganizationTotal;
 import de.tum.cit.aet.hephaestus.ai.usage.fx.FxRateInfoDTO;
 import de.tum.cit.aet.hephaestus.ai.usage.fx.FxRateLookup;
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.math.BigDecimal;
 import java.time.YearMonth;
@@ -48,7 +47,8 @@ public class LlmUsageAdminService {
             LlmBudgetRepository budgetRepository,
             WorkspaceBudgets workspaceBudgets,
             AuditLog configAudit,
-            FxRateLookup fxRateLookup, ApplicationEventPublisher events) {
+            FxRateLookup fxRateLookup,
+            ApplicationEventPublisher events) {
         this.events = events;
         this.usageRepository = usageRepository;
         this.budgetRepository = budgetRepository;
@@ -114,7 +114,7 @@ public class LlmUsageAdminService {
         budgetRepository.chooseInstallation(limit, chosen ? "ADMIN" : null);
         if (!configAudit.adminAction(new AdminAction.InstallationBudgetChanged(limit, chosen && limit == null)))
             throw new IllegalStateException("Could not record the installation budget change");
-        events.publishEvent(new SessionWaits.BudgetChanged(OrganizationJobs.requireCurrent().id()));
+        events.publishEvent(new SessionWaits.BudgetChanged());
     }
 
     /**

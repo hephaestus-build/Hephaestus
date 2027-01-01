@@ -59,7 +59,7 @@ class WaitingSessions implements SessionWaits {
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void onBudget(BudgetChanged event) {
-        organizations.require(event.organizationId()).bind().run(() -> {
+        organizations.onInstallationChange(() -> {
             for (var workspace : workspaces.active()) resume(workspace.id());
         });
     }
@@ -79,7 +79,9 @@ class WaitingSessions implements SessionWaits {
                         "session:" + address,
                         "system",
                         id.toString(),
-                        PersonalSessionOperations.body(address).put("op", "resume").put("generation", 1)));
+                        PersonalSessionOperations.body(address)
+                                .put("op", "resume")
+                                .put("generation", 1)));
             } catch (ResponseStatusException failure) {
                 if (!PersonalSessionOperations.erased(failure)) throw failure;
             }

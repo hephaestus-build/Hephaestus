@@ -23,8 +23,8 @@ import tools.jackson.databind.node.JsonNodeFactory;
 class WaitingSessionsTest {
     private final SessionRecordRepository sessions = mock();
     private final RuntimeClient runtime = mock();
-    private final WaitingSessions waiting =
-            new WaitingSessions(sessions, runtime, new TransactionTemplate(mock(PlatformTransactionManager.class)), mock(), mock(), mock());
+    private final WaitingSessions waiting = new WaitingSessions(
+            sessions, runtime, new TransactionTemplate(mock(PlatformTransactionManager.class)), mock(), mock(), mock());
 
     @Test
     void shouldClearOnlyTheWaitThatTheRuntimeAcknowledged() {
@@ -33,10 +33,14 @@ class WaitingSessionsTest {
         when(row.getAddress()).thenReturn("shared:42");
         when(row.getModelWait()).thenReturn(id);
         when(sessions.waiting(3)).thenReturn(List.of(row));
-        var request = PersonalSessionOperations.body("shared:42").put("op", "resume").put("generation", 1);
+        var request =
+                PersonalSessionOperations.body("shared:42").put("op", "resume").put("generation", 1);
         when(runtime.post("control", 3, "session:shared:42", "system", id.toString(), request))
                 .thenThrow(new IllegalStateException("unavailable"))
-                .thenReturn(JsonNodeFactory.instance.objectNode().put("ok", true).set("value", JsonNodeFactory.instance.objectNode()));
+                .thenReturn(JsonNodeFactory.instance
+                        .objectNode()
+                        .put("ok", true)
+                        .set("value", JsonNodeFactory.instance.objectNode()));
         assertThatThrownBy(() -> waiting.onChange(new SessionWaits.Changed(3)))
                 .isInstanceOf(IllegalStateException.class);
         verify(sessions, never()).resumed(eq(3L), any(), any());
