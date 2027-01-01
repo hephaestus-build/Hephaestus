@@ -11,6 +11,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { ReceivedCall } from "./lib/slack-turn.ts";
 
 /** What the fake tells the install: the team that the drill's Slack identity belongs to. */
+export const FAKE_APP = "A0TURNROLL";
 export const FAKE_TEAM = { id: "T0TURNROLL", name: "Turn roll" } as const;
 /** The bot user of the installed app: `oauth.v2.access` and `auth.test` name the same one, as Slack does. */
 export const FAKE_BOT_USER = "U0TURNROLLBOT";
@@ -18,6 +19,41 @@ export const FAKE_BOT_USER = "U0TURNROLLBOT";
 export const FAKE_MEMBER = "U0TURNROLL";
 /** The code that the drill hands to the server's OAuth callback, as Slack would. */
 export const FAKE_INSTALL_CODE = "turn-roll-install-code";
+
+export const FAKE_CHANNEL = "C0TURNROLL";
+
+const member = {
+	id: FAKE_MEMBER,
+	team_id: FAKE_TEAM.id,
+	deleted: false,
+	is_restricted: false,
+	is_ultra_restricted: false,
+	is_bot: false,
+	is_app_user: false,
+};
+const channel = {
+	id: FAKE_CHANNEL,
+	name: "decisions",
+	is_member: true,
+	is_private: false,
+	is_channel: true,
+	is_archived: false,
+	is_shared: false,
+	is_ext_shared: false,
+	is_org_shared: false,
+	is_pending_ext_shared: false,
+};
+const scopes =
+	"chat:write,reactions:read,reactions:write,files:read,im:write,im:history,channels:history,groups:history,channels:read,channels:join,groups:read,users:read";
+
+interface Message {
+	channel: string;
+	user: string;
+	ts: string;
+	thread_ts?: string;
+	text: string;
+	metadata?: unknown;
+}
 
 const MAX_BODY_BYTES = 1024 * 1024;
 /** The longest that `GET /received` waits for a call. */
@@ -375,6 +411,7 @@ function handle(
 	fields: ReadonlyMap<string, string>,
 	authorized: boolean,
 	token: string,
+	messages: Message[],
 	ordinal: number,
 ): { call: ReceivedCall; body: unknown } {
 	const call: ReceivedCall = {
@@ -396,6 +433,7 @@ function handle(
 				call.error === null
 					? {
 							ok: true,
+							app_id: FAKE_APP,
 							access_token: token,
 							token_type: "bot",
 							team: FAKE_TEAM,
@@ -412,6 +450,7 @@ function handle(
 			body: authorized
 				? {
 						ok: true,
+						url: "https://turnroll.slack.com/",
 						team_id: FAKE_TEAM.id,
 						team: FAKE_TEAM.name,
 						user_id: FAKE_BOT_USER,
@@ -420,36 +459,120 @@ function handle(
 				: { ok: false, error: call.error },
 		};
 	}
-	if (method === "users.info") {
-		call.error = authorized ? null : "invalid_auth";
-		if (authorized && fields.get("user") !== FAKE_MEMBER) {
-			call.error = "user_not_found";
+	return webApi(call, fields, authorized, messages, ordinal);
+}
+
+function webApi(
+	call: ReceivedCall,
+	fields: ReadonlyMap<string, string>,
+	authorized: boolean,
+	messages: Message[],
+	ordinal: number,
+) {
+	const { method } = call;
+	const refuse = (error: string) => {
+		call.error = error;
+		return { call, body: { ok: false, error } };
+	};
+	if (!authorized) {
+		return refuse("invalid_auth");
+	}
+	const ok = (result: Record<string, unknown>) => ({ call, body: { ok: true, ...result } });
+	switch (method) {
+		case "users.info": {
+			return fields.get("user") === FAKE_MEMBER ? ok({ user: member }) : refuse("user_not_found");
 		}
-		return {
-			call,
-			body:
-				call.error === null
-					? {
-							ok: true,
-							user: {
-								id: FAKE_MEMBER,
-								team_id: FAKE_TEAM.id,
-								deleted: false,
-								is_restricted: false,
-								is_ultra_restricted: false,
-								is_bot: false,
-								is_app_user: false,
-							},
-						}
-					: { ok: false, error: call.error },
-		};
+		case "users.list": {
+			return ok({ members: [member], response_metadata: { next_cursor: "" } });
+		}
+		case "users.conversations":
+		case "conversations.list": {
+			return ok({ channels: [channel], response_metadata: { next_cursor: "" } });
+		}
+		case "conversations.info": {
+			return call.channel === channel.id ? ok({ channel }) : refuse("channel_not_found");
+		}
+		case "conversations.members": {
+			return call.channel === channel.id
+				? ok({ members: [FAKE_MEMBER, FAKE_BOT_USER], response_metadata: { next_cursor: "" } })
+				: refuse("channel_not_found");
+		}
+		case "conversations.history":
+		case "conversations.replies": {
+			const replies = method === "conversations.replies";
+			const rows = messages.filter(
+				(m) =>
+					m.channel === call.channel &&
+					(replies ? (m.thread_ts ?? m.ts) === fields.get("ts") : m.thread_ts === undefined),
+			);
+			return ok({
+				messages: replies ? rows : rows.toReversed(),
+				has_more: false,
+				response_metadata: { next_cursor: "" },
+			});
+		}
+		case "reactions.add":
+		case "reactions.remove": {
+			call.ts = fields.get("timestamp") ?? null;
+			return messages.some((m) => m.channel === call.channel && m.ts === call.ts) &&
+				fields.has("name")
+				? ok({})
+				: refuse("message_not_found");
+		}
+		default: {
+			return writeMessage(call, fields, messages, ordinal, refuse, ok);
+		}
+	}
+}
+
+function writeMessage(
+	call: ReceivedCall,
+	fields: ReadonlyMap<string, string>,
+	messages: Message[],
+	ordinal: number,
+	refuse: (error: string) => { call: ReceivedCall; body: unknown },
+	ok: (result: Record<string, unknown>) => { call: ReceivedCall; body: unknown },
+) {
+	const { method } = call;
+	if (method === "chat.update" || method === "chat.delete") {
+		const index = messages.findIndex(
+			(m) => m.channel === call.channel && m.ts === fields.get("ts"),
+		);
+		const target = messages[index];
+		if (!target) {
+			return refuse("message_not_found");
+		}
+		if (target.user !== FAKE_BOT_USER) {
+			return refuse(method === "chat.update" ? "cant_update_message" : "cant_delete_message");
+		}
+		call.ts = target.ts;
+		if (method === "chat.delete") {
+			messages.splice(index, 1);
+		} else {
+			const rejected = postRefusal(fields);
+			if (rejected.error !== null) {
+				return refuse(rejected.error);
+			}
+			target.text = call.text ?? "";
+			call.blocksText = rejected.blocksText;
+		}
+		return ok({ channel: call.channel, ts: call.ts });
 	}
 	if (method === "chat.postMessage") {
-		const refusal = authorized ? postRefusal(fields) : { error: "invalid_auth", blocksText: null };
+		const refusal = postRefusal(fields);
 		call.blocksText = refusal.blocksText;
 		call.error = refusal.error;
 		if (refusal.error === null) {
-			call.ts = `${1_760_000_000 + ordinal}.000100`;
+			call.ts = ((Date.now() * 1000 + (ordinal % 1000)) / 1_000_000).toFixed(6);
+			const metadata = fields.get("metadata");
+			messages.push({
+				channel: call.channel ?? "",
+				user: FAKE_BOT_USER,
+				ts: call.ts,
+				text: call.text ?? "",
+				...(call.threadTs === null ? {} : { thread_ts: call.threadTs }),
+				metadata: metadata === undefined ? undefined : JSON.parse(metadata),
+			});
 		}
 		return {
 			call,
@@ -460,15 +583,14 @@ function handle(
 		};
 	}
 	// Any other call is on the list for the drill's failure message, and Slack refuses it.
-	call.error = authorized ? "unknown_method" : "invalid_auth";
-	return { call, body: { ok: false, error: call.error } };
+	return refuse("unknown_method");
 }
 
 /**
  * A Slack Web API that lists what it received. `GET /received?after=<n>&timeoutMs=<ms>` lists the calls from the
  * `n`th on, and holds the request until there is one, for at most `timeoutMs`. Close the returned server to stop it.
  */
-export function slackFake(): { server: Server; token: string } {
+export function slackFake(messages: Message[] = []): { server: Server; token: string } {
 	const token = `xoxb-${randomUUID()}`;
 	const received: ReceivedCall[] = [];
 	const arrivals = new EventTarget();
@@ -508,6 +630,7 @@ export function slackFake(): { server: Server; token: string } {
 						fields,
 						request.headers.authorization === `Bearer ${token}`,
 						token,
+						messages,
 						received.length,
 					);
 					// A call is listed once it is final, and wakes the requests that wait for one.
@@ -520,6 +643,9 @@ export function slackFake(): { server: Server; token: string } {
 					}
 					received.push(call);
 					arrivals.dispatchEvent(new Event("call"));
+					if (call.method === "auth.test" && call.authorized) {
+						response.setHeader("x-oauth-scopes", scopes);
+					}
 					answer(response, body);
 				} else {
 					response.writeHead(404).end();
