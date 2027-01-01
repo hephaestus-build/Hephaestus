@@ -1879,6 +1879,81 @@ final class PersonErasureAllStoresFixture {
     }
 
     /** What the person decided about a workflow as an administrator. */
+    /** A Check about the person, the words they wrote, their answer and both sides of a dispute. */
+    UUID seedDisputedCheck(Subject person) {
+        long workspace = person.workspace();
+        long account = person.account();
+        UUID check = UUID.randomUUID();
+        owner.update("""
+                WITH workflow AS (
+                    INSERT INTO workflow_version(workspace_id,workflow_key,version,digest,files,created_at)
+                    VALUES (?,'all-stores',1,repeat('a',64),'{"criteria.json":"{}"}',now())
+                    RETURNING id,workspace_id,workflow_key
+                ), question AS (
+                    INSERT INTO reviews.criterion(workspace_id,workflow_key,answer_form,unit)
+                    SELECT workspace_id,workflow_key,'MEASUREMENT','words' FROM workflow RETURNING id,workspace_id
+                ), version AS (
+                    INSERT INTO reviews.criterion_version(workspace_id,criterion_id,number,question,instructions)
+                    SELECT workspace_id,id,1,'How many words?','Count the words.' FROM question
+                    RETURNING id,criterion_id,workspace_id
+                ), linked AS (
+                    INSERT INTO reviews.workflow_version_criterion(
+                        workspace_id,workflow_version_id,workflow_key,key,criterion_version_id,criterion_id,position)
+                    SELECT w.workspace_id,w.id,w.workflow_key,'words',v.id,v.criterion_id,0 FROM workflow w CROSS JOIN version v
+                    RETURNING *
+                ), coverage AS (
+                    INSERT INTO reviews.review_coverage(workspace_id,review_id,criterion_id,item_id,criterion_version_id,
+                        workflow_version_id,item_version,complete)
+                    SELECT l.workspace_id,r.review_id,l.criterion_id,r.item_id,l.criterion_version_id,
+                        l.workflow_version_id,'version',true FROM linked l JOIN public.review_check r
+                        ON r.workspace_id=l.workspace_id WHERE r.id=? RETURNING *
+                )
+                INSERT INTO reviews.review_check(id,workspace_id,review_id,criterion_id,criterion_version_id,item_id,
+                    item_version,answer_form,status,value,occurred_at)
+                SELECT ?,workspace_id,review_id,criterion_id,criterion_version_id,item_id,item_version,
+                    'MEASUREMENT','ANSWERED',1,now() FROM coverage
+                """, workspace, person.result(), check);
+        owner.update(
+                "INSERT INTO reviews.check_person(workspace_id,check_id,account_id) VALUES (?,?,?)",
+                workspace,
+                check,
+                account);
+        owner.update("""
+                INSERT INTO reviews.evaluator_output(workspace_id,check_id,criterion_version_id,position,evaluator,
+                    account_id,status,value)
+                SELECT workspace_id,id,criterion_version_id,0,'PERSON',?,'ANSWERED',value
+                FROM reviews.review_check WHERE workspace_id=? AND id=?
+                """, account, workspace, check);
+        owner.update("""
+                INSERT INTO reviews.dispute(id,workspace_id,check_id,about,reason,created_by_id,decision,
+                    decision_reason,decided_by_id,decided_at)
+                VALUES (gen_random_uuid(),?,?,'ANSWER',?,?,'STANDS',?,?,now())
+                """, workspace, check, CANARY, account, CANARY, account);
+        owner.update("""
+                WITH quote AS (
+                    INSERT INTO reviews.evidence(id,workspace_id,check_id,ordinal,kind,item_id,version,quote)
+                    SELECT gen_random_uuid(),workspace_id,id,0,'LOCATION',item_id,item_version,?
+                    FROM reviews.review_check WHERE workspace_id=? AND id=? RETURNING id,workspace_id
+                )
+                INSERT INTO reviews.evidence_person(workspace_id,evidence_id,account_id)
+                SELECT workspace_id,id,? FROM quote
+                """, CANARY, workspace, check, account);
+        return check;
+    }
+
+    void assertDisputedCheckAnonymized(long workspace, UUID check) {
+        assertThat(owner.queryForObject("""
+                SELECT d.created_by_id IS NULL AND d.decided_by_id IS NULL AND d.reason IS NULL
+                    AND d.decision_reason='[erased]' AND d.decision='STANDS'
+                    AND o.account_id IS NULL AND o.value=1 AND e.quote IS NULL
+                    AND NOT EXISTS (SELECT FROM reviews.check_person WHERE check_id=d.check_id)
+                    AND NOT EXISTS (SELECT FROM reviews.evidence_person WHERE evidence_id=e.id)
+                FROM reviews.dispute d JOIN reviews.evaluator_output o USING (workspace_id,check_id)
+                    JOIN reviews.evidence e USING (workspace_id,check_id)
+                WHERE d.workspace_id=? AND d.check_id=?
+                """, Boolean.class, workspace, check)).isTrue();
+    }
+
     private void seedWorkflowDecision(Subject person) {
         seedWorkflowDecision(person.workspace(), person.account(), "all-stores");
     }

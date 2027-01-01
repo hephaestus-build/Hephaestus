@@ -2647,6 +2647,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
             allStores.seed(subject, itemIndex);
             allStores.seedRuntime(subject, otherId);
         });
+        UUID disputedCheck = allStores.seedDisputedCheck(subject);
         var author = new PersonIdentity(
                 Objects.requireNonNull(other.getServerId()), other.getNativeId().toString(), null);
         var otherCases = targetDerived.stream()
@@ -3139,6 +3140,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                         any());
 
         selected.run(() -> allStores.assertNoPersonalContentOrReferences(subject.account(), mapper));
+        allStores.assertDisputedCheckAnonymized(firstWorkspace, disputedCheck);
         assertThat(ownerJdbc.queryForList(
                         """
                 SELECT identity_id FROM outline.document_user WHERE workspace_id=? AND connection_id=?
