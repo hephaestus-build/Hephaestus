@@ -5,8 +5,12 @@ import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.AccessParam
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.ItemAccess;
 import java.net.URI;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
@@ -49,6 +53,31 @@ public record ItemContent(String item, String version, List<Part> parts) {
             @Nullable Byline byline) {
         public Part(String place, Kind kind, String content, List<URI> links) {
             this(place, kind, content, links, null);
+        }
+
+        private static final DateTimeFormatter DATE =
+                DateTimeFormatter.ofPattern("d MMMM uuuu", Locale.ENGLISH).withZone(ZoneOffset.UTC);
+        private static final Pattern HUNK = Pattern.compile("^@@ -[0-9]+(?:,[0-9]+)? [+]([1-9][0-9]*)(?:,[0-9]+)? @@");
+
+        /** A citation uses the visible passage. The opaque place remains the address for another read. */
+        public String placeName(String section) {
+            var name = section.replace('_', ' ').replace('-', ' ');
+            if (kind == Kind.CODE) {
+                var hunk = HUNK.matcher(content);
+                return hunk.find() ? place + ", line " + hunk.group(1) : place;
+            }
+            if (byline != null) {
+                var author = byline.name();
+                return name + (author == null ? "" : " by " + author) + " on " + DATE.format(byline.time());
+            }
+            var line = content.lines().findFirst().orElse("").strip();
+            if (kind == Kind.FRAME || kind == Kind.IMAGE || line.matches("#{1,6} .+")) {
+                var title = line.replaceFirst("^#{1,6} ", "").strip();
+                if (!title.isEmpty())
+                    return title.substring(
+                            0, title.offsetByCodePoints(0, Math.min(120, title.codePointCount(0, title.length()))));
+            }
+            return name;
         }
 
         public Part {
