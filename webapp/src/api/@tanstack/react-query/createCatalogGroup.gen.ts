@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { createCatalogGroup } from "../../sdk/createCatalogGroup.gen.js";
+import type { Options } from "../../sdk.gen";
+import { createCatalogGroup } from "../../sdk/createCatalogGroup.gen";
 import type {
 	CreateCatalogGroupData,
 	CreateCatalogGroupError,
 	CreateCatalogGroupResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const createCatalogGroupMutation = (
 	options?: Partial<Options<CreateCatalogGroupData>>,

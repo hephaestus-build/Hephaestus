@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { updateConnectionMembers } from "../../sdk/updateConnectionMembers.gen.js";
+import type { Options } from "../../sdk.gen";
+import { updateConnectionMembers } from "../../sdk/updateConnectionMembers.gen";
 import type {
 	UpdateConnectionMembersData,
 	UpdateConnectionMembersError,
 	UpdateConnectionMembersResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Choose whether people from a connection can join

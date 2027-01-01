@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { updateProductFeedbackDestinations } from "../../sdk/updateProductFeedbackDestinations.gen.js";
+import type { Options } from "../../sdk.gen";
+import { updateProductFeedbackDestinations } from "../../sdk/updateProductFeedbackDestinations.gen";
 import type {
 	UpdateProductFeedbackDestinationsData,
 	UpdateProductFeedbackDestinationsError,
 	UpdateProductFeedbackDestinationsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Set where product feedback is filed

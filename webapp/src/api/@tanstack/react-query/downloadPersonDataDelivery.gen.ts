@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { downloadPersonDataDelivery } from "../../sdk/downloadPersonDataDelivery.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { downloadPersonDataDelivery } from "../../sdk/downloadPersonDataDelivery.gen";
 import type {
 	DownloadPersonDataDeliveryData,
 	DownloadPersonDataDeliveryError,
 	DownloadPersonDataDeliveryResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const downloadPersonDataDeliveryQueryKey = (
 	options: Options<DownloadPersonDataDeliveryData>,

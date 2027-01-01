@@ -2,14 +2,10 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getWorkCounts } from "../../sdk/getWorkCounts.gen.js";
-import type {
-	GetWorkCountsData,
-	GetWorkCountsError,
-	GetWorkCountsResponse,
-} from "../../types.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getWorkCounts } from "../../sdk/getWorkCounts.gen";
+import type { GetWorkCountsData, GetWorkCountsError, GetWorkCountsResponse } from "../../types.gen";
 
 export const getWorkCountsQueryKey = (options: Options<GetWorkCountsData>) =>
 	createQueryKey("getWorkCounts", options, false, ["work-item"]);

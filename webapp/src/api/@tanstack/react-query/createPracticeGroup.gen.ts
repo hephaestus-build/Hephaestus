@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { createPracticeGroup } from "../../sdk/createPracticeGroup.gen.js";
+import type { Options } from "../../sdk.gen";
+import { createPracticeGroup } from "../../sdk/createPracticeGroup.gen";
 import type {
 	CreatePracticeGroupData,
 	CreatePracticeGroupError,
 	CreatePracticeGroupResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const createPracticeGroupMutation = (
 	options?: Partial<Options<CreatePracticeGroupData>>,

@@ -2,9 +2,9 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { revokeWorkspaceJoinLink } from "../../sdk/revokeWorkspaceJoinLink.gen.js";
-import type { RevokeWorkspaceJoinLinkData, RevokeWorkspaceJoinLinkError } from "../../types.gen.js";
+import type { Options } from "../../sdk.gen";
+import { revokeWorkspaceJoinLink } from "../../sdk/revokeWorkspaceJoinLink.gen";
+import type { RevokeWorkspaceJoinLinkData, RevokeWorkspaceJoinLinkError } from "../../types.gen";
 
 export const revokeWorkspaceJoinLinkMutation = (
 	options?: Partial<Options<RevokeWorkspaceJoinLinkData>>,

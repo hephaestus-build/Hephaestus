@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { replaceOwnFeedbackResponse } from "../../sdk/replaceOwnFeedbackResponse.gen.js";
+import type { Options } from "../../sdk.gen";
+import { replaceOwnFeedbackResponse } from "../../sdk/replaceOwnFeedbackResponse.gen";
 import type {
 	ReplaceOwnFeedbackResponseData,
 	ReplaceOwnFeedbackResponseError,
 	ReplaceOwnFeedbackResponseResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Replace the response to delivered feedback

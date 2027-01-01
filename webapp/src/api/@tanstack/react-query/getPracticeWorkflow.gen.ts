@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getPracticeWorkflow } from "../../sdk/getPracticeWorkflow.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getPracticeWorkflow } from "../../sdk/getPracticeWorkflow.gen";
 import type {
 	GetPracticeWorkflowData,
 	GetPracticeWorkflowError,
 	GetPracticeWorkflowResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getPracticeWorkflowQueryKey = (options: Options<GetPracticeWorkflowData>) =>
 	createQueryKey("getPracticeWorkflow", options, false, ["practice-workflow"]);

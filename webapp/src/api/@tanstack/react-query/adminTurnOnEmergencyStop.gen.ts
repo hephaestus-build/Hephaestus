@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { adminTurnOnEmergencyStop } from "../../sdk/adminTurnOnEmergencyStop.gen.js";
+import type { Options } from "../../sdk.gen";
+import { adminTurnOnEmergencyStop } from "../../sdk/adminTurnOnEmergencyStop.gen";
 import type {
 	AdminTurnOnEmergencyStopData,
 	AdminTurnOnEmergencyStopError,
 	AdminTurnOnEmergencyStopResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Stop reviews, model calls and sends in every workspace

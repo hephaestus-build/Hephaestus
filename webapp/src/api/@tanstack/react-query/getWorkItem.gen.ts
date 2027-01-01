@@ -2,10 +2,10 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getWorkItem } from "../../sdk/getWorkItem.gen.js";
-import type { GetWorkItemData, GetWorkItemError, GetWorkItemResponse } from "../../types.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getWorkItem } from "../../sdk/getWorkItem.gen";
+import type { GetWorkItemData, GetWorkItemError, GetWorkItemResponse } from "../../types.gen";
 
 export const getWorkItemQueryKey = (options: Options<GetWorkItemData>) =>
 	createQueryKey("getWorkItem", options, false, ["admitted-work"]);

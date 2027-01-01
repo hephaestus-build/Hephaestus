@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { purgeWorkspace } from "../../sdk/purgeWorkspace.gen.js";
+import type { Options } from "../../sdk.gen";
+import { purgeWorkspace } from "../../sdk/purgeWorkspace.gen";
 import type {
 	PurgeWorkspaceData,
 	PurgeWorkspaceError,
 	PurgeWorkspaceResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Permanently delete a workspace and purge its data

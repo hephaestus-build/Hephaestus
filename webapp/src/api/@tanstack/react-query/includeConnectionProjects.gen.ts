@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { includeConnectionProjects } from "../../sdk/includeConnectionProjects.gen.js";
+import type { Options } from "../../sdk.gen";
+import { includeConnectionProjects } from "../../sdk/includeConnectionProjects.gen";
 import type {
 	IncludeConnectionProjectsData,
 	IncludeConnectionProjectsError,
 	IncludeConnectionProjectsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Include projects in what a GitLab connection reads

@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listGitHubTeams } from "../../sdk/listGitHubTeams.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listGitHubTeams } from "../../sdk/listGitHubTeams.gen";
 import type {
 	ListGitHubTeamsData,
 	ListGitHubTeamsError,
 	ListGitHubTeamsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const listGitHubTeamsQueryKey = (options: Options<ListGitHubTeamsData>) =>
 	createQueryKey("listGitHubTeams", options, false, ["GitHub"]);

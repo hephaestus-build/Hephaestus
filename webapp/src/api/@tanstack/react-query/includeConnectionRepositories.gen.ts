@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { includeConnectionRepositories } from "../../sdk/includeConnectionRepositories.gen.js";
+import type { Options } from "../../sdk.gen";
+import { includeConnectionRepositories } from "../../sdk/includeConnectionRepositories.gen";
 import type {
 	IncludeConnectionRepositoriesData,
 	IncludeConnectionRepositoriesError,
 	IncludeConnectionRepositoriesResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Include repositories in what a GitHub connection reads

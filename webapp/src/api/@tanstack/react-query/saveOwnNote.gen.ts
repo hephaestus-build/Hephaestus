@@ -2,9 +2,9 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { saveOwnNote } from "../../sdk/saveOwnNote.gen.js";
-import type { SaveOwnNoteData, SaveOwnNoteError, SaveOwnNoteResponse } from "../../types.gen.js";
+import type { Options } from "../../sdk.gen";
+import { saveOwnNote } from "../../sdk/saveOwnNote.gen";
+import type { SaveOwnNoteData, SaveOwnNoteError, SaveOwnNoteResponse } from "../../types.gen";
 
 /**
  * Save what you wrote about yourself

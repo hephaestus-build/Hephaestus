@@ -2,9 +2,9 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { updatePasskeyProtection } from "../../sdk/updatePasskeyProtection.gen.js";
-import type { UpdatePasskeyProtectionData, UpdatePasskeyProtectionError } from "../../types.gen.js";
+import type { Options } from "../../sdk.gen";
+import { updatePasskeyProtection } from "../../sdk/updatePasskeyProtection.gen";
+import type { UpdatePasskeyProtectionData, UpdatePasskeyProtectionError } from "../../types.gen";
 
 /**
  * Update personal admin protection

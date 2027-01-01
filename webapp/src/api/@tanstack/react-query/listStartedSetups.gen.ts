@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listStartedSetups } from "../../sdk/listStartedSetups.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listStartedSetups } from "../../sdk/listStartedSetups.gen";
 import type {
 	ListStartedSetupsData,
 	ListStartedSetupsError,
 	ListStartedSetupsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const listStartedSetupsQueryKey = (options: Options<ListStartedSetupsData>) =>
 	createQueryKey("listStartedSetups", options, false, ["Connections"]);

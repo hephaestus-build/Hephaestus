@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listLinkedIdentities } from "../../sdk/listLinkedIdentities.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listLinkedIdentities } from "../../sdk/listLinkedIdentities.gen";
 import type {
 	ListLinkedIdentitiesData,
 	ListLinkedIdentitiesError,
 	ListLinkedIdentitiesResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const listLinkedIdentitiesQueryKey = (options?: Options<ListLinkedIdentitiesData>) =>
 	createQueryKey("listLinkedIdentities", options, false, ["Account"]);

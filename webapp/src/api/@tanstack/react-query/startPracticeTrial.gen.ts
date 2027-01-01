@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { startPracticeTrial } from "../../sdk/startPracticeTrial.gen.js";
+import type { Options } from "../../sdk.gen";
+import { startPracticeTrial } from "../../sdk/startPracticeTrial.gen";
 import type {
 	StartPracticeTrialData,
 	StartPracticeTrialError,
 	StartPracticeTrialResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Try a practice on one item

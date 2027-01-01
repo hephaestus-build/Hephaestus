@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { setOwnMilestone } from "../../sdk/setOwnMilestone.gen.js";
+import type { Options } from "../../sdk.gen";
+import { setOwnMilestone } from "../../sdk/setOwnMilestone.gen";
 import type {
 	SetOwnMilestoneData,
 	SetOwnMilestoneError,
 	SetOwnMilestoneResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Say how far you are with a milestone

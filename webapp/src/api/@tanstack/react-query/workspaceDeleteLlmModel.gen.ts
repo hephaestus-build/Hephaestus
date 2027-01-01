@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { workspaceDeleteLlmModel } from "../../sdk/workspaceDeleteLlmModel.gen.js";
+import type { Options } from "../../sdk.gen";
+import { workspaceDeleteLlmModel } from "../../sdk/workspaceDeleteLlmModel.gen";
 import type {
 	WorkspaceDeleteLlmModelData,
 	WorkspaceDeleteLlmModelError,
 	WorkspaceDeleteLlmModelResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Remove a model on your AI provider

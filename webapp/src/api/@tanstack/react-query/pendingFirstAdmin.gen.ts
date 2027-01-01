@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { pendingFirstAdmin } from "../../sdk/pendingFirstAdmin.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { pendingFirstAdmin } from "../../sdk/pendingFirstAdmin.gen";
 import type {
 	PendingFirstAdminData,
 	PendingFirstAdminError,
 	PendingFirstAdminResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const pendingFirstAdminQueryKey = (options: Options<PendingFirstAdminData>) =>
 	createQueryKey("pendingFirstAdmin", options, false, ["Organizations"]);

@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { retryProductFeedbackFiling } from "../../sdk/retryProductFeedbackFiling.gen.js";
+import type { Options } from "../../sdk.gen";
+import { retryProductFeedbackFiling } from "../../sdk/retryProductFeedbackFiling.gen";
 import type {
 	RetryProductFeedbackFilingData,
 	RetryProductFeedbackFilingError,
 	RetryProductFeedbackFilingResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * File a stopped report again

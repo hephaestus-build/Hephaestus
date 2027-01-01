@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listOutlineGroups } from "../../sdk/listOutlineGroups.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listOutlineGroups } from "../../sdk/listOutlineGroups.gen";
 import type {
 	ListOutlineGroupsData,
 	ListOutlineGroupsError,
 	ListOutlineGroupsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const listOutlineGroupsQueryKey = (options: Options<ListOutlineGroupsData>) =>
 	createQueryKey("listOutlineGroups", options, false, ["Outline"]);

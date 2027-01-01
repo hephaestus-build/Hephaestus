@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { updatePracticeSettings } from "../../sdk/updatePracticeSettings.gen.js";
+import type { Options } from "../../sdk.gen";
+import { updatePracticeSettings } from "../../sdk/updatePracticeSettings.gen";
 import type {
 	UpdatePracticeSettingsData,
 	UpdatePracticeSettingsError,
 	UpdatePracticeSettingsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Update the workspace's default feedback mode and its switch for the copy on the work

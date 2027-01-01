@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { updateGetStarted } from "../../sdk/updateGetStarted.gen.js";
+import type { Options } from "../../sdk.gen";
+import { updateGetStarted } from "../../sdk/updateGetStarted.gen";
 import type {
 	UpdateGetStartedData,
 	UpdateGetStartedError,
 	UpdateGetStartedResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Hide or show Get started in this workspace, on each of your devices

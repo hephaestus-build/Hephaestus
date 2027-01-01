@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { createPasskeyRecoveryCodes } from "../../sdk/createPasskeyRecoveryCodes.gen.js";
+import type { Options } from "../../sdk.gen";
+import { createPasskeyRecoveryCodes } from "../../sdk/createPasskeyRecoveryCodes.gen";
 import type {
 	CreatePasskeyRecoveryCodesData,
 	CreatePasskeyRecoveryCodesError,
 	CreatePasskeyRecoveryCodesResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Replace passkey recovery codes

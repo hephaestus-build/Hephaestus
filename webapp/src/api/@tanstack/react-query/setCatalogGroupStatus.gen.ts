@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { setCatalogGroupStatus } from "../../sdk/setCatalogGroupStatus.gen.js";
+import type { Options } from "../../sdk.gen";
+import { setCatalogGroupStatus } from "../../sdk/setCatalogGroupStatus.gen";
 import type {
 	SetCatalogGroupStatusData,
 	SetCatalogGroupStatusError,
 	SetCatalogGroupStatusResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const setCatalogGroupStatusMutation = (
 	options?: Partial<Options<SetCatalogGroupStatusData>>,

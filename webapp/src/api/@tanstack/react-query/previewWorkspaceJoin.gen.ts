@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { previewWorkspaceJoin } from "../../sdk/previewWorkspaceJoin.gen.js";
+import type { Options } from "../../sdk.gen";
+import { previewWorkspaceJoin } from "../../sdk/previewWorkspaceJoin.gen";
 import type {
 	PreviewWorkspaceJoinData,
 	PreviewWorkspaceJoinError,
 	PreviewWorkspaceJoinResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const previewWorkspaceJoinMutation = (
 	options?: Partial<Options<PreviewWorkspaceJoinData>>,

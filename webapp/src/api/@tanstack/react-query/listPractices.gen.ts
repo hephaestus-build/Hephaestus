@@ -2,14 +2,10 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listPractices } from "../../sdk/listPractices.gen.js";
-import type {
-	ListPracticesData,
-	ListPracticesError,
-	ListPracticesResponse,
-} from "../../types.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listPractices } from "../../sdk/listPractices.gen";
+import type { ListPracticesData, ListPracticesError, ListPracticesResponse } from "../../types.gen";
 
 export const listPracticesQueryKey = (options: Options<ListPracticesData>) =>
 	createQueryKey("listPractices", options, false, ["practice-catalog"]);

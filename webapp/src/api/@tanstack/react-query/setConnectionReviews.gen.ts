@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { setConnectionReviews } from "../../sdk/setConnectionReviews.gen.js";
+import type { Options } from "../../sdk.gen";
+import { setConnectionReviews } from "../../sdk/setConnectionReviews.gen";
 import type {
 	SetConnectionReviewsData,
 	SetConnectionReviewsError,
 	SetConnectionReviewsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Turn on Reviews and choose whether Hephaestus may comment on this connection

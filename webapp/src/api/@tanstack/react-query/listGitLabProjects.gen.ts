@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { listGitLabProjects } from "../../sdk/listGitLabProjects.gen.js";
+import type { Options } from "../../sdk.gen";
+import { listGitLabProjects } from "../../sdk/listGitLabProjects.gen";
 import type {
 	ListGitLabProjectsData,
 	ListGitLabProjectsError,
 	ListGitLabProjectsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * List one page of the projects in a GitLab group and its subgroups that an access token can read

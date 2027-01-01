@@ -2,14 +2,10 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listWorkflows } from "../../sdk/listWorkflows.gen.js";
-import type {
-	ListWorkflowsData,
-	ListWorkflowsError,
-	ListWorkflowsResponse,
-} from "../../types.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listWorkflows } from "../../sdk/listWorkflows.gen";
+import type { ListWorkflowsData, ListWorkflowsError, ListWorkflowsResponse } from "../../types.gen";
 
 export const listWorkflowsQueryKey = (options: Options<ListWorkflowsData>) =>
 	createQueryKey("listWorkflows", options, false, ["Calibration"]);

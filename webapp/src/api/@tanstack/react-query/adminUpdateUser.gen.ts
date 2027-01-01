@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { adminUpdateUser } from "../../sdk/adminUpdateUser.gen.js";
+import type { Options } from "../../sdk.gen";
+import { adminUpdateUser } from "../../sdk/adminUpdateUser.gen";
 import type {
 	AdminUpdateUserData,
 	AdminUpdateUserError,
 	AdminUpdateUserResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Update an account's app role

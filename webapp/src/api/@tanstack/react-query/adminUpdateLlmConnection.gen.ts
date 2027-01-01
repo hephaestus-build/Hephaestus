@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { adminUpdateLlmConnection } from "../../sdk/adminUpdateLlmConnection.gen.js";
+import type { Options } from "../../sdk.gen";
+import { adminUpdateLlmConnection } from "../../sdk/adminUpdateLlmConnection.gen";
 import type {
 	AdminUpdateLlmConnectionData,
 	AdminUpdateLlmConnectionError,
 	AdminUpdateLlmConnectionResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Update an LLM connection

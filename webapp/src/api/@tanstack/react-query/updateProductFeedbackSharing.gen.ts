@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { updateProductFeedbackSharing } from "../../sdk/updateProductFeedbackSharing.gen.js";
+import type { Options } from "../../sdk.gen";
+import { updateProductFeedbackSharing } from "../../sdk/updateProductFeedbackSharing.gen";
 import type {
 	UpdateProductFeedbackSharingData,
 	UpdateProductFeedbackSharingError,
 	UpdateProductFeedbackSharingResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Choose whether reports can become public issues

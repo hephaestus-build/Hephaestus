@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listConnectionChannelConsentEvents } from "../../sdk/listConnectionChannelConsentEvents.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listConnectionChannelConsentEvents } from "../../sdk/listConnectionChannelConsentEvents.gen";
 import type {
 	ListConnectionChannelConsentEventsData,
 	ListConnectionChannelConsentEventsError,
 	ListConnectionChannelConsentEventsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const listConnectionChannelConsentEventsQueryKey = (
 	options: Options<ListConnectionChannelConsentEventsData>,

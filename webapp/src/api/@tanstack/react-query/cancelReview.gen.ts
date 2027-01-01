@@ -2,9 +2,9 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { cancelReview } from "../../sdk/cancelReview.gen.js";
-import type { CancelReviewData, CancelReviewError, CancelReviewResponse } from "../../types.gen.js";
+import type { Options } from "../../sdk.gen";
+import { cancelReview } from "../../sdk/cancelReview.gen";
+import type { CancelReviewData, CancelReviewError, CancelReviewResponse } from "../../types.gen";
 
 /**
  * Cancel a practice review

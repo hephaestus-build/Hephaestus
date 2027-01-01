@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { removePersonMembership } from "../../sdk/removePersonMembership.gen.js";
+import type { Options } from "../../sdk.gen";
+import { removePersonMembership } from "../../sdk/removePersonMembership.gen";
 import type {
 	RemovePersonMembershipData,
 	RemovePersonMembershipError,
 	RemovePersonMembershipResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Remove a member from the workspace

@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { leaveWorkspace } from "../../sdk/leaveWorkspace.gen.js";
+import type { Options } from "../../sdk.gen";
+import { leaveWorkspace } from "../../sdk/leaveWorkspace.gen";
 import type {
 	LeaveWorkspaceData,
 	LeaveWorkspaceError,
 	LeaveWorkspaceResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Leave the workspace

@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { adminProbeLlmModelCapabilities } from "../../sdk/adminProbeLlmModelCapabilities.gen.js";
+import type { Options } from "../../sdk.gen";
+import { adminProbeLlmModelCapabilities } from "../../sdk/adminProbeLlmModelCapabilities.gen";
 import type {
 	AdminProbeLlmModelCapabilitiesData,
 	AdminProbeLlmModelCapabilitiesError,
 	AdminProbeLlmModelCapabilitiesResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Probe the model's forced tool-choice capability

@@ -2,9 +2,9 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { verifyPasskey } from "../../sdk/verifyPasskey.gen.js";
-import type { VerifyPasskeyData, VerifyPasskeyError } from "../../types.gen.js";
+import type { Options } from "../../sdk.gen";
+import { verifyPasskey } from "../../sdk/verifyPasskey.gen";
+import type { VerifyPasskeyData, VerifyPasskeyError } from "../../types.gen";
 
 /**
  * Verify a passkey for this browser session

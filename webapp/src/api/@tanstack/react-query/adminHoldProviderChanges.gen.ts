@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { adminHoldProviderChanges } from "../../sdk/adminHoldProviderChanges.gen.js";
+import type { Options } from "../../sdk.gen";
+import { adminHoldProviderChanges } from "../../sdk/adminHoldProviderChanges.gen";
 import type {
 	AdminHoldProviderChangesData,
 	AdminHoldProviderChangesError,
 	AdminHoldProviderChangesResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Hold provider changes until the next confirmation

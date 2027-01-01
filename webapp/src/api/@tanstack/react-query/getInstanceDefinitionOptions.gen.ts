@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getInstanceDefinitionOptions } from "../../sdk/getInstanceDefinitionOptions.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getInstanceDefinitionOptions } from "../../sdk/getInstanceDefinitionOptions.gen";
 import type {
 	GetInstanceDefinitionOptionsData,
 	GetInstanceDefinitionOptionsError,
 	GetInstanceDefinitionOptionsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getInstanceDefinitionOptionsQueryKey = (
 	options?: Options<GetInstanceDefinitionOptionsData>,

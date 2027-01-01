@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { setGroupFeedbackMode } from "../../sdk/setGroupFeedbackMode.gen.js";
+import type { Options } from "../../sdk.gen";
+import { setGroupFeedbackMode } from "../../sdk/setGroupFeedbackMode.gen";
 import type {
 	SetGroupFeedbackModeData,
 	SetGroupFeedbackModeError,
 	SetGroupFeedbackModeResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const setGroupFeedbackModeMutation = (
 	options?: Partial<Options<SetGroupFeedbackModeData>>,
