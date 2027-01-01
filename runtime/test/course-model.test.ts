@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CourseModel, questionModel, type CourseExample } from "./course-model.ts";
+import { CourseModel, type CourseExample } from "./course-model.ts";
 
 for (const discussion of ["comments", "discussion"] as const) {
 	void test(`the recorded model reads the authorized ${discussion} member before correcting its comment`, () => {
@@ -130,7 +130,18 @@ void test("a question must open the exact search hit and see the answer before r
 		link: "https://wiki.example/doc/tasks",
 		answer: "Asha verifies the release.",
 	};
-	const model = questionModel(question);
+	const model = new CourseModel({
+		question,
+		title: question.title,
+		passage: question.answer,
+		place: "Assignment",
+		explanation: "Asha is on call.",
+		objection: "See the schedule.",
+		comment: "Why Asha?",
+		correction: "I missed the schedule.",
+		discussion: "comments",
+	});
+	assert.equal(model.stage, "question");
 	function call(name: string, result?: unknown) {
 		const messages = [{ role: "user", content: question.text }];
 		if (result !== undefined) {
@@ -144,6 +155,7 @@ void test("a question must open the exact search hit and see the answer before r
 		}).body;
 	}
 	assert.match(call("find"), /release/u);
+	assert.equal(model.stage, "find");
 	assert.throws(() => call("open", { state: "candidates", items: [] }));
 	const item = "item:42";
 	const { title, kind, link, part } = question;
@@ -151,9 +163,10 @@ void test("a question must open the exact search hit and see the answer before r
 		call("open", { state: "candidates", items: [{ item, title, kind, link }] }),
 		/item:42/u,
 	);
+	assert.equal(model.stage, "open");
 	const read = { state: "opened", item, part, content: [{ content: question.answer }] };
 	assert.throws(() => call("reply", { ...read, item: "item:43" }));
 	assert.throws(() => call("reply", { ...read, content: [{ content: title }] }));
 	assert.match(call("reply", read), /Asha verifies/u);
-	assert.equal(model.stage, "done");
+	assert.equal(model.stage, "review");
 });
