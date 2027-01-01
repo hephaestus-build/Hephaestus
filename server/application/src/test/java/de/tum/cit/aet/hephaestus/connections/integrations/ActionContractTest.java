@@ -158,7 +158,6 @@ class ActionContractTest {
                                 edit,
                                 Set.of(Star.PUT),
                                 Set.of(),
-                                false,
                                 new Integration.Usage<>("Correct the note.", (input, seen) -> {
                                     if (input instanceof ActionInput.Edit e)
                                         return new Correction(e.originalKey(), e.message());

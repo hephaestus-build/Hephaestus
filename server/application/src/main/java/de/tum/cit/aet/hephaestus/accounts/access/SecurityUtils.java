@@ -19,6 +19,8 @@ public final class SecurityUtils {
      */
     public static final String APP_ADMIN_AUTHORITY = "app_admin";
 
+    public static final String ORGANIZATION_ADMIN_AUTHORITY = "organization_admin";
+
     private SecurityUtils() {}
 
     /**
@@ -47,18 +49,15 @@ public final class SecurityUtils {
         }
     }
 
-    /**
-     * Check if the current user is an instance super-admin (Account.AppRole APP_ADMIN).
-     * Such users are elevated to workspace-ADMIN (never OWNER) on any active workspace by
-     * {@code WorkspaceContextFilter} — including workspaces where they hold no membership. This method
-     * itself only checks for the presence of the authority. The instance-admin authority is the
-     * namespaced {@code app_admin} the issuer mints
-     * for APP_ADMIN accounts (see {@code JwtPrincipalFactory}) — deliberately distinct from the
-     * per-workspace {@code admin} role, which is membership-derived and never appears in the JWT.
-     *
-     * @return true if the current user has the {@code app_admin} authority
-     */
     public static boolean isSuperAdmin() {
+        return hasRole(APP_ADMIN_AUTHORITY);
+    }
+
+    public static boolean isOrganizationAdmin() {
+        return hasRole(ORGANIZATION_ADMIN_AUTHORITY);
+    }
+
+    private static boolean hasRole(String role) {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null || !(authentication.getPrincipal() instanceof Jwt jwt)) {
             return false;
@@ -66,6 +65,6 @@ public final class SecurityUtils {
 
         // Flat `roles` claim on the Hephaestus-issued JWT (ADR 0017).
         var rolesObj = jwt.getClaims().get("roles");
-        return rolesObj instanceof List<?> roles && roles.contains(APP_ADMIN_AUTHORITY);
+        return rolesObj instanceof List<?> roles && roles.contains(role);
     }
 }

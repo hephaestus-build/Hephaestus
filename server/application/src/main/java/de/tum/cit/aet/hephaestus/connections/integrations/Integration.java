@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.integrations;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationTables;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.AccessParameters;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
 import java.net.URI;
@@ -14,19 +13,13 @@ import org.springframework.modulith.NamedInterface;
 /** Provider code supplies native operations. The core supplies the receiving connection and the reader. */
 @NamedInterface(name = "integrations", propagate = false)
 public record Integration<T, P, E, A extends AccessParameters>(
-        Connect connect,
-        Read<T, P, A> read,
-        AccessRule<A> access,
-        Listen<E> listen,
-        List<Act<?>> actions,
-        IntegrationTables personalData)
+        Connect connect, Read<T, P, A> read, AccessRule<A> access, Listen<E> listen, List<Act<?>> actions)
         implements ActionDispatcher.Provider {
     public Integration {
         Objects.requireNonNull(connect);
         Objects.requireNonNull(read);
         Objects.requireNonNull(access, "An integration must supply its access rule");
         Objects.requireNonNull(listen);
-        Objects.requireNonNull(personalData, "Declare the integration tables for export and erasure");
         actions = List.copyOf(actions);
         if (actions.stream().map(a -> a.binding().name()).distinct().count() != actions.size())
             throw new IllegalArgumentException("Declare each action once");
@@ -127,7 +120,6 @@ public record Integration<T, P, E, A extends AccessParameters>(
             ActionHandler.Binding<T> binding,
             Set<Requests.Change<?, ?>> perform,
             Set<Requests.Change<?, ?>> undo,
-            boolean conditional,
             Usage<T> usage) {
         public T target(ActionInput input, State seen) {
             input.validate();
