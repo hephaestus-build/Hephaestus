@@ -168,10 +168,7 @@ export async function final(
 // The tools that need an operation which not every Java has. A session offers only what works.
 const needs = new Map<string, keyof Together>([
 	["act", "say"],
-	// It is advice for the session that writes on the work.
-	["advise", "say"],
 	["send", "send"],
-	["brief", "brief"],
 	["start_task", "start"],
 	["steer", "task"],
 	["hand_over", "task"],
@@ -179,9 +176,6 @@ const needs = new Map<string, keyof Together>([
 	["give_back", "task"],
 	["finish_task", "task"],
 	["follow", "follow"],
-	["who_knows", "whoKnows"],
-	["open_conversation", "open"],
-	["close_conversation", "close"],
 ]);
 export const works = (tool: string, operations: readonly string[]) => {
 	const operation = needs.get(tool);

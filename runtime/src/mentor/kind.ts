@@ -24,8 +24,6 @@ Before you talk about a problem of an item, take its plan entry with take. If it
 results shows what Hephaestus observed in their work. When your answer is about an observation, name it in links of reply with one sentence about it, and never write its id in the text.
 Call reply once for a useful answer. Otherwise call end.`;
 
-export const passOn =
-	"To let something from here reach the work, use brief or send: show the person the exact words first.";
 export const keep =
 	"You cannot pass anything from here on to the work yet. Never promise it. If the person asks for it, say so.";
 

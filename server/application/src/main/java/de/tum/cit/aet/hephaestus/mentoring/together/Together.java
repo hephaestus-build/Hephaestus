@@ -44,7 +44,6 @@ class Together implements TogetherCalls {
         LOOK,
         PERSON,
         REMOVED,
-        ADVISE,
         TAKE,
         SPOKEN,
         SAY,
@@ -92,7 +91,6 @@ class Together implements TogetherCalls {
             case LOOK -> look(workspaceId, own(session, request, "session"), request.required("matter"));
             case PERSON -> person(workspaceId, own(session, request, "session"), request);
             case REMOVED -> removed(workspaceId, own(session, request, "session"), request);
-            case ADVISE -> advise(workspaceId, own(session, request, "mentor"), request);
             case TAKE -> take(workspaceId, own(session, request, "mentor"), request);
             case SPOKEN -> spoken(workspaceId, own(session, request, "mentor"), request);
             case SAY -> say(workspaceId, own(session, request, "by"), request, model);
@@ -154,8 +152,8 @@ class Together implements TogetherCalls {
 
     private ObjectNode inbox(long workspaceId, String session) {
         ObjectNode inbox = json.createObjectNode();
-        // Messages, tasks, briefings and proposals have no rows yet, so none can wait.
-        for (String empty : List.of("proposals", "messages", "owed", "ends", "tasks", "briefings")) {
+        // Messages and tasks have no rows yet, so none can wait.
+        for (String empty : List.of("messages", "owed", "ends", "tasks")) {
             inbox.putArray(empty);
         }
         ArrayNode news = inbox.putArray("news");
@@ -224,7 +222,7 @@ class Together implements TogetherCalls {
         Picture plan = plans.picture(workspaceId, itemId).seenBy(person == null ? null : People.person(person));
         ObjectNode item = picture.putObject("item");
         // Only the session that writes on the work reads the words there. A Mentor gets them when it takes an entry.
-        PlanJson.write(item, plan, workspaceId, person == null ? work.view(workspaceId, itemId, plan) : null);
+        PlanJson.write(item, plan, person == null ? work.view(workspaceId, itemId, plan) : null);
         return picture;
     }
 
@@ -240,8 +238,6 @@ class Together implements TogetherCalls {
         plan.problems().stream().filter(Problem::personal).forEach(problem -> personal.add(problem.id()));
         ObjectNode picture = json.createObjectNode();
         picture.put("person", person);
-        // Briefings and the person's earlier work have no rows yet.
-        picture.putArray("points");
         Long account = People.account(person);
         Instant quietUntil = account == null ? null : plans.quietUntil(workspaceId, account);
         if (quietUntil != null) {
@@ -280,27 +276,6 @@ class Together implements TogetherCalls {
                 request.required("conversation").asString(),
                 message));
         return PlanJson.ok();
-    }
-
-    private ObjectNode advise(long workspaceId, String mentor, JsonNode request) {
-        long itemId = PlanJson.item(request.required("item"));
-        requireOn(workspaceId, mentor, itemId);
-        // Allowances have no rows yet, so only the conversation itself can release the words.
-        boolean released = opens(
-                workspaceId,
-                json.createObjectNode().put("item", Long.toString(itemId)),
-                request.required("conversation"));
-        return PlanJson.answer(plans.advise(
-                workspaceId,
-                itemId,
-                request.required("key").asString(),
-                mentor,
-                person(workspaceId, mentor),
-                new ItemPlans.Word(
-                        Advice.Kind.valueOf(request.required("kind").asString().toUpperCase(Locale.ROOT)),
-                        PlanJson.text(request, "text"),
-                        PlanJson.text(request, "until"),
-                        released)));
     }
 
     private ObjectNode take(long workspaceId, String mentor, JsonNode request) {
@@ -421,8 +396,7 @@ class Together implements TogetherCalls {
 
     private boolean opens(long workspaceId, JsonNode circle, JsonNode source) {
         String kind = source.path("kind").asString("");
-        if ("person".equals(kind) || "allowance".equals(kind)) {
-            // A person's own release of their words, or an allowance that released this text.
+        if ("person".equals(kind)) {
             return true;
         }
         JsonNode sourceReaders = source.get("readers");

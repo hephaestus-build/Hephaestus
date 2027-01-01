@@ -34,20 +34,6 @@ const look = call("look", { about: "item:pr1" });
 
 // The model of the test. It decides from what one request shows and from the rows of the
 // database, so the same request gets the same decision after a stop of the process.
-function onPreference({ results }: View): Call {
-	if (results.length === 0) {
-		return call("brief", {
-			to: "work of workspace:17",
-			points: [{ person: "7", text: "Ask one question before you explain." }],
-		});
-	}
-	return call("reply", {
-		text:
-			results[0]?.startsWith("Proposed, not written yet.") === true
-				? 'I would give this to whoever writes on your work: "Ask one question before you explain." Is that right?'
-				: "I'll keep that in mind on your pull requests.",
-	});
-}
 function onProblem(asked: string, { results }: View, person: string): Call | undefined {
 	if (asked.includes("retry problem")) {
 		return (
@@ -158,9 +144,6 @@ function mentorScript(view: View, person: string): Call {
 	if (asked === undefined) {
 		return onWake(view, person);
 	}
-	if (asked.includes("one question")) {
-		return onPreference(view);
-	}
 	if (asked.includes("my goal")) {
 		return onGoal(asked, view);
 	}
@@ -221,25 +204,16 @@ function onTask({ results }: View, request: string): Call {
 		][results.length] ?? call("end", { reason: "Took it over" })
 	);
 }
-function onPlan({ results }: View): Call {
+function onPlan(): Call {
 	const planned = plan().filter(([, one]) => one.place === "work" && one.state === "planned");
-	const told = planned.find(
-		([key, one]) =>
-			db.items.get("pr1")?.problems[one.problem]?.serious !== true &&
-			["saying", "said"].includes(entry(key.replace("|work", "|private"))?.state ?? ""),
-	);
-	if (told) {
-		return call("leave", { entry: told[0], reason: "Told in private" });
-	}
 	if (planned.length === 0) {
 		return call("end", { reason: "Decided" });
 	}
-	const question = results[0]?.includes("Ask one question") === true ? "A question first: " : "";
-	const text = `${question}${String(planned.length)} point(s) need a look at revision ${String(db.items.get("pr1")?.revision)}: ${planned.map(([, one]) => topics[one.problem]).join(", ")}.`;
+	const text = `${String(planned.length)} point(s) need a look at revision ${String(db.items.get("pr1")?.revision)}: ${planned.map(([, one]) => topics[one.problem]).join(", ")}.`;
 	return call("act", {
 		kind: "tell",
 		covers: planned.map(([key]) => key),
-		dependsOn: ["briefing:7"],
+		dependsOn: ["quiet:7"],
 		action: "comment",
 		input: JSON.stringify({ text }),
 		words: planned.map(([key, one]) => ({ entry: key, text: topics[one.problem] })),
@@ -304,7 +278,7 @@ function workScript(view: View): Call {
 					input: JSON.stringify({ thread: "t1", text: "Thank you. One point still holds." }),
 				});
 	}
-	return onPlan(view);
+	return onPlan();
 }
 let stopsWhenTaken = false;
 world.script = (view, owner) => {
@@ -342,19 +316,7 @@ const step = async (name: string, run: () => Promise<void>) => {
 	console.log(`ok ${name}`);
 };
 
-// Before A: Maya's preference becomes a briefing for the work, in words that she released.
-await step("briefing", async () => {
-	world.hold = (session) => session === work;
-	const shown = await ask(
-		"Please ask me one question before you explain. Use that on my pull requests.",
-	);
-	assert.match(shown ?? "", /Is that right\?/u);
-	const proposal = [...db.proposals.values()].find((one) => one.person === "7");
-	assert.ok(proposal?.state === "asked");
-	db.call("release", { person: "7", proposal: proposal.id, answer: "always" });
-	assert.equal(db.call("person", { session: work, item: "pr1", person: "7" }).points.length, 1);
-});
-
+world.hold = (session) => session === work;
 // A1 to A3 are Java's: the review of revision A closes with four problems.
 db.reviewStarted("pr1", "r1 started");
 db.reviewCompleted("pr1", "r1", "A", [
@@ -410,7 +372,7 @@ await step("A5 and A6", async () => {
 	world.hold = () => false;
 	await world.settled("the work session was refused and waits", work, maya, jonas);
 	assert.equal(db.comments.length, 0);
-	assert.equal(entry("p1|7|work")?.state, "closed");
+	assert.equal(entry("p1|7|work")?.state, "planned");
 	assert.equal(entry("p2|7|work")?.state, "planned");
 	assert.deepEqual(Object.keys(db.items.get("pr1")?.intents ?? {}), []);
 	assert.deepEqual(
@@ -443,7 +405,7 @@ await step("A7 and A8", async () => {
 	db.flush();
 	await world.settled("the receipts arrived", work, maya, jonas);
 	assert.deepEqual(texts().toSorted(), [
-		"A question first: 1 point(s) need a look at revision B: the missing case.",
+		"2 point(s) need a look at revision B: retry, the missing case.",
 		"Thank you. One point still holds.",
 	]);
 	assert.equal(entry("p3|7|work")?.state, "said");
@@ -559,7 +521,7 @@ await step("a serious finding is not left open in silence", async () => {
 });
 
 const onePoint = (revision: string, topic: string) =>
-	`A question first: 1 point(s) need a look at revision ${revision}: ${topic}.`;
+	`1 point(s) need a look at revision ${revision}: ${topic}.`;
 // One review has two runs. The first closes long before the second, and nobody waits for the second.
 await step("an early result is told while a slow run of the same review goes on", async () => {
 	const column = {

@@ -49,7 +49,7 @@ async function long(context: number, turns: number) {
 	assert.match(opened, new RegExp(`Message ${String(turns)} abcd`, "u"));
 	assert.doesNotMatch(opened, /Message 1 abcd/u);
 }
-await long(100_000, 9);
+await long(100_000, 10);
 console.log("ok a model with a small context");
 // The bytes of one request end before the tokens of this model do.
 await long(1_000_000, 11);
@@ -232,7 +232,7 @@ console.log("ok a question outlives four stops of the process");
 console.log("ok news that arrives during a turn does not give that turn more requests");
 {
 	await using world = new World(facts);
-	for (const operation of ["brief", "send"]) {
+	for (const operation of ["send"]) {
 		world.missing.add(operation);
 	}
 	world.refuses.add("quiet");
@@ -253,8 +253,8 @@ console.log("ok news that arrives during a turn does not give that turn more req
 		.parse(JSON.parse(world.prompts[0]?.raw ?? ""));
 	const offered = new Set(tools.map((tool) => tool.function.name));
 	assert.ok(offered.has("quiet") && offered.has("take"));
-	assert.ok(!offered.has("brief") && !offered.has("send"));
-	assert.doesNotMatch(world.prompts[0]?.raw ?? "", /use brief or send/u);
+	assert.ok(!offered.has("send"));
+	assert.doesNotMatch(world.prompts[0]?.raw ?? "", /use send/u);
 }
 console.log("ok a tool that Java does not have is not offered, and a refusal is an answer");
 {

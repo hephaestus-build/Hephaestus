@@ -27,7 +27,6 @@ class PlanRowSecurityIntegrationTest extends AbstractWorkspaceIntegrationTest {
             "feedback_plan_problem",
             "feedback_plan",
             "send_intent",
-            "feedback_plan_advice",
             "send_pass",
             "feedback_plan_ended_session",
             "person_quiet",
@@ -95,23 +94,6 @@ class PlanRowSecurityIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldKeepTheAdviceForAnotherPersonClosedToAnAccount() {
-        transactions.executeWithoutResult(_ -> {
-            owners.ofJob(jonas);
-            assertThat(workspacesIn(jdbc, "feedback_plan_advice")).isEmpty();
-            assertThat(jdbc.queryForList(
-                            "SELECT r->>'text' FROM person_plan_rows('feedback_plan_advice') r", String.class))
-                    .containsExactlyInAnyOrder("advice " + ws + "/" + jonas, "advice " + other + "/" + jonas);
-            assertThat(jdbc.queryForList(
-                            "SELECT r->>'text' FROM erase_person_plan_rows('feedback_plan_advice') r", String.class))
-                    .hasSize(2);
-        });
-        assertThat(owner.queryForList(
-                        "SELECT text FROM feedback_plan_advice WHERE workspace_id IN (?,?)", String.class, ws, other))
-                .containsExactlyInAnyOrder("advice " + ws + "/" + maya, "advice " + other + "/" + maya);
-    }
-
-    @Test
     void shouldRefuseARequestThatNoAccountIsBoundToAndAClaimThatNobodyVerified() {
         assertThat(TABLES)
                 .filteredOn(table -> !table.equals("item_news_head") && !table.equals("feedback_plan_problem"))
@@ -175,13 +157,6 @@ class PlanRowSecurityIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     INSERT INTO item_news(item_id,workspace_id,n,news_id,what,touches,stops,by_session)
                     VALUES (?,?,?,?,'being said','{}','NEVER',?)
                     """, item, workspace, person, "news-" + person, mentor);
-            owner.update(
-                    "INSERT INTO feedback_plan_advice(item_id,workspace_id,account_id,kind,text,n)"
-                            + " VALUES (?,?,?,'WAIT',?,1)",
-                    item,
-                    workspace,
-                    person,
-                    "advice " + workspace + "/" + person);
             owner.update(
                     "INSERT INTO person_quiet(workspace_id,account_id,quiet_until)"
                             + " VALUES (?,?,now() + interval '1 day')",

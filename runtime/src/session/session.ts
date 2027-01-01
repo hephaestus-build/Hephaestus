@@ -105,7 +105,7 @@ const instructions = (person: boolean, { operations }: Model) =>
 	[
 		character,
 		person ? mentor.place : work.place,
-		...(person ? [works("brief", operations) ? mentor.passOn : mentor.keep] : []),
+		...(person ? [mentor.keep] : []),
 		...(works("send", operations) ? [guide] : []),
 	].join("\n");
 interface Identity {
@@ -180,7 +180,6 @@ async function rowsOf(turn: Turn, java: Java) {
 	// Another session can write about other work here.
 	const others =
 		picture.tasks.length + picture.open.length > 0 ||
-		picture.item?.advice.some((one) => one.text !== undefined) === true ||
 		picture.item?.entries.some((one) => one.reason !== undefined) === true;
 	return { text, items: others ? undefined : [subject] };
 }
@@ -1279,16 +1278,7 @@ export class Session extends Erasable<Env> {
 		const { storage } = this.ctx;
 		const sizes = await java.call("model", {}, model);
 		const context = await sha(
-			JSON.stringify([
-				form,
-				character,
-				guide,
-				mentor.place,
-				mentor.passOn,
-				mentor.keep,
-				work.place,
-				sizes,
-			]),
+			JSON.stringify([form, character, guide, mentor.place, mentor.keep, work.place, sizes]),
 		);
 		if (storage.kv.get("context") !== context) {
 			// A release or a new model. Every conversation opens again from memory.

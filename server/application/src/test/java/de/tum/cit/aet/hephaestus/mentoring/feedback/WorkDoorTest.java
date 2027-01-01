@@ -513,7 +513,7 @@ class WorkDoorTest extends BaseUnitTest {
     }
 
     private static Picture picture() {
-        return new Picture(9, "r1", List.of(), List.of(), List.of());
+        return new Picture(9, "r1", List.of(), List.of());
     }
 
     private void onABoard() {

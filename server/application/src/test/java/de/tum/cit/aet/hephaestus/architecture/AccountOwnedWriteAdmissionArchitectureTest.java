@@ -103,7 +103,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         "CaseSaving",
                         List.of("save"),
                         "SavedCasesService",
-                        List.of("editNote", "editExpected", "delete"),
+                        List.of("editNote", "delete"),
                         "TrialComparisonsService",
                         List.of("start", "cancelTrial"))
                 .forEach((type, writes) -> writes.forEach(write -> assertThat(

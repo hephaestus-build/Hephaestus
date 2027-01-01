@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.CaseNoteDTO;
-import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.ExpectedAnswerRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.SaveCaseRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedCaseDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedCases;
@@ -74,29 +73,11 @@ public class PracticeCaseController {
         return cases.editNote(PersonAct.fromPrincipal(), workspace.id(), caseRef, body.note());
     }
 
-    @PutMapping("/{caseRef}/expected")
-    @RateLimited(RateLimit.START_WORK)
-    @AuditExempt(reason = "The expected answer is private to the admin who saved the case")
-    @Operation(operationId = "setPracticeCaseExpected", summary = "Set the expected answer for saved work")
-    public SavedCaseDTO setExpected(
-            WorkspaceContext workspace, @PathVariable UUID caseRef, @Valid @RequestBody ExpectedAnswerRequestDTO body) {
-        return cases.editExpected(PersonAct.fromPrincipal(), workspace.id(), caseRef, body.outcome());
-    }
-
-    @DeleteMapping("/{caseRef}/expected")
-    @RateLimited(RateLimit.START_WORK)
-    @RecentSignInExempt(reason = "Clears the admin's own expected answer without changing access")
-    @AuditExempt(reason = "The expected answer is private to the admin who saved the case")
-    @Operation(operationId = "clearPracticeCaseExpected", summary = "Clear the expected answer for saved work")
-    public SavedCaseDTO clearExpected(WorkspaceContext workspace, @PathVariable UUID caseRef) {
-        return cases.editExpected(PersonAct.fromPrincipal(), workspace.id(), caseRef, null);
-    }
-
     @DeleteMapping("/{caseRef}")
     @RecentSignInExempt(reason = "deletes the admin's own saved work for tests; changes no access")
     @AuditExempt(reason = "Only the requester can delete a private case")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @Operation(operationId = "deletePracticeCase", summary = "Delete the saved work, its note and its expected answer")
+    @Operation(operationId = "deletePracticeCase", summary = "Delete the saved work and its note")
     public void delete(WorkspaceContext workspace, @PathVariable UUID caseRef) {
         cases.delete(PersonAct.fromPrincipal(), workspace.id(), caseRef);
     }

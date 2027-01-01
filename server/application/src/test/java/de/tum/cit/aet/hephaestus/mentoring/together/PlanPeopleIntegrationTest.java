@@ -187,7 +187,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(textsOnTheItem())
                 .noneMatch(text -> text.contains(before))
-                .contains(Touch.briefing(People.person(maya)));
+                .contains(Touch.quiet(People.person(maya)));
     }
 
     @Test
@@ -198,9 +198,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isInstanceOf(Done.class);
         assertThat(send("w2", new EntryKey(P3, People.toolAccount(maya), Place.WORK)))
                 .isInstanceOf(Done.class);
-        plans.advise(ws, item, "a1", mentor, maya, new ItemPlans.Word(Advice.Kind.WAIT, "She is away.", null, true));
         plans.quiet(ws, "q1", mentor, maya, Instant.now().plus(1, ChronoUnit.DAYS));
-        // The end of the Mentor would take its advice too, so only the row that says so is here.
         owner.update(
                 "INSERT INTO feedback_plan_ended_session(item_id,workspace_id,session) VALUES (?,?,?)",
                 item,
@@ -235,7 +233,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .noneMatch(text -> text.contains("|" + maya + "|")
                         || text.contains(People.toolAccount(maya))
                         || text.contains(mentor)
-                        || text.contains("briefing:" + maya)
+                        || text.contains("quiet:" + maya)
                         || text.startsWith(maya + " wants"));
         assertThat(subjectsOf(work)).containsExactly(People.person(jonas));
         assertThat(subjectsOf(mentor)).isEmpty();
@@ -474,7 +472,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         work,
                         Intent.Kind.TELL,
                         List.of(covers),
-                        List.of(Touch.briefing(covers[0].person())),
+                        List.of(Touch.quiet(covers[0].person())),
                         plans.picture(ws, item).n(),
                         String.join(". ", words.values()),
                         List.of(),

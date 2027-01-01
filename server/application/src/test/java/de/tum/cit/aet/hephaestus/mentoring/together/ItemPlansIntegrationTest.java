@@ -135,8 +135,7 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         () -> Objects.requireNonNull(transactions.execute(_ -> {
                             plans.picture(ws, item);
                             return plans.reviewEnded(ws, item, "ended-1");
-                        })),
-                        "feedback_plan_advice"),
+                        })), "feedback_plan"),
                 Tx.running(() ->
                         plans.leave(ws, item, work, key(P1, maya, Place.WORK), "It is fixed.", Entry.Because.FIXED)));
 
@@ -585,10 +584,9 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(entry(P1, maya, Place.PRIVATE))
                 .extracting(Entry::state, Entry::held, Entry::receipt)
                 .containsExactly(Entry.State.SAID, null, "turn-1");
-        // One voice for one point: what the Mentor said in private is closed on the work.
         assertThat(entry(P1, maya, Place.WORK))
                 .extracting(Entry::state, Entry::elsewhere, Entry::reason)
-                .containsExactly(Entry.State.CLOSED, true, "told in private");
+                .containsExactly(Entry.State.PLANNED, false, null);
     }
 
     @Test
@@ -608,7 +606,7 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldGiveOnePointOneVoiceUnlessThePersonAsks() {
+    void shouldAllowACommentDuringAPrivateTurnAndARequestedExplanationAfterAComment() {
         review("review-1", "A", open(P1, maya), open(P2, maya));
         String mentor = Sessions.mentor(ws, maya);
 
@@ -621,11 +619,6 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isInstanceOf(Done.class);
 
         plans.take(ws, item, mentor, "turn-2", List.of(key(P2, maya, Place.PRIVATE)), false);
-        assertThat(sends.send(ws, item, tell("w2", n(), List.of(), key(P2, maya, Place.WORK))))
-                .isInstanceOfSatisfying(
-                        Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.TOLD));
-        // The Mentor never answered: the work session can say it.
-        plans.spoken(ws, item, mentor, "turn-2", null);
         assertThat(sends.send(ws, item, tell("w3", n(), List.of(), key(P2, maya, Place.WORK))))
                 .isInstanceOf(Done.class);
     }
@@ -843,13 +836,6 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldRemoveTheWordsOfSessionsFromThePlansOfOneWorkspaceAndKeepTheirDecisions() {
         review("review-1", "A", open(P1, maya));
-        plans.advise(
-                ws,
-                item,
-                "advice-1",
-                Sessions.mentor(ws, maya),
-                maya,
-                new ItemPlans.Word(Advice.Kind.WAIT, "Copied from the work", "Copied too", true));
         plans.leave(ws, item, work, key(P1, maya, Place.WORK), "Copied from the thread", Entry.Because.SAID_THERE);
 
         words.forget(ws + 1);
@@ -859,69 +845,6 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(entry(P1, maya, Place.WORK))
                 .extracting(Entry::state, Entry::reason, Entry::because)
                 .containsExactly(Entry.State.CLOSED, null, Entry.Because.SAID_THERE);
-        assertThat(plans.picture(ws, item).advice()).singleElement().satisfies(advice -> {
-            assertThat(advice.kind()).isEqualTo(Advice.Kind.NOTHING);
-            assertThat(advice.text()).isNull();
-            assertThat(advice.until()).isNull();
-        });
-    }
-
-    @Test
-    void shouldStopASendOnceForAMentorsWordAndNeverForItsAuthor() {
-        review("review-1", "A", open(P1, maya));
-        long seen = n();
-        String mentor = Sessions.mentor(ws, maya);
-
-        assertThat(plans.advise(
-                        ws,
-                        item,
-                        "advice-0",
-                        mentor,
-                        maya,
-                        new ItemPlans.Word(Advice.Kind.WAIT, "until Friday", null, false)))
-                .isInstanceOfSatisfying(
-                        Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.NOT_RELEASED));
-        assertThat(plans.advise(
-                        ws,
-                        item,
-                        "advice-0",
-                        Sessions.mentor(ws, jonas),
-                        maya,
-                        new ItemPlans.Word(Advice.Kind.NOTHING, null, null, true)))
-                .isInstanceOfSatisfying(
-                        Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.NOT_YOURS));
-        plans.advise(
-                ws,
-                item,
-                "advice-1",
-                mentor,
-                maya,
-                new ItemPlans.Word(Advice.Kind.WAIT, "until Friday", "Friday", true));
-
-        assertThat(plans.picture(ws, item).advice())
-                .extracting(Advice::person, Advice::kind, Advice::text)
-                .containsExactly(tuple(maya, Advice.Kind.WAIT, "until Friday"));
-        assertThat(plans.since(ws, item, mentor, seen)).isEmpty();
-        assertThat(sends.send(ws, item, tell("w1", seen, List.of(), key(P1, maya, Place.WORK))))
-                .isInstanceOf(Refused.class);
-        assertThat(sends.send(ws, item, tell("w2", n(), List.of(), key(P1, maya, Place.WORK))))
-                .isInstanceOf(Done.class);
-    }
-
-    @Test
-    void shouldStopASendWhenTheBriefingAboutItsPersonChanges() {
-        review("review-1", "A", open(P1, maya), open(P2, jonas));
-        long seen = n();
-        plans.briefingChanged(ws, item, "briefing-1", Sessions.mentor(ws, maya), maya);
-
-        assertThat(sends.send(ws, item, tell("w1", seen, List.of(), key(P2, jonas, Place.WORK))))
-                .isInstanceOf(Done.class);
-        assertThat(sends.send(ws, item, tell("w2", seen, List.of(), key(P1, maya, Place.WORK))))
-                .isInstanceOf(Refused.class);
-        long read = n();
-        plans.briefingChanged(ws, item, "briefing-2", "workspace:" + ws, null);
-        assertThat(sends.send(ws, item, tell("w3", read, List.of(), key(P1, maya, Place.WORK))))
-                .isInstanceOf(Refused.class);
     }
 
     @Test

@@ -2,11 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.context;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonOwned;
 import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
@@ -77,11 +74,4 @@ public class CalibrationCapture {
 
     @Column(name = "note_edited_at")
     private @Nullable Instant noteEditedAt;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "expected_outcome", length = 32)
-    private @Nullable ResultOutcome expectedOutcome;
-
-    @Column(name = "expected_at")
-    private @Nullable Instant expectedAt;
 }

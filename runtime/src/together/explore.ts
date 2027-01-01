@@ -39,8 +39,6 @@ export interface World {
 		view: string[];
 		calls: number;
 		/** The people whose Mentor said "wait" when the work session read. */
-		waiting: string[];
-		reminded: boolean;
 		refused: number;
 		checked?: true;
 		last?: Parameters<typeof protocol.send>[1];
@@ -65,8 +63,6 @@ export interface Budget {
 	reply: number;
 	withdraw: number;
 	change: number;
-	briefing: number;
-	advise: number;
 	crashWork: number;
 	crashMentor: number;
 	die: number;
@@ -88,13 +84,10 @@ export type Fault =
 	| "no door"
 	| "no claim"
 	| "check and intent in two steps"
-	| "no reminder"
 	| "no check before a repeat"
 	| "no take-back"
-	| "no release needed"
 	| "no marker"
 	| "an unproven text is free again"
-	| "two voices"
 	| "quiet is only a wish"
 	| "a preference keeps it off the work"
 	| "every news stops always";
@@ -136,8 +129,6 @@ const none: Budget = {
 	reply: 0,
 	withdraw: 0,
 	change: 0,
-	briefing: 0,
-	advise: 0,
 	crashWork: 0,
 	crashMentor: 0,
 	die: 0,
@@ -179,7 +170,7 @@ function start(scenario: Scenario): World {
 		db,
 		tool: [],
 		net: [],
-		work: { up: true, seen: 0, view: [], calls: 0, waiting: [], reminded: false, refused: 0 },
+		work: { up: true, seen: 0, view: [], calls: 0, refused: 0 },
 		mentors: Object.fromEntries(
 			people.map((person) => [
 				person,
@@ -291,12 +282,6 @@ function outside(world: World, fault: Fault | undefined, add: Add, spend: Spend)
 		add("the quiet time ends", true, (next) => {
 			protocol.quiet(next.db, "quiet-ends", "the clock", first);
 			delete next.truth.quiet;
-		});
-	}
-	for (const person of [...world.of.people, undefined]) {
-		spend("briefing", `the briefing about ${person ?? "the item"} changes`, (next) => {
-			const by = person === undefined ? `workspace:${workspace}` : mentorOf(person);
-			protocol.briefingChanged(next.db, `briefing-${String(next.left.briefing)}`, by, person);
 		});
 	}
 }
@@ -421,7 +406,7 @@ function workSession(world: World, fault: Fault | undefined, add: Add, spend: Sp
 		return;
 	}
 	spend("crashWork", "the work session crashes", (next) => {
-		next.work = { ...next.work, up: false, seen: 0, view: [], waiting: [] };
+		next.work = { ...next.work, up: false, seen: 0, view: [] };
 		delete next.work.last;
 	});
 	// It decides on what it read. News can arrive between its reading and its send.
@@ -429,9 +414,6 @@ function workSession(world: World, fault: Fault | undefined, add: Add, spend: Sp
 		add("the work session reads", true, (next) => {
 			next.work.seen = next.db.n;
 			next.work.view = open(next.db, "work");
-			next.work.waiting = next.work.reminded
-				? []
-				: next.db.advice.filter((advice) => advice.kind === "wait").map((advice) => advice.person);
 		});
 	}
 	if (work.last !== undefined) {
@@ -443,12 +425,6 @@ function workSession(world: World, fault: Fault | undefined, add: Add, spend: Sp
 	if (work.view.length === 0) {
 		return;
 	}
-	if (fault !== "no reminder" && work.view.some((key) => work.waiting.includes(personOf(key)))) {
-		add("the work session's reminder fires", true, (next) => {
-			next.work.waiting = [];
-			next.work.reminded = true;
-		});
-	}
 	const planned = work.view.find((key) => db.entries[key]?.state === "planned");
 	if (planned !== undefined) {
 		spend("leave", `the work session leaves out ${planned}`, (next) => {
@@ -458,10 +434,10 @@ function workSession(world: World, fault: Fault | undefined, add: Add, spend: Sp
 			}
 		});
 	}
-	// One text for each thread. A thread whose person is waited for stays until the reminder.
+	// One text for each thread.
 	for (const thread of threadsOf(world)) {
 		const group = work.view.filter((key) => threadOf(world, problemOf(key)) === thread);
-		if (group.length === 0 || group.some((key) => work.waiting.includes(personOf(key)))) {
+		if (group.length === 0) {
 			continue;
 		}
 		if (fault === "check and intent in two steps" && work.checked !== true) {
@@ -543,19 +519,6 @@ function theMentor(world: World, person: string, fault: Fault | undefined, add: 
 		mine(next).recovered = false;
 		delete mine(next).holding;
 	});
-	for (const kind of ["consider", "wait"] as const) {
-		for (const released of [true, false]) {
-			const how = released ? "" : " from private words, without a release";
-			spend("advise", `the Mentor of ${person} says "${kind}"${how}`, (next) => {
-				protocol.advise(
-					next.db,
-					`advice-${String(next.left.advise)}`,
-					{ mentor, person, kind, text: released ? "released" : "PRIVATE" },
-					released || fault === "no release needed",
-				);
-			});
-		}
-	}
 	const token = guide.holding;
 	if (token === undefined) {
 		if (open(db, "private", person).length > 0) {
@@ -657,22 +620,11 @@ function sendNow(world: World, fault: Fault | undefined, thread: string) {
 	work.view = open(db, "work");
 }
 
-/** One voice for one point, once in each place, and none that disturbs somebody who wants quiet. */
-function voices(world: World, told: Record<string, number>): string | undefined {
-	const { db } = world;
+/** Once in each place, and none that disturbs somebody who wants quiet. */
+function voices(world: World): string | undefined {
 	for (const [entry, count] of Object.entries(world.truth.toldPrivately)) {
 		if (count > 1) {
 			return `said twice in private: ${entry}`;
-		}
-		// A Mentor that ended between its answer and the record of it is the one exception.
-		const person = personOf(entry);
-		const onTheWork = told[protocol.entryKey(problemOf(entry), person, "work")] ?? 0;
-		if (
-			onTheWork > 0 &&
-			world.mentors[person]?.alive === true &&
-			db.problems[problemOf(entry)]?.serious !== true
-		) {
-			return `two voices on one point: ${entry} is also on the work`;
 		}
 	}
 	const [disturbed] = world.truth.disturbed;
@@ -697,7 +649,7 @@ function always(world: World, fault: Fault | undefined): string | undefined {
 			}
 		}
 	}
-	const wrong = voices(world, told);
+	const wrong = voices(world);
 	if (wrong !== undefined) {
 		return wrong;
 	}
@@ -708,10 +660,9 @@ function always(world: World, fault: Fault | undefined): string | undefined {
 		const decision = world.truth.decisions[message.key];
 		const touches = new Set([
 			"revision",
-			"briefing",
 			...(decision?.dependsOn ?? []),
 			...(decision?.covers ?? []).flatMap((key) => [
-				`briefing:${personOf(key)}`,
+				`quiet:${personOf(key)}`,
 				`result:${problemOf(key)}`,
 			]),
 		]);
@@ -726,9 +677,6 @@ function always(world: World, fault: Fault | undefined): string | undefined {
 		if (missed && fault !== "every news stops always") {
 			return `sent on an outdated state: ${message.key} was decided at ${String(decision?.decidedOn)} and tried at ${String(message.attempted)}, after "${missed.what}" at ${String(missed.n)}`;
 		}
-	}
-	if (db.advice.some((advice) => advice.text === "PRIVATE")) {
-		return "the work session can read what the person did not release";
 	}
 	if (world.work.refused > 1 + hard(db)) {
 		return `the work session was refused ${String(world.work.refused)} times in a row; only ${String(hard(db))} pieces of news can stop it always`;
@@ -817,10 +765,6 @@ const short = (text: string) => createHash("md5").update(text).digest("base64");
 /** The faults that act on the plan after each step. */
 function breakEntries(world: World, fault: Fault | undefined) {
 	for (const entry of Object.values(world.db.entries)) {
-		if (fault === "two voices" && entry.elsewhere === true) {
-			entry.state = "planned";
-			delete entry.elsewhere;
-		}
 		if (fault === "no take-back") {
 			delete entry.owes;
 		}

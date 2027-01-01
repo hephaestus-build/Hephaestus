@@ -23,7 +23,6 @@ const holds: Record<string, Scenario> = {
 		quiet: true,
 		budget: { withdraw: 1, change: 1 },
 	},
-	"a Mentor that says wait and ends for good": { problems: 1, budget: { advise: 1, die: 1 } },
 	"a work session that crashes, a second delivery and a reply": {
 		problems: 1,
 		quiet: true,
@@ -59,11 +58,6 @@ const holds: Record<string, Scenario> = {
 		problems: 1,
 		budget: { refuse: 1, fail: 1 },
 	},
-	"a changed briefing, a reply and a crash": {
-		problems: 1,
-		quiet: true,
-		budget: { briefing: 1, reply: 1, crashWork: 1 },
-	},
 };
 const deep: Record<string, Scenario> = {
 	"a Mentor that crashes while a result is withdrawn": {
@@ -74,7 +68,6 @@ const deep: Record<string, Scenario> = {
 		problems: 1,
 		budget: { fail: 1, change: 1 },
 	},
-	"a Mentor's word and a push": { problems: 1, budget: { advise: 1, push: 1 } },
 	"two problems, a push and a withdrawal": {
 		problems: 2,
 		quiet: true,
@@ -99,7 +92,6 @@ for (const [name, scenario] of Object.entries({
 
 // The exploration must be able to fail. Each broken protocol is found, with the sentence it breaks.
 const faults: [Fault, Scenario["budget"], RegExp][] = [
-	["two voices", {}, /two voices on one point/u],
 	["quiet is only a wish", { quiet: 1 }, /wants quiet/u],
 	[
 		"a preference keeps it off the work",
@@ -112,17 +104,14 @@ const faults: [Fault, Scenario["budget"], RegExp][] = [
 	["no claim", { crashWork: 1 }, /said twice on the work/u],
 	["no marker", { timeout: 1 }, /said twice on the work/u],
 	["an unproven text is free again", { unproven: 1 }, /said twice on the work/u],
-	["no reminder", { advise: 1 }, /waits forever/u],
 	["no take-back", { withdraw: 1 }, /never corrected/u],
-	["no release needed", { advise: 1 }, /did not release/u],
 ];
 for (const [fault, budget, sentence] of faults) {
 	await test(`a protocol with ${fault} is found`, () => {
-		const talks: Fault[] = ["no release needed", "two voices"];
 		const serious = fault === "a preference keeps it off the work";
 		const found = explore({
 			problems: 1,
-			...(talks.includes(fault) || serious ? {} : { quiet: true }),
+			...(serious ? {} : { quiet: true }),
 			...(serious ? { serious } : {}),
 			budget,
 			fault,
@@ -299,6 +288,7 @@ await test("a private point that the answer is not about stays open in both plac
 	assert.equal(protocol.take(item, mentor, "m1", both).ok, true);
 	protocol.spoken(item, mentor, "m1", "What does `nightly` do if the upload fails?");
 	assert.equal(item.entries["P1|maya|private"]?.state, "said");
+	assert.equal(item.entries["P1|maya|work"]?.state, "planned");
 	assert.partialDeepStrictEqual(item.entries["P2|maya|private"], {
 		state: "planned",
 		reason: "the answer was not about it",

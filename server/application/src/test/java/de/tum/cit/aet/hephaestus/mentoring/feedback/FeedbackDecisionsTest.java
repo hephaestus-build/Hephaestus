@@ -53,8 +53,7 @@ class FeedbackDecisionsTest extends BaseUnitTest {
                                 entry(onWork, Entry.State.SAID),
                                 entry(toMaya, Entry.State.SAID),
                                 entry(toOther, Entry.State.SAID),
-                                entry(planned, Entry.State.PLANNED)),
-                        List.of()));
+                                entry(planned, Entry.State.PLANNED))));
         lenient().when(points.reviews(anyLong(), any())).thenReturn(Set.of());
     }
 

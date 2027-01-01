@@ -32,7 +32,6 @@ public class ItemPlans {
     private final ItemNewsRepository newsRows;
     private final PlanProblemRepository problemRows;
     private final PlanEntryRepository entryRows;
-    private final PlanAdviceRepository adviceRows;
     private final EndedSessionRepository endedRows;
     private final PersonQuietRepository quietRows;
     private final Clock clock;
@@ -199,21 +198,6 @@ public class ItemPlans {
     }
 
     /**
-     * A briefing changed or ended, or a person said "please don't". A briefing about one person stops the sends to
-     * that person. A briefing without a person stops every send on the item.
-     */
-    @Transactional
-    public long briefingChanged(long workspaceId, long itemId, String id, String by, @Nullable Long person) {
-        return locks.lock(workspaceId, itemId)
-                .arrive(
-                        id,
-                        "briefing",
-                        List.of(person == null ? Touch.BRIEFING : Touch.briefing(People.person(person))),
-                        Stops.ALWAYS,
-                        by);
-    }
-
-    /**
      * A person wants quiet until a time, or no longer ({@code until} null). It
      * holds for every item, so each item with something still to tell them gets the news. Something serious does not
      * wait.
@@ -257,7 +241,7 @@ public class ItemPlans {
     private void tellItemsOf(long workspaceId, long person, String id, @Nullable String by, String what) {
         for (long itemId : entryRows.itemsOf(workspaceId, person, List.of(Entry.State.PLANNED, Entry.State.SAYING))) {
             locks.lock(workspaceId, itemId)
-                    .arrive(id, what, List.of(Touch.briefing(People.person(person))), Stops.ALWAYS, by);
+                    .arrive(id, what, List.of(Touch.quiet(People.person(person))), Stops.ALWAYS, by);
         }
     }
 
@@ -287,50 +271,6 @@ public class ItemPlans {
                 .map(PersonQuiet::getUntil)
                 .filter(until -> until.isAfter(clock.instant()))
                 .orElse(null);
-    }
-
-    /**
-     * What a Mentor wants to add.
-     *
-     * @param released the person released the words, or everybody on the work may open their sources
-     */
-    public record Word(
-            Advice.Kind kind,
-            @Nullable String text,
-            @Nullable String until,
-            boolean released) {}
-
-    /**
-     * What a Mentor adds after a review. Everybody who reads the work session reads it, so it needs the person's
-     * release or sources that everybody on the work may open.
-     */
-    @Transactional
-    public Answer<Advice> advise(long workspaceId, long itemId, String id, String mentor, long person, Word word) {
-        PlanLock.Step step = locks.lock(workspaceId, itemId);
-        if (!mentor.equals(Sessions.mentor(workspaceId, person))) {
-            return step.refuse(Reason.NOT_YOURS);
-        }
-        if (!word.released() && word.kind() != Advice.Kind.NOTHING) {
-            return step.refuse(Reason.NOT_RELEASED);
-        }
-        PlanAdvice row = adviceRows.of(workspaceId, itemId).stream()
-                .filter(old -> old.person() == person)
-                .findFirst()
-                .orElse(null);
-        if (step.arrived(id) == null) {
-            long n = step.arrive(
-                    id,
-                    "advice " + word.kind().name().toLowerCase(Locale.ROOT),
-                    List.of(Touch.advice(People.person(person))),
-                    word.kind() == Advice.Kind.NOTHING ? Stops.NEVER : Stops.ONCE,
-                    mentor);
-            if (row == null) {
-                row = new PlanAdvice(workspaceId, itemId, person);
-            }
-            row.replace(word.kind(), word.text(), word.until(), n);
-            row = adviceRows.save(row);
-        }
-        return new Done<>(step.n(), Objects.requireNonNull(row).advice());
     }
 
     /**
@@ -411,11 +351,7 @@ public class ItemPlans {
             if (token.equals(entry.getHeld())) {
                 continue;
             }
-            boolean correction = entry.getState() == Entry.State.SAID;
             entry.saying(token);
-            if (!correction) {
-                step.claim(entry);
-            }
             step.arrive(
                     "taken:" + key.text() + ":" + token,
                     "being said privately",
@@ -509,11 +445,6 @@ public class ItemPlans {
             }
             entry.owes(false);
         }
-        for (PlanAdvice advice : adviceRows.of(workspaceId, itemId)) {
-            if (Sessions.mentor(workspaceId, advice.person()).equals(session)) {
-                adviceRows.forget(workspaceId, itemId, advice.person());
-            }
-        }
         return step.arrive("ended:" + session, "session ended", List.of(), Stops.NEVER, null);
     }
 
@@ -544,7 +475,6 @@ public class ItemPlans {
                 head == null ? 0 : head.n(),
                 head == null ? "" : head.revision(),
                 problemRows.read(workspaceId, itemId),
-                entryRows.read(workspaceId, itemId),
-                adviceRows.read(workspaceId, itemId));
+                entryRows.read(workspaceId, itemId));
     }
 }

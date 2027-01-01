@@ -6,9 +6,6 @@ import java.util.UUID;
 public final class Touch {
     public static final String REVISION = "revision";
 
-    /** A briefing for every session on the item. The text of each send depends on it. */
-    public static final String BRIEFING = "briefing";
-
     public static final String THREAD = "thread:";
 
     private Touch() {}
@@ -21,12 +18,8 @@ public final class Touch {
         return THREAD + id;
     }
 
-    public static String briefing(String person) {
-        return "briefing:" + person;
-    }
-
-    public static String advice(String person) {
-        return "advice:" + person;
+    public static String quiet(String person) {
+        return "quiet:" + person;
     }
 
     public static String entry(EntryKey key) {

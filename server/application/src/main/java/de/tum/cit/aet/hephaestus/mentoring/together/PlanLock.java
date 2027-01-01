@@ -91,14 +91,12 @@ class PlanLock {
     static Set<String> touchesOf(Map<EntryKey, PlanEntry> entries, List<EntryKey> covers, List<String> dependsOn) {
         Set<String> touches = new LinkedHashSet<>();
         touches.add(Touch.REVISION);
-        touches.add(Touch.BRIEFING);
         touches.addAll(dependsOn);
         for (EntryKey key : covers) {
             if (entries.containsKey(key)) {
                 touches.add(Touch.entry(key));
                 touches.add(Touch.result(key.problem()));
-                touches.add(Touch.briefing(key.person()));
-                touches.add(Touch.advice(key.person()));
+                touches.add(Touch.quiet(key.person()));
             }
         }
         return touches;
@@ -274,7 +272,6 @@ class PlanLock {
             return problem != null && problem.isSerious();
         }
 
-        /** A private telling never closes the entry of a serious problem on the work. */
         boolean staysOnTheWork(PlanEntry entry) {
             return entry.place() == Place.WORK && serious(entry);
         }
@@ -289,10 +286,10 @@ class PlanLock {
                             .isEmpty();
         }
 
-        /** One voice for one point: who takes an entry closes the same point in the other place. */
+        /** A public comment makes an unsolicited private reminder unnecessary. */
         void claim(PlanEntry entry) {
             PlanEntry other = otherPlace(entry);
-            if (other != null && other.getState() == Entry.State.PLANNED && !staysOnTheWork(other)) {
+            if (other != null && other.getState() == Entry.State.PLANNED && other.place() == Place.PRIVATE) {
                 other.closeElsewhere();
             }
         }
@@ -305,7 +302,7 @@ class PlanLock {
                     other != null && (other.getState() == Entry.State.SAYING || other.getState() == Entry.State.SAID);
             if (problem == null || problem.getState() != Problem.State.OPEN) {
                 entry.close(problem == null ? null : name(problem.getState()));
-            } else if (toldThere && !staysOnTheWork(entry)) {
+            } else if (toldThere && entry.place() == Place.PRIVATE) {
                 entry.closeElsewhere();
             } else {
                 entry.plan();

@@ -143,7 +143,6 @@ enum TableScope {
                         "feedback_plan",
                         "send_intent",
                         "item_news",
-                        "feedback_plan_advice",
                         "person_quiet",
                         "send_pass",
                         "session_item_read",

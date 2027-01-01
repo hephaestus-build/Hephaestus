@@ -91,7 +91,7 @@ const always = new Map<string, object>([
 		},
 	],
 ]);
-const operations = ["brief", "close", "follow", "open", "say", "send", "start", "task", "whoKnows"];
+const operations = ["follow", "say", "send", "start", "task"];
 export class World extends AsyncDisposableStack {
 	readonly token = randomBytes(32).toString("hex");
 	readonly db: Database;

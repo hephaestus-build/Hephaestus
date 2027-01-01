@@ -60,7 +60,7 @@ The product calls a `Result` an observation, and the `Membership` that it concer
 | **Review**              | One operation that checks practices against an item at a version and can record observations.                                                                 | review                                              |
 | **Test** | The name for a trial in Practice setup. | TRIAL |
 | **Saved work** | Work that a workspace admin saves for a test. | calibration_capture |
-| **Expected answer** | See [Product vocabulary](./practice-feedback-language.mdx). | calibration_capture.expected_outcome |
+| **Expected answer** | See [Product vocabulary](./practice-feedback-language.mdx). | case_expectation.expected |
 | **Origin**              | How a review started: an event, a request, a schedule, a backfill or a trial.                                                                                 | review.origin                                       |
 | **Cause**               | What started a review: an event, a batch, a person's request or another cause, such as a session. Its id never names a person. The root is the first cause of the chain.| `Review.cause()`                                    |
 | **Question**            | What a review is asked to look at again, in the words of the person who asks. The erasure of that person clears it.                                           | review.question                                     |
@@ -156,7 +156,7 @@ A trial has both kind and origin `TRIAL`.
 Other reviews have the kind `ITEM`.
 A backfill is not another observation outcome or another current-observation namespace.
 
-A **saved case** keeps the captured work for a practice trial. The admin who saved it can edit its note and expected answer. Both stay outside the files that the practice reads.
+A **saved case** keeps the captured work for a practice trial. The admin who saved it can edit its note. The practice cannot read the note or the expected answers.
 
 A **practice comparison** runs one or two versions of the same practice on one saved case.
 Each version runs once, as a trial. Both trials wait in the queue from the start.

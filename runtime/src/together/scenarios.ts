@@ -243,53 +243,6 @@ export const scenarios: Scenario[] = [
 		],
 	},
 	{
-		name: "two people, two threads: a released briefing stops only the text it is about",
-		facts,
-		steps: [
-			{ outside: review },
-			{
-				turn: mayas,
-				privately: true,
-				acts: [
-					{
-						tool: "brief",
-						args: { to: "work:pr-7", points: [{ text: "Ask one question first." }] },
-						answers: /^Proposed, not written yet\. The person you talk to decides/u,
-					},
-				],
-			},
-			{
-				turn: work7,
-				shows: [/completed review/u],
-				hides: [/Ask one question first/u],
-				acts: [
-					{
-						meanwhile: (db) => {
-							db.call("release", { person: "7", proposal: "proposal-1", answer: "work" });
-						},
-					},
-					// Decided before the release: Jonas's text goes out, Maya's is stopped once.
-					{ say: "The queue has no limit.", covers: ["P2|8|work"], thread: "t2" },
-					{ say: "The retry has no test.", covers: ["P1|7|work"], thread: "t1", stopped: true },
-					{ say: "What happens if the retry fails?", covers: ["P1|7|work"], thread: "t1" },
-				],
-			},
-			{
-				check: (db) => {
-					assert.deepEqual(
-						db.comments.map((one) => one.action),
-						[
-							{ name: "comment", input: { text: "The queue has no limit." } },
-							{ name: "comment", input: { text: "What happens if the retry fails?" } },
-						],
-					);
-				},
-			},
-			{ turn: mayas, shows: [/Released for this work: "Ask one question first\."/u], acts: [] },
-			{ turn: jonas, hides: [/Ask one question first/u], acts: [] },
-		],
-	},
-	{
 		name: "a result withdrawn after its text: only that thread owes a correction",
 		facts,
 		steps: [
