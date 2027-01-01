@@ -30,6 +30,7 @@ CREATE FUNCTION github.any_workspace_awaits_team_sync(workspaces bigint[], since
     AS $$
     SELECT EXISTS (
         SELECT FROM unnest(workspaces) AS asked(id)
+        JOIN public.workspace w ON w.id=asked.id AND w.organization_id=public.current_organization()
         LEFT JOIN public.active_connection src ON src.workspace_id=asked.id AND src.provider_id=provider AND src.kind='GITHUB'
         LEFT JOIN github.workspace_organization link ON link.workspace_id=asked.id AND link.connection_id=src.connection_id
         LEFT JOIN github.organization org ON org.id=link.organization_id AND org.provider_id=provider
@@ -111,6 +112,7 @@ CREATE FUNCTION github.erase_repository_readers(identities jsonb) RETURNS bigint
     AS $$
     WITH erased AS (
         DELETE FROM github.repository_access r USING github.repository_reader_keys(identities) k
+    JOIN public.workspace w ON w.id=k.workspace_id AND w.organization_id=public.current_organization()
         WHERE r.workspace_id = k.workspace_id AND r.connected_repository_id = k.connected_repository_id
           AND r.provider_id = k.provider_id AND r.reader_native_id = k.reader_native_id RETURNING 1
     ) SELECT count(*) FROM erased
@@ -352,6 +354,7 @@ CREATE FUNCTION github.repository_reader_keys(identities jsonb) RETURNS TABLE(wo
     AS $$
     SELECT r.workspace_id, r.connected_repository_id, r.provider_id, r.reader_native_id
     FROM github.repository_access r
+    JOIN public.workspace w ON w.id=r.workspace_id AND w.organization_id=public.current_organization()
     WHERE EXISTS (SELECT 1 FROM jsonb_to_recordset(identities) i("providerId" bigint, subject text)
                   WHERE i."providerId" = r.provider_id AND i.subject = r.reader_native_id::text)
 $$;
@@ -664,7 +667,8 @@ CREATE FUNCTION gitlab.connections_of_project(p_provider bigint, p_native bigint
     AS $$
     SELECT m.workspace_id, m.connection_id, proof.connection_id IS NOT NULL AND proof.public_observation_at IS NOT NULL
     FROM gitlab.connected_project m JOIN gitlab.project_proof proof ON proof.monitor_id = m.id
-    WHERE m.provider_id = p_provider AND m.native_id = p_native
+    WHERE m.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+      AND m.provider_id = p_provider AND m.native_id = p_native
 $$;
 
 ALTER FUNCTION gitlab.connections_of_project(p_provider bigint, p_native bigint) OWNER TO hephaestus_owner;
@@ -675,7 +679,8 @@ CREATE FUNCTION gitlab.end_listings_of_deleted_project() RETURNS trigger
     AS $$
 BEGIN
     PERFORM 1 FROM gitlab.connected_project m
-    WHERE m.provider_id = OLD.provider_id AND m.native_id = OLD.native_id
+    WHERE m.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+      AND m.provider_id = OLD.provider_id AND m.native_id = OLD.native_id
     ORDER BY m.id FOR UPDATE OF m;
     UPDATE gitlab.connected_project m
     SET proof_generation = m.proof_generation + 1,
@@ -683,7 +688,8 @@ BEGIN
         visibility_class = 'UNPROVEN',
         proof_state = CASE WHEN m.visibility_class = 'UNPROVEN' THEN m.proof_state ELSE 'PENDING' END,
         proof_reason = CASE WHEN m.visibility_class = 'UNPROVEN' THEN m.proof_reason ELSE 'AWAITING_READERS' END
-    WHERE m.provider_id = OLD.provider_id AND m.native_id = OLD.native_id;
+    WHERE m.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+      AND m.provider_id = OLD.provider_id AND m.native_id = OLD.native_id;
     RETURN NULL;
 END
 $$;
@@ -709,6 +715,7 @@ CREATE FUNCTION gitlab.erase_project_readers(identities jsonb) RETURNS bigint
     AS $$
     WITH erased AS (
         DELETE FROM gitlab.project_access r USING gitlab.project_reader_keys(identities) k
+    JOIN public.workspace w ON w.id=k.workspace_id AND w.organization_id=public.current_organization()
         WHERE r.workspace_id = k.workspace_id AND r.connected_project_id = k.connected_project_id
           AND r.provider_id = k.provider_id AND r.reader_native_id = k.reader_native_id RETURNING 1
     ) SELECT count(*) FROM erased
@@ -724,14 +731,17 @@ DECLARE
     moved integer;
 BEGIN
     PERFORM 1 FROM gitlab.connected_project AS m
-    WHERE m.provider_id = p_provider AND m.native_id = ANY (p_projects)
+    WHERE m.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+      AND m.provider_id = p_provider AND m.native_id = ANY (p_projects)
     ORDER BY m.native_id, m.id FOR UPDATE OF m;
     UPDATE gitlab.connected_project AS m
     SET proof_generation = m.proof_generation + 1
-    WHERE m.provider_id = p_provider AND m.native_id = ANY (p_projects);
+    WHERE m.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+      AND m.provider_id = p_provider AND m.native_id = ANY (p_projects);
     GET DIAGNOSTICS moved = ROW_COUNT;
     DELETE FROM gitlab.project_access AS rr USING gitlab.connected_project m
-    WHERE m.provider_id = p_provider AND m.native_id = ANY (p_projects)
+    WHERE m.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+      AND m.provider_id = p_provider AND m.native_id = ANY (p_projects)
         AND rr.workspace_id = m.workspace_id AND rr.connected_project_id = m.id AND rr.provider_id = p_provider
         AND (p_readers IS NULL OR rr.reader_native_id = ANY (p_readers));
     RETURN moved;
@@ -843,7 +853,8 @@ CREATE FUNCTION gitlab.move_connected_projects(p_provider bigint, p_native bigin
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
     UPDATE gitlab.connected_project m SET path_with_namespace = p.path_with_namespace
-    FROM gitlab.project p WHERE p.provider_id = p_provider AND p.native_id = p_native
+    FROM gitlab.project p WHERE m.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+        AND p.provider_id = p_provider AND p.native_id = p_native
         AND m.provider_id = p.provider_id AND m.native_id = p.native_id AND m.path_with_namespace = p_from
 $$;
 
@@ -867,7 +878,8 @@ BEGIN
         visibility_class = CASE WHEN m.visibility_class = 'WORKSPACE' THEN 'UNPROVEN' ELSE m.visibility_class END,
         proof_state = CASE WHEN m.visibility_class = 'WORKSPACE' THEN 'PENDING' ELSE m.proof_state END,
         proof_reason = CASE WHEN m.visibility_class = 'WORKSPACE' THEN 'AWAITING_READERS' ELSE m.proof_reason END
-    WHERE m.provider_id = p_provider_id AND m.native_id = $2;
+    WHERE m.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+      AND m.provider_id = p_provider_id AND m.native_id = $2;
     GET DIAGNOSTICS narrowed = ROW_COUNT;
     RETURN narrowed;
 END
@@ -906,6 +918,7 @@ CREATE FUNCTION gitlab.project_reader_keys(identities jsonb) RETURNS TABLE(works
     AS $$
     SELECT r.workspace_id, r.connected_project_id, r.provider_id, r.reader_native_id
     FROM gitlab.project_access r
+    JOIN public.workspace w ON w.id=r.workspace_id AND w.organization_id=public.current_organization()
     WHERE EXISTS (SELECT 1 FROM jsonb_to_recordset(identities) i("providerId" bigint, subject text)
                   WHERE i."providerId" = r.provider_id AND i.subject = r.reader_native_id::text)
 $$;
@@ -1398,7 +1411,9 @@ CREATE FUNCTION public.calibration_owners() RETURNS TABLE(workspace_id bigint, a
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
     SELECT c.workspace_id,c.account_id FROM public.calibration_capture c
+    JOIN public.workspace w ON w.id=c.workspace_id AND w.organization_id=public.current_organization()
     UNION SELECT s.workspace_id,s.account_id FROM public.calibration_session s
+    JOIN public.workspace w ON w.id=s.workspace_id AND w.organization_id=public.current_organization()
     ORDER BY 1,2
 $$;
 
@@ -1410,6 +1425,7 @@ CREATE FUNCTION public.calibration_reviews(captures uuid[]) RETURNS TABLE(worksp
     AS $$
     SELECT r.workspace_id, r.id
     FROM public.calibration_capture c
+    JOIN public.workspace w ON w.id=c.workspace_id AND w.organization_id=public.current_organization()
     JOIN public.review r ON (r.workspace_id,r.requested_by_id,r.saved_case_id)=(c.workspace_id,c.account_id,c.id)
     WHERE c.id=ANY(captures) AND r.saved_case_id IS NOT NULL
 $$;
@@ -1433,6 +1449,10 @@ CREATE FUNCTION public.captured_version_facts(workspace bigint, works bigint[], 
     AS $_$
 #variable_conflict use_column
 BEGIN
+    IF NOT EXISTS (SELECT FROM public.workspace w
+                   WHERE w.id = $1 AND w.organization_id = public.current_organization()) THEN
+        RETURN;
+    END IF;
     -- The lock is a statement of its own: a read joined to it could answer from a snapshot taken before the wait.
     IF row_lock = 'SHARE' THEN
         PERFORM FROM public.captured_version v
@@ -1512,6 +1532,10 @@ BEGIN
     IF p_unclaimed IS NULL OR p_claimed IS NULL THEN
         RAISE EXCEPTION 'claim_person_plan_rows: unknown request' USING ERRCODE = 'invalid_parameter_value';
     END IF;
+    IF NOT EXISTS (SELECT FROM public.account a WHERE a.id=p_unclaimed AND a.organization_id=public.current_organization())
+       OR NOT EXISTS (SELECT FROM public.account a WHERE a.id=p_claimed AND a.organization_id=public.current_organization()) THEN
+        RAISE EXCEPTION 'Both accounts must belong to this organization' USING ERRCODE = 'insufficient_privilege';
+    END IF;
     IF p_unclaimed = p_claimed THEN
         IF NOT EXISTS (SELECT FROM public.account a WHERE a.id = p_claimed AND a.status = 'ACTIVE') THEN
             RAISE EXCEPTION 'claim_person_plan_rows: the account is not claimed'
@@ -1528,7 +1552,8 @@ BEGIN
     END IF;
 
     RETURN QUERY WITH taken AS (
-        DELETE FROM public.session_person s WHERE s.subject = before RETURNING s.*
+        DELETE FROM public.session_person s WHERE s.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+          AND s.subject = before RETURNING s.*
     ), given AS (
         INSERT INTO public.session_person(session, workspace_id, subject)
         SELECT t.session, t.workspace_id, now_named FROM taken t
@@ -1538,12 +1563,15 @@ BEGIN
     -- Every step of a plan takes this lock first, and writes back what it read under it. A send and a piece of news can
     -- name the account after its entry is gone.
     items := ARRAY(
-        SELECT e.item_id FROM public.feedback_plan e WHERE e.person = before
+        SELECT e.item_id FROM public.feedback_plan e WHERE e.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+          AND e.person = before
         UNION SELECT i.item_id FROM public.send_intent i
-            WHERE EXISTS (SELECT FROM unnest(i.covers || i.depends_on) x WHERE public.plan_text_names(x, ARRAY[before]))
+            WHERE i.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+              AND EXISTS (SELECT FROM unnest(i.covers || i.depends_on) x WHERE public.plan_text_names(x, ARRAY[before]))
         UNION SELECT n.item_id FROM public.item_news n
-            WHERE split_part(n.news_id, '|', 2) = before
-                OR EXISTS (SELECT FROM unnest(n.touches) x WHERE public.plan_text_names(x, ARRAY[before])));
+            WHERE n.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+              AND (split_part(n.news_id, '|', 2) = before
+                OR EXISTS (SELECT FROM unnest(n.touches) x WHERE public.plan_text_names(x, ARRAY[before]))));
     PERFORM FROM public.item_news_head h WHERE h.item_id = ANY(items) ORDER BY h.item_id FOR UPDATE;
     UPDATE public.send_intent i SET
             covers = ARRAY(SELECT replace(x, '|' || before || '|', '|' || now_named || '|')
@@ -1568,7 +1596,8 @@ BEGIN
     -- is told twice, and the person's own one stays when both are equal. Each send keeps its own receipt.
     UPDATE public.feedback_plan own SET owes = own.owes OR e.owes, took_back = own.took_back AND e.took_back
         FROM public.feedback_plan e
-        WHERE e.person = before AND own.person = now_named AND e.state = 'SAID' AND own.state = 'SAID'
+        WHERE e.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+          AND e.person = before AND own.person = now_named AND e.state = 'SAID' AND own.state = 'SAID'
             AND (own.item_id, own.problem_id, own.place) = (e.item_id, e.problem_id, e.place);
     WITH pair AS (
         SELECT e.item_id, e.problem_id, e.place, told.person AS further
@@ -1580,12 +1609,14 @@ BEGIN
                 one(person, state, unsure, place)
             ORDER BY CASE one.state WHEN 'SAID' THEN 3 WHEN 'SAYING' THEN 1 + one.unsure::int ELSE 0 END DESC, one.place
             LIMIT 1) told
-        WHERE e.person = before
+        WHERE e.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+          AND e.person = before
     )
     DELETE FROM public.feedback_plan gone USING pair p
         WHERE (gone.item_id, gone.problem_id, gone.place) = (p.item_id, p.problem_id, p.place)
             AND gone.person IN (before, now_named) AND gone.person <> p.further;
-    UPDATE public.feedback_plan e SET person = now_named, account_id = p_claimed WHERE e.person = before;
+    UPDATE public.feedback_plan e SET person = now_named, account_id = p_claimed WHERE e.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+          AND e.person = before;
     -- One voice for one point: what is told on the work now is not told in private too.
     UPDATE public.feedback_plan own SET state = 'CLOSED', elsewhere = true, reason = 'told on the work'
         WHERE own.item_id = ANY(items) AND own.person = now_named AND own.place = 'PRIVATE' AND own.state = 'PLANNED'
@@ -1829,6 +1860,10 @@ CREATE FUNCTION public.delete_practice_workflows(p_workspace bigint) RETURNS voi
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 BEGIN
+    IF NOT EXISTS (SELECT FROM public.workspace w
+                   WHERE w.id = p_workspace AND w.organization_id = public.current_organization()) THEN
+        RETURN;
+    END IF;
     IF p_workspace <> public.current_owner_workspace() THEN
         RAISE EXCEPTION 'delete_practice_workflows: another workspace is bound' USING ERRCODE = 'insufficient_privilege';
     END IF;
@@ -1859,6 +1894,7 @@ CREATE FUNCTION public.due_review_occasions(due timestamp with time zone, expire
         SELECT q.workspace_id,q.item_id,q.id,q.retry_at,true FROM public.review_occasion q
         WHERE q.state IN ('STARTED','WITHHELD','EXPIRED') AND q.decided_at < retired AND q.retry_at IS NULL
             AND NOT EXISTS (SELECT FROM public.review r WHERE r.workspace_id=q.workspace_id AND r.event_id=q.id)) k
+    JOIN public.workspace w ON w.id=k.workspace_id AND w.organization_id=public.current_organization()
     ORDER BY k.decided,k.retry_at NULLS FIRST,k.id LIMIT max_rows OFFSET skip_rows
 $$;
 
@@ -1909,7 +1945,8 @@ CREATE FUNCTION public.erase_calibration_captures(ws bigint, captures uuid[]) RE
     LANGUAGE sql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
-    WITH locked AS MATERIALIZED (SELECT c.id FROM public.calibration_capture c JOIN public.workspace w ON w.id=c.workspace_id AND w.organization_id=public.current_organization()
+    WITH locked AS MATERIALIZED (SELECT c.id FROM public.calibration_capture c
+        JOIN public.workspace w ON w.id=c.workspace_id AND w.organization_id=public.current_organization()
         WHERE c.workspace_id=ws AND c.id=ANY(captures) ORDER BY c.id FOR UPDATE OF c),
     gone AS (DELETE FROM public.calibration_capture c USING locked l
              WHERE c.workspace_id=ws AND c.id=l.id RETURNING 1)
@@ -1922,9 +1959,11 @@ CREATE FUNCTION public.erase_calibration_sources(ws bigint, kinds text, items bi
     LANGUAGE sql SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
-    WITH locked AS MATERIALIZED (SELECT c.id FROM public.calibration_capture c WHERE c.workspace_id=ws
+    WITH locked AS MATERIALIZED (SELECT c.id FROM public.calibration_capture c
+        JOIN public.workspace w ON w.id=c.workspace_id AND w.organization_id=public.current_organization()
+        WHERE c.workspace_id=ws
         AND (kinds IS NULL OR c.dependencies->>'kind'=kinds)
-        AND (items IS NULL OR c.item_id=ANY(items)) ORDER BY c.id FOR UPDATE),
+        AND (items IS NULL OR c.item_id=ANY(items)) ORDER BY c.id FOR UPDATE OF c),
     gone AS (DELETE FROM public.calibration_capture c USING locked l
              WHERE c.workspace_id=ws AND c.id=l.id RETURNING 1)
     SELECT count(*) FROM gone
@@ -1938,7 +1977,8 @@ CREATE FUNCTION public.erase_person_feedback_copy_locations(identities jsonb, id
     AS $$
     WITH erased AS (
         DELETE FROM public.feedback_copy_location l USING public.person_feedback_copy_locations(identities) p
-        WHERE l.id = p.id AND l.id = ANY(ids) RETURNING 1
+        JOIN public.workspace w ON w.id=p.workspace_id AND w.organization_id=public.current_organization()
+        WHERE l.workspace_id = p.workspace_id AND l.id = p.id AND l.id = ANY(ids) RETURNING 1
     ) SELECT count(*) FROM erased
 $$;
 
@@ -1974,23 +2014,27 @@ BEGIN
     END IF;
     CASE p_table
     WHEN 'agreed_moment' THEN
-        RETURN QUERY DELETE FROM public.agreed_moment t WHERE t.account_id = reader RETURNING to_jsonb(t);
+        RETURN QUERY DELETE FROM public.agreed_moment t WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+              AND t.account_id = reader RETURNING to_jsonb(t);
     WHEN 'feedback_plan' THEN
         RETURN QUERY SELECT r FROM public.person_plan_rows(p_table) r;
         -- A problem that only the person was to be told goes with its entries.
         DELETE FROM public.feedback_plan_problem p
-            WHERE EXISTS (SELECT FROM public.feedback_plan t
+            WHERE p.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+              AND EXISTS (SELECT FROM public.feedback_plan t
                     WHERE t.item_id = p.item_id AND t.problem_id = p.problem_id AND t.person = ANY(people))
                 AND NOT EXISTS (SELECT FROM public.feedback_plan t
                     WHERE t.item_id = p.item_id AND t.problem_id = p.problem_id AND t.person <> ALL(people));
-        DELETE FROM public.feedback_plan t WHERE t.person = ANY(people);
+        DELETE FROM public.feedback_plan t WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+              AND t.person = ANY(people);
     WHEN 'send_intent' THEN
         RETURN QUERY SELECT r FROM public.person_plan_rows(p_table) r;
         -- A send that only told the person goes. One that also told others keeps them.
         DELETE FROM public.send_intent t
-            WHERE t.by_session = 'personal:' || t.workspace_id || '/' || reader
+            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+              AND (t.by_session = 'personal:' || t.workspace_id || '/' || reader
                 OR (cardinality(t.covers) > 0
-                    AND NOT EXISTS (SELECT FROM unnest(t.covers) x WHERE NOT public.plan_text_names(x, people)));
+                    AND NOT EXISTS (SELECT FROM unnest(t.covers) x WHERE NOT public.plan_text_names(x, people))));
         UPDATE public.send_intent t SET
                 covers = ARRAY(SELECT x FROM unnest(t.covers) WITH ORDINALITY one(x, place)
                     WHERE NOT public.plan_text_names(x, people) ORDER BY place),
@@ -2000,33 +2044,41 @@ BEGIN
                 depends_on = ARRAY(SELECT x FROM unnest(t.depends_on) WITH ORDINALITY one(x, place)
                     WHERE NOT public.plan_text_names(x, people) ORDER BY place),
                 settled_by = NULLIF(t.settled_by, reader)
-            WHERE t.settled_by = reader
-                OR EXISTS (SELECT FROM unnest(t.covers || t.depends_on) x WHERE public.plan_text_names(x, people));
+            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+              AND (t.settled_by = reader
+                OR EXISTS (SELECT FROM unnest(t.covers || t.depends_on) x WHERE public.plan_text_names(x, people)));
     WHEN 'item_news' THEN
         RETURN QUERY SELECT r FROM public.person_plan_rows(p_table) r;
         -- News that is only about the person. Other news can name somebody else too, and keeps that.
         DELETE FROM public.item_news t
-            WHERE t.by_session = 'personal:' || t.workspace_id || '/' || reader
+            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+              AND (t.by_session = 'personal:' || t.workspace_id || '/' || reader
                 OR t.news_id = 'ended:personal:' || t.workspace_id || '/' || reader
                 OR starts_with(t.what, reader || ' wants quiet ')
-                OR split_part(t.news_id, '|', 2) = ANY(people);
+                OR split_part(t.news_id, '|', 2) = ANY(people));
         UPDATE public.item_news t SET touches = ARRAY(SELECT x FROM unnest(t.touches) WITH ORDINALITY one(x, place)
                     WHERE NOT public.plan_text_names(x, people) ORDER BY place)
-            WHERE EXISTS (SELECT FROM unnest(t.touches) x WHERE public.plan_text_names(x, people));
+            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+              AND EXISTS (SELECT FROM unnest(t.touches) x WHERE public.plan_text_names(x, people));
     WHEN 'person_quiet' THEN
-        RETURN QUERY DELETE FROM public.person_quiet t WHERE t.account_id = reader RETURNING to_jsonb(t);
+        RETURN QUERY DELETE FROM public.person_quiet t WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+              AND t.account_id = reader RETURNING to_jsonb(t);
     WHEN 'send_pass' THEN
         RETURN QUERY DELETE FROM public.send_pass t
-            WHERE t.sender = 'personal:' || t.workspace_id || '/' || reader RETURNING to_jsonb(t);
+            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+              AND t.sender = 'personal:' || t.workspace_id || '/' || reader RETURNING to_jsonb(t);
     WHEN 'session_item_read' THEN
         RETURN QUERY DELETE FROM public.session_item_read t
-            WHERE t.session = 'personal:' || t.workspace_id || '/' || reader RETURNING to_jsonb(t);
+            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+              AND t.session = 'personal:' || t.workspace_id || '/' || reader RETURNING to_jsonb(t);
     WHEN 'feedback_plan_ended_session' THEN
         RETURN QUERY DELETE FROM public.feedback_plan_ended_session t
-            WHERE t.session = 'personal:' || t.workspace_id || '/' || reader RETURNING to_jsonb(t);
+            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+              AND t.session = 'personal:' || t.workspace_id || '/' || reader RETURNING to_jsonb(t);
     WHEN 'session_person' THEN
         RETURN QUERY DELETE FROM public.session_person t
-            WHERE t.subject = ANY(people) OR t.session = 'personal:' || t.workspace_id || '/' || reader
+            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+              AND (t.subject = ANY(people) OR t.session = 'personal:' || t.workspace_id || '/' || reader)
             RETURNING to_jsonb(t);
     ELSE
         RAISE EXCEPTION 'erase_person_plan_rows: unknown table' USING ERRCODE = 'invalid_parameter_value';
@@ -3165,8 +3217,11 @@ CREATE FUNCTION public.oldest_review_wake() RETURNS timestamp with time zone
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
-    SELECT least((SELECT min(q.waiting_since) FROM public.review_occasion q WHERE q.waiting_since IS NOT NULL),
+    SELECT least((SELECT min(q.waiting_since) FROM public.review_occasion q
+                    JOIN public.workspace w ON w.id=q.workspace_id AND w.organization_id=public.current_organization()
+                    WHERE q.waiting_since IS NOT NULL),
                  (SELECT min(q.retry_at) FROM public.review_occasion q
+                    JOIN public.workspace w ON w.id=q.workspace_id AND w.organization_id=public.current_organization()
                     WHERE q.state IN ('RECORDED','WAITING') AND q.item_version IS NOT NULL))
 $$;
 
@@ -3177,6 +3232,10 @@ CREATE FUNCTION public.own_mentoring_plans(p_workspace bigint, p_held uuid) RETU
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 BEGIN
+    IF NOT EXISTS (SELECT FROM public.workspace w
+                   WHERE w.id = p_workspace AND w.organization_id = public.current_organization()) THEN
+        RETURN;
+    END IF;
     -- The lock is a statement of its own: a read joined to it could answer from a snapshot taken before the wait.
     IF p_held IS NOT NULL THEN
         PERFORM FROM public.mentoring_plan p WHERE p.id = p_held AND p.workspace_id = p_workspace FOR SHARE;
@@ -3278,9 +3337,11 @@ BEGIN
     END IF;
     CASE p_table
     WHEN 'agreed_moment' THEN
-        RETURN QUERY SELECT to_jsonb(t) FROM public.agreed_moment t WHERE t.account_id = reader;
+        RETURN QUERY SELECT to_jsonb(t) FROM public.agreed_moment t WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+              AND t.account_id = reader;
     WHEN 'feedback_plan' THEN
-        RETURN QUERY SELECT to_jsonb(t) FROM public.feedback_plan t WHERE t.person = ANY(people);
+        RETURN QUERY SELECT to_jsonb(t) FROM public.feedback_plan t WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+              AND t.person = ANY(people);
     WHEN 'send_intent' THEN
         -- Who only said whether a text was sent is not a person whom the text is about.
         RETURN QUERY SELECT to_jsonb(t) || jsonb_build_object('only_settled', NOT about.person)
@@ -3288,31 +3349,38 @@ BEGIN
                 SELECT t.by_session = 'personal:' || t.workspace_id || '/' || reader
                     OR EXISTS (SELECT FROM unnest(t.covers || t.depends_on) x WHERE public.plan_text_names(x, people))
             ) about(person)
-            WHERE about.person OR t.settled_by = reader;
+            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+              AND (about.person OR t.settled_by = reader);
     WHEN 'item_news' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.item_news t
-            WHERE t.by_session = 'personal:' || t.workspace_id || '/' || reader
+            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+              AND (t.by_session = 'personal:' || t.workspace_id || '/' || reader
                 OR t.news_id = 'ended:personal:' || t.workspace_id || '/' || reader
                 OR starts_with(t.what, reader || ' wants quiet ')
                 OR split_part(t.news_id, '|', 2) = ANY(people)
-                OR EXISTS (SELECT FROM unnest(t.touches) x WHERE public.plan_text_names(x, people));
+                OR EXISTS (SELECT FROM unnest(t.touches) x WHERE public.plan_text_names(x, people)));
     WHEN 'person_quiet' THEN
         RETURN QUERY SELECT to_jsonb(t) || jsonb_build_object('due_at', m.due_at)
             FROM public.person_quiet t JOIN public.agreed_moment m
               ON m.workspace_id = t.workspace_id AND m.id = t.moment_id
-            WHERE t.account_id = reader;
+            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+              AND t.account_id = reader;
     WHEN 'send_pass' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.send_pass t
-            WHERE t.sender = 'personal:' || t.workspace_id || '/' || reader;
+            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+              AND t.sender = 'personal:' || t.workspace_id || '/' || reader;
     WHEN 'session_item_read' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.session_item_read t
-            WHERE t.session = 'personal:' || t.workspace_id || '/' || reader;
+            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+              AND t.session = 'personal:' || t.workspace_id || '/' || reader;
     WHEN 'feedback_plan_ended_session' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.feedback_plan_ended_session t
-            WHERE t.session = 'personal:' || t.workspace_id || '/' || reader;
+            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+              AND t.session = 'personal:' || t.workspace_id || '/' || reader;
     WHEN 'session_person' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.session_person t
-            WHERE t.subject = ANY(people) OR t.session = 'personal:' || t.workspace_id || '/' || reader;
+            WHERE t.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+              AND (t.subject = ANY(people) OR t.session = 'personal:' || t.workspace_id || '/' || reader);
     ELSE
         RAISE EXCEPTION 'person_plan_rows: unknown table' USING ERRCODE = 'invalid_parameter_value';
     END CASE;
@@ -3404,7 +3472,7 @@ BEGIN
         END IF;
         -- A personal space is purged only by its owner's erasure, which suspends it first.
         PERFORM FROM public.workspace w
-        WHERE w.id = subject_id
+        WHERE w.id = subject_id AND w.organization_id=public.current_organization()
           AND ((w.kind = 'TEAM' AND w.status IN ('ACTIVE', 'SUSPENDED')) OR (w.kind = 'PERSONAL' AND w.status = 'SUSPENDED'))
         FOR UPDATE;
         IF NOT FOUND THEN
@@ -3437,7 +3505,8 @@ BEGIN
         bound := LEAST(cutoff, statement_timestamp());
         WITH due AS MATERIALIZED (
             SELECT x.id FROM public.account_export x JOIN public.account a ON a.id = x.account_id
-            WHERE x.status = 'READY' AND x.expires_at < bound AND a.status IN ('UNCLAIMED', 'ACTIVE', 'BLOCKED')
+            WHERE a.organization_id=public.current_organization()
+              AND x.status = 'READY' AND x.expires_at < bound AND a.status IN ('UNCLAIMED', 'ACTIVE', 'BLOCKED')
             ORDER BY x.expires_at, x.id
             LIMIT 100
             FOR UPDATE OF x SKIP LOCKED
@@ -3458,7 +3527,8 @@ BEGIN
         bound := LEAST(cutoff, statement_timestamp());
         WITH due AS MATERIALIZED (
             SELECT v.id FROM public.captured_version v
-            WHERE v.expires_at <= bound
+            WHERE v.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+              AND v.expires_at <= bound
             ORDER BY v.expires_at, v.id
             LIMIT 20
             FOR UPDATE SKIP LOCKED
@@ -3469,7 +3539,8 @@ BEGIN
         -- the delete, a statement of its own, sees each version that committed before the lock.
         SELECT array_agg(e.id) INTO emptied FROM (
             SELECT w.id FROM public.captured_work w
-            WHERE NOT EXISTS (SELECT FROM public.captured_version v WHERE v.work_id = w.id)
+            WHERE w.workspace_id IN (SELECT id FROM public.workspace WHERE organization_id=public.current_organization())
+              AND NOT EXISTS (SELECT FROM public.captured_version v WHERE v.work_id = w.id)
             ORDER BY w.id
             LIMIT 100
             FOR UPDATE SKIP LOCKED
@@ -3489,9 +3560,10 @@ BEGIN
         END IF;
         -- Only an unclaimed account is absorbed, by an account that its verified owner signs in to. Both rows are locked
         -- in id order, as the account service locks them, so a concurrent claim cannot change either status.
-        PERFORM FROM public.account a WHERE a.id IN (subject_id, other_id) ORDER BY a.id FOR UPDATE;
-        IF NOT EXISTS (SELECT FROM public.account a WHERE a.id = subject_id AND a.status = 'UNCLAIMED')
-           OR NOT EXISTS (SELECT FROM public.account a WHERE a.id = other_id AND a.status IN ('ACTIVE', 'BLOCKED')) THEN
+        PERFORM FROM public.account a WHERE a.id IN (subject_id, other_id)
+          AND a.organization_id=public.current_organization() ORDER BY a.id FOR UPDATE;
+        IF NOT EXISTS (SELECT FROM public.account a WHERE a.id = subject_id AND a.organization_id=public.current_organization() AND a.status = 'UNCLAIMED')
+           OR NOT EXISTS (SELECT FROM public.account a WHERE a.id = other_id AND a.organization_id=public.current_organization() AND a.status IN ('ACTIVE', 'BLOCKED')) THEN
             RAISE EXCEPTION 'person_row_sweep: only an unclaimed account is absorbed, by an active or blocked account'
                 USING ERRCODE = 'object_not_in_prerequisite_state';
         END IF;
@@ -3777,6 +3849,10 @@ CREATE FUNCTION public.practice_workflows(p_workspace bigint, p_ids bigint[]) RE
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
 BEGIN
+    IF NOT EXISTS (SELECT FROM public.workspace w
+                   WHERE w.id = p_workspace AND w.organization_id = public.current_organization()) THEN
+        RETURN;
+    END IF;
     IF p_workspace <> public.current_owner_workspace() THEN
         RAISE EXCEPTION 'practice_workflows: another workspace is bound' USING ERRCODE = 'insufficient_privilege';
     END IF;
@@ -3896,6 +3972,10 @@ BEGIN
         = sha256(convert_to(current_setting('hephaestus.sweep_admission', true), 'UTF8'))) THEN
   RAISE EXCEPTION 'reassign_review_people: lifecycle admission required'
    USING ERRCODE='object_not_in_prerequisite_state'; END IF;
+    IF NOT EXISTS (SELECT FROM public.account a WHERE a.id=claimed AND a.organization_id=public.current_organization())
+       OR NOT EXISTS (SELECT FROM public.account a WHERE a.id=unclaimed AND a.organization_id=public.current_organization()) THEN
+        RAISE EXCEPTION 'Both accounts must belong to this organization' USING ERRCODE = 'insufficient_privilege';
+    END IF;
  -- Accounts holds both person locks. Take all parent locks in one order before touching their children.
  PERFORM r.id FROM public.review r
  WHERE (r.requested_by_id=unclaimed AND r.saved_case_id IS NOT NULL)
@@ -3938,7 +4018,13 @@ CREATE FUNCTION public.record_review_feedback(p_workspace bigint, p_review uuid,
 DECLARE
     written integer;
 BEGIN
-    IF p_account <> public.current_owner_account() THEN
+    IF NOT EXISTS (SELECT FROM public.workspace w
+                   WHERE w.id = p_workspace AND w.organization_id = public.current_organization()) THEN
+        RETURN;
+    END IF;
+    IF (p_account IS NOT NULL AND NOT EXISTS
+        (SELECT FROM public.account a WHERE a.id=p_account AND a.organization_id=public.current_organization()))
+        OR p_account <> public.current_owner_account() THEN
         RAISE EXCEPTION 'record_review_feedback: another account is bound' USING ERRCODE = 'insufficient_privilege';
     END IF;
     INSERT INTO public.review_feedback AS f (id, workspace_id, review_id, audience, account_id, state, reason)
@@ -3964,6 +4050,7 @@ CREATE FUNCTION public.recorded_review_occasions(event_keys uuid[]) RETURNS TABL
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
     SELECT q.id,q.item_version IS NOT NULL,q.state IN ('RECORDED','WAITING') FROM public.review_occasion q
+    JOIN public.workspace w ON w.id=q.workspace_id AND w.organization_id=public.current_organization()
     WHERE q.id=ANY(event_keys) AND q.event_id IS NOT NULL
 $$;
 
@@ -4036,6 +4123,7 @@ CREATE FUNCTION public.review_people(ws bigint, review_key uuid) RETURNS TABLE(a
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
     SELECT p.account_id,p.role FROM public.review_person p
+    JOIN public.workspace w ON w.id=p.workspace_id AND w.organization_id=public.current_organization()
     WHERE p.workspace_id=ws AND p.review_id=review_key AND coalesce(public.current_owner_workspace(),ws)=ws
 $$;
 
@@ -4206,7 +4294,9 @@ CREATE FUNCTION public.settled_review_occasions(ws bigint, work_id bigint, event
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
-    SELECT count(*) FROM public.review_occasion q WHERE q.workspace_id=ws AND q.item_id=work_id
+    SELECT count(*) FROM public.review_occasion q
+    JOIN public.workspace w ON w.id=q.workspace_id AND w.organization_id=public.current_organization()
+    WHERE q.workspace_id=ws AND q.item_id=work_id
         AND q.event_id=ANY(event_keys) AND q.state IN ('STARTED','WITHHELD','EXPIRED')
 $$;
 
@@ -4273,9 +4363,14 @@ BEGIN
     END IF;
     IF rule = 'WORKSPACE_PURGE' THEN
         -- A new row takes the key of its workspace, so none can appear after the rows are taken.
-        PERFORM FROM public.workspace w WHERE w.id = subject_id FOR UPDATE;
+        PERFORM FROM public.workspace w WHERE w.id = subject_id AND w.organization_id=public.current_organization() FOR UPDATE;
+        IF NOT FOUND THEN RETURN; END IF;
         RETURN QUERY DELETE FROM public.session s WHERE s.workspace_id = subject_id RETURNING s.*;
         RETURN;
+    END IF;
+    IF NOT EXISTS (SELECT FROM public.account a WHERE a.id=subject_id AND a.organization_id=public.current_organization())
+       OR NOT EXISTS (SELECT FROM public.account a WHERE a.id=other_id AND a.organization_id=public.current_organization()) THEN
+        RAISE EXCEPTION 'Both accounts must belong to this organization' USING ERRCODE = 'insufficient_privilege';
     END IF;
     -- The Mentor that stays gets a row before its store takes the words in, so an erasure reaches it.
     -- What the other session must still end moves with its words. The lock comes first: a mark that an open transaction
@@ -4306,6 +4401,7 @@ CREATE FUNCTION public.unfinished_review_occasions(workspace_ids bigint[], lapse
         CASE WHEN q.waiting_since IS NOT NULL OR (enabled AND q.item_version IS NOT NULL)
              THEN greatest(q.retry_at,q.claim_until) END)
     FROM public.review_occasion q
+    JOIN public.workspace w ON w.id=q.workspace_id AND w.organization_id=public.current_organization()
     WHERE q.workspace_id = ANY(workspace_ids) AND (q.state IN ('RECORDED','WAITING') OR q.retry_at IS NOT NULL)
 $$;
 
@@ -4357,6 +4453,7 @@ CREATE FUNCTION public.workspace_action_choice(p_workspace bigint, p_tool text, 
     AS $$
     SELECT CASE WHEN coalesce(public.current_owner_workspace(), p_workspace) = p_workspace THEN (
         SELECT s.enabled FROM public.workspace_action_setting s
+        JOIN public.workspace w ON w.id=s.workspace_id AND w.organization_id=public.current_organization()
         WHERE s.workspace_id = p_workspace AND s.tool = p_tool AND s.action = p_action
     ) ELSE false END
 $$;
@@ -4469,6 +4566,7 @@ CREATE FUNCTION public.workspaces_with_expired_review_feedback(cutoff timestamp 
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
     SELECT DISTINCT f.workspace_id FROM public.review_feedback f
+    JOIN public.workspace w ON w.id=f.workspace_id AND w.organization_id=public.current_organization()
     WHERE f.account_id IS NOT NULL AND f.changed_at <= cutoff
 $$;
 
@@ -4479,6 +4577,7 @@ CREATE FUNCTION public.workspaces_with_quiet_over(p_now timestamp with time zone
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
     SELECT DISTINCT q.workspace_id FROM public.person_quiet q
+    JOIN public.workspace w ON w.id=q.workspace_id AND w.organization_id=public.current_organization()
     JOIN public.agreed_moment m ON m.workspace_id=q.workspace_id AND m.id=q.moment_id WHERE m.due_at <= p_now
 $$;
 
@@ -13406,6 +13505,7 @@ BEGIN
     WHERE c.oid=target AND c.relowner=current_user::regrole AND c.relkind='r'
       AND c.relrowsecurity AND role_column ~ '_subject$';
     RETURN QUERY EXECUTE format('SELECT r.workspace_id,r.connection_id,r.id FROM %s r
+        JOIN public.workspace w ON w.id=r.workspace_id AND w.organization_id=public.current_organization()
         WHERE (r.workspace_id,r.connection_id,r.%I) IN
         (SELECT s.workspace_id,s.connection_id,s.subject FROM public.tool_person_subjects($1) s)',source,role_column)
         USING tool;
@@ -13877,8 +13977,9 @@ CREATE FUNCTION public.workspaces_with_session_moments(p_now timestamptz) RETURN
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
-    SELECT DISTINCT workspace_id FROM public.agreed_moment
-    WHERE item_id IS NOT NULL AND workflow_id IS NULL AND run_id IS NULL AND due_at <= p_now AND reached_by IS NULL
+    SELECT DISTINCT m.workspace_id FROM public.agreed_moment m
+    JOIN public.workspace w ON w.id=m.workspace_id AND w.organization_id=public.current_organization()
+    WHERE m.item_id IS NOT NULL AND workflow_id IS NULL AND run_id IS NULL AND due_at <= p_now AND reached_by IS NULL
 $$;
 
 REVOKE ALL ON FUNCTION public.workspaces_with_session_moments(timestamptz) FROM PUBLIC;
