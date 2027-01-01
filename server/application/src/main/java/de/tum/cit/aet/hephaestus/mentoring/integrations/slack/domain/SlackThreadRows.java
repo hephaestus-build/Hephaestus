@@ -53,8 +53,9 @@ public interface SlackThreadRows extends Repository<SlackThread, Long> {
             max(m.slack_ts) AS latest,
             bool_or(m.slack_ts >= :#{#match.from()} AND m.slack_ts < :#{#match.until()}
               AND (:#{#match.anybody()} OR EXISTS (
-                SELECT 1 FROM person_view person JOIN identity_provider_view provider ON person.provider_id=provider.id
+                SELECT 1 FROM person_view person JOIN integration_server_view provider ON person.provider_id=provider.id
                 WHERE provider.type='SLACK' AND provider.server_url='https://slack.com' AND person.link_stands
+            AND provider.id=(SELECT server_id FROM connection WHERE workspace_id=:workspaceId AND id=:connectionId AND kind='SLACK')
                   AND person.provider_team_id=m.slack_team_id AND person.provider_user_key=m.author_slack_user_id
                   AND person.account_id = ANY(CAST(:#{#match.accounts()} AS bigint[]))))
               AND position(lower(CAST(:#{#match.words()} AS varchar)) IN lower(m.text)) > 0) AS matched,
@@ -128,8 +129,9 @@ public interface SlackThreadRows extends Repository<SlackThread, Long> {
         """ + SlackActivityRepository.AUTHOR_NAME + """
           AS name,
           (SELECT person.account_id FROM person_view person
-             JOIN identity_provider_view provider ON person.provider_id=provider.id
+             JOIN integration_server_view provider ON person.provider_id=provider.id
            WHERE provider.type='SLACK' AND provider.server_url='https://slack.com' AND person.link_stands
+            AND provider.id=(SELECT server_id FROM connection WHERE workspace_id=:workspaceId AND id=:connectionId AND kind='SLACK')
              AND person.provider_team_id=m.slack_team_id
              AND person.provider_user_key=m.author_slack_user_id) AS account,
           (m.slack_ts=t.slack_thread_ts) AS opening, max(m.slack_ts) AS latest

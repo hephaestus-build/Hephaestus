@@ -211,12 +211,8 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
         jdbc.update(
                 "UPDATE slack.message SET author_slack_user_id='UPRIVACYTARGET' WHERE" + " workspace_id=?",
                 otherWorkspace);
-        Long providerId = jdbc.queryForObject(
-                "INSERT INTO identity_provider(type,server_url,created_at) VALUES"
-                        + " ('SLACK','https://slack.com',CURRENT_TIMESTAMP) ON CONFLICT(type,server_url) DO UPDATE SET"
-                        + " server_url=EXCLUDED.server_url RETURNING id",
-                Long.class);
-        databaseTestUtils.erase(Objects.requireNonNull(providerId), "UPRIVACYTARGET", "T" + workspace);
+        long providerId = providers.resolveProviderId("SLACK", "https://slack.com");
+        databaseTestUtils.erase(providerId, "UPRIVACYTARGET", "T" + workspace);
         var captured = new ArrayList<ObjectNode>();
         projector.forEachWorkspaceMessage(workspace, captured::add);
         assertThat(captured)
@@ -584,12 +580,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
         seedTurnOf(ws, "U2", null, "100.2", "Tomorrow morning.");
         assertThat(projector.isMessageReadable(ws, "C1", "100.2")).isFalse();
 
-        Long otherProvider = jdbc.queryForObject(
-                "INSERT INTO identity_provider (type, server_url) VALUES (?, ?) ON CONFLICT (type, server_url)"
-                        + " DO UPDATE SET server_url = EXCLUDED.server_url RETURNING id",
-                Long.class,
-                type,
-                serverUrl);
+        long otherProvider = providers.resolveProviderId(type, serverUrl);
         jdbc.update("UPDATE identity SET provider_id = ? WHERE account_id = ?", otherProvider, refusing);
 
         assertThat(projector.isMessageReadable(ws, "C1", "100.2")).isTrue();

@@ -21,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 public class SlackConversationIdentityResolver {
 
-    /** The canonical Slack server URL the seeded {@code identity_provider} row is keyed by. */
+    /** The server origin of a Slack identity. */
     public static final String SLACK_SERVER_URL = "https://slack.com";
 
     private final GitProviderRegistry gitProviderRegistry;

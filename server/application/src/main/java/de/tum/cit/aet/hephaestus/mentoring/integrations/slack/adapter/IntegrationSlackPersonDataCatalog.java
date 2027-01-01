@@ -143,8 +143,10 @@ public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.Conv
                     "slack.message",
                     "t.author_account_id = :account OR EXISTS (SELECT 1 FROM jsonb_to_recordset(CAST(:identities"
                             + " AS jsonb)) AS i(\"providerId\" bigint,subject text,\"teamId\" text) JOIN"
-                            + " identity_provider_view p ON p.id=i.\"providerId\" WHERE p.type='SLACK' AND"
-                            + " p.server_url='https://slack.com' AND i.subject=t.author_slack_user_id AND"
+                            + " integration_server_view p ON p.id=i.\"providerId\" WHERE p.type='SLACK' AND"
+                            + " p.server_url='https://slack.com' AND p.id=(SELECT server_id FROM connection"
+                            + " WHERE workspace_id=t.workspace_id AND id=t.connection_id AND kind='SLACK')"
+                            + " AND i.subject=t.author_slack_user_id AND"
                             + " i.\"teamId\"=t.slack_team_id)",
                     "id,workspace_id,slack_team_id,slack_channel_id,slack_ts,slack_thread_ts,author_slack_user_id,text,edited_at,deleted_at,ingested_at,author_account_id,current_details",
                     "id",

@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -27,13 +27,15 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long>,
     Optional<SlackThread> findByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackThreadTs(
             Long workspaceId, String teamId, String slackChannelId, String slackThreadTs);
 
-    @Query("SELECT t.id FROM SlackThread t WHERE t.workspaceId=:workspaceId AND t.connectionId=:connectionId AND t.itemId=:itemId")
+    @Query(
+            "SELECT t.id FROM SlackThread t WHERE t.workspaceId=:workspaceId AND t.connectionId=:connectionId AND t.itemId=:itemId")
     Optional<Long> threadId(long workspaceId, long connectionId, long itemId);
 
     default @Nullable Long threadId(ItemRef item) {
         var connection = item.connectionId();
-        return connection == null || !ThreadEvents.THREAD.equals(item.kind()) ? null :
-                threadId(item.workspaceId(), connection, item.itemId()).orElse(null);
+        return connection == null || !ThreadEvents.THREAD.equals(item.kind())
+                ? null
+                : threadId(item.workspaceId(), connection, item.itemId()).orElse(null);
     }
 
     /** Collect the threads for erasure before removing their selected items. */
@@ -340,7 +342,9 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long>,
                 FROM slack.message m JOIN slack.thread t ON t.workspace_id=m.workspace_id AND t.connection_id IS NOT DISTINCT FROM m.connection_id AND t.slack_team_id=m.slack_team_id
                     AND t.slack_channel_id=m.slack_channel_id
                     AND t.slack_thread_ts=COALESCE(m.slack_thread_ts,m.slack_ts)
-                JOIN identity_provider_view p ON p.type='SLACK' AND p.server_url='https://slack.com'
+                JOIN item_connection selected ON selected.workspace_id=t.workspace_id
+                    AND selected.connection_id=t.connection_id AND selected.item_id=t.item_id
+                JOIN integration_server_view p ON p.id=selected.server_id AND p.type='SLACK' AND p.server_url='https://slack.com'
                  WHERE p.id=:providerId AND m.author_slack_user_id=:subject AND m.slack_team_id=:teamId
         """, nativeQuery = true)
     List<Long> findPersonSourceIds(
@@ -351,7 +355,9 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long>,
                 FROM slack.message m JOIN slack.thread t ON t.workspace_id=m.workspace_id AND t.connection_id IS NOT DISTINCT FROM m.connection_id AND t.slack_team_id=m.slack_team_id
                     AND t.slack_channel_id=m.slack_channel_id
                     AND t.slack_thread_ts=COALESCE(m.slack_thread_ts,m.slack_ts)
-                JOIN identity_provider_view p ON p.type='SLACK' AND p.server_url='https://slack.com'
+                JOIN item_connection selected ON selected.workspace_id=t.workspace_id
+                    AND selected.connection_id=t.connection_id AND selected.item_id=t.item_id
+                JOIN integration_server_view p ON p.id=selected.server_id AND p.type='SLACK' AND p.server_url='https://slack.com'
                  WHERE t.workspace_id=:workspaceId AND t.item_id=:threadId AND m.author_slack_user_id IS NOT NULL AND m.author_slack_user_id<>''
         """, nativeQuery = true)
     List<PersonSourceIdentityRow> findPersonSourceIdentities(
