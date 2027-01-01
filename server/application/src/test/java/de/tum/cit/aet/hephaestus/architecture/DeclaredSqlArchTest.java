@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.function.Function;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.TestComponent;
 import org.springframework.context.event.EventListener;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -135,6 +136,7 @@ class DeclaredSqlArchTest extends HephaestusArchitectureTest {
     }
 
     @SuppressWarnings("unused") // Read by ArchUnit only.
+    @TestComponent
     @org.springframework.stereotype.Repository
     private static final class RepositoryClient {
         Object one(JdbcClient jdbc) {
@@ -143,6 +145,7 @@ class DeclaredSqlArchTest extends HephaestusArchitectureTest {
     }
 
     @SuppressWarnings("unused") // Read by ArchUnit only.
+    @TestComponent
     @org.springframework.stereotype.Repository
     @Service
     private static final class MixedRoles {
