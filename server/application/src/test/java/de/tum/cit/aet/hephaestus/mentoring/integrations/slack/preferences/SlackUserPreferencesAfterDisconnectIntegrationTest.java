@@ -155,12 +155,16 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
                 .isTrue();
         assertThat(messageTimestamps()).containsExactly("other.1");
         assertThat(participants(thread)).containsExactly(otherAccount);
-        Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
-            assertThat(responses.findById(own.responseId())).isEmpty();
-            assertThat(checks.findById(own.checkId())).isEmpty();
+        Awaitility.await().pollInSameThread().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
+            assertThat(responses.findByIdAndWorkspaceId(own.responseId(), workspace.getId()))
+                    .isEmpty();
+            assertThat(checks.findByIdAndWorkspaceId(own.checkId(), workspace.getId()))
+                    .isEmpty();
         });
-        assertThat(responses.findById(others.responseId())).isPresent();
-        assertThat(checks.findById(others.checkId())).isPresent();
+        assertThat(responses.findByIdAndWorkspaceId(others.responseId(), workspace.getId()))
+                .isPresent();
+        assertThat(checks.findByIdAndWorkspaceId(others.checkId(), workspace.getId()))
+                .isPresent();
         assertThat(preferencesOfTeam()).singleElement().satisfies(entry -> {
             assertThat(entry.slackAccountConnected()).isFalse();
             assertThat(entry.channelMessagesAllowed()).isFalse();
@@ -502,8 +506,9 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
 
     private List<Long> participants(long thread) {
         Long[] ids = fixtureRows.queryForObject(
-                "SELECT participant_account_ids FROM slack.thread WHERE id = ?",
+                "SELECT participant_account_ids FROM slack.thread WHERE workspace_id=? AND id=?",
                 (rs, n) -> (Long[]) rs.getArray(1).getArray(),
+                workspace.getId(),
                 thread);
         return List.of(Objects.requireNonNull(ids));
     }
