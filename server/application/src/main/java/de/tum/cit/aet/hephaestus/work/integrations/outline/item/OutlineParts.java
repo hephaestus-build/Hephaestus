@@ -60,7 +60,8 @@ class OutlineParts implements ItemParts<Scope> {
                             "links",
                             "Follow document links. In the other direction, find documents that link here.",
                             "children",
-                            "Find child documents, or the parent in the other direction.")));
+                            "Find child documents, or the parent in the other direction."),
+                    Set.of("comments", "collection", "revisions")));
 
     private final OutlineAccess reading;
     private final OutlineWorkRepository documents;
@@ -93,7 +94,8 @@ class OutlineParts implements ItemParts<Scope> {
         if (reader.accountId() == 0) {
             if (!"SHARED".equals(access.parameters().request().purpose())
                     || address == null
-                    || address.version().isEmpty()
+                    || (address.version().isEmpty()
+                            && !KINDS.get(DOCUMENT).independentVersions().contains(address.part()))
                     || restricted(access, address)) return Optional.empty();
             candidates = reading.servers(reader.workspaceId())
                     .filter(server -> server.connectionId() == reader.connectionId())
@@ -191,8 +193,7 @@ class OutlineParts implements ItemParts<Scope> {
                 Long.toString(entry.revision()),
                 Set.copyOf(writers),
                 provider.get(),
-                server.providerTeamId(),
-                grant.reader().sharedItem() != 0);
+                server.providerTeamId());
         return switch (address.part()) {
             case "collection" -> page.collection(address, entry.collection());
             case "comments" -> page.comments(address, reading.comments(grant, first));

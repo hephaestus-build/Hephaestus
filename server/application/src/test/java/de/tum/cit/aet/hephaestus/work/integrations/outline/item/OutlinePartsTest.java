@@ -97,11 +97,10 @@ class OutlinePartsTest {
         var destination = BODY.at("2");
         Shared audience = (connection, target, projection, workspace, members) ->
                 destination.item().equals(target.item())
-                        && destination.version().equals(target.version())
                         && origin.visibleToItemReaders(destination, target, projection);
         var shared = new PartReads<>(integration, grants, "SHARED", Optional.of(audience));
         assertThat(shared.open(destination)).isInstanceOf(Content.class);
-        var discussion = (Content) shared.open(COMMENTS.at("2"));
+        var discussion = (Content) shared.open(COMMENTS);
         assertThat(discussion.value().parts())
                 .singleElement()
                 .extracting(ItemContent.Part::content)
@@ -109,7 +108,11 @@ class OutlinePartsTest {
         assertThat(shared.open(new Address(KIND, "41", "collection", Optional.empty(), Optional.of("2"))))
                 .isEqualTo(Gap.REFUSED);
         assertThat(shared.open(COMMENTS.at("1"))).isEqualTo(Gap.REFUSED);
-        assertThat(shared.open(COMMENTS)).isEqualTo(Gap.REFUSED);
+        var captured = COMMENTS.at(discussion.value().version());
+        assertThat(shared.open(captured)).isEqualTo(discussion);
+        when(documents.comments(7, server, selected, 41, first)).thenReturn(List.of());
+        assertThat(shared.open(captured)).isEqualTo(Gap.REFUSED);
+        assertThat(shared.open(BODY)).isEqualTo(Gap.REFUSED);
         assertThat(shared.open(new Address(KIND, "42", "body", Optional.empty(), Optional.of("2"))))
                 .isEqualTo(Gap.REFUSED);
         when(viewers.shared(7, server, 41)).thenReturn(Optional.empty());
