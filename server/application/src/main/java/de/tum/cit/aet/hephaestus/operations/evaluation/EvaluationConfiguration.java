@@ -21,9 +21,6 @@ class EvaluationConfiguration {
     private static final List<String> PROVIDER_SECRETS = List.of(
             "hephaestus.contributors.github.token",
             "hephaestus.integration.github.app.client-secret",
-            "hephaestus.integration.slack.client-secret",
-            "hephaestus.integration.slack.signing-secret",
-            "hephaestus.integration.slack.signing-secret-previous",
             "spring.mail.password");
 
     EvaluationConfiguration(Environment environment, EvaluationCredentials credentials) {

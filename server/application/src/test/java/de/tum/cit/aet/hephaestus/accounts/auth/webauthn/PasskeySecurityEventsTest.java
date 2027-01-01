@@ -37,7 +37,7 @@ class PasskeySecurityEventsTest extends BaseUnitTest {
         var writer = mock(AuthEventWriter.class);
         when(writer.writeInCurrentTransaction(any())).thenReturn(false);
         var security = new PasskeySecurityEvents(
-                new AuthEventLogger(writer, _ -> false), mock(ApplicationEventPublisher.class), Clock.systemUTC());
+                new AuthEventLogger(writer, _ -> null), mock(ApplicationEventPublisher.class), Clock.systemUTC());
 
         assertThatThrownBy(() -> security.success(new PasskeySecurityEvents.PasskeySuccess(1L, type, "verified")))
                 .isInstanceOf(IllegalStateException.class)

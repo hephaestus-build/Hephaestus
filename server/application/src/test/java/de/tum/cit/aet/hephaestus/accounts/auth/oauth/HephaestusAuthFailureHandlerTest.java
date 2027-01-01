@@ -47,7 +47,7 @@ class HephaestusAuthFailureHandlerTest extends BaseUnitTest {
 
     private HephaestusAuthFailureHandler handler(List<String> ids, AuthIntentCookie cookie) {
         return new HephaestusAuthFailureHandler(
-                new AuthEventLogger(mock(AuthEventWriter.class), _ -> false), cookie, registry(ids), "");
+                new AuthEventLogger(mock(AuthEventWriter.class), _ -> null), cookie, registry(ids), "");
     }
 
     /** A request carrying a sealed installed-client intent, as {@code /auth/login?mode=client} writes it. */
@@ -123,7 +123,7 @@ class HephaestusAuthFailureHandlerTest extends BaseUnitTest {
         var refusal = new OAuth2AuthenticationException(AccountProvisioningService.IDENTITY_UNCERTAIN);
         AuthEventWriter writer = mock(AuthEventWriter.class);
         var handler = new HephaestusAuthFailureHandler(
-                new AuthEventLogger(writer, _ -> false), intentCookie, registry(List.of(EXTENSION_ID)), "");
+                new AuthEventLogger(writer, _ -> null), intentCookie, registry(List.of(EXTENSION_ID)), "");
         MockHttpServletResponse browser = new MockHttpServletResponse();
         MockHttpServletResponse client = new MockHttpServletResponse();
 
@@ -188,7 +188,7 @@ class HephaestusAuthFailureHandlerTest extends BaseUnitTest {
         AuthEventWriter writer = mock(AuthEventWriter.class);
         // Blank webapp url → SPA + API share an origin, so the redirect is a relative path.
         HephaestusAuthFailureHandler handler = new HephaestusAuthFailureHandler(
-                new AuthEventLogger(writer, _ -> false), intentCookie, registry(List.of(EXTENSION_ID)), "");
+                new AuthEventLogger(writer, _ -> null), intentCookie, registry(List.of(EXTENSION_ID)), "");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         handler.onAuthenticationFailure(

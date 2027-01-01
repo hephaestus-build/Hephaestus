@@ -407,8 +407,8 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
     private Connection activeConnection() {
         String suffix = UUID.randomUUID().toString();
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("hold-" + suffix));
-        var connection = new Connection(
-                workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T-" + suffix, "Engineering", null));
+        var connection =
+                ConnectionFixtures.slack(workspace.getId(), new SlackConfig("T-" + suffix, "Engineering", null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection.setDisplayName("Before the lock");
         return connections.saveAndFlush(connection);

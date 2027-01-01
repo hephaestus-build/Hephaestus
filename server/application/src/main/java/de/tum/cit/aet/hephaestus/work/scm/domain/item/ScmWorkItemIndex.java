@@ -8,24 +8,54 @@ import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemImports;
 import de.tum.cit.aet.hephaestus.work.api.ItemMentions;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.ToolStoredRepositories;
+import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
+import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
+import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventIdentity;
+import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
+import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ProviderOccasion;
+import java.time.Instant;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class ScmWorkItemIndex {
+public class ScmWorkItemIndex {
     private final ItemImports imports;
     private final ItemMentions mentions;
     private final ScmItemQueryRepository queries;
     private final ScmRepositoryAccess access;
+
+    static final List<String> CHANGES = List.of(ItemKind.GITHUB_PULL_REQUEST, ItemKind.GITLAB_MERGE_REQUEST);
+    static final List<String> ISSUES = List.of(ItemKind.GITHUB_ISSUE, ItemKind.GITLAB_WORK_ITEM);
+    private static final List<String> REVIEWS = List.of(ItemKind.GITHUB_PULL_REQUEST_REVIEW);
+
+    private final ItemIndexService index;
+    private final StoredWorkReader stored;
+    private final PendingChangeVersions pending;
+    private final ApplicationEventPublisher publisher;
+    private final ItemEventRepository ledger;
 
     record Selection(
             WorkspaceConnectionRef source, ConnectionVersion version, StoredRepository repository, ItemRef root) {}
@@ -79,5 +109,169 @@ class ScmWorkItemIndex {
                             Objects.requireNonNullElse(row.body(), "")));
         }
         return selected;
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void onPullRequest(ScmDomainEvent.PullRequestEvent event) {
+        var audience = audience(event.pullRequest().repository().id());
+        pending.complete(audience.imports(), event.pullRequest().id());
+        ItemEventName name = switch (event) {
+            case ScmDomainEvent.PullRequestCreated ignored -> ScmItemEvents.PULL_REQUEST_OPENED;
+            case ScmDomainEvent.PullRequestReady ignored -> ScmItemEvents.PULL_REQUEST_READY;
+            case ScmDomainEvent.PullRequestSynchronized ignored -> ScmItemEvents.PULL_REQUEST_SYNCHRONIZED;
+            case ScmDomainEvent.PullRequestChecksCompleted ignored -> ScmItemEvents.PULL_REQUEST_CHECKS_COMPLETED;
+            case ScmDomainEvent.PullRequestMerged ignored -> ScmItemEvents.PULL_REQUEST_MERGED;
+            case ScmDomainEvent.PullRequestClosed closed ->
+                closed.wasMerged() ? null : ScmItemEvents.PULL_REQUEST_CLOSED;
+            case ScmDomainEvent.PullRequestUpdated updated ->
+                Collections.disjoint(updated.changedFields(), ScmItemEvents.LINKED_PULL_REQUEST_MATERIAL_FIELDS)
+                        ? null
+                        : ScmItemEvents.PULL_REQUEST_EDITED;
+            default -> null;
+        };
+        if (name != null)
+            publish(
+                    audience,
+                    event.pullRequest().id(),
+                    CHANGES,
+                    null,
+                    name,
+                    event,
+                    actedAt(event));
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void onIssue(ScmDomainEvent.IssueEvent event) {
+        if (event instanceof ScmDomainEvent.IssueDeleted) return;
+        var issue = Objects.requireNonNull(event.issue());
+        ItemEventName name = switch (event) {
+            case ScmDomainEvent.IssueCreated ignored -> ScmItemEvents.ISSUE_OPENED;
+            case ScmDomainEvent.IssueClosed ignored -> ScmItemEvents.ISSUE_CLOSED;
+            case ScmDomainEvent.IssueUpdated updated ->
+                Collections.disjoint(updated.changedFields(), ScmItemEvents.REVIEWABLE_ISSUE_FIELDS)
+                        ? null
+                        : ScmItemEvents.ISSUE_UPDATED;
+            case ScmDomainEvent.IssueReopened ignored -> ScmItemEvents.ISSUE_UPDATED;
+            case ScmDomainEvent.IssueDeleted ignored -> null;
+        };
+        boolean linkedChange = event instanceof ScmDomainEvent.IssueUpdated update
+                && !Collections.disjoint(update.changedFields(), ScmItemEvents.LINKED_ISSUE_MATERIAL_FIELDS);
+        if (name == null && !linkedChange) return;
+        var audience = audience(issue.repository().id());
+        if (name != null) publish(audience, issue.id(), ISSUES, null, name, event, actedAt(event));
+        if (event instanceof ScmDomainEvent.IssueClosed
+                || event instanceof ScmDomainEvent.IssueReopened
+                || (event instanceof ScmDomainEvent.IssueUpdated updated
+                        && updated.changedFields().contains("state"))) {
+            queries.parentIssue(issue.id()).ifPresent(parent -> publish(
+                    audience(parent.repositoryId()), parent.id(), ISSUES, null, ScmItemEvents.ISSUE_UPDATED, event, actedAt(event)));
+        }
+        if (!linkedChange) return;
+        for (var source : audience.imports()) {
+            long workspace = source.workspaceId();
+            for (var parent : queries.closingChanges(workspace, source.connectionId(), issue.id())) {
+                var holder = access.claim(parent.repositoryId());
+                if (!stored.claimReaders(holder, workspace).contains(source)) continue;
+                var target = new Audience(holder, List.of(source));
+                pending.complete(target.imports(), parent.id());
+                publish(target, parent.id(), CHANGES, null, ScmItemEvents.PULL_REQUEST_LINKED_ISSUE_UPDATED, event, actedAt(event));
+            }
+        }
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void onReviewSubmitted(ScmDomainEvent.ReviewSubmitted event) {
+        var review = event.review();
+        if (review.repositoryId() != null)
+            publish(
+                    audience(review.repositoryId()),
+                    review.id(),
+                    REVIEWS,
+                    review.pullRequestId(),
+                    ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED,
+                    event,
+                    review.submittedAt());
+    }
+
+    private record Audience(StoredRepository repository, List<ToolStoredRepositories.Reader> imports) {}
+
+    private Audience audience(long repositoryId) {
+        var repository = access.claim(repositoryId);
+        return new Audience(repository, stored.claimReaders(repository, null));
+    }
+
+    private void publish(
+            Audience audience,
+            long sourceId,
+            List<String> kinds,
+            @Nullable Long parentSourceId,
+            ItemEventName name,
+            ScmDomainEvent.ContextualEvent event,
+            @Nullable Instant actedAt) {
+        EventContext context = event.context();
+        String sourceKey = ScmEventIdentity.of(event);
+        var repository = audience.repository();
+        if (audience.imports().isEmpty()) return;
+        var provider = access.provider(repository);
+        var recorded = new HashSet<Long>();
+        for (var source : audience.imports()) {
+            long workspace = source.workspaceId();
+            Selection selection;
+            try {
+                selection = select(workspace, source.connectionId(), repository, provider);
+            } catch (ItemCaptureException denied) {
+                if (denied.code() == ItemCaptureCode.ITEM_NOT_VISIBLE) continue;
+                throw denied;
+            }
+            long parent = selection.root().itemId();
+            if (parentSourceId != null) {
+                var change = select(selection, parentSourceId, CHANGES, parent);
+                if (change.isEmpty()) continue;
+                parent = change.get().itemId();
+            }
+            var selected = select(selection, sourceId, kinds, parent);
+            if (selected.isEmpty()) continue;
+            var item = selected.get();
+            if (!index.lock(workspace, item.itemId()).equals(item) || !recorded.add(workspace)) continue;
+            var occurrence = new ItemEventName(
+                    item.kind().value() + name.value().substring(name.value().lastIndexOf('.')));
+            if ((event instanceof ScmDomainEvent.PullRequestSynchronized || event instanceof ScmDomainEvent.PullRequestReady)
+                    && ScmEventIdentity.covers(
+                            ledger.findNewestSourceKey(workspace, item.itemId(), occurrence.value()), event)) continue;
+            publisher.publishEvent(new ProviderOccasion(
+                    item,
+                    occurrence,
+                    null,
+                    context.occurredAt(),
+                    context.isWebhook() ? FoundBy.WEBHOOK : FoundBy.SYNC,
+                    context.actorUserId(),
+                    sourceKey,
+                    context.isReported() ? null : new ItemEventInput.ProviderTime(actedAt)));
+        }
+    }
+
+    /**
+     * When the act happened, as the provider dates it. A push, an edit and a leave of the draft state have no date of
+     * their own in a page of a sync, so they take the last update of the work.
+     */
+    private static @Nullable Instant actedAt(ScmDomainEvent.PullRequestEvent event) {
+        var pull = event.pullRequest();
+        return switch (event) {
+            case ScmDomainEvent.PullRequestCreated ignored -> pull.createdAt();
+            case ScmDomainEvent.PullRequestClosed ignored -> pull.closedAt();
+            case ScmDomainEvent.PullRequestMerged ignored -> pull.mergedAt();
+            case ScmDomainEvent.PullRequestChecksCompleted checks -> checks.finishedAt();
+            default -> pull.updatedAt();
+        };
+    }
+
+    private static @Nullable Instant actedAt(ScmDomainEvent.IssueEvent event) {
+        var issue = Objects.requireNonNull(event.issue());
+        return switch (event) {
+            case ScmDomainEvent.IssueCreated ignored -> issue.createdAt();
+            case ScmDomainEvent.IssueClosed ignored -> issue.closedAt();
+            case ScmDomainEvent.IssueUpdated updated -> updated.actedAt();
+            default -> issue.updatedAt();
+        };
     }
 }

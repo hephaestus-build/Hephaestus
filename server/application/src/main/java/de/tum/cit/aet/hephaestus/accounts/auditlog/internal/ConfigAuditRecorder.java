@@ -77,7 +77,7 @@ class ConfigAuditRecorder implements AuditLog, PersonalSpaceAuditErasure {
         repository.save(ConfigAuditEvent.create(
                 clock.instant(),
                 workspaceId,
-                ConfigAuditActor.fromSecurityContext(workspaceId != null && elevatedAccess.reached(workspaceId)),
+                ConfigAuditActor.fromSecurityContext(workspaceId == null ? null : elevatedAccess.grantId(workspaceId)),
                 entry.entityType(),
                 entry.entityId(),
                 action,

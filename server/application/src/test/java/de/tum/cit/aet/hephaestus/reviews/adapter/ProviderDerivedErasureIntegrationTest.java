@@ -52,7 +52,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
     private static final ItemKind DOCUMENT = new ItemKind("outline.document");
     private static final ItemKind PULL_REQUEST = new ItemKind("github.pull_request");
-    private static final ItemKind THREAD = new ItemKind("chat.thread");
+    private static final ItemKind THREAD = new ItemKind("slack.thread");
 
     @Autowired
     private ReviewIntegrationData data;
@@ -100,7 +100,7 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
         scenario = data.scenario(PULL_REQUEST, DefinitionTestFixtures.definition());
         long ws = scenario.workspace().getId();
         outline = OutlineTestFixtures.connection(connections, scenario.workspace());
-        slack = ended(new Connection(ws, IntegrationKind.SLACK, new SlackConfig("T99", "Notes", null)));
+        slack = ended(ConnectionFixtures.slack(ws, new SlackConfig("T99", "Notes", null)));
         github = ended(new Connection(ws, IntegrationKind.GITHUB, new GitHubPatConfig(null)));
         derived = Map.of(
                 PULL_REQUEST, derive(data.onOtherWork(scenario, PULL_REQUEST, aSource(), github.getId())),
@@ -113,7 +113,7 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
         "GITHUB, scm.pull_request",
         "GITLAB, scm.pull_request",
         "OUTLINE, outline.document",
-        "SLACK, chat.thread"
+        "SLACK, slack.thread"
     })
     void shouldEraseOnlyTheRowsOfTheWorkThatTheEndedConnectionBrought(IntegrationKind ended, String erased) {
         if (ended.equals(IntegrationKind.GITLAB)) {
@@ -161,8 +161,8 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
     enum End {
         DOCUMENT_DELETED_IN_OUTLINE("outline.document", false),
         COLLECTION_REMOVED("outline.document", true),
-        CHANNEL_ERASED("chat.thread", true),
-        THREAD_TOO_OLD("chat.thread", true);
+        CHANNEL_ERASED("slack.thread", true),
+        THREAD_TOO_OLD("slack.thread", true);
 
         private final String kind;
         private final boolean erases;

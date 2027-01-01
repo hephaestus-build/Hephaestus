@@ -1,0 +1,240 @@
+package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item;
+
+import com.slack.api.model.Message;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Absence;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Location;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Performed;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.ReversibleAction;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Target;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Act;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Usage;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ActionClient;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ReadClient;
+import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackRequests;
+import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackRequests.Write;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackAccess;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import lombok.RequiredArgsConstructor;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Component;
+
+@Component
+@ConditionalOnServerRole
+@ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
+@RequiredArgsConstructor
+public class SlackReplies {
+    private final SlackAccess access;
+
+    public List<Act<?>> declarations() {
+        var reply = new ReversibleAction<>("slack.reply", Post.class, Absence.INCONCLUSIVE, new Replies());
+        return List.of(
+                new Act<>(
+                        Operation.REPLY,
+                        reply,
+                        Set.of(SlackRequests.POST),
+                        Set.of(SlackRequests.DELETE),
+                        new Usage<>(
+                                "Answer the addressed question in its thread. Link to the work that supports your answer.",
+                                (input, state) -> new Post(
+                                        input.address().item(),
+                                        input.address().thread(),
+                                        input instanceof ActionInput.Reply r ? r.text() : ""))),
+                new Act<>(
+                        Operation.EDIT,
+                        new ActionHandler.Edit<>(
+                                "slack.edit", Correction.class, Absence.INCONCLUSIVE, new Corrections(), Set.of(reply)),
+                        Set.of(SlackRequests.EDIT),
+                        Set.of(),
+                        new Usage<>(
+                                "Correct your own reply in place.",
+                                (input, state) -> new Correction((ActionInput.Edit) input))),
+                new Act<>(
+                        Operation.REACT,
+                        new ReversibleAction<>("slack.react", Reaction.class, Absence.INCONCLUSIVE, new Reactions()),
+                        Set.of(SlackRequests.REACT),
+                        Set.of(SlackRequests.UNREACT),
+                        new Usage<>(
+                                "React to a message in this thread. Use the Slack emoji name without colons.",
+                                (input, state) -> Reaction.from(input))));
+    }
+
+    public record Post(String item, Optional<String> thread, String text) implements Target {
+        @Override
+        public String toString() {
+            return "Slack reply";
+        }
+    }
+
+    public record Correction(String item, Optional<String> thread, String originalKey, Location location, String text)
+            implements ActionHandler.EditTarget {
+        Correction(ActionInput.Edit e) {
+            this(e.address().item(), e.address().thread(), e.originalKey(), e.message(), e.text());
+        }
+
+        @Override
+        public String toString() {
+            return "Slack correction";
+        }
+    }
+
+    public record Reaction(String item, Optional<String> thread, Optional<Location> message) implements Target {
+        static Reaction from(ActionInput input) {
+            var address = input.address();
+            if (input instanceof ActionInput.Remove)
+                return new Reaction(address.item(), address.thread(), Optional.empty());
+            var react = (ActionInput.React) input;
+            if (!react.emoji().matches("[a-z0-9_+-]{1,64}")) throw new IllegalArgumentException("Invalid Slack emoji");
+            return new Reaction(
+                    address.item(),
+                    address.thread(),
+                    Optional.of(new Location(react.message().object(), react.emoji())));
+        }
+    }
+
+    private SlackRequests.ChannelThread address(ReadClient client, Target target) {
+        var row = access.addressed(
+                        client.principal(),
+                        Long.parseLong(target.item()),
+                        "",
+                        target.thread().orElseThrow())
+                .orElseThrow(SecurityException::new);
+        return new SlackRequests.ChannelThread(row.channel(), row.root());
+    }
+
+    private static List<Message> messages(ReadClient client, SlackRequests.ChannelThread address) {
+        return client.send(SlackRequests.REPLIES, address).stream()
+                .filter(m -> m.getTs() != null
+                        && (m.getChannel() == null || address.channel().equals(m.getChannel()))
+                        && (address.root().equals(m.getThreadTs())
+                                || address.root().equals(m.getTs())))
+                .toList();
+    }
+
+    private static Optional<Message> own(ReadClient client, SlackRequests.ChannelThread address, Location location) {
+        if (!location.place().equals(address.root())) return Optional.empty();
+        return messages(client, address).stream()
+                .filter(m -> location.object().equals(m.getTs())
+                        && client.principal().account().equals(m.getUser()))
+                .findFirst();
+    }
+
+    private static Performed receipt(String ts, String root) {
+        return new Performed(List.of(new Location(ts, root)));
+    }
+
+    private final class Replies implements ActionHandler.Reversible<Post> {
+        @Override
+        public PerformResult perform(Action<Post, ActionClient> action) {
+            var destination = address(action.client(), action.target());
+            var result = action.client()
+                    .sendAtTransport(
+                            SlackRequests.POST,
+                            guard -> new Write(destination, "", action.target().text(), action.marker(), guard));
+            return result.accepted() ? receipt(result.stamp(), destination.root()) : Failure.REFUSED;
+        }
+
+        @Override
+        public FindResult find(Action<Post, ConnectionClient> action) {
+            var destination = address(action.client(), action.target());
+            var matches = messages(action.client(), destination).stream()
+                    .filter(m -> action.client().principal().account().equals(m.getUser())
+                            && m.getMetadata() != null
+                            && "hephaestus_reply".equals(m.getMetadata().getEventType())
+                            && m.getMetadata().getEventPayload() != null
+                            && action.marker()
+                                    .equals(m.getMetadata().getEventPayload().get("delivery")))
+                    .toList();
+            return matches.size() == 1 ? receipt(matches.getFirst().getTs(), destination.root()) : Failure.UNKNOWN;
+        }
+
+        @Override
+        public UndoResult undo(PerformedAction<Post, ActionClient> action) {
+            var destination = address(action.client(), action.original().target());
+            var location = action.locations().getFirst();
+            if (!destination.root().equals(location.place())) return UndoResult.REFUSED;
+            var result = action.client()
+                    .sendAtTransport(
+                            SlackRequests.DELETE, guard -> new Write(destination, location.object(), "", "", guard));
+            return result.accepted() ? UndoResult.UNDONE : UndoResult.REFUSED;
+        }
+
+        @Override
+        public Optional<String> preview(ConnectionClient client, ActionInput.Address target, Location location) {
+            return own(client, address(client, target), location).map(Message::getText);
+        }
+    }
+
+    private final class Corrections implements ActionHandler<Correction> {
+        @Override
+        public PerformResult perform(Action<Correction, ActionClient> action) {
+            var target = action.target();
+            var destination = address(action.client(), target);
+            if (!target.location().place().equals(destination.root())) return Failure.REFUSED;
+            var result = action.client()
+                    .sendAtTransport(
+                            SlackRequests.EDIT,
+                            guard -> new Write(destination, target.location().object(), target.text(), "", guard));
+            return result.accepted() ? receipt(result.stamp(), destination.root()) : Failure.REFUSED;
+        }
+
+        @Override
+        public FindResult find(Action<Correction, ConnectionClient> action) {
+            var target = action.target();
+            return own(action.client(), address(action.client(), target), target.location())
+                            .filter(m -> target.text().equals(m.getText()))
+                            .isPresent()
+                    ? new Performed(List.of(target.location()))
+                    : Failure.UNKNOWN;
+        }
+    }
+
+    private final class Reactions implements ActionHandler.Reversible<Reaction> {
+        @Override
+        public PerformResult perform(Action<Reaction, ActionClient> action) {
+            var destination = address(action.client(), action.target());
+            var location = action.target().message().orElseThrow();
+            if (messages(action.client(), destination).stream()
+                    .noneMatch(m -> location.object().equals(m.getTs()))) return Failure.REFUSED;
+            var result = action.client()
+                    .sendAtTransport(
+                            SlackRequests.REACT,
+                            guard -> new Write(destination, location.object(), location.place(), "", guard));
+            return result.accepted() ? new Performed(List.of(location)) : Failure.REFUSED;
+        }
+
+        @Override
+        public FindResult find(Action<Reaction, ConnectionClient> action) {
+            var location = action.target().message().orElseThrow();
+            return messages(action.client(), address(action.client(), action.target())).stream()
+                            .anyMatch(m -> location.object().equals(m.getTs())
+                                    && m.getReactions() != null
+                                    && m.getReactions().stream()
+                                            .anyMatch(r -> location.place().equals(r.getName())
+                                                    && r.getUsers() != null
+                                                    && r.getUsers()
+                                                            .contains(action.client()
+                                                                    .principal()
+                                                                    .account())))
+                    ? new Performed(List.of(location))
+                    : Failure.UNKNOWN;
+        }
+
+        @Override
+        public UndoResult undo(PerformedAction<Reaction, ActionClient> action) {
+            var destination = address(action.client(), action.original().target());
+            var location = action.locations().getFirst();
+            var result = action.client()
+                    .sendAtTransport(
+                            SlackRequests.UNREACT,
+                            guard -> new Write(destination, location.object(), location.place(), "", guard));
+            return result.accepted() ? UndoResult.UNDONE : UndoResult.REFUSED;
+        }
+    }
+}

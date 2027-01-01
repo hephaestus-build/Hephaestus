@@ -3,12 +3,19 @@ package de.tum.cit.aet.hephaestus.platform.tenancy;
 import java.net.URI;
 import java.util.Locale;
 import java.util.Optional;
-import java.util.function.Supplier;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.util.UriComponentsBuilder;
 
 /** The organization selected from the installation's directory before a request or job starts. */
-public record OrganizationContext(long id, String host, boolean first) {
+public record OrganizationContext(long id, String host, boolean first, boolean suspended) {
+    public OrganizationContext(long id, String host, boolean first) {
+        this(id, host, first, false);
+    }
+
+    public static boolean privacyOnly() {
+        return CURRENT.isBound() && CURRENT.get().suspended();
+    }
+
     private static final ScopedValue<OrganizationContext> CURRENT = ScopedValue.newInstance();
 
     public OrganizationContext {
@@ -40,16 +47,16 @@ public record OrganizationContext(long id, String host, boolean first) {
         return ScopedValue.where(CURRENT, this);
     }
 
-    /** Enrollment starts a new transaction in the target before that host has any administrators. */
-    public <T> T enrollFromFirstHost(Supplier<T> operation) {
+    /** Enrollment and emergency administration enter the target from the first host before opening a transaction. */
+    public ScopedValue.Carrier fromFirstHost() {
         if (first
                 || !CURRENT.isBound()
                 || !CURRENT.get().first()
                 || CURRENT.get().id() == id
                 || TransactionSynchronizationManager.isActualTransactionActive()) {
-            throw new IllegalStateException("Start enrollment on the first host before opening a transaction");
+            throw new IllegalStateException("Start administration on the first host before opening a transaction");
         }
-        return ScopedValue.where(CURRENT, this).call(operation::get);
+        return ScopedValue.where(CURRENT, this);
     }
 
     /** Outside a request or job, deployment settings name the installation itself. */

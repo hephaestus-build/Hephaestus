@@ -36,7 +36,7 @@ import org.slf4j.LoggerFactory;
 
 class RegisteredSourceSuppressionsTest extends BaseUnitTest {
     private static final long WORKSPACE = 1L;
-    private static final String KIND = "chat.thread";
+    private static final String KIND = "slack.thread";
     private static final PersonIdentity RESTRICTED = new PersonIdentity(31L, "restricted", "team-a");
     private static final PersonIdentity FREE = new PersonIdentity(31L, "free", "team-a");
 

@@ -39,15 +39,26 @@ class OrganizationIsolationDatabaseTest {
         String insertItem =
                 "INSERT INTO item(workspace_id,kind,server_id,source_tool,native_id) VALUES (?, 'github.repository', ?, 'GITHUB', '456')";
         refuse(owner, insertItem, a.workspace(), b.server());
+        assertThatThrownBy(() -> owner.update("""
+                INSERT INTO integration_server(organization_id,workspace_id,type,server_url)
+                SELECT organization_id,id,'GITHUB','https://github.com' FROM workspace WHERE id=?
+                """, a.workspace()))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasStackTraceContaining("uq_integration_server");
         long workspaceServer = insert(owner, """
                 INSERT INTO integration_server(organization_id,workspace_id,type,server_url)
-                SELECT organization_id,id,'GITHUB','https://github.com' FROM workspace WHERE id=? RETURNING id
+                SELECT organization_id,id,'GITHUB','https://enterprise.example.test' FROM workspace WHERE id=? RETURNING id
                 """, a.workspace());
         long another = insert(owner, """
                 INSERT INTO workspace(organization_id, display_name, slug, status, created_at)
                 VALUES (?, 'Another', 'another', 'ACTIVE', now()) RETURNING id
                 """, a.id());
         owner.update("UPDATE connection SET server_id = ? WHERE workspace_id = ?", workspaceServer, a.workspace());
+        assertThat(owner.queryForList(
+                        "SELECT provider_id FROM workspace_source_provider WHERE workspace_id=?",
+                        Long.class,
+                        a.workspace()))
+                .containsExactly(workspaceServer);
         owner.update(insertItem, a.workspace(), workspaceServer);
         refuse(owner, insertItem, another, workspaceServer);
         refuse(owner, """

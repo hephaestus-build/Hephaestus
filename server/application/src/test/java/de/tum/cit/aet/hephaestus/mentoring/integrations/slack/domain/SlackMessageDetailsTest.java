@@ -83,6 +83,18 @@ class SlackMessageDetailsTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldRefuseAmbiguousFileIdsEvenWhenOnlyOneCopyIsShared() {
+        var hidden = new File();
+        hidden.setId(file.getId());
+        hidden.setFileAccess("check_file_info");
+        for (var sources : List.of(List.of(file, hidden), List.of(hidden, file), List.of(file, file))) {
+            message.setFiles(sources);
+            assertThat(SlackMessageDetails.observed(message, "T1", "C1", scopes("files:read")))
+                    .isNull();
+        }
+    }
+
+    @Test
     void shouldRejectDuplicateTotalsAndOversizedLists() {
         var both = scopes("reactions:read,files:read");
         message.setReactions(List.of(reaction, reaction));

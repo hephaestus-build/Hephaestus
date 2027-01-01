@@ -25,11 +25,6 @@ public interface NoteRepository extends JpaRepository<Note, Long> {
     @Query("SELECT n FROM Note n WHERE n.providerId = :providerId AND n.nativeId = :nativeId")
     Optional<Note> lock(@Param("providerId") long providerId, @Param("nativeId") long nativeId);
 
-    /** The note that started the discussion, as far as it is stored. */
-    @WorkspaceAgnostic(
-            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
-    Optional<Note> findFirstByDiscussion_IdOrderByCreatedAtAscNativeIdAsc(long discussionId);
-
     /** The notes on the changes of a merge request, oldest first. */
     @WorkspaceAgnostic("Reads the stored rows of an indexed item; its project is authorized before use")
     @Query("""
@@ -96,23 +91,4 @@ public interface NoteRepository extends JpaRepository<Note, Long> {
             """)
     List<Note> findOnWork(@Param("workId") long workId);
 
-    /**
-     * The first note of a discussion on the changes. It stands for a review unless the author of the merge request wrote
-     * it, or its author was erased: then nobody can say any more whose review it was.
-     */
-    String STARTING = """
-            SELECT n FROM Note n JOIN FETCH n.author writer JOIN FETCH n.discussion d JOIN FETCH n.mergeRequest m
-            LEFT JOIN FETCH m.author owner
-            WHERE (n.newPath IS NOT NULL OR n.oldPath IS NOT NULL) AND (owner IS NULL OR owner.id <> writer.id)
-                AND NOT EXISTS (SELECT 1 FROM Note earlier WHERE earlier.discussion = d AND (earlier.createdAt < n.createdAt
-                    OR (earlier.createdAt = n.createdAt AND earlier.nativeId < n.nativeId)))
-            """;
-
-    @WorkspaceAgnostic("Reads the stored rows of an indexed item; its project is authorized before use")
-    @Query(STARTING + " AND d.id IN :discussionIds")
-    List<Note> findStarting(@Param("discussionIds") Collection<Long> discussionIds);
-
-    @WorkspaceAgnostic("Reads the stored rows of an indexed item; its project is authorized before use")
-    @Query(STARTING + " AND m.id = :mergeRequestId")
-    List<Note> findStartingOn(@Param("mergeRequestId") long mergeRequestId);
 }

@@ -110,11 +110,7 @@ class SlackPropertiesTest extends BaseUnitTest {
 
     @Test
     void theServerBindsItFromItsEnvironmentAndDefaultsToSlack() {
-        assertThat(binderOf(Map.of(
-                                "hephaestus.integration.slack.enabled",
-                                "true",
-                                "hephaestus.integration.slack.client-id",
-                                "c"))
+        assertThat(binderOf(Map.of("hephaestus.integration.slack.enabled", "true"))
                         .bindOrCreate("hephaestus.integration.slack", SlackProperties.class)
                         .apiBaseUrl())
                 .isEqualTo("https://slack.com");

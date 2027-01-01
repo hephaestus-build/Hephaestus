@@ -12,6 +12,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.AccessLevel;
@@ -68,7 +69,7 @@ public class IntegrationApp {
     private String scopes;
 
     @Column(name = "client_secret_set_at", nullable = false)
-    private Instant clientSecretSetAt = Instant.now();
+    private Instant clientSecretSetAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
 
     @Column(name = "signing_secret_set_at")
     private @Nullable Instant signingSecretSetAt;
@@ -128,7 +129,7 @@ public class IntegrationApp {
 
     public void replaceClientSecret(String value, SystemSecrets secrets) {
         this.sealedClientSecret = secrets.sealText(value, secretBinding(id));
-        clientSecretSetAt = Instant.now();
+        clientSecretSetAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
     }
 
     public void configureSigning(String nativeId, String secret, SystemSecrets secrets) {
@@ -140,7 +141,7 @@ public class IntegrationApp {
         }
         sealedSigningSecret = secrets.sealText(secret, signingBinding(id));
         nativeAppId = nativeId;
-        signingSecretSetAt = Instant.now();
+        signingSecretSetAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
     }
 
     boolean resealWithActiveKey(SystemSecrets secrets) {

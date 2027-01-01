@@ -81,6 +81,9 @@ public class ConfigAuditEvent {
     @Column(name = "elevated_via_instance_admin", nullable = false)
     private boolean elevatedViaInstanceAdmin;
 
+    @Column(name = "emergency_access_id")
+    private @Nullable Long emergencyAccessId;
+
     /**
      * The MCP client grant that made the change through the workspace MCP endpoint (ADR 0110 decision 16), or null for
      * a change in the web app. Null as well once retention or erasure removed the grant.
@@ -130,7 +133,8 @@ public class ConfigAuditEvent {
         e.actorKind = actor.kind();
         e.actorAccountId = actor.accountId();
         e.actingAccountId = actor.actingAccountId();
-        e.elevatedViaInstanceAdmin = actor.elevatedViaInstanceAdmin();
+        e.emergencyAccessId = actor.emergencyAccessId();
+        e.elevatedViaInstanceAdmin = e.emergencyAccessId != null;
         e.mcpClientGrantId = actor.mcpClientGrantId();
         e.entityType = entityType;
         e.entityId = entityId;

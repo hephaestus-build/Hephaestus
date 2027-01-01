@@ -78,7 +78,7 @@ export type WorldItemKind =
 	| "gitlab.merge_request"
 	| "gitlab.work_item"
 	| "github.issue"
-	| "chat.thread"
+	| "slack.thread"
 	| "outline.document"
 	| "design.board";
 

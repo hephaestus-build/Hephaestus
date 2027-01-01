@@ -2,13 +2,18 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemImports;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.contract.ScmMirrorErasedEvent;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.events.RepositoryDeletedInToolEvent;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.ToolStoredRepositories;
+import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
+import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
+import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoriesConfirmedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryStops;
@@ -31,6 +36,9 @@ public class ScmRepositoryItemLifecycle {
     private final RepositoryStops stops;
     private final ScmItemQueryRepository selections;
     private final ItemImports imports;
+
+    private final IssueEvidenceVersion issueVersions;
+    private final ItemIndexService writer;
 
     @EventListener
     @Transactional
@@ -88,8 +96,7 @@ public class ScmRepositoryItemLifecycle {
                     }
                 continue;
             }
-            stored.claimForIndex(repositoryId);
-            var repository = access.require(repositoryId);
+            var repository = access.claim(repositoryId);
             // Empty when a removal committed since the check above. It has already unindexed the repository.
             if (!stored.claimReaders(repository, workspaceId)
                     .contains(new ToolStoredRepositories.Reader(workspaceId, connectionId))) continue;
@@ -106,6 +113,34 @@ public class ScmRepositoryItemLifecycle {
             } catch (ItemCaptureException denied) {
                 if (denied.code() != ItemCaptureCode.ITEM_NOT_VISIBLE) throw denied;
             }
+        }
+    }
+
+    // The publisher still holds the mirror until synchronous consumers capture its final version.
+    @EventListener
+    @Transactional
+    public void onDeleted(ScmDomainEvent.IssueDeleted event) {
+        for (var item : selections.selected(ScmWorkItemIndex.ISSUES, new Long[] {event.issueId()})) {
+            var version = issueVersions.of(item.workspaceId(), event.issueId());
+            if (imports.withdraw(item.source(), item.itemId())) {
+                writer.record(new ItemEventInput(
+                        item.workspaceId(),
+                        item.itemId(),
+                        new ItemEventName(item.kind() + ".deleted"),
+                        version.value(),
+                        event.context().occurredAt(),
+                        event.context().isWebhook() ? FoundBy.WEBHOOK : FoundBy.SYNC,
+                        event.context().actorUserId(),
+                        null));
+            }
+        }
+    }
+
+    @EventListener
+    @Transactional
+    public void onPullRequestDeleted(ScmDomainEvent.PullRequestDeleted event) {
+        for (var item : selections.selected(ScmWorkItemIndex.CHANGES, new Long[] {event.pullRequestId()})) {
+            imports.withdraw(item.source(), item.itemId());
         }
     }
 }

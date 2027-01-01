@@ -7,8 +7,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
@@ -121,11 +119,11 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         ensureMembership(workspace, other, Membership.WorkspaceRole.MEMBER);
         otherAccount = accountId(other);
         team = "TPREFS" + TEAMS.incrementAndGet();
-        var slack = new Connection(
-                workspace.getId(), IntegrationKind.SLACK, new SlackConfig(team, "UHEPHAESTUS", null, "Slack", null));
+        var slack =
+                ConnectionFixtures.slack(workspace.getId(), new SlackConfig(team, "UHEPHAESTUS", null, "Slack", null));
         ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         connectionId = connections.saveAndFlush(slack).getId();
-        new SlackThreadTestSupport(jdbc, connectionId).seedChannel(workspace.getId(), team, CHANNEL, "ACTIVE");
+        new SlackThreadTestSupport(fixtureRows, connectionId).seedChannel(workspace.getId(), team, CHANNEL, "ACTIVE");
         link(SLACK_USER, account, Instant.now());
     }
 
@@ -511,7 +509,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
     }
 
     private long insertThread(long... members) {
-        var item = new SlackThreadTestSupport(jdbc, connectionId)
+        var item = new SlackThreadTestSupport(fixtureRows, connectionId)
                 .seedThread(
                         workspace.getId(),
                         CHANNEL,

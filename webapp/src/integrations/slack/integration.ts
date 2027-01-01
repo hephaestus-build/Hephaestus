@@ -14,7 +14,7 @@ export const adapter = {
 	activityMeasures: [
 		{
 			key: "slack.thread",
-			kind: "chat.thread",
+			kind: "slack.thread",
 			states: [],
 			label: "Threads",
 			columns: [

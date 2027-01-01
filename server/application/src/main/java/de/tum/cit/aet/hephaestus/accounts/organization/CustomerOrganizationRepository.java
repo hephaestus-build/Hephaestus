@@ -19,6 +19,11 @@ interface CustomerOrganizationRepository extends JpaRepository<Organization, Lon
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Organization> findByFirstTrue();
 
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT o FROM CustomerOrganization o WHERE o.id = :id")
+    Optional<Organization> lockById(@Param("id") long id);
+
     @Query(value = """
             SELECT EXISTS (SELECT 1 FROM organization
                 WHERE host = :host OR right(host, length(:host) + 1) = '.' || :host OR right(:host, length(host) + 1) = '.' || host)

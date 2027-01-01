@@ -24,9 +24,12 @@ public class GitLabCommentReferences implements CommentReferences {
 
     @Override
     public Set<Long> issueIds(List<DeliveredComment> receipts) {
+        return noteIds(receipts.stream().map(DeliveredComment::externalRef).toList());
+    }
+
+    public static Set<Long> noteIds(List<String> references) {
         var notes = new HashSet<Long>();
-        for (var receipt : receipts) {
-            var id = receipt.externalRef();
+        for (var id : references) {
             if (id.startsWith("note:")) CommentReferences.add(notes, id.substring("note:".length()));
         }
         return Set.copyOf(notes);

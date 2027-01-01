@@ -80,9 +80,9 @@ public class ScmItemRows {
         return sourceIds.isEmpty() ? List.of() : items.ofWork(workspaceId, sourceIds.toArray(Long[]::new));
     }
 
-    /** The items of an issue or a change in each workspace, for something that happened to a comment on it. */
-    public List<Node> commented(long workId) {
-        return items.inEachWorkspace(workId);
+    /** Only the workspace that observed a deletion can withdraw its copy. */
+    public List<Node> commented(long workspaceId, long workId) {
+        return ofWork(workspaceId, List.of(workId));
     }
 
     /** The repositories that the workspace monitors at the path which the tool gives them now. */

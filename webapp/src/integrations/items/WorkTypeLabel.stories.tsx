@@ -23,7 +23,7 @@ export const NativeAndSharedLabels = meta.story({
 			</WorkOptionsContext>
 			<WorkOptionsContext value={kinds.filter((option) => option.provider !== "QUILLROOM")}>
 				<WorkTypeLabel itemKind="change" />
-				<WorkTypeLabel itemKind="chat.thread" label="Threads" />
+				<WorkTypeLabel itemKind="slack.thread" label="Threads" />
 			</WorkOptionsContext>
 		</div>
 	),

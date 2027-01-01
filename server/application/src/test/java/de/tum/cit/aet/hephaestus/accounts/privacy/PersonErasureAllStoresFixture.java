@@ -54,6 +54,7 @@ final class PersonErasureAllStoresFixture {
             "slack.channel_member",
             "personal_message_delivery",
             "personal_message_place",
+            "slack.team_member",
             "board_feedback",
             "workflow_decision",
             "item_news_head",
@@ -180,8 +181,11 @@ final class PersonErasureAllStoresFixture {
                 CANARY,
                 "new_value",
                 CANARY);
-        singletonAttribution("silent_mode", "changed_by_account_id", account);
-        jdbc.update("UPDATE silent_mode SET reason=? WHERE id=1", CANARY);
+        jdbc.update("""
+                INSERT INTO silent_mode(organization_id,changed_by_account_id,reason)
+                SELECT organization_id,id,? FROM account WHERE id=?
+                ON CONFLICT (organization_id) DO UPDATE SET changed_by_account_id=EXCLUDED.changed_by_account_id, reason=EXCLUDED.reason
+                """, CANARY, account);
         row(
                 "event_publication",
                 "event_type",
@@ -354,6 +358,18 @@ final class PersonErasureAllStoresFixture {
                 "updated_at",
                 now);
         row(
+                "slack.team_member",
+                "workspace_id",
+                workspace,
+                "connection_id",
+                connection,
+                "slack_team_id",
+                "T1",
+                "slack_user_id",
+                "UTARGET",
+                "guest",
+                false);
+        row(
                 "slack.personal_context_grant",
                 "workspace_id",
                 workspace,
@@ -429,7 +445,7 @@ final class PersonErasureAllStoresFixture {
                 "workspace_id",
                 workspace,
                 "kind",
-                "chat.thread",
+                "slack.thread",
                 "from_at",
                 now,
                 "to_at",
@@ -449,7 +465,7 @@ final class PersonErasureAllStoresFixture {
                 "workspace_id",
                 workspace,
                 "kind",
-                "chat.thread",
+                "slack.thread",
                 "lookback_days",
                 1,
                 "moment_id",
@@ -476,7 +492,7 @@ final class PersonErasureAllStoresFixture {
                 "item_id",
                 item,
                 "name",
-                "chat.thread.completed",
+                "slack.thread.completed",
                 "found_by",
                 "REQUEST",
                 "item_version",

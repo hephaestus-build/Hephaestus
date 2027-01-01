@@ -112,6 +112,8 @@ public class SlackMonitoredChannel {
 
     /** A channel that is set up again is told again. */
     public void forgetReadersNotice() {
+        membersComplete = false;
+        publicChannel = false;
         readersNoticeAt = null;
         readersNoticeRequestId = null;
         readersNoticeFailed = false;
@@ -134,6 +136,14 @@ public class SlackMonitoredChannel {
     private @Nullable Instant archivedAt;
 
     /** The members that are stored are from this read. Empty: nobody read them in this state of the channel, so none show. */
+    @Column(name = "members_complete", nullable = false)
+    @ColumnDefault("false")
+    private boolean membersComplete;
+
+    @Column(name = "is_public", nullable = false)
+    @ColumnDefault("false")
+    private boolean publicChannel;
+
     @Column(name = "members_read_at")
     private @Nullable Instant membersReadAt;
 

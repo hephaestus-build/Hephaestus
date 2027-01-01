@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.integrations.scm;
+package de.tum.cit.aet.hephaestus.work.activity.overview;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Origin;
@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.WorkActivityReader.Event;
 import de.tum.cit.aet.hephaestus.work.spi.WorkActivityReader.Found;
-import jakarta.persistence.EntityManager;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -20,9 +20,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
-import org.hibernate.Session;
 import org.jspecify.annotations.Nullable;
-import org.springframework.stereotype.Component;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.support.SqlArrayValue;
+import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,11 +31,11 @@ import org.springframework.transaction.annotation.Transactional;
  * Turns the acts that one tool reads from its own tables into events. The reader's access is part of the statement, so
  * an act on work that they may not open is never read. This class names no table of a tool.
  */
-@Component
+@Repository
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class ScmActs {
-    private final EntityManager entityManager;
+public class RepositoryActivity {
+    private final JdbcClient jdbc;
     private final RepositoryReadAccess access;
     private final ScmPlaces accounts;
     private final ScmReferences references;
@@ -42,8 +43,6 @@ public class ScmActs {
     private record Act(
             long item,
             String kind,
-            long source,
-            long parent,
             long connection,
             String act,
             @Nullable Long person,
@@ -58,9 +57,7 @@ public class ScmActs {
     public Found read(IntegrationKind tool, String acts, long workspaceId, long accountId, Instant from, Instant to) {
         var features = access.features(workspaceId, accountId);
         if (features.isEmpty()) return Found.NOTHING;
-        var statement = entityManager
-                .unwrap(Session.class)
-                .createNativeQuery("""
+        var statement = jdbc.sql("""
                     WITH readable AS MATERIALIZED (
                         SELECT item_id,kind,work_id,repository_item_id,connection_id,files FROM\s""" + ReadableItems.FROM + """
                          WHERE readable_item.source_tool=:tool
@@ -71,27 +68,25 @@ public class ScmActs {
                     )
                     SELECT r.item_id,r.kind AS item_kind,r.work_id,r.repository_item_id,r.connection_id,l.kind AS act,l.person,l.at
                     FROM latest l JOIN readable r ON r.item_id=l.item_id
-                    """, Object[].class)
-                .setParameter("tool", tool.name())
-                .setParameter("from", from)
-                .setParameter("to", to);
-        ReadableItems.Grants.of(features).bind(statement, workspaceId);
-        var found = new ArrayList<Act>();
+                    """)
+                .param("tool", tool.name())
+                .param("workspaceId", workspaceId)
+                .param("from", Timestamp.from(from))
+                .param("to", Timestamp.from(to));
+        ReadableItems.Grants.of(features).numbers().forEach((name, values) ->
+                statement.param(name, new SqlArrayValue("bigint", (Object[]) values)));
+        var found = statement.query((row, number) -> new Act(
+                        row.getLong("item_id"),
+                        row.getString("item_kind"),
+                        row.getLong("connection_id"),
+                        row.getString("act"),
+                        row.getObject("person", Long.class),
+                        row.getTimestamp("at").toInstant()))
+                .list();
         var users = new HashMap<Long, Set<Long>>();
-        for (var row : statement.getResultList()) {
-            var person = row[6] == null ? null : number(row[6]);
-            var act = new Act(
-                    number(row[0]),
-                    (String) row[1],
-                    number(row[2]),
-                    number(row[3]),
-                    number(row[4]),
-                    (String) row[5],
-                    person,
-                    (Instant) row[7]);
-            found.add(act);
+        for (var act : found) {
             var named = users.computeIfAbsent(act.connection(), ignored -> new HashSet<>());
-            if (person != null) named.add(person);
+            if (act.person() != null) named.add(act.person());
         }
         if (found.isEmpty()) return Found.NOTHING;
         var people = accounts.accounts(workspaceId, accountId, users);
@@ -116,9 +111,5 @@ public class ScmActs {
                     act.at()));
         }
         return new Found(events, Set.of());
-    }
-
-    private static long number(Object value) {
-        return ((Number) value).longValue();
     }
 }

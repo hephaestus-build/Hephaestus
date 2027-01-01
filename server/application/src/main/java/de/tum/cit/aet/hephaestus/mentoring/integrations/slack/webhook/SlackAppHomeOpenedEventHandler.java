@@ -44,7 +44,9 @@ public class SlackAppHomeOpenedEventHandler extends MentoringEventHandling<JsonN
         JsonNode event = root.path("event");
         if ("home".equals(event.path("tab").asString("home"))) {
             appHomeService.onHomeOpened(
-                    SlackEventHandler.teamId(root), event.path("user").asString(""));
+                    SlackEventHandler.receiver(delivery).workspaceId(),
+                    SlackEventHandler.teamId(root),
+                    event.path("user").asString(""));
         }
     }
 }

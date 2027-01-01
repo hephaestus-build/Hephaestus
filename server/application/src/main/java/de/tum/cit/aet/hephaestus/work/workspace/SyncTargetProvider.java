@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.integrations.AuthMode;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.work.spi.RecentRepositoryReads;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReaderListing;
@@ -38,6 +39,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -697,7 +699,16 @@ public class SyncTargetProvider implements RecentRepositoryReads {
             @Nullable String serverUrl,
             List<SyncTarget> syncTargets,
             SyncContextProvider.SyncContext syncContext,
-            long connectionId) {}
+            long connectionId) {
+        // A scheduled pass spans workspaces. Bind each session on the thread that opens its transactions.
+        public void run(Runnable task) {
+            OrganizationJobs.workspace(scopeId).run(task);
+        }
+
+        public <T> T call(Supplier<T> task) {
+            return OrganizationJobs.workspace(scopeId).call(task::get);
+        }
+    }
 
     /** When the sync last read the parts that belong to the whole account of a connection. */
     public record SyncMetadata(

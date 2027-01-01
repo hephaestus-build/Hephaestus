@@ -7,25 +7,32 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Reader;
+import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Request;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackAccess;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadProjector;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook.SlackMessageEvents;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -70,9 +77,6 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SlackMonitoredChannelRepository channels;
-
-    @Autowired
-    private JdbcTemplate jdbc;
 
     @Autowired
     @FixtureSql.Rows
@@ -126,8 +130,8 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
     }
 
     private void connect(Workspace workspace) {
-        var connection = new Connection(
-                workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T" + workspace.getId(), null, null));
+        var connection =
+                ConnectionFixtures.slack(workspace.getId(), new SlackConfig("T" + workspace.getId(), null, null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
     }
@@ -170,12 +174,12 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUpSourceFixtures() {
-        support = new SlackThreadTestSupport(jdbc);
+        support = new SlackThreadTestSupport(fixtureRows);
     }
 
     private void seedChannel(long workspaceId, String channelId, String consentState) {
         new SlackThreadTestSupport(
-                        jdbc,
+                        fixtureRows,
                         slackConnections
                                 .findActive(workspaceId)
                                 .orElseThrow()
@@ -192,6 +196,90 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
 
     private void seedMessage(long workspaceId, String channelId, String ts, @Nullable String threadTs, String text) {
         support.seedMessage(workspaceId, "T" + workspaceId, channelId, ts, threadTs, text);
+    }
+
+    @Autowired
+    private Integration<Void, Void, SlackMessageEvents.Delivery, SlackAccess.Scope> slack;
+
+    @Test
+    void shouldRequireCurrentMembershipAndConsentForEveryRead() {
+        long workspace = newWorkspace();
+        var team = "T" + workspace;
+        var source = slackConnections.findActive(workspace).orElseThrow().connection();
+        long connection = source.connectionId();
+        long account = slackMember(workspace, "U1");
+        String root = SlackTs.ofInstant(Instant.now().minusSeconds(10));
+        seedChannel(workspace, "C1", "ACTIVE");
+        var item = support.seedThread(workspace, "C1", root, root, 1, "{" + account + "}");
+        seedMessage(workspace, "C1", root, null, "Ship the smaller change");
+        var request = new Request("VIEW", Set.of("messages"));
+        var grants = mock(ItemReads.Grants.class);
+        when(grants.check(request))
+                .thenReturn(new Reader(
+                        workspace,
+                        connection,
+                        account,
+                        "https://slack.com",
+                        new ConnectionVersion(source.lifecycleGeneration(), source.credentialGeneration()),
+                        Set.of("U1")));
+        var reader = new ItemReads<>(grants, slack.access(), slack.read());
+        String id = Long.toString(item.itemId());
+        fixtureRows.update(
+                "INSERT INTO slack.team_member(workspace_id,connection_id,slack_team_id,slack_user_id,guest) VALUES (?,?,?,'U1',false)",
+                workspace,
+                connection,
+                team);
+        fixtureRows.update(
+                "UPDATE connection SET slack_team_members_complete=true WHERE workspace_id=? AND id=?",
+                workspace,
+                connection);
+        fixtureRows.update(
+                "UPDATE slack.channel SET readers_notice_at=now() WHERE workspace_id=? AND connection_id=?",
+                workspace,
+                connection);
+        assertThat(reader.get(request, id)).isEmpty();
+        fixtureRows.update(
+                "INSERT INTO slack.channel_member(workspace_id,connection_id,slack_team_id,slack_channel_id,slack_user_id) VALUES (?,?,?,'C1','U1')",
+                workspace,
+                connection,
+                team);
+        assertThat(reader.count(request)).isZero();
+        fixtureRows.update(
+                "UPDATE slack.channel SET members_complete=true WHERE workspace_id=? AND connection_id=?",
+                workspace,
+                connection);
+        assertThat(reader.count(request)).isOne();
+        assertThat(reader.get(request, id)).isPresent();
+        fixtureRows.update(
+                "DELETE FROM slack.channel_member WHERE workspace_id=? AND connection_id=?", workspace, connection);
+        assertThat(reader.list(request, 0, 10)).isEmpty();
+        fixtureRows.update(
+                "UPDATE slack.channel SET is_public=true WHERE workspace_id=? AND connection_id=?",
+                workspace,
+                connection);
+        assertThat(reader.count(request)).isOne();
+        fixtureRows.update(
+                "UPDATE slack.team_member SET guest=true WHERE workspace_id=? AND connection_id=?",
+                workspace,
+                connection);
+        assertThat(reader.get(request, id)).isEmpty();
+        fixtureRows.update(
+                "UPDATE slack.team_member SET guest=false WHERE workspace_id=? AND connection_id=?",
+                workspace,
+                connection);
+        fixtureRows.update(
+                "UPDATE slack.channel SET readers_notice_at=null WHERE workspace_id=? AND connection_id=?",
+                workspace,
+                connection);
+        assertThat(reader.count(request)).isZero();
+        fixtureRows.update(
+                "UPDATE slack.channel SET readers_notice_at=now() WHERE workspace_id=? AND connection_id=?",
+                workspace,
+                connection);
+        assertThat(reader.count(request)).isOne();
+        fixtureRows.update(
+                "DELETE FROM slack.team_member WHERE workspace_id=? AND connection_id=?", workspace, connection);
+        assertThat(reader.get(request, id)).isEmpty();
     }
 
     private ArrayNode conversations(ObjectNode payload) {
@@ -216,12 +304,8 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
         fixtureRows.update(
                 "UPDATE slack.message SET author_slack_user_id='UPRIVACYTARGET' WHERE" + " workspace_id=?",
                 otherWorkspace);
-        Long providerId = fixtureRows.queryForObject(
-                "INSERT INTO integration_server(type,server_url,created_at) VALUES"
-                        + " ('SLACK','https://slack.com',CURRENT_TIMESTAMP) ON CONFLICT(type,server_url) DO UPDATE SET"
-                        + " server_url=EXCLUDED.server_url RETURNING id",
-                Long.class);
-        databaseTestUtils.erase(Objects.requireNonNull(providerId), "UPRIVACYTARGET", "T" + workspace);
+        long providerId = providers.resolveProviderId("SLACK", "https://slack.com");
+        databaseTestUtils.erase(providerId, "UPRIVACYTARGET", "T" + workspace);
         var captured = new ArrayList<ObjectNode>();
         projector.forEachWorkspaceMessage(workspace, captured::add);
         assertThat(captured)
@@ -591,7 +675,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
         assertThat(projector.isMessageReadable(ws, "C1", "100.2")).isFalse();
 
         Long otherProvider = fixtureRows.queryForObject(
-                "INSERT INTO integration_server (type, server_url) VALUES (?, ?) ON CONFLICT (organization_id, workspace_id, type, server_url)"
+                "INSERT INTO integration_server (type, server_url) VALUES (?, ?) ON CONFLICT ON CONSTRAINT uq_integration_server"
                         + " DO UPDATE SET server_url = EXCLUDED.server_url RETURNING id",
                 Long.class,
                 type,

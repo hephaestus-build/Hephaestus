@@ -8,6 +8,10 @@ public interface PersonDataCatalog {
     List<PersonDataContributor> contributors();
 
     /** Connection, inbox and provider adapters register independently. The shared owner names no provider. */
+    interface ProviderStores extends PersonDataCatalog {
+        List<ProviderTable> providerTables();
+    }
+
     interface ConnectionStores extends PersonDataCatalog {}
 
     interface WorkStores extends PersonDataCatalog {}

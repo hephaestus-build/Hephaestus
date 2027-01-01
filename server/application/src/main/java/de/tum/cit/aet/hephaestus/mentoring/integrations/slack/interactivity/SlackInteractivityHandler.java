@@ -275,7 +275,7 @@ public class SlackInteractivityHandler implements EventAdmission {
 
     private void handleChannelMessageOptIn(long workspaceId, String teamId, String slackUserId, Instant decidedAt) {
         participantConsentService.recordChannelMessageOptIn(workspaceId, teamId, slackUserId, decidedAt);
-        afterCommit(() -> refreshHomeBestEffort(teamId, slackUserId));
+        afterCommit(() -> refreshHomeBestEffort(workspaceId, teamId, slackUserId));
     }
 
     private void afterCommit(Runnable followUp) {
@@ -296,9 +296,9 @@ public class SlackInteractivityHandler implements EventAdmission {
         }
     }
 
-    private void refreshHomeBestEffort(String teamId, String slackUserId) {
+    private void refreshHomeBestEffort(long workspaceId, String teamId, String slackUserId) {
         try {
-            appHomeService.onHomeOpened(teamId, slackUserId);
+            appHomeService.onHomeOpened(workspaceId, teamId, slackUserId);
         } catch (SlackSendException e) {
             log.debug(
                     "slack.interactivity: app home refresh failed for user {} in team {}: {}",

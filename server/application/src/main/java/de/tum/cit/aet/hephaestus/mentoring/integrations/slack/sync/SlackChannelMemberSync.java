@@ -19,7 +19,7 @@ import org.springframework.transaction.support.TransactionOperations;
 
 /**
  * Reads who is in each channel that was told so. The events keep the list current, and this pass repairs what they
- * missed. A channel that Slack does not answer for completely keeps its earlier list.
+ * missed. A failed page leaves the list incomplete.
  */
 @Component
 @ConditionalOnServerRole
@@ -29,6 +29,7 @@ public class SlackChannelMemberSync {
     private static final Logger log = LoggerFactory.getLogger(SlackChannelMemberSync.class);
 
     private final SlackSyncWrites writes;
+    private final SlackTeamMembers directory;
     private final SlackMonitoredChannelRepository channels;
     private final SlackMessageService slack;
     private final SlackMemberLists members;
@@ -41,6 +42,10 @@ public class SlackChannelMemberSync {
                         && active.teamId().equals(ref.providerAccountId()))
                 .orElse(null);
         if (grant == null) return;
+        directory.invalidate(grant);
+        var team = slack.teamMembers(grant, cancelled);
+        if (team.isEmpty() || cancelled.getAsBoolean()) return;
+        directory.replace(grant, team);
         for (var channel : channels.findByWorkspaceIdAndConsentState(ref.workspaceId(), ConsentState.ACTIVE)) {
             if (!Long.valueOf(ref.connectionId()).equals(channel.getConnectionId())
                     || !channel.getSlackTeamId().equals(ref.providerAccountId())
@@ -66,11 +71,20 @@ public class SlackChannelMemberSync {
     private void read(MessageGrant grant, SlackMonitoredChannel channel, BooleanSupplier cancelled) {
         // The database records when someone leaves, so its clock also dates the question.
         var askedAt = channels.databaseNow();
+        var visibility = slack.channelAccess(grant, channel.getSlackChannelId());
+        if (visibility != SlackMessageService.ChannelAccess.PUBLIC
+                && visibility != SlackMessageService.ChannelAccess.PRIVATE) return;
         var found = SlackMemberPages.read(slack, grant, channel.getSlackChannelId(), cancelled);
         if (found == null) return;
         transactions.executeWithoutResult(status -> {
-            var linked = people.hold(channel.getSlackTeamId(), found);
-            writes.write(channel, () -> members.store(channel, linked, askedAt));
+            people.hold(channel.getSlackTeamId(), found);
+            writes.write(
+                    channel,
+                    () -> members.store(
+                            channel,
+                            found.stream().sorted().toList(),
+                            askedAt,
+                            visibility == SlackMessageService.ChannelAccess.PUBLIC));
         });
     }
 }

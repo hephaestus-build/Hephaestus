@@ -18,17 +18,13 @@ import org.springframework.transaction.annotation.Transactional;
 public interface PullRequestReviewCommentRepository extends JpaRepository<PullRequestReviewComment, Long> {
     Optional<PullRequestReviewComment> findByNativeIdAndProviderId(Long nativeId, Long providerId);
 
-    @WorkspaceAgnostic("A provider's delete names the shared mirror row by provider and native id")
-    @Query(
-            "SELECT c.pullRequest.id FROM PullRequestReviewComment c WHERE c.nativeId = :nativeId AND c.providerId = :providerId")
-    Optional<Long> findPullRequestId(@Param("nativeId") long nativeId, @Param("providerId") long providerId);
-
     /** Deletes one shared mirror row. The foreign keys clear its optional links from the thread and surviving replies. */
     @Transactional(propagation = Propagation.MANDATORY)
     @WorkspaceAgnostic("A provider's delete removes the shared mirror row that it names by provider and native id")
     @Modifying
-    @Query("DELETE FROM PullRequestReviewComment c WHERE c.nativeId = :nativeId AND c.providerId = :providerId")
-    int deleteByNativeIdAndProviderId(@Param("nativeId") Long nativeId, @Param("providerId") Long providerId);
+    @Query("DELETE FROM PullRequestReviewComment c WHERE c.nativeId = :nativeId AND c.providerId = :providerId"
+            + " AND c.pullRequest.id = :pullRequestId")
+    void deleteOnPullRequest(long nativeId, long providerId, long pullRequestId);
 
     /** Locks the comment, so a compare with its stored {@code updated_at} and the write after it are atomic. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

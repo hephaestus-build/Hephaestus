@@ -2,11 +2,13 @@ package de.tum.cit.aet.hephaestus.connections.integrations.slack;
 
 import com.slack.api.methods.MethodsClient;
 import com.slack.api.methods.SlackApiException;
+import com.slack.api.model.File;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.ImageRead;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply.ThrottleException;
 import java.io.IOException;
 import java.net.ProtocolException;
@@ -30,6 +32,8 @@ public interface SlackCalls {
 
     /** Whether a call under this grant would find a token. */
     boolean isUsable(MessageGrant grant);
+
+    ImageRead image(MessageGrant grant, File file);
 
     /**
      * A call to a method that only reads. An outage may repeat it, within {@link #LONGEST_CALL}. Any other method fails.

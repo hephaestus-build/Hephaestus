@@ -1,10 +1,12 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceAddress;
+import java.net.URI;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-/** The address of a workspace in the web app: a path on the instance host (ADR 0200). */
+/** Emergency links stay on the first host where the administrator signed in. */
 @Component
 class WorkspaceAddressAdapter implements WorkspaceAddress {
     private final String webappUrl;
@@ -15,6 +17,9 @@ class WorkspaceAddressAdapter implements WorkspaceAddress {
 
     @Override
     public String of(String workspaceSlug) {
-        return webappUrl + "/w/" + workspaceSlug;
+        var address = workspaceSlug.startsWith("~")
+                ? webappUrl
+                : OrganizationContext.publicAddress(URI.create(webappUrl)).toString();
+        return address + "/w/" + workspaceSlug;
     }
 }

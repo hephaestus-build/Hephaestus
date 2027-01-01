@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.ActiveGitLabStops.Stop;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceBoundPurge;
 import java.util.List;
@@ -24,16 +23,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
-@OwnerScope.StoredOwnerOperation
 class StoppedProjectStore implements WorkspaceBoundPurge {
     private final StoppedProjectRepository projects;
     private final IdentityProviderLookup providers;
-    private final OwnerScope owners;
 
     /** Empty when nothing is stopped on the server. The text of {@code serverUrl} must be the registered one. */
     @Transactional(readOnly = true)
     public List<Stop> stopped(long workspaceId, long connectionId, String serverUrl) {
-        owners.ofWorkspaceJob(workspaceId);
         return projects.findStopped(workspaceId, provider(serverUrl), connectionId).stream()
                 .map(row -> new Stop(row.nativeId(), row.receipt()))
                 .toList();
@@ -41,13 +37,11 @@ class StoppedProjectStore implements WorkspaceBoundPurge {
 
     /** Stops the project under a new receipt, which replaces an earlier one. */
     public void stop(long workspaceId, long connectionId, String serverUrl, long nativeId, @Nullable UUID receipt) {
-        owners.ofWorkspaceJob(workspaceId);
         projects.stop(workspaceId, provider(serverUrl), connectionId, nativeId, receipt);
     }
 
     /** Ends the stop and its receipt. */
     public void include(long workspaceId, long connectionId, String serverUrl, long nativeId) {
-        owners.ofWorkspaceJob(workspaceId);
         long providerId = provider(serverUrl);
         projects.include(workspaceId, providerId, connectionId, nativeId);
         projects.overrideUnassigned(workspaceId, providerId, connectionId, nativeId);
@@ -56,7 +50,6 @@ class StoppedProjectStore implements WorkspaceBoundPurge {
     /** The purge keeps the row of the workspace, so no foreign key removes its stops. */
     @Override
     public void deleteBoundRows(long workspaceId) {
-        owners.ofWorkspaceJob(workspaceId);
         projects.deleteAllByWorkspaceId(workspaceId);
     }
 

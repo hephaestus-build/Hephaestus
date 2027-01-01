@@ -228,32 +228,27 @@ public final class ScmReviewFixtures {
         }));
     }
 
-    private void delivered(ApplicationContext context, long workspace, Work issue, String ref) {
-        String revision = "fixture:" + UUID.randomUUID();
+    private void delivered(ApplicationContext context, long workspace, Work issue, String revision, String ref) {
         var recorded = result(workspace, WorkspaceTestFixtures.sourceId(workspace), issue, revision, Instant.now());
         ReviewIntegrationData.comment(context.getBean(ItemPlans.class), context.getBean(ItemSends.class),
                 workspace, recorded.itemId(), recorded.reviewId(), revision, Long.toString(recorded.developerId()),
                 recorded.problemId(), recorded.findingId(), ref);
     }
 
-    public record SharedComment(long first, long second, String ref) {
-        public void assertSeen(String seen) {
+    public record SharedComment(long first, long second, String ref, @Nullable String sibling) {
+        public void assertTakenBack(boolean inFirst, boolean inSecond) {
+            assertReceipt(ref, inFirst, inSecond);
+            if (sibling != null) assertReceipt(sibling, false, false);
+        }
+
+        private void assertReceipt(String receipt, boolean inFirst, boolean inSecond) {
             assertThat(PostgreSQLTestContainer.ownerJdbc()
                             .queryForList(
-                                    "SELECT workspace_id FROM feedback_plan WHERE workspace_id IN (?,?) AND receipt=? AND took_back=?",
-                                    Long.class,
-                                    first,
-                                    second,
-                                    ref,
-                                    seen.equals("GONE")))
-                    .containsExactlyInAnyOrder(first, second);
+                                    "SELECT took_back FROM feedback_plan WHERE workspace_id IN (?,?) AND receipt=?"
+                                            + " ORDER BY (workspace_id=?) DESC",
+                                    Boolean.class, first, second, receipt, first))
+                    .containsExactly(inFirst, inSecond);
         }
-    }
-
-    public static SharedComment deliveredToBoth(
-            ApplicationContext context, long workspace, Issue issue, IdentityProvider provider, String ref) {
-        issue.setAuthor(author(context, provider));
-        return deliveredToBoth(context, workspace, Work.of(issue), ref);
     }
 
     /** The author of the issue that {@link #deliveredToBoth} records feedback for. */
@@ -266,26 +261,33 @@ public final class ScmReviewFixtures {
                 provider);
     }
 
-    public static SharedComment deliveredToBoth(ApplicationContext context, long workspace, Work issue, String ref) {
-        var other = context.getBean(WorkspaceRepository.class)
-                .save(WorkspaceTestFixtures.activeWorkspace("also-" + UUID.randomUUID()));
+    public static SharedComment deliveredToBoth(
+            ApplicationContext context, long workspace, StoredWorkFixtures.Place place, Work issue, String ref,
+            @Nullable String sibling) {
+        var workspaceCopy = WorkspaceTestFixtures.activeWorkspace("also-" + UUID.randomUUID());
+        workspaceCopy.setAccountLogin(place.path().substring(0, place.path().lastIndexOf('/')));
+        var other = context.getBean(WorkspaceRepository.class).save(workspaceCopy);
         var connections = context.getBean(ConnectionRepository.class);
         var provider = context.getBean(IdentityProviderRepository.class)
                 .findById(issue.author().getProviderId())
                 .orElseThrow();
         if (provider.getType() == IdentityProviderType.GITHUB)
             WorkspaceTestFixtures.connectGitHubApp(connections, other, 7312346L);
-        else WorkspaceTestFixtures.connectGitLab(connections, other, provider.getServerUrl());
+        else WorkspaceTestFixtures.connectGitLab(connections, other, provider.getServerUrl(), other.getId());
         var fixtures = new ScmReviewFixtures(
                 context.getBean(JdbcTemplate.class),
                 context.getBean(PeopleRegistry.class),
                 context.getBean(TransactionTemplate.class),
                 context.getBean(ObjectMapper.class));
-        var comment = new SharedComment(workspace, Objects.requireNonNull(other.getId()), ref);
-        fixtures.delivered(context, workspace, issue, ref);
-        // The second workspace has the item and a receipt, but it does not monitor the repository.
-        fixtures.delivered(context, comment.second(), issue, ref);
-        comment.assertSeen("PRESENT");
+        var comment = new SharedComment(workspace, Objects.requireNonNull(other.getId()), ref, sibling);
+        StoredWorkFixtures.connect(PostgreSQLTestContainer.ownerJdbc(), comment.second(),
+                WorkspaceTestFixtures.sourceId(comment.second()), place);
+        for (long owner : new long[] {workspace, comment.second()}) {
+            String revision = "fixture:" + UUID.randomUUID();
+            fixtures.delivered(context, owner, issue, revision, ref);
+            if (sibling != null) fixtures.delivered(context, owner, issue, revision, sibling);
+        }
+        comment.assertTakenBack(false, false);
         return comment;
     }
 

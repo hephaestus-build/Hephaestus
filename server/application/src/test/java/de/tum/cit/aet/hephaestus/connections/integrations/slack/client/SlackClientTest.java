@@ -13,18 +13,33 @@ import com.slack.api.methods.SlackApiException;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionDispatcher;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply.ThrottleException;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests;
+import de.tum.cit.aet.hephaestus.connections.integrations.UnconfirmedAction;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackCalls.Call;
+import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackRequests;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.credential.SlackGrants;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.credential.SlackTokenAnswer;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.credential.SlackTokenAnswers;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackAccess;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item.SlackReplies;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
+import java.net.URI;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Objects;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import mockwebserver3.SocketEffect;
@@ -55,6 +70,88 @@ class SlackClientTest extends BaseUnitTest {
         api = new MockWebServer();
         api.start();
         calls = clientOf(LocalSlack.configOf(api.url("/").toString()));
+    }
+
+    @Test
+    void shouldSendInsideTheSelectedThreadCorrectInPlaceAndDeleteOnlyTheRecordedReply() throws Exception {
+        var receiver = new Requests.Receiver(7, 42);
+        var grant = new MessageGrant(7, 42, "T1", 3, ConnectionPurpose.WORK, "UBOT");
+        when(grants.findWithBot(7, 42, "T1", ConnectionPurpose.WORK)).thenReturn(Optional.of(grant));
+        when(grants.token(grant)).thenReturn(token("xoxb-test"));
+        var transport = new SlackProviderTransport(grants, calls)
+                .bind(
+                        receiver,
+                        9,
+                        URI.create("https://slack.com"),
+                        "T1",
+                        new ConnectionVersion(3, 1),
+                        Set.of(Operation.REPLY, Operation.EDIT),
+                        Optional.empty());
+        var client = new Requests.ConnectionClient(receiver, transport, SlackRequests.READS);
+        var access = mock(SlackAccess.class);
+        String root = "1790000000.000001";
+        String stamp = "1790000001.000002";
+        when(access.addressed(client.principal(), 14, "", root))
+                .thenReturn(Optional.of(new SlackAccess.Selection(14, 9, "T1", "C1", root, root, false, true)));
+        var location = new ActionHandler.Location(stamp, root);
+        var posted = new ActionHandler.Performed(List.of(location));
+        var declarations = new SlackReplies(access).declarations();
+        var dispatcher = new ActionDispatcher(
+                declarations,
+                key -> Optional.of(new ActionDispatcher.Recorded(
+                        client.principal(), "slack.reply", "answer", "14", Optional.of(root), posted)));
+        var reply = new UnconfirmedAction<>(
+                client.principal(),
+                "slack.reply",
+                "answer",
+                "receipt",
+                new SlackReplies.Post("14", Optional.of(root), "See https://docs.example.org/decision"));
+        var guard = new ArrayList<String>();
+        api.enqueue(answer("{\"ok\":true,\"channel\":\"C1\",\"ts\":\"1790000001.000002\"}"));
+        assertThat(dispatcher.perform(reply, client, guard::add)).isEqualTo(posted);
+        var first = api.takeRequest();
+        assertThat(first.getUrl().encodedPath()).endsWith("/chat.postMessage");
+        assertThat(first.getBody()).isNotNull();
+        assertThat(first.getBody().utf8()).contains("thread_ts=" + root, "channel=C1", "receipt");
+        var edit = new UnconfirmedAction<>(
+                client.principal(),
+                "slack.edit",
+                "correction",
+                "receipt2",
+                new SlackReplies.Correction("14", Optional.of(root), "answer", location, "Corrected"));
+        api.enqueue(answer("{\"ok\":true}"));
+        assertThat(dispatcher.perform(edit, client, guard::add)).isEqualTo(posted);
+        assertThat(Objects.requireNonNull(api.takeRequest().getBody()).utf8())
+                .contains("ts=" + stamp, "channel=C1", "Corrected");
+        var other = new UnconfirmedAction<>(
+                client.principal(),
+                "slack.edit",
+                "third",
+                "marker",
+                new SlackReplies.Correction(
+                        "14", Optional.of(root), "answer", new ActionHandler.Location(root, root), "Wrong message"));
+        assertThatThrownBy(() -> dispatcher.perform(other, client, guard::add)).isInstanceOf(SecurityException.class);
+        api.enqueue(answer("{\"ok\":true}"));
+        assertThat(dispatcher.undo(reply, client, guard::add)).isEqualTo(ActionHandler.UndoResult.UNDONE);
+        assertThat(Objects.requireNonNull(api.takeRequest().getBody()).utf8())
+                .contains("ts=" + stamp, "channel=C1");
+        assertThat(guard).containsExactly("chat.postMessage", "chat.update", "chat.delete");
+    }
+
+    @Test
+    void shouldRestrictTheOriginalAndRedirectedImageToSlackAndBoundTheBytes() {
+        assertThat(SlackClient.fileOrigin(URI.create("https://files.slack.com/download")))
+                .isTrue();
+        for (String url : List.of(
+                "https://files.slack.com.other.test/",
+                "https://files.slack.com@other.test/",
+                "http://files.slack.com/",
+                "https://files.slack.com:90/"))
+            assertThat(SlackClient.fileOrigin(URI.create(url))).isFalse();
+        assertThat(SlackClient.imageBytes("png", new byte[] {1, 2, 3})).isEqualTo(ItemParts.Gap.UNSUPPORTED);
+        assertThat(SlackClient.imageBytes("jpeg", new byte[ItemParts.MAX_IMAGE_BYTES + 1]))
+                .isEqualTo(ItemParts.Gap.TOO_LARGE);
+        assertThat(SlackClient.imageBytes("jpg", new byte[] {-1, -40, -1, 1})).isInstanceOf(ItemParts.Image.class);
     }
 
     @AfterEach

@@ -32,7 +32,7 @@ class AuthEventWriterTest extends BaseUnitTest {
                 repository, sequence, registry, Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC));
 
         AuthEventData data = new AuthEventData(
-                AuthEvent.EventType.LOGIN, AuthEvent.Result.SUCCESS, 1L, null, null, null, null, null, null, false);
+                AuthEvent.EventType.LOGIN, AuthEvent.Result.SUCCESS, 1L, null, null, null, null, null, null, null);
 
         // The swallow invariant: the request must not see the audit failure.
         assertThatCode(() -> writer.write(data)).doesNotThrowAnyException();

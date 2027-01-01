@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
@@ -91,21 +92,11 @@ class SlackChannelConsentGateTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldFindTheOwnerOfTheTeamOnlyWhileTheChannelIsActive() {
-        when(teams.findWorkspaceId("T1")).thenReturn(Optional.of(7L));
+    void refusesTheSameTeamOnADifferentConnection() {
         connectOriginalTeam();
         when(monitoredChannelRepository.findConsentState(7L, 1L, "T1", "C1"))
-                .thenReturn(Optional.of(ConsentState.ACTIVE))
-                .thenReturn(Optional.of(ConsentState.PAUSED));
-
-        assertThat(gate.ingestWorkspaceId("T1", "C1")).contains(7L);
-        assertThat(gate.ingestWorkspaceId("T1", "C1")).isEmpty();
-    }
-
-    @Test
-    void shouldFindNoWorkspaceForATeamThatNoneOwns() {
-        when(teams.findWorkspaceId("T1")).thenReturn(Optional.empty());
-
-        assertThat(gate.ingestWorkspaceId("T1", "C1")).isEmpty();
+                .thenReturn(Optional.of(ConsentState.ACTIVE));
+        assertThat(gate.ingestAllowed(new Receiver(7L, 1L), "T1", "C1")).isTrue();
+        assertThat(gate.ingestAllowed(new Receiver(7L, 2L), "T1", "C1")).isFalse();
     }
 }

@@ -65,11 +65,7 @@ class EvaluationClockConfigurationTest {
     static class WebConfig {}
 
     @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "hephaestus.integration.slack.signing-secret",
-                "hephaestus.integration.slack.signing-secret-previous"
-            })
+    @ValueSource(strings = {"hephaestus.integration.github.app.client-secret", "spring.mail.password"})
     void shouldRefuseToStartWhenAProviderCredentialIsConfigured(String key) {
         new ApplicationContextRunner()
                 .withUserConfiguration(TimeConfig.class, EvaluationConfiguration.class)

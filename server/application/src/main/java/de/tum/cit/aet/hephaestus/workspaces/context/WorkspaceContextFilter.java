@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.web.AccountPrincipal;
 import de.tum.cit.aet.hephaestus.platform.errors.RefusalProblem;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.platform.web.ProblemResponse;
@@ -21,6 +22,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceAdmission;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugHistoryRepository;
+import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceDTO.EmergencyVisitDTO;
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -45,6 +47,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Component;
 import org.springframework.web.ErrorResponseException;
 import org.springframework.web.util.UriUtils;
@@ -127,6 +130,11 @@ public class WorkspaceContextFilter implements Filter {
             return;
         }
 
+        if (path.startsWith("/workspaces/~")) {
+            emergency(httpRequest, httpResponse, chain, path);
+            return;
+        }
+
         var matcher = WORKSPACE_PATH_PATTERN.matcher(path);
 
         if (!matcher.matches()) {
@@ -182,9 +190,7 @@ public class WorkspaceContextFilter implements Filter {
             boolean allowNonActive =
                     isStatusPath || (isBasePath && isReadRequest) || allowLifecycleDelete || isOwnMembershipRead;
 
-            if (!WorkspaceAdmission.serves(workspace)
-                    && !allowNonActive
-                    && !isOwnerAppointment(workspace, method, remainingPath)) {
+            if (!WorkspaceAdmission.serves(workspace) && !allowNonActive) {
                 log.debug(
                         "Denied workspace access: reason=nonActiveStatus, workspaceId={}," + " status={}",
                         workspace.getId(),
@@ -206,42 +212,6 @@ public class WorkspaceContextFilter implements Filter {
             }
             MembershipResolution membership = fetchUserRoles(workspace);
             Set<WorkspaceRole> roles = membership.roles();
-
-            boolean emergency = !workspace.isPersonal()
-                    && SecurityUtils.isSuperAdmin()
-                    && SecurityUtils.getCurrentAccountId()
-                            .filter(id -> hasEmergencyAccess(workspace.getId(), id))
-                            .isPresent();
-            if (emergency
-                    && !WorkspaceAdmission.grants(roles, WorkspaceRole.ADMIN)
-                    && (roles.isEmpty() || !elevationRefusingRoutes.refuse(httpRequest))) {
-                // A route that reads the caller's own membership answers like for any other non-member, before a
-                // passkey challenge or an elevation record.
-                if (elevationRefusingRoutes.refuse(httpRequest)) {
-                    log.debug(
-                            "Denied workspace access: reason=routeRefusesElevation, workspaceId={}", workspace.getId());
-                    sendNotFound(httpResponse, slug, host);
-                    return;
-                }
-                try {
-                    passkeyAccess.requireWorkspaceAdmin(workspace.isAdminPasskeyRequired(), true, !isReadRequest);
-                } catch (ErrorResponseException challenge) {
-                    httpResponse.setStatus(challenge.getStatusCode().value());
-                    httpResponse.setContentType("application/problem+json");
-                    objectMapper.writeValue(
-                            httpResponse.getWriter(), RequestReference.name(challenge.getBody(), httpResponse));
-                    return;
-                }
-                log.info(
-                        "Granted workspace access via instance-admin elevation: accountId={}," + " workspaceId={}",
-                        SecurityUtils.getCurrentAccountId().orElse(null),
-                        workspace.getId());
-                roles = Set.of(WorkspaceRole.ADMIN);
-                // Both audit trails read this elevation marker.
-                WorkspaceElevationContext.set(workspace.getId());
-                SecurityUtils.getCurrentAccountId()
-                        .ifPresent(accountId -> auditLog.elevatedAccess(accountId, workspace.getId()));
-            }
 
             if (roles.isEmpty()) {
                 // A signed-in account without a linked provider identity is still signed in: it lacks membership.
@@ -288,30 +258,104 @@ public class WorkspaceContextFilter implements Filter {
         }
     }
 
-    /**
-     * Whether an instance admin appoints an owner of a closed workspace, or lists the members to choose from while it has
-     * none. The appointment itself answers whether the workspace has an owner.
-     */
-    private boolean isOwnerAppointment(Workspace workspace, String method, String remainingPath) {
-        if (!SecurityUtils.isSuperAdmin()
-                || !WorkspaceAdmission.admitsOwnerAppointment(workspace)
-                || SecurityUtils.getCurrentAccountId()
-                        .filter(id -> hasEmergencyAccess(workspace.getId(), id))
-                        .isEmpty()) return false;
-        if ("POST".equalsIgnoreCase(method)) return "/members/owner".equals(remainingPath);
-        return "GET".equalsIgnoreCase(method)
-                && "/members".equals(remainingPath)
+    private boolean admitsEmergency(Workspace team, String[] address, String method) {
+        if (team.isPersonal()) return false;
+        if (WorkspaceAdmission.serves(team)) return true;
+        if (address.length != 2 || !WorkspaceAdmission.admitsOwnerAppointment(team)) return false;
+        if ("members/owner".equals(address[1]) && "POST".equals(method)) return true;
+        return "members".equals(address[1])
+                && "GET".equals(method)
                 && workspaceMembershipRepository
-                        .findOwnerAccountIds(workspace.getId())
+                        .findOwnerAccountIds(team.getId())
                         .isEmpty();
     }
 
-    private boolean hasEmergencyAccess(long workspace, long account) {
-        return OrganizationJobs.workspace(workspace)
-                .call(() -> workspaceMembershipRepository.hasEmergencyAccess(workspace, account));
+    private void emergency(HttpServletRequest request, HttpServletResponse response, FilterChain chain, String path)
+            throws IOException, ServletException {
+        var address = path.substring("/workspaces/".length()).split("/", 2);
+        String slug = address[0];
+        var account = SecurityUtils.getCurrentAccountId().orElse(null);
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (account == null
+                || !SecurityUtils.isSuperAdmin()
+                || authentication == null
+                || !(authentication.getPrincipal() instanceof Jwt token)
+                || token.hasClaim("sid")
+                || OrganizationContext.current()
+                        .filter(OrganizationContext::first)
+                        .isEmpty()
+                || !slug.matches("~[1-9][0-9]{0,18}")
+                || elevationRefusingRoutes.refuse(request)) {
+            sendWorkspaceNotFoundError(response, slug);
+            return;
+        }
+        long workspaceId;
+        try {
+            workspaceId = Long.parseLong(slug.substring(1));
+        } catch (NumberFormatException overflow) {
+            sendWorkspaceNotFoundError(response, slug);
+            return;
+        }
+        var route = workspaceMembershipRepository
+                .emergencyRoute(workspaceId, account)
+                .orElse(null);
+        if (route == null) {
+            sendWorkspaceNotFoundError(response, slug);
+            return;
+        }
+        // Prove the actor on the first host. The customer does not have a copy of that account.
+        try {
+            passkeyAccess.requireWorkspaceAdmin(
+                    true, true, !"GET".equals(request.getMethod()) && !"HEAD".equals(request.getMethod()));
+        } catch (ErrorResponseException challenge) {
+            response.setStatus(challenge.getStatusCode().value());
+            response.setContentType("application/problem+json");
+            objectMapper.writeValue(response.getWriter(), RequestReference.name(challenge.getBody(), response));
+            return;
+        }
+        var target = new OrganizationContext(
+                route.getOrganizationId(),
+                route.getHost(),
+                OrganizationContext.current().orElseThrow().id() == route.getOrganizationId());
+        try {
+            (target.first() ? target.bind() : target.fromFirstHost())
+                    .call(() -> OrganizationJobs.workspace(workspaceId).call(() -> {
+                        var team = workspaceRepository.findById(workspaceId).orElse(null);
+                        if (team == null || !admitsEmergency(team, address, request.getMethod())) {
+                            sendWorkspaceNotFoundError(response, slug);
+                            return null;
+                        }
+                        var context = new WorkspaceContext(
+                                workspaceId,
+                                slug,
+                                team.getDisplayName(),
+                                team.getAccountType(),
+                                null,
+                                Set.of(WorkspaceRole.ADMIN),
+                                team.getKind());
+                        WorkspaceContextHolder.setContext(context);
+                        WorkspaceElevationContext.set(
+                                workspaceId,
+                                new EmergencyVisitDTO(
+                                        route.getGrantId(),
+                                        route.getOrganizationId(),
+                                        route.getOrganizationName(),
+                                        route.getExpiresAt()));
+                        auditLog.elevatedAccess(account, workspaceId);
+                        chain.doFilter(request, response);
+                        return null;
+                    }));
+        } catch (IOException | ServletException | RuntimeException error) {
+            throw error;
+        } catch (Exception error) {
+            throw new ServletException(error);
+        } finally {
+            WorkspaceContextHolder.clearContext();
+            WorkspaceElevationContext.clear();
+            CurrentScmIdentityHolder.clear();
+        }
     }
 
-    /** Whether the workspace is the one that the host's authenticator verified, active, and the account still a member. */
     private boolean hostWorkspaceStands(AccountPrincipal host, @Nullable Workspace workspace) {
         return workspace != null
                 && workspace.getId().equals(host.verifiedWorkspaceId())

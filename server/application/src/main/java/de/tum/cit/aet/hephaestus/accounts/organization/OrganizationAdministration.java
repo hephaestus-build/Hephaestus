@@ -4,11 +4,14 @@ import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider.ProviderType;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderService;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRoleHold;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.organization.OrganizationAdminController.ChangeOrganizationRequestDTO;
 import de.tum.cit.aet.hephaestus.accounts.organization.OrganizationAdminController.PendingFirstAdminDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import java.time.Clock;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -32,6 +35,53 @@ class OrganizationAdministration {
     private final OrganizationRows rows;
     private final TransactionTemplate transactions;
     private final AuthEventLogger audit;
+    private final AccountRoleHold roles;
+    private final Clock clock;
+
+    @Transactional
+    public Organization change(long actor, long id, ChangeOrganizationRequestDTO command) {
+        var current = requireFirstHost();
+        var first = organizations.findByFirstTrue().orElseThrow();
+        if (first.getId() != current.id()
+                || !first.getHost().equals(current.host())
+                || roles.hold(actor) != AccountRoleHold.HeldRole.INSTANCE_ADMIN) {
+            throw new AccessDeniedException("Only an instance admin can change an organization.");
+        }
+        var target = organizations.lockById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        if (target.getVersion() != command.version()) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "The organization changed. Reload the page and try again.");
+        }
+        try {
+            switch (command.action()) {
+                case RENAME -> {
+                    var name = command.name();
+                    if (name == null || name.isBlank())
+                        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a name for the organization.");
+                    if (target.getName().equals(name.strip())) return target;
+                    target.rename(name);
+                }
+                case SUSPEND -> target.suspend();
+                case RESUME -> target.resume();
+                case REQUEST_ERASURE -> target.requestErasure(clock.instant());
+                case CANCEL_ERASURE -> target.cancelErasure(clock.instant());
+            }
+        } catch (IllegalStateException refused) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "This change is unavailable for the organization in its current state.",
+                    refused);
+        }
+        organizations.flush();
+        if (!audit.event(AuthEvent.EventType.ORGANIZATION_CHANGED, AuthEvent.Result.SUCCESS)
+                .actingAccount(actor)
+                .details("{\"organizationId\":" + id + ",\"action\":\"" + command.action() + "\"}")
+                .recordNowInCurrentTransaction()) {
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE, "We could not record the change. Try again.");
+        }
+        return target;
+    }
 
     @Transactional(readOnly = true)
     public Page<Organization> list(int page, int size) {
@@ -53,23 +103,24 @@ class OrganizationAdministration {
         var install = providers.prepareFirstSignIn(signIn);
         long id = rows.nextId();
         var target = new OrganizationContext(id, host, false);
-        return target.enrollFromFirstHost(() -> Objects.requireNonNull(transactions.execute(status -> {
-            var first = organizations.findByFirstTrue().orElseThrow();
-            if (current.id() != first.getId() || !current.host().equals(first.getHost()))
-                throw new AccessDeniedException("Open the first organization to manage the instance.");
-            if (organizations.overlaps(host)) {
-                throw new ResponseStatusException(
-                        HttpStatus.CONFLICT,
-                        "Choose a host that is separate from the other organizations’ passkey domains.");
-            }
-            rows.insert(id, name.strip(), host);
-            recordAssignment(actor, true);
-            var provider = install.install(
-                    (type, url) -> servers.createIdentityProvider(IdentityProviderType.valueOf(type), url));
-            rows.designate(provider.getServerId(), subject);
-            recordLocal(AuthEvent.EventType.ORGANIZATION_CREATED);
-            return organizations.findById(id).orElseThrow();
-        })));
+        return target.fromFirstHost()
+                .call(() -> Objects.requireNonNull(transactions.execute(status -> {
+                    var first = organizations.findByFirstTrue().orElseThrow();
+                    if (current.id() != first.getId() || !current.host().equals(first.getHost()))
+                        throw new AccessDeniedException("Open the first organization to manage the instance.");
+                    if (organizations.overlaps(host)) {
+                        throw new ResponseStatusException(
+                                HttpStatus.CONFLICT,
+                                "Choose a host that is separate from the other organizations’ passkey domains.");
+                    }
+                    rows.insert(id, name.strip(), host);
+                    recordAssignment(actor, true);
+                    var provider = install.install(
+                            (type, url) -> servers.createIdentityProvider(IdentityProviderType.valueOf(type), url));
+                    rows.designate(provider.getServerId(), subject);
+                    recordLocal(AuthEvent.EventType.ORGANIZATION_CREATED);
+                    return organizations.findById(id).orElseThrow();
+                })));
     }
 
     private static void requireSubject(ProviderType type, String subject) {
@@ -89,13 +140,14 @@ class OrganizationAdministration {
 
     public Optional<PendingFirstAdminDTO> pending(long id) {
         return target(id)
-                .enrollFromFirstHost(
-                        () -> Objects.requireNonNull(transactions.execute(status -> rows.pendingServer())));
+                .fromFirstHost()
+                .call(() -> Objects.requireNonNull(transactions.execute(status -> rows.pendingServer())));
     }
 
     public void assign(long actor, long id, String subject) {
         target(id)
-                .enrollFromFirstHost(() -> transactions.execute(status -> {
+                .fromFirstHost()
+                .call(() -> transactions.execute(status -> {
                     var pending = rows.pendingServer().orElseThrow(OrganizationAdministration::alreadyAssigned);
                     requireSubject(pending.type(), subject);
                     recordAssignment(actor, false);

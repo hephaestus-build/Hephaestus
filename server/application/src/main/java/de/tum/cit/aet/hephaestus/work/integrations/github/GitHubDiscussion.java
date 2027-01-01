@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.work.ItemMembers;
 import de.tum.cit.aet.hephaestus.work.ItemMembers.Member;
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubSelection.Work;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.ProviderReadFailure;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -26,7 +27,6 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
-import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 /** GitHub assigns review replies and issue comments independent numbers. Match only within the selected item. */
 @Component
@@ -121,23 +121,15 @@ public class GitHubDiscussion {
         try {
             return read(work, address).open(address);
         } catch (RuntimeException failure) {
-            return gap(failure);
+            return ProviderReadFailure.gap(failure);
         }
-    }
-
-    private static Gap gap(RuntimeException failure) {
-        return failure instanceof SecurityException
-                        || failure instanceof WebClientResponseException.Forbidden
-                        || failure instanceof WebClientResponseException.Unauthorized
-                ? Gap.REFUSED
-                : Gap.UNAVAILABLE;
     }
 
     Candidates search(Work work, Search search) {
         try {
             return read(work, search.root()).search(search);
         } catch (RuntimeException failure) {
-            return new Candidates(List.of(), Optional.of(gap(failure)), Optional.empty(), Optional.empty());
+            return new Candidates(List.of(), Optional.of(ProviderReadFailure.gap(failure)), Optional.empty(), Optional.empty());
         }
     }
 }

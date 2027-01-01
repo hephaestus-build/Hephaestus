@@ -353,7 +353,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
 
     @Test
     void shouldSaveBothAuthorsOfTwoPracticesOnOneThreadAndReadEachAuthorsOwnAnswers() {
-        var kind = new ItemKind("chat.thread");
+        var kind = new ItemKind("slack.thread");
         var definition = DefinitionTestFixtures.definition(kind, "Discuss the decision", "Explain the decision.", null);
         var thread = data.scenario(kind, definition);
         long ws = thread.workspace().getId();
@@ -397,7 +397,7 @@ class CheckAdmissionIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"chat.thread", "outline.document"})
+    @ValueSource(strings = {"slack.thread", "outline.document"})
     void shouldKeepOtherSourceContractsWithoutMaterializingTheirCurrentSource(String kind) {
         var selected = new ItemKind(kind);
         long ws = scenario.workspace().getId();

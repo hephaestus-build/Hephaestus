@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel.PauseReason;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
@@ -48,9 +49,9 @@ public class SlackChannelLifecycleService {
      * longer in the channel it stops receiving messages, so an {@code ACTIVE} channel must pause — otherwise the
      * admin UI keeps reporting "monitoring on" for a channel nothing is being read from.
      */
-    public void onBotRemoved(String teamId, JsonNode event, EventSteps attempt) {
+    public void onBotRemoved(Receiver receiver, String teamId, JsonNode event, EventSteps attempt) {
         withChannel(
-                teams.findWorkspaceId(teamId),
+                active(receiver, teamId),
                 event,
                 (workspaceId, channelId) -> consentService.pauseForPlatformEvent(
                         workspaceId,
@@ -62,9 +63,9 @@ public class SlackChannelLifecycleService {
     }
 
     /** {@code channel_archive} / {@code group_archive}: an archived channel receives no further messages. */
-    public void onArchived(String teamId, JsonNode event, EventSteps attempt) {
+    public void onArchived(Receiver receiver, String teamId, JsonNode event, EventSteps attempt) {
         withChannel(
-                teams.findWorkspaceId(teamId),
+                active(receiver, teamId),
                 event,
                 (workspaceId, channelId) -> consentService.pauseForPlatformEvent(
                         workspaceId, channelId, occurredAt(event), PauseReason.ARCHIVED, "channel archived", attempt));
@@ -75,9 +76,12 @@ public class SlackChannelLifecycleService {
      * leave a zombie allow-list row and lingering thread-aggregate PII. The data of a removed app is stored until its
      * erasure date, so a deletion that Slack sent before the removal erases it too.
      */
-    public void onDeleted(String teamId, JsonNode event, Instant erasedAt, EventSteps attempt) {
+    public void onDeleted(Receiver receiver, String teamId, JsonNode event, Instant erasedAt, EventSteps attempt) {
         withChannel(
-                history.findStoredWorkspaceId(teamId),
+                history.findStored(receiver.workspaceId()).stream()
+                        .filter(team -> team.teamId().equals(teamId) && team.connectionId() == receiver.connectionId())
+                        .map(team -> team.workspaceId())
+                        .findFirst(),
                 event,
                 (workspaceId, channelId) -> consentService.revokeForPlatformEvent(
                         workspaceId, channelId, erasedAt, "channel deleted in Slack", attempt));
@@ -87,8 +91,8 @@ public class SlackChannelLifecycleService {
      * {@code channel_rename} / {@code group_rename}: heal the stale {@code channel_name} so the admin UI and audit
      * trail do not show a name Slack no longer uses. Not a consent transition.
      */
-    public void onRenamed(String teamId, JsonNode event, EventSteps attempt) {
-        Optional<Long> workspaceId = teams.findWorkspaceId(teamId);
+    public void onRenamed(Receiver receiver, String teamId, JsonNode event, EventSteps attempt) {
+        Optional<Long> workspaceId = active(receiver, teamId);
         if (workspaceId.isEmpty()) {
             return;
         }
@@ -104,6 +108,13 @@ public class SlackChannelLifecycleService {
     @FunctionalInterface
     private interface ChannelAction {
         void apply(long workspaceId, String channelId);
+    }
+
+    private Optional<Long> active(Receiver receiver, String teamId) {
+        return teams.findActive(receiver.workspaceId())
+                .filter(team ->
+                        team.teamId().equals(teamId) && team.connection().connectionId() == receiver.connectionId())
+                .map(team -> receiver.workspaceId());
     }
 
     private void withChannel(Optional<Long> workspaceId, JsonNode event, ChannelAction action) {

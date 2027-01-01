@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.ToolRows;
@@ -40,7 +41,8 @@ class ItemPreviewAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private ConnectionRepository connections;
 
     @Autowired
-    private JdbcTemplate jdbc;
+    @FixtureSql.Rows
+    private JdbcTemplate fixtureRows;
 
     @ParameterizedTest
     @EnumSource(Tool.class)
@@ -77,7 +79,7 @@ class ItemPreviewAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
     /** Both connections are active and each gives the reader the work by itself. */
     private Work readThroughTwoConnections(Tool tool) {
         boolean gitHub = tool == Tool.GITHUB;
-        var rows = new ToolRows(jdbc);
+        var rows = new ToolRows(fixtureRows);
         var provider = gitHub ? ensureGitHubProvider() : ensureGitLabProvider();
         long server = Objects.requireNonNull(provider.getId());
         var reader = userRepository.save(TestUserFactory.createUser(740_001L, "preview-reader", provider));

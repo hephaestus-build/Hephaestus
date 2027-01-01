@@ -242,6 +242,13 @@ class AdminActionTest extends BaseUnitTest {
                         null,
                         "{'engaged':true}"),
                 new Entry(
+                        new AdminAction.EmergencyAccessChanged(42, 7, 86, true),
+                        "EMERGENCY_ACCESS_CHANGED",
+                        Write.IMMEDIATE,
+                        null,
+                        7L,
+                        "{'grantId':86,'started':true}"),
+                new Entry(
                         new AdminAction.EmergencyStopChanged(true),
                         "EMERGENCY_STOP_CHANGED",
                         Write.INDEPENDENT,
@@ -315,9 +322,9 @@ class AdminActionTest extends BaseUnitTest {
         SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
         var settings = mock(ConfigAuditEventRepository.class);
         var writer = mock(AuthEventWriter.class);
-        var actions = new AdminActionRecorder(new AuthEventLogger(writer, _ -> false), JSON);
-        AuditLog log = new ConfigAuditRecorder(
-                settings, Clock.systemUTC(), _ -> false, Optional.of(actions), Optional.empty());
+        var actions = new AdminActionRecorder(new AuthEventLogger(writer, _ -> null), JSON);
+        AuditLog log =
+                new ConfigAuditRecorder(settings, Clock.systemUTC(), _ -> null, Optional.of(actions), Optional.empty());
         var data = ArgumentCaptor.forClass(AuthEventData.class);
         switch (entry.write()) {
             case INDEPENDENT -> when(writer.write(data.capture())).thenReturn(true);
@@ -346,7 +353,7 @@ class AdminActionTest extends BaseUnitTest {
                 .getBody();
         assertThat(csv)
                 .endsWith(
-                        "\"%s\",\"%s\",\"SUCCESS\",\"%s\",\"\",\"\",\"42\",\"\",\"\",\"\",\"%s\",\"\",\"\",\"%s\",\"false\"\n"
+                        "\"%s\",\"%s\",\"SUCCESS\",\"%s\",\"\",\"\",\"42\",\"\",\"\",\"\",\"%s\",\"\",\"\",\"%s\",\"false\",\"\"\n"
                                 .formatted(
                                         NOW,
                                         entry.type(),

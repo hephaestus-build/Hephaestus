@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { asRecord, asString } from "../lib/json.ts";
 import {
 	directMessageEvent,
+	registerSlackApp,
 	installCookie,
 	installState,
 	slackSignature,
@@ -21,12 +22,13 @@ const slackId = (kind: "T" | "U" | "D" | "Ev") =>
  * the app, and how they write in it. When nothing holds the instance, Hephaestus answers a message with the request to sign in.
  */
 export async function connectSlack(owner: Person, place: string) {
-	const secret = process.env.SLACK_SIGNING_SECRET;
-	assert.ok(
-		secret !== undefined,
-		"SLACK_SIGNING_SECRET is the secret that the server of this suite has",
-	);
 	const team = slackId("T");
+	const app = `A${team.slice(1)}`;
+	const { registration, signingSecret: secret } = await registerSlackApp(
+		async (method, path, body) => owner.json(method, path, body),
+		place,
+		app,
+	);
 	const started = asRecord(
 		await owner.json("POST", `${place}/connections`, { kind: "SLACK" }),
 		"the start of the install",
@@ -44,6 +46,7 @@ export async function connectSlack(owner: Person, place: string) {
 	const write = async (text: string) => {
 		const now = Date.now();
 		const body = directMessageEvent({
+			app,
 			team,
 			user,
 			channel,
@@ -52,7 +55,7 @@ export async function connectSlack(owner: Person, place: string) {
 			eventId: slackId("Ev"),
 		});
 		const seconds = Math.floor(now / 1000);
-		const { status } = await fetch(`${SERVER_URL}/webhooks/slack`, {
+		const { status } = await fetch(`${SERVER_URL}/webhooks/slack/${registration}`, {
 			method: "POST",
 			headers: {
 				"content-type": "application/json",

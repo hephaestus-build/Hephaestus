@@ -92,8 +92,9 @@ class MembershipDecisions {
                 && !workspace.isPersonal()
                 && SecurityUtils.isSuperAdmin()
                 && WorkspaceElevationContext.isElevated(workspace.getId())
-                && accounts.activeInstanceAdmin(accountId).orElse(false)
-                && memberships.holdEmergencyAccess(workspace.getId(), accountId).isPresent()) {
+                && memberships
+                        .holdEmergencyAccess(workspace.getId(), accountId)
+                        .equals(WorkspaceElevationContext.grant(workspace.getId()))) {
             roles = Set.of(Membership.WorkspaceRole.ADMIN);
         }
         return new MembershipRequest.Actor(accountId, WorkspaceAdmission.managedRoles(roles));

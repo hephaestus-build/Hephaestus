@@ -12,6 +12,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncPhase;
@@ -846,8 +847,14 @@ class GitHubHistoricalBackfillServiceTest extends BaseUnitTest {
 
             when(syncTargetProvider.getSyncSessions(IntegrationKind.GITHUB)).thenReturn(List.of(session1, session2));
             // Rate limit is always checked per scope; stub above threshold to reach per-repo iteration
-            when(graphQlClientProvider.getRateLimitRemaining(SCOPE_ID)).thenReturn(5000);
-            when(graphQlClientProvider.getRateLimitRemaining(scopeId2)).thenReturn(5000);
+            when(graphQlClientProvider.getRateLimitRemaining(SCOPE_ID)).thenAnswer(invocation -> {
+                assertThat(OrganizationJobs.currentWorkspace()).contains(SCOPE_ID);
+                return 5000;
+            });
+            when(graphQlClientProvider.getRateLimitRemaining(scopeId2)).thenAnswer(invocation -> {
+                assertThat(OrganizationJobs.currentWorkspace()).contains(scopeId2);
+                return 5000;
+            });
 
             BackfillCycleResult result = service.runBackfillCycle();
 
