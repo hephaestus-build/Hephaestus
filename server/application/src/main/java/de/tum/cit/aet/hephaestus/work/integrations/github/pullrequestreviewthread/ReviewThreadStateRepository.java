@@ -33,9 +33,10 @@ interface ReviewThreadStateRepository extends Repository<PullRequestReviewThread
     @Query(value = """
         SELECT i.workspace_id AS workspaceId,i.id AS itemId,t.node_id AS threadRef,r.native_id AS resolvedBy,
           (SELECT s.native_id FROM "user" s WHERE s.id=CAST(:actorUserId AS BIGINT)) AS sender FROM item i
-        JOIN github.review_thread t ON t.pull_request_id=i.source_id AND t.id=:threadId
+        JOIN github.pull_request pr ON pr.provider_id=i.server_id AND CAST(pr.native_id AS text)=i.native_id
+        JOIN github.review_thread t ON t.pull_request_id=pr.id AND t.id=:threadId
         LEFT JOIN "user" r ON r.id=t.resolved_by_id
-        WHERE i.kind='scm.pull_request' AND t.node_id IS NOT NULL
+        WHERE i.kind='github.pull_request' AND i.removed_at IS NULL AND t.node_id IS NOT NULL
         """, nativeQuery = true)
     List<ThreadRow> find(@Param("threadId") long threadId, @Param("actorUserId") @Nullable Long actorUserId);
 
@@ -48,8 +49,9 @@ interface ReviewThreadStateRepository extends Repository<PullRequestReviewThread
     /** The mirrored threads named by {@code threadRefs} on the workspace's pull and merge request items. */
     @Query(value = """
         SELECT t.node_id AS threadRef, t.state = 'RESOLVED' AS resolved FROM item i
-        JOIN github.review_thread t ON t.pull_request_id = i.source_id
-        WHERE i.workspace_id = :workspaceId AND i.id IN (:itemIds) AND i.kind = 'scm.pull_request'
+        JOIN github.pull_request pr ON pr.provider_id=i.server_id AND CAST(pr.native_id AS text)=i.native_id
+        JOIN github.review_thread t ON t.pull_request_id=pr.id
+        WHERE i.workspace_id = :workspaceId AND i.id IN (:itemIds) AND i.kind = 'github.pull_request' AND i.removed_at IS NULL
           AND t.node_id IN (:threadRefs) AND t.state IS NOT NULL
           AND (EXISTS (SELECT 1 FROM github.review_comment c WHERE c.thread_id = t.id)
             OR NOT EXISTS (

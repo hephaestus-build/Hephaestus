@@ -211,7 +211,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
                         existing.getUpdatedAt(),
                         dto.updatedAt());
                 // GitHub's id of the pull request does not age: an older payload still carries it.
-                boolean identityChanged = supplyNativeId(existing, dbId);
+                boolean identityChanged = existing.identify(dbId,dto.nodeId());
                 boolean sameVersion = !ProviderStateVersion.isOlder(dto.updatedAt(), existing.getUpdatedAt());
                 boolean changed = sameVersion && updateReviewRequests(dto, existing, providerId, context.observedAt());
                 changed |= sameVersion && applySyncOnlyFacts(dto, existing);
@@ -283,7 +283,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
         PullRequest pr = result.stored();
 
         // A write that the stored version refused did not bring the id to a row that a comment stored.
-        boolean identityChanged = supplyNativeId(pr, dbId);
+        boolean identityChanged = pr.identify(dbId,dto.nodeId());
         if (!result.applied()) {
             if (identityChanged) pr = pullRequestRepository.save(pr);
             if (opening) offerOpening(pr, context);
@@ -404,13 +404,6 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
             case "reopened" -> ScmEventIdentity.transition(pullRequestId, "reopened", dto.updatedAt());
             default -> null;
         };
-    }
-
-    /** A comment can store the pull request first, and it does not carry the id of the pull request. */
-    private static boolean supplyNativeId(PullRequest pr, long nativeId) {
-        if (pr.getNativeId() != null) return false;
-        pr.setNativeId(nativeId);
-        return true;
     }
 
     /**

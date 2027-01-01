@@ -40,13 +40,11 @@ public final class GitLabMergeRequestFacts {
             int iid) {
         public Request {
             var connection = project.connection();
-            if (item.sourceId() == null
-                    || item.parentId() == null
-                    || readerId <= 0
+            if (readerId <= 0
                     || mergeRequestId <= 0
                     || iid <= 0
                     || project.nativeId() <= 0
-                    || !item.kind().equals(ScmItemEvents.PULL_REQUEST)
+                    || !item.kind().isChange()
                     || item.workspaceId() != connection.workspaceId()
                     || !Long.valueOf(connection.connectionId()).equals(item.connectionId())
                     || !IntegrationKind.GITLAB.name().equals(item.sourceTool())

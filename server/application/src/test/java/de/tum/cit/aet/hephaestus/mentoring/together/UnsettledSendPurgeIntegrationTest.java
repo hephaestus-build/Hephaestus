@@ -6,7 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans.ProblemUpdate;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends.Send;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -47,10 +49,9 @@ class UnsettledSendPurgeIntegrationTest extends AbstractWorkspaceIntegrationTest
         author = accountId(person);
         workspace = createWorkspace("purge-send", "Purge", "purge-send-org", AccountType.ORG, person);
         ws = workspace.getId();
-        item = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id, kind, source_tool, source_id) VALUES (?, 'scm.pull_request', 'GITHUB', 7001) RETURNING id",
-                Long.class,
-                ws));
+        var selectedKind = new ItemKind(ItemKind.GITHUB_PULL_REQUEST);
+        item = WorkFixtures.supply(ws, WorkFixtures.active(ws, selectedKind), selectedKind, "7001", null)
+                .itemId();
         var entry = new EntryKey(UUID.randomUUID(), People.person(author), Place.WORK);
         plans.reviewCompleted(
                 ws,
