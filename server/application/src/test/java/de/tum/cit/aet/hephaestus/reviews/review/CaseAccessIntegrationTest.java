@@ -91,7 +91,7 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest {
             """, pullRequest);
         var pinned = items.pin(item, null);
         fixtureRows.update(
-                "UPDATE github.connected_repository SET repository_visibility_confirmed_at=now(), public_check_at=now(), "
+                "UPDATE github.connected_repository SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
                         + WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
                 ws);
         var nativeId = Objects.requireNonNull(fixtureRows.queryForObject(
@@ -215,13 +215,13 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldPauseWhileTheAdminHasNoConfirmedRepositoryAccess() {
         fixtureRows.update(
-                "UPDATE github.connected_repository SET public_check_at=NULL,repository_visibility_confirmed_at=NULL WHERE workspace_id=?",
+                "UPDATE github.connected_repository SET public_observation_at=NULL,repository_visibility_confirmed_at=NULL WHERE workspace_id=?",
                 item.workspaceId());
         assertThat(decision()).isEqualTo(Access.PAUSED);
         ScheduledLocks.free(jdbc, CaseRetention.class, "purge");
         retention.purge();
         fixtureRows.update(
-                "UPDATE github.connected_repository SET public_check_at=now(),repository_visibility_confirmed_at=now() WHERE workspace_id=?",
+                "UPDATE github.connected_repository SET public_observation_at=now(),repository_visibility_confirmed_at=now() WHERE workspace_id=?",
                 item.workspaceId());
         assertThat(decision()).isEqualTo(Access.AVAILABLE);
         assertThat(PostgreSQLTestContainer.ownerJdbc()

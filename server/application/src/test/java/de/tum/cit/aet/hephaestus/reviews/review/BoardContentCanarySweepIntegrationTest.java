@@ -1427,7 +1427,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                 course, accounts.findById(plain).orElseThrow(), base.practice(), base.item()));
         long connectionId = Objects.requireNonNull(work.item().getActingConnectionId());
         jdbc.update(
-                "UPDATE github.connected_repository SET repository_visibility_confirmed_at=now(), public_check_at=now(), "
+                "UPDATE github.connected_repository SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
                         + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=? AND connection_id=?",
                 ws,
                 connectionId);

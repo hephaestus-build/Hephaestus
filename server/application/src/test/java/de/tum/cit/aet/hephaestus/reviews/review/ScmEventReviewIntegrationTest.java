@@ -5654,7 +5654,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 ? "gitlab.connected_project"
                 : "github.connected_repository";
         jdbc.update(
-                "UPDATE " + connected + " SET repository_visibility_confirmed_at=now(), public_check_at=now(), "
+                "UPDATE " + connected + " SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
                         + WorkspaceTestFixtures.withCurrentAccess(connected)
                         + " WHERE workspace_id=? AND connection_id=?",
                 item.workspaceId(),

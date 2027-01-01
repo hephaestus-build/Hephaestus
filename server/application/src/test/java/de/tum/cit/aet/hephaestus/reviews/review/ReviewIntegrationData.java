@@ -43,6 +43,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
+import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -70,6 +71,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestComponent;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -91,8 +93,14 @@ public class ReviewIntegrationData {
     private final ReviewItemRepository reviewItems;
     private final StoredChecks stored;
     private final CheckMarkRepository marks;
-    private final JdbcClient jdbc;
-    private final JdbcTemplate jdbcTemplate;
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcClient jdbc;
+
+    @Autowired
+    @FixtureSql.Rows
+    private JdbcTemplate jdbcTemplate;
+
     private final JsonMapper json;
     private final ProductItemQuery productItems;
     private final ItemDescriptorRegistry descriptors;
