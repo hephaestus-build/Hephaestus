@@ -10,7 +10,7 @@ import { context as figmaWords } from "@/integrations/figma/declaration/context"
 import { context as githubWords } from "@/integrations/github/declaration/context";
 import { context as gitlabWords } from "@/integrations/gitlab/declaration/context";
 import { context as outlineWords } from "@/integrations/outline/declaration/context";
-import { context as slackWords } from "@/integrations/slack/context";
+import { context as slackWords } from "@/integrations/slack/declaration/context";
 import { issue, notes, thread } from "@/stories/integrations/examples";
 import { exampleReference as ref } from "@/stories/integrations/test-data";
 import { daysBefore, hoursBefore, minutesBefore } from "@/stories/story-clock";

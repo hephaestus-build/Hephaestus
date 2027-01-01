@@ -3,8 +3,8 @@ import {
 	type LibraryAdapter,
 } from "@/domain/integrations/contract/define-integration";
 import { columns } from "@/domain/items/work-columns";
+import { activityNouns } from "./declaration/vocabulary";
 import { tool } from "./tool";
-import { activityNouns } from "./vocabulary";
 
 export const adapter = {
 	...tool,
