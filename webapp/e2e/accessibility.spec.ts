@@ -6,7 +6,6 @@ import type { JSHandle, Page } from "@playwright/test";
 import { accountRow, expect, motionEnded, test as base } from "./fixtures";
 import { tabTo, walkTabOrder } from "./keyboard.ts";
 import { startPairing } from "./pairing.ts";
-import { answerGetStarted } from "./screenshots/first-visit.ts";
 import { settled } from "./screenshots/settled.ts";
 
 /**
@@ -115,22 +114,6 @@ const publicTest = base.extend({
 const signedInTest = base.extend({
 	colorScheme: "light",
 	storageState: async ({ adminSession }, use) => use(adminSession),
-	// A returning reader, who hid Get started, so a scan or a Tab walk meets the page itself.
-	context: async ({ context }, use) => {
-		await answerGetStarted(context, { hidden: true });
-		await use(context);
-		await context.unrouteAll({ behavior: "ignoreErrors" });
-	},
-});
-/** A reader on their first visit, who did not hide Get started. */
-const firstVisitTest = base.extend({
-	colorScheme: "light",
-	storageState: async ({ adminSession }, use) => use(adminSession),
-	context: async ({ context }, use) => {
-		await answerGetStarted(context, { hidden: false });
-		await use(context);
-		await context.unrouteAll({ behavior: "ignoreErrors" });
-	},
 });
 
 async function pairingPath(): Promise<string> {
@@ -373,13 +356,11 @@ base.describe("keyboard", () => {
 		},
 	);
 
-	firstVisitTest(
-		"a first visit opens nothing by itself, and the example of feedback passes axe and works by keyboard",
+	signedInTest(
+		"the example of feedback passes axe and works by keyboard, also from its earlier address in a workspace",
 		async ({ page }) => {
-			await open(page, "/w/e2e/practices");
-			await expect(page.getByRole("dialog", { name: "Get started" })).toHaveCount(0);
-
 			await open(page, "/w/e2e/example");
+			await expect(page).toHaveURL(/\/example$/u);
 			await expect(
 				page.getByRole("region", { name: "This is an example, not your work" }),
 			).toBeVisible();

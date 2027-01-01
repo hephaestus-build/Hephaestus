@@ -134,7 +134,7 @@ function mountScm(connectionId?: number) {
 
 const acme = { path: { workspaceSlug: "acme" } };
 
-it("pauses a project, and Get started reads the setup again", async () => {
+it("pauses a project, and the setup summary is read again", async () => {
 	serveGitLab();
 	const sent: unknown[] = [];
 	const paused = { ...PROJECT, state: "paused", can: ["resume", "end"] };
@@ -236,7 +236,7 @@ it("reads every page of GitLab's projects and sends each chosen one with its pat
 });
 
 describe("disconnect", () => {
-	it("has Get started read the workspace setup and its provider again after GitLab disconnects", async () => {
+	it("reads the workspace setup and its provider again after GitLab disconnects", async () => {
 		serveGitLab();
 		server.use(
 			http.delete("*/workspaces/acme/connections/7", () => new HttpResponse(null, { status: 204 })),
@@ -251,7 +251,7 @@ describe("disconnect", () => {
 		});
 
 		await screen.findByText("GitLab disconnected");
-		// Get started names the missing part from the workspace list, so both reads start again.
+		// The setup summary names the missing part from the workspace list, so both reads start again.
 		expect(invalidate).toHaveBeenCalledWith({ queryKey: getWorkspaceSetupQueryKey(acme) });
 		expect(invalidate).toHaveBeenCalledWith({ queryKey: listWorkspacesQueryKey() });
 	});

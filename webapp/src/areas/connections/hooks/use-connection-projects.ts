@@ -29,7 +29,7 @@ interface Target {
 	active: boolean;
 	/** A sync that runs changes the states, so the list reads quickly until it ends. */
 	syncing: boolean;
-	/** A step changes what the sync status, the history and Get started show. */
+	/** A step changes what the sync status, the history and the setup summary show. */
 	onChanged: () => void;
 }
 

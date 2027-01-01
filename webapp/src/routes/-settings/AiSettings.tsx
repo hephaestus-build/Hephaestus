@@ -34,7 +34,7 @@ export function AiSettings({ returnTo }: SettingsPaneProps) {
 		void queryClient.invalidateQueries({ queryKey: memberOnboardingQueryScope() });
 		// The choice decides whether Hephaestus can answer outside a workspace.
 		void queryClient.invalidateQueries({ queryKey: getPersonalAiReadinessQueryKey({}) });
-		// Practices says whether a review waits for the choice, and Get started reads it.
+		// Practices says whether a review waits for the choice.
 		void queryClient.invalidateQueries({ queryKey: practiceProfileOverviewQueryScope() });
 	};
 	const aiChoiceMutation = useMutation({

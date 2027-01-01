@@ -19,7 +19,6 @@ import { problemType, type ProblemTypeSlug } from "@/lib/problem-detail";
 import { expect, loginAsDevAdmin, test } from "./fixtures.ts";
 import { expectFits, expectTabOrder, tabTo } from "./keyboard.ts";
 import { startPairing } from "./pairing.ts";
-import { answerGetStarted } from "./screenshots/first-visit.ts";
 import { settled } from "./screenshots/settled.ts";
 import { E2E_API_URL } from "./urls.ts";
 
@@ -27,8 +26,6 @@ const DESKTOP = { width: 1280, height: 720 };
 const PHONE = { width: 320, height: 640 };
 
 test.use({ colorScheme: "light", reducedMotion: "reduce", viewport: DESKTOP });
-
-test.beforeEach(async ({ context }) => answerGetStarted(context, { hidden: true }));
 
 test.afterEach(async ({ context }) => context.unrouteAll({ behavior: "ignoreErrors" }));
 

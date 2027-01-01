@@ -13,7 +13,7 @@ import { FeedbackExamplePage, type FeedbackExampleView } from "./FeedbackExample
 const EXAMPLE = feedbackExample(new Date(STORY_NOW));
 
 /**
- * A made-up piece of feedback that a new member follows before their own first review: the card, the
+ * A made-up piece of feedback that a visitor follows from the start page: the card, the
  * review behind it with the lines it cites, and the revised work. The route gives each view its own
  * address; here a story's state stands in for it. It has no loading or error state: the example is
  * the page's own data, and it reads nothing.
@@ -71,52 +71,6 @@ export const Card = meta.story({
 			"href",
 			"#leave",
 		);
-	},
-});
-
-export const GitLab = meta.story({
-	args: {
-		example: feedbackExample(new Date(STORY_NOW), [
-			{
-				kind: "gitlab.merge_request",
-				provider: "GITLAB",
-				name: { one: "merge request", many: "merge requests" },
-			},
-		]),
-	},
-	play: async ({ canvas }) => {
-		const explanation = canvas.getByText(/fixed the coupon check/u);
-		await expect(explanation).toBeVisible();
-		await expect(explanation).toHaveTextContent(/!28 fixed.*!34 fixed/u);
-		await expect(canvas.getByText("Recurring in two merge requests")).toBeVisible();
-	},
-});
-
-/** The site is already known while the workspace loads the list of work kinds. */
-export const GitLabEvidence = meta.story({
-	args: {
-		view: "evidence",
-		example: feedbackExample(
-			new Date(STORY_NOW),
-			[],
-			[
-				{
-					availability: "AVAILABLE",
-					kind: "site",
-					id: "gitlab-shop",
-					origin: { provider: "GITLAB", name: "GitLab", sourceKey: "gitlab-shop" },
-					noun: { one: "site", many: "sites" },
-					title: "GitLab",
-				},
-			],
-		),
-	},
-	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByRole("heading", { name: "What the review found on !34" }),
-		).toBeVisible();
-		await expect(canvas.getByText(/A made-up merge request/u)).toBeVisible();
-		await expect(canvas.queryByText(/pull request|#34/u)).toBeNull();
 	},
 });
 

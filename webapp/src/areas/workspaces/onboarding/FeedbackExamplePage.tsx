@@ -43,7 +43,7 @@ export interface FeedbackExamplePageProps {
 }
 
 /**
- * A made-up piece of feedback that a new member can follow before their own first review: the card,
+ * A made-up piece of feedback that a visitor can follow without an account: the card,
  * the review behind it with the lines it cites, and the revised work. It shows the real feedback
  * components, says on every view that it is an example, and has no control that saves or sends
  * anything: the card draws no rating, and no piece of work has an address.

@@ -117,7 +117,7 @@ describe("usePracticeReviewSettingsMutation", () => {
 		expect(invalidate).toHaveBeenCalledWith({ queryKey });
 	});
 
-	it("has Get started read the workspace setup again after a saved review scope", async () => {
+	it("reads the workspace setup again after a saved review scope", async () => {
 		const client = createClient();
 		client.setQueryData(queryKey, settings);
 		const invalidate = vi.spyOn(client, "invalidateQueries");

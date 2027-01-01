@@ -43,7 +43,7 @@ const shots: Shot[] = [
 	{
 		page: "getting-started",
 		name: "ai-choice",
-		// Show all three choices and the models, and end above "Get started".
+		// Show all three choices and the models.
 		viewport: { ...VIEWPORT, height: 784 },
 		inView: (page) =>
 			page.getByRole("radiogroup", {
@@ -128,7 +128,7 @@ const shots: Shot[] = [
 	{
 		page: "practice-feedback-example",
 		name: "card",
-		route: `/w/${WORKSPACE}/example`,
+		route: "/example",
 		role: "MEMBER",
 		ready: (page) => page.getByRole("heading", { level: 2, name: "The feedback card" }),
 	},
@@ -136,7 +136,7 @@ const shots: Shot[] = [
 		page: "practice-feedback-example",
 		name: "evidence",
 		viewport: { ...VIEWPORT, height: 740 },
-		route: `/w/${WORKSPACE}/example?view=evidence`,
+		route: "/example?view=evidence",
 		role: "MEMBER",
 		ready: (page) => page.getByRole("heading", { level: 2, name: /^What the review found/u }),
 		// The page tells the reader to read the cited lines, so the image shows them.
@@ -146,7 +146,7 @@ const shots: Shot[] = [
 		page: "practice-feedback-example",
 		name: "revision",
 		viewport: { ...VIEWPORT, height: 740 },
-		route: `/w/${WORKSPACE}/example?view=revision`,
+		route: "/example?view=revision",
 		role: "MEMBER",
 		ready: (page) => page.getByRole("heading", { level: 2, name: /^The revised work/u }),
 		inView: (page) => page.getByRole("figure", { name: /total\.test\.ts/u }).first(),

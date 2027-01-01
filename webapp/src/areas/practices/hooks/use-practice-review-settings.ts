@@ -54,7 +54,7 @@ export function usePracticeReviewSettingsMutation(
 				return;
 			}
 			void queryClient.invalidateQueries({ queryKey: settingsQueryKey });
-			// Review scope decides whether Get started still asks an admin to set up the workspace.
+			// Review scope decides whether the setup summary still has an open step.
 			void queryClient.invalidateQueries({
 				queryKey: getWorkspaceSetupQueryKey({ path: { workspaceSlug } }),
 			});

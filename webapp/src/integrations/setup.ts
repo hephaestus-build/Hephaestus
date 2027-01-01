@@ -91,7 +91,7 @@ interface SourceSettings {
 	syncProgress?: boolean;
 }
 
-/** Get started has no catalog. Settings can also supply the connection's own scope words. */
+/** Settings can also supply the connection's own scope words. */
 export function workSourceSettings(provider: string, scope?: ScopeWords): SourceSettings {
 	const setup = setupByProvider.get(provider);
 	if (!setup) {

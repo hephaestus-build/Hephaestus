@@ -1,15 +1,10 @@
 import { safeReturnTo } from "@/runtime/auth/return-to";
 
 /**
- * Where a page that the reader passes through, such as the AI choice page or the example, leads
- * back to: a page of this workspace, including after URL path normalization, and never the page
- * itself. Anything else is the workspace's home.
+ * Where the AI choice page leads back to: a page of this workspace, including after URL path
+ * normalization, and never the page itself. Anything else is the workspace's home.
  */
-export function workspaceReturnTo(
-	value: string | undefined,
-	workspaceSlug: string,
-	ownPage: "onboarding" | "example",
-): string {
+export function workspaceReturnTo(value: string | undefined, workspaceSlug: string): string {
 	const base = `/w/${encodeURIComponent(workspaceSlug)}`;
 	const url = new URL(safeReturnTo(value), "https://workspace.invalid");
 	let pathname: string;
@@ -26,8 +21,8 @@ export function workspaceReturnTo(
 		pathname.includes("%") ||
 		pathname.split("/").some((segment) => segment === "." || segment === "..") ||
 		(pathname !== workspacePath && !pathname.startsWith(`${workspacePath}/`)) ||
-		pathname === `${workspacePath}/${ownPage}` ||
-		pathname.startsWith(`${workspacePath}/${ownPage}/`)
+		pathname === `${workspacePath}/onboarding` ||
+		pathname.startsWith(`${workspacePath}/onboarding/`)
 	) {
 		return base;
 	}

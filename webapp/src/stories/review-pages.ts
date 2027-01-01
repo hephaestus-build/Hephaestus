@@ -37,7 +37,7 @@ export const reviewPages = [
 			],
 			[
 				"areas/workspaces/onboarding/FeedbackExamplePage",
-				"An example of feedback that a new member can follow before their first review.",
+				"The public example of feedback: a card, what the review found, and the revised work.",
 			],
 			[
 				"areas/work/WorkPage",

@@ -1,18 +1,12 @@
-import type {
-	EvidenceCitation,
-	ItemRef,
-	Problem,
-	CheckDetail,
-	ProviderReference,
-} from "@/api/types.gen";
+import type { EvidenceCitation, ItemRef, Problem, CheckDetail } from "@/api/types.gen";
 import { text } from "@/components/practice-vocabulary/feedback-text";
 import { getGroupVisual } from "@/components/practice-vocabulary/group-visuals";
-import { exampleChanges, type ExampleOption } from "@/integrations/items/example-changes";
+import { exampleChanges } from "@/integrations/items/example-changes";
 import type { PracticeFeedbackCardEntry } from "@/integrations/items/PracticeFeedbackCard";
 
 /**
  * A made-up piece of feedback and the two reviews behind it, in a made-up web shop: a bug fix that
- * came without a test, then a revision that added one. It belongs to onboarding, not to the stories,
+ * came without a test, then a revision that added one. It belongs to the page, not to the stories,
  * so a change to a test fixture cannot change what the example teaches. Nothing in it has an address:
  * no link in the example leaves it.
  */
@@ -81,12 +75,8 @@ function result(
 }
 
 /** The example is dated a few days before the reader opened it. */
-export function feedbackExample(
-	now: Date,
-	options: readonly ExampleOption[] = [],
-	sites: readonly ProviderReference[] = [],
-): FeedbackExample {
-	const { coupon, work, noun, place } = exampleChanges(options, sites);
+export function feedbackExample(now: Date): FeedbackExample {
+	const { coupon, work, noun, place } = exampleChanges([], []);
 	const daysAgo = (days: number) => new Date(now.getTime() - days * DAY_MS);
 	const { Icon } = getGroupVisual("TestTube", TESTING.color);
 

@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, useLocation } from "@tanstack/react-router";
-import { GET_STARTED_ID } from "@/lib/get-started-id";
+import { createFileRoute } from "@tanstack/react-router";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { readRetry } from "@/lib/panel-state";
 
@@ -13,13 +12,9 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type { WorkspaceOnboarding } from "@/api/types.gen";
 import { practiceProfileOverviewQueryScope } from "@/areas/mentoring/hooks/practice-profile-overview-scope";
-import { useGetStartedHidden } from "@/areas/workspaces/hooks/use-get-started-hidden";
-import { useGetStartedState } from "@/areas/workspaces/hooks/use-get-started-state";
 import { memberOnboardingQueryScope } from "@/areas/workspaces/hooks/use-member-onboarding";
 import { openRequiredLinks } from "@/areas/workspaces/lib/onboarding-links";
 import { workspaceReturnTo } from "@/areas/workspaces/lib/workspace-return-to";
-import type { GetStartedState } from "@/areas/workspaces/onboarding/GetStartedList";
-import { GetStartedPageSection } from "@/areas/workspaces/onboarding/GetStartedPageSection";
 import {
 	type OnboardingAction,
 	type OnboardingSubmission,
@@ -84,7 +79,7 @@ function OnboardingRoute() {
 	const { workspaceSlug } = Route.useParams();
 	const navigate = Route.useNavigate();
 	const { returnTo, step } = Route.useSearch();
-	const destination = workspaceReturnTo(returnTo, workspaceSlug, "onboarding");
+	const destination = workspaceReturnTo(returnTo, workspaceSlug);
 	const queryClient = useQueryClient();
 	const { linkAccount } = useAuth();
 	const path = { workspaceSlug };
@@ -106,7 +101,7 @@ function OnboardingRoute() {
 				queryKey: memberOnboardingQueryScope(),
 				refetchType: "none",
 			});
-			// Each workspace's overview says whether a review waits for the choice, and Get started reads it.
+			// Each workspace's overview says whether a review waits for the choice.
 			void queryClient.invalidateQueries({ queryKey: practiceProfileOverviewQueryScope() });
 		},
 		onError: (error) => {
@@ -185,33 +180,6 @@ function OnboardingRoute() {
 		state = { status: "loading" };
 	}
 	return (
-		<>
-			<WorkspaceOnboardingPage focus={step === "accounts" ? "accounts" : undefined} state={state} />
-			{/* Setup comes first, in its own flow; the rest of Get started follows once nothing is owed. */}
-			{data !== undefined && !data.needsSetup && (
-				<GetStartedSection workspaceSlug={workspaceSlug} hidden={data.getStartedHidden} />
-			)}
-		</>
+		<WorkspaceOnboardingPage focus={step === "accounts" ? "accounts" : undefined} state={state} />
 	);
-}
-
-/**
- * The rest of Get started on this page: the first review, for an admin the workspace's setup, and the
- * ways to learn, from the same model as the card in the sidebar. The AI choice and the accounts are this
- * page's own form above, so their rows are not repeated here. A reader who hid the card shows it again here.
- */
-function GetStartedSection({ workspaceSlug, hidden }: { workspaceSlug: string; hidden: boolean }) {
-	const { show } = useGetStartedHidden(workspaceSlug);
-	const state = useGetStartedState(workspaceSlug, `/w/${workspaceSlug}/onboarding`);
-	const asked = useLocation({ select: (location) => location.hash === GET_STARTED_ID });
-	const rest: GetStartedState =
-		state.status === "ready"
-			? {
-					...state,
-					setup: state.setup.filter(
-						(row) => row.id !== "ai-choice" && !row.id.startsWith("account:"),
-					),
-				}
-			: state;
-	return <GetStartedPageSection asked={asked} state={rest} hidden={hidden} onShow={show} />;
 }

@@ -430,8 +430,7 @@ export const onboarding: WorkspaceOnboarding = {
 		},
 	],
 	enabled: true,
-	// A returning reader, who hid Get started, so no button or line covers or moves a page.
-	getStartedHidden: true,
+	getStartedHidden: false,
 };
 
 const aiChoice: Wire<AccountAiChoice> = { choice: "IN_HOUSE_ONLY", updatedAt: daysAgo(30) };

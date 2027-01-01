@@ -142,7 +142,7 @@ export function useRepositoryConnection(
 		onJobReceived,
 	});
 
-	// Whether Get started still asks an admin to set up the workspace follows the connection and its repositories.
+	// Whether the setup summary still has an open step follows the connection and its repositories.
 	const setupQueryKey = getWorkspaceSetupQueryKey({ path: { workspaceSlug } });
 
 	const gitHubRepositories = useConnectionRepositories({
