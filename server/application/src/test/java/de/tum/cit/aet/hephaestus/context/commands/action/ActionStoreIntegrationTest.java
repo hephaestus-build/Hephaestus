@@ -425,6 +425,13 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
             jdbc.update("UPDATE agent_action SET write_started_at = now(), seen = 'UNKNOWN' WHERE id = ?", id);
             assertThat(writes.reasonToWait(workspace)).isPresent();
             assertThat(writes.count(workspace)).isEqualTo(1);
+            jdbc.update("UPDATE agent_action SET next_attempt_at = now() + interval '1 minute' WHERE id = ?", id);
+            assertThat(writes.reasonToWait(workspace))
+                    .as("the change waits for its next readback")
+                    .isEmpty();
+            assertThat(writes.count(workspace)).isEqualTo(1);
+            jdbc.update("UPDATE agent_action SET next_attempt_at = now(), updated_at = now() WHERE id = ?", id);
+            assertThat(writes.reasonToWait(workspace)).isPresent();
             jdbc.update("UPDATE agent_action SET leased_until = now() - interval '1 minute' WHERE id = ?", id);
             assertThat(writes.reasonToWait(workspace))
                     .as("nobody writes now, and a closed workspace has nobody to look")
