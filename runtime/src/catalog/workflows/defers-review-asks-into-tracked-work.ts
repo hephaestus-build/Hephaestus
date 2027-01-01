@@ -2,30 +2,46 @@ import type { Workflow, Answer, Read, Meta } from "@hephaestus/workflow";
 
 export const meta = {
 	name: "Track deferred review requests",
-	inputs: ["record", "discussion", "decisions", "issues", "change", "targets"],
+	inputs: ["description", "discussion", "reviews", "closes", "mentions", "change", "targets"],
 	roles: { judge: { kind: "language", required: true } },
 } satisfies Meta;
 
 export default (async (kit) => {
-	const scopes = ["record", "discussion", "decisions", "issues", "change"] as const;
+	const scopes = ["description", "discussion", "reviews", "closes", "mentions", "change"] as const;
 	const evidence: Read[] = [];
 	const missing: Read["receipt"]["omitted"][number][] = [];
 	for (const scope of scopes) {
 		let cursor: string | undefined;
 		const seen = new Set<string>();
 		for (;;) {
-			const part = await kit.open({
-				item: kit.pin.work,
-				part: scope,
-				...(cursor === undefined ? {} : { cursor }),
-			});
+			const at = cursor === undefined ? {} : { cursor };
+			const part =
+				scope === "closes" || scope === "mentions"
+					? await kit.follow({ item: kit.pin.work, part: "description", relation: scope, ...at })
+					: await kit.open({ item: kit.pin.work, part: scope, ...at });
 			evidence.push(part);
+			if (part.result.state === "candidates") {
+				for (const link of part.result.items) {
+					if (!link.version) {
+						missing.push({ reason: "INCOMPLETE" });
+						break;
+					}
+					const opened = await kit.open({
+						item: link.item,
+						part: link.part,
+						member: link.member,
+						version: link.version,
+					});
+					evidence.push(opened);
+					if (opened.receipt.status !== "complete") missing.push(...opened.receipt.omitted);
+				}
+			}
 			if (part.receipt.status === "complete") {
 				break;
 			}
 			cursor = part.receipt.cursor;
 			if (
-				part.receipt.matches > part.pages.length ||
+				(part.result.state !== "candidates" && part.receipt.matches > part.pages.length) ||
 				cursor === undefined ||
 				seen.has(cursor) ||
 				evidence.length >= 128

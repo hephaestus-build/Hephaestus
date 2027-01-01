@@ -2,30 +2,46 @@ import type { Workflow, Answer, Read, Meta } from "@hephaestus/workflow";
 
 export const meta = {
 	name: "Link the change to its issue",
-	inputs: ["record", "issues", "commits", "targets"],
+	inputs: ["description", "closes", "mentions", "commits", "targets"],
 	roles: { judge: { kind: "language", required: true } },
 } satisfies Meta;
 
 export default (async (kit) => {
-	const scopes = ["record", "issues", "commits"] as const;
+	const scopes = ["description", "closes", "mentions", "commits"] as const;
 	const evidence: Read[] = [];
 	const missing: Read["receipt"]["omitted"][number][] = [];
 	for (const scope of scopes) {
 		let cursor: string | undefined;
 		const seen = new Set<string>();
 		for (;;) {
-			const part = await kit.open({
-				item: kit.pin.work,
-				part: scope,
-				...(cursor === undefined ? {} : { cursor }),
-			});
+			const at = cursor === undefined ? {} : { cursor };
+			const part =
+				scope === "closes" || scope === "mentions"
+					? await kit.follow({ item: kit.pin.work, part: "description", relation: scope, ...at })
+					: await kit.open({ item: kit.pin.work, part: scope, ...at });
 			evidence.push(part);
+			if (part.result.state === "candidates") {
+				for (const link of part.result.items) {
+					if (!link.version) {
+						missing.push({ reason: "INCOMPLETE" });
+						break;
+					}
+					const opened = await kit.open({
+						item: link.item,
+						part: link.part,
+						member: link.member,
+						version: link.version,
+					});
+					evidence.push(opened);
+					if (opened.receipt.status !== "complete") missing.push(...opened.receipt.omitted);
+				}
+			}
 			if (part.receipt.status === "complete") {
 				break;
 			}
 			cursor = part.receipt.cursor;
 			if (
-				part.receipt.matches > part.pages.length ||
+				(part.result.state !== "candidates" && part.receipt.matches > part.pages.length) ||
 				cursor === undefined ||
 				seen.has(cursor) ||
 				evidence.length >= 128
@@ -42,42 +58,9 @@ export default (async (kit) => {
 			return { kind: "partial", missing: [first, ...rest] };
 		}
 
-		const pages = (scope: string) =>
-			evidence.filter((r) => r.receipt.scope === scope).flatMap((r) => r.pages);
-		const linked = parse(pages("issues")[0]?.text ?? "");
-		const commits = pages("commits").map((p) => parse(p.text));
-		if (!linked || !Array.isArray(linked.items) || commits.some((c) => !c)) {
-			return { kind: "partial", missing: [{ reason: "INCOMPLETE" }] };
-		}
-
-		const record = parse(pages("record")[0]?.text ?? "");
-		const local = new Map<number, number>();
-		for (const [index, item] of linked.items.entries()) {
-			if (object(item) && item.local === true && typeof item.number === "number") {
-				local.set(item.number, index);
-			}
-		}
-		const references = [];
-		for (const [source, refs, isCommit] of [
-			[record, linked.references, false],
-			...commits.map((c) => [c, c?.references, true] as const),
-		] as const) {
-			if (!source || !Array.isArray(refs)) {
-				return { kind: "partial", missing: [{ reason: "INCOMPLETE" }] };
-			}
-			for (const ref of refs) {
-				const reference = resolve(source, ref, isCommit, local);
-				if (!reference) {
-					return { kind: "partial", missing: [{ reason: "INCOMPLETE" }] };
-				}
-				references.push(reference);
-			}
-		}
-		const facts = { references };
 		return kit.agent(
 			"judge",
-			`Verify each reference against its own issue. The target is a zero-based index into items. An absent target means the reference did not match. If leftOut is true, the issue text is unavailable.` +
-				`\n${JSON.stringify(facts)}`,
+			"Check each issue reference against the issue it names. A mention alone does not establish that the change closes an issue. Keep mentions and closing references distinct. Verify the source and the destination before drawing a conclusion.",
 			{
 				label: meta.name,
 				role: "judge",
@@ -89,49 +72,3 @@ export default (async (kit) => {
 		);
 	});
 }) satisfies Workflow;
-
-function object(value: unknown): value is Record<string, unknown> {
-	return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-function parse(text: string) {
-	try {
-		const value: unknown = JSON.parse(text);
-		return object(value) ? value : undefined;
-	} catch {
-		return null;
-	}
-}
-function resolve(
-	source: Record<string, unknown>,
-	ref: unknown,
-	isCommit: boolean,
-	local: Map<number, number>,
-) {
-	if (!object(ref) || typeof ref.local !== "boolean" || typeof ref.number !== "number") {
-		return;
-	}
-	const field = isCommit ? "message" : ref.field;
-	if (typeof field !== "string") {
-		return;
-	}
-	const value = source[field];
-	const { start, end } = ref;
-	if (
-		typeof value !== "string" ||
-		typeof start !== "number" ||
-		typeof end !== "number" ||
-		!Number.isSafeInteger(start) ||
-		!Number.isSafeInteger(end) ||
-		start < 0 ||
-		start >= end ||
-		end > value.length
-	) {
-		return;
-	}
-	return {
-		...ref,
-		sha: source.sha,
-		text: value.slice(start, end),
-		target: ref.local ? local.get(ref.number) : undefined,
-	};
-}

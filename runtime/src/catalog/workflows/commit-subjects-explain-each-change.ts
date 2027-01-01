@@ -12,13 +12,13 @@ import type {
 
 export const meta = {
 	name: "Write informative commit subjects",
-	inputs: ["record", "commits", "targets"],
+	inputs: ["description", "commits", "targets"],
 	roles: { judge: { kind: "language", required: true } },
 } satisfies Meta;
 
 export default (async (kit) => {
 	const { targets, each, answer, parallel } = kit;
-	const scopes = ["record", "commits"] as const;
+	const scopes = ["description", "commits"] as const;
 	const evidence: Read[] = [];
 	const missing: Read["receipt"]["omitted"][number][] = [];
 	for (const scope of scopes) {
@@ -51,33 +51,37 @@ export default (async (kit) => {
 			return { kind: "partial", missing: [first, ...rest] };
 		}
 
-		const record = evidence.find((r) => r.receipt.scope === "record")?.pages[0];
+		const record = evidence.find((r) => r.receipt.scope === "description")?.pages[0];
 		if (!record) {
 			return { kind: "partial", missing: [{ reason: "INCOMPLETE" }] };
 		}
 		const commits = [];
-		for (const part of evidence.filter((r) => r.receipt.scope === "commits")) {
-			for (const page of part.pages) {
-				const c = parse(page.text);
-				if (
-					!c ||
-					!Array.isArray(c.parents) ||
-					typeof c.message !== "string" ||
-					typeof c.sha !== "string"
-				) {
-					return { kind: "partial", missing: [{ reason: "INCOMPLETE" }] };
-				}
-				if (c.parents.length > 1) {
-					continue;
-				}
-
-				commits.push({
-					id: page.id,
-					page,
-					receipt: part.receipt,
-					facts: { sha: c.sha, subject: c.message.split(/\r?\n/u)[0] },
-				});
+		const series = evidence.filter((r) => r.receipt.scope === "commits");
+		const groups = Map.groupBy(
+			series.flatMap((r) => r.pages),
+			(p) => p.path.split(":")[0],
+		);
+		for (const [sha, pages] of groups) {
+			const value = (field: string) => pages.find((p) => p.path === sha + ":" + field);
+			const message = value("message");
+			const count = value("parentCount")?.text;
+			const part = series.find((r) => message && r.pages.includes(message));
+			if (
+				!sha ||
+				value("sha")?.text !== sha ||
+				!count ||
+				!/^[0-9]+$/u.test(count) ||
+				!message ||
+				!part
+			) {
+				return { kind: "partial", missing: [{ reason: "INCOMPLETE" }] };
 			}
+			if (Number(count) > 1) continue;
+			commits.push({
+				id: message.id,
+				evidence: [{ receipt: part.receipt, pages: [message] }],
+				facts: { sha, subject: message.text.split(/\r?\n/u)[0] },
+			});
 		}
 		if (commits.length === 0) {
 			return {
@@ -105,7 +109,7 @@ export default (async (kit) => {
 					role: "judge",
 					schema: answer,
 					target,
-					evidence: [{ receipt: commit.receipt, pages: [commit.page] }],
+					evidence: commit.evidence,
 					check: (value) =>
 						value.kind === "check" && ["MET", "NOT_MET"].includes(value.judgment.outcome)
 							? undefined
@@ -161,18 +165,6 @@ function combine(checks: readonly Branch<Answer>[]): Answer {
 			evidence: [claim, ...claimsLeft],
 		},
 	};
-}
-
-function object(value: unknown): value is Record<string, unknown> {
-	return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-function parse(text: string) {
-	try {
-		const value: unknown = JSON.parse(text);
-		return object(value) ? value : undefined;
-	} catch {
-		return null;
-	}
 }
 
 function cite({ source, revision, from, to, text }: Page): Quote {
