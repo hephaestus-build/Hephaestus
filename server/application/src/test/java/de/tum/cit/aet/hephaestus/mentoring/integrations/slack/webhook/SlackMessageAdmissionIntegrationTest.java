@@ -51,10 +51,11 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChanne
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackParticipantConsentGate;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackParticipantConsentService;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
-import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
+import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -96,7 +97,7 @@ import tools.jackson.databind.node.ObjectNode;
  * other cases run the real receiver and handoff with the personal's port stubbed: what it is told, and what the inbox
  * keeps.
  */
-class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationTest {
+class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationTest implements ServiceWorkspace {
     private static final String TEAM = "TMENTOR";
     private static final String ACTOR = "UASKER";
     private static final String CHANNEL = "DMENTOR";
@@ -271,7 +272,6 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
             """, String.class, id));
     }
 
-    @UnboundEntryPoint
     @Test
     void shouldRestrictTheDeletionToTheBotsAnswerOrToStartedAnswersInItsDmWithoutMetadata() {
         String key = answerKey("question");
@@ -371,7 +371,6 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
         assertThat(state("EvOwnDelete")).isEqualTo("QUEUED");
     }
 
-    @UnboundEntryPoint
     @Test
     void shouldKeepTheOriginalBytesOfAQueuedQuestion() throws Exception {
         String ts = SlackTs.ofInstant(Instant.now());
@@ -385,7 +384,6 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
         assertThat(payload("EvOriginal")).isEqualTo(new String(question, StandardCharsets.UTF_8));
     }
 
-    @UnboundEntryPoint
     @Test
     void shouldRollBackTheReceiptWhenTheMessageCannotBeRead() {
         var signed = delivery("EvMalformed", message(SlackTs.ofInstant(Instant.now())));
@@ -396,7 +394,6 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
         assertThat(deliveries("EvMalformed")).isZero();
     }
 
-    @UnboundEntryPoint
     @Test
     void shouldStoreAChannelMessageOnlyWhileItsChannelHasConsent() throws Exception {
         for (var state : ConsentState.values()) {
@@ -417,7 +414,6 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
         assertThat(deliveries("EvOtherTeam")).isZero();
     }
 
-    @UnboundEntryPoint
     @Test
     void shouldStoreNoChannelMessageAndNoEditWhenItsAuthorOptedOut() throws Exception {
         seedChannel("CSHARED", ConsentState.ACTIVE);
@@ -441,7 +437,6 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
             assertThat(deliveries(kept)).as(kept).isOne();
     }
 
-    @UnboundEntryPoint
     @Test
     void shouldStoreAnEditOfAnEarlierMessageWhenItsAuthorAllowsTheirMessagesAgain() throws Exception {
         seedChannel("CAGAIN", ConsentState.ACTIVE);
@@ -455,7 +450,6 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
         assertThat(deliveries("EvEditAfterTheChoice")).isOne();
     }
 
-    @UnboundEntryPoint
     @Test
     void shouldStoreNoChannelMessageWhenItNamesNoAuthorAndNoApp() throws Exception {
         seedChannel("CNOBODY", ConsentState.ACTIVE);
@@ -480,7 +474,6 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
                     """.formatted(ts)));
     }
 
-    @UnboundEntryPoint
     @Test
     void shouldKeepOnlyTheFieldsOfAChannelMessageThatItsHandlerReads() throws Exception {
         seedChannel("CFIELDS", ConsentState.ACTIVE);
@@ -509,7 +502,6 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
                     """.formatted(editedAt, ts)));
     }
 
-    @UnboundEntryPoint
     @Test
     void shouldStoreNoChannelMessageWhenTheChoiceOfItsAuthorCannotBeRead() throws Exception {
         seedChannel("CCHOOSING", ConsentState.ACTIVE);
@@ -518,7 +510,7 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
                 transactions, jdbc, () -> optOut(ACTOR, Instant.now().minusSeconds(30)));
 
         // The webhook answers 503 for a database failure, and Slack sends the delivery again.
-        var refused = CompletableFuture.runAsync(() -> accept(event));
+        var refused = CompletableFuture.runAsync(OrganizationJobs.capture(() -> accept(event)));
         choosing.commitAfter(refused, () -> {
             assertThatThrownBy(refused::join).hasCauseInstanceOf(DataAccessException.class);
             assertThat(deliveries("EvChoosing")).isZero();
@@ -528,7 +520,6 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
         assertThat(deliveries("EvChoosing")).isZero();
     }
 
-    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldKeepNoWordsWhenAnAuthorOptsOutWhileTheirMessageIsStored(boolean edited) throws Exception {
@@ -540,8 +531,8 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
                 jdbc,
                 () -> assertThat(arrive("EvStoring", "CSTORING", event)).isTrue());
 
-        var withdrawn = CompletableFuture.runAsync(
-                () -> transactions.executeWithoutResult(status -> optOut(ACTOR, Instant.now())));
+        var withdrawn = CompletableFuture.runAsync(OrganizationJobs.capture(
+                () -> transactions.executeWithoutResult(status -> optOut(ACTOR, Instant.now()))));
         storing.commitAfter(withdrawn, () -> assertThat(withdrawn).isNotDone());
         withdrawn.get(20, TimeUnit.SECONDS);
 
@@ -562,7 +553,7 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
                         workspaceId,
                         IntegrationKind.SLACK,
                         "slack." + TEAM + "." + channelId + ".message",
-                        "slack-" + eventId,
+                        app.id() + ":slack-" + eventId,
                         false,
                         new ProviderEvent.Details("https://slack.com", null, List.of(), Map.of(), connectionId),
                         event),
@@ -577,7 +568,6 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
         return edit;
     }
 
-    @UnboundEntryPoint
     @Test
     void shouldStoreNoChannelMessageWhenTheInstanceReadsNoConversations() throws Exception {
         seedChannel("COFF", ConsentState.ACTIVE);
@@ -594,7 +584,6 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
         assertThat(deliveries("EvOffDelete")).isZero();
     }
 
-    @UnboundEntryPoint
     @Test
     void shouldStoreNoChannelMessageWhenItsConsentEndsAtThatMoment() throws Exception {
         seedChannel("CPAUSING", ConsentState.ACTIVE);
@@ -606,7 +595,7 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
                         "UPDATE slack.channel SET consent_state = 'PAUSED'" + " WHERE slack_channel_id = 'CPAUSING'"));
 
         // The webhook answers 503 for a database failure, and Slack sends the delivery again.
-        var refused = CompletableFuture.runAsync(() -> accept(event));
+        var refused = CompletableFuture.runAsync(OrganizationJobs.capture(() -> accept(event)));
         pausing.commitAfter(
                 refused, () -> assertThatThrownBy(refused::join).hasCauseInstanceOf(DataAccessException.class));
         accept(event);
@@ -623,14 +612,14 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
                 jdbc,
                 () -> assertThat(arrive("EvRevoking", "CREVOKING", event)).isTrue());
 
-        var revoked = CompletableFuture.runAsync(() -> channelErasure.erase(workspaceId, "CREVOKING", Instant.now()));
+        var revoked = CompletableFuture.runAsync(
+                OrganizationJobs.capture(() -> channelErasure.erase(workspaceId, "CREVOKING", Instant.now())));
         storing.commitAfter(revoked, () -> assertThat(revoked).isNotDone());
         revoked.get(20, TimeUnit.SECONDS);
 
         assertThat(deliveries("EvRevoking")).isZero();
     }
 
-    @UnboundEntryPoint
     @Test
     void shouldKeepOnlyWhichMessageWasDeletedInAChannelThatOnceHadConsent() throws Exception {
         String ts = SlackTs.ofInstant(Instant.now());
@@ -657,7 +646,6 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
     }
 
     /** The personal hears of the deleted question too: its own copy holds the same words. */
-    @UnboundEntryPoint
     @Test
     void shouldTakeAndHandleOnlyTheDeletionsOfASuspendedWorkspaceWhoseTokenIsRefused() throws Exception {
         String ts = SlackTs.ofInstant(Instant.now());
@@ -705,7 +693,6 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
     }
 
     /** The app joined the channel before the suspension. Its join would list the channel that Slack deleted since. */
-    @UnboundEntryPoint
     @Test
     void shouldListNoDeletedChannelWhenTheJoinOfTheAppStillWaits() throws Exception {
         seedChannel("CREVOKED", ConsentState.REVOKED);
@@ -732,7 +719,6 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
     }
 
     /** The deletion finds no channel, because the server that handles the join has not committed it yet. */
-    @UnboundEntryPoint
     @Test
     void shouldEraseAChannelThatIsListedWhileItsDeletionRuns() throws Exception {
         accept(channelEvent("EvJoined", "member_joined_channel", "CJOINING"));
@@ -745,7 +731,7 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
             seedChannel("CJOINING", ConsentState.PENDING);
         });
 
-        var deleted = CompletableFuture.runAsync(() -> handleQueued(1));
+        var deleted = CompletableFuture.runAsync(OrganizationJobs.capture(() -> handleQueued(1)));
         listing.commitAfter(deleted, () -> assertThat(deleted).isNotDone());
         deleted.get(20, TimeUnit.SECONDS);
 
@@ -855,7 +841,10 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
         var subjects = new SlackSubjectKeyDeriver();
         var payload = mapper.readTree(body);
         return receiver.receive(
-                IntegrationKind.SLACK, subjects.read(app.id(), payload), subjects.deriveDedupKey(body), body);
+                IntegrationKind.SLACK,
+                subjects.read(app.id(), payload),
+                app.id() + ":" + subjects.deriveDedupKey(body),
+                body);
     }
 
     private long deliveries(String eventId) {
@@ -863,7 +852,7 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
                 "SELECT count(*) FROM provider_event WHERE workspace_id = ? AND delivery_key = ?",
                 Long.class,
                 workspaceId,
-                "slack-" + eventId));
+                app.id() + ":slack-" + eventId));
     }
 
     private long rowId(String eventId) {
@@ -871,7 +860,7 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
                 "SELECT id FROM provider_event WHERE workspace_id = ? AND delivery_key = ?",
                 Long.class,
                 workspaceId,
-                "slack-" + eventId));
+                app.id() + ":slack-" + eventId));
     }
 
     private @Nullable String state(String eventId) {
@@ -879,7 +868,7 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
                 "SELECT state FROM provider_event WHERE workspace_id = ? AND delivery_key = ?",
                 String.class,
                 workspaceId,
-                "slack-" + eventId);
+                app.id() + ":slack-" + eventId);
     }
 
     private @Nullable String payload(String eventId) {
@@ -887,6 +876,11 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
                 "SELECT convert_from(payload, 'UTF8') FROM provider_event WHERE workspace_id = ? AND delivery_key = ?",
                 String.class,
                 workspaceId,
-                "slack-" + eventId);
+                app.id() + ":slack-" + eventId);
+    }
+
+    @Override
+    public long serviceWorkspaceId() {
+        return workspaceId;
     }
 }

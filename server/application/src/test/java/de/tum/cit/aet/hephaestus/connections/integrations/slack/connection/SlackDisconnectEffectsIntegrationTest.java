@@ -78,14 +78,8 @@ class SlackDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegration
                         person,
                         "connection_id",
                         connectionId,
-                        "team_id",
-                        TEAM,
                         "slack_user_id",
-                        "UEFFECTS",
-                        "generation",
-                        1,
-                        "terms_version",
-                        1));
+                        "UEFFECTS"));
         check.seedSync(workspaceId, connectionId, IntegrationKind.SLACK);
 
         var tables = DisconnectErasureCheck.derivedTables();
@@ -95,7 +89,7 @@ class SlackDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegration
         tables.put(Erased.DIRECT_MESSAGES, Set.of("provider_event", "provider_event_step", "agent_action"));
         var kept = DisconnectErasureCheck.keptEverywhere();
         kept.put(Kept.MESSAGE_CHOICES, "SELECT count(*) FROM slack.participant_consent");
-        kept.put(Kept.OTHER_CHECKS, check.seedOtherReview(workspace, person, "scm.pull_request"));
+        kept.put(Kept.OTHER_CHECKS, check.seedOtherReview(workspace, person, "github.pull_request"));
         kept.put(Kept.CHANNEL_HISTORY, "SELECT count(*) FROM slack.channel_consent_event");
 
         check.verify(connection, strategy, false, person, tables, kept);

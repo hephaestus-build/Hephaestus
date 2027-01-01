@@ -60,6 +60,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackDat
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook.SlackConversationDmMessageHandler;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook.SlackQuestions;
 import de.tum.cit.aet.hephaestus.mentoring.spi.ConversationReadinessQuery;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -557,12 +558,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                         verified.subject(),
                         delivery,
                         verified.onlyRemoves(),
-                        new ProviderEvent.Details(
-                                null,
-                                null,
-                                verified.about(),
-                                Map.of(),
-                                activeConnection().getId()),
+                        new ProviderEvent.Details(null, null, verified.about(), Map.of(), receivingConnection),
                         payload))))
                 .isOne();
         return Objects.requireNonNull(fixtureRows.queryForObject(
@@ -614,7 +610,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         markTokenRefused(true);
         var first = claimNext();
         assertThat(first.id()).isEqualTo(question);
-        duringLookup.set(meanwhile);
+        duringLookup.set(OrganizationJobs.capture(meanwhile));
         failMembershipLookup(first);
         return question;
     }
@@ -991,7 +987,8 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                     new SlackConversationService.DirectMessage("How is my review practice?", "100.1", "100.1"),
                     EventSteps.untracked());
         });
-        CompletableFuture<Void> deleting = CompletableFuture.runAsync(() -> dispatchDm(deletion));
+        CompletableFuture<Void> deleting =
+                CompletableFuture.runAsync(OrganizationJobs.capture(() -> dispatchDm(deletion)));
 
         storing.commitAfter(deleting);
         deleting.get(20, TimeUnit.SECONDS);
@@ -1011,7 +1008,8 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
             fixtureRows.queryForList("SELECT id FROM workspace WHERE id = ? FOR NO KEY UPDATE", workspace.getId());
             fixtureRows.queryForList("SELECT id FROM provider_event WHERE id = ? FOR UPDATE", question);
         });
-        CompletableFuture<Void> deleting = CompletableFuture.runAsync(() -> dispatchDm(deletion));
+        CompletableFuture<Void> deleting =
+                CompletableFuture.runAsync(OrganizationJobs.capture(() -> dispatchDm(deletion)));
 
         purging.commitAfter(deleting, () -> {
             assertThat(deleting).as("waits for the purge").isNotDone();
@@ -1369,13 +1367,13 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     @Test
     void shouldForgetTheQuestionWhenSlackIsDisconnectedWhileTheDmWaits() throws Exception {
         HeldTransaction disconnecting = HeldTransaction.holdIn(transactionTemplate, jdbc, this::disconnect);
-        CompletableFuture<Void> dm = CompletableFuture.runAsync(() -> admit(
+        CompletableFuture<Void> dm = CompletableFuture.runAsync(OrganizationJobs.capture(() -> admit(
                 receiver(),
                 TEAM,
                 CHANNEL,
                 SLACK_USER,
                 new SlackConversationService.DirectMessage("How is my review practice?", "100.1", "100.1"),
-                EventSteps.untracked()));
+                EventSteps.untracked())));
 
         disconnecting.commitAfter(dm);
         // The inbox delivers the message again, and then the team has no connection.
@@ -1726,7 +1724,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
     private void setInstanceAndWorkspaceSupport() {
         fixtureRows.update(
-                "INSERT INTO operator_statement (id, support_resources) VALUES (1, ?)",
+                "INSERT INTO operator_statement (organization_id, support_resources) VALUES (current_organization(), ?)",
                 "Counselling <help@example.org> & https://example.org/help");
         setWorkspaceSupport();
     }
