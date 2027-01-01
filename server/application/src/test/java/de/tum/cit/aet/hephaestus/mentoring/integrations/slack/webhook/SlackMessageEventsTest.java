@@ -6,7 +6,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery.IdentityView;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
@@ -27,6 +26,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -132,26 +132,33 @@ class SlackMessageEventsTest extends BaseUnitTest {
         var team = new MessageTeam(9, "T1", "UHEPH", token, Instant.EPOCH);
         when(teams.findUse(9, 3)).thenReturn(new MessageUse(team, false));
         when(members.isActiveMember(9, 7)).thenReturn(true);
-        var linked = new IdentityView(1L, 5L, "ULEE", "T1");
-        when(identities.activeLinksForAccount(7L)).thenReturn(List.of(linked));
-        assertThat(events.permits(principal, 7, "D1", MESSAGE)).isTrue();
-        assertThat(events.permits(principal, 7, "C1", MESSAGE)).isFalse();
-        when(identities.activeLinksForAccount(7L)).thenReturn(List.of(new IdentityView(1L, 5L, "ULEE", "T2")));
-        assertThat(events.permits(principal, 7, "D1", MESSAGE)).isFalse();
-        when(identities.activeLinksForAccount(7L)).thenReturn(List.of(linked));
+        var place = place("D1");
+        when(identities.resolveActiveAccountId(5L, "ULEE", "T1")).thenReturn(Optional.of(7L));
+        assertThat(events.linked(principal, place)).isTrue();
+        assertThat(events.linked(principal, place("C1"))).isFalse();
+        when(identities.resolveActiveAccountId(5L, "ULEE", "T1")).thenReturn(Optional.of(8L));
+        assertThat(events.linked(principal, place)).isFalse();
+        when(identities.resolveActiveAccountId(5L, "ULEE", "T1")).thenReturn(Optional.empty());
+        assertThat(events.linked(principal, place)).isFalse();
+        when(identities.resolveActiveAccountId(5L, "ULEE", "T1")).thenReturn(Optional.of(7L));
         when(members.isActiveMember(9, 7)).thenReturn(false);
-        assertThat(events.permits(principal, 7, "D1", MESSAGE)).isFalse();
+        assertThat(events.linked(principal, place)).isFalse();
         when(members.isActiveMember(9, 7)).thenReturn(true);
         var later = new MessageTeam(9, "T1", "UHEPH", token, Instant.ofEpochSecond(1790000100));
         when(teams.findUse(9, 3)).thenReturn(new MessageUse(later, false));
-        assertThat(events.permits(principal, 7, "D1", MESSAGE)).isFalse();
+        assertThat(events.linked(principal, place)).isFalse();
+    }
+
+    private static DirectReplies.Place place(String channel) {
+        return new DirectReplies.Place(
+                UUID.randomUUID(), new Receiver(9, 3), 7, "ULEE", channel, MESSAGE, Optional.empty(), MESSAGE, false);
     }
 
     @Test
     void aPersonalCorrectionCannotTargetTheQuestionItselfOrAChannel() {
         for (String channel : List.of("D1", "C1")) {
-            var delivery = new DirectReplies.Delivery(
-                    "key", channel, MESSAGE, Optional.empty(), Optional.of(MESSAGE), Optional.of("Correction"));
+            var delivery =
+                    new DirectReplies.Delivery("key", place(channel), Optional.of(MESSAGE), Optional.of("Correction"));
             assertThatThrownBy(() -> events.send(mock(), delivery)).isInstanceOf(IllegalArgumentException.class);
         }
     }
