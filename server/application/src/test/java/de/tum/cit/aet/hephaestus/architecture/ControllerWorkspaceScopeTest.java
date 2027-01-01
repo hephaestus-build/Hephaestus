@@ -6,6 +6,7 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.importer.ClassFileImporter;
+import de.tum.cit.aet.hephaestus.accounts.access.RequireOrganizationAdmin;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookController;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -23,6 +24,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -138,6 +140,22 @@ class ControllerWorkspaceScopeTest {
         public void read() {}
     }
 
+    @RestController
+    @RequestMapping("/admin/workspaces")
+    @RequireOrganizationAdmin
+    static class OrganizationAdminController {
+        @GetMapping
+        public void read() {}
+    }
+
+    @RestController
+    @RequestMapping("/workspaces/{workspaceSlug}")
+    @RequireOrganizationAdmin
+    static class OrganizationAdminOnWorkspace {
+        @GetMapping
+        public void read() {}
+    }
+
     static Stream<Arguments> controllers() {
         return Stream.of(
                 Arguments.of(LookAlikeMethodAnnotation.class, false, "a look-alike Require annotation scopes nothing"),
@@ -151,6 +169,8 @@ class ControllerWorkspaceScopeTest {
                 Arguments.of(SomethingStatusController.class, false, "a controller name that holds Status"),
                 Arguments.of(AccountLookAlikeController.class, false, "a controller name that holds Account"),
                 Arguments.of(ExtraWebhookController.class, false, "a controller name that ends in WebhookController"),
+                Arguments.of(OrganizationAdminController.class, true, "organization administration has no one workspace"),
+                Arguments.of(OrganizationAdminOnWorkspace.class, false, "an organization role cannot select a workspace"),
                 Arguments.of(Unscoped.class, false, "no scope at all"),
                 Arguments.of(ScopedController.class, true, "a workspace-scoped controller"),
                 Arguments.of(ContextParameter.class, true, "a WorkspaceContext parameter"),
