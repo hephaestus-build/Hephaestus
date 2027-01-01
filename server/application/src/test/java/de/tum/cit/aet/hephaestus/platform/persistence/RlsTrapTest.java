@@ -29,22 +29,30 @@ class RlsTrapTest extends BaseIntegrationTest {
         var fixture = PostgreSQLTestContainer.ownerJdbc();
         UUID review = UUID.randomUUID();
         String slug = "rls-trap-" + review.toString().substring(0, 8);
+        long organization = fixtureSql.first().id();
         long workspace = Objects.requireNonNull(fixture.queryForObject("""
-                INSERT INTO workspace(slug, display_name, account_login, account_type, status)
-                VALUES (?, 'RLS trap', ?, 'ORG', 'ACTIVE') RETURNING id
-                """, Long.class, slug, slug));
+                INSERT INTO workspace(organization_id, slug, display_name, account_login, account_type, status)
+                VALUES (?, ?, 'RLS trap', ?, 'ORG', 'ACTIVE') RETURNING id
+                """, Long.class, organization, slug, slug));
+        long server = Objects.requireNonNull(
+                fixture.queryForObject("""
+                INSERT INTO integration_server(organization_id, type, server_url)
+                VALUES (?, 'GITHUB', ?) RETURNING id
+                """, Long.class, organization, "https://" + slug + ".example"));
         long item = Objects.requireNonNull(fixture.queryForObject("""
-                INSERT INTO item(workspace_id, kind, source_tool, source_id)
-                VALUES (?, 'scm.pull_request', 'GITHUB', ?) RETURNING id
-                """, Long.class, workspace, workspace));
+                INSERT INTO item(workspace_id, kind, server_id, source_tool, native_id)
+                VALUES (?, 'github.pull_request', ?, 'GITHUB', '1') RETURNING id
+                """, Long.class, workspace, server));
         fixture.update("""
                 INSERT INTO review(id, workspace_id, item_id, item_kind, kind, item_version, origin, status, ordered_at, version_kind, audience)
-                VALUES (?, ?, ?, 'scm.pull_request', 'ITEM', 'v1', 'REQUEST', 'QUEUED', now(), 'ITEM_REVISION', 'PERSONAL')
+                VALUES (?, ?, ?, 'github.pull_request', 'ITEM', 'v1', 'REQUEST', 'QUEUED', now(), 'ITEM_REVISION', 'PERSONAL')
                 """, review, workspace, item);
         var app = PostgreSQLTestContainer.application();
         try (var connection = DriverManager.getConnection(app.jdbcUrl(), app.username(), app.password())) {
             var dataSource = new SingleConnectionDataSource(connection, true);
             var jdbc = new JdbcTemplate(dataSource);
+            jdbc.queryForObject(
+                    "SELECT set_config('hephaestus.organization_id', ?::text, false)", String.class, organization);
             var owners = new OwnerScope(jdbc);
             var transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
             long export = Objects.requireNonNull(transaction.execute(status -> {
