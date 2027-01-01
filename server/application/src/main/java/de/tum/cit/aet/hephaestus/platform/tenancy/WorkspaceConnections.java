@@ -39,6 +39,7 @@ final class WorkspaceConnections implements BeanPostProcessor {
         }
     }
 
+    @SuppressWarnings("ReferenceEquality") // Calling equals on the proxy would enter this handler again.
     private <T> T checked(Class<T> type, T delegate) {
         return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, (proxy, method, args) -> {
             String name = method.getName();

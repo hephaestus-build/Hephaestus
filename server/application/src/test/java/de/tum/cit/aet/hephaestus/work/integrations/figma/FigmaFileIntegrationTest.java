@@ -119,7 +119,7 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private PublicApiUrls urls;
 
     @Autowired
-    private Integration<File, List<File>, FigmaEvent, FigmaFiles.Access> integration;
+    private Integration<File, List<File>, FigmaEvent, FigmaFileRepository.Access> integration;
 
     @TestConfiguration(proxyBeanMethods = false)
     static class RecordedFigma {

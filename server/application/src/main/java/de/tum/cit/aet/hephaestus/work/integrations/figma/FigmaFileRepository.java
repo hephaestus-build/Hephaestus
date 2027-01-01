@@ -5,22 +5,27 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.ItemAccess;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaFileSource.Version;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
-@Component
+@Repository
 @ConditionalOnServerRole
 @Transactional(readOnly = true)
 @RequiredArgsConstructor
-class FigmaFiles {
+class FigmaFileRepository {
     private final JdbcClient jdbc;
 
     record Access(AccessRule.Reader reader, AccessRule.Request request) implements AccessRule.AccessParameters {
@@ -68,7 +73,7 @@ class FigmaFiles {
         }
     }
 
-    static final String SHARED_FROM = """
+    private static final String SHARED_FROM = """
              FROM figma.file f
              JOIN figma.selection s ON s.workspace_id=f.workspace_id AND s.connection_id=f.connection_id AND s.id=f.selection_id
              JOIN item i ON i.workspace_id=f.workspace_id AND i.id=f.item_id AND i.kind='figma.file' AND i.removed_at IS NULL
@@ -78,10 +83,10 @@ class FigmaFiles {
 
     private static final String FROM = SHARED_FROM + " AND f.connection_id=? ";
 
-    static final String COLUMNS =
+    private static final String COLUMNS =
             "SELECT f.item_id,i.native_id,f.name,f.editor_type,f.version,s.id,s.workspace_visible,s.scope ";
 
-    static Selected read(ResultSet row, int index) throws SQLException {
+    private static Selected read(ResultSet row, int index) throws SQLException {
         return new Selected(
                 row.getString(1),
                 row.getString(2),
@@ -121,14 +126,14 @@ class FigmaFiles {
     public Optional<Selected> item(ItemAccess<Access> access, String item) {
         return visible(access, COLUMNS, " AND f.item_id::text=?")
                 .param(item)
-                .query(FigmaFiles::read)
+                .query(FigmaFileRepository::read)
                 .optional();
     }
 
     public Optional<Selected> key(ItemAccess<Access> access, String key) {
         return visible(access, COLUMNS, " AND i.native_id=?")
                 .param(key)
-                .query(FigmaFiles::read)
+                .query(FigmaFileRepository::read)
                 .optional();
     }
 
@@ -136,14 +141,14 @@ class FigmaFiles {
         if (filter.matches("folder:[0-9]{1,30}"))
             return visible(access, COLUMNS, " AND s.scope=? ORDER BY f.name,f.item_id OFFSET ? LIMIT ?")
                     .params(filter, offset, limit)
-                    .query(FigmaFiles::read)
+                    .query(FigmaFileRepository::read)
                     .list();
         return visible(
                         access,
                         COLUMNS,
                         " AND strpos(lower(f.name),lower(?))>0 ORDER BY f.name,f.item_id OFFSET ? LIMIT ?")
                 .params(filter, offset, limit)
-                .query(FigmaFiles::read)
+                .query(FigmaFileRepository::read)
                 .list();
     }
 
@@ -155,7 +160,30 @@ class FigmaFiles {
         if (!owner.integration().equals("figma")) return Optional.empty();
         return jdbc.sql(COLUMNS + FROM + " AND s.workspace_visible AND c.server_id=? AND f.item_id::text=?")
                 .params(owner.workspace(), owner.connection(), owner.server(), item)
-                .query(FigmaFiles::read)
+                .query(FigmaFileRepository::read)
                 .optional();
+    }
+
+    public Map<Long, Version> versions(long workspace, Long[] ids, Collection<ItemRef> items) {
+        var result = new HashMap<Long, Version>();
+        jdbc.sql(COLUMNS
+                        + ", f.connection_id,c.server_id,c.provider_team_id,f.version_author_subject,c.lifecycle_generation,c.credentials_generation "
+                        + SHARED_FROM + " AND s.workspace_visible AND f.item_id=ANY(CAST(? AS bigint[]))")
+                .params(workspace, ids)
+                .query((row, index) -> Map.entry(
+                        new ItemRef(workspace, row.getLong(1), FigmaFileDescriptor.FILE, row.getLong(9)),
+                        new Version(
+                                read(row, index),
+                                row.getLong(10),
+                                row.getString(11),
+                                row.getString(12),
+                                row.getLong(13),
+                                row.getLong(14))))
+                .list()
+                .forEach(entry -> {
+                    if (items.contains(entry.getKey()))
+                        result.put(entry.getKey().itemId(), entry.getValue());
+                });
+        return result;
     }
 }
