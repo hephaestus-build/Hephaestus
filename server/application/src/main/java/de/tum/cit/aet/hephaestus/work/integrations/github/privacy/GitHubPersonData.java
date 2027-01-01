@@ -167,7 +167,7 @@ class GitHubPersonData implements IntegrationTables, ToolPersonRows {
                         "github.issue",
                         "issue",
                         "author_id",
-                        "id,provider_id,native_id,repository_id,number,title,body,html_url,state,state_reason,is_locked,author_id,milestone_id,comments_count,parent_issue_id,sub_issues_total,sub_issues_completed,issue_type_id,created_at,updated_at,closed_at,last_sync_at,discussions_observed_at,deleted_at",
+                        "id,provider_id,native_id,repository_id,number,title,body,html_url,state,state_reason,is_locked,author_id,milestone_id,comments_count,sub_issues_total,sub_issues_completed,issue_type_id,created_at,updated_at,closed_at,last_sync_at,discussions_observed_at,deleted_at",
                         "id",
                         "author_id=NULL,title='Erased work',body=NULL,html_url=NULL,authored_text_erased=TRUE",
                         true),
@@ -318,46 +318,37 @@ class GitHubPersonData implements IntegrationTables, ToolPersonRows {
                                 "github.deleted_item", IntegrationTable.internal("repository_id", "kind", "native_id"))
                         .ownedBy(List.of("repository_id", "kind", "native_id"), List.of("repository_id")),
                 IntegrationTable.item(
-                                "github.issue",
-                                nativeRole(byName, "github.issue_closer", "closed_by_id"),
-                                nativeRole(byName, "github.issue", "author_id", "title", "html_url", "body"),
-                                IntegrationTable.internal(
-                                        "authored_text_erased",
-                                        "closed_at",
-                                        "comments_count",
-                                        "created_at",
-                                        "deleted_at",
-                                        "discussions_observed_at",
-                                        "id",
-                                        "is_locked",
-                                        "issue_type_id",
-                                        "last_sync_at",
-                                        "milestone_id",
-                                        "native_id",
-                                        "node_id",
-                                        "number",
-                                        "parent_issue_id",
-                                        "provider_id",
-                                        "repository_id",
-                                        "state",
-                                        "state_reason",
-                                        "sub_issues_completed",
-                                        "sub_issues_total",
-                                        "updated_at",
-                                        "discussion_read_whole"))
+                        "github.issue",
+                        nativeRole(byName, "github.issue_closer", "closed_by_id"),
+                        nativeRole(byName, "github.issue", "author_id", "title", "html_url", "body"),
+                        IntegrationTable.internal(
+                                "authored_text_erased",
+                                "closed_at",
+                                "comments_count",
+                                "created_at",
+                                "deleted_at",
+                                "discussions_observed_at",
+                                "id",
+                                "is_locked",
+                                "issue_type_id",
+                                "last_sync_at",
+                                "milestone_id",
+                                "native_id",
+                                "node_id",
+                                "number",
+                                "provider_id",
+                                "repository_id",
+                                "state",
+                                "state_reason",
+                                "sub_issues_completed",
+                                "sub_issues_total",
+                                "updated_at", "discussion_read_whole"))
                         .ownedBy(List.of("id"), List.of("repository_id")),
                 IntegrationTable.child(
                                 "github.issue_assignee",
                                 nativeRole(byName, "github.issue_assignee", "user_id"),
                                 IntegrationTable.internal("issue_id"))
                         .ownedBy(List.of("issue_id", "user_id"), List.of("issue_id")),
-                // Only the two related issue keys are stored.
-                IntegrationTable.child(
-                                "github.issue_blocking",
-                                IntegrationTable.internal("blocked_issue_id", "blocking_issue_id"))
-                        .ownedBy(
-                                List.of("blocked_issue_id", "blocking_issue_id"),
-                                List.of("blocked_issue_id", "blocking_issue_id")),
                 // Only the issue and label keys are stored.
                 IntegrationTable.child("github.issue_label", IntegrationTable.internal("issue_id", "label_id"))
                         .ownedBy(List.of("issue_id", "label_id"), List.of("issue_id", "label_id")),

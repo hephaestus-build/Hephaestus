@@ -2558,7 +2558,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
     private Work progressIssue(Fixture fixture, int number, @Nullable Work parent) {
         var issue = stored(fixture, false, number, "Tracked work " + number, "The requested work.", Instant.now());
-        if (parent != null) change(jdbc, issue, Map.of("parent_issue_id", parent.id()));
+        if (parent != null) StoredWorkFixtures.parent(fixture.workspace().getId(), issue.id(), parent.id());
         return issue;
     }
 

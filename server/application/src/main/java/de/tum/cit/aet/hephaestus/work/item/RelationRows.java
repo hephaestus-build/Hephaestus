@@ -1,9 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.item;
 
+import de.tum.cit.aet.hephaestus.work.item.ItemRelations.Inventory;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Destination;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Follow;
 import de.tum.cit.aet.hephaestus.work.item.ItemRelations.Target;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -22,7 +24,7 @@ class RelationRows {
     private final JdbcClient jdbc;
 
     @Transactional(propagation = Propagation.MANDATORY)
-    boolean replace(long workspaceId, long connectionId, Address source, String relation, List<Target> targets) {
+    public boolean replace(long workspaceId, long connectionId, Address source, String relation, List<Target> targets) {
         long item = Long.parseLong(source.item());
         if (relation.equals("parent")) {
             if (targets.size() > 1
@@ -82,6 +84,45 @@ class RelationRows {
         return !previous.equals(Set.copyOf(ids));
     }
 
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int issues(long workspace, long connection, Address issue, Inventory side, List<Address> peers, @Nullable Boolean add) {
+        long root = Long.parseLong(issue.item());
+        String end = switch (side) {
+            case BLOCKED_BY -> "to_item_id=:root";
+            case BLOCKING -> "from_item_id=:root";
+            case RELATED -> "(from_item_id=:root OR to_item_id=:root)";
+        };
+        // One complete list and a notification can describe the same edge from opposite ends.
+        jdbc.sql("SELECT count(pg_advisory_xact_lock(hashtextextended('issue-links:' || CAST(? AS text), ?)))")
+                .params(workspace, connection).query(Long.class).single();
+        var previous = jdbc.sql("""
+                DELETE FROM item_relation WHERE workspace_id=:workspace AND connection_id=:connection
+                    AND kind=:kind AND (CAST(:only AS bigint) IS NULL OR from_item_id=:only) AND\s"""
+                        + end + " RETURNING CASE WHEN from_item_id=:root THEN to_item_id ELSE from_item_id END")
+                .param("workspace", workspace).param("connection", connection).param("kind", side.relation)
+                .param("root", root).param("only", add == null ? null : Long.valueOf(peers.getFirst().item()))
+                .query(Long.class).set();
+        if (Boolean.FALSE.equals(add)) return previous.size();
+        var next = new HashSet<Long>();
+        for (var peer : peers) {
+            long id = Long.parseLong(peer.item());
+            if (id == root || !next.add(id)) continue;
+            boolean inverse = side == Inventory.BLOCKED_BY || (side == Inventory.RELATED && id < root);
+            var source = inverse ? peer : issue;
+            int written = jdbc.sql("""
+                    INSERT INTO item_relation(workspace_id,connection_id,from_item_id,kind,to_item_id,from_part,
+                        from_place,version,to_part)
+                    SELECT a.workspace_id,a.connection_id,a.item_id,?,b.item_id,'description',?,?,'description'
+                    FROM item_connection a JOIN item_connection b ON b.workspace_id=a.workspace_id
+                        AND b.connection_id=a.connection_id AND b.server_id=a.server_id
+                    WHERE a.workspace_id=? AND a.connection_id=? AND a.item_id=? AND b.item_id=?
+                    """).params(side.relation, side.relation, source.version().orElseThrow(), workspace, connection,
+                            inverse ? id : root, inverse ? root : id).update();
+            if (written != 1) throw new IllegalStateException("Issue is no longer imported");
+        }
+        return previous.size() + next.size() - 2 * (int) next.stream().filter(previous::contains).count();
+    }
+
     private boolean wouldCycle(long workspace, long connection, long child, long parent) {
         // Concurrent moves of different children can together form a cycle. Check after both use the same lock.
         jdbc.sql("SELECT count(pg_advisory_xact_lock(hashtextextended('issue-parent:' || CAST(? AS text), ?)))")
@@ -104,7 +145,7 @@ class RelationRows {
 
     /** A source and its target can be imported in concurrent transactions, in either order. */
     @Transactional(propagation = Propagation.MANDATORY)
-    void lockLinks(long workspace) {
+    public void lockLinks(long workspace) {
         jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended('item links',?))")
                 .param(workspace)
                 .query((row, index) -> true)
@@ -112,7 +153,7 @@ class RelationRows {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    void identify(long workspace, long connection, long item, List<String> keys) {
+    public void identify(long workspace, long connection, long item, List<String> keys) {
         if (jdbc.sql("""
             UPDATE item_connection SET link_keys=? WHERE workspace_id=? AND connection_id=? AND item_id=?
             AND link_keys IS DISTINCT FROM ?
@@ -127,7 +168,7 @@ class RelationRows {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    Optional<Long> lookup(long workspace, String key) {
+    public Optional<Long> lookup(long workspace, String key) {
         return jdbc.sql("""
             SELECT min(item_id) FROM item_connection WHERE workspace_id=? AND link_keys @> ARRAY[CAST(? AS text)]
             HAVING count(DISTINCT item_id)=1
@@ -135,7 +176,7 @@ class RelationRows {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    void clear(long workspace, long connection, long item, String part) {
+    public void clear(long workspace, long connection, long item, String part) {
         jdbc.sql("""
             DELETE FROM item_relation WHERE workspace_id=? AND connection_id=? AND from_item_id=?
                 AND from_part=? AND kind='mentions'
@@ -145,7 +186,7 @@ class RelationRows {
     record Pending(Destination target, String sourcePlace) {}
 
     @Transactional(propagation = Propagation.MANDATORY)
-    void pending(long workspace, long connection, Address source, Pending waiting) {
+    public void pending(long workspace, long connection, Address source, Pending waiting) {
         var to = waiting.target();
         jdbc.sql("""
                 INSERT INTO item_relation(workspace_id,connection_id,from_item_id,kind,from_part,from_member,version,
@@ -162,7 +203,7 @@ class RelationRows {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    void arrived(long workspace, long item, String key) {
+    public void arrived(long workspace, long item, String key) {
         jdbc.sql("""
                 DELETE FROM item_relation WHERE workspace_id=? AND to_link=? AND from_item_id=?
                 """).params(workspace, key, item).update();
@@ -177,7 +218,7 @@ class RelationRows {
     }
 
     @Transactional(readOnly = true)
-    boolean unresolved(long workspace, long connection, Address source) {
+    public boolean unresolved(long workspace, long connection, Address source) {
         return jdbc.sql("""
             SELECT EXISTS(SELECT 1 FROM item_relation WHERE workspace_id=? AND connection_id=? AND from_item_id=?
                 AND from_part=? AND from_member IS NOT DISTINCT FROM CAST(? AS text)
@@ -194,7 +235,7 @@ class RelationRows {
     record Edge(long connectionId, Address source, String sourcePlace, Address target, Optional<String> targetPlace) {}
 
     @Transactional(readOnly = true)
-    List<Edge> links(long workspaceId, long connectionId, Follow query) {
+    public List<Edge> links(long workspaceId, long connectionId, Follow query) {
         var root = query.root();
         var direction = query.incoming() ? """
                 AND r.to_item_id=:item AND t.kind=:kind AND r.to_part=:part

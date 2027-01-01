@@ -47,7 +47,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -59,7 +58,6 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 @Service
 @Slf4j
@@ -442,41 +440,6 @@ public class ScmItemService implements RetainedOccasions, ModelItemLabels {
         } catch (ItemCaptureException | GitOperationException unavailable) {
             return Optional.empty();
         }
-    }
-
-    /**
-     * Hands each commit of the pinned change to {@code consumer}, from the mirror. The caller holds no transaction,
-     * because the changes of a long range take longer to read than one may last.
-     *
-     * @return false if the range could not be read to its end, and then what the consumer got is only a part
-     */
-    public boolean readCommits(ItemSnapshot pinned, Consumer<ObjectNode> consumer) {
-        if (!workCapture.readsCommits(pinned.item().kind())) return false;
-        try {
-            var range = transactions.snapshot(() -> {
-                ScmWorkCapture.requireUnchanged(pinned, pinItem(pinned.item(), pinned.version()));
-                return workCapture.commitRange(pinned);
-            });
-            if (range.isEmpty()) return false;
-            workCapture.readCommits(range.orElseThrow(), consumer);
-            return true;
-        } catch (ItemCaptureException | GitOperationException unavailable) {
-            log.warn(
-                    "Commits are not readable: workspaceId={}, itemId={}",
-                    pinned.item().workspaceId(),
-                    pinned.item().itemId(),
-                    unavailable);
-            return false;
-        }
-    }
-
-    /** Reads only the current pinned diff that this server's mirror already holds. */
-    public CaptureContribution captureChange(ItemSnapshot pinned, CaptureRequest request) {
-        if (!ScmWorkCapture.retains(pinned.item().kind())
-                || request.eventId() != null
-                || !request.sources().equals(Set.of(PullRequestContentSource.DIFF))) throw ScmItemAccess.invisible();
-        return captureEach(pinned, List.of(request), ScmCapturePreparation.fromMirror())
-                .getFirst();
     }
 
     /**

@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Located;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Matches;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
+import java.util.ArrayList;
 import de.tum.cit.aet.hephaestus.work.item.RelationRows.Pending;
 import java.net.URI;
 import java.util.LinkedHashMap;
@@ -103,6 +104,28 @@ public class ItemRelations {
                 .forEach(key -> rows.lookup(workspace, key).ifPresent(target -> rows.arrived(workspace, target, key)));
     }
 
+    public enum Inventory {
+        BLOCKED_BY("blocks"), BLOCKING("blocks"), RELATED("related");
+
+        final String relation;
+
+        Inventory(String relation) {
+            this.relation = relation;
+        }
+    }
+
+    /** The provider listed every link on this side. A related pair is stored once, in item order. */
+    @Transactional
+    public int replaceIssues(long workspace, long connection, Address issue, Inventory side, List<Address> peers) {
+        return rows.issues(workspace, connection, issue, side, peers, null);
+    }
+
+    /** A webhook adds or removes one blocker. It says nothing about other blockers. */
+    @Transactional
+    public void blocker(long workspace, long connection, Address issue, Address blocker, boolean add) {
+        rows.issues(workspace, connection, issue, Inventory.BLOCKED_BY, List.of(blocker), add);
+    }
+
     private record Destination(long connectionId, Address address, Optional<String> place) {}
 
     /** Check the audience on both sides before grouping occurrences and taking a page. */
@@ -119,11 +142,17 @@ public class ItemRelations {
             }
         }
         var found = new LinkedHashMap<Destination, LinkedHashSet<String>>();
-        for (var edge : rows.links(reader.workspaceId(), reader.connectionId(), query)) {
-            var other = query.incoming() ? edge.source() : edge.target();
-            var place = query.incoming() ? Optional.of(edge.sourcePlace()) : edge.targetPlace();
+        var links = new ArrayList<>(rows.links(reader.workspaceId(), reader.connectionId(), query));
+        if (query.relation().equals("related")) {
+            var reverse = new Follow(root, query.relation(), !query.incoming(), query.page());
+            links.addAll(rows.links(reader.workspaceId(), reader.connectionId(), reverse));
+        }
+        for (var edge : links) {
+            boolean incoming = root.item().equals(edge.target().item());
+            var other = incoming ? edge.source() : edge.target();
+            var place = incoming ? Optional.of(edge.sourcePlace()) : edge.targetPlace();
             for (var candidate : sources.values()) {
-                if (query.incoming() && candidate.connectionId() != edge.connectionId()) continue;
+                if (incoming && candidate.connectionId() != edge.connectionId()) continue;
                 try {
                     if (!candidate.covers(other)) continue;
                 } catch (SecurityException denied) {
@@ -131,7 +160,7 @@ public class ItemRelations {
                 }
                 var key = new Destination(candidate.connectionId(), other, place);
                 var occurrences = found.computeIfAbsent(key, ignored -> new LinkedHashSet<>());
-                if (query.incoming()) edge.targetPlace().ifPresent(occurrences::add);
+                if (incoming) edge.targetPlace().ifPresent(occurrences::add);
                 else occurrences.add(edge.sourcePlace());
                 break;
             }

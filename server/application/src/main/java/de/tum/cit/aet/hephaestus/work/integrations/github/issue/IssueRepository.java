@@ -105,19 +105,25 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
     List<Issue> findAllIssuesByProviderIdAndNativeIdIn(
             @Param("providerId") Long providerId, @Param("nativeIds") Collection<Long> nativeIds);
 
-    /**
-     * How many issues name {@code parentIssueId} as their parent, and how many of those are closed, as one
-     * {@code [total, completed]} row: the rollup a provider that syncs only the parent link never supplies.
-     * {@code TYPE(i) = Issue} keeps a pull request out of the count even if one ever carried a parent.
-     */
-    @Query(
-            "SELECT COUNT(i) AS total, COALESCE(SUM(CASE WHEN i.state = :closed THEN 1 ELSE 0 END), 0) AS completed FROM Issue i WHERE i.parentIssue.id = :parentIssueId AND i.deletedAt IS NULL")
-    ChildRollup countChildrenByParentIssueId(
-            @Param("parentIssueId") long parentIssueId, @Param("closed") GitHubWork.State closed);
+    /** Count only children imported on the same connection in the authorized repository. */
+    @Query(value = """
+            SELECT count(*) AS total, count(*) FILTER (WHERE child.state='CLOSED') AS completed
+            FROM github.issue p
+            JOIN item parent ON parent.server_id=p.provider_id AND parent.native_id=CAST(p.native_id AS text)
+                AND parent.kind='github.issue' AND parent.removed_at IS NULL
+            JOIN item_relation r ON r.workspace_id=parent.workspace_id AND r.to_item_id=parent.id
+                AND r.connection_id=parent.acting_connection_id AND r.kind='parent'
+            JOIN item s ON s.workspace_id=r.workspace_id AND s.id=r.from_item_id AND s.kind=parent.kind
+                AND s.server_id=parent.server_id AND s.removed_at IS NULL
+            JOIN github.issue child ON child.provider_id=s.server_id AND CAST(child.native_id AS text)=s.native_id
+                AND child.repository_id=p.repository_id AND child.deleted_at IS NULL
+            WHERE parent.workspace_id=:workspaceId AND p.id=:parentId
+            """, nativeQuery = true)
+    ChildRollup countChildrenByParentIssueId(long parentId, long workspaceId);
 
     /** Whether the stored children of the issue give these counts. Without stored children, nothing is known. */
-    default boolean storedChildrenCount(long parentIssueId, int total, int completed) {
-        var children = countChildrenByParentIssueId(parentIssueId, GitHubWork.State.CLOSED);
+    default boolean storedChildrenCount(long workspaceId, long parentIssueId, int total, int completed) {
+        var children = countChildrenByParentIssueId(parentIssueId, workspaceId);
         return children.getTotal() > 0 && children.getTotal() == total && children.getCompleted() == completed;
     }
 
@@ -218,24 +224,6 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
             @Param("before") Instant before);
 
     /**
-     * Finds an issue by ID with its blockedBy collection eagerly loaded.
-     * <p>
-     * This is needed by dependency sync because the persistence context may have been
-     * cleared by prior {@code upsertCore()} calls (via {@code clearAutomatically = true}),
-     * which detaches entities and invalidates lazy proxies.
-     *
-     * @param id the issue ID
-     * @return the issue with blockedBy eagerly loaded, if found
-     */
-    @Query("""
-        SELECT i
-        FROM Issue i
-        LEFT JOIN FETCH i.blockedBy
-        WHERE i.id = :id
-        """)
-    Optional<Issue> findByIdWithBlockedBy(@Param("id") Long id);
-
-    /**
      * Stores the plain columns of an issue in one statement. Its key is the number in the repository, so two writers of
      * the same issue write one row. Labels and assignees are written after it.
      *
@@ -248,14 +236,14 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
             native_id, provider_id, number, title, body, state, state_reason, html_url, is_locked,
             closed_at, comments_count, last_sync_at, created_at, updated_at,
             author_id, repository_id, milestone_id, issue_type_id,
-            parent_issue_id, sub_issues_total, sub_issues_completed
+            sub_issues_total, sub_issues_completed
         )
         VALUES (
             :nativeId, :providerId, :number, :title, :body, :state, :stateReason, :htmlUrl,
             COALESCE(:isLocked, false),
             :closedAt, :commentsCount, :lastSyncAt, :createdAt, :updatedAt,
             :authorId, :repositoryId, :milestoneId, :issueTypeId,
-            :parentIssueId, :subIssuesTotal, :subIssuesCompleted
+            :subIssuesTotal, :subIssuesCompleted
         )
         ON CONFLICT (repository_id, number) DO UPDATE SET
             -- A row that a list of numbers stored first gets the id of GitHub here.
@@ -278,7 +266,6 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
             author_id = COALESCE(EXCLUDED.author_id, issue.author_id),
             milestone_id = EXCLUDED.milestone_id,
             issue_type_id = COALESCE(EXCLUDED.issue_type_id, issue.issue_type_id),
-            parent_issue_id = COALESCE(EXCLUDED.parent_issue_id, issue.parent_issue_id),
             sub_issues_total = COALESCE(EXCLUDED.sub_issues_total, issue.sub_issues_total),
             sub_issues_completed = COALESCE(EXCLUDED.sub_issues_completed, issue.sub_issues_completed),
             -- GitHub just sent this issue, so it is not deleted. An equal version can repair a deletion sweep.
@@ -304,7 +291,6 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
             @Param("repositoryId") Long repositoryId,
             @Param("milestoneId") @Nullable Long milestoneId,
             @Param("issueTypeId") @Nullable Long issueTypeId,
-            @Param("parentIssueId") @Nullable Long parentIssueId,
             @Param("subIssuesTotal") @Nullable Integer subIssuesTotal,
             @Param("subIssuesCompleted") @Nullable Integer subIssuesCompleted);
 }

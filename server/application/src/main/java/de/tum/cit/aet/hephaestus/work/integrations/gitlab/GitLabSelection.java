@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.work.git.GitChanges;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
@@ -111,8 +113,8 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
             return new Subject(projectId, iid, ItemKind.GITLAB_MERGE_REQUEST.equals(kind));
         }
 
-        GitLabDiffs.Merge merge(String sha) {
-            return new GitLabDiffs.Merge(receiver, subject(), nativeId, sha, writers);
+        GitChanges.Change change() {
+            return new GitChanges.Change(receiver, IntegrationKind.GITLAB, repositoryId, path, iid, base, version, writers);
         }
 
         @Override
@@ -127,8 +129,8 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                    upper(w.state) AS state, w.created_at, w.closed_at, w.merged_at, w.merged_by_author,w.base_sha,
                    a.native_id AS author, a.type AS author_type, c.connection_id, i.acting_connection_id=c.connection_id AS acting
             FROM item i JOIN item_connection c ON c.workspace_id=i.workspace_id AND c.item_id=i.id
-            JOIN connection active ON active.workspace_id=c.workspace_id AND active.id=c.connection_id
-                AND active.state='ACTIVE' AND active.server_id=i.server_id
+            JOIN workspace_source_provider active ON active.workspace_id=c.workspace_id
+                AND active.connection_id=c.connection_id AND active.provider_id=i.server_id
             JOIN item root ON root.workspace_id=c.workspace_id AND root.id=c.parent_item_id
                 AND root.kind='gitlab.project' AND root.removed_at IS NULL
             JOIN gitlab.project r ON r.provider_id=root.server_id AND CAST(r.native_id AS text)=root.native_id
@@ -217,7 +219,7 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                 .list();
     }
 
-    Optional<Work> one(ItemAccess<Scope> access, String id, boolean files) {
+    public Optional<Work> one(ItemAccess<Scope> access, String id, boolean files) {
         if (!id.matches("[1-9][0-9]{0,18}")) return Optional.empty();
         return rows(
                         receiver(access),
@@ -226,7 +228,7 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                 .findFirst();
     }
 
-    Optional<Work> byNumber(ItemAccess<Scope> grant, String path, int iid, String kind) {
+    public Optional<Work> byNumber(ItemAccess<Scope> grant, String path, int iid, String kind) {
         return rows(
                         receiver(grant),
                         visible(grant, false, " AND r.path_with_namespace=? AND w.iid=? AND i.kind=?")
@@ -237,9 +239,12 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
 
     record Merge(long id, Actor actor) {}
 
-    Optional<Merge> merge(Receiver receiver, long project, long nativeId, long author) {
+    public Optional<Merge> merge(Receiver receiver, long project, long nativeId, long author) {
         return jdbc.sql(SUBJECTS + """
-                AND i.kind='gitlab.merge_request' AND r.native_id=? AND w.native_id=? AND a.native_id=?
+                AND i.kind='gitlab.merge_request'
+                  AND r.provider_id=c.server_id AND r.native_id=?
+                  AND w.provider_id=c.server_id AND w.native_id=?
+                  AND a.provider_id=c.server_id AND a.native_id=?
                 """)
                 .params(receiver.workspaceId(), receiver.connectionId(), project, nativeId, author)
                 .query((row, index) -> new Merge(
@@ -252,11 +257,12 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                 .optional();
     }
 
-    Optional<Work> parent(Receiver receiver, long project, long nativeId, String kind, long note, long author) {
+    public Optional<Work> parent(Receiver receiver, long project, long nativeId, String kind, long note, long author) {
         return rows(
                         receiver,
                         jdbc.sql(SUBJECTS + """
-                AND r.native_id=? AND w.native_id=? AND i.kind=? AND EXISTS (
+                AND r.provider_id=c.server_id AND r.native_id=?
+                AND w.provider_id=c.server_id AND w.native_id=? AND i.kind=? AND EXISTS (
                     SELECT FROM gitlab.note n JOIN public."user" writer
                         ON writer.id=n.author_id AND writer.provider_id=n.provider_id
                     WHERE n.provider_id=w.provider_id AND n.native_id=? AND writer.native_id=?
@@ -277,7 +283,7 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                 .findFirst();
     }
 
-    Optional<Work> current(Receiver receiver, long item) {
+    public Optional<Work> current(Receiver receiver, long item) {
         return rows(
                         receiver,
                         jdbc.sql(SUBJECTS + " AND i.id=?")
@@ -286,19 +292,19 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                 .findFirst();
     }
 
-    List<Work> list(ItemAccess<Scope> access, int offset, int limit) {
+    public List<Work> list(ItemAccess<Scope> access, int offset, int limit) {
         return rows(
                 receiver(access),
                 visible(access, false, " ORDER BY i.id LIMIT ? OFFSET ?").params(limit, offset));
     }
 
-    long count(ItemAccess<Scope> access) {
+    public long count(ItemAccess<Scope> access) {
         return bind(jdbc.sql("SELECT count(*) FROM (" + VISIBLE + ") permitted"), access, false)
                 .query(Long.class)
                 .single();
     }
 
-    List<Located> find(List<ItemAccess<Scope>> access, Find find) {
+    public List<Located> find(List<ItemAccess<Scope>> access, Find find) {
         if (access.isEmpty()) return List.of();
         String copies = String.join(" UNION ALL ", Collections.nCopies(access.size(), VISIBLE));
         var query = jdbc.sql("""
@@ -333,7 +339,7 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                 .list();
     }
 
-    ItemMembers reviews(Work work) {
+    public ItemMembers reviews(Work work) {
         var reviews = jdbc.sql("""
                  SELECT a.native_id AS member, v.id AS approval_id,
                         CASE WHEN v.id IS NOT NULL AND v.withdrawn_at IS NULL THEN 'APPROVED'
@@ -379,7 +385,7 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
 
     record Times(@Nullable Instant createdAt, @Nullable Instant resolvedAt, boolean onCode) {}
 
-    Map<String, Times> times(Work work) {
+    public Map<String, Times> times(Work work) {
         var query = ItemKind.GITLAB_MERGE_REQUEST.equals(work.kind())
                 ? jdbc.sql("""
                 SELECT 'note:' || c.native_id AS member,c.created_at,t.resolved_at,

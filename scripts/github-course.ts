@@ -79,18 +79,18 @@ const pull = {
 	deletions: 0,
 	created_at: now,
 	updated_at: now,
-	head: { ref: "limit", sha: "a".repeat(40), repo: repository },
-	base: { ref: "main", sha: "b".repeat(40), repo: repository },
+	head: {
+		ref: "limit",
+		sha: asString(process.env.COURSE_GIT_HEAD, "recorded head"),
+		repo: repository,
+	},
+	base: {
+		ref: "main",
+		sha: asString(process.env.COURSE_GIT_BASE, "recorded base"),
+		repo: repository,
+	},
 	html_url: `${repository.html_url}/pull/12`,
 	url: `${repository.url}/pulls/12`,
-};
-const file = {
-	filename: "limits.ts",
-	status: "added",
-	additions: 1,
-	deletions: 0,
-	changes: 1,
-	patch: "@@ -0,0 +1 @@\n+const limit = input || 10;",
 };
 const comments: Record<string, unknown>[] = [];
 const edits: string[] = [];
@@ -334,9 +334,6 @@ function workReply(route: string, raw: string): unknown {
 		case "GET /repos/course/repo/pulls/12": {
 			return pull;
 		}
-		case "GET /repos/course/repo/pulls/12/files": {
-			return [file];
-		}
 		case "GET /repos/course/repo/pulls/12/comments": {
 			return comments;
 		}
@@ -452,7 +449,7 @@ async function review(owner: Person, place: string, connectionId: string) {
 		seconds: 45,
 	});
 	assert.match(asString(first.body, "comment"), /Explain why the default limit is ten\./u);
-	assert.equal(first.path, file.filename);
+	assert.equal(first.path, "limits.ts");
 	assert.equal(first.line, 1);
 	assert.equal(first.commit_id, pull.head.sha);
 	const objection = {

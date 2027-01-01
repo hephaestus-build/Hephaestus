@@ -56,7 +56,7 @@ class GitHubReadTest extends BaseUnitTest {
     }
 
     private static Revision revision(String node, String head) {
-        return new Revision(node, "open", Instant.EPOCH, new Ref(head), new Ref("base"), 1, false, false, false);
+        return new Revision(node, "open", Instant.EPOCH, new Ref(head), false, false, false);
     }
 
     @Test

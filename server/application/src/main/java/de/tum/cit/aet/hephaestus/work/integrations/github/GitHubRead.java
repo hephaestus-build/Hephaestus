@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github;
 
+import de.tum.cit.aet.hephaestus.work.git.GitChanges;
 import static de.tum.cit.aet.hephaestus.work.spi.ItemKind.GITHUB_ISSUE;
 import static de.tum.cit.aet.hephaestus.work.spi.ItemKind.GITHUB_PULL_REQUEST;
 
@@ -80,6 +81,14 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
                             Map.of(
                                     "closes",
                                     "Pull requests that close this issue",
+                                    "parent",
+                                    "Parent issue or child issues",
+                                    "blocks",
+                                    "Issues this issue blocks or depends on",
+                                    "related",
+                                    "Related issues",
+                                    "duplicate",
+                                    "Original issue or its duplicates",
                                     "mentions",
                                     "Follow references in the title and description"),
                             Set.of("discussion"),
@@ -99,7 +108,7 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
     }
 
     private final GitHubSubjects subjects;
-    private final GitHubChanges changes;
+    private final GitChanges changes;
     private final GitHubDiscussion discussion;
     private final GitHubIntegrationSyncRunner sync;
 
@@ -240,7 +249,7 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
         if (address.part().equals("reviews")) return selection.reviews(row).open(address);
         if (address.part().equals("discussion")) return discussion.open(row, address);
         if (address.part().equals("change"))
-            return changes.open(row.pull(address.version().orElse(row.version())), address);
+            return changes.open(row.change(), address);
         if (address.version().filter(v -> !v.equals(row.updated())).isPresent()) return Gap.UNAVAILABLE;
         return new Content(description(row), row.writers(), Optional.empty());
     }
@@ -307,7 +316,7 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
         if (root.part().equals("reviews")) return selection.reviews(row).search(search);
         if (root.part().equals("discussion")) return discussion.search(row, search);
         if (root.part().equals("change"))
-            return changes.search(row.pull(root.version().orElse(row.version())), search);
+            return changes.search(row.change(), search);
         String version = row.updated();
         if (root.version().filter(value -> !value.equals(version)).isPresent()) return gap(Gap.UNAVAILABLE);
         var page = query.page();

@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
@@ -71,6 +72,9 @@ import reactor.core.publisher.Mono;
 
 /** Real scope enumeration and persisted writes with GitHub stood in for at its transport boundary. */
 class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private ScmWorkItemIndex index;
+
     @Autowired
     private WorkspaceSyncStates syncStates;
 
@@ -167,7 +171,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
                 schedulerProperties,
                 processor,
                 writes,
-                mock(ApplicationEventPublisher.class),
+                index, mock(ApplicationEventPublisher.class),
                 GitHubRepositoryPagesFixture.overStoredConnections(context, client));
 
         service.syncSubIssuesForScope(workspace.getId());
@@ -254,7 +258,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
                 schedulerProperties,
                 processor,
                 writes,
-                publisher,
+                index, publisher,
                 GitHubRepositoryPagesFixture.overStoredConnections(context, client(pages)));
 
         service.syncSubIssuesForScope(workspace.getId());

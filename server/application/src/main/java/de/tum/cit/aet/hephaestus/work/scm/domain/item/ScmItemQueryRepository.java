@@ -232,15 +232,18 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
 
     record Related(long id, long repositoryId) {}
 
-    @WorkspaceAgnostic("A child changed state during import. Its parent has a separate set of readers.")
-    @NativeQuery("""
-            SELECT p.id,p.repository_id FROM github.issue i JOIN github.issue p ON p.id=i.parent_issue_id
-            WHERE i.id=:issueId AND p.deleted_at IS NULL
-            UNION ALL
-            SELECT p.id,p.project_id FROM gitlab.issue i JOIN gitlab.issue p ON p.id=i.parent_issue_id
-            WHERE i.id=:issueId AND p.deleted_at IS NULL AND NOT p.confidential
+    @NativeQuery("SELECT p.id,p.repository_id " + WORK_ITEMS + """
+            JOIN item_relation r ON r.workspace_id=i.workspace_id AND r.connection_id=c.connection_id
+                AND r.from_item_id=i.id AND r.kind='parent'
+            JOIN item parent ON parent.workspace_id=r.workspace_id AND parent.id=r.to_item_id
+                AND parent.removed_at IS NULL AND parent.server_id=i.server_id AND parent.kind=i.kind
+            JOIN item_connection pc ON pc.workspace_id=parent.workspace_id AND pc.item_id=parent.id
+                AND pc.connection_id=c.connection_id
+            JOIN\s""" + WORK + """
+             p ON p.kind=parent.kind AND p.provider_id=parent.server_id AND CAST(p.native_id AS text)=parent.native_id
+            WHERE i.workspace_id=:workspaceId AND c.connection_id=:connectionId AND w.id=:issueId
             """)
-    Optional<Related> parentIssue(long issueId);
+    Optional<Related> parentIssue(long workspaceId, long connectionId, long issueId);
 
     @NativeQuery("SELECT source.id,source.repository_id " + WORK_ITEMS + """
             JOIN item_relation r ON r.workspace_id=i.workspace_id AND r.connection_id=c.connection_id

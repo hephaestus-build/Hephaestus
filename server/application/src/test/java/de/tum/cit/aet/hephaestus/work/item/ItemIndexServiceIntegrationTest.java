@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.work.item;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -27,12 +26,12 @@ import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Destination;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Follow;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Located;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.PartReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
@@ -46,6 +45,7 @@ import de.tum.cit.aet.hephaestus.work.api.ItemImports;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.api.ItemMentions;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
+import de.tum.cit.aet.hephaestus.work.item.ItemRelations.Inventory;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -221,6 +221,43 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         assertThat(withdrawn.stopReason()).isEqualTo(ActionStopReason.WITHDRAWN);
         assertThat(Objects.requireNonNull(outcomes.get(started)).receipt()).isEqualTo("comment-17");
         assertThat(ActionTestSupport.claim(context, executor, pending)).isEmpty();
+    }
+
+    @Test
+    void completeListsAndSingleHooksAgreeOnBothDirections(@Autowired ItemRelations writer) {
+        long ws = workspace();
+        var github = connected(ws, IdentityProviderType.GITHUB, 56);
+        var repository = open(github, new ItemKind(ItemKind.GITHUB_REPOSITORY), "repo", null);
+        var kind = new ItemKind(ItemKind.GITHUB_ISSUE);
+        var issues = List.of("10", "20", "30").stream().map(key -> open(github, kind, key, repository))
+                .map(item -> new Address(kind.value(), Long.toString(item.itemId()), "description",
+                        Optional.empty(), Optional.of("v1")))
+                .toList();
+        var first = issues.getFirst();
+        var second = issues.get(1);
+        var third = issues.getLast();
+        long connection = github.getId();
+        var destination = new Address(second.kind(), second.item(), second.part(), Optional.empty(), Optional.empty());
+        var reader = relationReader(ws, connection, first, Set.of(first, second, destination));
+        var page = new Page(0, 10);
+        OrganizationJobs.workspace(ws).run(() -> {
+            assertThat(writer.replaceIssues(ws, connection, second, Inventory.BLOCKED_BY, List.of(first, third))).isEqualTo(2);
+            writer.blocker(ws, connection, second, first, true);
+            var incoming = new Follow(second, "blocks", true, page);
+            assertThat(writer.follow(reader, incoming).items()).extracting(Located::address).containsExactly(first);
+            writer.blocker(ws, connection, second, first, false);
+            assertThat(writer.follow(reader, incoming).items()).isEmpty();
+            assertThat(writer.replaceIssues(ws, connection, third, Inventory.BLOCKING, List.of())).isOne();
+
+            assertThat(writer.replaceIssues(ws, connection, second, Inventory.RELATED, List.of(first))).isOne();
+            assertThat(writer.replaceIssues(ws, connection, first, Inventory.RELATED, List.of(second))).isZero();
+            assertThat(writer.follow(reader, new Follow(first, "related", false, page)).items())
+                    .extracting(Located::address).containsExactly(destination);
+            assertThat(writer.follow(reader, new Follow(second, "related", false, page)).items())
+                    .extracting(Located::address).containsExactly(first);
+            assertThat(writer.replaceIssues(ws, connection, second, Inventory.RELATED, List.of())).isOne();
+            assertThat(writer.follow(reader, new Follow(first, "related", false, page)).items()).isEmpty();
+        });
     }
 
     @Test
@@ -445,8 +482,8 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
                                 "Find by ID.",
                                 Map.of(address.part(), "Read the description."),
                                 Map.of())));
-        when(parts.visibility(any(), eq(address)))
-                .thenAnswer(_ -> visible.contains(address) ? Optional.of("visible") : Optional.empty());
+        when(parts.visibility(any(), any()))
+                .thenAnswer(call -> visible.contains(call.<Address>getArgument(1)) ? Optional.of("visible") : Optional.empty());
         var grants = mock(ItemReads.Grants.class);
         when(grants.check(any()))
                 .thenReturn(new AccessRule.Reader(

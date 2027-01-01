@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
@@ -158,8 +159,7 @@ class GitHubStoredWork implements ToolStoredWork, ToolStoredRepositories {
                 issue.getStateReason() == null ? null : issue.getStateReason().name(),
                 issue.getIssueType() == null ? null : issue.getIssueType().getName(),
                 issue.isLocked(),
-                children(issue),
-                issue.getParentIssue() == null ? null : issue.getParentIssue().getId());
+                children(issue));
     }
 
     /** GitHub's own counts, or else those of the stored sub-issues. Without stored ones nothing is known. */
@@ -167,8 +167,10 @@ class GitHubStoredWork implements ToolStoredWork, ToolStoredRepositories {
         var total = issue.getSubIssuesTotal();
         var completed = issue.getSubIssuesCompleted();
         if (total != null && completed != null) return new StoredIssue.Children(total, completed, "provider");
+        var workspace = OrganizationJobs.currentWorkspace().orElse(null);
+        if (workspace == null) return null;
         var stored =
-                issues.countChildrenByParentIssueId(Objects.requireNonNull(issue.getId()), GitHubWork.State.CLOSED);
+                issues.countChildrenByParentIssueId(Objects.requireNonNull(issue.getId()), workspace);
         return stored.getTotal() == 0
                 ? null
                 : new StoredIssue.Children(stored.getTotal(), stored.getCompleted(), "children");

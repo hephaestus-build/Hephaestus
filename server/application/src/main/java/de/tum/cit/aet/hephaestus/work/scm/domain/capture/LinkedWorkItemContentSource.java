@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
+import de.tum.cit.aet.hephaestus.work.git.CommitMessages;
 import static de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCaptureContext.OUTPUT_PREFIX;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -255,7 +256,7 @@ public class LinkedWorkItemContentSource {
                 range.key(),
                 range.base(),
                 range.head(),
-                commit -> references.collect(null, PullRequestContentSource.withoutTrailerAddresses(commit.message())));
+                commit -> references.collect(null, CommitMessages.withoutTrailerAddresses(commit.message())));
     }
 
     /** The same context from a change and the issues that it closes, as stored now. */

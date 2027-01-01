@@ -43,7 +43,6 @@ class ScmLinkedWorkTest extends BaseUnitTest {
         var pull = ScmItemEvents.PULL_REQUEST;
         var issue = ScmItemEvents.ISSUE;
         var root = new ItemRef(1, 11, pull, 7L);
-        when(access.selectedRow(root)).thenReturn(Optional.of(40L));
         var ref = visible(pull, 40, 7);
         var current = new Preview(ref, null, "sha");
         var wrongSource = new Preview(visible(issue, 41, 8), null, null);

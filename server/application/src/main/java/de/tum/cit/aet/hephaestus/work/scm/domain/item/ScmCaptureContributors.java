@@ -27,6 +27,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Applies AI choice to the people whose content the selected SCM sources can export (ADR 0178 § Update — 2026-12-22).
@@ -53,7 +54,8 @@ public class ScmCaptureContributors {
         return rangeAuthors.of(range);
     }
 
-    Optional<Set<PersonIdentity>> changeAuthors(PreparedReview range) {
+    @Transactional(readOnly = true)
+    public Optional<Set<PersonIdentity>> changeAuthors(PreparedReview range) {
         var people = commitPeople(range);
         if (!people.complete()) return Optional.empty();
         var rows = users.findAllById(List.copyOf(people.userIds()));

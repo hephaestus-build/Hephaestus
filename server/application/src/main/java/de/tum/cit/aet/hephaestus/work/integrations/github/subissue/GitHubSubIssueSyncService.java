@@ -4,6 +4,9 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 import static de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier.rethrowIfStopped;
 import static de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncConstants.LARGE_PAGE_SIZE;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.Related;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkItemIndex;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -97,6 +100,7 @@ public class GitHubSubIssueSyncService {
     private final GitHubIssueProcessor issueProcessor;
     private final SourceWrites sourceWrites;
     private final ApplicationEventPublisher events;
+    private final ScmWorkItemIndex index;
     private final GitHubReads reads;
 
     public GitHubSubIssueSyncService(
@@ -108,6 +112,7 @@ public class GitHubSubIssueSyncService {
             SyncSchedulerProperties syncSchedulerProperties,
             GitHubIssueProcessor issueProcessor,
             SourceWrites sourceWrites,
+            ScmWorkItemIndex index,
             ApplicationEventPublisher events,
             GitHubReads reads) {
         this.reads = reads;
@@ -119,6 +124,7 @@ public class GitHubSubIssueSyncService {
         this.syncSchedulerProperties = syncSchedulerProperties;
         this.issueProcessor = issueProcessor;
         this.sourceWrites = sourceWrites;
+        this.index = index;
         this.events = events;
     }
 
@@ -135,23 +141,18 @@ public class GitHubSubIssueSyncService {
         var child = issueRepository.findById(subIssueId).orElse(null);
         var parent = issueRepository.findById(parentIssueId).orElse(null);
         if (child == null || parent == null) return;
-        var previous = child.getParentIssue();
-        if (!isLink && (previous == null || !previous.getId().equals(parentIssueId))) {
-            // A supplied provider summary is authoritative even when this mirror did not hold the relation.
-            // Without a relationship change or a summary, there is no new progress fact to store.
-            if (parentSummary != null && updateParentSummary(parent, parentSummary)) {
-                publishProgress(parent, context.event());
-            }
-            return;
-        }
-        var eventContext = context.event();
-        boolean relationshipChanged = isLink ? !Objects.equals(previous, parent) : true;
+        if (context.scopeId() == null) return;
+        var change = index.parent(context.scopeId(), child.getRepository().getId(), subIssueId, child.getUpdatedAt(),
+                isLink ? new Related(parentIssueId, parent.getRepository().getId()) : null,
+                isLink ? null : parentIssueId);
+        boolean relationshipChanged = change.changed();
         if (!relationshipChanged && parentSummary == null) return;
-        child.setParentIssue(isLink ? parent : null);
-        issueRepository.saveAndFlush(child);
-        if (isLink && previous != null && !previous.getId().equals(parentIssueId)) {
-            updateParentSummary(previous, null);
-            publishProgress(previous, eventContext);
+        var eventContext = context.event();
+        if (relationshipChanged && isLink && change.previous() != null) {
+            issueRepository.findById(change.previous()).ifPresent(previous -> {
+                updateParentSummary(previous, null);
+                publishProgress(previous, eventContext);
+            });
         }
         boolean summaryChanged = updateParentSummary(parent, parentSummary);
         if (relationshipChanged || summaryChanged) publishProgress(parent, eventContext);
@@ -160,8 +161,11 @@ public class GitHubSubIssueSyncService {
     /** A child hook cannot certify that the stored child inventory is complete. */
     @Transactional
     public void invalidateParentCompletionOf(long issueId) {
-        var parent =
-                issueRepository.findById(issueId).map(Issue::getParentIssue).orElse(null);
+        var parent = OrganizationJobs.currentWorkspace()
+                .flatMap(workspace -> issueRepository.findById(issueId)
+                        .flatMap(child -> index.parentId(workspace, child.getRepository().getId(), issueId)))
+                .flatMap(issueRepository::findById)
+                .orElse(null);
         if (parent == null) return;
         if (isStoredChildCount(parent, parent.getSubIssuesTotal(), parent.getSubIssuesCompleted())) return;
         parent.setSubIssuesCompleted(null);
@@ -175,7 +179,8 @@ public class GitHubSubIssueSyncService {
     private boolean isStoredChildCount(Issue parent, @Nullable Integer total, @Nullable Integer completed) {
         return total != null
                 && completed != null
-                && issueRepository.storedChildrenCount(parent.getId(), total, completed);
+                && OrganizationJobs.currentWorkspace().filter(workspace ->
+                        issueRepository.storedChildrenCount(workspace, parent.getId(), total, completed)).isPresent();
     }
 
     private boolean updateParentSummary(Issue parent, @Nullable SubIssuesSummaryDTO summary) {
@@ -321,6 +326,18 @@ public class GitHubSubIssueSyncService {
         for (var graphQlIssue : issues) {
             if (graphQlIssue.getParent() != null) {
                 linkedCount += processParentRelationship(graphQlIssue, repository, scopeId);
+            } else if (graphQlIssue.getFullDatabaseId() != null) {
+                issueRepository.findByRepositoryIdAndNumber(repository.getId(), graphQlIssue.getNumber())
+                        .filter(child -> Objects.equals(child.getNativeId(), graphQlIssue.getFullDatabaseId().longValue()))
+                        .ifPresent(child -> {
+                            var move = index.parent(scopeId, repository.getId(), child.getId(), child.getUpdatedAt(), null, null);
+                            if (move.changed() && move.previous() != null) {
+                                issueRepository.findById(move.previous()).ifPresent(previous -> {
+                                    updateParentSummary(previous, null);
+                                    publishProgress(previous, syncContext(previous, scopeId));
+                                });
+                            }
+                        });
             }
         }
         // A summary from this page is authoritative even if a later node changed a stored relationship.
@@ -358,9 +375,6 @@ public class GitHubSubIssueSyncService {
         // Find or create the parent issue
         Issue parent = findOrCreateParentIssue(parentGraphQl, repository, scopeId);
         if (parent == null) {
-            if (parentRepositoryPath(parentGraphQl) != null) {
-                clearForeignParent(subIssue, repository);
-            }
             log.debug(
                     "Skipped parent relationship: reason=parentNotCreated, subIssueNumber={}, parentNumber={}",
                     graphQlIssue.getNumber(),
@@ -368,17 +382,14 @@ public class GitHubSubIssueSyncService {
             return 0;
         }
 
-        // Check if relationship already exists
-        if (Objects.equals(parent, subIssue.getParentIssue())) {
-            return 0;
-        }
-
-        var previous = subIssue.getParentIssue();
-        subIssue.setParentIssue(parent);
-        issueRepository.saveAndFlush(subIssue);
-        if (previous != null) {
-            updateParentSummary(previous, null);
-            publishProgress(previous, syncContext(previous, scopeId));
+        var move = index.parent(scopeId, repository.getId(), subIssue.getId(), subIssue.getUpdatedAt(),
+                new Related(parent.getId(), parent.getRepository().getId()), null);
+        if (!move.changed()) return 0;
+        if (move.previous() != null) {
+            issueRepository.findById(move.previous()).ifPresent(previous -> {
+                updateParentSummary(previous, null);
+                publishProgress(previous, syncContext(previous, scopeId));
+            });
         }
         if (!isStoredChildCount(parent, parent.getSubIssuesTotal(), parent.getSubIssuesCompleted())) {
             updateParentSummary(parent, null);
@@ -391,19 +402,6 @@ public class GitHubSubIssueSyncService {
                 parent.getNumber(),
                 sanitizeForLog(repository.getNameWithOwner()));
         return 1;
-    }
-
-    private void clearForeignParent(Issue subIssue, Repository repository) {
-        Issue storedParent = subIssue.getParentIssue();
-        if (storedParent == null) {
-            return;
-        }
-        Long providerId = repository.getProviderId();
-        Long parentProviderId = storedParent.getProviderId();
-        if (providerId != null && parentProviderId != null && !providerId.equals(parentProviderId)) {
-            subIssue.setParentIssue(null);
-            issueRepository.save(subIssue);
-        }
     }
 
     /**
