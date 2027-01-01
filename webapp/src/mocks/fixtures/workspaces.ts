@@ -24,6 +24,7 @@ export function workspaceListItem(
 		status: "ACTIVE",
 		practicesEnabled: false,
 		onlyOwner: false,
+		role: "MEMBER",
 		// On, as in every workspace that ran practice reviews before the setting existed.
 		linkHosts: [],
 		...overrides,

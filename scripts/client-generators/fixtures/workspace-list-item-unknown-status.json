@@ -7,6 +7,7 @@
 	"linkHosts": ["github.com"],
 	"onlyOwner": false,
 	"practicesEnabled": true,
+	"role": "ADMIN",
 	"sites": [],
 	"status": "PAUSED_IN_A_LATER_RELEASE",
 	"workSources": [],

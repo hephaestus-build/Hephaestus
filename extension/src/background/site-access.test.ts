@@ -288,6 +288,7 @@ function listed(
 		activitySources: sites,
 		workSources: sites,
 		onlyOwner: false,
+		role: "MEMBER",
 		linkHosts: [".example.test"],
 		status,
 		workspaceSlug: slug,

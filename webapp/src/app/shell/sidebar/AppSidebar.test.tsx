@@ -31,6 +31,7 @@ const workspace = {
 	status: "ACTIVE",
 	practicesEnabled: false,
 	onlyOwner: false,
+	role: "MEMBER",
 	linkHosts: [] as string[],
 } satisfies WorkspaceListItem;
 

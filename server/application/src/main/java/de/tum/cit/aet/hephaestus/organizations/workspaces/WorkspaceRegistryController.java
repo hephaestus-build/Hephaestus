@@ -29,7 +29,7 @@ public class WorkspaceRegistryController {
     private final WorkspaceQueryService workspaceQueryService;
 
     @GetMapping
-    @Operation(summary = "List all workspaces")
+    @Operation(summary = "List the team workspaces that you can open")
     @ApiResponse(
             responseCode = "404",
             description = "The organization is unavailable at this address",

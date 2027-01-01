@@ -349,7 +349,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Test
     @WithAdminUser
-    void listWorkspacesIsSortedByDisplayName() {
+    void listWorkspacesIsSortedByDisplayNameAndGivesTheCallersOwnRole() {
         ProviderUser ownerAlpha = persistUser("sorted-alpha-owner");
         ProviderUser ownerZulu = persistUser("sorted-zulu-owner");
         ProviderUser ownerBravo = persistUser("sorted-bravo-owner");
@@ -361,7 +361,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         Workspace workspaceBravo =
                 createWorkspace("sorted-bravo", "Bravo Workspace", "sorted-bravo", AccountType.ORG, ownerBravo);
 
-        ensureAdminMembership(workspaceZulu);
+        ensureOwnerMembership(workspaceZulu);
         ensureAdminMembership(workspaceAlpha);
         ensureAdminMembership(workspaceBravo);
 
@@ -380,8 +380,11 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .isNotNull()
                 .filteredOn(workspace ->
                         List.of("sorted-zulu", "sorted-alpha", "sorted-bravo").contains(workspace.workspaceSlug()))
-                .extracting(WorkspaceListItemDTO::workspaceSlug)
-                .containsExactly("sorted-alpha", "sorted-bravo", "sorted-zulu");
+                .extracting(WorkspaceListItemDTO::workspaceSlug, WorkspaceListItemDTO::role)
+                .containsExactly(
+                        tuple("sorted-alpha", Membership.WorkspaceRole.ADMIN),
+                        tuple("sorted-bravo", Membership.WorkspaceRole.ADMIN),
+                        tuple("sorted-zulu", Membership.WorkspaceRole.OWNER));
     }
 
     @Test

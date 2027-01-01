@@ -26,7 +26,7 @@ import { SearchInput } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
 import { organizationAdminHead } from "@/domain/navigation/page-title";
 import { accountName } from "@/domain/people/account-name";
-import { WORKSPACE_ROLE_LABELS } from "@/domain/workspaces/workspace-roles";
+import { workspaceRoleLabel } from "@/domain/workspaces/workspace-roles";
 import {
 	problemDetailOf,
 	problemStatusOf,
@@ -172,7 +172,7 @@ function useAppointOwner(onAppointed: () => void) {
 		accountId: member.account.id,
 		name: accountName(member.account),
 		identities: member.account.identities.map(({ reference }) => reference),
-		role: WORKSPACE_ROLE_LABELS[member.role],
+		role: workspaceRoleLabel(member.role),
 	}));
 	const unlisted = (members.data?.totalElements ?? 0) - candidates.length;
 

@@ -12,8 +12,9 @@ import {
 import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
 	hasMinimumWorkspaceRole,
-	WORKSPACE_ROLE_LABELS,
+	isWorkspaceRole,
 	type WorkspaceRole,
+	workspaceRoleLabel,
 } from "@/domain/workspaces/workspace-roles";
 import type { LoadState } from "@/lib/panel-state";
 import { PendingMembers, useMemberPending } from "./pending-members";
@@ -55,13 +56,13 @@ export interface MemberControls {
 
 interface MemberRoleSelectProps {
 	member: MemberAccessRow;
+	role: WorkspaceRole;
 	items: { value: WorkspaceRole; label: string }[];
 	onRoleChange: NonNullable<MemberControls["onRoleChange"]>;
 }
 
-function MemberRoleSelect({ member, items, onRoleChange }: MemberRoleSelectProps) {
+function MemberRoleSelect({ member, role, items, onRoleChange }: MemberRoleSelectProps) {
 	const trigger = useRef<HTMLButtonElement>(null);
-	const { role } = member.membership;
 	// A role change must not race the member's removal.
 	const pending = useMemberPending(member.membership.account.id);
 	return (
@@ -123,7 +124,7 @@ function RoleSourceNote({ member, onFollowProvider, pending }: RoleSourceNotePro
 }
 
 export function roleOptions(roles: readonly WorkspaceRole[]) {
-	return roles.map((role) => ({ value: role, label: WORKSPACE_ROLE_LABELS[role] }));
+	return roles.map((role) => ({ value: role, label: workspaceRoleLabel(role) }));
 }
 
 type MemberRoleProps = Pick<
@@ -143,13 +144,14 @@ export function MemberRole({
 	pendingFollowAccountId,
 }: MemberRoleProps & { items: MemberRoleSelectProps["items"] }) {
 	const { account, role } = member.membership;
-	const manages = onRoleChange !== undefined && assignableRoles.includes(role);
+	const manages =
+		onRoleChange !== undefined && isWorkspaceRole(role) && assignableRoles.includes(role);
 	return (
 		<div className="space-y-1">
 			{manages ? (
-				<MemberRoleSelect member={member} items={items} onRoleChange={onRoleChange} />
+				<MemberRoleSelect member={member} role={role} items={items} onRoleChange={onRoleChange} />
 			) : (
-				WORKSPACE_ROLE_LABELS[role]
+				workspaceRoleLabel(role)
 			)}
 			{hasRoster === true && (
 				<RoleSourceNote
@@ -219,9 +221,11 @@ export function MemberActions({
 	const pending = useMemberPending(member.membership.account.id);
 	const left = member.membership.leftAt !== null;
 	const act = left ? onAddBack : onRemove;
+	const { role } = member.membership;
 	if (
 		act === undefined ||
-		!assignableRoles.includes(member.membership.role) ||
+		!isWorkspaceRole(role) ||
+		!assignableRoles.includes(role) ||
 		member.membership.account.id === readerAccountId
 	) {
 		return null;

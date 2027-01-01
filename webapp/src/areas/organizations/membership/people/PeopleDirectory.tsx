@@ -41,7 +41,7 @@ import { PersonRow } from "@/domain/people/PersonRow";
 import { allStructures, type Structure } from "@/domain/people/structure";
 import { StructurePicture } from "@/domain/people/StructurePicture";
 import { StructureRow } from "@/domain/people/StructureRow";
-import { WORKSPACE_ROLE_LABELS, type WorkspaceRole } from "@/domain/workspaces/workspace-roles";
+import { workspaceRoleLabel } from "@/domain/workspaces/workspace-roles";
 import type { LoadState } from "@/lib/panel-state";
 import { andList } from "@/lib/text";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
@@ -80,7 +80,7 @@ export interface DirectoryEntry {
 	name: string;
 	avatarUrl?: string;
 	accountId?: string;
-	workspaceRole?: WorkspaceRole;
+	workspaceRole?: string;
 	isYou?: boolean;
 	/** Only workspace and instance admins get it. */
 	hidden?: boolean;
@@ -802,7 +802,7 @@ export function PeopleTable({
 								)}
 								{roles && (
 									<TableCell className="px-1">
-										{entry.workspaceRole && WORKSPACE_ROLE_LABELS[entry.workspaceRole]}
+										{entry.workspaceRole && workspaceRoleLabel(entry.workspaceRole)}
 									</TableCell>
 								)}
 								{columns.map((column) => (
