@@ -294,7 +294,11 @@ class StoredTransitionQualificationTest {
             new StoredTransition(
                     "a check that moves to another account expires the ready exports of both",
                     readyExports(),
-                    "UPDATE review_check SET about_account_id = 997123 WHERE id = '" + CHECK + "'",
+                    // A merge of two accounts moves the check, the feedback that cites it and the citation together.
+                    "WITH told AS (UPDATE feedback SET person_account_id = 997123 WHERE id IN"
+                            + " (SELECT feedback_id FROM text_source WHERE check_id = '" + CHECK + "')),"
+                            + " cited AS (UPDATE text_source SET person_account_id = 997123 WHERE check_id = '" + CHECK
+                            + "') UPDATE review_check SET about_account_id = 997123 WHERE id = '" + CHECK + "'",
                     exportsAre("978003:EXPIRED,997123:EXPIRED")),
             new StoredTransition(
                     "a check that a newer one replaces expires no export",
@@ -385,6 +389,7 @@ class StoredTransitionQualificationTest {
     private static String readyExports() {
         return """
             INSERT INTO account(id,display_name) VALUES(997123,'Other export owner');
+            INSERT INTO membership(workspace_id,account_id,role) VALUES(978001,997123,'MEMBER');
             WITH fence AS MATERIALIZED (
                 SELECT owner.id, pg_advisory_xact_lock(hashtext('account-export-sources'), hashtext(owner.id::text) & 63)
                     AS taken FROM (VALUES (978003::bigint),(997123)) owner(id))

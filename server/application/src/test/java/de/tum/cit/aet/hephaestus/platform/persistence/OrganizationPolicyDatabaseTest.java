@@ -32,6 +32,9 @@ class OrganizationPolicyDatabaseTest {
             entry("database_restore", "A restore applies to the whole database."),
             entry("emergency_stop", "The operator can stop the installation."),
             entry("event_publication", "the handler binds the organization before it reads"),
+            entry(
+                    "organization_erasure",
+                    "The receipt outlives its organization. The application has no grant on it, only on the erasure function."),
             entry("fx_rate", "Model costs use the same exchange rates across the installation."),
             entry("github.webhook_redelivery_position", "The redelivery job keeps the app cursor."),
             entry("instance_llm_settings", "The operator sets the model defaults."),
