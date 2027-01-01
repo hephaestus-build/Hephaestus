@@ -28,6 +28,8 @@ export const ENTITY_TYPE_LABELS: Record<EntityType, string> = {
 	PRACTICE_GROUP: "Practice group",
 	CATALOG_PRACTICE: "Catalog practice",
 	CATALOG_GROUP: "Catalog group",
+	LEARNING_ENTRY: "Competency or practice",
+	LEARNING_CATALOG_ENTRY: "Catalog competency or practice",
 	WORKSPACE_INSTANCE_LLM_BUDGET: "Shared-model AI budget",
 	WORKSPACE_OWN_PROVIDER_LLM_BUDGET: "Own-provider AI cap",
 	REVIEW_BATCH: "Review of past work",

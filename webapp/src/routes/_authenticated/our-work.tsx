@@ -18,7 +18,7 @@ import { useConfirmAccess } from "@/app/access/use-confirm-access";
 import {
 	type ProfileText,
 	type SavedText,
-	wordsOf,
+	labelOf,
 } from "@/areas/profile/preferences/profile-text";
 import { ProfileSettings, type ProfileState } from "@/areas/profile/preferences/ProfileSettings";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
@@ -131,7 +131,7 @@ function GoalsPage() {
 				subject={removing}
 				title={(text) => REMOVAL[text.kind]}
 				description="Hephaestus no longer uses it. What Hephaestus already said to you stays in your conversations. You cannot undo this."
-				details={(text) => <p className="text-sm whitespace-pre-wrap">{wordsOf(text)}</p>}
+				details={(text) => <p className="text-sm whitespace-pre-wrap">{labelOf(text)}</p>}
 				confirmLabel="Delete"
 				onConfirm={change.mutate}
 				onClose={() => setRemoving(null)}
