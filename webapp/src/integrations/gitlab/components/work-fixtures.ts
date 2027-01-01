@@ -28,6 +28,7 @@ export const work = {
 	createdAt: daysBefore(1),
 	updatedAt: hoursBefore(1),
 } satisfies GitLabDetail["work"];
+export const noThreads = { partial: false, threads: [] };
 export const bug = {
 	id: 1,
 	color: "6941ab",

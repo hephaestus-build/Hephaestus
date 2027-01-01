@@ -1,15 +1,12 @@
-import { expect, screen } from "storybook/test";
 import preview from "#.storybook/preview";
-import type { Register } from "@/integrations/define-integration";
-import * as x from "@/integrations/gitlab/foundations/fixtures";
-import { GitLabReviewers } from "./GitLabReviewers";
+import { GuideSample } from "@/integrations/gitlab/foundations/Lifecycle/GuideSample";
 
-const reviewers = (r: Register) => <GitLabReviewers reviewers={x.reviewers} register={r} />;
+import { expect, screen } from "storybook/test";
 
 // Read each verdict beside the person who gave it.
 const meta = preview.meta({ parameters: { layout: "padded" } });
 export const Default = meta.story({
-	render: () => reviewers("native"),
+	render: () => <GuideSample id="GL-38" />,
 	play: async ({ canvas, userEvent }) => {
 		await expect(
 			canvas.getByRole("button", { name: "Remy Ives · Changes requested" }),
@@ -24,20 +21,7 @@ export const Default = meta.story({
 });
 export const Phone = meta.story({
 	globals: { viewport: { value: "reflow" }, theme: "dark" },
-	render: () => reviewers("compact"),
+	render: () => <GuideSample id="GL-38" register="compact" />,
 });
-export const StartedAndFailed = meta.story({
-	render: () => (
-		<GitLabReviewers
-			register="native"
-			reviewers={[
-				{ actor: x.remy, verdict: "REVIEW_STARTED" },
-				{ actor: x.sol, verdict: "REQUESTED" },
-				{ actor: x.bot, verdict: "REVIEW_FAILED" },
-			]}
-		/>
-	),
-});
-export const Approved = meta.story({
-	render: () => <GitLabReviewers reviewers={x.approved} register="native" />,
-});
+export const StartedAndFailed = meta.story({ render: () => <GuideSample id="GL-138" /> });
+export const Approved = meta.story({ render: () => <GuideSample id="GL-135" /> });

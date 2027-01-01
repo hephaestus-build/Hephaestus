@@ -33,3 +33,24 @@ export const headChecks = {
 	SKIPPED: ci.skipped,
 	NO_PIPELINE: state("No pipeline", icon.DashCircle),
 } satisfies Partial<Record<CheckState, NativeState>>;
+
+export interface Job {
+	name: string;
+	result: Exclude<keyof typeof ci, "blocked" | "warnings">;
+	duration?: string;
+}
+export interface Stage {
+	name: string;
+	result: Exclude<keyof typeof ci, "warning">;
+	jobs: readonly Job[];
+}
+export interface Pipeline {
+	id: number;
+	result: Stage["result"];
+	ref: string;
+	sha: string;
+	source: "Merge request" | "Branch" | "Tag" | "Merge train" | "Scheduled" | "Child pipeline";
+	stages: readonly Stage[];
+	duration?: string;
+	coverage?: { percent: number; change: number };
+}

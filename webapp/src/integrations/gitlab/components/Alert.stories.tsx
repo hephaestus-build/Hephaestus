@@ -1,20 +1,13 @@
 import preview from "#.storybook/preview";
+import { GuideSample } from "@/integrations/gitlab/foundations/Lifecycle/GuideSample";
 import { GitLabAlert } from "./Alert";
-
-const alertExample = () => (
-	<GitLabAlert
-		variant="warning"
-		title="Merge with caution"
-		text="A maintainer bypassed a change request."
-	/>
-);
 
 // Explain why a check needs attention.
 const meta = preview.meta({ parameters: { layout: "padded" } });
-export const Default = meta.story({ render: () => alertExample() });
+export const Default = meta.story({ render: () => <GuideSample id="GL-242" /> });
 export const Phone = meta.story({
 	globals: { viewport: { value: "reflow" }, theme: "dark" },
-	render: () => alertExample(),
+	render: () => <GuideSample id="GL-242" />,
 });
 
 export const Info = meta.story({

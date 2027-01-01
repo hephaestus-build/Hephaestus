@@ -1,15 +1,13 @@
 import preview from "#.storybook/preview";
-import * as x from "@/integrations/gitlab/foundations/fixtures";
+import { GuideSample } from "@/integrations/gitlab/foundations/Lifecycle/GuideSample";
 import { GitLabLineRange } from "./LineRange";
-
-const lineRangeExample = () => <GitLabLineRange selection={x.testDiff.selection} />;
 
 // Identify which side and lines a comment refers to.
 const meta = preview.meta({ parameters: { layout: "padded" } });
-export const Default = meta.story({ render: () => lineRangeExample() });
+export const Default = meta.story({ render: () => <GuideSample id="GL-159" /> });
 export const Phone = meta.story({
 	globals: { viewport: { value: "reflow" }, theme: "dark" },
-	render: () => lineRangeExample(),
+	render: () => <GuideSample id="GL-159" />,
 });
 
 export const RemovedLines = meta.story({

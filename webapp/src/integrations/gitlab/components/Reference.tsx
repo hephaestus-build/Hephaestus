@@ -2,7 +2,7 @@ import { cn } from "cn";
 import type { Register } from "@/integrations/define-integration";
 import * as icon from "@/integrations/gitlab/foundations/glyphs";
 import { glSize } from "@/integrations/gitlab/foundations/scale";
-import type { kinds } from "./states";
+import { kinds } from "./states";
 import css from "@/integrations/gitlab/foundations/Colors.module.css";
 
 export type Reference =
@@ -81,5 +81,25 @@ export function GitLabReference({ value, register }: { value: Reference; registe
 				{label}
 			</bdi>
 		</span>
+	);
+}
+
+export function GitLabKind({
+	item,
+	register,
+}: {
+	item: { kind: keyof typeof kinds; iid: number; title: string };
+	register: Register;
+}) {
+	const { label, icon: Icon } = kinds[item.kind];
+	return (
+		<div className={cn(css.base, register === "native" ? css.stack : css.row)}>
+			<div className={css.row}>
+				<Icon size={glSize.icon} />
+				<span className={css.strong}>{label}</span>
+				<GitLabReference value={{ kind: item.kind, iid: item.iid }} register={register} />
+			</div>
+			<bdi className={register === "native" ? undefined : css.subtle}>{item.title}</bdi>
+		</div>
 	);
 }

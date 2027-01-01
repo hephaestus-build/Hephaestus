@@ -1,5 +1,6 @@
 import { cn } from "cn";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
+import type { Register } from "@/integrations/define-integration";
 import * as icon from "@/integrations/gitlab/foundations/glyphs";
 import { glSize } from "@/integrations/gitlab/foundations/scale";
 import { getInitials } from "@/lib/avatar";
@@ -51,6 +52,25 @@ export function GitLabAvatar({
 	return (
 		<span {...props} data-shape={type} role="img">
 			{symbol}
+		</span>
+	);
+}
+
+export function GitLabIdentity({ actor, register }: { actor: Actor; register: Register }) {
+	const native = register === "native";
+	return (
+		<span className={cn(css.base, css.row)}>
+			<GitLabAvatar actor={actor} size={native ? glSize.profile : glSize.large} />
+			<span className={native ? css.stack : css.row}>
+				<bdi className={css.strong}>{actor.name}</bdi>
+				{hasText(actor.handle) && (
+					<bdi className={css.subtle} dir="ltr">
+						@{actor.handle}
+					</bdi>
+				)}
+			</span>
+			{actor.type === "bot" && <span className={css.tag}>Bot</span>}
+			{actor.role && <span className={css.tag}>{actor.role}</span>}
 		</span>
 	);
 }

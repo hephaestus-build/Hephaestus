@@ -39,6 +39,79 @@ export function Warning({ size = 16, className }: Props) {
 		</svg>
 	);
 }
+
+export function Approval({ size = 16, className }: Props) {
+	return (
+		<svg
+			aria-hidden="true"
+			width={size}
+			height={size}
+			className={className}
+			viewBox="0 0 16 16"
+			fill="currentColor"
+		>
+			<path
+				fillRule="evenodd"
+				clipRule="evenodd"
+				d="M4 6.5a1.5 1.5 0 100-3 1.5 1.5 0 000 3zM7 5a2.99 2.99 0 01-.87 2.113A3.997 3.997 0 018 10.5V12a2 2 0 01-2 2H2a2 2 0 01-2-2v-1.5c0-1.427.747-2.679 1.87-3.387A3 3 0 117 5zm-5.5 5.5a2.5 2.5 0 015 0V12a.5.5 0 01-.5.5H2a.5.5 0 01-.5-.5v-1.5zm14.28-5.22a.75.75 0 00-1.06-1.06L12 6.94l-1.22-1.22a.75.75 0 10-1.06 1.06l1.75 1.75a.75.75 0 001.06 0l3.25-3.25z"
+			/>
+		</svg>
+	);
+}
+export function ApprovalSolid({ size = 16, className }: Props) {
+	return (
+		<svg
+			aria-hidden="true"
+			width={size}
+			height={size}
+			className={className}
+			viewBox="0 0 16 16"
+			fill="currentColor"
+		>
+			<path
+				fillRule="evenodd"
+				clipRule="evenodd"
+				d="M4 6.5a1.5 1.5 0 100-3 1.5 1.5 0 000 3zM7 5a2.99 2.99 0 01-.87 2.113A3.997 3.997 0 018 10.5V12a2 2 0 01-2 2H2a2 2 0 01-2-2v-1.5c0-1.427.747-2.679 1.87-3.387A3 3 0 117 5zm8.78.28a.75.75 0 00-1.06-1.06L12 6.94l-1.22-1.22a.75.75 0 10-1.06 1.06l1.75 1.75a.75.75 0 001.06 0l3.25-3.25z"
+			/>
+		</svg>
+	);
+}
+export function Unapproval({ size = 16, className }: Props) {
+	return (
+		<svg
+			aria-hidden="true"
+			width={size}
+			height={size}
+			className={className}
+			viewBox="0 0 16 16"
+			fill="currentColor"
+		>
+			<path
+				fillRule="evenodd"
+				clipRule="evenodd"
+				d="M4 6.5a1.5 1.5 0 100-3 1.5 1.5 0 000 3zM7 5a2.99 2.99 0 01-.87 2.113A3.997 3.997 0 018 10.5V12a2 2 0 01-2 2H2a2 2 0 01-2-2v-1.5c0-1.427.747-2.679 1.87-3.387A3 3 0 117 5zm-5.5 5.5a2.5 2.5 0 015 0V12a.5.5 0 01-.5.5H2a.5.5 0 01-.5-.5v-1.5zm9.72-6.28a.75.75 0 011.06 0l1.22 1.22 1.22-1.22a.75.75 0 111.06 1.06L14.56 6.5l1.22 1.22a.75.75 0 01-1.06 1.06L13.5 7.56l-1.22 1.22a.75.75 0 11-1.06-1.06l1.22-1.22-1.22-1.22a.75.75 0 010-1.06z"
+			/>
+		</svg>
+	);
+}
+export function Assignee({ size = 16, className }: Props) {
+	return (
+		<svg
+			aria-hidden="true"
+			width={size}
+			height={size}
+			className={className}
+			viewBox="0 0 16 16"
+			fill="currentColor"
+		>
+			<path
+				fillRule="evenodd"
+				clipRule="evenodd"
+				d="M4 6.5a1.5 1.5 0 100-3 1.5 1.5 0 000 3zM7 5a2.99 2.99 0 01-.87 2.113A3.997 3.997 0 018 10.5V12a2 2 0 01-2 2H2a2 2 0 01-2-2v-1.5c0-1.427.747-2.679 1.87-3.387A3 3 0 117 5zm-5.5 5.5a2.5 2.5 0 015 0V12a.5.5 0 01-.5.5H2a.5.5 0 01-.5-.5v-1.5zM13 10a.75.75 0 01-.75-.75v-1.5h-1.5a.75.75 0 010-1.5h1.5v-1.5a.75.75 0 011.5 0v1.5h1.5a.75.75 0 010 1.5h-1.5v1.5A.75.75 0 0113 10z"
+			/>
+		</svg>
+	);
+}
 export function Branch({ size = 16, className }: Props) {
 	return (
 		<svg
@@ -71,6 +144,42 @@ export function BranchDeleted({ size = 16, className }: Props) {
 				fillRule="evenodd"
 				clipRule="evenodd"
 				d="M10.28 1.22a.75.75 0 10-1.06 1.06l1.22 1.22-1.22 1.22a.75.75 0 001.06 1.06l1.22-1.22 1.22 1.22a.75.75 0 101.06-1.06L12.56 3.5l1.22-1.22a.75.75 0 00-1.06-1.06L11.5 2.44l-1.22-1.22zm-2.5 6a.75.75 0 010 1.06l-2.045 2.046A2.499 2.499 0 014.5 15a2.5 2.5 0 01-.75-4.886V5.886a2.501 2.501 0 111.5 0v2.803l1.47-1.47a.75.75 0 011.06 0zM5.5 12.5a1 1 0 11-2 0 1 1 0 012 0zm0-9a1 1 0 11-2 0 1 1 0 012 0z"
+			/>
+		</svg>
+	);
+}
+export function Calendar({ size = 16, className }: Props) {
+	return (
+		<svg
+			aria-hidden="true"
+			width={size}
+			height={size}
+			className={className}
+			viewBox="0 0 16 16"
+			fill="currentColor"
+		>
+			<path
+				fillRule="evenodd"
+				clipRule="evenodd"
+				d="M4.75 1a.75.75 0 01.75.75V3h5V1.75a.75.75 0 011.5 0V3h2a1 1 0 011 1v10a1 1 0 01-1 1H2a1 1 0 01-1-1V4a1 1 0 011-1h2V1.75A.75.75 0 014.75 1zM2.5 4.5V6h11V4.5h-11zm0 9v-6h11v6h-11zM11 11a1 1 0 100-2 1 1 0 000 2z"
+			/>
+		</svg>
+	);
+}
+export function CalendarOverdue({ size = 16, className }: Props) {
+	return (
+		<svg
+			aria-hidden="true"
+			width={size}
+			height={size}
+			className={className}
+			viewBox="0 0 16 16"
+			fill="currentColor"
+		>
+			<path
+				fillRule="evenodd"
+				clipRule="evenodd"
+				d="M5 1a.75.75 0 01.75.75V3h5V1.75a.75.75 0 011.5 0V3H14a1 1 0 011 1v4.25a.75.75 0 01-1.5 0V7.5h-11v6h5.75a.75.75 0 010 1.5H2a1 1 0 01-1-1V4a1 1 0 011-1h2.25V1.75A.75.75 0 015 1zM2.5 6h11V4.5h-11V6zm8.78 4.22a.75.75 0 10-1.06 1.06L11.94 13l-1.72 1.72a.75.75 0 101.06 1.06L13 14.06l1.72 1.72a.75.75 0 101.06-1.06L14.06 13l1.72-1.72a.75.75 0 10-1.06-1.06L13 11.94l-1.72-1.72z"
 			/>
 		</svg>
 	);
@@ -129,6 +238,24 @@ export function DashCircle({ size = 16, className }: Props) {
 		</svg>
 	);
 }
+export function Deployments({ size = 16, className }: Props) {
+	return (
+		<svg
+			aria-hidden="true"
+			width={size}
+			height={size}
+			className={className}
+			viewBox="0 0 16 16"
+			fill="currentColor"
+		>
+			<path
+				fillRule="evenodd"
+				clipRule="evenodd"
+				d="M3.75 1a.75.75 0 000 1.5h6.5a3.25 3.25 0 013.25 3.25V9.5h-.75a.75.75 0 000 1.5H15V5.75A4.75 4.75 0 0010.25 1h-6.5zM13 14.25a.75.75 0 01-.75.75h-6.5A4.75 4.75 0 011 10.25V5h2.25a.75.75 0 010 1.5H2.5v3.75a3.25 3.25 0 003.25 3.25h6.5a.75.75 0 01.75.75zM6.22 5.22a.75.75 0 011.06 0l2.25 2.25.53.53-.53.53-2.25 2.25a.75.75 0 11-1.06-1.06L7.94 8 6.22 6.28a.75.75 0 010-1.06z"
+			/>
+		</svg>
+	);
+}
 export function DocCode({ size = 16, className }: Props) {
 	return (
 		<svg
@@ -143,6 +270,41 @@ export function DocCode({ size = 16, className }: Props) {
 				fillRule="evenodd"
 				clipRule="evenodd"
 				d="M12.5 14.5V6H9.75A1.75 1.75 0 018 4.25V1.5H3.5v13h9zm-.121-10L9.5 1.621V4.25c0 .138.112.25.25.25h2.629zM2 1a1 1 0 011-1h6.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V15a1 1 0 01-1 1H3a1 1 0 01-1-1V1zm5.75 10.5a.75.75 0 000 1.5h2.5a.75.75 0 000-1.5h-2.5zM6.28 6.22a.75.75 0 00-1.06 1.06L6.44 8.5 5.22 9.72a.75.75 0 101.06 1.06l1.75-1.75.53-.53-.53-.53-1.75-1.75z"
+			/>
+		</svg>
+	);
+}
+export function DottedCircle({ size = 16, className }: Props) {
+	return (
+		<svg
+			aria-hidden="true"
+			width={size}
+			height={size}
+			className={className}
+			viewBox="0 0 27 27"
+			fill="currentColor"
+		>
+			<path
+				fillRule="evenodd"
+				d="M13.5 26.5c1.412 0 2.794-.225 4.107-.662l-.316-.949a11.994 11.994 0 01-3.792.611v1m6.06-1.495a13.047 13.047 0 003.321-2.504l-.721-.692a12.053 12.053 0 01-3.067 2.312l.467.884m4.66-4.147a12.947 12.947 0 001.777-3.762l-.961-.276a11.94 11.94 0 01-1.64 3.471l.824.567m2.184-5.761a13.188 13.188 0 00-.158-4.171l-.98.197a12.117 12.117 0 01.146 3.853l.993.122m-.738-6.189a12.967 12.967 0 00-2.075-3.605l-.776.631c.812.999 1.46 2.122 1.916 3.327l.935-.353m-3.539-5.133a12.99 12.99 0 00-3.512-2.229l-.394.919a12 12 0 013.242 2.058l.664-.748M16.664.89a13.055 13.055 0 00-4.178-.349l.077.997a12 12 0 013.859.322l.243-.97M10.427.868a12.92 12.92 0 00-3.832 1.619l.532.847a11.95 11.95 0 013.536-1.494l-.236-.972M4.91 3.746a13.086 13.086 0 00-2.643 3.212l.864.504a12.051 12.051 0 012.441-2.966l-.661-.75m-3.54 5.076a12.953 12.953 0 00-.854 4.072l.999.046c.06-1.3.328-2.564.788-3.758l-.933-.36m-.78 6.202a12.9 12.9 0 001.14 4l.905-.425a11.916 11.916 0 01-1.052-3.692l-.993.116m2.177 5.814a12.966 12.966 0 002.866 3.01l.606-.796a12.058 12.058 0 01-2.646-2.783l-.825.565m4.665 4.164c1.23.65 2.559 1.1 3.943 1.328l.162-.987a11.907 11.907 0 01-3.638-1.225l-.468.884m6.02 1.501h.048v-1h-.044l-.004 1"
+			/>
+		</svg>
+	);
+}
+export function EntityBlocked({ size = 16, className }: Props) {
+	return (
+		<svg
+			aria-hidden="true"
+			width={size}
+			height={size}
+			className={className}
+			viewBox="0 0 16 16"
+			fill="currentColor"
+		>
+			<path
+				fillRule="evenodd"
+				clipRule="evenodd"
+				d="M12 2.5H4A1.5 1.5 0 002.5 4v8A1.5 1.5 0 004 13.5h8a1.5 1.5 0 001.5-1.5V4A1.5 1.5 0 0012 2.5zM4 1a3 3 0 00-3 3v8a3 3 0 003 3h8a3 3 0 003-3V4a3 3 0 00-3-3H4zm6.217 8.156a2.5 2.5 0 00-3.373-3.373l3.373 3.373zm-1.06 1.061a2.5 2.5 0 01-3.373-3.373l3.372 3.373zM8 12a4 4 0 100-8 4 4 0 000 8z"
 			/>
 		</svg>
 	);
@@ -197,6 +359,24 @@ export function EpicClosed({ size = 16, className }: Props) {
 				fillRule="evenodd"
 				clipRule="evenodd"
 				d="M4 2.5l-2.5 6h13l-2.5-6H4zm-4 8.25V8.569c-.01-.212.026-.431.115-.646l2.629-6.308A1 1 0 013.667 1h8.666a1 1 0 01.923.615l2.629 6.308A1.5 1.5 0 0114.5 10h-13v.75c0 .138.112.25.25.25h12a.75.75 0 010 1.5H3.5v.75c0 .138.112.25.25.25h8.5a.75.75 0 010 1.5h-8.5A1.75 1.75 0 012 13.25v-.75h-.25A1.75 1.75 0 010 10.75zm10.28-5.72a.75.75 0 10-1.06-1.06L7.5 5.69l-.72-.72a.75.75 0 10-1.06 1.06l1.25 1.25a.75.75 0 001.06 0l2.25-2.25z"
+			/>
+		</svg>
+	);
+}
+export function FileModified({ size = 16, className }: Props) {
+	return (
+		<svg
+			aria-hidden="true"
+			width={size}
+			height={size}
+			className={className}
+			viewBox="0 0 16 16"
+			fill="currentColor"
+		>
+			<path
+				fillRule="evenodd"
+				clipRule="evenodd"
+				d="M4 3.5h8a.5.5 0 01.5.5v8a.5.5 0 01-.5.5H4a.5.5 0 01-.5-.5V4a.5.5 0 01.5-.5zM2 4a2 2 0 012-2h8a2 2 0 012 2v8a2 2 0 01-2 2H4a2 2 0 01-2-2V4zm6 6a2 2 0 100-4 2 2 0 000 4z"
 			/>
 		</svg>
 	);
@@ -399,6 +579,24 @@ export function Lock({ size = 16, className }: Props) {
 		</svg>
 	);
 }
+export function LockOpen({ size = 16, className }: Props) {
+	return (
+		<svg
+			aria-hidden="true"
+			width={size}
+			height={size}
+			className={className}
+			viewBox="0 0 16 16"
+			fill="currentColor"
+		>
+			<path
+				fillRule="evenodd"
+				clipRule="evenodd"
+				d="M7.523.029a4 4 0 014.37 3.05.75.75 0 01-1.46.345 2.5 2.5 0 00-4.933.592V7H13a1 1 0 011 1v7a1 1 0 01-1 1H3a1 1 0 01-1-1V8a1 1 0 011-1h1.75H4V4.024A4 4 0 017.523.029zM3.5 8.5v6h9v-6h-9zM9 10H7v3h2v-3z"
+			/>
+		</svg>
+	);
+}
 export function Milestone({ size = 16, className }: Props) {
 	return (
 		<svg
@@ -489,6 +687,60 @@ export function QuestionO({ size = 16, className }: Props) {
 		</svg>
 	);
 }
+export function QuickActions({ size = 16, className }: Props) {
+	return (
+		<svg
+			aria-hidden="true"
+			width={size}
+			height={size}
+			className={className}
+			viewBox="0 0 16 16"
+			fill="currentColor"
+		>
+			<path
+				fillRule="evenodd"
+				clipRule="evenodd"
+				d="M3 2.5h10a.5.5 0 01.5.5v10a.5.5 0 01-.5.5H3a.5.5 0 01-.5-.5V3a.5.5 0 01.5-.5zM1 3a2 2 0 012-2h10a2 2 0 012 2v10a2 2 0 01-2 2H3a2 2 0 01-2-2V3zm8.717 1.97a.75.75 0 10-1.434-.44l-2 6.5a.75.75 0 001.434.44l2-6.5z"
+			/>
+		</svg>
+	);
+}
+export function Retry({ size = 16, className }: Props) {
+	return (
+		<svg
+			aria-hidden="true"
+			width={size}
+			height={size}
+			className={className}
+			viewBox="0 0 16 16"
+			fill="currentColor"
+		>
+			<path
+				fillRule="evenodd"
+				clipRule="evenodd"
+				d="M7.32.029a8 8 0 017.18 3.307V1.75a.75.75 0 011.5 0V6h-4.25a.75.75 0 010-1.5h1.727A6.5 6.5 0 001.694 6.424.75.75 0 11.239 6.06 8 8 0 017.319.03zm-3.4 14.852A8 8 0 0015.76 9.94a.75.75 0 00-1.455-.364A6.5 6.5 0 012.523 11.5H4.25a.75.75 0 000-1.5H0v4.25a.75.75 0 001.5 0v-1.586a8 8 0 002.42 2.217z"
+			/>
+		</svg>
+	);
+}
+export function RocketLaunch({ size = 16, className }: Props) {
+	return (
+		<svg
+			aria-hidden="true"
+			width={size}
+			height={size}
+			className={className}
+			viewBox="0 0 16 16"
+			fill="currentColor"
+		>
+			<path
+				fillRule="evenodd"
+				clipRule="evenodd"
+				d="M15.808 0a9.999 9.999 0 00-7.142 3H6.75A2.75 2.75 0 004 5.75V8h2l2 2v2h2.25A2.75 2.75 0 0013 9.25V7.334a9.998 9.998 0 003-7.142V0h-.192zM6.44 6.5a9.964 9.964 0 011.015-2H6.75c-.69 0-1.25.56-1.25 1.25v.75h.94zm3.06 4v-.94a9.966 9.966 0 002-1.015v.705c0 .69-.56 1.25-1.25 1.25H9.5zm4.88-8.88a8.502 8.502 0 00-6.71 5.928l.782.783a8.502 8.502 0 005.928-6.71zm-11.6 8.66a.75.75 0 10-1.06-1.06l-1.5 1.5a.75.75 0 101.06 1.06l1.5-1.5zm3 1a.75.75 0 10-1.06-1.06l-4.5 4.5a.75.75 0 101.06 1.06l4.5-4.5zm1 1.94a.75.75 0 010 1.06l-1.5 1.5a.75.75 0 01-1.06-1.06l1.5-1.5a.75.75 0 011.06 0z"
+			/>
+		</svg>
+	);
+}
 export function Snippet({ size = 16, className }: Props) {
 	return (
 		<svg
@@ -503,6 +755,168 @@ export function Snippet({ size = 16, className }: Props) {
 				fillRule="evenodd"
 				clipRule="evenodd"
 				d="M3.625.1A.75.75 0 014.65.375L8 6.177 11.35.375a.75.75 0 111.3.75L8.864 7.677l1.97 3.412A2.503 2.503 0 0114 13.5a2.5 2.5 0 11-4.425-1.595L7.999 9.176l-.26.45a.75.75 0 01-1.298-.751l.692-1.199L3.35 1.125A.75.75 0 013.625.1zM5.5 13.5a1 1 0 11-2 0 1 1 0 012 0zm1.5 0a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0zm5.5 0a1 1 0 11-2 0 1 1 0 012 0z"
+			/>
+		</svg>
+	);
+}
+export function StatusAlert({ size = 16, className }: Props) {
+	return (
+		<svg
+			aria-hidden="true"
+			width={size}
+			height={size}
+			className={className}
+			viewBox="0 0 12 12"
+			fill="currentColor"
+		>
+			<path
+				fillRule="evenodd"
+				clipRule="evenodd"
+				d="M12 6A6 6 0 110 6a6 6 0 0112 0zM5 3a1 1 0 012 0v3a1 1 0 01-2 0V3zm1 5a1 1 0 100 2 1 1 0 000-2z"
+			/>
+		</svg>
+	);
+}
+export function StatusCancelled({ size = 16, className }: Props) {
+	return (
+		<svg
+			aria-hidden="true"
+			width={size}
+			height={size}
+			className={className}
+			viewBox="0 0 12 12"
+			fill="currentColor"
+		>
+			<path
+				fillRule="evenodd"
+				clipRule="evenodd"
+				d="M6 12A6 6 0 106 0a6 6 0 000 12zM4.28 3.22a.75.75 0 00-1.06 1.06l4.5 4.5a.75.75 0 001.06-1.06l-4.5-4.5z"
+			/>
+		</svg>
+	);
+}
+export function StatusFailed({ size = 16, className }: Props) {
+	return (
+		<svg
+			aria-hidden="true"
+			width={size}
+			height={size}
+			className={className}
+			viewBox="0 0 12 12"
+			fill="currentColor"
+		>
+			<path
+				fillRule="evenodd"
+				clipRule="evenodd"
+				d="M6 12A6 6 0 106 0a6 6 0 000 12zM3 5a1 1 0 000 2h6a1 1 0 100-2H3z"
+			/>
+		</svg>
+	);
+}
+export function StatusHealth({ size = 16, className }: Props) {
+	return (
+		<svg
+			aria-hidden="true"
+			width={size}
+			height={size}
+			className={className}
+			viewBox="0 0 16 16"
+			fill="currentColor"
+		>
+			<path
+				fillRule="evenodd"
+				clipRule="evenodd"
+				d="M7.999 1a.75.75 0 01.715.521L12 11.79l1.286-4.018A.75.75 0 0114 7.25h1.25a.75.75 0 010 1.5h-.703l-1.833 5.729a.75.75 0 01-1.428 0L8.005 4.226l-2.29 7.25a.75.75 0 01-1.42.03L3.031 8.03l-.07.208a.75.75 0 01-.711.513H.75a.75.75 0 010-1.5h.96l.578-1.737a.75.75 0 011.417-.02L4.95 8.919l2.335-7.394A.75.75 0 017.999 1z"
+			/>
+		</svg>
+	);
+}
+export function StatusPaused({ size = 16, className }: Props) {
+	return (
+		<svg
+			aria-hidden="true"
+			width={size}
+			height={size}
+			className={className}
+			viewBox="0 0 12 12"
+			fill="currentColor"
+		>
+			<path
+				fillRule="evenodd"
+				clipRule="evenodd"
+				d="M12 6A6 6 0 110 6a6 6 0 0112 0zM3 3.5a.5.5 0 01.5-.5h1a.5.5 0 01.5.5v5a.5.5 0 01-.5.5h-1a.5.5 0 01-.5-.5v-5zM7.5 3a.5.5 0 00-.5.5v5a.5.5 0 00.5.5h1a.5.5 0 00.5-.5v-5a.5.5 0 00-.5-.5h-1z"
+			/>
+		</svg>
+	);
+}
+export function StatusRunning({ size = 16, className }: Props) {
+	return (
+		<svg
+			aria-hidden="true"
+			width={size}
+			height={size}
+			className={className}
+			viewBox="0 0 12 12"
+			fill="currentColor"
+		>
+			<path
+				fillRule="evenodd"
+				clipRule="evenodd"
+				d="M6 12A6 6 0 106 0a6 6 0 000 12zm-.629-8.42a2.5 2.5 0 011.45.059.75.75 0 00.493-1.417 4 4 0 102.464 5.092.75.75 0 10-1.417-.493 2.5 2.5 0 11-2.99-3.24z"
+			/>
+		</svg>
+	);
+}
+export function StatusScheduled({ size = 16, className }: Props) {
+	return (
+		<svg
+			aria-hidden="true"
+			width={size}
+			height={size}
+			className={className}
+			viewBox="0 0 12 12"
+			fill="currentColor"
+		>
+			<path
+				fillRule="evenodd"
+				clipRule="evenodd"
+				d="M6 12A6 6 0 106 0a6 6 0 000 12zm.75-9a.75.75 0 00-1.5 0v3.75H8a.75.75 0 000-1.5H6.75V3z"
+			/>
+		</svg>
+	);
+}
+export function StatusStopped({ size = 16, className }: Props) {
+	return (
+		<svg
+			aria-hidden="true"
+			width={size}
+			height={size}
+			className={className}
+			viewBox="0 0 12 12"
+			fill="currentColor"
+		>
+			<path
+				fillRule="evenodd"
+				clipRule="evenodd"
+				d="M6 12A6 6 0 106 0a6 6 0 000 12zM3.5 3a.5.5 0 00-.5.5v5a.5.5 0 00.5.5h5a.5.5 0 00.5-.5v-5a.5.5 0 00-.5-.5h-5z"
+			/>
+		</svg>
+	);
+}
+export function StatusSuccess({ size = 16, className }: Props) {
+	return (
+		<svg
+			aria-hidden="true"
+			width={size}
+			height={size}
+			className={className}
+			viewBox="0 0 12 12"
+			fill="currentColor"
+		>
+			<path
+				fillRule="evenodd"
+				clipRule="evenodd"
+				d="M6 12A6 6 0 106 0a6 6 0 000 12zm2.576-7.02a.75.75 0 00-1.152-.96L5.45 6.389l-.92-.92A.75.75 0 003.47 6.53l1.5 1.5a.75.75 0 001.106-.05l2.5-3z"
 			/>
 		</svg>
 	);
@@ -751,6 +1165,38 @@ export function ThumbDown({ size = 16, className }: Props) {
 		</svg>
 	);
 }
+export function TodoAdd({ size = 16, className }: Props) {
+	return (
+		<svg
+			aria-hidden="true"
+			width={size}
+			height={size}
+			className={className}
+			viewBox="0 0 16 16"
+			fill="currentColor"
+		>
+			<path d="M6.25 1a.75.75 0 010 1.5H3a.5.5 0 00-.5.5v10a.5.5 0 00.5.5h10a.5.5 0 00.5-.5V9.75a.75.75 0 011.5 0V13a2 2 0 01-2 2H3a2 2 0 01-2-2V3a2 2 0 012-2h3.25zM12 0a.75.75 0 01.75.75v2.5h2.5a.75.75 0 010 1.5h-2.5v2.5a.75.75 0 01-1.5 0v-2.5h-2.5a.75.75 0 010-1.5h2.5V.75A.75.75 0 0112 0z" />
+		</svg>
+	);
+}
+export function TodoDone({ size = 16, className }: Props) {
+	return (
+		<svg
+			aria-hidden="true"
+			width={size}
+			height={size}
+			className={className}
+			viewBox="0 0 16 16"
+			fill="currentColor"
+		>
+			<path
+				fillRule="evenodd"
+				clipRule="evenodd"
+				d="M3 13.5a.5.5 0 01-.5-.5V3a.5.5 0 01.5-.5h9.25a.75.75 0 000-1.5H3a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2V9.75a.75.75 0 00-1.5 0V13a.5.5 0 01-.5.5H3zm12.78-8.82a.75.75 0 00-1.06-1.06L9.162 9.177 7.289 7.241a.75.75 0 10-1.078 1.043l2.403 2.484a.75.75 0 001.07.01L15.78 4.68z"
+			/>
+		</svg>
+	);
+}
 export function User({ size = 16, className }: Props) {
 	return (
 		<svg
@@ -765,6 +1211,42 @@ export function User({ size = 16, className }: Props) {
 				fillRule="evenodd"
 				clipRule="evenodd"
 				d="M10.5 5a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0zm.514 2.63a4 4 0 10-6.028 0A4.002 4.002 0 002 11.5V13a2 2 0 002 2h8a2 2 0 002-2v-1.5a4.002 4.002 0 00-2.986-3.87zM8 9H6a2.5 2.5 0 00-2.5 2.5V13a.5.5 0 00.5.5h8a.5.5 0 00.5-.5v-1.5A2.5 2.5 0 0010 9H8z"
+			/>
+		</svg>
+	);
+}
+export function Weight({ size = 16, className }: Props) {
+	return (
+		<svg
+			aria-hidden="true"
+			width={size}
+			height={size}
+			className={className}
+			viewBox="0 0 16 16"
+			fill="currentColor"
+		>
+			<path
+				fillRule="evenodd"
+				clipRule="evenodd"
+				d="M9.25 3.75a1.25 1.25 0 11-2.5 0 1.25 1.25 0 012.5 0zM10.45 5a2.75 2.75 0 10-4.9 0H3.82a1 1 0 00-.98.804l-1.6 8A1 1 0 002.22 15h11.56a1 1 0 00.98-1.196l-1.6-8A1 1 0 0012.18 5h-1.73zM8 6.5H4.23l-1.4 7h10.34l-1.4-7H8z"
+			/>
+		</svg>
+	);
+}
+export function TimeOut({ size = 16, className }: Props) {
+	return (
+		<svg
+			aria-hidden="true"
+			width={size}
+			height={size}
+			className={className}
+			viewBox="0 0 16 16"
+			fill="currentColor"
+		>
+			<path
+				fillRule="evenodd"
+				clipRule="evenodd"
+				d="M6.229.199a8 8 0 019.727 6.964.75.75 0 01-1.492.157 6.5 6.5 0 10-7.132 7.146.75.75 0 11-.154 1.492 8 8 0 01-.95-15.76zM8 3a.75.75 0 01.75.75V9h-4a.75.75 0 010-1.5h2.5V3.75A.75.75 0 018 3zm2.22 7.22a.75.75 0 011.06 0L13 11.94l1.72-1.72a.75.75 0 111.06 1.06L14.06 13l1.72 1.72a.75.75 0 11-1.06 1.06L13 14.06l-1.72 1.72a.75.75 0 11-1.06-1.06L11.94 13l-1.72-1.72a.75.75 0 010-1.06z"
 			/>
 		</svg>
 	);
@@ -805,6 +1287,60 @@ export function Information({ size = 16, className }: Props) {
 		</svg>
 	);
 }
+export function FileAddition({ size = 16, className }: Props) {
+	return (
+		<svg
+			aria-hidden="true"
+			width={size}
+			height={size}
+			className={className}
+			viewBox="0 0 16 16"
+			fill="currentColor"
+		>
+			<path
+				fillRule="evenodd"
+				clipRule="evenodd"
+				d="M4 3.5h8a.5.5 0 01.5.5v8a.5.5 0 01-.5.5H4a.5.5 0 01-.5-.5V4a.5.5 0 01.5-.5zM2 4a2 2 0 012-2h8a2 2 0 012 2v8a2 2 0 01-2 2H4a2 2 0 01-2-2V4zm6 7a.75.75 0 01-.75-.75v-1.5h-1.5a.75.75 0 010-1.5h1.5v-1.5a.75.75 0 011.5 0v1.5h1.5a.75.75 0 010 1.5h-1.5v1.5A.75.75 0 018 11z"
+			/>
+		</svg>
+	);
+}
+export function FileDeletion({ size = 16, className }: Props) {
+	return (
+		<svg
+			aria-hidden="true"
+			width={size}
+			height={size}
+			className={className}
+			viewBox="0 0 16 16"
+			fill="currentColor"
+		>
+			<path
+				fillRule="evenodd"
+				clipRule="evenodd"
+				d="M4 3.5h8a.5.5 0 01.5.5v8a.5.5 0 01-.5.5H4a.5.5 0 01-.5-.5V4a.5.5 0 01.5-.5zM2 4a2 2 0 012-2h8a2 2 0 012 2v8a2 2 0 01-2 2H4a2 2 0 01-2-2V4zm3.75 3.25a.75.75 0 000 1.5h4.5a.75.75 0 000-1.5h-4.5z"
+			/>
+		</svg>
+	);
+}
+export function History({ size = 16, className }: Props) {
+	return (
+		<svg
+			aria-hidden="true"
+			width={size}
+			height={size}
+			className={className}
+			viewBox="0 0 16 16"
+			fill="currentColor"
+		>
+			<path
+				fillRule="evenodd"
+				clipRule="evenodd"
+				d="M4.806.665A8 8 0 11.612 11.07a.75.75 0 111.385-.575A6.5 6.5 0 102.523 4.5H4.25a.75.75 0 010 1.5H0V1.75a.75.75 0 011.5 0v1.586A8 8 0 014.806.666zM8 3a.75.75 0 01.75.75v3.94l2.034 2.034a.75.75 0 11-1.06 1.06L7.47 8.53l-.22-.22V3.75A.75.75 0 018 3z"
+			/>
+		</svg>
+	);
+}
 export function Related({ size = 16, className }: Props) {
 	return (
 		<svg
@@ -837,6 +1373,42 @@ export function Folder({ size = 16, className }: Props) {
 				fillRule="evenodd"
 				clipRule="evenodd"
 				d="M1.5 4V2.5h4.697l1 1.5H1.5zM0 4V2a1 1 0 011-1h5.465a1 1 0 01.832.445l1.667 2.5.034.055H15a1 1 0 011 1v8a1 1 0 01-1 1H1a1 1 0 01-1-1V4zm1.5 1.5v7h13v-7h-13z"
+			/>
+		</svg>
+	);
+}
+export function TaskDone({ size = 16, className }: Props) {
+	return (
+		<svg
+			aria-hidden="true"
+			width={size}
+			height={size}
+			className={className}
+			viewBox="0 0 16 16"
+			fill="currentColor"
+		>
+			<path
+				fillRule="evenodd"
+				clipRule="evenodd"
+				d="M3 13.5a.5.5 0 01-.5-.5V3a.5.5 0 01.5-.5h9.25a.75.75 0 000-1.5H3a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2V9.75a.75.75 0 00-1.5 0V13a.5.5 0 01-.5.5H3zm12.78-8.82a.75.75 0 00-1.06-1.06L9.162 9.177 7.289 7.241a.75.75 0 10-1.078 1.043l2.403 2.484a.75.75 0 001.07.01L15.78 4.68z"
+			/>
+		</svg>
+	);
+}
+export function TaskList({ size = 16, className }: Props) {
+	return (
+		<svg
+			aria-hidden="true"
+			width={size}
+			height={size}
+			className={className}
+			viewBox="0 0 16 16"
+			fill="currentColor"
+		>
+			<path
+				fillRule="evenodd"
+				clipRule="evenodd"
+				d="M4.78 3.28a.75.75 0 00-1.06-1.06L1.75 4.19l-.47-.47A.75.75 0 00.22 4.78l1 1a.75.75 0 001.06 0l2.5-2.5zM6 3.75A.75.75 0 016.75 3h8.5a.75.75 0 010 1.5h-8.5A.75.75 0 016 3.75zM6 8a.75.75 0 01.75-.75h8.5a.75.75 0 010 1.5h-8.5A.75.75 0 016 8zm.75 3.5a.75.75 0 000 1.5h8.5a.75.75 0 000-1.5h-8.5zm-1.97-1.28a.75.75 0 010 1.06l-2.5 2.5a.75.75 0 01-1.06 0l-1-1a.75.75 0 111.06-1.06l.47.47 1.97-1.97a.75.75 0 011.06 0z"
 			/>
 		</svg>
 	);
