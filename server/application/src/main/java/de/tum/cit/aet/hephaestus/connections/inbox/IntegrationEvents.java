@@ -13,10 +13,11 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
+import lombok.RequiredArgsConstructor;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** The verified inbox owns ordering, retries and the step receipt. A refused route rolls back its claim. */
-@lombok.RequiredArgsConstructor
+@RequiredArgsConstructor
 public abstract class IntegrationEvents<E> implements EventHandler {
     private final Integration<?, ?, E, ?> integration;
     private final Function<Event, E> decode;
@@ -29,6 +30,15 @@ public abstract class IntegrationEvents<E> implements EventHandler {
         void apply(EventRouter.Route route);
     }
 
+    /** Apply a verified removal locally even if the workspace cannot open a client.
+     * Claim refresh writes with steps.claim(name). Returning false ends the event without routing. */
+    protected abstract boolean refresh(Receiver receiver, Event delivery, E payload, EventSteps steps);
+
+    @Override
+    public final String tool() {
+        return integration.provider();
+    }
+
     @Override
     public final Answer handle(Event event, EventSteps steps) {
         if (!integration.connect().provider().equals(event.tool())
@@ -37,8 +47,10 @@ public abstract class IntegrationEvents<E> implements EventHandler {
         var receiver =
                 new Receiver(Objects.requireNonNull(event.workspaceId()), Objects.requireNonNull(event.connectionId()));
         String id = Long.toString(ProviderEventDispatch.handledEvent().orElseThrow());
+        var payload = decode.apply(event);
+        if (!refresh(receiver, event, payload, steps)) return new Answer.Done();
         var listen = integration.listen();
-        List<Observation> observations = List.copyOf(listen.translate(decode.apply(event)));
+        List<Observation> observations = List.copyOf(listen.translate(payload));
         if (observations.stream().anyMatch(value -> !listen.reports().contains(value.kind())))
             throw new IllegalStateException("The integration reported an undeclared event");
         boolean late = steps.isTooLateToRespond();

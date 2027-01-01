@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.integrations;
 
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Read;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -296,6 +297,14 @@ public final class SyncRun<T, P> {
                 }
             }
         }
+    }
+
+    public Receiver receiver() {
+        return client.receiver();
+    }
+
+    public Set<ListKey> selections(String itemType) {
+        return Set.copyOf(itemType(itemType).listings.keySet());
     }
 
     public ConnectionClient client() {
