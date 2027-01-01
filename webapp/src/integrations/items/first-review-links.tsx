@@ -5,7 +5,7 @@ import { InlineLink } from "@/components/ui/inline-link";
 import type { FirstReviewInput } from "@/integrations/items/first-review";
 
 /**
- * Actions for the first review on the Practice profile and in Get started.
+ * Actions for the first review on the Practice profile.
  * Only workspace admins get links to setup and review scope.
  */
 export function firstReviewLinks({
@@ -17,7 +17,10 @@ export function firstReviewLinks({
 	isAdmin: boolean;
 	/** Where the AI choice page leads back to. */
 	returnTo: string;
-}): Pick<FirstReviewInput, "requestReviewLink" | "aiChoiceLink" | "adminLinks"> {
+}): Pick<
+	FirstReviewInput,
+	"requestReviewLink" | "aiChoiceLink" | "connectAccountLink" | "adminLinks"
+> {
 	return {
 		requestReviewLink: (
 			<Link
@@ -37,6 +40,16 @@ export function firstReviewLinks({
 				className={buttonVariants({ variant: "outline", size: "sm" })}
 			>
 				{label}
+			</Link>
+		),
+		connectAccountLink: (
+			<Link
+				to="/w/$workspaceSlug/onboarding"
+				params={{ workspaceSlug }}
+				search={{ returnTo, step: "accounts" }}
+				className={buttonVariants({ variant: "outline", size: "sm" })}
+			>
+				Connect your account
 			</Link>
 		),
 		adminLinks: isAdmin

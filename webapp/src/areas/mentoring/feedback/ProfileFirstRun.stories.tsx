@@ -23,7 +23,7 @@ const blocked = (blocker: MemberReviewReadiness["blocker"]): MemberReviewReadine
 const WORKSPACE = "intro-course";
 const RETURN_TO = `/w/${WORKSPACE}/practice-profile`;
 
-/** What the route passes a member: the same factory that the Practice profile and Get started use. */
+/** What the route passes a member: the same factory that the Practice profile uses. */
 const MEMBER_LINKS = firstReviewLinks({
 	workspaceSlug: WORKSPACE,
 	isAdmin: false,
@@ -41,6 +41,7 @@ const SETUP_SUMMARY_HREF = `/w/${WORKSPACE}/admin/settings`;
 const REVIEW_SCOPE_HREF = `/w/${WORKSPACE}/admin/practices/review?section=automated-review`;
 const ACTIVITY_HREF = `/w/${WORKSPACE}/work?view=yours`;
 const AI_CHOICE_HREF = `/w/${WORKSPACE}/onboarding?returnTo=${RETURN_TO}`;
+const ACCOUNTS_HREF = `${AI_CHOICE_HREF}&step=accounts`;
 
 /**
  * What the Practice profile says while the reader has no feedback, chosen from the server's word:
@@ -216,7 +217,10 @@ export const FirstReviewRunningOnRequestOnly = meta.story({
 	},
 });
 
-/** A member the workspace cannot match to their work is not told that an admin left them out. */
+/**
+ * A member the workspace cannot match to their work is not told that an admin left them out. The one
+ * button leads to the accounts that this workspace asks for.
+ */
 export const NotEligible = meta.story({
 	args: { readiness: blocked("NOT_ELIGIBLE") },
 	play: async ({ canvas }) => {
@@ -224,6 +228,10 @@ export const NotEligible = meta.story({
 			canvas.getByText("Hephaestus cannot match your work to you here yet"),
 		).toBeVisible();
 		await expect(canvas.queryByText(/admin chose/u)).toBeNull();
+		await expect(canvas.getByRole("link", { name: "Connect your account" })).toHaveAttribute(
+			"href",
+			ACCOUNTS_HREF,
+		);
 	},
 });
 

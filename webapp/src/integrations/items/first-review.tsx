@@ -30,6 +30,8 @@ export interface FirstReviewInput {
 	aiChoiceLink?: (label: string) => ReactElement;
 	/** The way to ask for a review of the reader's work; absent where they cannot ask. */
 	requestReviewLink?: ReactElement;
+	/** The way to the accounts that this workspace asks its members to connect. */
+	connectAccountLink?: ReactElement;
 	/**
 	 * Links to settings that can unblock reviews. Omit these for members without admin access.
 	 */
@@ -141,7 +143,7 @@ function waitingTitle(attempt?: ProfileReviewRef): string {
 		: "Your review ended without a check about your work";
 }
 
-/** The first review and the actions available to this reader, shared by Get started and the Practice profile. */
+/** The first review and the actions available to this reader, as the Practice profile shows them. */
 export interface FirstReviewContent {
 	stage: "running" | "blocked" | "waiting";
 	blocker?: Blocker;
@@ -166,6 +168,7 @@ export function firstReviewContent(
 		reviewed,
 		aiChoiceLink,
 		requestReviewLink,
+		connectAccountLink,
 		adminLinks,
 	}: FirstReviewInput,
 	options: readonly WorkOption[] = [],
@@ -203,7 +206,7 @@ export function firstReviewContent(
 				adminLink === undefined && copy.askAdmin !== undefined
 					? `${copy.description(workspaceName)} ${copy.askAdmin}`
 					: copy.description(workspaceName),
-			action: blockerAction(blocker, copy, { aiChoiceLink, requestReviewLink }),
+			action: blockerAction(blocker, copy, { aiChoiceLink, requestReviewLink, connectAccountLink }),
 			notes:
 				blocker === "NO_MODEL" && adminLink !== undefined ? (
 					<p>Check the review model in the {adminLink}.</p>
@@ -263,14 +266,17 @@ function blockedNotes(adminLink: ReactElement | undefined): ReactElement | undef
 	return <p>You can change this in the {adminLink}.</p>;
 }
 
-/** The way out of a blocker that the reader can act on: asking for a review, or their AI choice. */
+/** The way out of a blocker that the reader can act on: a review request, an account, or their AI choice. */
 function blockerAction(
 	blocker: Blocker,
 	copy: BlockerCopy,
-	links: Pick<FirstReviewInput, "aiChoiceLink" | "requestReviewLink">,
+	links: Pick<FirstReviewInput, "aiChoiceLink" | "requestReviewLink" | "connectAccountLink">,
 ): ReactElement | undefined {
 	if (blocker === "ON_REQUEST_ONLY") {
 		return links.requestReviewLink;
+	}
+	if (blocker === "NOT_ELIGIBLE") {
+		return links.connectAccountLink;
 	}
 	if (copy.aiChoice === undefined || links.aiChoiceLink === undefined) {
 		return undefined;
