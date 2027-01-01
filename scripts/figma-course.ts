@@ -42,9 +42,14 @@ function recorded(method: string, url: URL, auth: string | undefined, raw: strin
 		return {
 			access_token: code,
 			token_type: "Bearer",
-			refresh_token: "recorded-refresh",
-			expires_in: 3600,
+			refresh_token: "recorded-" + code,
+			expires_in: code === "connect" ? 3600 : 90 * 86_400,
 		};
+	}
+	if (path === "/v1/oauth/refresh") {
+		assert.equal(method, "POST");
+		assert.equal(new URLSearchParams(raw).get("refresh_token"), "recorded-connect");
+		return { access_token: "connect", token_type: "bearer", expires_in: 90 * 86_400 };
 	}
 	if (path === "/v1/me") {
 		if (auth === "Bearer connect") {
