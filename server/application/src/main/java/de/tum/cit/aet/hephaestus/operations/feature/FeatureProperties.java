@@ -20,14 +20,4 @@ import org.springframework.validation.annotation.Validated;
  */
 @Validated
 @ConfigurationProperties(prefix = "hephaestus.features")
-public record FeatureProperties(@DefaultValue Map<String, Boolean> flags) {
-    /**
-     * Check if a CONFIG flag is enabled. Returns {@code false} for unknown keys.
-     *
-     * @param key the config flag key (e.g. "page-experience-metrics")
-     * @return true if the flag is explicitly set to true
-     */
-    public boolean isEnabled(String key) {
-        return Boolean.TRUE.equals(flags.get(key));
-    }
-}
+public record FeatureProperties(@DefaultValue Map<String, Boolean> flags) {}

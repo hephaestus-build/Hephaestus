@@ -172,25 +172,4 @@ class SyncSchedulerPropertiesTest {
                     });
         }
     }
-
-    @Nested
-    class FilterUtilityMethods {
-
-        @Test
-        void emptyRepoFilter_allowsAll() {
-            var filters = new SyncSchedulerProperties.FilterProperties(Set.of());
-
-            assertThat(filters.isRepositoryAllowed("any/repo")).isTrue();
-        }
-
-        @Test
-        void repoFilter_onlyAllowsListed() {
-            var filters =
-                    new SyncSchedulerProperties.FilterProperties(Set.of("ls1intum/Hephaestus", "ls1intum/Artemis"));
-
-            assertThat(filters.isRepositoryAllowed("ls1intum/Hephaestus")).isTrue();
-            assertThat(filters.isRepositoryAllowed("ls1intum/Artemis")).isTrue();
-            assertThat(filters.isRepositoryAllowed("ls1intum/Other")).isFalse();
-        }
-    }
 }

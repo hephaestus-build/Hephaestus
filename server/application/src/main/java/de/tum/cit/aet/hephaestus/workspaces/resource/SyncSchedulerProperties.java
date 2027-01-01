@@ -91,11 +91,6 @@ public record SyncSchedulerProperties(
                 allowedRepositories = Set.of();
             }
         }
-
-        /** Checks if a repository passes the filter. */
-        public boolean isRepositoryAllowed(String repositoryFullName) {
-            return allowedRepositories.isEmpty() || allowedRepositories.contains(repositoryFullName);
-        }
     }
 
     /** Compact constructor ensuring nested records are never null. */
