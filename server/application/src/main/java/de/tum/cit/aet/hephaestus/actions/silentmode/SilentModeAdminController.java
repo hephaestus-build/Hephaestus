@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.actions.silentmode;
 
 import de.tum.cit.aet.hephaestus.accounts.access.EarlierPasskeyCheckSuffices;
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
-import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
+import de.tum.cit.aet.hephaestus.accounts.access.RequireOrganizationAdmin;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
@@ -35,8 +35,8 @@ import org.springframework.web.bind.annotation.RestController;
 @ConditionalOnServerRole
 @RestController
 @RequestMapping("/admin/settings/silent-mode")
-@Tag(name = "Instance Settings", description = "Instance-wide operator settings")
-@RequireInstanceAdmin
+@Tag(name = "Organization Settings", description = "Settings for this organization")
+@RequireOrganizationAdmin
 @RequiredArgsConstructor
 public class SilentModeAdminController {
     private final SilentModeService silentMode;
@@ -56,13 +56,15 @@ public class SilentModeAdminController {
             @Nullable @Size(max = 500) String reason) {}
 
     @GetMapping
-    @Operation(summary = "Get the instance-wide silent mode", operationId = "adminGetSilentMode")
+    @Operation(summary = "Get the silent mode of this organization", operationId = "adminGetSilentMode")
     public ResponseEntity<SilentModeDTO> get() {
         return response(silentMode.current());
     }
 
     @PatchMapping
-    @Operation(summary = "Engage or release the instance-wide silent mode", operationId = "adminUpdateSilentMode")
+    @Operation(
+            summary = "Engage or release the silent mode of this organization",
+            operationId = "adminUpdateSilentMode")
     @ApiResponse(
             responseCode = "200",
             description = "Silent Mode updated",

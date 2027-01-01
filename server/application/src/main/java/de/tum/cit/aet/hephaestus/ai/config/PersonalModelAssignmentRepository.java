@@ -1,16 +1,16 @@
 package de.tum.cit.aet.hephaestus.ai.config;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-/** The instance's personal model assignment, one row for each tier. */
-@WorkspaceAgnostic("Personal conversations have no workspace; the instance assigns one model for each tier")
-public interface PersonalModelAssignmentRepository extends JpaRepository<PersonalModelAssignment, DataHandlingTier> {
+/** The organization’s personal model assignment, one row for each tier. */
+@WorkspaceAgnostic("Personal conversations have no workspace; the organization assigns one model for each tier")
+public interface PersonalModelAssignmentRepository
+        extends JpaRepository<PersonalModelAssignment, PersonalModelAssignment.Key> {
     /** Every assigned tier with its model and the model's connection, which admission reads. */
     @Query("SELECT a FROM PersonalModelAssignment a JOIN FETCH a.model m JOIN FETCH m.connection")
     List<PersonalModelAssignment> findAllWithModel();
@@ -19,7 +19,10 @@ public interface PersonalModelAssignmentRepository extends JpaRepository<Persona
     boolean existsByModelId(Long modelId);
 
     /** The model that a tier's slot names now. A grant reads it under the settings row, which every slot edit locks. */
-    @Query(value = "SELECT llm_model_id FROM personal_model_assignment WHERE tier = :tier", nativeQuery = true)
+    @Query(
+            value =
+                    "SELECT llm_model_id FROM personal_model_assignment WHERE organization_id = current_organization() AND tier = :tier",
+            nativeQuery = true)
     Optional<Long> slotModel(@Param("tier") String tier);
 
     /**

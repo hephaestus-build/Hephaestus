@@ -1107,10 +1107,10 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
      * Whether silent mode was on at any time since the action was queued, and is off now. It goes off only after it was
      * on. Both times are from the clock of the database.
      */
-    @WorkspaceAgnostic("Compares one claimed action by its id with silent mode, which is for the whole instance")
+    @WorkspaceAgnostic("Compares one claimed action by its id with the silent mode of its organization")
     @Query(value = """
             SELECT EXISTS (SELECT 1 FROM agent_action a JOIN silent_mode s ON s.changed_at >= a.created_at
-                WHERE a.id = :id AND s.id = 1 AND NOT s.engaged)
+                WHERE a.id = :id AND s.organization_id = current_organization() AND NOT s.engaged)
             """, nativeQuery = true)
     boolean silencedSinceQueued(@Param("id") UUID id);
 }

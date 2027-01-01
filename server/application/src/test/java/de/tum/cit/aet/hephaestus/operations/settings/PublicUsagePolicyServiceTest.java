@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIssuanceHolds;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import java.util.Optional;
@@ -21,6 +22,9 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 class PublicUsagePolicyServiceTest extends BaseUnitTest {
+    private static final OrganizationContext FIRST = new OrganizationContext(11L, "first.example", true);
+    private static final OrganizationContext OTHER = new OrganizationContext(12L, "other.example", false);
+
     @Mock
     private PublicUsageChoiceRepository settings;
 
@@ -29,15 +33,17 @@ class PublicUsagePolicyServiceTest extends BaseUnitTest {
 
     @Test
     void shouldStayOffUntilTheConfigurationOrAnAdministratorTurnsItOn() {
-        assertThat(new PublicUsagePolicyService(settings, accounts, mock(AuditLog.class), false).allowed())
-                .isFalse();
-        var configured = new PublicUsagePolicyService(settings, accounts, mock(AuditLog.class), true);
-        assertThat(configured.allowed()).isTrue();
-        var row = new PublicUsageChoice();
-        row.setId(PublicUsageChoice.SINGLETON_ID);
-        when(settings.findById(PublicUsageChoice.SINGLETON_ID)).thenReturn(Optional.of(row));
-        row.setPublicUsageAllowed(false);
-        assertThat(configured.allowed()).isFalse();
+        FIRST.bind().run(() -> {
+            assertThat(new PublicUsagePolicyService(settings, accounts, mock(AuditLog.class), false).allowed())
+                    .isFalse();
+            var configured = new PublicUsagePolicyService(settings, accounts, mock(AuditLog.class), true);
+            assertThat(configured.allowed()).isTrue();
+            var row = new PublicUsageChoice();
+            row.setOrganizationId(FIRST.id());
+            when(settings.findById(FIRST.id())).thenReturn(Optional.of(row));
+            row.setPublicUsageAllowed(false);
+            assertThat(configured.allowed()).isFalse();
+        });
     }
 
     @Test
@@ -47,11 +53,14 @@ class PublicUsagePolicyServiceTest extends BaseUnitTest {
                 .thenReturn(true)
                 .thenThrow(new DataAccessResourceFailureException("database down"));
 
-        assertThat(policy.lastKnownAllowed()).isFalse();
-        policy.refreshLastKnownAllowed();
-        assertThat(policy.lastKnownAllowed()).isTrue();
-        policy.refreshLastKnownAllowed();
-        assertThat(policy.lastKnownAllowed()).isTrue();
+        FIRST.bind().run(() -> {
+            assertThat(policy.lastKnownAllowed()).isFalse();
+            policy.refreshLastKnownAllowed();
+            assertThat(policy.lastKnownAllowed()).isTrue();
+            policy.refreshLastKnownAllowed();
+            assertThat(policy.lastKnownAllowed()).isTrue();
+        });
+        OTHER.bind().run(() -> assertThat(policy.lastKnownAllowed()).isFalse());
     }
 
     @Test
