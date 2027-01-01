@@ -153,6 +153,13 @@ class AdminActionTest extends BaseUnitTest {
                         null,
                         "{'installationMonthlyBudgetUsd':10,'installationUnlimited':false}"),
                 new Entry(
+                        new AdminAction.OrganizationBudgetChanged(BigDecimal.TEN),
+                        "LLM_SETTINGS_CHANGED",
+                        Write.STAGED,
+                        null,
+                        null,
+                        "{'organizationMonthlyBudgetUsd':10}"),
+                new Entry(
                         new AdminAction.NewWorkspaceBudgetChanged(null, true),
                         "LLM_SETTINGS_CHANGED",
                         Write.STAGED,

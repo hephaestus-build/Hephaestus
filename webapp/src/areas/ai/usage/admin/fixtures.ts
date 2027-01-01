@@ -55,6 +55,7 @@ export function usageReport(month: string = STORY_MONTH): WorkspaceLlmUsageRepor
 		ownProviderInUse: false,
 		instancePaused: false,
 		ownProviderPaused: false,
+		organizationLimitReached: false,
 		unpricedEventCount: 0,
 		byJobType: [
 			{

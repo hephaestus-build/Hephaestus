@@ -12,6 +12,7 @@ import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { formatCapUsd, formatCostUsd } from "@/lib/money";
 import { BudgetExhaustedAlert } from "./BudgetExhaustedAlert";
+import { OrganizationLimitAlert } from "./OrganizationLimitAlert";
 
 import {
 	type Fx,
@@ -93,7 +94,10 @@ export function WorkspaceUsageReport({
 	const hasConversion = sharedTitleFx != null || providerTitleFx != null;
 
 	const alerts = [
-		providerPaused && (
+		isCurrentMonth && report.organizationLimitReached && (
+			<OrganizationLimitAlert key="paused-organization" month={month} />
+		),
+		providerPaused && !report.organizationLimitReached && (
 			<BudgetExhaustedAlert
 				key="paused-own"
 				scope="own"
@@ -104,7 +108,7 @@ export function WorkspaceUsageReport({
 				onEditOwnProviderCap={onEditOwnProviderCap}
 			/>
 		),
-		sharedPaused && (
+		sharedPaused && !report.organizationLimitReached && (
 			<BudgetExhaustedAlert
 				key="paused-shared"
 				scope="shared"

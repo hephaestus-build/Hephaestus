@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -356,7 +357,7 @@ class LlmBudgetServiceTest extends BaseUnitTest {
             caps("50.00", "50.00");
             spend("2.00", "0", false, "0", "0", false);
             assertThat(hold(UsageFundingSource.WORKSPACE, "0.10")).isEqualTo(LlmBudgetHold.FITS);
-            verifyNoInteractions(totals);
+            verify(totals, never()).lockInstallationBudget();
 
             var limit = BigDecimal.TEN;
             when(totals.lockInstallationBudget()).thenReturn(Optional.of(new LlmBudget.Choice(limit, "ADMIN")));
@@ -369,6 +370,27 @@ class LlmBudgetServiceTest extends BaseUnitTest {
             order.verify(totals).lockInstallationBudget();
             order.verify(balances).lock(WORKSPACE_ID, UsageFundingSource.INSTANCE);
             order.verify(totals).installationBalance(null);
+        }
+
+        @Test
+        void shouldHoldTheOrganizationLimitForEveryFundingSourceBeforeTheWorkspaceBudget() {
+            caps("50.00", "50.00");
+            spend("2.00", "0", false, "0", "0", false);
+            var limit = BigDecimal.TEN;
+            when(totals.lockOrganizationBudget()).thenReturn(Optional.of(new LlmBudget.Choice(limit, null)));
+            when(totals.organizationBalance(null))
+                    .thenReturn(Optional.of(
+                            balance("ORGANIZATION", limit, new BigDecimal("9.95"), BigDecimal.ZERO, false)));
+
+            assertThat(hold(UsageFundingSource.WORKSPACE, "0.10")).isEqualTo(LlmBudgetHold.EXHAUSTED);
+            assertThat(hold(UsageFundingSource.INSTANCE, "0.10")).isEqualTo(LlmBudgetHold.EXHAUSTED);
+            assertThat(hold(UsageFundingSource.INSTANCE, "0.05")).isEqualTo(LlmBudgetHold.FITS);
+            var order = inOrder(totals, balances);
+            order.verify(totals).lockOrganizationBudget();
+            order.verify(balances).lock(WORKSPACE_ID, UsageFundingSource.WORKSPACE);
+            order.verify(totals).lockInstallationBudget();
+            order.verify(totals).lockOrganizationBudget();
+            order.verify(balances).lock(WORKSPACE_ID, UsageFundingSource.INSTANCE);
         }
 
         @Test

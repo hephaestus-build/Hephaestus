@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.ai.usage;
 
+import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetChoice;
 import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetDecision;
 import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetService;
@@ -133,6 +134,7 @@ public class LlmUsageService {
                 ownProviderVerdict,
                 decision.blocks(UsageFundingSource.INSTANCE),
                 decision.blocks(UsageFundingSource.WORKSPACE),
+                decision.instanceFunded() == LlmBudgetBlockReason.ORGANIZATION_LIMIT,
                 byJobType,
                 byDay,
                 fxRateLookup.forMonth(month).orElse(null));

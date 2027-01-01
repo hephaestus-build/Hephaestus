@@ -103,6 +103,12 @@ public record WorkspaceLlmUsageReportDTO(
         @NonNull @Schema(description = "Whether work on this workspace's OWN provider is currently paused.")
         Boolean ownProviderPaused,
 
+        @NonNull
+        @Schema(
+                description = "Whether both are paused because of the monthly limit of the organization, which covers all"
+                        + " its workspaces. An organization admin can raise it.")
+        Boolean organizationLimitReached,
+
         @NonNull List<LlmUsageByJobTypeDTO> byJobType,
         @NonNull List<LlmUsageByDayDTO> byDay,
 

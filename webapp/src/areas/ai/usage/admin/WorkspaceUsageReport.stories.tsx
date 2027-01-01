@@ -352,6 +352,22 @@ export const BothCapsUnverifiable = meta.story({
 	},
 });
 
+export const PausedByOrganization = meta.story({
+	args: {
+		report: {
+			...capped,
+			instancePaused: true,
+			ownProviderPaused: true,
+			organizationLimitReached: true,
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("alert")).toHaveTextContent(
+			"Paused by your organization’s AI limit",
+		);
+	},
+});
+
 export const BothPaused = meta.story({
 	args: {
 		report: {

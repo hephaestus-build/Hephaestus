@@ -905,7 +905,8 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                                             .tryGetAnnotationOfType(RequestMapping.class)
                                             .map(mapping -> mapping.value().length > 0
                                                     && Arrays.stream(mapping.value())
-                                                            .allMatch(path -> path.startsWith("/admin/")))
+                                                            .allMatch(path -> path.equals("/admin")
+                                                                    || path.startsWith("/admin/")))
                                             .orElse(false)) {
                                 return;
                             }

@@ -33,7 +33,7 @@ public sealed interface PersonalGrant {
          * personal call until a trusted measurement prices that call, or until the month ends.
          */
         UNKNOWN_SPEND,
-        /** The call's bound does not fit under the shared cap or the account's share. */
+        /** The call's bound does not fit under the organization's limit, the shared cap or the account's share. */
         CAPACITY,
         /** The installation cannot cover the additional cost of this call. */
         INSTALLATION_CAPACITY

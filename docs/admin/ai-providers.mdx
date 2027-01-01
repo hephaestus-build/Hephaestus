@@ -236,6 +236,23 @@ An unknown cost or a missing upper bound blocks paid calls under a finite budget
 Models with **No metered API cost** can still run.
 A blocked test keeps the previous result. A blocked draft leaves the report to follow its usual route without a draft.
 
+### Organization limit
+
+An organization admin can set one monthly limit for the whole organization.
+It counts the calls of all its workspaces and personal questions, on shared models and on providers of a workspace.
+The limit starts unset. An organization without a limit still has the installation budget and the budgets of its workspaces.
+
+A call must fit the limit of the organization and each other budget that applies.
+Thus, a workspace can only spend less than the organization allows.
+When the limit is reached, paid calls of the organization wait until the next UTC month or until an admin raises the limit.
+Other organizations continue.
+
+| Request to `/api/admin/llm/organization-budget` | Effect |
+| --- | --- |
+| `GET` | Shows the limit, the cost of this month and whether the limit pauses calls |
+| `PUT` with `{"monthlyBudgetUsd": 200}` | Sets the limit. `0` stops paid calls immediately |
+| `DELETE` | Removes the limit |
+
 ### Workspace budgets and alerting
 
 Each workspace has two monthly budgets for each UTC calendar month. They are never added together:

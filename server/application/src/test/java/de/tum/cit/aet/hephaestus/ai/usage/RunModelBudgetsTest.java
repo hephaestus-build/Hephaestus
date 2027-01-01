@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.ai.models.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.math.BigDecimal;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -87,6 +88,30 @@ class RunModelBudgetsTest extends BaseUnitTest {
         spentInstanceAndUnpricedOwnProvider();
 
         assertThat(budgets.verdict(WORKSPACE_ID, null)).isEqualTo(LlmBudgetBlockReason.EXHAUSTED);
+    }
+
+    @Test
+    void shouldStopPaidWorkOfEveryPurseAtTheLimitOfTheOrganization() {
+        when(balances.read(WORKSPACE_ID))
+                .thenReturn(new WorkspaceBudgets.Pair(unlimited("INSTANCE"), unlimited("WORKSPACE")));
+        when(totals.organizationBalance(null))
+                .thenReturn(Optional.of(new LlmBudget.Balance(
+                        "ORGANIZATION",
+                        BigDecimal.TEN,
+                        null,
+                        BigDecimal.TEN,
+                        BigDecimal.ZERO,
+                        BigDecimal.ZERO,
+                        0,
+                        false)));
+        ModelRoute free = route(UsageFundingSource.INSTANCE);
+        ModelRoute paid = route(UsageFundingSource.WORKSPACE);
+        when(modelCharges.free(free)).thenReturn(true);
+        when(modelCharges.free(paid)).thenReturn(false);
+
+        assertThat(budgets.verdict(WORKSPACE_ID, null)).isEqualTo(LlmBudgetBlockReason.ORGANIZATION_LIMIT);
+        assertThat(budgets.verdict(WORKSPACE_ID, paid)).isEqualTo(LlmBudgetBlockReason.ORGANIZATION_LIMIT);
+        assertThat(budgets.verdict(WORKSPACE_ID, free)).isEqualTo(LlmBudgetBlockReason.NONE);
     }
 
     @Test

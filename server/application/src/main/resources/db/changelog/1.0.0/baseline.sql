@@ -3058,6 +3058,10 @@ CREATE FUNCTION public.llm_charge(e public.llm_usage_event) RETURNS TABLE(organi
  CROSS JOIN (
      SELECT NULL::bigint, NULL::bigint, 'INSTALLATION'::text WHERE e.funding_source = 'INSTANCE'
      UNION ALL
+     -- All paid work of an organization, whoever pays for the model.
+     SELECT e.organization_id, NULL::bigint, 'ORGANIZATION'
+     WHERE e.workspace_id IS NOT NULL OR e.source_type = 'PERSONAL_CONVERSATION'
+     UNION ALL
      SELECT e.organization_id, e.workspace_id,
             CASE WHEN e.workspace_id IS NULL THEN 'PERSONAL' ELSE e.funding_source::text END
      WHERE e.workspace_id IS NOT NULL OR e.source_type = 'PERSONAL_CONVERSATION'
@@ -3147,7 +3151,7 @@ CREATE TABLE public.llm_budget (
     unknown_calls bigint DEFAULT 0 NOT NULL,
     CONSTRAINT ck_llm_budget_monthly_usd CHECK ((monthly_usd >= (0)::numeric)),
     CONSTRAINT ck_llm_budget_origin CHECK (((origin)::text = ANY ((ARRAY['ADMIN'::character varying])::text[]))),
-    CONSTRAINT ck_llm_budget_purse CHECK ((((workspace_id IS NOT NULL) AND ((purse)::text = ANY ((ARRAY['INSTANCE'::character varying, 'WORKSPACE'::character varying])::text[])) AND (account_limit_usd IS NULL)) OR ((workspace_id IS NULL) AND ((purse)::text = 'INSTALLATION'::text) AND (account_limit_usd IS NULL)) OR ((workspace_id IS NULL) AND ((purse)::text = 'PERSONAL'::text) AND (origin IS NULL) AND ((account_limit_usd IS NULL) OR (account_limit_usd >= (0)::numeric))))),
+    CONSTRAINT ck_llm_budget_purse CHECK ((((workspace_id IS NOT NULL) AND ((purse)::text = ANY ((ARRAY['INSTANCE'::character varying, 'WORKSPACE'::character varying])::text[])) AND (account_limit_usd IS NULL)) OR ((workspace_id IS NULL) AND ((purse)::text = ANY ((ARRAY['INSTALLATION'::character varying, 'ORGANIZATION'::character varying])::text[])) AND (account_limit_usd IS NULL)) OR ((workspace_id IS NULL) AND ((purse)::text = 'PERSONAL'::text) AND (origin IS NULL) AND ((account_limit_usd IS NULL) OR (account_limit_usd >= (0)::numeric))))),
     CONSTRAINT ck_llm_budget_totals CHECK (((confirmed_usd >= (0)::numeric) AND (upper_bound_usd >= open_usd) AND (open_usd >= (0)::numeric) AND (unmeasured_calls >= 0) AND (unknown_calls >= 0)))
 );
 

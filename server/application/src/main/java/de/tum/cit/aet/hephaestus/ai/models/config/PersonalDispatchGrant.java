@@ -38,7 +38,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The dispatch grant of one personal model call, in one transaction with its locks in a fixed order: the account's
  * person-data write fence and then its row, the attempt's lease, the instance settings row, the frozen model and
- * its connection, a reused usage row, then the installation and personal budgets. The open usage row that it writes is the grant and the hold, and it commits before the call leaves.
+ * its connection, a reused usage row, then the installation, organization
+ * and personal budgets. The open usage row that it writes is the grant and the hold, and it commits before the call leaves.
  * Which changes refuse the call, and the cutoff for each: docs/contributor/transactions.mdx § 6, Concurrent writers.
  */
 @Service
@@ -104,6 +105,7 @@ class PersonalDispatchGrant {
         }
 
         var installation = recorder.lockInstallationBudget();
+        var organization = recorder.lockOrganizationBudget();
         if (settings.lockPersonalBudget().isEmpty()) return refused(PersonalGrant.Reason.OPERATOR_STOPPED);
 
         // One clock, after every lock: it sets the month, the reuse rule's month and the row's date. now() is the
@@ -132,6 +134,8 @@ class PersonalDispatchGrant {
                         .max(BigDecimal.ZERO);
         if (!recorder.fitsPersonalIncrease(installation, increment, at))
             return refused(PersonalGrant.Reason.INSTALLATION_CAPACITY);
+        if (!recorder.fitsOrganizationIncrease(organization, increment, at))
+            return refused(PersonalGrant.Reason.CAPACITY);
         if (!PersonalAdmissionPolicy.fits(
                 increment,
                 spend.getShared(),

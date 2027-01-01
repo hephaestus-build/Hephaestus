@@ -12,6 +12,8 @@ import java.sql.Connection;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
+import java.util.Optional;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -22,7 +24,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * Monthly LLM budget cap evaluation over calendar months in UTC.
  *
  * <p>Shared models must fit both the installation limit and the workspace's shared-model limit.
- * A workspace's own provider uses only its own budget. A capped purse whose month is UNVERIFIABLE — some event funded from
+ * A workspace's own provider uses only its own budget. All of them also fit the limit of the organization, if it has one. A capped purse whose month is UNVERIFIABLE — some event funded from
  * it has neither a confirmed cost nor an upper bound — is blocked exactly like an exhausted one, because a cap you
  * cannot verify is not a cap.
  *
@@ -49,6 +51,9 @@ public class LlmBudgetService implements RunModelBudgets {
 
     @Transactional(readOnly = true)
     public LlmBudgetDecision decide(Long workspaceId) {
+        if (organizationBlocked())
+            return new LlmBudgetDecision(
+                    LlmBudgetBlockReason.ORGANIZATION_LIMIT, LlmBudgetBlockReason.ORGANIZATION_LIMIT);
         return loadHeadroom(workspaceId).decide();
     }
 
@@ -58,7 +63,15 @@ public class LlmBudgetService implements RunModelBudgets {
         var pair = budgets.read(workspaceId);
         if (route != null && !pair.forSource(route.funding()).chosen() && !modelCharges.free(route))
             return LlmBudgetBlockReason.NOT_CHOSEN;
+        if (organizationBlocked() && (route == null || !modelCharges.free(route)))
+            return LlmBudgetBlockReason.ORGANIZATION_LIMIT;
         return headroom(pair).decide().forFunding(route == null ? null : route.funding());
+    }
+
+    private boolean organizationBlocked() {
+        return totals.organizationBalance(null)
+                .filter(LlmBudget.Balance::blocked)
+                .isPresent();
     }
 
     /**
@@ -92,9 +105,14 @@ public class LlmBudgetService implements RunModelBudgets {
         var installation = purse == UsageFundingSource.INSTANCE
                 ? totals.lockInstallationBudget().orElse(LlmBudget.Choice.NOT_CHOSEN)
                 : null;
+        var organization = totals.lockOrganizationBudget().orElse(LlmBudget.Choice.NOT_CHOSEN);
         var balance = budgets.lock(workspaceId, purse);
-        if (installation != null && pricing != UsagePricingState.NO_CHARGE) {
-            var hold = checkInstallationHold(installation, boundUsd, null);
+        if (pricing != UsagePricingState.NO_CHARGE) {
+            if (installation != null) {
+                var hold = checkInstallationHold(installation, boundUsd, null);
+                if (hold != LlmBudgetHold.FITS) return hold;
+            }
+            var hold = checkHold(organization, boundUsd, () -> totals.organizationBalance(null));
             if (hold != LlmBudgetHold.FITS) return hold;
         }
         if (!balance.chosen())
@@ -121,13 +139,24 @@ public class LlmBudgetService implements RunModelBudgets {
 
     private LlmBudgetHold checkInstallationHold(
             LlmBudget.Choice choice, @Nullable BigDecimal bound, @Nullable Instant at) {
+        return checkHold(choice, bound, () -> totals.installationBalance(at));
+    }
+
+    /** The caller holds the organization's row. An organization without an amount has no limit of its own. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public LlmBudgetHold organizationHold(LlmBudget.Choice choice, @Nullable BigDecimal bound, @Nullable Instant at) {
+        return checkHold(choice, bound, () -> totals.organizationBalance(at));
+    }
+
+    private static LlmBudgetHold checkHold(
+            LlmBudget.Choice choice, @Nullable BigDecimal bound, Supplier<Optional<LlmBudget.Balance>> balance) {
         var limit = choice.monthlyUsd();
         if (limit == null) return LlmBudgetHold.FITS;
         if (bound == null) return LlmBudgetHold.UNBOUNDED;
         Integer isolation = TransactionSynchronizationManager.getCurrentTransactionIsolationLevel();
         if (isolation != null && isolation != Connection.TRANSACTION_READ_COMMITTED)
-            throw new IllegalStateException("The installation hold needs READ COMMITTED to see the preceding call");
-        var spend = totals.installationBalance(at).orElseThrow();
+            throw new IllegalStateException("The hold needs READ COMMITTED to see the preceding call");
+        var spend = balance.get().orElseThrow();
         return judge(spend.spent(), spend.openUsd(), spend.unknown(), limit, bound);
     }
 

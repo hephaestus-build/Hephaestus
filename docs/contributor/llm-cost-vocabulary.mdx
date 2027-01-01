@@ -311,7 +311,7 @@ The mean cost per review still uses individual calls.
 
 Each row of `llm_budget` holds the limit, the choice and the totals for one UTC month.
 A workspace has separate rows for shared models and its own provider.
-The installation and the shared budget for personal questions each have one row without a workspace.
+The installation, each organization and the shared budget for personal questions each have one row without a workspace.
 The personal row also holds the limit per account. The grant sums only that payer's calls for the account limit.
 
 The insert trigger adds the call. The update trigger subtracts the old charge and adds the new one.
@@ -403,6 +403,11 @@ Without a monthly amount, the proxy skips the spend check even when no budget ro
 Model tests never require a budget choice.
 Only `NO_CHARGE` bypasses a finite budget.
 See [Installation budget](/admin/ai-providers#installation-budget) for the upgrade rule.
+
+The limit of an organization is the purse `ORGANIZATION`.
+It counts each call of a workspace and each personal call, whoever pays for the model.
+Its row without an amount sets no limit.
+For a shared model, a hold locks the installation budget first. Then it locks the budget of the organization, then that of the workspace or the person.
 
 ## Rule 13 — A budget is a choice
 

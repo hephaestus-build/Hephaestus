@@ -667,7 +667,8 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
         var credential = credential(account);
         try (var withdrawal =
                 hold(() -> jdbc.update("UPDATE account SET ai_personal_scope_at = NULL WHERE id = ?", account))) {
-            var pending = CompletableFuture.supplyAsync(() -> grant(credential, ONE, null), threads);
+            var pending = CompletableFuture.supplyAsync(
+                    OrganizationJobs.captureSupplier(() -> grant(credential, ONE, null)), threads);
             awaitWaiting("FROM account WHERE id");
             withdrawal.commit();
 
@@ -683,10 +684,13 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
         CompletableFuture<Integer> withdrawal;
         try (var settingsHeld = hold(() -> jdbc.queryForList("SELECT id FROM instance_llm_settings FOR UPDATE"))) {
             // The grant holds the account row once it waits for the settings row, so the withdrawal waits for it.
-            pending = CompletableFuture.supplyAsync(() -> grant(credential, ONE, null), threads);
+            pending = CompletableFuture.supplyAsync(
+                    OrganizationJobs.captureSupplier(() -> grant(credential, ONE, null)), threads);
             awaitWaiting("instance_llm_settings");
             withdrawal = CompletableFuture.supplyAsync(
-                    () -> jdbc.update("UPDATE account SET ai_personal_scope_at = NULL WHERE id = ?", account), threads);
+                    OrganizationJobs.captureSupplier(
+                            () -> jdbc.update("UPDATE account SET ai_personal_scope_at = NULL WHERE id = ?", account)),
+                    threads);
             awaitWaiting("UPDATE account SET ai_personal_scope_at");
             settingsHeld.commit();
         }
@@ -708,7 +712,8 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
             jdbc.queryForList("SELECT id FROM instance_llm_settings FOR UPDATE");
             jdbc.update("UPDATE personal_model_assignment SET llm_model_id = ? WHERE tier = 'CLOUD'", next.getId());
         })) {
-            var pending = CompletableFuture.supplyAsync(() -> grant(credential, ONE, null), threads);
+            var pending = CompletableFuture.supplyAsync(
+                    OrganizationJobs.captureSupplier(() -> grant(credential, ONE, null)), threads);
             awaitWaiting("instance_llm_settings");
             edit.commit();
 
@@ -730,7 +735,8 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
         Instant released;
         CompletableFuture<PersonalGrant> pending;
         try (var settingsHeld = hold(() -> jdbc.queryForList("SELECT id FROM instance_llm_settings FOR UPDATE"))) {
-            pending = CompletableFuture.supplyAsync(() -> grant(credential, ONE, null), threads);
+            pending = CompletableFuture.supplyAsync(
+                    OrganizationJobs.captureSupplier(() -> grant(credential, ONE, null)), threads);
             awaitWaiting("instance_llm_settings");
             released = Objects.requireNonNull(jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class))
                     .toInstant();
@@ -792,8 +798,10 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
         CompletableFuture<PersonalGrant> one;
         CompletableFuture<PersonalGrant> two;
         try (var settingsHeld = hold(() -> jdbc.queryForList("SELECT id FROM instance_llm_settings FOR UPDATE"))) {
-            one = CompletableFuture.supplyAsync(() -> grant(first, ONE, null), threads);
-            two = CompletableFuture.supplyAsync(() -> grant(second, ONE, null), threads);
+            one = CompletableFuture.supplyAsync(
+                    OrganizationJobs.captureSupplier(() -> grant(first, ONE, null)), threads);
+            two = CompletableFuture.supplyAsync(
+                    OrganizationJobs.captureSupplier(() -> grant(second, ONE, null)), threads);
             awaitWaiting("instance_llm_settings", 2);
             settingsHeld.commit();
         }
@@ -805,11 +813,12 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
         var held = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         var done = CompletableFuture.runAsync(
-                () -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-                    work.run();
-                    held.countDown();
-                    await(release);
-                }),
+                OrganizationJobs.capture(
+                        () -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                            work.run();
+                            held.countDown();
+                            await(release);
+                        })),
                 threads);
         if (!held.await(30, TimeUnit.SECONDS)) throw new IllegalStateException("The holder did not take its locks");
         return new Held(release, done);

@@ -184,6 +184,17 @@ public class LlmUsageRecorder {
         return budgetRepository.lockInstallationBudget().orElse(LlmBudget.Choice.NOT_CHOSEN);
     }
 
+    /** Lock after the installation budget and before the budget of a workspace or of personal use. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public LlmBudget.Choice lockOrganizationBudget() {
+        return budgetRepository.lockOrganizationBudget().orElse(LlmBudget.Choice.NOT_CHOSEN);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean fitsOrganizationIncrease(LlmBudget.Choice choice, BigDecimal increment, Instant at) {
+        return budgetService.organizationHold(choice, increment, at) == LlmBudgetHold.FITS;
+    }
+
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean fitsPersonalIncrease(LlmBudget.Choice choice, BigDecimal increment, Instant at) {
         return budgetService.installationHold(choice, increment, at) == LlmBudgetHold.FITS;

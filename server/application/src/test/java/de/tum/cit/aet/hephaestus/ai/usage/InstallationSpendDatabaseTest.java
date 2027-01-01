@@ -13,6 +13,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.stream.LongStream;
@@ -72,6 +73,20 @@ class InstallationSpendDatabaseTest {
             assertCents(installation, "open_usd", 6 * batches);
             assertThat(installation).containsEntry("unknown", true);
 
+            // The organization's limit covers both purses of its workspaces and personal calls, not the probes and drafts.
+            var purses = jdbc.getJdbcOperations()
+                    .queryForMap("""
+                            SELECT sum(c.confirmed) AS confirmed_usd, sum(c.bounded) AS upper_bound_usd
+                            FROM llm_usage_event e CROSS JOIN LATERAL public.llm_charge(e) c
+                            WHERE c.purse IN ('INSTANCE','WORKSPACE','PERSONAL')
+                              AND date_trunc('month', e.occurred_at AT TIME ZONE 'UTC')
+                                  = date_trunc('month', clock_timestamp() AT TIME ZONE 'UTC')
+                            """);
+            var organization = jdbc.getJdbcOperations()
+                    .queryForMap(
+                            "SELECT confirmed_usd, upper_bound_usd FROM llm_budget" + LlmBudgetRepository.ORGANIZATION);
+            assertThat(organization).isEqualTo(purses);
+
             if (timed) {
                 connection.setAutoCommit(false);
                 var sql = jdbc.getJdbcOperations();
@@ -112,6 +127,11 @@ class InstallationSpendDatabaseTest {
                 .isEmpty();
         assertThat(first.queryForList("SELECT payer_account_id FROM llm_usage_event", Long.class))
                 .containsExactly(980010L);
+        for (var client : List.of(first, other)) {
+            assertThat(client.queryForObject(
+                            "SELECT confirmed_usd FROM llm_budget WHERE purse='ORGANIZATION'", BigDecimal.class))
+                    .isEqualByComparingTo(client.equals(first) ? "7" : "9");
+        }
         String totals = "SELECT * FROM public.llm_organization_totals(?) ORDER BY organization_id";
         var rows = first.queryForList(totals, FROM.toLocalDate());
         assertThat(rows).hasSize(2);

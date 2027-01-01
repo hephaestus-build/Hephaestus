@@ -53,6 +53,7 @@ import {
 } from "@/domain/learning/data-handling-defs";
 
 import { BudgetExhaustedAlert } from "@/areas/ai/usage/admin/BudgetExhaustedAlert";
+import { OrganizationLimitAlert } from "@/areas/ai/usage/admin/OrganizationLimitAlert";
 import { ModelAssignmentEditor, modelOf, type TierAssignment } from "./ModelAssignmentEditor";
 
 export interface BindingTarget {
@@ -161,7 +162,10 @@ export function ModelAssignmentsPage({
 			/>
 
 			<div className="space-y-8">
-				{usage !== undefined && (ownProvider?.paused === true || usage.instancePaused) && (
+				{usage?.organizationLimitReached === true && <OrganizationLimitAlert />}
+				{usage !== undefined &&
+					!usage.organizationLimitReached &&
+					(ownProvider?.paused === true || usage.instancePaused) && (
 					<div className="space-y-3">
 						{ownProvider?.paused === true && (
 							<BudgetExhaustedAlert
