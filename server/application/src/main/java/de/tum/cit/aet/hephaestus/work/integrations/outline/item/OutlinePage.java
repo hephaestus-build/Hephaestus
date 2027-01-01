@@ -96,8 +96,9 @@ record OutlinePage(String item, String revision, Set<PersonIdentity> writers, lo
         if (address.version().filter(v -> !version.equals(v)).isPresent()) return Gap.UNAVAILABLE;
         if (address.member().isPresent()) {
             var member = address.member().get();
-            parts = parts.stream().filter(p -> member.equals(p.place())).toList();
-            if (parts.isEmpty()) return Gap.UNAVAILABLE;
+            var selected = parts.stream().filter(p -> member.equals(p.place())).toList();
+            if (selected.isEmpty()) return Gap.UNAVAILABLE;
+            return new Content(new ItemContent(item, version, selected), authors, gap);
         }
         return new Content(new ItemContent(item, version, parts), authors, gap);
     }
