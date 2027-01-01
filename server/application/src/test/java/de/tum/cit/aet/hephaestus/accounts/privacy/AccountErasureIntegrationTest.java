@@ -2978,7 +2978,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 "github.reviewer_requester",
                 "gitlab.reviewer_requester",
                 "review_item_copied_identity",
-                "feedback_copied_identity",
                 "identity_restriction",
                 "privacy_journal",
                 "git_repository_history",
