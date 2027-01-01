@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubSelection.Scope;
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubSelection.Work;
 import de.tum.cit.aet.hephaestus.work.integrations.github.sync.status.GitHubIntegrationSyncRunner;
+import java.util.ArrayList;
 import java.net.URI;
 import java.util.Comparator;
 import java.util.List;
@@ -45,8 +46,9 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
                             "Open the description or search the changed files.",
                             "Search by title, repository or #number.",
                             Map.of("description", "Title and description", "change", "File patches at a head commit",
+                                    "reviews", "Read the visible review decisions in submission order",
                                     "discussion", "Search comments or open one issue: or review: member"),
-                            Map.of("closes", "Issues this pull request closes"), Set.of("description", "discussion")),
+                            Map.of("closes", "Issues this pull request closes"), Set.of("description", "reviews", "discussion")),
             GITHUB_ISSUE,
                     new Kind(
                             "issue",
@@ -117,7 +119,7 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
         var kind = KINDS.get(address.kind());
         if (kind == null || !kind.parts().containsKey(address.part())) return Optional.empty();
         boolean comments = address.part().equals("discussion");
-        boolean files = address.part().equals("change") || (comments && address.kind().equals(GITHUB_PULL_REQUEST)
+        boolean files = address.part().equals("reviews") || address.part().equals("change") || (comments && address.kind().equals(GITHUB_PULL_REQUEST)
                 && address.member().map(member -> !member.startsWith("issue:")).orElse(true));
         if (!files && !comments && address.member().isPresent()) return Optional.empty();
         return selection
@@ -143,7 +145,7 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
     }
 
     private static ItemContent description(Work row) {
-        var parts = new java.util.ArrayList<ItemContent.Part>();
+        var parts = new ArrayList<ItemContent.Part>();
         parts.add(new ItemContent.Part("title", ItemContent.Kind.TEXT, row.title(), List.of()));
         parts.add(new ItemContent.Part("body", ItemContent.Kind.TEXT, row.body(), List.of()));
         if (row.state() != null) parts.add(new ItemContent.Part("state", ItemContent.Kind.TEXT, row.state(), List.of()));
@@ -165,6 +167,7 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
             if (address.version().filter(v -> !v.equals(row.version())).isPresent()) return Gap.UNAVAILABLE;
             return new Content(root(row), row.writers(), Optional.empty());
         }
+        if (address.part().equals("reviews")) return selection.reviews(row).open(address);
         if (address.part().equals("discussion")) return discussion.open(row, address);
         if (address.part().equals("change"))
             return changes.open(row.pull(address.version().orElse(row.version())), address);
@@ -228,6 +231,7 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
         var root = query instanceof Search search ? search.root() : ((Follow) query).root();
         var row = selected(access, root).orElse(null);
         if (row == null) return gap(Gap.REFUSED);
+        if (query instanceof Search search && root.part().equals("reviews")) return selection.reviews(row).search(search);
         if (query instanceof Search search && root.part().equals("discussion")) return discussion.search(row, search);
         if (query instanceof Search search && root.part().equals("change"))
             return changes.search(row.pull(root.version().orElse(row.version())), search);

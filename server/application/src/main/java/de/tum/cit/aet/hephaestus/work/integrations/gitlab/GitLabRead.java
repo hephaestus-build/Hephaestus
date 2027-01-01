@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSelection.Scope;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSelection.Work;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import java.util.ArrayList;
 import java.net.URI;
 import java.util.List;
 import java.util.Locale;
@@ -40,8 +41,9 @@ class GitLabRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
     private static final Map<String, Kind> KINDS = Map.of(
             GITLAB_MERGE_REQUEST, new Kind("change", "Open the description or search the changed files.",
                     "Search by title, project or !number.", Map.of("description", "Title and description",
-                    "change", "File patches at a head commit", "discussion", "Search or open a note in a discussion", "checks", "The tested commit and reported test failures"),
-                    Map.of("closes", "Issues this merge request closes"), Set.of("description", "checks", "discussion")),
+                    "change", "File patches at a head commit",
+                                    "reviews", "Read the visible review decisions in submission order", "discussion", "Search or open a note in a discussion", "checks", "The tested commit and reported test failures"),
+                    Map.of("closes", "Issues this merge request closes"), Set.of("description", "reviews", "checks", "discussion")),
             GITLAB_WORK_ITEM, new Kind("issue", "Open the issue or follow its closing merge requests.",
                     "Search by title, project or #number.", Map.of("description", "Title and description", "discussion", "Issue notes"),
                     Map.of("closes", "Merge requests that close this issue"), Set.of("discussion")));
@@ -89,7 +91,7 @@ class GitLabRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
         if (kind == null || !kind.parts().containsKey(address.part())) return Optional.empty();
         // Visibility of a pipeline can be narrower than visibility of a merge request or its files.
         if (address.part().equals("checks") && !access.parameters().checks()) return Optional.empty();
-        boolean files = address.part().equals("change");
+        boolean files = address.part().equals("reviews") || address.part().equals("change");
         if (!files && !address.part().equals("discussion") && address.member().isPresent()) return Optional.empty();
         return selection.one(access, address.item(), files).filter(row -> row.kind().equals(address.kind()));
     }
@@ -117,7 +119,7 @@ class GitLabRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
     }
 
     private static ItemContent description(Work row) {
-        var parts = new java.util.ArrayList<ItemContent.Part>();
+        var parts = new ArrayList<ItemContent.Part>();
         parts.add(new ItemContent.Part("title", ItemContent.Kind.TEXT, row.title(), List.of()));
         parts.add(new ItemContent.Part("body", ItemContent.Kind.TEXT, row.body(), List.of()));
         if (row.state() != null) parts.add(new ItemContent.Part("state", ItemContent.Kind.TEXT, row.state(), List.of()));
@@ -139,6 +141,7 @@ class GitLabRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
             if (address.version().filter(v -> !v.equals(row.version())).isPresent()) return Gap.UNAVAILABLE;
             return new Content(root(row), row.writers(), Optional.empty());
         }
+        if (address.part().equals("reviews")) return selection.reviews(row).open(address);
         if (address.part().equals("discussion")) return discussion.open(row, address);
         if (address.part().equals("checks")) return checks.open(row, access.parameters().origin(), address.version());
         if (address.part().equals("change"))
@@ -192,6 +195,7 @@ class GitLabRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
         var root = query instanceof Search search ? search.root() : ((Follow) query).root();
         var row = selected(access, root).orElse(null);
         if (row == null) return gap(Gap.REFUSED);
+        if (query instanceof Search search && root.part().equals("reviews")) return selection.reviews(row).search(search);
         if (query instanceof Search search && root.part().equals("discussion")) return discussion.search(row, search);
         if (root.part().equals("checks")) {
             if (!(query instanceof Search search)) return gap(Gap.UNSUPPORTED);

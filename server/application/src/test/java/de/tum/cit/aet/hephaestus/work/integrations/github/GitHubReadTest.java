@@ -92,12 +92,12 @@ class GitHubReadTest extends BaseUnitTest {
         var removals = mock(Removals.class);
         var selection = mock(GitHubSelection.class);
         ItemReads.ItemAccess<GitHubSelection.Scope> access = mock();
-        var provider = new GitHubRead(selection, subjects, mock(), new GitHubDiscussion(clients, removals), mock());
+        var provider = new GitHubRead(selection, subjects, mock(), new GitHubDiscussion(clients, removals, selection), mock());
         assertThat(Objects.requireNonNull(provider.kinds().get(ItemKind.GITHUB_PULL_REQUEST)).independentVersions()).contains("discussion");
         var client = new Requests.ConnectionClient(OWNER, transport, configuration.reads());
         when(clients.open(OWNER)).thenReturn(client);
         var work = new GitHubSelection.Work(OWNER, "44",
-                ItemKind.GITHUB_PULL_REQUEST, "node", PULL.repository(), PULL.number(), 7, 8, "head", "now", "Fix", "", Set.of(), "OPEN", java.time.Instant.EPOCH, null, null, null);
+                ItemKind.GITHUB_PULL_REQUEST, "node", PULL.repository(), PULL.number(), 7, 8, "head", "now", "Fix", "", Set.of(), "OPEN", Instant.EPOCH, null, null, null);
         when(selection.one(access, "44", true)).thenReturn(Optional.of(work));
         when(selection.one(access, "44", false)).thenReturn(Optional.of(work));
         var description = (ItemParts.Content) provider.open(access, work.address());
@@ -113,7 +113,8 @@ class GitHubReadTest extends BaseUnitTest {
         var member = new ItemParts.Address(ItemKind.GITHUB_PULL_REQUEST, "44", "discussion",
                 Optional.of("review:6"), Optional.empty());
         var answer = (ItemParts.Content) provider.open(access, member);
-        assertThat(answer.value().parts()).singleElement().satisfies(part -> assertThat(part.content()).isEqualTo(reply.body()));
+        assertThat(answer.value().parts()).extracting(part -> part.place()).containsExactly("thread", "author", "body");
+        assertThat(answer.value().parts().getLast().content()).isEqualTo(reply.body());
         assertThat(answer.writers()).containsExactly(new PersonIdentity(3, "7", null));
         var pinned = member.at(answer.value().version());
         assertThat(provider.query(access, new ItemParts.Search(member, "limit", new ItemParts.Page(0, 10))).items())

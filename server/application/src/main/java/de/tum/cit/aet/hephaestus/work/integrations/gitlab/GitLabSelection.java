@@ -2,6 +2,10 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
+import de.tum.cit.aet.hephaestus.work.ItemMembers;
+import de.tum.cit.aet.hephaestus.work.ItemMembers.Member;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Find;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Located;
@@ -14,10 +18,14 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Source;
+import java.time.Instant;
+import java.util.stream.Collectors;
+import java.util.ArrayList;
+import java.sql.SQLException;
+import java.sql.ResultSet;
 import java.net.URI;
 import java.util.Collections;
 import java.util.List;
-import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 import java.util.Map;
 import java.util.Objects;
@@ -130,7 +138,7 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
         return new Receiver(grant.parameters().workspaceId(), grant.parameters().connectionId());
     }
 
-    private static @Nullable Instant instant(java.sql.ResultSet row, String name) throws java.sql.SQLException {
+    private static @Nullable Instant instant(ResultSet row, String name) throws SQLException {
         var time = row.getTimestamp(name);
         return time == null ? null : time.toInstant();
     }
@@ -232,5 +240,57 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                 : " AND i.kind='gitlab.work_item' AND w.id IN (SELECT issue_id FROM gitlab.merge_request_closing_issue WHERE merge_request_id=?)";
         return rows(receiver(access), visible(access, false, linked + " ORDER BY i.id LIMIT ? OFFSET ?")
                 .params(source.row(), limit, offset));
+    }
+
+    ItemMembers reviews(Work work) {
+        var reviews = jdbc.sql("""
+                 SELECT a.native_id AS member,
+                        CASE WHEN v.id IS NOT NULL AND v.withdrawn_at IS NULL THEN 'APPROVED'
+                             WHEN r.state IS NOT NULL AND r.state <> 'APPROVED' THEN r.state
+                             WHEN v.withdrawn_at IS NOT NULL THEN 'UNAPPROVED' END AS state,
+                        v.withdrawn_at IS NOT NULL AS dismissed,
+                        CASE WHEN v.id IS NOT NULL AND v.withdrawn_at IS NULL THEN v.approved_at
+                             ELSE coalesce(r.state_changed_at,v.withdrawn_at) END AS submitted_at,
+                        p.reviewers_observed_at AS observed_at,a.provider_id,a.native_id,a.type,a.id=p.author_id AS by_author
+                 FROM gitlab.merge_request p
+                 JOIN (SELECT merge_request_id,user_id FROM gitlab.reviewer
+                       UNION SELECT merge_request_id,user_id FROM gitlab.approval) users ON users.merge_request_id=p.id
+                 JOIN public."user" a ON a.id=users.user_id AND a.provider_id=p.provider_id
+                 LEFT JOIN gitlab.reviewer r ON r.merge_request_id=p.id AND r.user_id=users.user_id
+                 LEFT JOIN gitlab.approval v ON v.merge_request_id=p.id AND v.user_id=users.user_id
+                 WHERE p.id=? AND p.head_sha=?
+                   AND NOT public.person_identity_erased(a.provider_id,CAST(a.native_id AS text),'')
+                 ORDER BY submitted_at NULLS LAST, a.native_id LIMIT 501
+                 """).params(work.row(), work.version()).query((row, index) -> {
+                    var fields = new ArrayList<ItemContent.Part>();
+                    var author = new PersonIdentity(row.getLong("provider_id"), row.getString("native_id"), null);
+                    Member.field(fields, "state", row.getString("state"));
+                    Member.field(fields, "author", author.subject());
+                    Member.field(fields, "byAuthor", row.getObject("by_author", Boolean.class));
+                    if (row.getString("type") != null) Member.field(fields, "bot", "BOT".equals(row.getString("type")));
+                    Member.field(fields, "dismissed", row.getBoolean("dismissed"));
+                    Member.field(fields, "submittedAt", instant(row, "submitted_at"));
+                    Member.field(fields, "observedAt", instant(row, "observed_at"));
+                    return new Member(row.getString("member"), fields, Set.of(author));
+                }).list();
+        // A current snapshot cannot prove that no earlier decision was withdrawn or deleted.
+        return new ItemMembers(reviews.stream().limit(500).toList(), Optional.of(Gap.INCOMPLETE));
+    }
+
+    record Times(@Nullable Instant createdAt, @Nullable Instant resolvedAt) {}
+
+    Map<String, Times> times(Work work) {
+        var query = ItemKind.GITLAB_MERGE_REQUEST.equals(work.kind()) ? jdbc.sql("""
+                SELECT 'note:' || c.native_id AS member,c.created_at,t.resolved_at
+                FROM gitlab.note c JOIN gitlab.discussion t ON t.id=c.discussion_id
+                WHERE c.merge_request_id=? AND t.merge_request_id=?
+                """).params(work.row(), work.row()) : jdbc.sql("""
+                SELECT 'note:' || c.native_id AS member,c.created_at,t.resolved_at
+                FROM gitlab.note c JOIN gitlab.discussion t ON t.id=c.discussion_id
+                WHERE c.issue_id=? AND t.issue_id=c.issue_id
+                """).param(work.row());
+        return query.query((row, index) -> Map.entry(row.getString("member"),
+                        new Times(instant(row, "created_at"), instant(row, "resolved_at"))))
+                .list().stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 }
