@@ -3038,11 +3038,9 @@ export const practiceReviewTiming: ReviewTiming = {
 		posted: null,
 	},
 	finishedSharesUnavailable: null,
-	read: { count: 11, medianSeconds: 67_020, p90Seconds: 90_000 },
 	waitingLong: 0,
 	finishedAfterMerge: 9,
 	finishedAfterMergeStartedByMerge: 0,
-	feedbackWithheldAsMerged: 0,
 };
 
 const queueItem = (

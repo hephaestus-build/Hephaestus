@@ -288,7 +288,6 @@ export const NeedsAttention = meta.story({
 			timing: {
 				...practiceReviewTiming,
 				total: { count: 140, medianSeconds: 25 * 60, p90Seconds: 3 * 3600 + 54 * 60 },
-				feedbackWithheldAsMerged: 21,
 			},
 			stale: false,
 		},
@@ -372,7 +371,6 @@ export const Empty = meta.story({
 				totalShares: null,
 				finished: NO_TIME,
 				finishedShares: null,
-				read: NO_TIME,
 				finishedAfterMerge: 0,
 			},
 			stale: false,

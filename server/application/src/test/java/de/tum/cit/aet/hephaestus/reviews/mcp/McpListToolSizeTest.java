@@ -195,8 +195,6 @@ class McpListToolSizeTest {
                 stage,
                 shares,
                 null,
-                stage,
-                Long.MAX_VALUE,
                 Long.MAX_VALUE,
                 Long.MAX_VALUE,
                 Long.MAX_VALUE));

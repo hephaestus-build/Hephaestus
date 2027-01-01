@@ -61,11 +61,9 @@ public class ReviewTimingService {
                 stage(stages, "FINISHED"),
                 finished.values(),
                 finished.unavailable(),
-                stage(stages, "READ"),
                 snapshot.waitingLong(),
                 withheldMergeCounts ? null : afterMerge,
-                withheldMergeCounts ? null : startedByMerge,
-                shown(snapshot.feedbackWithheldAsMerged(), snapshot.feedbackWithheldAsMergedReviews()));
+                withheldMergeCounts ? null : startedByMerge);
     }
 
     private static ReviewTimingStageDTO stage(Map<String, ReviewTimingStage> stages, String name) {
@@ -78,10 +76,6 @@ public class ReviewTimingService {
     private static boolean withholdsStage(ReviewTimingStage stage) {
         // Withhold the containing stage so its count cannot be used to calculate the small remainder.
         return ReviewFloor.withholds(stage.reviews()) || ReviewFloor.withholds(stage.smallestRemainder());
-    }
-
-    private static @Nullable Long shown(long figure, long reviews) {
-        return ReviewFloor.withholds(reviews) ? null : figure;
     }
 
     /**

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.mentoring.together.Answer;
 import de.tum.cit.aet.hephaestus.mentoring.together.Intent;
 import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
@@ -117,6 +118,19 @@ public class ReviewIntegrationData {
     private final ReviewItemCustody custodies;
     private final ItemPlans plans;
     private final ItemSends sends;
+
+    private final FindingRepository findings;
+
+    public void commentAt(ReviewCheck check, Instant at) {
+        long ws = check.getWorkspaceId();
+        var finding = findings.findSeen(ws, List.of(check.getId())).getFirst();
+        comment(check, finding);
+        int delivered = jdbcTemplate.update("""
+            UPDATE feedback_plan SET delivered_at=?
+            WHERE workspace_id=? AND finding_id=? AND place='WORK' AND state='SAID'
+            """, Timestamp.from(at), ws, finding.getId());
+        if (delivered != 1) throw new IllegalStateException("Expected one shared receipt.");
+    }
 
     /** A shared session claims the Finding, then the provider confirms the comment. */
     public void comment(ReviewCheck check, Finding finding) {

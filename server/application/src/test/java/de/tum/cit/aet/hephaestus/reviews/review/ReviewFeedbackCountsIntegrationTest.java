@@ -39,8 +39,6 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ReviewFeedbackCounts counts;
 
-    @Autowired
-    private JdbcClient jdbc;
 
     @Autowired
     @FixtureSql.Rows
@@ -62,10 +60,10 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
         var scm = data.scenario();
         ws = scm.workspace().getId();
-        rows = new BoardReviewRows(jdbc);
+        rows = new BoardReviewRows(fixtureRows);
         var at = Instant.now().minusSeconds(3600);
-        older = data.check(scm, CheckOutcome.NOT_MET, at);
-        newer = data.check(data.onOtherWork(scm), CheckOutcome.NOT_MET, at.plusSeconds(1));
+        older = data.operationalCheck(scm, CheckOutcome.NOT_MET, at);
+        newer = data.operationalCheck(data.onOtherWork(scm), CheckOutcome.NOT_MET, at.plusSeconds(1));
     }
 
     @Test
@@ -82,21 +80,12 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
                     CheckOutcome.NOT_MET,
                     from.minusSeconds(7200),
                     i < 3 ? from.plusSeconds(3600) : from.minusSeconds(3600));
-            rows.feedbackAt(
-                    check.getReviewId(),
-                    check,
-                    "ON_WORK",
-                    "WITHHELD",
-                    "ITEM_MERGED",
-                    false,
-                    i < 3 ? to : from.plusSeconds(7200));
+            data.commentAt(check, i < 3 ? to : from.plusSeconds(7200));
         }
 
         var board = data.check(data.onOtherWork(scenario), CheckOutcome.MET, from.minusSeconds(1), from);
         rows.asBoardReview(board.getReviewId());
-        var privateCheck = data.operationalCheck(data.onOtherWork(scenario), CheckOutcome.MET, from.minusSeconds(1));
-        rows.feedbackAt(
-                privateCheck.getReviewId(), privateCheck, "CONVERSATION", "WITHHELD", "ITEM_MERGED", false, from);
+
         data.operationalCheck(data.onOtherWork(scenario), CheckOutcome.MET, to);
 
         var bucket = overview.overview(workspaceId, range).buckets().getFirst();
@@ -104,16 +93,16 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
         assertThat(bucket.checks()).isNull();
         assertThat(bucket.feedback()).isNull();
 
-        // A fifth piece makes the range large enough for feedback. Its personal check adds no practice.
+        // A personal review cannot make the shared group large enough to show.
         var personal = data.check(scenario, CheckOutcome.NOT_MET, from.minusSeconds(60));
-        rows.feedbackAt(personal.getReviewId(), personal, "ON_WORK", "WITHHELD", "ITEM_MERGED", false, from);
+        data.commentAt(personal, from);
         var report = overview.overview(workspaceId, range);
         assertThat(report.buckets().getFirst().feedback()).isNull();
         assertThat(report.practices()).singleElement().satisfies(practice -> {
             var feedback = practice.feedback();
             assertThat(feedback).isNotNull();
-            assertThat(feedback.withheld()).isNull();
-            assertThat(feedback.delivered()).isZero();
+            assertThat(feedback.delivered()).isNull();
+            assertThat(feedback.withheld()).isZero();
         });
         assertThat(counts.overview(workspaceId, from, to, new Long[] {from.getEpochSecond()})
                         .reviewsByPractice())
@@ -121,17 +110,15 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldCountEachReviewOnceWhenItsResultAndFeedbackShareADay(@Autowired ReviewOverviewService overview) {
+    void shouldCountEachReviewOnceWhenItsCheckAndFeedbackShareADay(@Autowired ReviewOverviewService overview) {
         var from = Instant.parse("2026-03-10T00:00:00Z");
         var range = new TimeRange(from, from.plusSeconds(86400));
         var local = data.scenario();
         long workspaceId = local.workspace().getId();
         var foreign = data.inAnotherWorkspace(local);
-        withheld(data.operationalCheck(foreign, CheckOutcome.NOT_MET, from), "ON_WORK");
+        data.commentAt(data.operationalCheck(foreign, CheckOutcome.NOT_MET, from), from);
         for (int i = 0; i < 4; i++) {
-            withheld(
-                    data.operationalCheck(data.onOtherWork(local), CheckOutcome.NOT_MET, from.minusSeconds(1), from),
-                    "ON_WORK");
+            data.commentAt(data.operationalCheck(data.onOtherWork(local), CheckOutcome.NOT_MET, from.minusSeconds(1), from), from);
         }
 
         // All four reviews started yesterday. Even the zero for reviews started today is withheld.
@@ -139,30 +126,28 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
         assertThat(four.buckets().getFirst().reviews()).isNull();
         assertThat(four.practices().getFirst().feedback()).isNull();
 
-        // The bucket now has five reviews, but the practice still has only four.
-        withheld(data.check(local, CheckOutcome.NOT_MET, from.minusSeconds(1), from), "ON_WORK");
-        var five = overview.overview(workspaceId, range);
-        assertThat(five.buckets().getFirst().reviews()).isZero();
-        assertThat(five.practices().getFirst().feedback()).isNull();
+        // A personal review with a receipt must not change the public count.
+        data.commentAt(data.check(local, CheckOutcome.NOT_MET, from.minusSeconds(1), from), from);
+        var stillFour = overview.overview(workspaceId, range);
+        assertThat(stillFour.buckets().getFirst().reviews()).isNull();
+        assertThat(stillFour.practices().getFirst().feedback()).isNull();
 
-        withheld(
-                data.operationalCheck(data.onOtherWork(local), CheckOutcome.NOT_MET, from.minusSeconds(1), from),
-                "ON_WORK");
+        data.commentAt(data.operationalCheck(data.onOtherWork(local), CheckOutcome.NOT_MET, from.minusSeconds(1), from), from);
         var shown = overview.overview(workspaceId, range);
         assertThat(shown.buckets().getFirst().checks()).isEqualTo(5);
-        assertThat(shown.buckets().getFirst().feedback()).isEqualTo(6);
+        assertThat(shown.buckets().getFirst().feedback()).isEqualTo(5);
         assertThat(shown.practices())
                 .singleElement()
                 .satisfies(practice -> assertThat(practice.feedback())
                         .isNotNull()
-                        .extracting(row -> row.withheld())
+                        .extracting(row -> row.delivered())
                         .isEqualTo(5));
         assertThat(counts.overview(workspaceId, range.from(), range.to(), new Long[] {from.getEpochSecond()})
                         .reviewsByPractice())
                 .isEqualTo(Map.of(local.practice().getId(), 5));
 
         for (int i = 0; i < 20; i++) {
-            withheld(data.operationalCheck(data.onOtherWork(local), CheckOutcome.MET, from), "ON_WORK");
+            data.operationalCheck(data.onOtherWork(local), CheckOutcome.MET, from);
         }
         assertThat(counts.overview(workspaceId, range.from(), range.to(), new Long[] {from.getEpochSecond()})
                         .reviewsByPractice())
@@ -175,7 +160,7 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldCountOneReviewForEachPracticeWhenOnePieceLinksBothChecks(
+    void shouldCountOneReviewForEachPracticeEvenWithoutFeedback(
             @Autowired CheckRepository checks, @Autowired ReviewOverviewRepository overview) {
         var local = data.scenario();
         long workspaceId = local.workspace().getId();
@@ -206,21 +191,11 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
         assertThat(ids).hasSize(2);
         var first = checks.findByIdAndWorkspaceId(ids.getFirst(), workspaceId).orElseThrow();
         var second = checks.findByIdAndWorkspaceId(ids.getLast(), workspaceId).orElseThrow();
-        var piece = rows.feedback(review.getId(), first, "ON_WORK", "WITHHELD", "ITEM_MERGED", false);
-        fixtureRows
-                .sql("""
-                INSERT INTO text_source(id, workspace_id, feedback_id, person_account_id, check_id, ordinal)
-                VALUES (gen_random_uuid(), :ws, :piece, :person, :check, 1)
-                """)
-                .param("ws", workspaceId)
-                .param("piece", piece)
-                .param("person", person)
-                .param("check", second.getId())
-                .update();
+
 
         var figures = counts.overview(workspaceId, from, to, new Long[] {from.getEpochSecond()});
         assertThat(figures.reviewsByPractice()).isEqualTo(Map.of(first.getPracticeId(), 1, second.getPracticeId(), 1));
-        assertThat(figures.states()).contains(new ReviewFeedbackCounts.StateCount(null, null, 1, 1));
+        assertThat(figures.states()).contains(new ReviewFeedbackCounts.StateCount(null, null, 0, 0));
         assertThat(overview.checkReviews(workspaceId, from, to)).isOne();
     }
 
@@ -236,7 +211,7 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
         var local = data.scenario();
         long workspaceId = local.workspace().getId();
         for (int i = 0; i < 4; i++) {
-            withheld(data.operationalCheck(data.onOtherWork(local), CheckOutcome.NOT_MET, from), "ON_WORK");
+            data.commentAt(data.operationalCheck(data.onOtherWork(local), CheckOutcome.NOT_MET, from), from);
         }
         var fifth = data.operationalCheck(local, CheckOutcome.NOT_MET, from.minusSeconds(1));
         var writer = new TransactionTemplate(transactions);
@@ -244,8 +219,7 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
         var feedback = mock(ReviewFeedbackCounts.class);
         when(feedback.overview(eq(workspaceId), eq(from), eq(range.to()), any(Long[].class)))
                 .thenAnswer(call -> {
-                    writer.executeWithoutResult(status -> rows.feedbackAt(
-                            fifth.getReviewId(), fifth, "PRACTICE_PAGE", "WITHHELD", "ITEM_MERGED", false, from));
+                    writer.executeWithoutResult(status -> data.commentAt(fifth, from));
                     return counts.overview(workspaceId, from, range.to(), call.getArgument(3));
                 });
         // Let Spring apply the service's transaction settings to this read with an intervening commit.
@@ -261,37 +235,38 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
         assertThat(next.checks()).isNull();
         assertThat(next.feedback())
                 .isNotNull()
-                .extracting(row -> row.withheld())
+                .extracting(row -> row.delivered())
                 .isEqualTo(5);
         assertThat(next.practices().getFirst().feedback())
                 .isNotNull()
-                .extracting(row -> row.withheld())
+                .extracting(row -> row.delivered())
                 .isEqualTo(5);
         assertThat(next.buckets().getFirst().feedback()).isEqualTo(5);
     }
 
     @Test
-    void shouldCountFeedbackOnTheWorkAndThePracticePageButNoneOfAConversation() {
-        withheld(older, "ON_WORK");
-        withheld(older, "PRACTICE_PAGE");
-        withheld(older, "CONVERSATION");
-
-        assertThat(byReview(older)).isEqualTo(Map.of(older.getReviewId(), withheld(2)));
-        assertThat(byCheck(older)).isEqualTo(Map.of(older.getId(), withheld(2)));
+    void shouldCountOnlyTheConfirmedReceiptOnTheWork() {
+        data.commentAt(older, older.getRecordedAt());
+        assertThat(byReview(older)).isEqualTo(Map.of(older.getReviewId(), delivered(1)));
+        assertThat(byCheck(older)).isEqualTo(Map.of(older.getId(), delivered(1)));
+        fixtureRows.sql("UPDATE feedback_plan SET took_back=true WHERE workspace_id=:ws AND item_id=:item AND place='WORK'")
+                .param("ws", ws).param("item", older.getItemId()).update();
+        // Withdrawal does not rewrite the fact that the comment was delivered.
+        assertThat(byCheck(older)).isEqualTo(Map.of(older.getId(), delivered(1)));
     }
 
     @Test
-    void shouldCountOnlyTheReviewsAndResultsThatAreAskedFor() {
-        withheld(older, "ON_WORK");
-        withheld(newer, "ON_WORK");
+    void shouldCountOnlyTheReviewsAndChecksThatAreAskedFor() {
+        data.commentAt(older, older.getRecordedAt());
+        data.commentAt(newer, newer.getRecordedAt());
 
-        assertThat(byReview(older)).isEqualTo(Map.of(older.getReviewId(), withheld(1)));
-        assertThat(byCheck(older)).isEqualTo(Map.of(older.getId(), withheld(1)));
+        assertThat(byReview(older)).isEqualTo(Map.of(older.getReviewId(), delivered(1)));
+        assertThat(byCheck(older)).isEqualTo(Map.of(older.getId(), delivered(1)));
     }
 
     @Test
     void shouldCountNoFeedbackOfAnotherWorkspace() {
-        withheld(older, "ON_WORK");
+        data.commentAt(older, older.getRecordedAt());
         long other = data.scenario().workspace().getId();
 
         assertThat(counts.byReview(other, Set.of(older.getReviewId()))).isEmpty();
@@ -300,8 +275,8 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReadTheCountsOfAPageInOneIndexedStatement() {
-        withheld(older, "ON_WORK");
-        withheld(newer, "ON_WORK");
+        data.commentAt(older, older.getRecordedAt());
+        data.commentAt(newer, newer.getRecordedAt());
 
         var ofReviews = reads.measure(() -> byReview(older, newer));
         var ofChecks = reads.measure(() -> byCheck(older, newer));
@@ -322,11 +297,7 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
                 ws, Set.of(checks).stream().map(ReviewCheck::getId).toList());
     }
 
-    private void withheld(ReviewCheck check, String destination) {
-        rows.feedback(check.getReviewId(), check, destination, "WITHHELD", "ITEM_MERGED", false);
-    }
-
-    private static ReviewFeedbackCounts.Counts withheld(int count) {
-        return new ReviewFeedbackCounts.Counts(0, 0, 0, count, 0, 0, 0);
+    private static ReviewFeedbackCounts.Counts delivered(int count) {
+        return new ReviewFeedbackCounts.Counts(0, count, 0, 0, 0, 0, 0);
     }
 }

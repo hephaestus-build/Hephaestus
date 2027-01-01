@@ -108,7 +108,6 @@ ProfileOverviewRepository#finishedWithoutObservations CHECKED_IN_JAVA its own SQ
 ResearchFeedbackRepository#basis ALL_ROWS NEVER_BOARD the research export of the participants' own feedback; a board review has no feedback row
 ResearchFeedbackRepository#feedback ALL_ROWS NEVER_BOARD the research export of the participants' own feedback; a board review has no feedback row
 ResearchFeedbackRepository#idsInWindow ALL_ROWS NEVER_BOARD the research export of the participants' own feedback; a board review has no feedback row
-CheckCommunicationRepository#boundFeedback CHECKED_IN_JAVA CheckPresentation reads the feedback bound to a check its caller already admitted; a board review has no feedback row
 CheckFeedbackRepository#ownCopies CHECKED_IN_JAVA CheckFeedbackQuery reads the posted copies of the developer's own pieces that ownFeedback bound to admitted checks
 CheckFeedbackRepository#ownFeedback CHECKED_IN_JAVA CheckFeedbackQuery reads the developer's own feedback bound to checks its caller already admitted; the text_source trigger keeps it on the check's side
 CheckFeedbackRepository#summary CHECKED_IN_JAVA OpenEvidence checks the developer and the admitted check. CheckCommentQuery checks withdrawal and basis before it returns the summary.
@@ -148,8 +147,6 @@ CheckRepository#shareInIdOrder ALL_ROWS NEVER_SERVED feedback writers share-lock
 CheckRepository#shareWithProblemsInIdOrder ALL_ROWS NEVER_SERVED the writer of board feedback share-locks the checks that it rests on in id order; ids only
 CheckRepository#sourceCurrentness CHECKED_IN_JAVA the private WHERE builder of list, problems and their counts extends selection, which applies BoardAudience.STAFF_CHECK for staff and BoardAudience.CHECK for personal reads
 CheckRepository#withoutFeedbackBasis ALL_ROWS NEVER_SERVED the retention job finds checks that no feedback rests on; it returns ids only
-ReviewFeedbackCountQuery#ofResults CHECKED_IN_JAVA ReviewCheckQueryService passes, through ReviewFeedbackCounts.byResult, checks it read with CheckQueryFilter.forStaff or that the guard admitted; the text_source trigger keeps their feedback on their side
-ReviewFeedbackCountQuery#ofReviews CHECKED_IN_JAVA ReviewSummaryQueryService emits feedback counts, through ReviewFeedbackCounts.byReview, only for a review with SHOWN content
 ReviewItemCopiedIdentityRepository#findCustody ALL_ROWS NEVER_SERVED source authorization reads the copy custody of review items to decide whether their sources may still be read; never shown
 ReviewItemRepository#candidateRefusals ONE_REVIEW the refusal reason of each done practice of the reviews that the summary page or trace history already selected for the reader; reason codes only
 ReviewItemRepository#endStates ALL_ROWS AGGREGATE_NO_TEXT review outcome meters: counts by state for metrics, no text and no outcome per review

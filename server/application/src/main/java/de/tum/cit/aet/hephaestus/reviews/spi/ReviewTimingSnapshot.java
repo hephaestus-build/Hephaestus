@@ -17,9 +17,7 @@ public record ReviewTimingSnapshot(
         long waitingLong,
         long finishedAfterMerge,
         long finishedAfterMergeStartedByMerge,
-        long smallestMergeRemainder,
-        long feedbackWithheldAsMerged,
-        long feedbackWithheldAsMergedReviews) {
+        long smallestMergeRemainder) {
     public ReviewTimingSnapshot {
         stages = Map.copyOf(stages);
     }
