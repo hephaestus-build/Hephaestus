@@ -86,6 +86,17 @@ public class Connection {
     @Column(length = 512)
     private @Nullable String origin;
 
+    @Column(name = "server_id")
+    private @Nullable Long serverId;
+
+    public @Nullable Long getServerId() {
+        return serverId;
+    }
+
+    void bindServer(@Nullable Long id) {
+        serverId = id;
+    }
+
     @Column(name = "display_name", length = 256)
     @Nullable
     private String displayName;
