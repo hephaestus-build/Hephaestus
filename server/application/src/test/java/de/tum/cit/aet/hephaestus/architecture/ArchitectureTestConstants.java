@@ -61,8 +61,7 @@ public final class ArchitectureTestConstants {
         BASE_PACKAGE + ".mentoring.context..",
         BASE_PACKAGE + ".mentoring.conversation..",
         BASE_PACKAGE + ".mentoring.handler..",
-        BASE_PACKAGE + ".mentoring.usage..",
-        BASE_PACKAGE + ".work.context.."
+        BASE_PACKAGE + ".mentoring.usage.."
     };
 
     /** Activity can read workspace membership and repository scope, but never a workspace's practice settings. */

@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +27,7 @@ public class InstallationAppService {
     private final AccountRoleHold roles;
     private final AuthEventLogger audit;
 
+    @WorkspaceAgnostic("An app of the installation is allowed for a whole organization")
     @Transactional(readOnly = true)
     public List<InstallationAppDTO> list() {
         return apps.list();
