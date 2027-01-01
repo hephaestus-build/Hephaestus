@@ -42,7 +42,8 @@ public class FigmaFileDescriptor implements ItemDescriptor {
                 ItemVersionScheme.CONTENT_DIGEST,
                 true,
                 true,
-                OccasionKind.CONTINUING));
+                OccasionKind.CONTINUING,
+                ItemEventDefinition.Signal.VERSION));
     }
 
     @Override

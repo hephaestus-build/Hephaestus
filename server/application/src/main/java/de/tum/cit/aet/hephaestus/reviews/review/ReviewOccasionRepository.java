@@ -36,6 +36,23 @@ public interface ReviewOccasionRepository extends Repository<ReviewOccasion, UUI
         """, nativeQuery = true)
     int record(long workspaceId, UUID eventId, ItemEventView fact, Instant now);
 
+    /** A final state also closes an earlier occasion whose publication arrived after the final state. */
+    @Query(value = """
+        SELECT q.id, q.state FROM review_occasion q
+        WHERE q.workspace_id=:workspaceId AND q.item_id=:itemId AND q.state IN ('RECORDED','WAITING')
+          AND q.name NOT IN (:terminal) AND EXISTS (
+             SELECT 1 FROM review_occasion ending WHERE ending.workspace_id=:workspaceId AND ending.item_id=:itemId
+             AND ending.name IN (:terminal) AND ending.occurred_at>=q.occurred_at)
+        ORDER BY q.id FOR UPDATE
+        """, nativeQuery = true)
+    List<ClosedRow> closed(long workspaceId, long itemId, List<String> terminal);
+
+    interface ClosedRow {
+        UUID getId();
+
+        String getState();
+    }
+
     /** Those of these events that have no occasion with a version. */
     @Query(value = """
         SELECT e.id FROM unnest(CAST(:ids AS uuid[])) AS e(id) WHERE NOT EXISTS (

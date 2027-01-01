@@ -19,6 +19,16 @@ import tools.jackson.databind.ObjectMapper;
 public interface ItemSource {
     boolean supports(ItemRef item);
 
+    /** Only an unchanged fence lets the provider complete a version after the observation. */
+    default Optional<String> pendingFence(ItemRef item) {
+        return Optional.empty();
+    }
+
+    /** Evidence captured under the item lock, including the unversioned record for a pending fence. */
+    default @Nullable String retain(ItemRef item, @Nullable ItemVersion version, FoundBy foundBy) {
+        return null;
+    }
+
     Map<Long, ItemLabel> labels(long workspaceId, Collection<ItemRef> items);
 
     /**

@@ -27,6 +27,7 @@ public enum ReviewRequestReason {
     VERSION_SUPERSEDED,
     PENDING_DEADLINE_EXCEEDED,
     ITEM_GONE,
+    ITEM_CLOSED,
     /**
      * History only: a released review signal keyed by the pull request head; it names no review to resume. No code
      * writes it, and old rows keep it.
