@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.integrations;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
+import java.util.List;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
@@ -13,6 +14,12 @@ public record ConnectionTokenStateDTO(
                 description =
                         "Whether the provider still accepts the stored token. False means revoked, expired or rejected.")
         Boolean accepted,
+
+        @Schema(
+                description =
+                        "Permissions that Hephaestus requests and the token does not have, sorted. Empty when it has each one. Absent if the provider does not name them or refuses the token.")
+        @Nullable
+        List<String> missingPermissions,
 
         @Schema(description = "The token's name at the provider. Absent if the token cannot read its own description.")
         @Nullable

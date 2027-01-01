@@ -35,10 +35,10 @@ import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryListing;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.check.GitHubHeadCheckRunsReread;
+import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHRepositoryPermission;
 import de.tum.cit.aet.hephaestus.work.integrations.github.installation.InstallationRepositoryListing.InstallationRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuedependency.GitHubIssueDependencySyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuetype.GitHubIssueTypeSyncService;
-import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.RepositoryCollaborator.Permission;
 import de.tum.cit.aet.hephaestus.work.integrations.github.subissue.GitHubSubIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.sync.GitHubDataSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.sync.GitHubDeletionSweepService;
@@ -258,7 +258,10 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long repositoryId = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT id FROM github.repository WHERE native_id = ?", Long.class, nativeId));
         WorkspaceTestFixtures.completeListing(
-                jdbc, repositoryId, Duration.ZERO, Map.of(Objects.requireNonNull(reader.getId()), Permission.READ));
+                jdbc,
+                repositoryId,
+                Duration.ZERO,
+                Map.of(Objects.requireNonNull(reader.getId()), GHRepositoryPermission.READ));
         long item = stored.getFirst();
         open(workspace, item, reader)
                 .expectStatus()

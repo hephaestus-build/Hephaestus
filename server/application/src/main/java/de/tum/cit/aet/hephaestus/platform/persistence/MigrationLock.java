@@ -32,12 +32,10 @@ import org.springframework.stereotype.Component;
  * cannot leave this lock behind, unlike Liquibase's lock table.
  *
  * <p>A Liquibase lock that is held while the run mode holds this lock was therefore left by a run that died, and the
- * run mode releases it. A previous release takes no advisory lock: its processes must not migrate the same database
- * at the same time as this one. Under this lock, the run mode also refuses a database from before the oldest release
- * that this release upgrades from ({@link UpgradeFloor}), before Liquibase reads the history.
+ * run mode releases it after checking the database history.
  *
- * <p>The lock is also the maintenance barrier ({@link MaintenanceBarrier}): while it is held, no server starts new
- * work. The floor check and Liquibase therefore run on the session that holds it, never on a session of their own.
+ * <p>The lock is also the maintenance barrier ({@link MaintenanceBarrier}). The history check and Liquibase run on
+ * the session that holds the barrier.
  * If that session ends, the migration ends with it, and no change set runs after the barrier dropped.
  */
 @Component
@@ -107,9 +105,6 @@ public class MigrationLock implements BeanPostProcessor, DisposableBean {
             // configured data source first.
             var onSession = new SingleConnectionDataSource(session, true);
             liquibase.setDataSource(onSession);
-            if (migrateRunMode) {
-                UpgradeFloor.check(onSession);
-            }
         }
         return bean;
     }
@@ -176,9 +171,7 @@ public class MigrationLock implements BeanPostProcessor, DisposableBean {
             }
             locked = true;
             if (!Boolean.TRUE.equals(jdbc.queryForObject(LOCK, Boolean.class))) {
-                // Servers hold the barrier's lock shared while they start work, and a migration of a release before
-                // the migrator key holds it alone. This process is the only migration of this release that waits,
-                // so its open wait cannot hold up a concurrent CREATE INDEX CONCURRENTLY of this release.
+                // Servers hold the barrier shared while they start work. Only one migration can wait here.
                 long left = Math.max(
                         1,
                         timeout.toMillis()
@@ -201,6 +194,20 @@ public class MigrationLock implements BeanPostProcessor, DisposableBean {
                 } finally {
                     jdbc.execute("RESET lock_timeout");
                 }
+            }
+            // Check before releasing even a stale Liquibase lock. An earlier installation must stay untouched.
+            if (Boolean.TRUE.equals(jdbc.queryForObject(
+                            "SELECT to_regclass('public.databasechangelog') IS NOT NULL", Boolean.class))
+                    && Boolean.TRUE.equals(jdbc.queryForObject("""
+                            SELECT EXISTS (SELECT FROM public.databasechangelog) AND NOT EXISTS (
+                                SELECT FROM public.databasechangelog WHERE id = '1.0.0' AND author = 'hephaestus'
+                                    AND filename = 'db/changelog/1.0.0/baseline.xml')
+                            """, Boolean.class))) {
+                String message = "Install Hephaestus 1.0 in an empty PostgreSQL 18 or 19 database.";
+                log.atError()
+                        .addKeyValue("event.name", "database.migration.refused")
+                        .log(message);
+                throw new IllegalStateException(message);
             }
             if (migrateRunMode
                     && Boolean.TRUE.equals(

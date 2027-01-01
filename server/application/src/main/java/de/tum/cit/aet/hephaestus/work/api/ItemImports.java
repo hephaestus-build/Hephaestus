@@ -1,0 +1,106 @@
+package de.tum.cit.aet.hephaestus.work.api;
+
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
+import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Native data and selection change together under the provider's write fence. */
+@Service
+@RequiredArgsConstructor
+@Transactional(propagation = Propagation.MANDATORY)
+public class ItemImports {
+    private final JdbcClient jdbc;
+
+    /** Include the native parent's key in nativeId for IDs local to their parent. */
+    public ItemRef supply(
+            WorkspaceConnectionRef source,
+            ConnectionVersion version,
+            ItemKind kind,
+            String nativeId,
+            @Nullable Long parentItemId) {
+        long workspace = source.workspaceId();
+        long connection = source.connectionId();
+        String tool = source.kind().name();
+        if (nativeId.isBlank() || !tool.equals(kind.sourceTool()))
+            throw new IllegalArgumentException("Invalid native item");
+        long server = jdbc.sql("""
+                SELECT server_id FROM connection
+                WHERE workspace_id=? AND id=? AND kind=? AND state='ACTIVE' AND server_id IS NOT NULL
+                  AND lifecycle_generation=? AND credentials_generation=? FOR SHARE
+                """)
+                .params(workspace, connection, tool, version.lifecycle(), version.credential())
+                .query(Long.class).optional().orElseThrow(() -> new IllegalStateException("Connection changed"));
+        if (parentItemId != null) {
+            jdbc.sql("""
+                    SELECT item_id FROM item_connection
+                    WHERE workspace_id=? AND connection_id=? AND item_id=? FOR KEY SHARE
+                    """)
+                    .params(workspace, connection, parentItemId)
+                    .query(Long.class).optional().orElseThrow(() -> new IllegalStateException("Parent not selected"));
+        }
+        // A separate statement sees a concurrent insertion after ON CONFLICT waits for its commit.
+        jdbc.sql("""
+                INSERT INTO item(workspace_id,server_id,source_tool,kind,native_id,created_at)
+                VALUES (?,?,?,?,?,statement_timestamp())
+                ON CONFLICT (workspace_id,server_id,source_tool,kind,native_id) DO NOTHING
+                """)
+                .params(workspace, server, tool, kind.value(), nativeId).update();
+        long item = jdbc.sql("""
+                SELECT id FROM item WHERE workspace_id=? AND server_id=? AND source_tool=? AND kind=? AND native_id=?
+                FOR UPDATE
+                """)
+                .params(workspace, server, tool, kind.value(), nativeId).query(Long.class).single();
+        if (parentItemId != null && item == parentItemId) throw new IllegalArgumentException("An item cannot own itself");
+        int inserted = jdbc.sql("""
+                INSERT INTO item_connection(workspace_id,connection_id,item_id,server_id,source_tool,parent_item_id)
+                VALUES (?,?,?,?,?,?) ON CONFLICT (workspace_id,connection_id,item_id) DO NOTHING
+                """)
+                .params(workspace, connection, item, server, tool, parentItemId).update();
+        if (inserted == 0) {
+            boolean sameParent = jdbc.sql("""
+                    SELECT parent_item_id IS NOT DISTINCT FROM CAST(? AS bigint) FROM item_connection
+                    WHERE workspace_id=? AND connection_id=? AND item_id=?
+                    """).params(parentItemId, workspace, connection, item).query(Boolean.class).single();
+            if (!sameParent) throw new IllegalStateException("Withdraw the old copy before moving the item");
+        } else {
+            jdbc.sql("UPDATE item SET removed_at=NULL WHERE workspace_id=? AND id=? AND removed_at IS NOT NULL")
+                    .params(workspace, item).update();
+        }
+        return new ItemRef(workspace, item, kind, connection);
+    }
+
+    /** Removal of a selection deletes its native rows, descendants and pending work by foreign key. */
+    public boolean withdraw(WorkspaceConnectionRef source, long itemId) {
+        long workspace = source.workspaceId();
+        long connection = source.connectionId();
+        // Exclude suppliers while collecting the descendants that can lose their last copy.
+        if (jdbc.sql("SELECT id FROM connection WHERE workspace_id=? AND id=? AND kind=? FOR UPDATE")
+                .params(workspace, connection, source.kind().name()).query(Long.class).optional().isEmpty()) return false;
+        var ids = jdbc.sql("""
+                WITH RECURSIVE selected(item_id) AS (
+                    SELECT item_id FROM item_connection WHERE workspace_id=? AND connection_id=? AND item_id=?
+                    UNION ALL
+                    SELECT c.item_id FROM item_connection c JOIN selected s ON c.parent_item_id=s.item_id
+                    WHERE c.workspace_id=? AND c.connection_id=?
+                )
+                SELECT i.id FROM item i JOIN selected s ON i.id=s.item_id
+                WHERE i.workspace_id=? ORDER BY i.id FOR UPDATE OF i
+                """).params(workspace, connection, itemId, workspace, connection, workspace).query(Long.class).list();
+        if (ids.isEmpty()) return false;
+        jdbc.sql("DELETE FROM item_connection WHERE workspace_id=? AND connection_id=? AND item_id=?")
+                .params(workspace, connection, itemId).update();
+        jdbc.sql("""
+                UPDATE item i SET removed_at=statement_timestamp()
+                WHERE i.workspace_id=? AND i.id=ANY(CAST(? AS bigint[]))
+                  AND NOT EXISTS (SELECT FROM item_connection c WHERE c.workspace_id=i.workspace_id AND c.item_id=i.id)
+                """).params(workspace, ids.toArray(Long[]::new)).update();
+        return true;
+    }
+}

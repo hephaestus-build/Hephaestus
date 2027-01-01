@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.HostAddresses;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Clock;
@@ -171,7 +172,7 @@ public class HephaestusJwtIssuer {
         Instant sessionExpiresAt = constraints.sessionExpiresAt();
         JWK signingKey = keyService.currentSigningKey();
         JwtClaimsSet.Builder claims = JwtClaimsSet.builder()
-                .issuer(properties.issuer().toString())
+                .issuer(OrganizationContext.publicAddress(properties.issuer()).toString())
                 .subject(String.valueOf(principal.accountId()))
                 .id(jti.toString())
                 .issuedAt(now)

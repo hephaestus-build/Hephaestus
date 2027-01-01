@@ -363,6 +363,8 @@ From `server/`:
 ./gradlew :application:bootJar                          # Executable JAR, without running tests
 ```
 
+`:application:test` skips the package `architecture`, so run `:application:architectureTest` for a rule in that package.
+
 The whole integration tier runs from the repository root with `vp run test:server:integration` ([CI/CD § Integration shards](./ci-cd.mdx#integration-shards)).
 
 Generation and compilation dependencies are automatic. Test tasks always execute when requested.
@@ -517,8 +519,8 @@ Database ids are not reused between tests.
 The recorder has no read without an owned id.
 Wait for an event only when it can be published after the call returns.
 
-`SharedEventRecorderConventionTest` refuses `@RecordApplicationEvents` in a test.
-It also refuses a listener bean in a test, because the bean forks a Spring context.
+Do not use `@RecordApplicationEvents` in a test.
+Do not declare a listener bean in a test, because the bean forks a Spring context.
 A listener that must throw or block goes on the `ApplicationEventMulticaster` during the test.
 Remove it in a `finally` block.
 

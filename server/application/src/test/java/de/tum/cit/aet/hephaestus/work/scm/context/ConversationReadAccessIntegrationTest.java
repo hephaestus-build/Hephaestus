@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Work;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.RepositoryCollaborator.Permission;
+import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHRepositoryPermission;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -240,7 +240,7 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
     void shouldNameNothingInAWorkspaceThatDoesNotMonitorTheRepository(IdentityProviderType type) {
         connect(type);
         Place repository = monitored("team/listed", "PRIVATE");
-        listed(repository, Duration.ZERO, developer, Permission.WRITE);
+        listed(repository, Duration.ZERO, developer, GHRepositoryPermission.WRITE);
         assignedIssue(repository);
         change(repository, developer);
         Workspace other = createWorkspace("other-team", "Other team", "other-team", AccountType.ORG, developer);
@@ -271,15 +271,15 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
         boolean gitLab = provider.getType() == IdentityProviderType.GITLAB;
         Place listed = monitored("team/listed", "PRIVATE");
         // Reporter is the lowest GitLab role that reads code, and read the lowest on GitHub.
-        listed(listed, Duration.ZERO, developer, gitLab ? Permission.TRIAGE : Permission.READ);
+        listed(listed, Duration.ZERO, developer, gitLab ? GHRepositoryPermission.TRIAGE : GHRepositoryPermission.READ);
         Place ended = monitored("team/ended", "PRIVATE");
-        if (gitLab) listed(ended, Duration.ZERO, developer, Permission.READ);
-        else listed(ended, Duration.ZERO, teammate, Permission.WRITE);
+        if (gitLab) listed(ended, Duration.ZERO, developer, GHRepositoryPermission.READ);
+        else listed(ended, Duration.ZERO, teammate, GHRepositoryPermission.WRITE);
         Place unlisted = monitored("team/unlisted", "PRIVATE");
-        listed(unlisted, Duration.ZERO, developer, Permission.WRITE);
+        listed(unlisted, Duration.ZERO, developer, GHRepositoryPermission.WRITE);
         WorkspaceTestFixtures.stoppedListing(jdbc, unlisted.id());
         Place expired = monitored("team/expired", "PRIVATE");
-        listed(expired, EXPIRED, teammate, Permission.WRITE);
+        listed(expired, EXPIRED, teammate, GHRepositoryPermission.WRITE);
         return Stream.of(open, listed, ended, unlisted, expired)
                 .collect(HashMap::new, (map, one) -> map.put(one.path(), one), Map::putAll);
     }
@@ -288,7 +288,7 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
         return Objects.requireNonNull(work.get(repository), repository);
     }
 
-    private void listed(Place repository, Duration age, User reader, Permission role) {
+    private void listed(Place repository, Duration age, User reader, GHRepositoryPermission role) {
         WorkspaceTestFixtures.completeListing(jdbc, repository.id(), age, Map.of(reader.getId(), role));
     }
 

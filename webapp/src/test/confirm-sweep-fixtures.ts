@@ -965,8 +965,8 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/sync/jobs", () =>
 			HttpResponse.json(page([])),
 		),
-		http.get("*/workspaces/:workspaceSlug/slack/scopes", () =>
-			HttpResponse.json({ missingScopes: [] }),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/token", () =>
+			HttpResponse.json({ accepted: true, missingPermissions: [] }),
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/repositories", () =>
 			HttpResponse.json({

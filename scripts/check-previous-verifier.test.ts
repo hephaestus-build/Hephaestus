@@ -12,7 +12,6 @@ import {
 	verifiersOf,
 } from "./check-previous-verifier.ts";
 import { readJsonFile } from "./lib/json.ts";
-import { upgradeFloor } from "./lib/upgrade-floor.ts";
 
 const commit = "c".repeat(40);
 const published = (tag: string, isPrerelease = tag.includes("-rc.")) => ({
@@ -55,27 +54,9 @@ async function scratch(t: { after: (callback: () => Promise<void>) => void }) {
 }
 
 await test("the verifiers of a release are the nearest one and the latest stable one", () => {
-	// A host below the upgrade floor cannot upgrade past it, so its tooling never verifies a later release.
-	const candidates = [...releases.slice(0, 3), published("v1.0.0-rc.5"), published("v1.0.0-rc.8")];
-	assert.deepEqual(verifiersOf(candidates, "v1.0.0-rc.9", "v1.0.0-rc.4"), [
-		"v1.0.0-rc.8",
-		"v1.0.0-rc.4",
-	]);
-	// Until a stable release exists, a host can stay on the upgrade floor.
-	assert.deepEqual(verifiersOf(candidates, "v1.0.0", "v1.0.0-rc.5"), [
-		"v1.0.0-rc.8",
-		"v1.0.0-rc.5",
-	]);
-	assert.deepEqual(verifiersOf(candidates, "v1.0.0-rc.6", "v1.0.0-rc.5"), ["v1.0.0-rc.5"]);
-	// A host on v1.0.0 never ran the candidate.
-	assert.deepEqual(verifiersOf(releases, "v1.1.0", "v1.0.0-rc.4"), ["v1.1.0-rc.1", "v1.0.0"]);
-	assert.deepEqual(verifiersOf(releases, "v1.0.1", "v1.0.0-rc.4"), ["v1.0.0"]);
-	// The floor of the working tree applies by default; this release history has no release from it on.
-	assert.deepEqual(verifiersOf(candidates, "v1.0.0"), []);
-	// A release up to the floor, such as a backport, keeps its own older verifiers.
-	assert.deepEqual(verifiersOf(releases, "v1.0.0-rc.4", "v1.0.0-rc.4"), ["v1.0.0-rc.3", "v0.95.1"]);
-	assert.deepEqual(verifiersOf(releases, "v0.95.2"), ["v0.95.1"]);
-	assert.deepEqual(verifiersOf(releases, "v0.95.1"), []);
+	assert.deepEqual(verifiersOf(releases, "v1.0.0"), []);
+	assert.deepEqual(verifiersOf(releases, "v1.1.0"), ["v1.1.0-rc.1", "v1.0.0"]);
+	assert.deepEqual(verifiersOf(releases, "v1.0.1"), ["v1.0.0"]);
 	assert.throws(() => verifiersOf(releases, "latest"), /not a release tag/u);
 });
 
@@ -86,10 +67,8 @@ await test("a pushed tag or a draft runs no code in the release job", () => {
 		{ ...published("v1.0.0-rc.97"), isDraft: true },
 		...releases,
 	];
-	assert.deepEqual(verifiersOf(hostile, "v1.0.1", "v1.0.0-rc.4"), ["v1.0.0"]);
-	assert.deepEqual(verifiersOf([...hostile, published("v1.0.0-rc.5")], "v1.0.0", "v1.0.0-rc.5"), [
-		"v1.0.0-rc.5",
-	]);
+	assert.deepEqual(verifiersOf(hostile, "v1.0.1"), ["v1.0.0"]);
+	assert.deepEqual(verifiersOf(hostile, "v1.0.0"), []);
 });
 
 await test("each verifier reads this release from a bare tree of its own tag", async (t) => {
@@ -290,26 +269,15 @@ await test("between two releases, the preflight stands for the release after the
 		);
 		return verifiers;
 	};
-	const floor = upgradeFloor().release;
-	// The current version can be the upgrade floor itself. No release below it counts then.
-	assert.deepEqual(await check(floor, ["v0.95.1", "v1.0.0-rc.3", floor]), [floor]);
-	// A host can also stay on the floor or on the latest stable release.
-	assert.deepEqual(await check("v1.0.0", [floor, "v1.0.0"]), ["v1.0.0"]);
-	assert.deepEqual(await check("v1.1.0-rc.1", [floor, "v1.0.0", "v1.1.0-rc.1"]), [
+	assert.deepEqual(await check("v1.0.0", ["v0.95.1", "v1.0.0-rc.3"]), []);
+	assert.deepEqual(await check("v1.0.0", ["v1.0.0"]), ["v1.0.0"]);
+	assert.deepEqual(await check("v1.1.0-rc.1", ["v1.0.0", "v1.1.0-rc.1"]), [
 		"v1.1.0-rc.1",
 		"v1.0.0",
 	]);
-	// The Version PR prepares a version that is not published yet.
-	assert.deepEqual(await check("v1.0.0", ["v0.95.1", floor]), [floor]);
-	await assert.rejects(check("v1.0.0", ["v0.95.1"]), /nothing proves a host accepts it/u);
 	// A draft of the current version proves nothing.
 	assert.deepEqual(
-		verifiersOf(
-			[{ ...published("v1.0.1"), isDraft: true }, ...releases],
-			"v1.0.1",
-			"v1.0.0-rc.4",
-			true,
-		),
+		verifiersOf([{ ...published("v1.0.1"), isDraft: true }, ...releases], "v1.0.1", true),
 		["v1.0.0"],
 	);
 });

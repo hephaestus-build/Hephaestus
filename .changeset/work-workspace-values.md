@@ -1,6 +1,4 @@
 ---
-"hephaestus": patch
 ---
 
-The upgrade renames five foreign keys for workspace activity and team settings.
-The keys keep the same rules for deletion.
+The 1.0 installation starts with an empty database. This change applied only to an earlier installation.

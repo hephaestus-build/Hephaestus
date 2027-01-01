@@ -58,12 +58,12 @@ class MaintenanceBarrierDatabaseTest {
 
     @Test
     void shouldGuardEveryTableThatHoldsLeases() throws Exception {
-        var database = PracticeMigrationFixture.migratedDatabase("prod");
+        var database = PracticeDatabase.withHistory("prod");
 
-        assertThat(PracticeMigrationFixture.column(database, UNGUARDED))
+        assertThat(PracticeDatabase.column(database, UNGUARDED))
                 .as("a lease table whose new leases the barrier does not refuse")
                 .containsExactlyInAnyOrderElementsOf(NOT_LEASED.keySet());
-        assertThat(PracticeMigrationFixture.column(database, GUARDED))
+        assertThat(PracticeDatabase.column(database, GUARDED))
                 .contains(
                         "agent_action",
                         "product_feedback_filing",
@@ -75,7 +75,7 @@ class MaintenanceBarrierDatabaseTest {
     /** The check finds a lease table by its columns, not by a list of names, so a new one cannot slip past. */
     @Test
     void shouldReportANewLeaseTableThatHasNoBarrierTrigger() throws Exception {
-        var database = PracticeMigrationFixture.migratedDatabase("prod");
+        var database = PracticeDatabase.withHistory("prod");
 
         assertThat(unguardedWith(database, "CREATE TABLE barrier_probe (id int PRIMARY KEY, leased_until timestamptz)"))
                 .contains("barrier_probe");

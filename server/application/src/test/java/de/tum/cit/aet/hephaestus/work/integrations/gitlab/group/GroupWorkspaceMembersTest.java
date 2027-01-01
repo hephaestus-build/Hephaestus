@@ -93,6 +93,8 @@ class GroupWorkspaceMembersTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         root.setId(9000L);
+        root.setWorkspaceId(WORKSPACE);
+        root.setConnectionId(grant.connectionId());
         root.setNativeId(500L);
         root.setProviderId(PROVIDER);
         members = new GroupWorkspaceMembers(
@@ -116,6 +118,18 @@ class GroupWorkspaceMembersTest extends BaseUnitTest {
         lenient().when(locks.hold(WORKSPACE, grant)).thenReturn(Optional.of(mock(LockedConnection.class)));
         lenient().when(connections.findActive(WORKSPACE, grant.connectionId())).thenReturn(Optional.of(connection));
         lenient().when(providers.findProviderId(anyString(), anyString())).thenReturn(Optional.of(PROVIDER));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldIgnoreARemovalFromAnotherCopyOfTheSameGroup(boolean otherWorkspace) {
+        if (otherWorkspace) root.setWorkspaceId(WORKSPACE + 1);
+        else root.setConnectionId(grant.connectionId() + 1);
+
+        members.left(grant, root, PERSON);
+
+        verify(projectMembers, never()).deleteUnexplainedBelow(anyLong(), anyLong());
+        verify(sourceLocks, never()).applyRoster(any(), any(), any());
     }
 
     @Test

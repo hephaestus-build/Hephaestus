@@ -48,14 +48,7 @@ public class FeedbackTargetResolver {
         if (rows.size() != 1 || rows.getFirst().removedAt() != null)
             throw new TargetUnavailable(FeedbackStopReason.ITEM_GONE);
         var row = rows.getFirst();
-        var item = new ItemRef(
-                feedback.getWorkspaceId(),
-                itemId,
-                new ItemKind(row.kind()),
-                row.sourceId(),
-                row.parentId(),
-                row.connectionId(),
-                row.sourceTool());
+        var item = new ItemRef(feedback.getWorkspaceId(), itemId, new ItemKind(row.kind()), null);
         var review = reviews.target(feedback.getWorkspaceId(), feedback.getReviewId())
                 .orElseThrow();
         var version = new ItemVersion(Objects.requireNonNull(review.itemVersion()), review.baseVersion());

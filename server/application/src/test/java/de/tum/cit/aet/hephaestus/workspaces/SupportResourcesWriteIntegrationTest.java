@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.dto.SupportResourcesDTO;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
@@ -17,6 +18,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** Who may set a workspace's own support resources, and what the change records (#4958, rows S1 to S4). */
 class SupportResourcesWriteIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    @Autowired
+    private EmergencyAccessRepository grants;
 
     private static final String TEXT = "Ask the team's trusted contact: https://example.org/team";
     private static final String INSTANCE_TEXT = "Talk to the student counselling service: https://example.org/help";
@@ -72,6 +75,7 @@ class SupportResourcesWriteIntegrationTest extends AbstractWorkspaceIntegrationT
         long instanceAdminId =
                 Objects.requireNonNull(persistInstanceAdmin("Instance admin").getId());
 
+        grants.saveAndFlush(new EmergencyAccess(own, instanceAdminId, "Restore support links", Instant.now()));
         save(own, "mock-jwt-sub-" + instanceAdminId, TEXT);
 
         assertThat(jdbc.queryForObject(

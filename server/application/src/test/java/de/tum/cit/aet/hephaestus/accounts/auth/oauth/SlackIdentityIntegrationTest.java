@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import java.util.List;
@@ -22,6 +23,9 @@ import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 
 class SlackIdentityIntegrationTest extends RealAuthIntegrationTest {
+
+    @Autowired
+    private GitProviderRegistry servers;
 
     @Autowired
     private SystemSecrets systemSecrets;
@@ -100,6 +104,7 @@ class SlackIdentityIntegrationTest extends RealAuthIntegrationTest {
         // git_provider
         // (type, server_url) key collision-free across the tests in this class.
         provider.setBaseUrl("https://" + registrationId + ".example");
+        provider.setServerId(servers.resolveProviderId(provider.getType().name(), provider.getBaseUrl()));
         provider.setClientId("test-client-id");
         provider.replaceClientSecret("test-client-secret", systemSecrets);
         provider.setScopes(type == LoginProvider.ProviderType.SLACK ? "openid profile email" : "read:user");

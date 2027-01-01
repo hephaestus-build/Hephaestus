@@ -83,7 +83,7 @@ class PartReadsTest implements ItemReads.Grants {
 
     @Test
     void rejectsChangedGrantAfterQuery() {
-        revokeAt = 3;
+        revokeAt = 4;
         assertThrows(SecurityException.class, () -> reads.find(new Find("note", "", PAGE)));
     }
 }

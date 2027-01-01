@@ -37,7 +37,7 @@ void test("the same runtime sources give the same build across checkouts, indepe
 	const others = [
 		"runtime/README.md",
 		"runtime/test/text.ts",
-		"runtime/src/converter/convert.test.ts",
+		"runtime/src/catalog/packages.test.ts",
 		"server/openapi.yaml",
 	];
 	const env = environmentForGitFixture();

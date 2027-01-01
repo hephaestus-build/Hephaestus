@@ -12,7 +12,12 @@ import {
 	elements,
 	text,
 } from "./lib/changelog-xml.ts";
-import { CHANGELOG_DIRECTORY, NEXT_CHANGELOG_DIRECTORY, migrationTime } from "./lib/changelog.ts";
+import {
+	CHANGELOG_DIRECTORY,
+	NEXT_CHANGELOG_DIRECTORY,
+	installsFirstSchema,
+	migrationTime,
+} from "./lib/changelog.ts";
 import { isSet } from "./lib/env.ts";
 import { asArray, asRecord, asString, isRecord } from "./lib/json.ts";
 import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
@@ -124,6 +129,23 @@ const listedName = (schema: string, table: string) =>
  */
 function renamedTables(before: ChangelogSnapshot, after: ChangelogSnapshot): Map<string, string> {
 	const renamed = new Map<string, string>();
+	// Only the first installation folds these schema moves into the baseline. Later releases have explicit ALTER statements.
+	if (installsFirstSchema(before.blobs.get(master), after.blobs.get(master))) {
+		for (const name of [
+			"outline_collection",
+			"outline_document",
+			"slack_channel_consent_event",
+			"slack_message",
+			"slack_participant_consent",
+			"slack_personal_context_grant",
+			"slack_thread",
+		]) {
+			renamed.set(name, name.replace("_", "."));
+		}
+		renamed.set("slack_monitored_channel", "slack.channel");
+		renamed.set("repository_to_monitor", "github.connected_repository");
+		renamed.set("workspace_team_settings", "github.workspace_team");
+	}
 	for (const file of after.blobs.keys()) {
 		if (!file.startsWith(directory) || before.blobs.has(file)) {
 			continue;
@@ -188,8 +210,12 @@ export function violations(
 	} catch (error) {
 		return [`Invalid changelog: ${error instanceof Error ? error.message : String(error)}`];
 	}
+	const firstInstall = installsFirstSchema(before.blobs.get(master), after.blobs.get(master));
+	if (!firstInstall && after.blobs.get(master) !== before.blobs.get(master)) {
+		errors.push("Released migration changed: " + master);
+	}
 	for (const [path, blob] of before.blobs) {
-		if (path.startsWith(directory) && after.blobs.get(path) !== blob) {
+		if (!firstInstall && path.startsWith(directory) && after.blobs.get(path) !== blob) {
 			errors.push(`Released migration changed: ${path}`);
 		}
 	}
@@ -202,10 +228,12 @@ export function violations(
 		);
 	}
 	errors.push(...ownerPolicyProblems(before, after));
-	const previous = [...before.blobs.keys()]
-		.filter((file) => file.startsWith(`${NEXT_CHANGELOG_DIRECTORY}/`))
-		.toSorted()
-		.at(-1);
+	const previous = firstInstall
+		? undefined
+		: [...before.blobs.keys()]
+				.filter((file) => file.startsWith(`${NEXT_CHANGELOG_DIRECTORY}/`))
+				.toSorted()
+				.at(-1);
 	for (const file of after.blobs.keys()) {
 		if (!file.startsWith(directory) || before.blobs.has(file)) {
 			continue;

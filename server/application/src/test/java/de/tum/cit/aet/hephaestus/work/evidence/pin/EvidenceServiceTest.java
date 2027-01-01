@@ -158,7 +158,7 @@ class EvidenceServiceTest {
         assertThat(read.at("/receipt/matches").asInt()).isEqualTo(1);
         // An erasure removed one of the objects.
         var last = rows.entrySet().stream()
-                .filter(row -> Objects.requireNonNull(row.getValue().metadata()).bytes() < EvidenceObjects.MAX_BYTES)
+                .filter(row -> Objects.requireNonNull(row.getValue().metadata()).bytes() < ObjectKey.CAPACITY)
                 .findFirst()
                 .orElseThrow();
         rows.remove(last.getKey());

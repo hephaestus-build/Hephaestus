@@ -3573,6 +3573,14 @@ export const ConnectionTokenStateSchema = {
 			format: "date-time",
 			description: "When the provider last saw the token used",
 		},
+		missingPermissions: {
+			type: "array",
+			description:
+				"Permissions that Hephaestus requests and the token does not have, sorted. Empty when it has each one. Absent if the provider does not name them or refuses the token.",
+			items: {
+				type: "string",
+			},
+		},
 		name: {
 			type: "string",
 			description:
@@ -25153,22 +25161,6 @@ export const SlackReadersNoticeSchema = {
 export const SlackReadersNoticeStateSchema = {
 	type: "string",
 	enum: ["not_posted", "posting", "posted", "failed"],
-} as const;
-
-export const SlackScopesSchema = {
-	type: "object",
-	description:
-		"The Slack scopes that Hephaestus requests and the workspace's Slack token does not hold",
-	properties: {
-		missingScopes: {
-			type: "array",
-			description: "Missing bot scopes, sorted; empty when the token holds every scope",
-			items: {
-				type: "string",
-			},
-		},
-	},
-	required: ["missingScopes"],
 } as const;
 
 export const SlackThreadSchema = {

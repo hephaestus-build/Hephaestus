@@ -445,18 +445,6 @@ async function secret(
 	});
 }
 
-/** Runs the key script of the release bundle on the release Secret. */
-export async function releaseKeys(mode: "--rename-keys" | "--remove-old-keys"): Promise<void> {
-	await run("sh", [
-		path.join(ROOT, "deploy", "platform", "hephaestus-keys.sh"),
-		"--namespace",
-		NAMESPACE,
-		"--secret",
-		`${RELEASE}-app`,
-		mode,
-	]);
-}
-
 /** A Secret's values, decoded; empty when it does not exist. A failed kubectl call throws. */
 export async function secretData(
 	name: string,
@@ -878,10 +866,6 @@ export async function prepare(options: PrepareOptions): Promise<{ rotated: boole
 	if (renewed && (await succeeds("kubectl", ["-n", NAMESPACE, "get", statefulSet]))) {
 		// PostgreSQL reads its certificate at start.
 		await kubectl(["-n", NAMESPACE, "rollout", "restart", statefulSet]);
-	}
-	if (Object.keys(await secretData(`${RELEASE}-app`, NAMESPACE)).length > 0) {
-		// As an operator does before an upgrade: without it, a renamed key would get a new random value.
-		await releaseKeys("--rename-keys");
 	}
 	const current = await secretData(`${RELEASE}-app`, NAMESPACE);
 	const { data } = mergeSecret(current, applicationSecret());

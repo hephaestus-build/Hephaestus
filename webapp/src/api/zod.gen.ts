@@ -790,6 +790,7 @@ export const zConnectionTokenState = z.object({
 	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	last4: z.string().optional(),
 	lastActiveAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	missingPermissions: z.array(z.string()).optional(),
 	name: z.string().optional(),
 });
 
@@ -6372,13 +6373,6 @@ export const zSlackReadersNotice = z.object({
 });
 
 export const zSlackReadersNoticeState = z.enum(["not_posted", "posting", "posted", "failed"]);
-
-/**
- * The Slack scopes that Hephaestus requests and the workspace's Slack token does not hold
- */
-export const zSlackScopes = z.object({
-	missingScopes: z.array(z.string()),
-});
 
 export const zSnapshotBoardEndKind = z.enum(["ELEMENT", "FREE", "OUTSIDE"]);
 

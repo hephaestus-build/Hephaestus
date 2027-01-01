@@ -1865,6 +1865,10 @@ export type ConnectionTokenState = {
 	 */
 	lastActiveAt?: Date;
 	/**
+	 * Permissions that Hephaestus requests and the token does not have, sorted. Empty when it has each one. Absent if the provider does not name them or refuses the token.
+	 */
+	missingPermissions?: Array<string>;
+	/**
 	 * The token's name at the provider. Absent if the token cannot read its own description.
 	 */
 	name?: string;
@@ -11686,16 +11690,6 @@ export type SlackReadersNotice = {
 };
 
 export type SlackReadersNoticeState = "not_posted" | "posting" | "posted" | "failed";
-
-/**
- * The Slack scopes that Hephaestus requests and the workspace's Slack token does not hold
- */
-export type SlackScopes = {
-	/**
-	 * Missing bot scopes, sorted; empty when the token holds every scope
-	 */
-	missingScopes: Array<string>;
-};
 
 /**
  * The opening message and the newest messages of a thread
@@ -34818,56 +34812,6 @@ export type UpdateSlackUserPreferencesResponses = {
 
 export type UpdateSlackUserPreferencesResponse =
 	UpdateSlackUserPreferencesResponses[keyof UpdateSlackUserPreferencesResponses];
-
-export type GetSlackScopesData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/slack/scopes";
-};
-
-export type GetSlackScopesErrors = {
-	/**
-	 * The account is not an admin of this workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * The workspace does not exist, or the account cannot open it
-	 */
-	404: ProblemDetail;
-	/**
-	 * Slack is not connected, or its token no longer works
-	 */
-	412: ProblemDetail;
-	/**
-	 * Slack did not say which scopes the token holds
-	 */
-	502: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetSlackScopesError = GetSlackScopesErrors[keyof GetSlackScopesErrors];
-
-export type GetSlackScopesResponses = {
-	/**
-	 * The scopes that the token does not hold
-	 */
-	200: SlackScopes;
-};
-
-export type GetSlackScopesResponse = GetSlackScopesResponses[keyof GetSlackScopesResponses];
 
 export type UpdateStatusData = {
 	body: UpdateWorkspaceStatusRequest;

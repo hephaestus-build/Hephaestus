@@ -54,7 +54,7 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
     /** The detection query of the admin runbook (the Revision section of the #5225 design). */
     private static final String DETECTION = """
             SELECT r.provider_id, r.provider_user_key
-            FROM identity_restriction r JOIN identity_provider p ON p.id=r.provider_id
+            FROM identity_restriction r JOIN integration_server p ON p.id=r.provider_id
             WHERE r.kind='ERASED' AND p.type='OUTLINE' AND r.provider_team_id='' AND r.active_request_id IS NULL
             """;
 

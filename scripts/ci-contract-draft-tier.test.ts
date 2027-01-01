@@ -540,13 +540,7 @@ void describe("ci-contract: draft tier", () => {
 		for (const name of ["server", "webapp", "extension", "e2e", "extension-e2e", "tooling"]) {
 			assert.equal(CHANGE[name], "true", name);
 		}
-		for (const name of [
-			"kubernetes",
-			"chart-upgrade",
-			"runtime-qualification",
-			"migrations",
-			"postgres-drill",
-		]) {
+		for (const name of ["kubernetes", "runtime-qualification", "migrations", "postgres-drill"]) {
 			assert.equal(CHANGE[name], "false", name);
 		}
 	});

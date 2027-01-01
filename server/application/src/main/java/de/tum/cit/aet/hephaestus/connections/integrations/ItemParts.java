@@ -12,6 +12,30 @@ import org.springframework.modulith.NamedInterface;
 /** Native queries apply the access condition before paging. Discovery returns addresses, never snippets. */
 @NamedInterface(name = "spi", propagate = false)
 public interface ItemParts<A extends AccessParameters> {
+    /** Bound by Connections. No request can choose a reader, provider or workspace. */
+    @NamedInterface(name = "integrations", propagate = false)
+    sealed interface Authorized permits PartReads {
+        long workspaceId();
+
+        long connectionId();
+
+        long accountId();
+
+        String provider();
+
+        Map<String, Kind> kinds();
+
+        Candidates find(Find find);
+
+        Candidates search(Search search);
+
+        Candidates follow(Follow follow);
+
+        Optional<String> visibility(Address address);
+
+        Answer open(Address address);
+    }
+
     @NamedInterface(name = "integrations", propagate = false)
     record Kind(Set<String> parts, Set<String> relations) {
         public Kind {

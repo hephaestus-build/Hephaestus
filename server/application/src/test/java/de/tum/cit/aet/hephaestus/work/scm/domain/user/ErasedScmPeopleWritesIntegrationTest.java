@@ -7,6 +7,7 @@ import static org.awaitility.Awaitility.await;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHRepositoryPermission;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.RepositoryCollaborator;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.RepositoryCollaboratorRepository;
@@ -141,7 +142,7 @@ class ErasedScmPeopleWritesIntegrationTest extends BaseIntegrationTest {
                     RepositoryCollaborator held = collaborators
                             .findById(new RepositoryCollaborator.Id(repositoryId, erasedUserId))
                             .orElseThrow();
-                    held.updatePermission(RepositoryCollaborator.Permission.ADMIN);
+                    held.updatePermission(GHRepositoryPermission.ADMIN.name());
                     collaborators.saveAndFlush(held);
                 }))
                 .as("an update of the row that was never stored finds no row")
@@ -220,7 +221,7 @@ class ErasedScmPeopleWritesIntegrationTest extends BaseIntegrationTest {
         collaborators.saveAndFlush(new RepositoryCollaborator(
                 repositories.findById(repositoryId).orElseThrow(),
                 users.findById(userId).orElseThrow(),
-                RepositoryCollaborator.Permission.WRITE));
+                GHRepositoryPermission.WRITE.name()));
     }
 
     private boolean tombstoned(long userId) {

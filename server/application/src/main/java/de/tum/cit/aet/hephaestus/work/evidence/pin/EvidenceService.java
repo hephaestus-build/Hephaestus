@@ -215,7 +215,7 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
                     input,
                     authority,
                     pin,
-                    Math.min(bytes.length, EvidenceObjects.MAX_BYTES),
+                    Math.min(bytes.length, ObjectKey.CAPACITY),
                     accounts.stream().sorted().toList(),
                     snapshot.dependencies(),
                     access.ownerKind().equals("review") ? UUID.fromString(access.ownerId()) : null);
@@ -226,14 +226,14 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
             // Reserve the random address before PUT, so a lost response leaves a discoverable copy.
             if (!index.begin(workspace, key, id, expires, metadata)) throw new IllegalStateException("Capture pending");
             // The first object becomes ready last. A reader never sees a copy whose other objects are missing.
-            for (int at = EvidenceObjects.MAX_BYTES, part = 2; at < bytes.length; at += metadata.bytes(), part++)
+            for (int at = ObjectKey.CAPACITY, part = 2; at < bytes.length; at += metadata.bytes(), part++)
                 putPart(
                         workspace,
                         EvidenceKeys.part(key, part),
                         expires,
                         metadata,
                         Arrays.copyOfRange(bytes, at, Math.min(bytes.length, at + metadata.bytes())));
-            String version = store.put(workspace, id, Arrays.copyOf(bytes, metadata.bytes()));
+            String version = metadata.key().put(store, workspace, id, Arrays.copyOf(bytes, metadata.bytes()));
             check(access, metadata);
             if (!index.publish(workspace, id, version)) throw new SecurityException();
             return pin;
@@ -252,7 +252,7 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
                 capture.dependencies(),
                 capture.reviewId());
         if (!index.begin(workspace, key, id, expires, metadata)) throw new IllegalStateException("Capture pending");
-        if (!index.publish(workspace, id, storage().put(workspace, id, bytes))) throw new SecurityException();
+        if (!index.publish(workspace, id, metadata.key().put(storage(), workspace, id, bytes))) throw new SecurityException();
     }
 
     /** A first object that is full can have more after it. The digest of the pin covers all of them. */
@@ -266,8 +266,8 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
                     || version == null
                     || !row.get().state().equals("ready")
                     || !clock.instant().isBefore(row.get().expiresAt())) throw new SecurityException();
-            all.writeBytes(storage().get(workspace, row.get().id(), version, metadata.bytes()));
-            row = metadata.bytes() < EvidenceObjects.MAX_BYTES
+            all.writeBytes(metadata.key().get(storage(), workspace, row.get().id(), version, metadata.bytes()));
+            row = metadata.bytes() < ObjectKey.CAPACITY
                     ? Optional.empty()
                     : index.find(workspace, EvidenceKeys.part(key, part));
         }

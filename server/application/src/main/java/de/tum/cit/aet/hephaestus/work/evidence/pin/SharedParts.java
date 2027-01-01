@@ -1,0 +1,86 @@
+package de.tum.cit.aet.hephaestus.work.evidence.pin;
+
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.BooleanSupplier;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+/** The digest selects a reservation. Only a reference to its random address can reopen it. */
+record SharedParts(ArtifactIndex index, EvidenceObjects objects, Clock clock) {
+    private static final String PART = "part";
+
+    ArtifactIndex.Stored keep(long workspace, String identity, String text, Instant expires, List<String> dependencies,
+            List<Long> accounts, BooleanSupplier permitted) {
+        var bytes = text.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length > ObjectKey.CAPACITY || bytes.length == 0) throw EvidenceQuery.invalid();
+        var digest = CanonicalDigest.sha256Hex(text);
+        var key = new CanonicalDigest().add(PART).add(identity).add(digest);
+        dependencies.forEach(key::add);
+        accounts.forEach(id -> key.add(id.toString()));
+        String request = key.hex();
+        var existing = index.find(workspace, request);
+        var id = UUID.randomUUID();
+        var metadata = new ArtifactIndex.Metadata(digest, PART, EvidenceService.JSON.createObjectNode()
+                .put("identity", identity), bytes.length, accounts, dependencies, null);
+        if (!permitted.getAsBoolean() || !clock.instant().isBefore(expires)) throw new SecurityException();
+        boolean reserved = existing.isEmpty() && index.begin(workspace, request, id, expires, metadata);
+        if (!reserved) {
+            var row = existing.or(() -> index.find(workspace, request)).orElseThrow(SecurityException::new);
+            var prior = require(row, identity);
+            if (!prior.requestDigest().equals(digest) || !prior.dependencies().equals(dependencies)
+                    || !prior.accounts().equals(accounts)) throw new SecurityException();
+            if (row.state().equals("ready")) return row;
+            if (!row.state().equals("pending")) throw new SecurityException();
+            id = row.id();
+            metadata = prior;
+        }
+        outsideTransaction();
+        var recovered = reserved ? Optional.<String>empty() : objects.recover(workspace, id);
+        String version;
+        if (recovered.isPresent()) {
+            version = recovered.get();
+            if (!Arrays.equals(metadata.key().get(objects, workspace, id, version, bytes.length), bytes))
+                throw new IllegalStateException("Conflicting part");
+        } else {
+            version = metadata.key().put(objects, workspace, id, bytes);
+        }
+        if (!permitted.getAsBoolean()) throw new SecurityException();
+        index.publish(workspace, id, version);
+        var published = index.find(workspace, request).orElseThrow(SecurityException::new);
+        if (!id.equals(published.id()) || !version.equals(published.version()) || !published.state().equals("ready"))
+            throw new SecurityException();
+        return published;
+    }
+
+    String open(long workspace, String identity, UUID id) {
+        var request = index.requestFor(workspace, id).orElseThrow(SecurityException::new);
+        var row = index.find(workspace, request).orElseThrow(SecurityException::new);
+        var metadata = require(row, identity);
+        if (!id.equals(row.id()) || !row.state().equals("ready")) throw new SecurityException();
+        outsideTransaction();
+        var bytes = metadata.key().get(objects, workspace, id, Objects.requireNonNull(row.version()), metadata.bytes());
+        var text = new String(bytes, StandardCharsets.UTF_8);
+        if (!metadata.requestDigest().equals(CanonicalDigest.sha256Hex(text))) throw new SecurityException();
+        if (!index.hold(workspace, id)) throw new SecurityException();
+        return text;
+    }
+
+    private ArtifactIndex.Metadata require(ArtifactIndex.Stored row, String identity) {
+        var metadata = row.metadata();
+        if (metadata == null || !PART.equals(metadata.authority()) || !clock.instant().isBefore(row.expiresAt())
+                || !identity.equals(metadata.pin().path("identity").asString(""))) throw new SecurityException();
+        return metadata;
+    }
+
+    private static void outsideTransaction() {
+        if (TransactionSynchronizationManager.isActualTransactionActive())
+            throw new IllegalStateException("An evidence request cannot hold a transaction");
+    }
+}

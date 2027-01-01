@@ -12,14 +12,9 @@ type Api = (path: string) => Promise<unknown>;
 /** A nightly run older than this is no evidence for a release. */
 export const maxAgeHours = 48;
 
-/** The nightly jobs that qualify the cluster.
- * The chart upgrade takes the previous release to this chart, stopped or rolling as `stopEveryRoleEntries` decides. */
+/** The nightly jobs that qualify the cluster. */
 function isClusterJob(name: string): boolean {
-	return (
-		name === "Newest main build" ||
-		name.startsWith("Chart upgrade / ") ||
-		/^Kubernetes(?: \(.*\))? \/ (?:k3s |kind )/u.test(name)
-	);
+	return name === "Newest main build" || /^Kubernetes(?: \(.*\))? \/ (?:k3s |kind )/u.test(name);
 }
 
 /**

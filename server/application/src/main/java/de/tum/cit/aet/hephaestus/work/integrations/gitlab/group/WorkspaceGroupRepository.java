@@ -35,7 +35,7 @@ public interface WorkspaceGroupRepository extends JpaRepository<WorkspaceGroup, 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @NativeQuery("""
             INSERT INTO gitlab.workspace_group AS stored (workspace_id, connection_id, group_id)
-            SELECT :workspaceId, :connectionId, g.id FROM gitlab."group" g WHERE g.id = :groupId
+            SELECT :workspaceId, :connectionId, g.id FROM gitlab."group" g WHERE g.id = :groupId AND g.workspace_id = :workspaceId AND g.connection_id = :connectionId
             ON CONFLICT (workspace_id, connection_id) DO UPDATE SET group_id = excluded.group_id
             WHERE stored.group_id = excluded.group_id
             """)

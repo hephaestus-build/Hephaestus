@@ -2,7 +2,9 @@ package de.tum.cit.aet.hephaestus.work.spi;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
+import java.util.Locale;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 
 public record ItemKind(String value) {
     public static final int MAX_LENGTH = 64;
@@ -20,15 +22,43 @@ public record ItemKind(String value) {
         return value;
     }
 
-    /** Whether a repository on a Git provider holds work of the kind. */
-    public boolean isRepositoryWork() {
-        return value.startsWith("scm.");
+    public static final String GITHUB_REPOSITORY = "github.repository";
+    public static final String GITHUB_ISSUE = "github.issue";
+    public static final String GITHUB_PULL_REQUEST = "github.pull_request";
+    public static final String GITHUB_PULL_REQUEST_REVIEW = "github.pull_request_review";
+    public static final String GITHUB_DISCUSSION = "github.discussion";
+    public static final String GITHUB_PROJECT = "github.project";
+    public static final String GITLAB_PROJECT = "gitlab.project";
+    public static final String GITLAB_WORK_ITEM = "gitlab.work_item";
+    public static final String GITLAB_MERGE_REQUEST = "gitlab.merge_request";
+
+    public @Nullable String sourceTool() {
+        return switch (value) {
+            case DOCUMENT -> "OUTLINE";
+            case "chat.thread" -> "SLACK";
+            case CAPTURED_BOARD -> null;
+            default -> value.substring(0, value.indexOf('.')).toUpperCase(Locale.ROOT);
+        };
     }
 
-    public static final String REPOSITORY = "scm.repository";
+    public boolean isRepositoryWork() {
+        return switch (value) {
+            case GITHUB_REPOSITORY, GITHUB_ISSUE, GITHUB_PULL_REQUEST, GITHUB_PULL_REQUEST_REVIEW, GITHUB_DISCUSSION,
+                    GITLAB_PROJECT, GITLAB_WORK_ITEM, GITLAB_MERGE_REQUEST -> true;
+            default -> false;
+        };
+    }
 
     public boolean isRepository() {
-        return value.equals(REPOSITORY);
+        return value.equals(GITHUB_REPOSITORY) || value.equals(GITLAB_PROJECT);
+    }
+
+    public boolean isIssue() {
+        return value.equals(GITHUB_ISSUE) || value.equals(GITLAB_WORK_ITEM);
+    }
+
+    public boolean isChange() {
+        return value.equals(GITHUB_PULL_REQUEST) || value.equals(GITLAB_MERGE_REQUEST);
     }
 
     public static final String DOCUMENT = "docs.document";

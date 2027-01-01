@@ -7,8 +7,7 @@ import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
 /** Whom a connected group makes a member of the workspace. {@link GroupWorkspaceMembers} applies it and {@link GroupRoster} shows it. */
-@WorkspaceAgnostic(
-        "Groups are shared by the workspaces of one GitLab server; the caller holds the connection of the root")
+@WorkspaceAgnostic("The caller holds the connection that owns the group tree")
 interface GroupRosterQueries extends Repository<Group, Long> {
 
     /**

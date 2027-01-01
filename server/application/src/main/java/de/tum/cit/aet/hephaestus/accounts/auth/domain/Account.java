@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.domain;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationOwned;
 import de.tum.cit.aet.hephaestus.platform.web.OpenWireCode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -38,7 +39,7 @@ import org.springframework.modulith.NamedInterface;
 @Getter
 @Setter
 @NoArgsConstructor
-public class Account {
+public class Account extends OrganizationOwned {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

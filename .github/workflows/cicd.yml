@@ -75,8 +75,7 @@ jobs:
       alert-rules: ${{ steps.filter.outputs.alert-rules }}
       clean-install: ${{ steps.filter.outputs.clean-install }}
       evals: ${{ steps.filter.outputs.evals }}
-      # The seeded upgrade installs the run's candidate image, even for a drill-only change.
-      server-image: ${{ steps.filter.outputs.server-image == 'true' || steps.filter.outputs.docker-config == 'true' || steps.filter.outputs.build-config == 'true' || steps.filter.outputs.image-scan == 'true' || ((github.event_name == 'merge_group' || (github.event_name == 'pull_request' && steps.opt_in.outputs.full == 'true')) && steps.filter.outputs.database-upgrade == 'true') }}
+      server-image: ${{ steps.filter.outputs.server-image == 'true' || steps.filter.outputs.docker-config == 'true' || steps.filter.outputs.build-config == 'true' || steps.filter.outputs.image-scan == 'true' }}
       e2e: ${{ steps.filter.outputs.e2e }}
       extension-e2e: ${{ steps.filter.outputs.extension-e2e }}
       api-clients: ${{ steps.filter.outputs.api-clients }}
@@ -87,12 +86,6 @@ jobs:
       runtime-image: ${{ steps.filter.outputs.runtime-image }}
       postgres-image: ${{ steps.filter.outputs.postgres-image }}
       postgres-drill: ${{ steps.filter.outputs.postgres-drill }}
-      # Main checks the merged commit again against the releases available at the time of the push.
-      # `ci:full` runs it on a pull request that builds its images: one of this repository, and ready
-      # for review or with `ci:images`. `images` below has the same condition.
-      seeded-upgrade: ${{ (github.event_name == 'merge_group' || github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && steps.opt_in.outputs.full == 'true' && (github.event.pull_request.draft != true || steps.opt_in.outputs.images == 'true'))) && steps.filter.outputs.database-upgrade == 'true' }}
-      # Whether `ci:full` selects the PostgreSQL build of that upgrade, so no job aliases the image.
-      upgrade-postgres: ${{ (github.event_name != 'push' && steps.opt_in.outputs.full == 'true' && steps.filter.outputs.database-upgrade == 'true') }}
       # Only a merge group starts the server image it builds, when the image or the chart's JVM options change.
       queue-server-image: ${{ (github.event_name == 'merge_group' && (steps.filter.outputs.server-image == 'true' || steps.filter.outputs.build-config == 'true' || steps.filter.outputs.kubernetes == 'true')) }}
       # The platforms whose server image starts when `queue-server-image` is true: always amd64, and arm64 too when
@@ -104,8 +97,6 @@ jobs:
       release-history: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && steps.filter.outputs.release-history == 'true' }}
       # Checks that a release runs, selected when a change touches what they guard, so the change
       # that would break one fails on its own CI: ci-cd.mdx § Release checks on the change.
-      # A push to main runs neither: its merge group did, and the nightly run on main repeats them.
-      chart-upgrade: ${{ github.event_name != 'push' && steps.filter.outputs.chart-upgrade == 'true' }}
       runtime-qualification: ${{ github.event_name != 'push' && steps.filter.outputs.runtime-qualification == 'true' }}
       ci-config: ${{ steps.filter.outputs.ci-config }}
       scorecard-image: ${{ steps.filter.outputs.scorecard-image }}
@@ -152,7 +143,7 @@ jobs:
       # Ordinary PRs can reuse unchanged images when their base has published artifacts. A merge
       # group aliases nothing, so one that runs the Kubernetes legs builds every image they install. A
       # new advisory snapshot judges every image before it merges; the push after it changes no image.
-      all-images: ${{ steps.alias_base.outputs.commit == '' || steps.release_candidate.outputs.release-candidate == 'true' || (github.event_name == 'merge_group' && (steps.filter.outputs.kubernetes == 'true' || steps.filter.outputs.chart-upgrade == 'true' || steps.filter.outputs.runtime-qualification == 'true' || steps.filter.outputs.release-evidence == 'true')) || (github.event_name != 'push' && steps.filter.outputs.advisory-snapshot == 'true') }}
+      all-images: ${{ steps.alias_base.outputs.commit == '' || steps.release_candidate.outputs.release-candidate == 'true' || (github.event_name == 'merge_group' && (steps.filter.outputs.kubernetes == 'true' || steps.filter.outputs.runtime-qualification == 'true' || steps.filter.outputs.release-evidence == 'true')) || (github.event_name != 'push' && steps.filter.outputs.advisory-snapshot == 'true') }}
       # A push and a dispatch validate a commit whole; a pull request and a merge group are each a
       # diff. A merge group's diff starts where the group leaves main (the `group_base` step), so it
       # covers every pull request the group would merge.
@@ -186,12 +177,11 @@ jobs:
       # A same-repository pull request needs every image at its head tag for the `ci:images` label, the
       # Kubernetes cluster jobs. An unreadable `ci:images` label counts as present,
       # except on a draft.
-      head-images: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && steps.opt_in.outputs.light != 'true' && (steps.opt_in.outputs.images == 'true' || (github.event.pull_request.draft != true && (steps.opt_in.outputs.images != 'false' || steps.filter.outputs.kubernetes == 'true' || steps.filter.outputs.chart-upgrade == 'true' || steps.filter.outputs.runtime-qualification == 'true'))) }}
+      head-images: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && steps.opt_in.outputs.light != 'true' && (steps.opt_in.outputs.images == 'true' || (github.event.pull_request.draft != true && (steps.opt_in.outputs.images != 'false' || steps.filter.outputs.kubernetes == 'true' || steps.filter.outputs.runtime-qualification == 'true'))) }}
       # Whether this run builds images at all: every event except a pull request, unless that pull
-      # request is a release candidate, needs head images, moves the advisory snapshot or runs the
-      # seeded upgrade. The merge group builds every other changed image before it lands. ci-cd.mdx
+      # request is a release candidate, needs head images or moves the advisory snapshot. The merge group builds every other changed image before it lands. ci-cd.mdx
       # § The `ci:images` label.
-      images: ${{ github.event_name != 'pull_request' || steps.release_candidate.outputs.release-candidate == 'true' || (github.event.pull_request.head.repo.full_name == github.repository && steps.opt_in.outputs.light != 'true' && (steps.opt_in.outputs.images == 'true' || (github.event.pull_request.draft != true && (steps.opt_in.outputs.images != 'false' || steps.filter.outputs.kubernetes == 'true' || steps.filter.outputs.chart-upgrade == 'true' || steps.filter.outputs.runtime-qualification == 'true' || steps.filter.outputs.advisory-snapshot == 'true' || (steps.opt_in.outputs.full == 'true' && steps.filter.outputs.database-upgrade == 'true'))))) }}
+      images: ${{ github.event_name != 'pull_request' || steps.release_candidate.outputs.release-candidate == 'true' || (github.event.pull_request.head.repo.full_name == github.repository && steps.opt_in.outputs.light != 'true' && (steps.opt_in.outputs.images == 'true' || (github.event.pull_request.draft != true && (steps.opt_in.outputs.images != 'false' || steps.filter.outputs.kubernetes == 'true' || steps.filter.outputs.runtime-qualification == 'true' || steps.filter.outputs.advisory-snapshot == 'true')))) }}
       # A head that only moved `next/` migrations to later names after the last green head of this pull
       # request (scripts/detect-rename-only.ts). It runs Security, which holds the order guard, the server
       # package and the Generated API replay; the rest of the fast tier is reduced, not empty.
@@ -735,7 +725,7 @@ jobs:
               - 'webapp/tools/jsonc.ts'
               - 'webapp/src/lib/is-record.ts'
             server-image:
-              # The review engine build is the hash of these files, and the server carries the converted workflows.
+              # The review engine build is the hash of these files, and the server carries the bundled workflows.
               - 'runtime/{package.json,build.ts,supervisor.ts}'
               - 'runtime/*.capnp'
               - 'runtime/src/**'
@@ -963,7 +953,6 @@ jobs:
               - 'scripts/lib/release-asset.ts'
               - 'scripts/lib/release-headings.ts'
               - 'scripts/lib/release-version.ts'
-              - 'scripts/lib/upgrade-floor.ts'
               - 'scripts/plan-release.ts'
               - 'scripts/lib/ci-tool-*.ts'
               - '.github/ci-tools/openapi-generator-cli.json'
@@ -1021,41 +1010,6 @@ jobs:
               - 'scripts/lib/process.ts'
               - 'scripts/lib/restore-probe.ts'
               - '.github/actions/postgres-image/**'
-            # The drill, the changelog and the fixtures it reads. The candidate also creates a workspace and
-            # checks a token against the drill's stand-in for GitHub and GitLab (release-upgrade-recorder.ts).
-            # So a new question to a provider on that path can fail the drill too.
-            database-upgrade:
-              - '.github/workflows/release-upgrade.yml'
-              - '.migration/**'
-              - 'MIGRATION.md'
-              - 'docker/postgres/**'
-              - 'deploy/platform/hephaestus-postgres-upgrade-space.sh'
-              - 'scripts/postgres-major-upgrade-test.ts'
-              - 'scripts/release-upgrade-test.ts'
-              - 'scripts/resolve-release-upgrade-images.ts'
-              - 'scripts/lib/built-images.ts'
-              - 'scripts/lib/release-upgrade-*.ts'
-              - 'scripts/lib/changelog*.ts'
-              - 'scripts/lib/cutover-seeds.ts'
-              - 'scripts/lib/database-roles.ts'
-              - 'scripts/lib/migration-guide.ts'
-              - 'scripts/lib/postgres-container.ts'
-              - 'scripts/lib/previous-release.ts'
-              - 'scripts/lib/upgrade-floor.ts'
-              - 'server/application/src/main/resources/db/master.xml'
-              - 'server/application/src/main/resources/db/changelog/**'
-              - 'server/application/src/main/resources/db/schema-fingerprint.sql'
-              - 'server/application/src/main/java/de/tum/cit/aet/hephaestus/platform/persistence/UpgradeFloor.java'
-              - 'server/application/src/test/resources/db/cutover-seeds/**'
-              - 'server/application/src/test/resources/db/practice-native/assert-migrated.sql'
-              - 'server/application/src/test/resources/db/practice-native/result-parent.sql'
-              - 'server/application/src/main/java/**/connections/connection/WorkspaceCreationService.java'
-              - 'server/application/src/main/java/**/connections/connection/WorkspaceCreationController.java'
-              - 'server/application/src/main/java/**/connections/connection/CreateWorkspaceRequestDTO.java'
-              - 'server/application/src/main/java/**/workspaces/adapter/NewWorkspacesAdapter.java'
-              - 'server/application/src/main/java/**/connections/connection/WorkspaceTokens.java'
-              - 'server/application/src/main/java/**/connections/integrations/calls/**'
-              - 'server/application/src/main/java/**/connections/integrations/{github,gitlab}/{client,connection}/**'
             kubernetes:
               - 'runtime/**'
               - 'docker/**'
@@ -1126,17 +1080,6 @@ jobs:
               - '.github/actions/setup-kubernetes-tools/**'
               - '.github/actions/docker-hub-mirror/**'
               - '.github/ci-tools/{helm,k3d,kind,kubeconform,gateway-api}.json'
-            # The upgrade from the latest release's chart to this one (chart-upgrade.yml).
-            chart-upgrade:
-              - 'deploy/chart/**'
-              # The drill installs no alert rules. test:alerts proves them on the tooling leg.
-              - '!deploy/chart/hephaestus/files/hephaestus-alerts*.yml'
-              - 'scripts/chart-upgrade-drill.ts'
-              - 'scripts/lib/built-images.ts'
-              - 'scripts/lib/chart-*.ts'
-              - 'scripts/kubernetes-cluster.ts'
-              - '.github/workflows/chart-upgrade.yml'
-              - '.github/actions/docker-hub-mirror/**'
             # What the release evidence reads: the images as built, their SBOMs, and the scripts that
             # generate and verify the bundle.
             release-evidence:
@@ -1218,7 +1161,7 @@ jobs:
               - '.github/actions/setup-helm/**'
             build-config:
               - 'runtime/package.json'
-              - 'runtime/src/{contract,converter,graph}/**'
+              - 'runtime/src/{contract,catalog,graph}/**'
               - '.github/workflows/cicd.yml'
               - '.java-version'
               - '.github/workflows/ci-build.yml'
@@ -1296,7 +1239,6 @@ jobs:
               - 'scripts/lib/release-sbom-contract.ts'
               - 'scripts/lib/release-signer.ts'
               - 'scripts/lib/release-version.ts'
-              - 'scripts/lib/upgrade-floor.ts'
               - 'scripts/lib/git-environment.ts'
               - 'security/release-identities.json'
               - '.github/workflows/cicd.yml'
@@ -1696,8 +1638,7 @@ jobs:
         needs.detect-changes.outputs.any-code == 'true' ||
         needs.detect-changes.outputs.kubernetes == 'true' ||
         needs.detect-changes.outputs.build-config == 'true' ||
-        needs.detect-changes.outputs.test-config == 'true' ||
-        needs.detect-changes.outputs.seeded-upgrade == 'true'
+        needs.detect-changes.outputs.test-config == 'true'
       ) && (
         needs.detect-changes.outputs.kubernetes == 'true' || needs.detect-changes.outputs.server-tests == 'true' || (needs.detect-changes.outputs.queue-tier == 'true' && (needs.detect-changes.outputs.e2e == 'true' || needs.detect-changes.outputs.extension-e2e == 'true')) || needs.detect-changes.outputs.api-clients == 'true' || needs.detect-changes.outputs.postgres-image == 'true' || needs.detect-changes.outputs.postgres-drill == 'true' || needs.detect-changes.outputs.build-config == 'true' || (needs.detect-changes.outputs.images == 'true' && (needs.detect-changes.outputs.server-image == 'true' || needs.detect-changes.outputs.kubernetes == 'true' || needs.detect-changes.outputs.all-images == 'true'))
       )
@@ -1955,7 +1896,7 @@ jobs:
       runtime_image_changed: ${{ (needs.detect-changes.outputs.runtime-image == 'true' || needs.detect-changes.outputs.docker-config == 'true' || needs.detect-changes.outputs.all-images == 'true') && 'true' || 'false' }}
       # Decides whether a PR aliases PostgreSQL. A run that builds it, because its inputs changed or a
       # check needs it, does not: both would write the tag of the head commit.
-      postgres_image_changed: ${{ (needs.detect-changes.outputs.postgres-image == 'true' || needs.detect-changes.outputs.docker-config == 'true' || needs.detect-changes.outputs.all-images == 'true' || needs.detect-changes.outputs.upgrade-postgres == 'true' || needs.detect-changes.outputs.queue-server-image == 'true') && 'true' || 'false' }}
+      postgres_image_changed: ${{ (needs.detect-changes.outputs.postgres-image == 'true' || needs.detect-changes.outputs.docker-config == 'true' || needs.detect-changes.outputs.all-images == 'true' || needs.detect-changes.outputs.queue-server-image == 'true') && 'true' || 'false' }}
       alias_base: ${{ needs.detect-changes.outputs.alias-base }}
       dockerfile_images: ${{ (needs.detect-changes.outputs.should_skip != 'true' && needs.detect-changes.outputs.draft != 'true' && needs.detect-changes.outputs.images == 'true' && (needs.detect-changes.outputs.unfiltered == 'true' || needs.detect-changes.outputs.head-images == 'true' || needs.detect-changes.outputs.any-code == 'true' || needs.detect-changes.outputs.ci-config == 'true' || needs.detect-changes.outputs.kubernetes == 'true')) && 'true' || 'false' }}
       application-artifact: server-build-${{ github.run_id }}
@@ -1965,7 +1906,7 @@ jobs:
 
       server: ${{ ((needs.detect-changes.outputs.should_skip != 'true' && needs.detect-changes.outputs.draft != 'true' && (needs.server-package.result == 'success' || (needs.server-package.result == 'skipped' && needs.detect-changes.outputs.queue-images-complete == 'true')) && needs.detect-changes.outputs.images == 'true' && (needs.detect-changes.outputs.server-image == 'true' || needs.detect-changes.outputs.kubernetes == 'true' || needs.detect-changes.outputs.all-images == 'true')) && 'true' || 'false') == 'true' }}
       runtime: ${{ ((needs.detect-changes.outputs.should_skip != 'true' && needs.detect-changes.outputs.draft != 'true' && needs.detect-changes.outputs.images == 'true' && (needs.detect-changes.outputs.unfiltered == 'true' || needs.detect-changes.outputs.head-images == 'true' || needs.detect-changes.outputs.any-code == 'true' || needs.detect-changes.outputs.ci-config == 'true' || needs.detect-changes.outputs.kubernetes == 'true')) && 'true' || 'false') == 'true' && needs.detect-changes.outputs.should_skip != 'true' && ((needs.detect-changes.outputs.runtime-image == 'true' || needs.detect-changes.outputs.docker-config == 'true' || needs.detect-changes.outputs.all-images == 'true') && 'true' || 'false') == 'true' }}
-      postgres: ${{ ((needs.detect-changes.outputs.should_skip != 'true' && needs.detect-changes.outputs.draft != 'true' && needs.detect-changes.outputs.images == 'true' && (needs.detect-changes.outputs.unfiltered == 'true' || needs.detect-changes.outputs.head-images == 'true' || needs.detect-changes.outputs.any-code == 'true' || needs.detect-changes.outputs.ci-config == 'true' || needs.detect-changes.outputs.kubernetes == 'true' || needs.detect-changes.outputs.seeded-upgrade == 'true')) && 'true' || 'false') == 'true' && needs.detect-changes.outputs.should_skip != 'true' && ((needs.detect-changes.outputs.postgres-image == 'true' || needs.detect-changes.outputs.docker-config == 'true' || needs.detect-changes.outputs.all-images == 'true' || needs.detect-changes.outputs.seeded-upgrade == 'true' || needs.detect-changes.outputs.queue-server-image == 'true') && 'true' || 'false') == 'true' }}
+      postgres: ${{ ((needs.detect-changes.outputs.should_skip != 'true' && needs.detect-changes.outputs.draft != 'true' && needs.detect-changes.outputs.images == 'true' && (needs.detect-changes.outputs.unfiltered == 'true' || needs.detect-changes.outputs.head-images == 'true' || needs.detect-changes.outputs.any-code == 'true' || needs.detect-changes.outputs.ci-config == 'true' || needs.detect-changes.outputs.kubernetes == 'true')) && 'true' || 'false') == 'true' && needs.detect-changes.outputs.should_skip != 'true' && ((needs.detect-changes.outputs.postgres-image == 'true' || needs.detect-changes.outputs.docker-config == 'true' || needs.detect-changes.outputs.all-images == 'true' || needs.detect-changes.outputs.queue-server-image == 'true') && 'true' || 'false') == 'true' }}
 
   # Publishes what `Image-build` built, and what a push reuses from its merge group: the scan first, then
   # the index, the attestation, the signature and the tags. A push that reuses every image skips
@@ -2038,50 +1979,6 @@ jobs:
       eviction-drill: ${{ github.event_name == 'workflow_dispatch' && inputs.eviction-drill }}
       backup-drill: ${{ needs.detect-changes.outputs.kubernetes-recovery == 'true' }}
       history-drill: ${{ needs.detect-changes.outputs.release-history == 'true' }}
-
-  # The latest release's chart, images and scripts upgraded to this run's, when the chart or the drill
-  # changed. The drill starts each image that this run built by its digest, and resolves an unchanged one by
-  # the commit tag that `Image-build` gave it. A server image that this run was to build needs its
-  # digest: a failed package leaves `Image-build` green without it.
-  Chart-upgrade:
-    name: "Chart upgrade"
-    needs: [detect-changes, Image-build]
-    if: >-
-      !cancelled() && needs.Image-build.result == 'success' &&
-      (fromJSON(needs.Image-build.outputs.amd64-digests || '{}').server != '' || (needs.detect-changes.outputs.server-image != 'true' && needs.detect-changes.outputs.kubernetes != 'true' && needs.detect-changes.outputs.all-images != 'true')) &&
-      needs.detect-changes.outputs.should_skip != 'true' &&
-      needs.detect-changes.outputs.publishable == 'true' &&
-      needs.detect-changes.outputs.chart-upgrade == 'true'
-    uses: ./.github/workflows/chart-upgrade.yml
-    permissions:
-      contents: read
-      packages: read
-    with:
-      commit: ${{ github.event.pull_request.head.sha || github.sha }}
-      built-images: ${{ needs.Image-build.outputs.amd64-digests }}
-
-  Database-upgrade:
-    name: "Seeded upgrade from the last release"
-    needs: [detect-changes, Security, Image-build]
-    # A push finds each image that it reuses under the commit tag that its merge group gave it, and skips
-    # `Image-build` when it reuses them all. `Docker` verifies those images beside the upgrade. A refused tree
-    # skips `Image-build` too, so the upgrade reads the result of `Security` itself.
-    if: >-
-      !cancelled() && (needs.Security.result == 'success' || needs.Security.result == 'skipped') &&
-      (needs.Image-build.result == 'success' || (needs.Image-build.result == 'skipped' && needs.detect-changes.outputs.queue-images != '[]')) &&
-      (fromJSON(needs.Image-build.outputs.amd64-digests || '{}').server != '' || contains(fromJSON(needs.detect-changes.outputs.queue-images), 'server')) &&
-      (fromJSON(needs.Image-build.outputs.amd64-digests || '{}').postgres != '' || contains(fromJSON(needs.detect-changes.outputs.queue-images), 'postgres')) &&
-      needs.detect-changes.outputs.seeded-upgrade == 'true' && needs.detect-changes.outputs.publishable == 'true'
-    uses: ./.github/workflows/release-upgrade.yml
-    permissions:
-      contents: read
-      packages: read
-    with:
-      # A pull request builds its images from the merge commit `github.sha`, and its head commit only
-      # tags them. The drill comes from the tree of the images.
-      candidate-sha: ${{ github.event.pull_request.head.sha || github.sha }}
-      candidate-source-sha: ${{ github.sha }}
-      built-images: ${{ needs.Image-build.outputs.amd64-digests }}
 
   # The image's JVM settings rest on facts that a code or JDK change can break unseen: the AOT cache
   # loads under the chart's options, the memory calculator's class count covers a run without the
@@ -2347,9 +2244,7 @@ jobs:
         Docker,
         Kubernetes,
         Release-preflight,
-        Chart-upgrade,
         Runtime-qualification,
-        Database-upgrade,
         Server-image,
       ]
     # A superseded run must stop with GitHub's native cancellation. Merge groups still evaluate
@@ -2392,9 +2287,7 @@ jobs:
                   "Docker": "Image publication",
                   "Kubernetes": "Kubernetes",
                   "Release-preflight": "Release evidence preflight",
-                  "Chart-upgrade": "Chart upgrade",
                   "Runtime-qualification": "Runtime qualification",
-                  "Database-upgrade": "Seeded upgrade from the last release",
                   "Server-image": "Server image startup"
                 } as $names | to_entries[] | "| " + $names[.key] + " | " + (.value.result // "Unavailable" | tostring) + " |"' <<< "$NEEDS"
             } >> "$GITHUB_STEP_SUMMARY" || echo '::warning::CI summary unavailable'
@@ -2422,13 +2315,6 @@ jobs:
 
           if [[ "${{ contains(needs.*.result, 'cancelled') }}" == "true" ]]; then
             echo "status=cancelled" >> $GITHUB_OUTPUT
-            exit 1
-          fi
-
-          # A selected upgrade must pass even if its image dependencies caused it to skip.
-          if [[ "${{ needs.detect-changes.outputs.seeded-upgrade == 'true' && needs.Database-upgrade.result != 'success' }}" == "true" ]]; then
-            echo "This change requires a successful seeded upgrade. The result was '${{ needs.Database-upgrade.result }}'."
-            echo "status=failure" >> $GITHUB_OUTPUT
             exit 1
           fi
 
@@ -2484,11 +2370,6 @@ jobs:
           # once this run pushed its images. A run that pushes none (a draft, a light layer, a fork) skips
           # them on purpose, and a rename-only head skips them through should_skip.
           if [[ "${{ needs.Image-build.result == 'success' && needs.detect-changes.outputs.publishable == 'true' && needs.detect-changes.outputs.should_skip != 'true' }}" == true ]]; then
-            if [[ "${{ needs.detect-changes.outputs.chart-upgrade == 'true' && needs.Chart-upgrade.result != 'success' }}" == true ]]; then
-              echo "This change touches the chart or its upgrade drill and requires a successful chart upgrade; it was '${{ needs.Chart-upgrade.result }}'."
-              echo "status=failure" >> $GITHUB_OUTPUT
-              exit 1
-            fi
             if [[ "${{ needs.detect-changes.outputs.runtime-qualification == 'true' && needs.Runtime-qualification.result != 'success' }}" == true ]]; then
               echo "This change touches the runtime or its qualification and requires a successful runtime qualification; it was '${{ needs.Runtime-qualification.result }}'."
               echo "status=failure" >> $GITHUB_OUTPUT
@@ -2736,14 +2617,6 @@ jobs:
       actions: write
     uses: ./.github/workflows/merge-group-cancel.yml
 
-  fail-fast-Database-upgrade:
-    name: Stop the merge group early
-    needs: [Database-upgrade]
-    if: ${{ always() && github.event_name == 'merge_group' && contains(needs.*.result, 'failure') }}
-    permissions:
-      actions: write
-    uses: ./.github/workflows/merge-group-cancel.yml
-
   fail-fast-Server-image:
     name: Stop the merge group early
     needs: [Server-image]
@@ -2755,14 +2628,6 @@ jobs:
   fail-fast-Release-preflight:
     name: Stop the merge group early
     needs: [Release-preflight]
-    if: ${{ always() && github.event_name == 'merge_group' && contains(needs.*.result, 'failure') }}
-    permissions:
-      actions: write
-    uses: ./.github/workflows/merge-group-cancel.yml
-
-  fail-fast-Chart-upgrade:
-    name: Stop the merge group early
-    needs: [Chart-upgrade]
     if: ${{ always() && github.event_name == 'merge_group' && contains(needs.*.result, 'failure') }}
     permissions:
       actions: write

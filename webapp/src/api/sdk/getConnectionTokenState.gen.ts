@@ -13,7 +13,7 @@ import type {
 /**
  * Read the live state of the token of a connection
  *
- * Hephaestus asks the provider now. The answer says whether the provider still accepts the stored token and, if the token can read its own description, its name, expiry and last use.
+ * Hephaestus asks the provider now. The answer says whether the provider still accepts the stored token and which requested permissions it lacks, if the provider names them. If the token can read its own description, the answer also has its name, expiry and last use.
  */
 export const getConnectionTokenState = <ThrowOnError extends boolean = false>(
 	options: Options<GetConnectionTokenStateData, ThrowOnError>,

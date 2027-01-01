@@ -171,10 +171,10 @@ val compileShippedWorkflows by
             fileTree(runtime) {
                 include(
                     "package.json",
-                    "src/converter/server-release.ts",
-                    "src/converter/release.ts",
-                    "src/converter/conversion.ts",
-                    "src/converter/workflows/*.ts",
+                    "src/catalog/server-release.ts",
+                    "src/catalog/release.ts",
+                    "src/catalog/packages.ts",
+                    "src/catalog/workflows/*.ts",
                     "src/graph/**/*.ts",
                     "src/contract/**/*.ts",
                 )
@@ -184,7 +184,7 @@ val compileShippedWorkflows by
         outputs.file(workflowRelease)
         commandLine(
             "node",
-            runtime.resolve("src/converter/server-release.ts").absolutePath,
+            runtime.resolve("src/catalog/server-release.ts").absolutePath,
             workflowRelease.get().asFile.absolutePath,
         )
     }
@@ -253,14 +253,10 @@ val compileAnalysis =
 
 tasks.withType<JavaCompile>().configureEach { options.errorprone.enabled.set(compileAnalysis) }
 
-// Released changelogs name these classes, so their packages cannot change.
-sourceSets.main { java.srcDir("src/migrations/java") }
-
 spotless {
     java {
         target(
             "src/main/java/**/*.java",
-            "src/migrations/java/**/*.java",
             "src/test/java/**/*.java",
         )
         palantirJavaFormat(libs.versions.palantir.java.format.get())

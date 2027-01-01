@@ -95,7 +95,8 @@ class LoginProviderServiceTest extends BaseUnitTest {
         AuthProperties properties = AuthPropertiesFixture.withLoginProviders(providers);
         return new LoginProviderService(
                 repository,
-                new SignInProviders(repository, identities, providerRegistry, registrationCache, properties),
+                providerRegistry,
+                new SignInProviders(repository, identities, registrationCache, properties),
                 registrationCache,
                 properties,
                 authEventLogger,
@@ -668,7 +669,7 @@ class LoginProviderServiceTest extends BaseUnitTest {
         when(repository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
         when(repository.findByEnabledTrueOrderByDisplayNameAsc())
                 .thenAnswer(inv -> last.isEnabled() ? List.of(last) : List.of());
-        when(providerRegistry.findProviderId("GITLAB", last.getBaseUrl())).thenReturn(Optional.of(30L));
+        last.setServerId(30L);
         when(identities.findAccountsSigningInOnlyThrough(30L, new Long[0])).thenReturn(List.of(41L));
 
         assertThat(adminService().turnOffAgain(PROVIDER_ID)).containsExactly(41L);
@@ -686,7 +687,7 @@ class LoginProviderServiceTest extends BaseUnitTest {
         oidc.setBaseUrl("https://login.example.org");
         when(repository.findById(PROVIDER_ID)).thenReturn(Optional.of(oidc));
         when(repository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
-        when(providerRegistry.findProviderId("OIDC", oidc.getBaseUrl())).thenReturn(Optional.of(31L));
+        oidc.setServerId(31L);
 
         adminService().turnOffAgain(PROVIDER_ID);
 
@@ -788,7 +789,7 @@ class LoginProviderServiceTest extends BaseUnitTest {
         LoginProvider figma = enabledProvider("figma", LoginProvider.ProviderType.FIGMA);
         figma.setBaseUrl(FIGMA_URL);
         when(repository.findByRegistrationIdForUpdate("figma")).thenReturn(Optional.of(figma));
-        when(providerRegistry.findProviderId("FIGMA", FIGMA_URL)).thenReturn(Optional.of(7L));
+        figma.setServerId(7L);
         when(identities.existsActiveLinkOfActiveAccount(7L)).thenReturn(connectedAccountExists);
         return figma;
     }

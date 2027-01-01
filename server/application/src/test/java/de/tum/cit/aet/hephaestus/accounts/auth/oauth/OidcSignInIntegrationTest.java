@@ -994,7 +994,7 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
         return jdbc.query(
                 """
                 SELECT i.account_id,i.provider_id,i.provider_team_id,i.linked_via,i.identifier FROM identity i
-                JOIN identity_provider p ON p.id=i.provider_id
+                JOIN integration_server p ON p.id=i.provider_id
                 WHERE p.type='OIDC' AND p.server_url=? AND i.provider_user_key=?
                 """,
                 (rs, row) -> new IdentityRow(

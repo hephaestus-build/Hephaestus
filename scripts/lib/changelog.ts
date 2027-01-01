@@ -44,3 +44,14 @@ export function migrationFilename(
 	const latest = Math.max(0, ...existing.map(migrationTime));
 	return `${timestamp(new Date(Math.max(now, latest + 1000)))}-${slug}.xml`;
 }
+
+// Both ends are fixed. A later change to master.xml cannot grant another exception.
+export function installsFirstSchema(
+	before: string | undefined,
+	after: string | undefined,
+): boolean {
+	return (
+		before === "01bfc0ace16e12593e676e09191c309cc1360cf1" &&
+		after === "17cbc79c469bf047ea20936b82cfcea0554126f7"
+	);
+}

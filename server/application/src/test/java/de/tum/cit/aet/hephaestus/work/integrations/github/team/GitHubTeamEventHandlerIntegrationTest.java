@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.InterruptedDelivery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubAccessReader;
+import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHRepositoryPermission;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
@@ -454,14 +455,14 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         assertThat(storedPermission(team))
                 .get()
                 .extracting(TeamRepositoryPermission::getPermission)
-                .isEqualTo(TeamRepositoryPermission.PermissionLevel.ADMIN);
+                .isEqualTo(GHRepositoryPermission.ADMIN.name());
 
         assertThat(delivery.handleAfterTheResume(repositoryHandler(handler(sourceWrites))))
                 .isEqualTo("DONE");
         assertThat(storedPermission(team))
                 .get()
                 .extracting(TeamRepositoryPermission::getPermission)
-                .isEqualTo(TeamRepositoryPermission.PermissionLevel.READ);
+                .isEqualTo(GHRepositoryPermission.READ.name());
     }
 
     private GitHubTeamRepositoryEventHandler repositoryHandler(GitHubTeamEventHandler delegate) {
@@ -478,7 +479,7 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         assertThat(storedPermission(team))
                 .get()
                 .extracting(TeamRepositoryPermission::getPermission)
-                .isEqualTo(TeamRepositoryPermission.PermissionLevel.MAINTAIN);
+                .isEqualTo(GHRepositoryPermission.MAINTAIN.name());
     }
 
     @Test

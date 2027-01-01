@@ -66,7 +66,6 @@ public class GroupSync {
     private final GitLabSyncProperties properties;
     private final GitLabUserService users;
     private final Groups groups;
-    private final WorkspaceGroupRepository workspaceGroups;
     private final GroupWorkspaceMembers workspaceMembers;
     private final ActiveConnections connections;
     private final RepositorySources repositorySources;
@@ -136,24 +135,19 @@ public class GroupSync {
         var all = new ArrayList<Groups.Seen>(listed.size() + 1);
         all.add(rootSeen);
         all.addAll(listed);
-        List<Group> stored = sourceWrites.write(grant, () -> groups.storeTopDown(providerId, all));
+        List<Group> stored = sourceWrites.write(
+                grant, () -> groups.storeTopDown(grant.connection().connectionId(), providerId, all));
         Group storedRoot = stored.stream()
                 .filter(group -> group.getNativeId().equals(rootNativeId))
                 .findFirst()
                 .orElseThrow();
-        // Another workspace that holds this group reads it with its own access. What this one misses proves nothing.
-        boolean holds = workspaceGroups
-                .findByGroupId(storedRoot.getId())
-                .map(link -> link.getWorkspaceId() == workspaceId)
-                .orElse(true);
-
         boolean membersWhole = true;
         boolean rootWhole = false;
         HttpGraphQlClient client = clients.forScope(workspaceId, properties.graphqlTimeout());
         var outage = new RepeatedOutage();
         for (Group group : RepeatedOutage.inRandomOrder(stored)) {
             try {
-                boolean groupWhole = syncMembers(client, grant, providerId, group, holds);
+                boolean groupWhole = syncMembers(client, grant, providerId, group);
                 membersWhole &= groupWhole;
                 if (group.getNativeId().equals(rootNativeId)) rootWhole = groupWhole;
                 outage.answered();
@@ -173,7 +167,7 @@ public class GroupSync {
             }
         }
 
-        if (treeWhole && holds) {
+        if (treeWhole) {
             var listedIds = all.stream().map(Groups.Seen::nativeId).toList();
             int removed = sourceWrites.write(grant, () -> groups.removeUnlistedBelow(storedRoot.getId(), listedIds));
             if (removed > 0)
@@ -208,12 +202,11 @@ public class GroupSync {
 
     /**
      * Stores the members of one group, each once for every way into it. Nobody is removed unless all three lists were
-     * read whole, every named person could be stored, and this workspace holds the connected group.
+     * read whole and every named person could be stored.
      *
      * @return whether the stored members now equal GitLab's
      */
-    private boolean syncMembers(
-            HttpGraphQlClient client, SourceGrant grant, long providerId, Group group, boolean holds) {
+    private boolean syncMembers(HttpGraphQlClient client, SourceGrant grant, long providerId, Group group) {
         Optional<GitLabMembershipEvidence> read = GitLabMembershipEvidence.read(
                 client, clients, responses, grant.workspaceId(), group.getFullPath(), group.getNativeId());
         if (read.isEmpty()) return false;
@@ -241,7 +234,7 @@ public class GroupSync {
                             grantOfUser.expiresAt()));
                 }
             }
-            if (everyone && holds) {
+            if (everyone) {
                 groups.replaceMembers(group.getId(), members);
                 return true;
             }
