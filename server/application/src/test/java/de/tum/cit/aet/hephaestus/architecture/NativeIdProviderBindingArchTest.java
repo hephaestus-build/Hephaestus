@@ -42,7 +42,7 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
     private static final String NAME = "[a-z_][a-z0-9_]*";
     private static final String PATH = "(?:" + NAME + "\\.)*";
     private static final String PROVIDER =
-            "(?:(?:source_)?provider_id|providerid|provider\\.id|(?:source_)?connection_id|connectionid|connection\\.id)";
+            "(?:(?:source_)?provider_id|server_id|serverid|providerid|provider\\.id|(?:source_)?connection_id|connectionid|connection\\.id)";
     private static final String EQUALITY = "\\s*(?:=(?!=)|\\bin\\b)\\s*";
     private static final Pattern SQL_BLOCK = Pattern.compile("<sql(?:\\s[^>]*?)?>(.*?)</sql>", Pattern.DOTALL);
     private static final Pattern FUNCTION_BODY =
@@ -60,18 +60,10 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
     private static final Pattern DERIVED_ID =
             Pattern.compile("(?:^|[._A-Z])[A-Za-z_]*(?:NativeId|ProviderUserKey)(?:In|Is|Equals)?$");
     private static final Pattern DERIVED_PROVIDER =
-            Pattern.compile("(?:Provider_?Id|(?:Source)?Connection_?Id)(?:In|Is|Equals)?");
+            Pattern.compile("(?:Provider_?Id|Server_?Id|(?:Source)?Connection_?Id)(?:In|Is|Equals)?");
     private static final Pattern OR = Pattern.compile("Or(?=[A-Z])");
     private static final Pattern AND = Pattern.compile("And(?=[A-Z])");
     private static final Set<String> QUERY_ANNOTATIONS = Set.of("Query", "NativeQuery");
-
-    // Before monitors stored their own provider and connection, the workspace selected the source.
-    private static final String WORKSPACE_MONITOR_SCOPE = normalized("""
-        (rtm.native_id = r.native_id AND EXISTS (SELECT 1 FROM workspace_source_provider monitor_source WHERE
-         monitor_source.workspace_id = rtm.workspace_id AND monitor_source.provider_id = r.provider_id))
-        """);
-    private static final boolean REVIEWED_WORKSPACE_MONITOR_SCOPE = fingerprint(WORKSPACE_MONITOR_SCOPE)
-            .equals("fd72d5a711244f787abbd4ba1362462dc02877280640bfc7d478aa9d2663a526");
 
     // The one predicate that compares a copied identity's subject binds its provider by type and
     // origin, which
@@ -136,6 +128,10 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
             value = {
                 "SELECT r FROM Repo r WHERE r.nativeId = :id AND r.provider.id = :p | 0",
                 "SELECT r FROM Repo r WHERE r.nativeId IN :ids AND r.provider.id = :p | 0",
+                "SELECT i.id FROM item i WHERE i.server_id = :server AND i.native_id = :id | 0",
+                "SELECT i.id FROM item i WHERE i.workspace_id = :workspace AND i.native_id = :id | 1",
+                "SELECT i.id FROM item i JOIN github.issue w ON i.server_id=w.provider_id AND i.native_id=CAST(w.native_id AS text) | 0",
+                "SELECT i.id FROM item i JOIN github.issue w ON i.server_id=x.provider_id AND i.native_id=CAST(w.native_id AS text) | 1",
                 "SELECT id FROM item WHERE source_provider_id = :p AND source_native_id = :id | 0",
                 "SELECT id FROM item WHERE target_provider_id = :p AND source_native_id = :id | 1",
                 "SELECT r FROM Repo r WHERE r.nativeId = :id AND s.provider.id = :p | 1",
@@ -195,23 +191,6 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
         scan(Path.of("fixture"), 1, query.replace("rtm.provider_id = r.provider_id", "TRUE"), violations);
         scan(Path.of("fixture"), 1, retained.replace("rtm.provider_id = r.provider_id", "TRUE"), violations);
         assertThat(violations).hasSize(2);
-    }
-
-    @Test
-    void shouldRequireTheMonitorConnectionAsSoonAsTheSchemaStoresIt() {
-        var before = CHANGELOG.resolve("next/20261224131400-fixture.xml");
-        var after = CHANGELOG.resolve("next/20261229225700-fixture.xml");
-        String query = "SELECT r.id FROM repository r JOIN repository_to_monitor rtm ON " + WORKSPACE_MONITOR_SCOPE;
-        List<Violation> violations = new ArrayList<>();
-        scanMigration(before, 1, query, violations);
-        assertThat(violations).isEmpty();
-
-        scanMigration(before, 1, query.replace("monitor_source.provider_id = r.provider_id", "true"), violations);
-        scanMigration(after, 1, query, violations);
-        scan(JAVA.resolve("Repository.java"), 1, query, violations);
-        assertThat(violations)
-                .extracting(Violation::file)
-                .containsExactly(before, after, JAVA.resolve("Repository.java"));
     }
 
     @Test
@@ -383,12 +362,6 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
         if (!NATIVE_ID.matcher(raw).find()) return;
         String sql = normalized(raw);
         String predicates = sql;
-        if (REVIEWED_WORKSPACE_MONITOR_SCOPE
-                && file.startsWith(CHANGELOG)
-                && file.getFileName().toString().matches("[0-9]{14}-.*[.]xml")
-                && file.getFileName().toString().compareTo("20261229225700") < 0) {
-            predicates = predicates.replace(WORKSPACE_MONITOR_SCOPE, "(true)");
-        }
         if (REVIEWED_COPIED_IDENTITY) predicates = predicates.replace(COPIED_IDENTITY, "(true)");
         if (REVIEWED_OUTLINE_PERSON_GUARD) predicates = predicates.replace(OUTLINE_PERSON_GUARD, "and (true)");
         var scopes = new ArrayDeque<Position>();
