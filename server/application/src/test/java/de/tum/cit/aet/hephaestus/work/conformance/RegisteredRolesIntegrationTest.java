@@ -1,15 +1,23 @@
 package de.tum.cit.aet.hephaestus.work.conformance;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.IntegrationCatalog;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.AccessParameters;
+import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Reader;
+import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule.Request;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.ItemAccess;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.Grants;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemReads.Source;
 import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
@@ -20,14 +28,17 @@ import java.util.List;
 import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeSet;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
 import org.springframework.core.type.filter.AssignableTypeFilter;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.util.ClassUtils;
 
-/** Match the application's actual manifests to the suites JUnit runs, including adapters disabled in this profile. */
+/** Match the application's actual manifests to the suites JUnit runs. The test profile turns Outline off. */
+@TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
 class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private IntegrationManifestRegistry registry;
@@ -110,14 +121,17 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
     void shouldDeclareExactlyThePartsThatAReviewCanOpen() {
         assertThat(integrations)
                 .extracting(Integration::provider)
-                .containsExactlyInAnyOrderElementsOf(
-                        registry.registeredKinds().stream().map(IntegrationKind::path).toList());
+                .containsExactlyInAnyOrderElementsOf(registry.registeredKinds().stream()
+                        .map(IntegrationKind::path)
+                        .toList());
         var parts = integrations.stream()
                 .map(integration -> integration.read().parts())
                 .toList();
         var undeclared = new TreeSet<String>();
         for (var source : parts) undeclared.addAll(undeclared(source));
-        assertThat(undeclared).as("parts that a Review can open without a source").isEmpty();
+        assertThat(undeclared)
+                .as("parts that a Review can open without a source")
+                .isEmpty();
 
         // GitHub and GitLab share the sources of a change. A source needs one of them that reads it.
         var reads = parts.stream()
@@ -139,16 +153,32 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
     }
 
     private <A extends AccessParameters> List<String> undeclared(ItemParts<A> source) {
-        ItemAccess<A> shared = mock();
         return source.kinds().entrySet().stream()
                 .flatMap(kind -> kind.getValue().parts().keySet().stream()
                         .filter(part ->
                                 descriptors.openedSources(kind.getKey(), part).isEmpty())
                         // A shared Review cannot open a restricted part.
-                        .filter(part -> !source.restricted(
-                                shared, new Address(kind.getKey(), "1", part, Optional.empty(), Optional.empty())))
+                        .filter(part -> !restricted(
+                                source, new Address(kind.getKey(), "1", part, Optional.empty(), Optional.empty())))
                         .map(part -> kind.getKey() + " " + part))
                 .toList();
+    }
+
+    private static <A extends AccessParameters> boolean restricted(ItemParts<A> parts, Address address) {
+        Grants grants = mock();
+        when(grants.check(any()))
+                .thenReturn(new Reader(1, 1, 0, "https://tool.example", new ConnectionVersion(1, 1), Set.of()));
+        when(grants.liveRestriction(any(), any())).thenReturn(Optional.empty());
+        A parameters = mock();
+        when(parameters.workspaceId()).thenReturn(1L);
+        when(parameters.connectionId()).thenReturn(1L);
+        // Only a read can issue an access, and the access ends with it.
+        Source<Boolean, Boolean, A> read = mock();
+        when(read.list(any(), anyInt(), anyInt()))
+                .thenAnswer(call -> List.of(parts.restricted(call.getArgument(0), address)));
+        return new ItemReads<>(grants, (reader, request) -> parameters, read)
+                .list(new Request("REVIEW", Set.of(address.part())), 0, 1)
+                .getFirst();
     }
 
     private static <T> List<T> discoverSuites(Class<T> base, String root) throws ReflectiveOperationException {
