@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -573,7 +574,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         var stop = HeldTransaction.holdIn(transactions, jdbc, () -> {
             stop(monitor, repository);
         });
-        var sync = CompletableFuture.runAsync(() -> confirm(monitor, repository));
+        var sync = CompletableFuture.runAsync(OrganizationJobs.capture(() -> confirm(monitor, repository)));
         stop.commitAfter(sync);
         assertThatThrownBy(() -> sync.get(20, TimeUnit.SECONDS))
                 .hasCauseInstanceOf(PessimisticLockingFailureException.class);
@@ -724,7 +725,8 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                 () -> index.onPullRequest(new ScmDomainEvent.PullRequestCreated(
                         new StoredPayloads(stored).change(pullId),
                         EventContext.forSync(fixture.workspace().getId(), null, type, Instant.now()))));
-        var erasure = CompletableFuture.runAsync(() -> eraser.eraseWorkspaceScmMirror(leaving.getId()));
+        var erasure = CompletableFuture.runAsync(
+                OrganizationJobs.capture(() -> eraser.eraseWorkspaceScmMirror(leaving.getId())));
         recording.commitAfter(erasure);
         erasure.get(20, TimeUnit.SECONDS);
 
@@ -749,7 +751,8 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                         leaving.getId(),
                         WorkspaceTestFixtures.sourceId(leaving.getId()),
                         List.of(fixture.repository().id()))));
-        var erasure = CompletableFuture.runAsync(() -> eraser.eraseWorkspaceScmMirror(leaving.getId()));
+        var erasure = CompletableFuture.runAsync(
+                OrganizationJobs.capture(() -> eraser.eraseWorkspaceScmMirror(leaving.getId())));
         indexing.commitAfter(erasure);
         erasure.get(20, TimeUnit.SECONDS);
 
@@ -784,8 +787,8 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         Runnable end = () -> WorkFixtures.withdraw(fixture.workspace().getId(), monitor.connectionId(), holder);
 
         var first = HeldTransaction.holdIn(transactions, jdbc, endFirst ? end : sync);
-        var second = CompletableFuture.runAsync(
-                () -> transactions.executeWithoutResult(status -> (endFirst ? sync : end).run()));
+        var second = CompletableFuture.runAsync(OrganizationJobs.capture(
+                () -> transactions.executeWithoutResult(status -> (endFirst ? sync : end).run())));
         first.commitAfter(second);
         second.get(20, TimeUnit.SECONDS);
 
@@ -811,7 +814,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
 
         var events = works.stream()
                 .map(work -> CompletableFuture.runAsync(
-                        () -> transactions.executeWithoutResult(status -> {
+                        OrganizationJobs.capture(() -> transactions.executeWithoutResult(status -> {
                             fixtureRows.update("UPDATE github.issue SET title='Changed' WHERE id=?", work);
                             try {
                                 bothChanged.await(20, TimeUnit.SECONDS);
@@ -819,7 +822,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                                 throw new IllegalStateException(failure);
                             }
                             publishChange(fixture.workspace(), work);
-                        }),
+                        })),
                         Thread::startVirtualThread))
                 .toList();
         for (var event : events) event.get(20, TimeUnit.SECONDS);
@@ -848,8 +851,8 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         Runnable rename = () -> fixtureRows.update("UPDATE gitlab.issue SET title='Newer title' WHERE id=?", issueId);
 
         var first = HeldTransaction.holdIn(transactions, jdbc, changeFirst ? hide : rename);
-        var second = CompletableFuture.runAsync(
-                () -> transactions.executeWithoutResult(status -> (changeFirst ? rename : hide).run()));
+        var second = CompletableFuture.runAsync(OrganizationJobs.capture(
+                () -> transactions.executeWithoutResult(status -> (changeFirst ? rename : hide).run())));
         first.commitAfter(second);
         second.get(20, TimeUnit.SECONDS);
 
@@ -878,8 +881,8 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                 fixture.workspace().getId(), monitor.connectionId(), List.of(left.id())));
 
         var first = HeldTransaction.holdIn(transactions, jdbc, moveFirst ? move : register);
-        var second = CompletableFuture.runAsync(
-                () -> transactions.executeWithoutResult(status -> (moveFirst ? register : move).run()));
+        var second = CompletableFuture.runAsync(OrganizationJobs.capture(
+                () -> transactions.executeWithoutResult(status -> (moveFirst ? register : move).run())));
         first.commitAfter(second);
         second.get(20, TimeUnit.SECONDS);
         reconcile(monitor(owner.workspace(), owner.repository()), owner.repository());
@@ -1221,8 +1224,8 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         Runnable end = () -> WorkFixtures.withdraw(fixture.workspace().getId(), monitor.connectionId(), holder);
 
         var first = HeldTransaction.holdIn(transactions, jdbc, endFirst ? end : change);
-        var second = CompletableFuture.runAsync(
-                () -> transactions.executeWithoutResult(status -> (endFirst ? change : end).run()));
+        var second = CompletableFuture.runAsync(OrganizationJobs.capture(
+                () -> transactions.executeWithoutResult(status -> (endFirst ? change : end).run())));
         first.commitAfter(second);
         second.get(20, TimeUnit.SECONDS);
 
@@ -1245,8 +1248,8 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         };
 
         var first = HeldTransaction.holdIn(transactions, jdbc, syncFirst ? sync : event);
-        var second = CompletableFuture.runAsync(
-                () -> transactions.executeWithoutResult(status -> (syncFirst ? event : sync).run()));
+        var second = CompletableFuture.runAsync(OrganizationJobs.capture(
+                () -> transactions.executeWithoutResult(status -> (syncFirst ? event : sync).run())));
         first.commitAfter(second);
         second.get(20, TimeUnit.SECONDS);
 
@@ -1268,7 +1271,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         var writers =
                 List.of(Map.entry(person(provider), works), Map.entry(person(provider), works.reversed())).stream()
                         .map(writer -> CompletableFuture.runAsync(
-                                () -> transactions.executeWithoutResult(status -> {
+                                OrganizationJobs.capture(() -> transactions.executeWithoutResult(status -> {
                                     for (long work : writer.getValue())
                                         fixtureRows.update(
                                                 "INSERT INTO github.issue_assignee(issue_id,user_id) VALUES (?,?)",
@@ -1279,7 +1282,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                                     } catch (Exception failure) {
                                         throw new IllegalStateException(failure);
                                     }
-                                }),
+                                })),
                                 Thread::startVirtualThread))
                         .toList();
         for (var writer : writers) writer.get(20, TimeUnit.SECONDS);

@@ -270,7 +270,8 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
                         requested, held, source.getServerUrl(), issueResponse(source.getServerUrl(), sibling, 99002)));
         var scopeSync = scopeSyncWithIssuesOnly(stopped, sibling);
         try (var executor = Executors.newSingleThreadExecutor()) {
-            var result = executor.submit(() -> scopeSync.afterDiscovery(own.getId(), mock(SyncExecutionHandle.class)));
+            var result = executor.submit(OrganizationJobs.captureCall(
+                    () -> scopeSync.afterDiscovery(own.getId(), mock(SyncExecutionHandle.class))));
             try {
                 assertThat(requested.await(10, TimeUnit.SECONDS))
                         .as("provider read began before Stop")
@@ -366,7 +367,8 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
                         requested, held, source.getServerUrl(), issueResponse(source.getServerUrl(), sibling, 99002)));
         var backfill = backfillWithIssuesOnly();
         try (var executor = Executors.newSingleThreadExecutor()) {
-            var result = executor.submit(() -> backfill.runBackfillPass(own.getId(), null));
+            var result =
+                    executor.submit(OrganizationJobs.captureCall(() -> backfill.runBackfillPass(own.getId(), null)));
             try {
                 assertThat(requested.await(10, TimeUnit.SECONDS)).isTrue();
                 monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
@@ -600,7 +602,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
         CountDownLatch loaded = new CountDownLatch(1);
         CompletableFuture<Boolean> resume = new CompletableFuture<>();
         try (var executor = Executors.newSingleThreadExecutor()) {
-            var writer = executor.submit(() -> transactions.execute(status -> {
+            var writer = executor.submit(OrganizationJobs.captureCall(() -> transactions.execute(status -> {
                 var cached = connections
                         .findByIdAndWorkspaceId(connection.getId(), own.getId())
                         .orElseThrow();
@@ -613,7 +615,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
                         IntegrationKind.GITLAB,
                         config -> ((GitLabConfig) config)
                                 .withTokenMetadata(new ConnectionConfig.TokenMetadata(null, Instant.EPOCH, null)));
-            }));
+            })));
             try {
                 assertThat(loaded.await(10, TimeUnit.SECONDS)).isTrue();
                 monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
@@ -685,7 +687,8 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
                         source.getServerUrl(),
                         inventoryResponse(NATIVE_ID + 1, SyncType.LABELS, 2, "Allowed label", false)));
         try (var executor = Executors.newSingleThreadExecutor()) {
-            var result = executor.submit(() -> labelSync.syncLabels(own.getId(), stopped));
+            var result =
+                    executor.submit(OrganizationJobs.captureCall(() -> labelSync.syncLabels(own.getId(), stopped)));
             try {
                 assertThat(requested.await(10, TimeUnit.SECONDS)).isTrue();
                 monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
@@ -832,10 +835,11 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
         var event = new Event("gitlab", "project", own.getId(), Instant.now(), content, reference, connection.getId());
         try (var executor = Executors.newSingleThreadExecutor()) {
             var handled = new AtomicBoolean();
-            var result = executor.submit(() -> preparation.prepare(event, EventSteps.untracked(), () -> {
-                handled.set(true);
-                return new Answer.Done();
-            }));
+            var result = executor.submit(
+                    OrganizationJobs.captureCall(() -> preparation.prepare(event, EventSteps.untracked(), () -> {
+                        handled.set(true);
+                        return new Answer.Done();
+                    })));
             try {
                 assertThat(requested.await(10, TimeUnit.SECONDS)).isTrue();
                 monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);

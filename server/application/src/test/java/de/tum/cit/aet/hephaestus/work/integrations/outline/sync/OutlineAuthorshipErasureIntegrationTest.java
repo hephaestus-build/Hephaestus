@@ -279,12 +279,12 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest implem
                     if (erasedOnce.compareAndSet(false, true)) {
                         // Another transaction erases the row after this one read it.
                         // An erasure has the person as its owner and no workspace.
-                        CompletableFuture.runAsync(() -> organization
+                        CompletableFuture.runAsync(OrganizationJobs.capture(() -> organization
                                         .bind()
                                         .run(() -> transactions.executeWithoutResult(status -> {
                                             owners.ofPerson(person.accountId(), person.identities());
                                             store.erase(store.select(person), person);
-                                        })))
+                                        }))))
                                 .join();
                     }
                     doc.setArchivedAt(archivedAt);

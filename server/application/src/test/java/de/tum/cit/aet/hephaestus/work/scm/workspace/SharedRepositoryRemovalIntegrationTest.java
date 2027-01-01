@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubConnectionStrategy;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -381,9 +382,11 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         try (var executor = Executors.newFixedThreadPool(2)) {
             var gate = HeldTransaction.holdIn(
                     transactions, jdbc, () -> unusedRepositories.lockForRemoval(List.of(lower.id())));
-            var first = CompletableFuture.runAsync(() -> remove(ascending, lower, higher), executor);
+            var first = CompletableFuture.runAsync(
+                    OrganizationJobs.capture(() -> remove(ascending, lower, higher)), executor);
             await().atMost(PATIENCE).until(() -> gate.blockedStatements().size() == 1);
-            var second = CompletableFuture.runAsync(() -> remove(descending, higher, lower), executor);
+            var second = CompletableFuture.runAsync(
+                    OrganizationJobs.capture(() -> remove(descending, higher, lower)), executor);
             await().atMost(PATIENCE).until(() -> gate.blockedStatements().size() == 2);
 
             gate.commitAfter(second);
@@ -411,7 +414,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
                     jdbc,
                     () -> assertThat(workspaceLocks.lock(tenant.workspaceId())).isPresent(),
                     () -> remove(tenant, mirror));
-            var disconnect = CompletableFuture.runAsync(() -> disconnect(tenant), executor);
+            var disconnect = CompletableFuture.runAsync(OrganizationJobs.capture(() -> disconnect(tenant)), executor);
             removal.commitAfter(disconnect, () -> assertThat(disconnect).isNotDone());
             disconnect.get(PATIENCE.toSeconds(), TimeUnit.SECONDS);
         }

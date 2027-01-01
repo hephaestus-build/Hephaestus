@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -79,28 +80,30 @@ class SelfErasureScopeUnderFenceIntegrationTest extends BaseIntegrationTest {
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             // A fenced writer holds the person's key and writes their first mirror row in its own transaction. A real
             // mirror upsert takes no key; ScmRestrictedIdentitySweep covers that one.
-            Future<Long> writing = executor.submit(() -> new TransactionTemplate(transactionManager).execute(status -> {
-                long written;
-                try {
-                    assertThat(removals.holdForWrite(List.of(identity))).isTrue();
-                    written = Objects.requireNonNull(
-                            users.saveAndFlush(TestUserFactory.createUser(nativeId, "fence-target", provider))
-                                    .getId());
-                } catch (RuntimeException | AssertionError failure) {
-                    writerPid.completeExceptionally(failure);
-                    throw failure;
-                }
-                writerPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
-                try {
-                    assertThat(commit.await(30, TimeUnit.SECONDS)).isTrue();
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                    throw new IllegalStateException(interrupted);
-                }
-                return written;
-            }));
+            Future<Long> writing = executor.submit(OrganizationJobs.captureCall(() -> new TransactionTemplate(
+                            transactionManager)
+                    .execute(status -> {
+                        long written;
+                        try {
+                            assertThat(removals.holdForWrite(List.of(identity))).isTrue();
+                            written = Objects.requireNonNull(
+                                    users.saveAndFlush(TestUserFactory.createUser(nativeId, "fence-target", provider))
+                                            .getId());
+                        } catch (RuntimeException | AssertionError failure) {
+                            writerPid.completeExceptionally(failure);
+                            throw failure;
+                        }
+                        writerPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                        try {
+                            assertThat(commit.await(30, TimeUnit.SECONDS)).isTrue();
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                            throw new IllegalStateException(interrupted);
+                        }
+                        return written;
+                    })));
             int writer = writerPid.get(30, TimeUnit.SECONDS);
-            Future<?> erasing = executor.submit(() -> personData.eraseForAccount(account));
+            Future<?> erasing = executor.submit(OrganizationJobs.capture(() -> personData.eraseForAccount(account)));
             try {
                 // The erasure has resolved the person without the row and now waits for the writer's key.
                 awaitBlockedBy(writer, erasing);

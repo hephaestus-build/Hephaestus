@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabP
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.rules.Upkeep.Question;
 import de.tum.cit.aet.hephaestus.connections.rules.Upkeep.Waiting;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -195,7 +196,8 @@ class ConnectionWebhooksIntegrationTest extends BaseIntegrationTest {
         var write = HeldTransaction.holdIn(
                 transactions, jdbc, () -> assertThat(deliveries.holds(proof)).isTrue());
         var disconnect = CompletableFuture.runAsync(
-                () -> move(connection, ConnectionState.DISCONNECTED), Thread::startVirtualThread);
+                OrganizationJobs.capture(() -> move(connection, ConnectionState.DISCONNECTED)),
+                Thread::startVirtualThread);
         write.commitAfter(disconnect, () -> assertThat(disconnect).isNotDone());
         disconnect.join();
         assertThat(holds(proof)).isFalse();

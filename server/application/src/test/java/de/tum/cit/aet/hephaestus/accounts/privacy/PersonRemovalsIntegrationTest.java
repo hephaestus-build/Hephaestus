@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -355,22 +356,24 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
         var release = new CountDownLatch(1);
         var eraserPid = new AtomicInteger();
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            var writer = executor.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
-                assertThat(removals.holdForWrite(identities)).isTrue();
-                admitted.countDown();
-                waitFor(release);
-                jdbc.update("UPDATE \"user\" SET name='Admitted" + " profile' WHERE id=?", user.getId());
-            }));
+            var writer = executor.submit(OrganizationJobs.capture(() -> new TransactionTemplate(transactions)
+                    .executeWithoutResult(status -> {
+                        assertThat(removals.holdForWrite(identities)).isTrue();
+                        admitted.countDown();
+                        waitFor(release);
+                        jdbc.update("UPDATE \"user\" SET name='Admitted" + " profile' WHERE id=?", user.getId());
+                    })));
             assertThat(admitted.await(10, TimeUnit.SECONDS)).isTrue();
-            var eraser = executor.submit(() -> new TransactionTemplate(transactions).execute(status -> {
-                eraserPid.set(
-                        Objects.requireNonNull(jdbc.queryForObject("SELECT" + " pg_backend_pid()", Integer.class)));
-                removals.holdForErasure(identities);
-                return jdbc.queryForObject(
-                        "SELECT count(*) FROM \"user\"" + " WHERE id=? AND" + " name='Admitted profile'",
-                        Long.class,
-                        user.getId());
-            }));
+            var eraser = executor.submit(OrganizationJobs.captureCall(() -> new TransactionTemplate(transactions)
+                    .execute(status -> {
+                        eraserPid.set(Objects.requireNonNull(
+                                jdbc.queryForObject("SELECT" + " pg_backend_pid()", Integer.class)));
+                        removals.holdForErasure(identities);
+                        return Objects.requireNonNull(jdbc.queryForObject(
+                                "SELECT count(*) FROM \"user\"" + " WHERE id=? AND" + " name='Admitted profile'",
+                                Long.class,
+                                user.getId()));
+                    })));
             try {
                 await().atMost(Duration.ofSeconds(10)).until(() -> waitingForLock(eraserPid.get()));
                 assertThat(eraser.isDone()).isFalse();
@@ -397,18 +400,21 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
         var alias = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "HTTPS://SLACK.COM:443/"));
         var aliasIdentity = new PersonIdentity(Objects.requireNonNull(alias.getId()), "UFENCE", "T1");
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            var eraser = executor.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
-                removals.holdForErasure(identities);
-                locked.countDown();
-                waitFor(release);
-                suppression.suppress(new PersonScope(null, identities, List.of()), request.getId(), false, false);
-            }));
+            var eraser = executor.submit(OrganizationJobs.capture(() -> new TransactionTemplate(transactions)
+                    .executeWithoutResult(status -> {
+                        removals.holdForErasure(identities);
+                        locked.countDown();
+                        waitFor(release);
+                        suppression.suppress(
+                                new PersonScope(null, identities, List.of()), request.getId(), false, false);
+                    })));
             assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
-            var writer = executor.submit(() -> new TransactionTemplate(transactions).execute(status -> {
-                writerPid.set(
-                        Objects.requireNonNull(jdbc.queryForObject("SELECT" + " pg_backend_pid()", Integer.class)));
-                return removals.holdForWrite(List.of(aliasIdentity));
-            }));
+            var writer = executor.submit(OrganizationJobs.captureCall(() -> new TransactionTemplate(transactions)
+                    .execute(status -> {
+                        writerPid.set(Objects.requireNonNull(
+                                jdbc.queryForObject("SELECT" + " pg_backend_pid()", Integer.class)));
+                        return removals.holdForWrite(List.of(aliasIdentity));
+                    })));
             try {
                 await().atMost(Duration.ofSeconds(10)).until(() -> waitingForLock(writerPid.get()));
                 assertThat(writer.isDone()).isFalse();
@@ -519,7 +525,8 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
                 () -> removals.holdForErasure(List.of(account.person())),
                 () -> lockRow(account.id(), "FOR UPDATE NOWAIT"));
         var writer = CompletableFuture.supplyAsync(
-                () -> tx.execute(status -> hold.take.admits(removals, account.person(), account.id())),
+                OrganizationJobs.captureSupplier(
+                        () -> tx.execute(status -> hold.take.admits(removals, account.person(), account.id()))),
                 Thread::startVirtualThread);
 
         removal.commitAfter(

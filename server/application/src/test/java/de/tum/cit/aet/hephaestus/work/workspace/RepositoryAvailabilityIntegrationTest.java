@@ -5,6 +5,7 @@ import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedReposi
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectedRepositories;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepository;
@@ -106,8 +107,10 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
                         + " - interval '1 second' WHERE workspace_id = ? AND id = ?",
                 scope,
                 id);
-        var first = CompletableFuture.supplyAsync(() -> provider.deferUnavailableRepository(scope, id));
-        var second = CompletableFuture.supplyAsync(() -> provider.deferUnavailableRepository(scope, id));
+        var first = CompletableFuture.supplyAsync(
+                OrganizationJobs.captureSupplier(() -> provider.deferUnavailableRepository(scope, id)));
+        var second = CompletableFuture.supplyAsync(
+                OrganizationJobs.captureSupplier(() -> provider.deferUnavailableRepository(scope, id)));
         assertThat(List.of(first.join(), second.join())).containsExactlyInAnyOrder(false, true);
     }
 

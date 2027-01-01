@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitH
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
@@ -611,7 +612,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         var release = new CountDownLatch(1);
         ExecutorService executor = Executors.newSingleThreadExecutor();
         try {
-            var claim = executor.submit(() -> transactions.executeWithoutResult(status -> {
+            var claim = executor.submit(OrganizationJobs.capture(() -> transactions.executeWithoutResult(status -> {
                 assertThat(projects.acquireIndexClaim(repositoryId)).contains(repositoryId);
                 claimed.countDown();
                 try {
@@ -620,7 +621,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                     Thread.currentThread().interrupt();
                     throw new IllegalStateException(interrupted);
                 }
-            }));
+            })));
             assertThat(claimed.await(20, TimeUnit.SECONDS)).isTrue();
 
             ProblemDetail problem = endProject(workspace, 7901L, receipt)

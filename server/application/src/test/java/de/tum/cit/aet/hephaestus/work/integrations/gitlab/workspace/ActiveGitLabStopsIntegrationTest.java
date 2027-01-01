@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
@@ -17,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.connection.TokenConnections;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.ActiveGitLabStops.Stop;
@@ -28,10 +30,13 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Consumer;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class ActiveGitLabStopsIntegrationTest extends AbstractWorkspaceIntegrationTest {
@@ -74,13 +79,20 @@ class ActiveGitLabStopsIntegrationTest extends AbstractWorkspaceIntegrationTest 
     @FixtureSql.Rows
     private JdbcTemplate jdbc;
 
+    /** Each call is a request or a job of the workspace that it names. */
+    @BeforeEach
+    void callInTheNamedWorkspace() {
+        stops = fixtureSql.asWorkspaceCaller(stops);
+        erasures = fixtureSql.asWorkspaceCaller(erasures);
+    }
+
     @Test
     void shouldKeepAnUnassignedStopOnPeersWhenOneConnectionIncludesTheProject() {
         var workspace = connected("unassigned");
         long id = workspace.getId();
         var first = disconnect(workspace);
         connectTo(workspace, SERVER);
-        transactions.executeWithoutResult(status -> {
+        inWorkspace(workspace, status -> {
             stops.stop(id, active(workspace).getId(), PROJECT, UUID.randomUUID());
             jdbc.update(
                     "UPDATE gitlab.stopped_project SET connection_id=NULL WHERE workspace_id=? AND native_id=?",
@@ -207,14 +219,12 @@ class ActiveGitLabStopsIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     /** Row security hides every stop from a transaction that bound no workspace. That must not read as "not stopped". */
     @Test
-    void shouldSeeTheStopInATransactionThatBoundNoWorkspace() {
+    void shouldRefuseToAnswerInATransactionThatBoundNoWorkspace() {
         var workspace = connected("unbound");
         stops.stop(workspace.getId(), active(workspace).getId(), PROJECT, null);
 
-        Boolean stopped = transactions.execute(
-                status -> stops.find(workspace.getId()).orElseThrow().excludes(PROJECT));
-
-        assertThat(stopped).isTrue();
+        assertThatThrownBy(() -> transactions.execute(status -> stops.find(workspace.getId())))
+                .hasStackTraceContaining("no workspace is bound");
     }
 
     @Test
@@ -233,7 +243,7 @@ class ActiveGitLabStopsIntegrationTest extends AbstractWorkspaceIntegrationTest 
         UUID receipt = UUID.randomUUID();
         stops.stop(workspace.getId(), active(workspace).getId(), PROJECT, receipt);
 
-        transactions.executeWithoutResult(status -> {
+        inWorkspace(workspace, status -> {
             assertThat(stops.stop(workspace.getId(), active(workspace).getId(), PROJECT, null))
                     .isTrue();
             assertThat(stopped(workspace).stops()).containsExactly(new Stop(PROJECT, null));
@@ -241,6 +251,11 @@ class ActiveGitLabStopsIntegrationTest extends AbstractWorkspaceIntegrationTest 
         });
 
         assertThat(stopped(workspace).receipt(PROJECT)).contains(receipt);
+    }
+
+    /** A request or a job binds its workspace before its transaction begins. */
+    private void inWorkspace(Workspace workspace, Consumer<TransactionStatus> work) {
+        OrganizationJobs.workspace(workspace.getId()).run(() -> transactions.executeWithoutResult(work));
     }
 
     private StoppedProjects stopped(Workspace workspace) {

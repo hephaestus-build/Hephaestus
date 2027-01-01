@@ -366,10 +366,11 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
             var project = project(ProjectVisibility.PRIVATE);
             connect(workspace, project);
             var other = createWorkspace("other-project-readers", "Other", "other", AccountType.ORG, reader);
-            connectActivitySource(other, gitLab);
-            connect(other, project);
-
-            OrganizationJobs.workspace(Objects.requireNonNull(other.getId())).run(() -> listed(other, project, reader));
+            OrganizationJobs.workspace(Objects.requireNonNull(other.getId())).run(() -> {
+                connectActivitySource(other, gitLab);
+                connect(other, project);
+                listed(other, project, reader);
+            });
 
             var here = OrganizationJobs.workspace(serviceWorkspaceId()).call(() -> confirmed());
             assertThat(here).as("the workspace without a list").isEmpty();

@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.ai.catalog.LlmModel;
 import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.ai.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.ai.config.WorkspaceModelAssignmentRepository;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -483,8 +484,8 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
                 memberships,
                 links,
                 id -> {
-                    seen.add(CompletableFuture.supplyAsync(() -> transactions.execute(
-                                    status -> members.lockForShareOrSkip(workspaceId, Set.of(accountId))))
+                    seen.add(CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(() -> transactions.execute(
+                                    status -> members.lockForShareOrSkip(workspaceId, Set.of(accountId)))))
                             .join());
                     return availability.options(id);
                 },
@@ -513,7 +514,7 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
                 var member =
                         members.lockMembership(workspace.getId(), accountId).orElseThrow();
                 int holder = Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
-                var waiting = executor.submit(() -> client.put()
+                var waiting = executor.submit(OrganizationJobs.captureCall(() -> client.put()
                         .uri("/workspaces/{slug}/onboarding/me/get-started", workspace.getWorkspaceSlug())
                         .headers(headers -> headers.setBearerAuth(MEMBER))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -522,7 +523,7 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
                         .expectBody(Void.class)
                         .returnResult()
                         .getStatus()
-                        .value());
+                        .value()));
                 Awaitility.await().atMost(20, TimeUnit.SECONDS).until(() -> {
                     jdbc.execute("SELECT pg_stat_clear_snapshot()");
                     return Boolean.TRUE.equals(jdbc.queryForObject(

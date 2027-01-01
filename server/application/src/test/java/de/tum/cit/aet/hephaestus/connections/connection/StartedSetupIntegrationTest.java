@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.StartedSetupDTO;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
@@ -115,14 +116,14 @@ class StartedSetupIntegrationTest extends OfferedToolsIntegrationTest {
         String id = open(workspace, owner).getFirst().id();
 
         var answers = List.of(owner, admin).stream()
-                .map(caller -> CompletableFuture.supplyAsync(() -> client.post()
+                .map(caller -> CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(() -> client.post()
                         .uri("/workspaces/{slug}/connections/setups/{id}/continue", workspace.getWorkspaceSlug(), id)
                         .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + caller))
                         .exchange()
                         .expectBody(Void.class)
                         .returnResult()
                         .getStatus()
-                        .value()))
+                        .value())))
                 .toList();
 
         assertThat(answers.stream().map(CompletableFuture::join)).containsExactlyInAnyOrder(200, 404);

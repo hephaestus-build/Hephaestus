@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubCallsFixture;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
@@ -42,6 +43,7 @@ import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.time.Duration;
@@ -131,6 +133,12 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
                 repair);
     }
 
+    /** The scheduler runs the pass in the workspace of its target. */
+    private static boolean backfill(GitHubHistoricalBackfillService service, SyncTarget target) {
+        return OrganizationJobs.workspace(target.scopeId())
+                .call(() -> service.backfillRepository(target, 1, BackfillPageObserver.NOOP));
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldKeepATiedWebhookWriteThatCommittedDuringTheBackfillRequest(boolean writeDuringRequest) {
@@ -183,8 +191,7 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
                 }));
         when(clients.forConnection(eq(workspace.getId()), any(), any())).thenReturn(client);
 
-        assertThat(service().backfillRepository(target, 1, BackfillPageObserver.NOOP))
-                .isTrue();
+        assertThat(backfill(service(), target)).isTrue();
 
         var actual = issues.findById(stored.getId()).orElseThrow();
         assertThat(actual.getTitle()).isEqualTo(writeDuringRequest ? "Webhook title" : "Provider title");
@@ -237,8 +244,7 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
                         .build()));
         when(clients.forConnection(eq(workspace.getId()), any(), any())).thenReturn(client);
 
-        assertThat(service(application.getBean(GitHubPullRequestProcessor.class))
-                        .backfillRepository(target, 1, BackfillPageObserver.NOOP))
+        assertThat(backfill(service(application.getBean(GitHubPullRequestProcessor.class)), target))
                 .isTrue();
 
         var updated = pulls.findById(stored.getId()).orElseThrow();
@@ -280,8 +286,7 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
                         .build()));
         when(clients.forConnection(eq(workspace.getId()), any(), any())).thenReturn(client);
 
-        assertThat(service(application.getBean(GitHubPullRequestProcessor.class))
-                        .backfillRepository(target, 1, BackfillPageObserver.NOOP))
+        assertThat(backfill(service(application.getBean(GitHubPullRequestProcessor.class)), target))
                 .isTrue();
 
         assertThat(PostgreSQLTestContainer.ownerJdbc().queryForList("""

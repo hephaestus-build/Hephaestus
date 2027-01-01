@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCheckFacts;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfChecks;
@@ -638,10 +639,10 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         var holder = HeldTransaction.holdIn(new TransactionTemplate(transactionManager), jdbc, first);
         var backend = new AtomicInteger();
         var waiting = CompletableFuture.runAsync(
-                () -> inTransaction(() -> {
+                OrganizationJobs.capture(() -> inTransaction(() -> {
                     backend.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
                     second.run();
-                }),
+                })),
                 Thread::startVirtualThread);
         // Another session can wait for the first transaction too, so only the second one's own backend counts.
         holder.commitAfter(

@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorde
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
@@ -47,6 +48,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -98,6 +100,20 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
 
     @Autowired
     private MeterRegistry meterRegistry;
+
+    /** A test of the meter runs without an organization, as its schedule does. Its rows belong to one. */
+    @BeforeEach
+    void callAsTheOrganization() {
+        workspaces = fixtureSql.asCaller(workspaces);
+        connections = fixtureSql.asCaller(connections);
+        monitors = fixtureSql.asCaller(monitors);
+        projects = fixtureSql.asCaller(projects);
+        gitProviderRepository = fixtureSql.asCaller(gitProviderRepository);
+        observations = fixtureSql.asCaller(observations);
+        provider = fixtureSql.asCaller(provider);
+        recorder = fixtureSql.asCaller(recorder);
+        tokenReplacement = fixtureSql.asCaller(tokenReplacement);
+    }
 
     /** A monitor of {@link #REPOSITORY} in a new workspace whose GitHub connection reads it. */
     private ConnectedRepository monitor(String slug) {
@@ -261,19 +277,23 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
         ReadersRead publicRead = read(monitor);
         var holderPid = new CompletableFuture<Integer>();
         var release = new CountDownLatch(1);
-        var otherReplica = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
-            jdbc.queryForObject(
-                    "SELECT id FROM github.connected_repository WHERE id = ? FOR UPDATE", Long.class, monitor.getId());
-            jdbc.update(
-                    "UPDATE github.connected_repository SET proof_generation = proof_generation + 1 WHERE id = ?",
-                    monitor.getId());
-            holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
-            awaitLatch(release);
-        }));
+        var otherReplica =
+                CompletableFuture.runAsync(OrganizationJobs.capture(() -> transactions.executeWithoutResult(status -> {
+                    jdbc.queryForObject(
+                            "SELECT id FROM github.connected_repository WHERE id = ? FOR UPDATE",
+                            Long.class,
+                            monitor.getId());
+                    jdbc.update(
+                            "UPDATE github.connected_repository SET proof_generation = proof_generation + 1 WHERE id = ?",
+                            monitor.getId());
+                    holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                    awaitLatch(release);
+                })));
         CompletableFuture<Void> widening;
         try {
             int holder = holderPid.get(30, TimeUnit.SECONDS);
-            widening = CompletableFuture.runAsync(() -> confirm(observations, publicRead, true));
+            widening =
+                    CompletableFuture.runAsync(OrganizationJobs.capture(() -> confirm(observations, publicRead, true)));
             await().atMost(Duration.ofSeconds(30))
                     .untilAsserted(() -> assertThat(jdbc.queryForObject(
                                     "SELECT count(*) FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid))",
@@ -302,7 +322,7 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
         transactions.executeWithoutResult(status -> {
             var held = monitors.findById(monitor.getId()).orElseThrow();
             assertThat(held.getReaders().getProofGeneration()).isEqualTo(publicRead.generation());
-            CompletableFuture.runAsync(() -> confirm(observations, read(monitor), false))
+            CompletableFuture.runAsync(OrganizationJobs.capture(() -> confirm(observations, read(monitor), false)))
                     .join();
 
             confirm(observations, publicRead, true);

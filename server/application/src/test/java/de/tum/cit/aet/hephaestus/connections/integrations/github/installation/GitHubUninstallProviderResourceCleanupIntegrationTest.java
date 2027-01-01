@@ -46,6 +46,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.Out
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook.OutlineWebhookClient.Subscription;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook.OutlineWebhookUrl;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -292,7 +293,8 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends AbstractWork
                 jdbc,
                 () -> assertThat(locks.share(workspace.getId(), fencingToken)).isTrue());
 
-        var uninstall = CompletableFuture.runAsync(() -> binding.end(connectedWorkspace, connectedId, installationId));
+        var uninstall = CompletableFuture.runAsync(
+                OrganizationJobs.capture(() -> binding.end(connectedWorkspace, connectedId, installationId)));
         writer.commitAfter(uninstall, () -> assertThat(uninstall).isNotDone());
         uninstall.get(20, TimeUnit.SECONDS);
 
@@ -355,7 +357,8 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends AbstractWork
                 jdbc,
                 () -> binding.reportSuspension(connectedWorkspace, connectedId, installationId, true));
 
-        var disconnect = CompletableFuture.runAsync(() -> disconnectGitHub(workspace, installationId));
+        var disconnect =
+                CompletableFuture.runAsync(OrganizationJobs.capture(() -> disconnectGitHub(workspace, installationId)));
         suspension.commitAfter(disconnect, () -> assertThat(disconnect).isNotDone());
         disconnect.get(20, TimeUnit.SECONDS);
 
@@ -373,8 +376,8 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends AbstractWork
                 () -> connectionLifecycle.disconnect(
                         gitHubConnection(workspace, installationId), byAdmin(), gitHubStrategy));
 
-        var suspension = CompletableFuture.runAsync(
-                () -> binding.reportSuspension(connectedWorkspace, connectedId, installationId, true));
+        var suspension = CompletableFuture.runAsync(OrganizationJobs.capture(
+                () -> binding.reportSuspension(connectedWorkspace, connectedId, installationId, true)));
         disconnect.commitAfter(suspension, () -> assertThat(suspension).isNotDone());
         suspension.get(20, TimeUnit.SECONDS);
 

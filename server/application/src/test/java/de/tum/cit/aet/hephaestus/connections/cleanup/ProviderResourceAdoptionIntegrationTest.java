@@ -56,6 +56,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.Slack
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.SlackOAuthException;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.SlackResourceAdapter;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -450,8 +451,8 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
             ConnectionFixtures.reachState(leaving, ConnectionState.DISCONNECTED);
         });
 
-        var completing =
-                CompletableFuture.supplyAsync(() -> complete(context, provider, owner, intent, provider.freshId));
+        var completing = CompletableFuture.supplyAsync(
+                OrganizationJobs.captureSupplier(() -> complete(context, provider, owner, intent, provider.freshId)));
         disconnect.commitAfter(completing, () -> assertThat(completing.isDone()).isFalse());
 
         assertThat(completing.get(20, TimeUnit.SECONDS)).isFalse();
@@ -468,7 +469,8 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         Context context = context(provider);
         Connection old = owner(provider, false, false, ConnectionState.DISCONNECTED);
         HeldTransaction capture = HeldTransaction.holdIn(context.transactions(), jdbc, () -> request(context, old));
-        var adopting = CompletableFuture.supplyAsync(() -> adopt(context, provider, false, false));
+        var adopting = CompletableFuture.supplyAsync(
+                OrganizationJobs.captureSupplier(() -> adopt(context, provider, false, false)));
         capture.commitAfter(adopting, () -> assertThat(adopting.isDone()).isFalse());
         assertThatThrownBy(() -> adopting.get(20, TimeUnit.SECONDS)).hasCauseInstanceOf(ResponseStatusException.class);
         assertThat(provider.accepted).isEmpty();
@@ -526,8 +528,8 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 () -> assertThat(complete(context, provider, owner, intent, provider.freshId))
                         .isTrue());
 
-        var discovering = CompletableFuture.runAsync(
-                () -> context.services().cleanups.recordDiscovered(intent, List.of(provider.hook(provider.freshId))));
+        var discovering = CompletableFuture.runAsync(OrganizationJobs.capture(
+                () -> context.services().cleanups.recordDiscovered(intent, List.of(provider.hook(provider.freshId)))));
         adoption.commitAfter(discovering, () -> assertThat(discovering.isDone()).isFalse());
         discovering.get(20, TimeUnit.SECONDS);
 
@@ -545,7 +547,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         Connection old = owner(provider, false, false, ConnectionState.DISCONNECTED);
         HeldTransaction adoption =
                 HeldTransaction.holdIn(context.transactions(), jdbc, () -> adopt(context, provider, false, false));
-        var capture = CompletableFuture.supplyAsync(() -> request(context, old));
+        var capture = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(() -> request(context, old)));
         adoption.commitAfter(capture, () -> assertThat(capture.isDone()).isFalse());
         assertThat(capture.get(20, TimeUnit.SECONDS)).isEmpty();
         assertThat(provider.accepted).isEmpty();
@@ -654,11 +656,12 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                         .operations
                         .coordinate(context.services().resources.held(old)));
         long admin = admin();
-        var reconnect = CompletableFuture.supplyAsync(() -> connectionAdmin.createInlineConnection(
-                old.getWorkspaceId(),
-                IntegrationKind.GITLAB,
-                provider.inline(old, "fresh-credential-" + old.getId()),
-                admin));
+        var reconnect = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(
+                () -> connectionAdmin.createInlineConnection(
+                        old.getWorkspaceId(),
+                        IntegrationKind.GITLAB,
+                        provider.inline(old, "fresh-credential-" + old.getId()),
+                        admin)));
         identity.commitAfter(
                 reconnect,
                 () -> new TransactionTemplate(manager)
@@ -695,8 +698,8 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 new BearerToken("moved-credential-" + old.getId(), null),
                 new OutlineConfig("https://moved.example.test", old.getProviderAccountId()));
 
-        var reconnect = CompletableFuture.supplyAsync(() ->
-                connectionAdmin.createInlineConnection(old.getWorkspaceId(), IntegrationKind.OUTLINE, moved, admin));
+        var reconnect = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(() ->
+                connectionAdmin.createInlineConnection(old.getWorkspaceId(), IntegrationKind.OUTLINE, moved, admin)));
         claim.commitAfter(reconnect, () -> assertThat(reconnect.isDone()).isFalse());
 
         assertThatThrownBy(() -> reconnect.get(20, TimeUnit.SECONDS))

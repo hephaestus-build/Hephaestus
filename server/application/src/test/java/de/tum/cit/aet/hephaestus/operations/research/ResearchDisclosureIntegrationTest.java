@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.mentoring.contract.FeedbackFigures;
 import de.tum.cit.aet.hephaestus.operations.research.adapter.ResearchDisclosureWorkspacePurge;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
@@ -501,7 +502,8 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         Instant useUntil = Instant.now().plus(30, ChronoUnit.DAYS);
         var first = HeldTransaction.holdIn(
                 new TransactionTemplate(transactions), jdbc, () -> authorize(snapshot, useUntil));
-        var second = CompletableFuture.supplyAsync(() -> authorize(snapshot, useUntil));
+        var second =
+                CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(() -> authorize(snapshot, useUntil)));
         first.commitAfter(second);
         assertThatThrownBy(second::join)
                 .hasCauseInstanceOf(ResponseStatusException.class)
@@ -524,8 +526,8 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 () -> recorder.reserveDays(workspace, new Days(day, day), administrator));
 
-        var release = CompletableFuture.supplyAsync(
-                () -> authorize(snapshot, Instant.now().plus(30, ChronoUnit.DAYS)));
+        var release = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(
+                () -> authorize(snapshot, Instant.now().plus(30, ChronoUnit.DAYS))));
         reservation.commitAfter(release);
 
         assertThatThrownBy(release::join)
@@ -551,8 +553,8 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 () -> recorder.narrowReservedDays(workspace, reserved, List.of(), administrator));
 
-        var release = CompletableFuture.supplyAsync(
-                () -> authorize(snapshot, Instant.now().plus(30, ChronoUnit.DAYS)));
+        var release = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(
+                () -> authorize(snapshot, Instant.now().plus(30, ChronoUnit.DAYS))));
         narrowing.commitAfter(release);
 
         assertThat(disclosures.findById(release.join().disclosure().getId())).isPresent();
@@ -988,7 +990,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                             "reason",
                             "CONSENT_WITHDRAWN"));
         });
-        var erasure = CompletableFuture.runAsync(() -> committed(() -> erase(participant)));
+        var erasure = CompletableFuture.runAsync(OrganizationJobs.capture(() -> committed(() -> erase(participant))));
 
         check.commitAfter(
                 erasure,

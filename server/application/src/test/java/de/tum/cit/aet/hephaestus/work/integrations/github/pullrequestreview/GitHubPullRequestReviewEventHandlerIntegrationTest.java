@@ -9,9 +9,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContextFactory;
@@ -50,7 +52,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegrationTest {
+class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegrationTest implements ServiceWorkspace {
 
     @Autowired
     private GitHubPullRequestReviewEventHandler handler;
@@ -107,6 +109,11 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
     private PullRequest testPullRequest = new PullRequest();
 
     private long workspaceId;
+
+    @Override
+    public long serviceWorkspaceId() {
+        return workspaceId;
+    }
 
     @BeforeEach
     void setUp() {
@@ -484,7 +491,8 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
                         newerHead,
                         pullRequestId));
 
-        var review = CompletableFuture.runAsync(() -> handleIn(workspaceId, handler, submitted));
+        var review =
+                CompletableFuture.runAsync(OrganizationJobs.capture(() -> handleIn(workspaceId, handler, submitted)));
         writer.commitAfter(review);
         review.get(20, TimeUnit.SECONDS);
 

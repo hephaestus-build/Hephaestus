@@ -22,9 +22,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
+import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -102,7 +104,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /** The commits that GitHub lists for a pull request, and the enrichment that follows them in the same sync. */
-class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
+class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest implements ServiceWorkspace {
     /** As exact as the dates of GitHub, so a date reads back from the database as it was written. */
     private static final Instant NOW = Instant.now().truncatedTo(ChronoUnit.SECONDS);
 
@@ -216,6 +218,11 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
     private IdentityProvider provider;
     private Repository repository;
     private long workspaceId;
+
+    @Override
+    public long serviceWorkspaceId() {
+        return workspaceId;
+    }
 
     @BeforeEach
     void aConnectedRepository() {
@@ -722,7 +729,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
             public Set<Long> holdAndFindErased(long serverId, Collection<Long> accounts) {
                 Set<Long> found = super.holdAndFindErased(serverId, accounts);
                 for (Person person : List.of(ada, grace))
-                    CompletableFuture.runAsync(() -> admitAnErasure(serverId, person))
+                    CompletableFuture.runAsync(OrganizationJobs.capture(() -> admitAnErasure(serverId, person)))
                             .exceptionally(failure -> {
                                 if (NestedExceptionUtils.getMostSpecificCause(failure) instanceof SQLException refused
                                         && "55P03".equals(refused.getSQLState())) refusals.incrementAndGet();

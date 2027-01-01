@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
@@ -90,7 +91,8 @@ class WorkspaceQueriesIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         transactions.executeWithoutResult(transaction -> {
             var held = workspaceRepository.findById(workspace.getId()).orElseThrow();
-            CompletableFuture.runAsync(() -> lifecycle.suspendWorkspace(workspace.getWorkspaceSlug()))
+            CompletableFuture.runAsync(
+                            OrganizationJobs.capture(() -> lifecycle.suspendWorkspace(workspace.getWorkspaceSlug())))
                     .join();
 
             assertThat(held.getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);

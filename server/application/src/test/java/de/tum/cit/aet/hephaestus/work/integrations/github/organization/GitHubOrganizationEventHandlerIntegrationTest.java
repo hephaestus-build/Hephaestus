@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.inbox.InterruptedDelivery;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubConnectionStrategy;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -722,7 +723,8 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
         transactions.executeWithoutResult(status -> {
             assertThat(workspaceRepository.findById(required(workspace.getId())))
                     .isPresent();
-            CompletableFuture.runAsync(() -> lifecycle.suspendWorkspace(workspace.getWorkspaceSlug()))
+            CompletableFuture.runAsync(
+                            OrganizationJobs.capture(() -> lifecycle.suspendWorkspace(workspace.getWorkspaceSlug())))
                     .join();
             change.run();
         });

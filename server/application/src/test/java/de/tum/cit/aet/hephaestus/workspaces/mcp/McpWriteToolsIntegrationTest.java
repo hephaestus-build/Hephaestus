@@ -1677,8 +1677,9 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
             @Autowired PracticeService practices)
             throws ClassNotFoundException {
         var offer = catalog.effectiveCatalog().installablePractices().stream()
-                .filter(row ->
-                        row.effective().workflow() != null && row.effective().groupSlug() != null)
+                .filter(row -> row.effective().workflow() != null
+                        && row.effective().groupSlug() != null
+                        && row.effective().kind().matches(new ItemKind(ItemKind.GITHUB_PULL_REQUEST)))
                 .findFirst()
                 .orElseThrow();
         String slug = offer.slug();
@@ -2006,6 +2007,12 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 "set_feedback_delivery",
                 Map.of("etag", paused.path("etag").asString(), "deliveryStatus", "ACTIVE")));
         assertThat(resumed.path("deliveryStatus").asString()).isEqualTo("ACTIVE");
+
+        // A scope takes only a member who has an account at a connected server.
+        jdbc.update("""
+                INSERT INTO identity(account_id, server_id, provider_user_key, linked_via)
+                SELECT ?, server_id, ?, 'SIGN_IN' FROM connection WHERE workspace_id = ? AND kind = 'GITHUB'
+                """, accountId, "mcp-writer-" + accountId, workspace.getId());
 
         JsonNode reviews = structured(call(writeToken, "get_review_settings", Map.of()));
         JsonNode scoped = structured(call(

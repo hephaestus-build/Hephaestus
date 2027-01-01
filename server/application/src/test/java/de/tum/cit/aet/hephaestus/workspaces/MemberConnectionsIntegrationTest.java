@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ConnectionMembersDTO;
@@ -279,22 +280,23 @@ class MemberConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
         long busy = accountId(sam);
         var held = new CountDownLatch(1);
         var release = new CountDownLatch(1);
-        var holder = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
-            jdbc.execute((Connection connection) -> {
-                connection.setAutoCommit(false);
-                try (var lock = connection.prepareStatement("SELECT id FROM account WHERE id=? FOR UPDATE")) {
-                    lock.setLong(1, busy);
-                    lock.executeQuery().close();
-                    held.countDown();
-                    release.await(20, TimeUnit.SECONDS);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                } finally {
-                    connection.rollback();
-                }
-                return null;
-            });
-        }));
+        var holder =
+                CompletableFuture.runAsync(OrganizationJobs.capture(() -> transactions.executeWithoutResult(status -> {
+                    jdbc.execute((Connection connection) -> {
+                        connection.setAutoCommit(false);
+                        try (var lock = connection.prepareStatement("SELECT id FROM account WHERE id=? FOR UPDATE")) {
+                            lock.setLong(1, busy);
+                            lock.executeQuery().close();
+                            held.countDown();
+                            release.await(20, TimeUnit.SECONDS);
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                        } finally {
+                            connection.rollback();
+                        }
+                        return null;
+                    });
+                })));
         try {
             assertThat(held.await(20, TimeUnit.SECONDS)).isTrue();
             request(added, false, owner).expectStatus().isEqualTo(HttpStatus.CONFLICT);
@@ -314,10 +316,10 @@ class MemberConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
     void shouldAdmitNobodyWhenASyncWaitsForAnAdminWhoTurnsTheConnectionOff() throws Exception {
         turnOn(added);
         var off = new CountDownLatch(1);
-        var sync = CompletableFuture.runAsync(() -> {
+        var sync = CompletableFuture.runAsync(OrganizationJobs.capture(() -> {
             await(off);
             complete(added, Map.of(alex, ProviderMembers.Role.MEMBER));
-        });
+        }));
         transactions.executeWithoutResult(status -> {
             sources.change(id, added, false, owner);
             off.countDown();
@@ -332,8 +334,10 @@ class MemberConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
     @Test
     void shouldKeepBothHoldsWhenTwoConnectionsSyncTogether() throws Exception {
         turnOn(added);
-        var first = CompletableFuture.runAsync(() -> complete(roster, Map.of(alex, ProviderMembers.Role.MEMBER)));
-        var second = CompletableFuture.runAsync(() -> complete(added, Map.of(alex, ProviderMembers.Role.MEMBER)));
+        var first = CompletableFuture.runAsync(
+                OrganizationJobs.capture(() -> complete(roster, Map.of(alex, ProviderMembers.Role.MEMBER))));
+        var second = CompletableFuture.runAsync(
+                OrganizationJobs.capture(() -> complete(added, Map.of(alex, ProviderMembers.Role.MEMBER))));
         CompletableFuture.allOf(first, second).get(30, TimeUnit.SECONDS);
 
         var member = memberships

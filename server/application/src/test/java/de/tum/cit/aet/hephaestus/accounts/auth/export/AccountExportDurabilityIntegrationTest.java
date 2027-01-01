@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.actions.notification.NotificationRedeliveryJob;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -146,7 +147,7 @@ class AccountExportDurabilityIntegrationTest extends BaseIntegrationTest {
                 assertThat(publications(accountId)).hasSize(1);
                 generation.complete(new AccountExportRequested(exportId, accountId));
             });
-            var erasure = CompletableFuture.runAsync(() -> purger.purge(accountId), requests);
+            var erasure = CompletableFuture.runAsync(OrganizationJobs.capture(() -> purger.purge(accountId)), requests);
             admission.commitAfter(erasure, () -> assertThat(erasure).isNotDone());
             erasure.get(30, TimeUnit.SECONDS);
         }

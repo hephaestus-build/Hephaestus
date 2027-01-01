@@ -347,6 +347,13 @@ public class ReviewIntegrationData {
         return new Scenario(s.workspace(), s.account(), s.practice(), item);
     }
 
+    /** The same developer and practice, on an item that another fixture stored. */
+    @Transactional(readOnly = true)
+    public Scenario onItem(Scenario s, long itemId) {
+        var item = items.findByIdAndWorkspaceId(itemId, s.workspace().getId()).orElseThrow();
+        return new Scenario(s.workspace(), s.account(), s.practice(), item);
+    }
+
     private Item select(
             long workspaceId, ItemKind kind, long nativeId, @Nullable Long connection, @Nullable Long parent) {
         long id;

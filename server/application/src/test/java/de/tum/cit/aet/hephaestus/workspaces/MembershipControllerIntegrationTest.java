@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -1271,7 +1272,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                         .getAccount()
                         .getId();
                 String token = "mock-jwt-user-sub-" + Objects.requireNonNull(accountId);
-                responses.add(executor.submit(() -> {
+                responses.add(executor.submit(OrganizationJobs.captureCall(() -> {
                     barrier.await(10, TimeUnit.SECONDS);
                     return webTestClient
                             .put()
@@ -1286,7 +1287,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                             .returnResult(Void.class)
                             .getStatus()
                             .value();
-                }));
+                })));
             }
             assertThat(List.of(
                             responses.get(0).get(20, TimeUnit.SECONDS),

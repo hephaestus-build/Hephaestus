@@ -762,8 +762,10 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
             // The request threads have no security context.
             String token = TestAuthUtils.getCurrentUserToken();
             Consumer<HttpHeaders> headers = request -> request.setBearerAuth(token);
-            var first = executor.submit(() -> connectStatus(SERVER_URL, "team-2", headers));
-            var second = executor.submit(() -> connectStatus(NEW_SERVER_URL, "team-2", headers));
+            var first =
+                    executor.submit(OrganizationJobs.captureCall(() -> connectStatus(SERVER_URL, "team-2", headers)));
+            var second = executor.submit(
+                    OrganizationJobs.captureCall(() -> connectStatus(NEW_SERVER_URL, "team-2", headers)));
             answers = List.of(first.get(60, TimeUnit.SECONDS), second.get(60, TimeUnit.SECONDS));
         }
 

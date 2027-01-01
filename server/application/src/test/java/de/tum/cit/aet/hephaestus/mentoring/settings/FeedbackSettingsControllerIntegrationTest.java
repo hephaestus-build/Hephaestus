@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentoring.settings;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -75,8 +76,8 @@ class FeedbackSettingsControllerIntegrationTest extends BaseIntegrationTest {
         String reviews = etag(REVIEWS);
 
         String initialFeedback = feedback;
-        var pause = CompletableFuture.supplyAsync(
-                () -> patch(admin, FEEDBACK, initialFeedback, Map.of("deliveryStatus", "PAUSED")));
+        var pause = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(
+                () -> patch(admin, FEEDBACK, initialFeedback, Map.of("deliveryStatus", "PAUSED"))));
         patch(
                         admin,
                         REVIEWS,
@@ -135,8 +136,8 @@ class FeedbackSettingsControllerIntegrationTest extends BaseIntegrationTest {
 
         var pause = new TransactionTemplate(transactions).execute(send -> {
             jdbc.queryForObject("SELECT id FROM workspace WHERE id=? FOR SHARE", Long.class, workspaceId);
-            var change = CompletableFuture.supplyAsync(
-                    () -> patch(admin, FEEDBACK, feedback, Map.of("deliveryStatus", "PAUSED")));
+            var change = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(
+                    () -> patch(admin, FEEDBACK, feedback, Map.of("deliveryStatus", "PAUSED"))));
             await().atMost(Duration.ofSeconds(10))
                     .pollInSameThread()
                     .until(() -> Boolean.TRUE.equals(jdbc.queryForObject("""

@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewOccasionPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.review.ItemEventState;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasionPass;
@@ -201,11 +202,11 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
                 null,
                 other.getId()));
         var subject = new PersonScope(requester.getId(), List.of(), List.of(actor.getId()));
-        var store = (PersonDataCatalog.Store) catalog.contributors().getFirst();
+        var store = personDataSteps.of(catalog.contributors().getFirst());
         var selection = store.select(subject);
         var exported = transactions.execute(ignored -> {
             owners.ofJob(Objects.requireNonNull(requester.getId()));
-            var rows = store.export(selection, subject);
+            var rows = ((PersonDataCatalog.Store) catalog.contributors().getFirst()).export(selection, subject);
             // Ending a review in the same erasure transaction must preserve the account owner.
             decisions.pendingAt(second.workspaceId(), second.itemId(), "v2");
             assertThat(fixtureRows.queryForObject("SELECT public.current_owner_account()", Long.class))
@@ -225,13 +226,13 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
                             assertThat(row.propertyNames()).containsExactlyInAnyOrder("id", "state");
                         });
         assertThat(store.erase(selection, subject)).isZero();
-        for (var source : facts.contributors()) {
+        for (var source : personDataSteps.of(facts)) {
             var keys = source.select(subject);
             if (source.store().equals("item_event_requester"))
                 assertThat(((PersonDataCatalog.Store) source).export(keys, subject))
                         .singleElement()
                         .satisfies(row -> assertThat(row.has("stop_reason")).isFalse());
-            transactions.executeWithoutResult(ignored -> source.erase(keys, subject));
+            source.erase(keys, subject);
         }
         assertThat(store.select(subject).rows()).isEmpty();
     }
@@ -302,7 +303,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
         var claimed = oldEvent(work, cutoff.minusSeconds(2));
         var unused = oldEvent(work, cutoff.minusSeconds(1));
         var writerLock = HeldTransaction.holdIn(transactions, jdbc, () -> review(work, claimed));
-        var sweep = CompletableFuture.runAsync(() -> retention.deleteExpired(cutoff, 1));
+        var sweep = CompletableFuture.runAsync(OrganizationJobs.capture(() -> retention.deleteExpired(cutoff, 1)));
         writerLock.commitAfter(sweep, () -> assertThat(sweep).isDone());
         sweep.get(10, TimeUnit.SECONDS);
 
@@ -318,7 +319,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
         ReferencedEvents concurrent = (workspace, ids) -> {
             var named = references.referenced(workspace, ids);
             if (ids.contains(event) && !named.contains(event))
-                CompletableFuture.runAsync(() -> review(work, event))
+                CompletableFuture.runAsync(OrganizationJobs.capture(() -> review(work, event)))
                         .orTimeout(10, TimeUnit.SECONDS)
                         .join();
             return named;
@@ -333,7 +334,7 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
         var work = input();
         var event = oldEvent(work, cutoff.minusSeconds(1));
         var deletion = HeldTransaction.holdIn(transactions, jdbc, () -> retention.deleteExpired(cutoff, 1));
-        var late = CompletableFuture.runAsync(() -> review(work, event));
+        var late = CompletableFuture.runAsync(OrganizationJobs.capture(() -> review(work, event)));
         deletion.commitAfter(late, () -> assertThat(late).isNotDone());
 
         assertThatThrownBy(late::join)
@@ -394,7 +395,8 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
     void shouldOfferNoReviewForAnOccasionWhoseDeliveryWaitedTooLong(
             int hours, ItemEventState state, @Nullable ReviewRequestReason reason) {
         var input = input();
-        long delivery = StoredEventHandling.leased(inbox, jdbc, input.workspaceId(), "gitlab.?connection.7.note");
+        long delivery =
+                StoredEventHandling.leased(inbox, fixtureRows, input.workspaceId(), "gitlab.?connection.7.note");
         fixtureRows.update(
                 "UPDATE provider_event SET received_at = now() - make_interval(hours => ?) WHERE id = ?",
                 hours,
@@ -486,14 +488,14 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
         var input = input();
         CountDownLatch start = new CountDownLatch(1);
         try (var executor = Executors.newFixedThreadPool(2)) {
-            var first = executor.submit(() -> {
+            var first = executor.submit(OrganizationJobs.captureCall(() -> {
                 start.await();
                 return writer.record(input);
-            });
-            var second = executor.submit(() -> {
+            }));
+            var second = executor.submit(OrganizationJobs.captureCall(() -> {
                 start.await();
                 return writer.record(input);
-            });
+            }));
             start.countDown();
             assertThat(first.get(30, TimeUnit.SECONDS)).isEqualTo(second.get(30, TimeUnit.SECONDS));
         }

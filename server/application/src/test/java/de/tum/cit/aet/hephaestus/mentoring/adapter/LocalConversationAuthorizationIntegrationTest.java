@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.mentoring.spi.ConversationAuthorization.OnBusy;
 import de.tum.cit.aet.hephaestus.mentoring.spi.ConversationAuthorization.Recheck;
 import de.tum.cit.aet.hephaestus.mentoring.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentoring.spi.Transport;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -323,7 +324,8 @@ class LocalConversationAuthorizationIntegrationTest extends BaseIntegrationTest 
                 jdbc,
                 () -> assertThat(authorization.recheck(stamp, APP)).isEqualTo(Recheck.CURRENT));
 
-        var leave = CompletableFuture.runAsync(() -> memberships.leave(workspaceId(), account));
+        var leave =
+                CompletableFuture.runAsync(OrganizationJobs.capture(() -> memberships.leave(workspaceId(), account)));
         recheck.commitAfter(leave, () -> {
             assertThat(leave).as("the leave waits for the recheck").isNotDone();
             assertThat(workspaceGeneration()).isEqualTo(before);
@@ -343,7 +345,8 @@ class LocalConversationAuthorizationIntegrationTest extends BaseIntegrationTest 
                 jdbc,
                 () -> assertThat(authorization.recheck(stamp, APP)).isEqualTo(Recheck.CURRENT));
 
-        var suspend = CompletableFuture.runAsync(() -> lifecycle.suspendWorkspace(workspace.getWorkspaceSlug()));
+        var suspend = CompletableFuture.runAsync(
+                OrganizationJobs.capture(() -> lifecycle.suspendWorkspace(workspace.getWorkspaceSlug())));
         recheck.commitAfter(suspend, () -> assertThat(suspend).isNotDone());
         suspend.join();
 
@@ -363,8 +366,8 @@ class LocalConversationAuthorizationIntegrationTest extends BaseIntegrationTest 
                         .stamped()
                         .orElseThrow()));
 
-        var block =
-                CompletableFuture.runAsync(() -> accountService.adminSetStatus(account, Account.Status.BLOCKED, admin));
+        var block = CompletableFuture.runAsync(
+                OrganizationJobs.capture(() -> accountService.adminSetStatus(account, Account.Status.BLOCKED, admin)));
         capture.commitAfter(block, () -> {
             assertThat(block).as("the block waits for the capture").isNotDone();
             assertThat(accountGeneration()).isEqualTo(before);
@@ -422,7 +425,8 @@ class LocalConversationAuthorizationIntegrationTest extends BaseIntegrationTest 
                 () -> assertThat(authorization.holdMember(account, workspaceId(), OnBusy.FAIL_WORK))
                         .isEqualTo(Recheck.CURRENT));
 
-        var leave = CompletableFuture.runAsync(() -> memberships.leave(workspaceId(), account));
+        var leave =
+                CompletableFuture.runAsync(OrganizationJobs.capture(() -> memberships.leave(workspaceId(), account)));
         holding.commitAfter(
                 leave,
                 () -> assertThat(leave).as("the leave waits for the holder").isNotDone());

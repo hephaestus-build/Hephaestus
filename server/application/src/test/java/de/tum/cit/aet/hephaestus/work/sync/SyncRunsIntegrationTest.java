@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.SyncProgress;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncRun;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
@@ -351,7 +352,8 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
             }
         });
         var body = CompletableFuture.runAsync(
-                () -> lost.runs.request(request(SyncJobTrigger.MANUAL), null), Thread::startVirtualThread);
+                OrganizationJobs.capture(() -> lost.runs.request(request(SyncJobTrigger.MANUAL), null)),
+                Thread::startVirtualThread);
         paused.get(PATIENCE_SECONDS, TimeUnit.SECONDS);
         missHeartbeats();
 
@@ -401,11 +403,11 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 transactions, jdbc, () -> assertThat(rows.shareHold(id, hold)).isPresent());
 
         var others = CompletableFuture.runAsync(
-                () -> transactions.executeWithoutResult(status -> {
+                OrganizationJobs.capture(() -> transactions.executeWithoutResult(status -> {
                     assertThat(jobRows.touchHeartbeat(List.of(hold))).isOne();
                     assertThat(jobRows.recordProgress(id, hold, 1, 2, Map.of())).isOne();
                     assertThat(jobRows.markCancelRequested(id)).isOne();
-                }),
+                })),
                 Thread::startVirtualThread);
 
         page.commitAfter(others, () -> assertThat(others).isCompleted());
@@ -457,11 +459,11 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         try (var threads = Executors.newFixedThreadPool(servers.size())) {
             var ticks = servers.stream()
-                    .map(server -> threads.submit(() -> {
+                    .map(server -> threads.submit(OrganizationJobs.captureCall(() -> {
                         together.await(10, TimeUnit.SECONDS);
                         server.runs.tick();
                         return null;
-                    }))
+                    })))
                     .toList();
             for (var tick : ticks) tick.get(30, TimeUnit.SECONDS);
         }

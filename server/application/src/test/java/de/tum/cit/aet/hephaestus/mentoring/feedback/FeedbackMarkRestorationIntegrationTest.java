@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCheckFacts;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.check.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
@@ -101,8 +102,8 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
                 jdbc,
                 () -> jdbc.queryForObject(
                         "SELECT id FROM feedback_copy WHERE workspace_id=? AND id=? FOR UPDATE", UUID.class, ws, id));
-        var withholding = CompletableFuture.supplyAsync(
-                () -> tx.execute(status -> copies.withholdCopy(ws, feedbackId, id, "ITEM_NOT_VISIBLE")));
+        var withholding = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(
+                () -> tx.execute(status -> copies.withholdCopy(ws, feedbackId, id, "ITEM_NOT_VISIBLE"))));
         held.commitAfter(
                 withholding,
                 () -> assertThat(held.blockedStatements())

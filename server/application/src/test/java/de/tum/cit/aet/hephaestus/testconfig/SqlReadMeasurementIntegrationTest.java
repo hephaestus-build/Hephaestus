@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.testconfig;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
@@ -29,14 +30,14 @@ class SqlReadMeasurementIntegrationTest extends AbstractWorkspaceIntegrationTest
         try (var worker = Executors.newSingleThreadExecutor()) {
             var measured = reads.measure(() -> {
                 var background = CompletableFuture.supplyAsync(
-                        () -> reads.measure(() -> {
+                        OrganizationJobs.captureSupplier(() -> reads.measure(() -> {
                             assertThat(userRepository
                                             .findById(user.getId())
                                             .orElseThrow()
                                             .getLogin())
                                     .isEqualTo(user.getLogin());
                             return Objects.requireNonNull(jdbc.queryForObject("SELECT ?", Integer.class, 42));
-                        }),
+                        })),
                         worker);
                 var completed = background.orTimeout(30, TimeUnit.SECONDS).join();
                 assertThat(completed.cost().entities()).isPositive();

@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.Beare
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubConnectionStrategy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
@@ -120,7 +121,7 @@ import reactor.core.publisher.Mono;
  * GitHub answers after the workspace disconnected or replaced its token. Another workspace still monitors the repository, so its row is still
  * there and only the connection can refuse the answer.
  */
-class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
+class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest implements ServiceWorkspace {
     private static final int NUMBER = 42;
 
     @Autowired
@@ -183,6 +184,11 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
     private GitHubPullRequestSyncService sync;
     private Repository repository;
     private long workspaceId;
+
+    @Override
+    public long serviceWorkspaceId() {
+        return workspaceId;
+    }
 
     @BeforeEach
     void repositoryOfTwoWorkspaces() {

@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -97,7 +98,7 @@ class CommitIdentityErasureRaceIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 () -> removals.holdForErasure(List.of(new PersonIdentity(serverId, "1", null))),
                 () -> erasure.lockForMarks(List.of(commit)));
-        var applied = CompletableFuture.supplyAsync(() -> apply(new Answer.Erased()));
+        var applied = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(() -> apply(new Answer.Erased())));
 
         erasing.commitAfter(
                 applied, () -> assertThat(erasing.blockedStatements()).isEmpty());

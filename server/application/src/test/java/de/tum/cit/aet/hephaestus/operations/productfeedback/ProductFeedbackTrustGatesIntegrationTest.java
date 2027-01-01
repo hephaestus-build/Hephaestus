@@ -41,6 +41,7 @@ import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.Feedbac
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.UpdateProductFeedbackDestinationsDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ProductfeedbackPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ReportDeletion;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
@@ -490,8 +491,8 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     void shouldKeepAnAdminsSaveThatCommitsWhileAFiledIssueIsRecorded() {
         transactionTemplate.executeWithoutResult(status -> {
             settings.recordPublicIssue(12, "The list jumps");
-            CompletableFuture.runAsync(() -> jdbc.update("UPDATE product_feedback_destination"
-                            + " SET private_repository = 'acme/renamed', private_repository_native_id = 99"))
+            CompletableFuture.runAsync(OrganizationJobs.capture(() -> jdbc.update("UPDATE product_feedback_destination"
+                            + " SET private_repository = 'acme/renamed', private_repository_native_id = 99")))
                     .join();
         });
 
@@ -557,20 +558,20 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         var holding = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         Thread first = Thread.ofVirtual()
-                .start(() -> transactionTemplate.executeWithoutResult(status -> {
+                .start(OrganizationJobs.capture(() -> transactionTemplate.executeWithoutResult(status -> {
                     ProductFeedbackDestination held = destinationRows
                             .findForUpdate(ProductFeedbackDestination.SINGLETON)
                             .orElseThrow();
                     holding.countDown();
                     awaitQuietly(release);
                     held.setNoticeVersion(held.getNoticeVersion() + 1);
-                }));
+                })));
         holding.await();
 
-        var second = CompletableFuture.runAsync(() -> destinationService.update(
+        var second = CompletableFuture.runAsync(OrganizationJobs.capture(() -> destinationService.update(
                 new UpdateProductFeedbackDestinationsDTO(
                         PUBLIC_REPOSITORY.fullName(), PRIVATE_REPOSITORY.fullName(), null, 50, false, true, false),
-                Objects.requireNonNull(admin.getId())));
+                Objects.requireNonNull(admin.getId()))));
         // The second change waits for the first instead of reading the version the first is about to replace.
         assertThatThrownBy(() -> second.get(500, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
         release.countDown();

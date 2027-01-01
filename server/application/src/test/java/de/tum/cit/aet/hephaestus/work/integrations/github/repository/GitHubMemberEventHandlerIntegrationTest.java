@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.inbox.InterruptedDelivery;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -423,25 +424,26 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
         CountDownLatch release = new CountDownLatch(1);
         AtomicInteger listingBackend = new AtomicInteger();
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            Future<?> listing = executor.submit(() -> transactionTemplate.executeWithoutResult(status -> {
-                assertThat(observations.readersListed(
-                                repositoryId, Instant.now(), testRepository.getReadersGeneration()))
-                        .isTrue();
-                listingBackend.set(
-                        Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
-                stamped.countDown();
-                try {
-                    assertThat(release.await(30, TimeUnit.SECONDS)).isTrue();
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    throw new IllegalStateException(e);
-                }
-            }));
+            Future<?> listing =
+                    executor.submit(OrganizationJobs.capture(() -> transactionTemplate.executeWithoutResult(status -> {
+                        assertThat(observations.readersListed(
+                                        repositoryId, Instant.now(), testRepository.getReadersGeneration()))
+                                .isTrue();
+                        listingBackend.set(
+                                Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
+                        stamped.countDown();
+                        try {
+                            assertThat(release.await(30, TimeUnit.SECONDS)).isTrue();
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                            throw new IllegalStateException(e);
+                        }
+                    })));
             Future<?> grant;
             try {
                 assertThat(stamped.await(30, TimeUnit.SECONDS)).isTrue();
                 GitHubMemberEventDTO added = loadPayload("member.added");
-                grant = executor.submit(() -> handleIn(deliveryWorkspace, handler, added));
+                grant = executor.submit(OrganizationJobs.capture(() -> handleIn(deliveryWorkspace, handler, added)));
                 awaitBlockedBy(listingBackend.get(), grant);
             } finally {
                 release.countDown();

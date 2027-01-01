@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import java.time.Instant;
@@ -275,20 +276,20 @@ class SessionRefreshConcurrencyIntegrationTest extends RealAuthIntegrationTest {
         var release = new CountDownLatch(1);
         var pool = Executors.newFixedThreadPool(2);
         try {
-            Future<Boolean> a = pool.submit(() -> tx.execute(status -> {
+            Future<Boolean> a = pool.submit(OrganizationJobs.captureCall(() -> tx.execute(status -> {
                 try {
                     return first.get();
                 } finally {
                     firstDone.countDown();
                     await(release);
                 }
-            }));
+            })));
             assertThat(firstDone.await(20, TimeUnit.SECONDS)).isTrue();
             var backend = new AtomicInteger();
-            Future<Boolean> b = pool.submit(() -> tx.execute(status -> {
+            Future<Boolean> b = pool.submit(OrganizationJobs.captureCall(() -> tx.execute(status -> {
                 backend.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
                 return second.get();
-            }));
+            })));
             awaitLockWaiter(b, backend);
             release.countDown();
             assertThat(a.get(20, TimeUnit.SECONDS)).isTrue();

@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentErasure;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineTestFixtures;
@@ -186,26 +187,26 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
         var connection = outline;
         var document = OutlineTestFixtures.document(documents, connection);
         var kind = new ItemKind(end.kind);
-        long source = kind.equals(DOCUMENT) ? document.getId() : aSource();
-        long other = kind.equals(DOCUMENT)
-                ? OutlineTestFixtures.document(documents, connection).getId()
-                : aSource();
-        Derived ended =
-                derive(data.onOtherWork(scenario, kind, source, kind.equals(DOCUMENT) ? connection.getId() : null));
-        Derived kept =
-                derive(data.onOtherWork(scenario, kind, other, kind.equals(DOCUMENT) ? connection.getId() : null));
+        Scenario endedWork = kind.equals(DOCUMENT) ? on(document) : data.onOtherWork(scenario, kind, aSource());
+        Scenario keptWork = kind.equals(DOCUMENT)
+                ? on(OutlineTestFixtures.document(documents, connection))
+                : data.onOtherWork(scenario, kind, aSource());
+        long item = Objects.requireNonNull(endedWork.item().getId());
+        Derived ended = derive(endedWork);
+        Derived kept = derive(keptWork);
 
         long ws = scenario.workspace().getId();
         switch (end) {
             case DOCUMENT_DELETED_IN_OUTLINE ->
                 OrganizationJobs.workspace(ws)
-                        .run(() -> transactions.executeWithoutResult(status -> erasure.deletedInOutline(ws, source)));
+                        .run(() -> transactions.executeWithoutResult(
+                                status -> erasure.deletedInOutline(ws, document.getId())));
             case COLLECTION_REMOVED ->
                 assertThat(OrganizationJobs.workspace(ws)
                                 .call(() -> collections.eraseAgain(ws, connection.getId(), document.getCollectionId())))
                         .isTrue();
-            case CHANNEL_ERASED -> eraseThreads(ws, List.of(source), ItemErasure.Reason.REMOVED_HERE);
-            case THREAD_TOO_OLD -> eraseThreads(ws, List.of(source), ItemErasure.Reason.TOO_OLD);
+            case CHANNEL_ERASED -> eraseThreads(ws, List.of(item), ItemErasure.Reason.REMOVED_HERE);
+            case THREAD_TOO_OLD -> eraseThreads(ws, List.of(item), ItemErasure.Reason.TOO_OLD);
         }
 
         assertThat(exists("review_check", ended.check())).isEqualTo(!end.erases);
@@ -219,14 +220,13 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
                         rows -> assertThat(exists("review_check", rows.check())).isTrue());
     }
 
-    /** Each kind has its own source ids, so a thread can have the source id of a removed document. */
+    /** Each tool numbers its own work, so a thread can have the item number of a removed document as its native id. */
     @Test
-    void shouldKeepTheRowsOfAThreadWithTheSourceIdOfTheRemovedDocument() {
+    void shouldKeepTheRowsOfAThreadWithTheNumberOfTheRemovedDocument() {
         var connection = outline;
         var document = OutlineTestFixtures.document(documents, connection);
-        long source = document.getId();
-        Derived ended = derive(data.onOtherWork(scenario, DOCUMENT, source, connection.getId()));
-        Derived kept = derive(data.onOtherWork(scenario, THREAD, source));
+        Derived ended = derive(on(document));
+        Derived kept = derive(data.onOtherWork(scenario, THREAD, Objects.requireNonNull(document.getItemId())));
 
         long ws = scenario.workspace().getId();
         assertThat(OrganizationJobs.workspace(ws)
@@ -239,11 +239,15 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(exists("feedback", kept.feedback())).isTrue();
     }
 
-    private void eraseThreads(long ws, List<Long> sources, ItemErasure.Reason reason) {
+    private Scenario on(OutlineDocument document) {
+        return data.onItem(scenario, Objects.requireNonNull(document.getItemId()));
+    }
+
+    private void eraseThreads(long ws, List<Long> items, ItemErasure.Reason reason) {
         for (int call = 0; call < 2; call++)
             OrganizationJobs.workspace(ws)
                     .run(() -> transactions.executeWithoutResult(
-                            status -> modules.forEach(module -> module.erase(ws, THREAD, sources, reason))));
+                            status -> modules.forEach(module -> module.erase(ws, THREAD, items, reason))));
     }
 
     @Test
@@ -253,14 +257,14 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
         var ended = derive(removed);
         var elsewhere = derive(data.onOtherWork(data.scenario(), THREAD, source));
         long ws = scenario.workspace().getId();
-        assertThat(jdbc.sql("SELECT item_end(:ws,:id,now())")
+        long item = Objects.requireNonNull(removed.item().getId());
+        assertThat(jdbc.sql("UPDATE item SET removed_at=now() WHERE workspace_id=:ws AND id=:id")
                         .param("ws", ws)
-                        .param("id", removed.item().getId())
-                        .query(Boolean.class)
-                        .single())
-                .isTrue();
+                        .param("id", item)
+                        .update())
+                .isOne();
 
-        eraseThreads(ws, List.of(source), ItemErasure.Reason.REMOVED_HERE);
+        eraseThreads(ws, List.of(item), ItemErasure.Reason.REMOVED_HERE);
 
         assertThat(exists("review_check", ended.check())).isFalse();
         assertThat(exists("feedback", ended.feedback())).isFalse();

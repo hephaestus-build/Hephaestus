@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
@@ -656,7 +657,8 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
             var syncing = HeldTransaction.holdIn(
                     transactions, jdbc, () -> sync(listed(reviewer, "UNREVIEWED"), at.plusSeconds(60)));
 
-            var event = CompletableFuture.runAsync(() -> receive(reviewers(AT, Map.of(second, "reviewed")), at));
+            var event = CompletableFuture.runAsync(OrganizationJobs.capture(
+                    () -> receive(reviewers(AT, Map.of(second, "reviewed")), at)));
             syncing.commitAfter(event, () -> assertThat(event).isNotDone());
             event.get(20, TimeUnit.SECONDS);
 

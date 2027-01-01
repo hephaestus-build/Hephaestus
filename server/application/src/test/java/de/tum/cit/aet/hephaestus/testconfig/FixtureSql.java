@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.tenancy.TenancyBypass;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
@@ -123,6 +124,30 @@ public class FixtureSql {
                         Scheduled.class)
                 ? call.proceed()
                 : selected().bind().call(call::proceed));
+        return (T) proxy.getProxy();
+    }
+
+    /**
+     * The same service for a test with more than one workspace. Each call runs in the workspace that its first argument
+     * names by id or by slug, as the request of that address or the job of that workspace runs. A call inside a
+     * transaction keeps the workspace of that transaction. Never pass the result to the code under test.
+     */
+    @SuppressWarnings("unchecked") // The proxy has the class of the service.
+    public <T> T asWorkspaceCaller(T service) {
+        var proxy = new ProxyFactory(service);
+        proxy.setProxyTargetClass(true);
+        proxy.addAdvice((MethodInterceptor) call -> {
+            if (call.getMethod().getDeclaringClass() == Object.class
+                    || TransactionSynchronizationManager.isActualTransactionActive()) return call.proceed();
+            long workspace = switch (Objects.requireNonNull(call.getArguments()[0])) {
+                case Long id -> id;
+                case String slug ->
+                    read(rows -> Objects.requireNonNull(
+                            rows.queryForObject("SELECT id FROM workspace WHERE slug = ?", Long.class, slug)));
+                default -> throw new IllegalArgumentException("Name the workspace first: " + call.getMethod());
+            };
+            return OrganizationJobs.workspace(workspace).call(call::proceed);
+        });
         return (T) proxy.getProxy();
     }
 

@@ -267,8 +267,8 @@ public class BoardStorageData {
     public void expire(UUID version) {
         // The driver sends the three statements as one implicit transaction.
         owner().execute("ALTER TABLE captured_version DISABLE TRIGGER trg_captured_version_unchanged;"
-                + " UPDATE captured_version SET captured_at = captured_at - interval '400 days',"
-                + " expires_at = expires_at - interval '400 days' WHERE id = '" + version + "';"
+                + " UPDATE captured_version SET captured_at = captured_at - interval '10 years',"
+                + " expires_at = expires_at - interval '10 years' WHERE id = '" + version + "';"
                 + " ALTER TABLE captured_version ENABLE TRIGGER trg_captured_version_unchanged");
     }
 

@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends;
 import de.tum.cit.aet.hephaestus.mentoring.together.People;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -92,17 +93,17 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
         var rosterChecks = new ArrayList<Future<Long>>();
         try (var executor = Executors.newFixedThreadPool(4)) {
             for (int i = 0; i < 4; i++)
-                rosterChecks.add(executor.submit(() -> {
+                rosterChecks.add(executor.submit(OrganizationJobs.captureCall(() -> {
                     start.await();
                     return people.ensureHuman(identity, "Roster developer").requireAccountId();
-                }));
+                })));
             start.countDown();
             long accountId = rosterChecks.getFirst().get(30, TimeUnit.SECONDS);
             for (var check : rosterChecks)
                 assertThat(check.get(30, TimeUnit.SECONDS)).isEqualTo(accountId);
-            var claim = executor.submit(() -> people.claim(identity));
-            var roster = executor.submit(
-                    () -> people.ensureHuman(identity, "Renamed developer").requireAccountId());
+            var claim = executor.submit(OrganizationJobs.captureCall(() -> people.claim(identity)));
+            var roster = executor.submit(OrganizationJobs.captureCall(
+                    () -> people.ensureHuman(identity, "Renamed developer").requireAccountId()));
             assertThat(claim.get(30, TimeUnit.SECONDS)).isEqualTo(accountId);
             assertThat(roster.get(30, TimeUnit.SECONDS)).isEqualTo(accountId);
             assertThat(accounts.findById(accountId).orElseThrow().getStatus()).isEqualTo(Account.Status.ACTIVE);
@@ -230,18 +231,19 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
         var holderBackend = new AtomicInteger();
         var claimBackend = new AtomicInteger();
         try (var executor = Executors.newFixedThreadPool(2)) {
-            Future<?> holder = executor.submit(() -> template.executeWithoutResult(status -> {
+            Future<?> holder = executor.submit(OrganizationJobs.capture(() -> template.executeWithoutResult(status -> {
                 jdbc.queryForObject("SELECT id FROM workspace WHERE id = ? FOR NO KEY UPDATE", Long.class, workspaceId);
                 holderBackend.set(backend());
                 holding.countDown();
                 await(release);
-            }));
+            })));
             try {
                 assertThat(holding.await(30, TimeUnit.SECONDS)).isTrue();
-                Future<?> claim = executor.submit(() -> template.executeWithoutResult(status -> {
-                    claimBackend.set(backend());
-                    people.absorbUnclaimed(verifiedClaim(targetId, sourceId, sourceIdentity));
-                }));
+                Future<?> claim =
+                        executor.submit(OrganizationJobs.capture(() -> template.executeWithoutResult(status -> {
+                            claimBackend.set(backend());
+                            people.absorbUnclaimed(verifiedClaim(targetId, sourceId, sourceIdentity));
+                        })));
                 awaitBlockedBy(claimBackend, holderBackend.get(), claim);
                 assertThat(jdbc.queryForList(
                                 "SELECT id FROM account WHERE id IN (?, ?) FOR NO KEY UPDATE NOWAIT",
@@ -341,11 +343,11 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
         var successful = new ArrayList<Long>();
         try (var executor = Executors.newFixedThreadPool(2)) {
             for (long targetId : new long[] {firstId, secondId}) {
-                attempts.add(executor.submit(() -> {
+                attempts.add(executor.submit(OrganizationJobs.captureCall(() -> {
                     start.await();
                     people.absorbUnclaimed(verifiedClaim(targetId, sourceId, sourceIdentity));
                     return targetId;
-                }));
+                })));
             }
             start.countDown();
             int conflicts = 0;

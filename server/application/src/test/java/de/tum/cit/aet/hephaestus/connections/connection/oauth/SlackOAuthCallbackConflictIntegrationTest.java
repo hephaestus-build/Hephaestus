@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.Slack
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.SlackOAuthClient.OAuthV2Access;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.SlackOAuthException;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
@@ -232,8 +233,8 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
                 winnerXid = rs.getString(1);
             }
 
-            CompletableFuture<ProblemDetail> loser =
-                    CompletableFuture.supplyAsync(() -> jsonCallback(target, stranger));
+            CompletableFuture<ProblemDetail> loser = CompletableFuture.supplyAsync(
+                    OrganizationJobs.captureSupplier(() -> jsonCallback(target, stranger)));
             awaitBlockedOn(winnerXid, loser);
             winner.commit();
 
@@ -554,7 +555,8 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
                     .when(slackOAuthClient)
                     .exchangeCode(any(), any(), any());
 
-            CompletableFuture<ProblemDetail> callback = CompletableFuture.supplyAsync(() -> jsonCallback(issued, 403));
+            CompletableFuture<ProblemDetail> callback =
+                    CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(() -> jsonCallback(issued, 403)));
             awaitBlockedOn(changing.get(30, TimeUnit.SECONDS), callback);
             change.commit();
 

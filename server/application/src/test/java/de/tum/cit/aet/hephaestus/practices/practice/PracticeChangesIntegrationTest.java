@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.WorkspacePurgeAdmission;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
@@ -700,7 +701,7 @@ class PracticeChangesIntegrationTest extends BaseIntegrationTest {
                             Expectation.NEW)
                     .entrySet()
                     .stream()
-                    .map(admin -> threads.submit(() -> {
+                    .map(admin -> threads.submit(OrganizationJobs.captureCall(() -> {
                         signIn(admin.getKey());
                         try {
                             start.await();
@@ -714,7 +715,7 @@ class PracticeChangesIntegrationTest extends BaseIntegrationTest {
                         } finally {
                             SecurityContextHolder.clearContext();
                         }
-                    }))
+                    })))
                     .toList();
             start.countDown();
             var stored = answers.getFirst().get();

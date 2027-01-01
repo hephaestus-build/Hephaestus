@@ -301,6 +301,9 @@ final class PersonErasureAllStoresFixture {
                 workspace,
                 "connection_id",
                 connection,
+                "server_id",
+                Objects.requireNonNull(
+                        jdbc.queryForObject("SELECT server_id FROM connection WHERE id=?", Long.class, connection)),
                 "slack_team_id",
                 "T1",
                 "slack_channel_id",

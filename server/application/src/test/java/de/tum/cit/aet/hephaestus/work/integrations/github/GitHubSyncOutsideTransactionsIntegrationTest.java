@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.TokenConnections;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubTokenAccounts;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -771,8 +772,8 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 () -> jdbc.update(
                         "DELETE FROM github.team_member WHERE team_id = ? AND user_id = ?", team, staleUserId));
-        var sync = CompletableFuture.supplyAsync(
-                () -> teams().syncTeamsForOrganization(workspaceId, organization.getLogin()));
+        var sync = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(
+                () -> teams().syncTeamsForOrganization(workspaceId, organization.getLogin())));
         deletion.commitAfter(
                 sync,
                 () -> assertThat(sync).as("the sync waits for the deleted row").isNotDone());
@@ -833,8 +834,8 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 () -> jdbc.update(
                         "DELETE FROM github.team_member WHERE team_id = ? AND user_id = ?", goneTeam, goneMemberId));
-        var sync = CompletableFuture.supplyAsync(
-                () -> teams().syncTeamsForOrganization(workspaceId, organization.getLogin()));
+        var sync = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(
+                () -> teams().syncTeamsForOrganization(workspaceId, organization.getLogin())));
         deletion.commitAfter(
                 sync,
                 () -> assertThat(sync).as("the sync waits for the deleted row").isNotDone());
@@ -1089,7 +1090,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         long team = teamThatTheUpgradeLeftWithoutAnOrganization(own, slug, member);
         hide(team);
         finishTeamSyncOnDay(-60);
-        var lifecycle = context.getBean(WorkspaceLifecycleService.class);
+        var lifecycle = fixtureSql.asCaller(context.getBean(WorkspaceLifecycleService.class));
         lifecycle.suspendWorkspace(workspaceSlug());
 
         deleteUnclaimedTeamsOnDay(40);
@@ -1109,7 +1110,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         String unique = "unclaimed-" + repositoryId;
         long team = teamThatTheUpgradeLeftWithoutAnOrganization(organization(), unique, unique + "-member");
         hide(team);
-        var lifecycle = context.getBean(WorkspaceLifecycleService.class);
+        var lifecycle = fixtureSql.asCaller(context.getBean(WorkspaceLifecycleService.class));
         lifecycle.suspendWorkspace(workspaceSlug());
         deleteUnclaimedTeamsOnDay(40);
         assertThat(teamExists(team)).isTrue();
@@ -1165,34 +1166,42 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
     }
 
     private long teamThatTheUpgradeLeftWithoutAnOrganization(Organization organization, String slug, String member) {
-        WorkspaceTestFixtures.linkOrganization(workspaces.findById(workspaceId).orElseThrow(), organization.getId());
-        long team = syncedTeam(organization, slug, member);
-        jdbc.update("""
+        return fixtureSql.first().bind().call(() -> {
+            WorkspaceTestFixtures.linkOrganization(
+                    workspaces.findById(workspaceId).orElseThrow(), organization.getId());
+            long team = syncedTeam(organization, slug, member);
+            jdbc.update("""
                 UPDATE github.team SET organization_id = NULL, organization_missing_since = now(),
                     last_sync_at = now() - interval '60 days' WHERE id = ?
                 """, team);
-        return team;
+            return team;
+        });
     }
 
     private void finishTeamSyncOnDay(int day) {
-        var targets = context.getBean(SyncTargetProvider.class);
-        targets.updateScopeSyncTimestamp(
-                workspaceId,
-                targets.beginListing(workspaceId, IntegrationKind.GITHUB),
-                WorkspaceSyncStates.Part.TEAMS,
-                Instant.now().plus(Duration.ofDays(day)));
+        fixtureSql.first().bind().run(() -> {
+            var targets = context.getBean(SyncTargetProvider.class);
+            targets.updateScopeSyncTimestamp(
+                    workspaceId,
+                    targets.beginListing(workspaceId, IntegrationKind.GITHUB),
+                    WorkspaceSyncStates.Part.TEAMS,
+                    Instant.now().plus(Duration.ofDays(day)));
+        });
     }
 
+    /** As {@code OrganizationJobAspect} runs it: once in each organization, before its transaction. */
     private void deleteUnclaimedTeamsOnDay(int day) {
-        var job = new UnclaimedTeamRetentionJob(
-                context.getBean(TeamRepository.class),
-                context.getBean(WorkspaceSyncStates.class),
-                Clock.offset(Clock.systemUTC(), Duration.ofDays(day)));
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> job.deleteUnclaimed());
+        fixtureSql.first().bind().run(() -> {
+            var job = new UnclaimedTeamRetentionJob(
+                    context.getBean(TeamRepository.class),
+                    context.getBean(WorkspaceSyncStates.class),
+                    Clock.offset(Clock.systemUTC(), Duration.ofDays(day)));
+            new TransactionTemplate(transactionManager).executeWithoutResult(status -> job.deleteUnclaimed());
+        });
     }
 
     private boolean teamExists(long team) {
-        return context.getBean(TeamRepository.class).existsById(team);
+        return fixtureSql.asCaller(context.getBean(TeamRepository.class)).existsById(team);
     }
 
     private String workspaceSlug() {
@@ -1202,20 +1211,22 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
     /** A team that the sync stored, with one member and one repository. */
     private long syncedTeam(Organization organization, String slug, String member) {
-        serve(teamListing(
-                organization,
-                slug,
-                TEAM_OFFSET + gitHubId,
-                Map.of(member, 8_700_000L + gitHubId),
-                false,
-                List.of(repositoryNativeId),
-                false));
-        teams().syncTeamsForOrganization(workspaceId, organization.getLogin());
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM github.team WHERE organization_id = ? AND slug = ?",
-                Long.class,
-                organization.getId(),
-                slug));
+        return fixtureSql.first().bind().call(() -> {
+            serve(teamListing(
+                    organization,
+                    slug,
+                    TEAM_OFFSET + gitHubId,
+                    Map.of(member, 8_700_000L + gitHubId),
+                    false,
+                    List.of(repositoryNativeId),
+                    false));
+            teams().syncTeamsForOrganization(workspaceId, organization.getLogin());
+            return Objects.requireNonNull(jdbc.queryForObject(
+                    "SELECT id FROM github.team WHERE organization_id = ? AND slug = ?",
+                    Long.class,
+                    organization.getId(),
+                    slug));
+        });
     }
 
     private Organization renameAndPassOnTheName(Organization organization) {
@@ -1744,7 +1755,8 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         "DELETE FROM github.repository_collaborator WHERE repository_id = ? AND user_id = ?",
                         repositoryId,
                         staleUserId));
-        var sync = CompletableFuture.supplyAsync(() -> collaborators().storeCollaborators(repositoryId, listing));
+        var sync = CompletableFuture.supplyAsync(
+                OrganizationJobs.captureSupplier(() -> collaborators().storeCollaborators(repositoryId, listing)));
         deletion.commitAfter(
                 sync,
                 () -> assertThat(sync).as("the sync waits for the deleted row").isNotDone());
@@ -2170,13 +2182,15 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
     }
 
     private Organization organization() {
-        Organization organization = new Organization();
-        organization.setNativeId(3_000_000L + gitHubId);
-        organization.setLogin("outside-org-" + repositoryId);
-        organization.setHtmlUrl("https://github.com/outside-org-" + repositoryId);
-        organization.setServerId(Objects.requireNonNull(
-                IdentityProviderFixtures.gitHub(providers).getId()));
-        return context.getBean(OrganizationRepository.class).save(organization);
+        return fixtureSql.first().bind().call(() -> {
+            Organization organization = new Organization();
+            organization.setNativeId(3_000_000L + gitHubId);
+            organization.setLogin("outside-org-" + repositoryId);
+            organization.setHtmlUrl("https://github.com/outside-org-" + repositoryId);
+            organization.setServerId(Objects.requireNonNull(
+                    IdentityProviderFixtures.gitHub(providers).getId()));
+            return context.getBean(OrganizationRepository.class).save(organization);
+        });
     }
 
     private void serve(String body) {

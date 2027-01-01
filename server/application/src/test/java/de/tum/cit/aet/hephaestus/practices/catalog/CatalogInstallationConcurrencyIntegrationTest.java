@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.catalog;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.practices.catalog.dto.CatalogPracticeUpdateDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.CatalogOriginPresenter;
@@ -193,27 +194,31 @@ class CatalogInstallationConcurrencyIntegrationTest extends AbstractWorkspaceInt
         var installerStarted = new CountDownLatch(1);
         var writerPid = new AtomicInteger();
         var installerPid = new AtomicInteger();
-        var writer = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(ignored -> {
-            customization.updatePractice(
-                    current.slug(),
-                    new CatalogPracticeUpdateDTO(
-                            current.effective().kind().value(),
-                            current.effective().groupSlug(),
-                            DefinitionTestFixtures.authoring(updated),
-                            current.position()),
-                    EntityTagPrecondition.parse(EntityTagPrecondition.format(current.etag())));
-            writerPid.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
-            writeReady.countDown();
-            awaitCommit(allowCommit);
-        }));
+        var writer =
+                CompletableFuture.runAsync(OrganizationJobs.capture(() -> transactions.executeWithoutResult(ignored -> {
+                    customization.updatePractice(
+                            current.slug(),
+                            new CatalogPracticeUpdateDTO(
+                                    current.effective().kind().value(),
+                                    current.effective().groupSlug(),
+                                    DefinitionTestFixtures.authoring(updated),
+                                    current.position()),
+                            EntityTagPrecondition.parse(EntityTagPrecondition.format(current.etag())));
+                    writerPid.set(
+                            Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
+                    writeReady.countDown();
+                    awaitCommit(allowCommit);
+                })));
         CompletableFuture<Void> installing = null;
         try {
             assertThat(writeReady.await(10, TimeUnit.SECONDS)).isTrue();
-            installing = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(ignored -> {
-                installerPid.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
-                installerStarted.countDown();
-                installer.install(workspace.getId());
-            }));
+            installing = CompletableFuture.runAsync(OrganizationJobs.capture(() ->
+                    transactions.executeWithoutResult(ignored -> {
+                        installerPid.set(
+                                Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
+                        installerStarted.countDown();
+                        installer.install(workspace.getId());
+                    })));
             assertThat(installerStarted.await(10, TimeUnit.SECONDS)).isTrue();
             Awaitility.await()
                     .atMost(Duration.ofSeconds(10))

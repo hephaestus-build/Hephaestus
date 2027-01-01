@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.credential.GitL
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.credential.GitLabTokenRotationClient.TokenInfo;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabWebhookClient.WebhookInfo;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -261,7 +262,7 @@ class GitLabTokenAfterDisconnectIntegrationTest extends BaseIntegrationTest {
                                             && frame.getMethodName().equals("pause")));
         };
         UUID webhook = operation(owner, false);
-        var wake = CompletableFuture.runAsync(() -> dispatcher.dispatch(webhook));
+        var wake = CompletableFuture.runAsync(OrganizationJobs.capture(() -> dispatcher.dispatch(webhook)));
         assertThat(sent.await(20, TimeUnit.SECONDS)).isTrue();
 
         dispatcher.removeNow(

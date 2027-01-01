@@ -1488,7 +1488,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         var release = new CountDownLatch(1);
         var holder = new CompletableFuture<Integer>();
         try (var threads = Executors.newFixedThreadPool(2)) {
-            var changing = threads.submit(() -> {
+            var changing = threads.submit(OrganizationJobs.capture(() -> {
                 try {
                     transactionTemplate.executeWithoutResult(status -> {
                         change.run();
@@ -1499,14 +1499,15 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                     holder.completeExceptionally(error);
                     throw error;
                 }
-            });
+            }));
             try {
                 int holderPid = holder.get(20, SECONDS);
                 var contender = new CompletableFuture<Integer>();
-                var syncing = threads.submit(() -> transactionTemplate.executeWithoutResult(status -> {
-                    contender.complete(backend());
-                    workspaceMembers.synced(currentGrant(), course, true);
-                }));
+                var syncing = threads.submit(
+                        OrganizationJobs.capture(() -> transactionTemplate.executeWithoutResult(status -> {
+                            contender.complete(backend());
+                            workspaceMembers.synced(currentGrant(), course, true);
+                        })));
                 int contenderPid = contender.get(20, SECONDS);
                 await().atMost(Duration.ofSeconds(20))
                         .untilAsserted(
@@ -1561,15 +1562,16 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         var release = new CountDownLatch(1);
         var holder = new CompletableFuture<Integer>();
         try (var threads = Executors.newFixedThreadPool(3)) {
-            var holdingConnection = threads.submit(() -> transactionTemplate.executeWithoutResult(status -> {
-                // Hold only the connection to observe which lock a provider writer takes before waiting for it.
-                connections.acquireLifecycleLock(connectionId, workspaceId);
-                holder.complete(backend());
-                awaitRelease(release);
-            }));
+            var holdingConnection =
+                    threads.submit(OrganizationJobs.capture(() -> transactionTemplate.executeWithoutResult(status -> {
+                        // Hold only the connection to observe which lock a provider writer takes before waiting for it.
+                        connections.acquireLifecycleLock(connectionId, workspaceId);
+                        holder.complete(backend());
+                        awaitRelease(release);
+                    })));
             try {
                 int holderPid = holder.get(20, SECONDS);
-                var syncing = threads.submit(() -> {
+                var syncing = threads.submit(OrganizationJobs.capture(() -> {
                     switch (writer) {
                         case SELECTED ->
                             assertThat(projection.project(workspaceId)).isEqualTo(Outcome.APPLIED);
@@ -1591,7 +1593,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                                             memberEvent(GitLabMemberEventDTO.EVENT_USER_UPDATE, "MAINTAINER")));
                         case GROUP -> workspaceMembers.synced(currentGrant(), course, true);
                     }
-                });
+                }));
                 var blockedProvider = await().atMost(Duration.ofSeconds(20))
                         .until(
                                 () -> jdbc.queryForList(
@@ -1602,14 +1604,14 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 int providerPid = blockedProvider.getFirst();
                 var manualBackend = new CompletableFuture<Integer>();
                 long acting = ensureAccount(owner);
-                var assigning = threads.submit(() -> WorkspaceRequest.run(
+                var assigning = threads.submit(OrganizationJobs.capture(() -> WorkspaceRequest.run(
                         acting,
                         workspace,
                         WorkspaceRole.OWNER,
                         () -> transactionTemplate.executeWithoutResult(status -> {
                             manualBackend.complete(backend());
                             membershipService.assignRole(workspaceId, accountId, WorkspaceRole.MEMBER);
-                        })));
+                        }))));
                 int manualPid = manualBackend.get(20, SECONDS);
                 await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
                     assertThat(assigning.isDone())

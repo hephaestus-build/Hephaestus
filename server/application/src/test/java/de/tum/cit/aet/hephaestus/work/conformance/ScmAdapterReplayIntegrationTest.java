@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabP
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabWebhookSecretToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabWebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookMetricNames;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.AcrossWorkspaces;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -223,7 +224,10 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
             var pages = github
                     ? new GraphQlReplay(replay, Vendor.GITHUB, "GetRepositoryMilestones", "repository")
                     : new GraphQlReplay(replay, Vendor.GITLAB, "GetProjectMilestones", "project");
-            Supplier<Object> sync = github ? githubListing(pages) : gitlabListing(pages);
+            Supplier<Object> listing = github ? githubListing(pages) : gitlabListing(pages);
+            // The scheduler runs a sync in its workspace.
+            Supplier<Object> sync =
+                    () -> OrganizationJobs.workspace(workspace.getId()).call(listing::get);
 
             // The client knows the wait, so the sync waits and asks once more.
             pages.serve("throttled", "throttled");

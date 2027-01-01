@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
@@ -279,7 +280,8 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
 
         // The server stops after the first commit. Only the stored date can start the next pass.
-        step.eraseDue(workspace.getId(), ended.getId(), ended.getLifecycleGeneration(), reviews);
+        OrganizationJobs.workspace(workspace.getId())
+                .run(() -> step.eraseDue(workspace.getId(), ended.getId(), ended.getLifecycleGeneration(), reviews));
 
         assertOnlyReviewsErased(ended);
         assertThatThrownBy(() -> ConnectionFixtures.connect(service, connection(IntegrationKind.GITLAB)))

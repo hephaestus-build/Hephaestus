@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.mentoring.plan.MentoringPlanRequests.SetMentori
 import de.tum.cit.aet.hephaestus.mentoring.plan.MentoringPlanRequests.SetMentoringPlanStatusRequestDTO;
 import de.tum.cit.aet.hephaestus.mentoring.plan.OwnMentoringPlanDTO.OwnMilestoneDTO;
 import de.tum.cit.aet.hephaestus.mentoring.plan.PlanDocument.Milestone;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -637,7 +638,7 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
                 jdbc,
                 () -> ownPlans.setMilestone(workspace, plan.id(), "merged", ada, OwnMilestoneStatus.DONE, 0));
 
-        var erasing = CompletableFuture.runAsync(() -> personData.eraseForAccount(ada));
+        var erasing = CompletableFuture.runAsync(OrganizationJobs.capture(() -> personData.eraseForAccount(ada)));
         changing.commitAfter(erasing);
         erasing.join();
 
@@ -653,8 +654,8 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
                 () -> fixtureRows.update(
                         "UPDATE account SET status = 'DELETING', deleted_at = CURRENT_TIMESTAMP WHERE id = ?", ada));
 
-        var changing = CompletableFuture.supplyAsync(
-                () -> problem(change(ada, plan.id(), "merged", OwnMilestoneStatus.DONE, 0), 403));
+        var changing = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(
+                () -> problem(change(ada, plan.id(), "merged", OwnMilestoneStatus.DONE, 0), 403)));
         erasing.commitAfter(changing);
 
         assertThat(changing.join().get("detail")).isEqualTo("Your account cannot change a plan now.");
@@ -667,8 +668,8 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
         var plan = published();
         var withdrawing =
                 HeldTransaction.holdIn(transactions, jdbc, () -> plans.withdraw(workspace, plan.id(), plan.revision()));
-        var whileWithdrawn = CompletableFuture.supplyAsync(
-                () -> statusOf(change(ada, plan.id(), "merged", OwnMilestoneStatus.DONE, 0)));
+        var whileWithdrawn = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(
+                () -> statusOf(change(ada, plan.id(), "merged", OwnMilestoneStatus.DONE, 0))));
         withdrawing.commitAfter(whileWithdrawn);
         assertThat(whileWithdrawn.join()).isEqualTo(404);
 
@@ -677,23 +678,23 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
         var draft = ok(save(again, without));
         var publishing = HeldTransaction.holdIn(
                 transactions, jdbc, () -> plans.publish(workspace, plan.id(), draft.revision(), admin));
-        var whilePublished = CompletableFuture.supplyAsync(
-                () -> statusOf(change(ada, plan.id(), "merged", OwnMilestoneStatus.DONE, 0)));
+        var whilePublished = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(
+                () -> statusOf(change(ada, plan.id(), "merged", OwnMilestoneStatus.DONE, 0))));
         publishing.commitAfter(whilePublished);
         assertThat(whilePublished.join()).isEqualTo(404);
 
         var leaving =
                 HeldTransaction.holdIn(transactions, jdbc, () -> workspaceMembershipService.leave(workspace, ada));
-        var whileLeaving = CompletableFuture.supplyAsync(
-                () -> statusOf(change(ada, plan.id(), "release", OwnMilestoneStatus.DONE, 0)));
+        var whileLeaving = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(
+                () -> statusOf(change(ada, plan.id(), "release", OwnMilestoneStatus.DONE, 0))));
         leaving.commitAfter(whileLeaving);
         assertThat(whileLeaving.join()).isEqualTo(404);
 
         var last = get(plan);
         var deleting =
                 HeldTransaction.holdIn(transactions, jdbc, () -> plans.delete(workspace, plan.id(), last.revision()));
-        var whileDeleted = CompletableFuture.supplyAsync(
-                () -> statusOf(change(bo, plan.id(), "release", OwnMilestoneStatus.DONE, 0)));
+        var whileDeleted = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(
+                () -> statusOf(change(bo, plan.id(), "release", OwnMilestoneStatus.DONE, 0))));
         deleting.commitAfter(whileDeleted);
         assertThat(whileDeleted.join()).isEqualTo(404);
         assertThat(owner.queryForList("SELECT account_id FROM mentoring_plan_person_milestone", Long.class))
@@ -707,8 +708,8 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
                 transactions,
                 jdbc,
                 () -> ownPlans.setMilestone(workspace, plan.id(), "merged", ada, OwnMilestoneStatus.DONE, 0));
-        var second = CompletableFuture.supplyAsync(
-                () -> statusOf(change(ada, plan.id(), "merged", OwnMilestoneStatus.LEFT_OUT, 0)));
+        var second = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(
+                () -> statusOf(change(ada, plan.id(), "merged", OwnMilestoneStatus.LEFT_OUT, 0))));
         first.commitAfter(second);
         assertThat(second.join()).isEqualTo(200);
         assertThat(ownRows(ada)).hasSize(1);
@@ -718,7 +719,8 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
                 transactions,
                 jdbc,
                 () -> ownPlans.setMilestone(workspace, plan.id(), "release", ada, OwnMilestoneStatus.DONE, 0));
-        var deleting = CompletableFuture.supplyAsync(() -> statusOf(delete(plan, plan.revision())));
+        var deleting = CompletableFuture.supplyAsync(
+                OrganizationJobs.captureSupplier(() -> statusOf(delete(plan, plan.revision()))));
         changing.commitAfter(deleting);
 
         assertThat(deleting.join()).isEqualTo(204);
@@ -756,13 +758,15 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
         var plan = create(PLAN);
         var leaving =
                 HeldTransaction.holdIn(transactions, jdbc, () -> workspaceMembershipService.leave(workspace, ada));
-        var naming = CompletableFuture.supplyAsync(() -> statusOf(audience(plan, PlanAudience.NAMED_PEOPLE, ada)));
+        var naming = CompletableFuture.supplyAsync(
+                OrganizationJobs.captureSupplier(() -> statusOf(audience(plan, PlanAudience.NAMED_PEOPLE, ada))));
         leaving.commitAfter(naming);
         assertThat(naming.join()).isEqualTo(400);
 
         var namingBo = HeldTransaction.holdIn(
                 transactions, jdbc, () -> plans.setContact(workspace, plan.id(), plan.revision(), bo));
-        var boLeaves = CompletableFuture.runAsync(() -> workspaceMembershipService.leave(workspace, bo));
+        var boLeaves = CompletableFuture.runAsync(
+                OrganizationJobs.capture(() -> workspaceMembershipService.leave(workspace, bo)));
         namingBo.commitAfter(boLeaves);
         boLeaves.join();
 
@@ -783,7 +787,8 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(first).isLessThan(second);
         var erasing = HeldTransaction.holdIn(transactions, jdbc, () -> removals.holdForErasure(List.of(erased)));
 
-        var naming = CompletableFuture.supplyAsync(() -> ok(audience(plan, PlanAudience.NAMED_PEOPLE, first, second)));
+        var naming = CompletableFuture.supplyAsync(
+                OrganizationJobs.captureSupplier(() -> ok(audience(plan, PlanAudience.NAMED_PEOPLE, first, second))));
         erasing.commitAfter(naming, () -> {
             assertThat(erasing.blockedStatements()).as("the naming waits").hasSize(1);
             assertThat(owner.queryForList(
@@ -917,7 +922,8 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
         var first = HeldTransaction.holdIn(
                 transactions, jdbc, () -> plans.saveDraft(workspace, plan.id(), plan.revision(), OTHER));
 
-        var second = CompletableFuture.supplyAsync(() -> problem(save(plan, named("Third release")), 409));
+        var second = CompletableFuture.supplyAsync(
+                OrganizationJobs.captureSupplier(() -> problem(save(plan, named("Third release")), 409)));
         first.commitAfter(second);
 
         assertThat(second.join().get("type")).asString().endsWith("changed-since-shown");
@@ -930,7 +936,7 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
         var saving = HeldTransaction.holdIn(
                 transactions, jdbc, () -> plans.saveDraft(workspace, plan.id(), plan.revision(), OTHER));
 
-        var publishing = CompletableFuture.supplyAsync(() -> statusOf(publish(plan)));
+        var publishing = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(() -> statusOf(publish(plan))));
         saving.commitAfter(publishing);
 
         assertThat(publishing.join()).isEqualTo(409);
@@ -939,7 +945,8 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
         var seen = get(plan);
         var publishingFirst = HeldTransaction.holdIn(
                 transactions, jdbc, () -> plans.publish(workspace, plan.id(), seen.revision(), admin));
-        var savingSecond = CompletableFuture.supplyAsync(() -> statusOf(save(seen, PLAN)));
+        var savingSecond =
+                CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(() -> statusOf(save(seen, PLAN))));
         publishingFirst.commitAfter(savingSecond);
 
         assertThat(savingSecond.join()).isEqualTo(409);

@@ -246,7 +246,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
         workspace("blocked", 20001L);
         CountDownLatch locked = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        Thread holder = Thread.ofPlatform().start(() -> {
+        Thread holder = Thread.ofPlatform().start(OrganizationJobs.capture(() -> {
             try (var connection = dataSource.getConnection()) {
                 connection.setAutoCommit(false);
                 try (Statement statement = connection.createStatement()) {
@@ -258,7 +258,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
             } catch (Exception failure) {
                 throw new IllegalStateException(failure);
             }
-        });
+        }));
         try {
             assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
             long start = System.nanoTime();
@@ -305,8 +305,8 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                     ConnectionFixtures.reachState(current, ConnectionState.DISCONNECTED);
                     connections.saveAndFlush(current);
                 }));
-        var receiving = CompletableFuture.supplyAsync(
-                () -> receiver.receive(IntegrationKind.GITHUB, issue("20003"), "disconnect-race", BODY));
+        var receiving = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(
+                () -> receiver.receive(IntegrationKind.GITHUB, issue("20003"), "disconnect-race", BODY)));
         disconnecting.commitAfter(receiving);
 
         assertThat(receiving.get(10, TimeUnit.SECONDS)).isEqualTo(new Stored(0));
@@ -410,8 +410,8 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                     connections.acquireLifecycleLock(id, recipient.getId());
                     deleteConnection(recipient.getId(), id);
                 }));
-        var receiving = CompletableFuture.supplyAsync(
-                () -> receiver.receive(IntegrationKind.GITHUB, issue("20009"), "deleted-recipient", BODY));
+        var receiving = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(
+                () -> receiver.receive(IntegrationKind.GITHUB, issue("20009"), "deleted-recipient", BODY)));
         deleting.commitAfter(receiving);
 
         assertThat(receiving.get(10, TimeUnit.SECONDS)).isEqualTo(new Stored(1));
@@ -445,8 +445,8 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                     connections.acquireLifecycleLock(id, source.getId());
                     deleteConnection(source.getId(), id);
                 }));
-        var receiving = CompletableFuture.supplyAsync(
-                () -> receiver.receive(IntegrationKind.GITHUB, issue("20011"), "deleted-app-source", BODY));
+        var receiving = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(
+                () -> receiver.receive(IntegrationKind.GITHUB, issue("20011"), "deleted-app-source", BODY)));
         deleting.commitAfter(receiving);
 
         assertThat(receiving.get(10, TimeUnit.SECONDS)).isEqualTo(new Stored(0));
@@ -473,8 +473,8 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                     jdbc.update("DELETE FROM github.connected_repository WHERE workspace_id = ?", resumed.getId());
                     jdbc.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", resumed.getId());
                 }));
-        var receiving = CompletableFuture.supplyAsync(
-                () -> receiver.receive(IntegrationKind.GITHUB, issue("20013"), "resumed-recipient", BODY));
+        var receiving = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(
+                () -> receiver.receive(IntegrationKind.GITHUB, issue("20013"), "resumed-recipient", BODY)));
         changing.commitAfter(
                 receiving, () -> assertThat(receiving).as("held by the lock").isNotDone());
 

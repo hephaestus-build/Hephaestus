@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -154,8 +155,8 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
                 template,
                 jdbc,
                 () -> assertThat(locks.shareActive(workspaceId, mine.getId())).isTrue());
-        var ending = CompletableFuture.runAsync(() -> template.executeWithoutResult(
-                status -> fixtureRows.queryForList("SELECT id FROM connection WHERE id = ? FOR UPDATE", mine.getId())));
+        var ending = CompletableFuture.runAsync(OrganizationJobs.capture(() -> template.executeWithoutResult(status ->
+                fixtureRows.queryForList("SELECT id FROM connection WHERE id = ? FOR UPDATE", mine.getId()))));
 
         writer.commitAfter(ending, () -> {
             assertThat(ending).isNotDone();
@@ -182,8 +183,8 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
                 () -> fixtureRows.update(
                         "UPDATE connection SET credentials_generation = credentials_generation + 1 WHERE id = ?",
                         mine.getId()));
-        var second = CompletableFuture.supplyAsync(
-                () -> Objects.requireNonNull(template.execute(status -> locks.hold(workspaceId, grant))));
+        var second = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(
+                () -> Objects.requireNonNull(template.execute(status -> locks.hold(workspaceId, grant)))));
         first.commitAfter(second, () -> assertThat(second).isNotDone());
 
         assertThat(second.get(20, TimeUnit.SECONDS)).isEmpty();
@@ -202,8 +203,10 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
                 template,
                 jdbc,
                 () -> fixtureRows.queryForList("SELECT id FROM connection WHERE id = ? FOR UPDATE", mine.getId()));
-        var writer = CompletableFuture.supplyAsync(() -> Objects.requireNonNull(template.execute(status ->
-                namesAGrant ? locks.hold(workspaceId, grant) : locks.holdActive(workspaceId, IntegrationKind.SLACK))));
+        var writer = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(() ->
+                Objects.requireNonNull(template.execute(status -> namesAGrant
+                        ? locks.hold(workspaceId, grant)
+                        : locks.holdActive(workspaceId, IntegrationKind.SLACK)))));
         ending.commitAfter(writer, () -> {
             assertThat(writer).isNotDone();
             // Another writer can share the workspace, and nobody can change it.
@@ -234,11 +237,11 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
                 template,
                 jdbc,
                 () -> assertThat(locks.share(workspaceId, grant)).isTrue());
-        var otherWriter = CompletableFuture.supplyAsync(
-                () -> Objects.requireNonNull(template.execute(status -> locks.share(workspaceId, grant))));
+        var otherWriter = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(
+                () -> Objects.requireNonNull(template.execute(status -> locks.share(workspaceId, grant)))));
         assertThat(otherWriter.get(20, TimeUnit.SECONDS)).isTrue();
-        var change = CompletableFuture.supplyAsync(
-                () -> Objects.requireNonNull(template.execute(status -> locks.hold(workspaceId, grant))));
+        var change = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(
+                () -> Objects.requireNonNull(template.execute(status -> locks.hold(workspaceId, grant)))));
         writer.commitAfter(change, () -> assertThat(change).isNotDone());
 
         assertThat(change.get(20, TimeUnit.SECONDS)).isPresent();
@@ -311,8 +314,8 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
                 template,
                 jdbc,
                 () -> fixtureRows.queryForList("SELECT id FROM " + table + " WHERE id = ? FOR UPDATE", held));
-        var writer = CompletableFuture.supplyAsync(() ->
-                Objects.requireNonNull(template.execute(status -> locks.tryShare(workspaceId, mine.fencingToken()))));
+        var writer = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(() ->
+                Objects.requireNonNull(template.execute(status -> locks.tryShare(workspaceId, mine.fencingToken())))));
         try {
             assertThat(writer.get(20, TimeUnit.SECONDS)).isFalse();
         } finally {
@@ -340,10 +343,11 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
                                         : locks.share(workspaceId, mine.fencingToken()))
                         .isTrue(),
                 () -> fixtureRows.queryForList("SELECT id FROM workspace WHERE id = ? FOR KEY SHARE", workspaceId));
-        var disconnect = CompletableFuture.runAsync(() -> template.executeWithoutResult(status -> {
-            fixtureRows.queryForList("SELECT id FROM workspace WHERE id = ? FOR UPDATE", workspaceId);
-            fixtureRows.queryForList("SELECT id FROM connection WHERE id = ? FOR UPDATE", mine.getId());
-        }));
+        var disconnect =
+                CompletableFuture.runAsync(OrganizationJobs.capture(() -> template.executeWithoutResult(status -> {
+                    fixtureRows.queryForList("SELECT id FROM workspace WHERE id = ? FOR UPDATE", workspaceId);
+                    fixtureRows.queryForList("SELECT id FROM connection WHERE id = ? FOR UPDATE", mine.getId());
+                })));
 
         writer.commitAfter(disconnect, () -> {
             assertThat(disconnect).isNotDone();
@@ -387,8 +391,8 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
                 template,
                 jdbc,
                 () -> fixtureRows.queryForList("SELECT id FROM connection WHERE id = ? FOR UPDATE", id));
-        var reader = CompletableFuture.supplyAsync(() -> Objects.requireNonNull(
-                template.execute(status -> authorizations.holdActive(mine.getWorkspaceId(), id))));
+        var reader = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(() -> Objects.requireNonNull(
+                template.execute(status -> authorizations.holdActive(mine.getWorkspaceId(), id)))));
         try {
             assertThat(reader.get(20, TimeUnit.SECONDS)).isInstanceOf(Hold.Busy.class);
         } finally {

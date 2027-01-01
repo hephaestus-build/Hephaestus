@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.actions.action.CommentPlacements;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
 import de.tum.cit.aet.hephaestus.mentoring.together.PlannedWords;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckErasureCause;
@@ -180,8 +181,9 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
                 () -> plans.hold(workspace, told.itemId()),
                 () -> fixtureRows.update(
                         "UPDATE feedback_plan_problem SET names = '{people-jonas}' WHERE item_id = ?", told.itemId()));
-        var late = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> erasure.forgetWords(
-                workspace, new FeedbackErasure.Sighted(List.of(told.itemId()), List.of(told.problemId())))));
+        var late = CompletableFuture.runAsync(OrganizationJobs.capture(() ->
+                transactions.executeWithoutResult(status -> erasure.forgetWords(
+                        workspace, new FeedbackErasure.Sighted(List.of(told.itemId()), List.of(told.problemId()))))));
         step.commitAfter(
                 late,
                 () -> assertThat(step.blockedStatements())
@@ -275,8 +277,13 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
                 () -> assertThat(erasure.eraseBasedOn(
                                 workspace, List.of(check), NOTHING_PLANNED, CheckErasureCause.WITHDRAWAL))
                         .isOne());
-        var late = CompletableFuture.supplyAsync(() -> transactions.execute(status -> writes.confirmPosted(
-                workspace, text, copy, Instant.now(), new CommentPlacements.Location("edited-note", null, null))));
+        var late = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(
+                () -> transactions.execute(status -> writes.confirmPosted(
+                        workspace,
+                        text,
+                        copy,
+                        Instant.now(),
+                        new CommentPlacements.Location("edited-note", null, null)))));
         deletion.commitAfter(
                 late,
                 () -> assertThat(deletion.blockedStatements())

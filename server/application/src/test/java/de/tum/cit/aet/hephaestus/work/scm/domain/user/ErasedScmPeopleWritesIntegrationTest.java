@@ -6,6 +6,7 @@ import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHRepositoryPermission;
@@ -161,15 +162,17 @@ class ErasedScmPeopleWritesIntegrationTest extends BaseIntegrationTest {
         var writerPid = new AtomicInteger();
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             // One statement writes two rows; it sleeps before the second, while the erasure commits.
-            var writer = executor.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
-                writerPid.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
-                jdbc.update("""
+            var writer = executor.submit(OrganizationJobs.capture(() -> new TransactionTemplate(transactions)
+                    .executeWithoutResult(status -> {
+                        writerPid.set(
+                                Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
+                        jdbc.update("""
                         INSERT INTO "user"(native_id,server_id,login,type)
                         SELECT v.native_id, ?, CAST(? AS text) || v.native_id, 'USER'
                         FROM (VALUES (1, CAST(? AS bigint)), (2, CAST(? AS bigint))) AS v(ord, native_id)
                         CROSS JOIN LATERAL pg_sleep(CASE WHEN v.ord = 2 THEN 3 ELSE 0 END)
                         """, provider, prefix, firstNativeId, secondNativeId);
-            }));
+                    })));
             await().atMost(Duration.ofSeconds(10)).until(() -> sleeping(writerPid.get()));
             erase(secondNativeId);
             writer.get(20, TimeUnit.SECONDS);
@@ -259,19 +262,20 @@ class ErasedScmPeopleWritesIntegrationTest extends BaseIntegrationTest {
         var updated = new CountDownLatch(1);
         var checked = new CountDownLatch(1);
         try (var executor = Executors.newSingleThreadExecutor()) {
-            var sync = executor.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
-                User user = users.findById(userId).orElseThrow();
-                user.setName("Renamed " + userId);
-                // The UPDATE runs now and keeps its row lock until this transaction commits.
-                users.flush();
-                updated.countDown();
-                try {
-                    if (!checked.await(30, TimeUnit.SECONDS))
-                        throw new IllegalStateException("The foreign-key check did not finish");
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                }
-            }));
+            var sync = executor.submit(OrganizationJobs.capture(() -> new TransactionTemplate(transactions)
+                    .executeWithoutResult(status -> {
+                        User user = users.findById(userId).orElseThrow();
+                        user.setName("Renamed " + userId);
+                        // The UPDATE runs now and keeps its row lock until this transaction commits.
+                        users.flush();
+                        updated.countDown();
+                        try {
+                            if (!checked.await(30, TimeUnit.SECONDS))
+                                throw new IllegalStateException("The foreign-key check did not finish");
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                        }
+                    })));
             assertThat(updated.await(30, TimeUnit.SECONDS)).isTrue();
             boolean passed = foreignKeyCheckPasses(userId);
             checked.countDown();

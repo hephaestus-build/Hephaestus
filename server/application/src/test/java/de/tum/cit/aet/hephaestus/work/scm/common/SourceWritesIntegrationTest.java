@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubConnectionStrategy;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -74,9 +75,10 @@ class SourceWritesIntegrationTest extends BaseIntegrationTest {
                 transactions,
                 jdbc,
                 () -> assertThat(sourceWrites.write(grant, () -> "stored")).isEqualTo("stored"));
-        var other = CompletableFuture.supplyAsync(() -> sourceWrites.write(grant, () -> "stored"));
+        var other = CompletableFuture.supplyAsync(
+                OrganizationJobs.captureSupplier(() -> sourceWrites.write(grant, () -> "stored")));
         assertThat(other.get(20, TimeUnit.SECONDS)).isEqualTo("stored");
-        var disconnect = CompletableFuture.runAsync(this::disconnect);
+        var disconnect = CompletableFuture.runAsync(OrganizationJobs.capture(this::disconnect));
         running.commitAfter(disconnect, () -> assertThat(disconnect).isNotDone());
 
         disconnect.get(20, TimeUnit.SECONDS);

@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -658,10 +659,10 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
                         42,
                         createContext(),
                         CommentRead.UNCONFIRMED);
-                var waiting = CompletableFuture.runAsync(() -> processor.delete(
+                var waiting = CompletableFuture.runAsync(OrganizationJobs.capture(() -> processor.delete(
                         createCommentDTO(TEST_COMMENT_ID, "Deleted"),
                         createIssueDTOForExistingIssue(TEST_ISSUE_ID, 42),
-                        createContext()));
+                        createContext())));
                 awaitSessionThatWaitsForThisOne();
                 return waiting;
             });
@@ -678,12 +679,12 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
                         createCommentDTO(TEST_COMMENT_ID, "Deleted"),
                         createIssueDTOForExistingIssue(TEST_ISSUE_ID, 42),
                         createContext());
-                var waiting = CompletableFuture.supplyAsync(() -> processor.process(
+                var waiting = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(() -> processor.process(
                                 createCommentDTO(TEST_COMMENT_ID, "Read before the deletion"),
                                 42,
                                 createContext(),
                                 CommentRead.UNCONFIRMED)
-                        == null);
+                        == null));
                 awaitSessionThatWaitsForThisOne();
                 return waiting;
             });

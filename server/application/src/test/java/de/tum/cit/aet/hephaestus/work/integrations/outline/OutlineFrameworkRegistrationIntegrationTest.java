@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxMetricNames;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook.OutlineWebhookSigningSecret;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -127,11 +128,11 @@ class OutlineFrameworkRegistrationIntegrationTest extends BaseIntegrationTest {
                     id,
                     ConnectionWebhookFixtures.subscription(UUID.randomUUID().toString(), replacementRoute.route()));
         });
-        var receiving =
-                CompletableFuture.runAsync(() -> post("/webhooks/outline/" + originalRoute.route(), headers, body)
+        var receiving = CompletableFuture.runAsync(
+                OrganizationJobs.capture(() -> post("/webhooks/outline/" + originalRoute.route(), headers, body)
                         .expectStatus()
                         .isAccepted()
-                        .expectBody(Void.class));
+                        .expectBody(Void.class)));
         changing.commitAfter(receiving);
         receiving.get(10, TimeUnit.SECONDS);
 

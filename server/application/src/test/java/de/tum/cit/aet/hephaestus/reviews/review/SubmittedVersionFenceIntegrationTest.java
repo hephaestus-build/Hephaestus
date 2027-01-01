@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
 import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
@@ -103,14 +104,14 @@ class SubmittedVersionFenceIntegrationTest extends AbstractCheckAdmissionIntegra
         var commit = new CountDownLatch(1);
 
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            var write = executor.submit(() -> transactions.executeWithoutResult(status -> {
+            var write = executor.submit(OrganizationJobs.capture(() -> transactions.executeWithoutResult(status -> {
                 assertThat(guard.holdsEndedVersion(workspace, review)).isFalse();
                 held.countDown();
                 await(commit);
-            }));
+            })));
             try {
                 assertThat(held.await(10, TimeUnit.SECONDS)).isTrue();
-                var deletion = executor.submit(() -> end(version));
+                var deletion = executor.submit(OrganizationJobs.capture(() -> end(version)));
                 assertThatThrownBy(() -> deletion.get(3, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
                 commit.countDown();
                 write.get(10, TimeUnit.SECONDS);
@@ -131,14 +132,15 @@ class SubmittedVersionFenceIntegrationTest extends AbstractCheckAdmissionIntegra
         var commit = new CountDownLatch(1);
 
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            var deletion = executor.submit(() -> ownerTransactions.executeWithoutResult(status -> {
-                end(version);
-                deleted.countDown();
-                await(commit);
-            }));
+            var deletion =
+                    executor.submit(OrganizationJobs.capture(() -> ownerTransactions.executeWithoutResult(status -> {
+                        end(version);
+                        deleted.countDown();
+                        await(commit);
+                    })));
             try {
                 assertThat(deleted.await(10, TimeUnit.SECONDS)).isTrue();
-                var write = executor.submit(() -> ended(review));
+                var write = executor.submit(OrganizationJobs.captureCall(() -> ended(review)));
                 assertThatThrownBy(() -> write.get(3, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
                 commit.countDown();
                 deletion.get(10, TimeUnit.SECONDS);

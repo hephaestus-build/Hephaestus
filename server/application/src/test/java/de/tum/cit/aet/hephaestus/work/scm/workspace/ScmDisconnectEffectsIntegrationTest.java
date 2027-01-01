@@ -146,6 +146,7 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
             "commit_contributor",
             "commit_file_change",
             "commit_identity_resolution",
+            "item_connection",
             "item_event");
 
     private static Map<Erased, Set<String>> gitHubTables() {

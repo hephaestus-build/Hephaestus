@@ -575,8 +575,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(catchThrowable(() -> trials.get(workspaceId, request.review().getId(), admin)))
                 .isInstanceOf(EntityNotFoundException.class);
         // The report stays after its source no longer shows the work.
-        fixtureRows.queryForList(
-                "SELECT item_end(workspace_id, id, now()) FROM item WHERE workspace_id = ?", workspaceId);
+        fixtureRows.update("UPDATE item SET removed_at = now() WHERE workspace_id = ?", workspaceId);
         var loaded = trials.get(workspaceId, ofAnother, admin);
         assertThat(trials.forClient(workspaceId, loaded, admin).mayReadDetail()).isTrue();
         assertThat(catchThrowable(() -> trials.forClient(workspaceId, loaded, person)))

@@ -64,7 +64,7 @@ public class MonitoredPullRequestData {
         String server = "https://gitlab.example.test";
         WorkspaceTestFixtures.connectGitLab(connections, seed.workspace(), server);
         var connection = connections.findByWorkspaceId(seed.workspace().getId()).stream()
-                .filter(found -> found.getKind() == IntegrationKind.GITLAB)
+                .filter(found -> found.getKind().equals(IntegrationKind.GITLAB))
                 .findFirst()
                 .orElseThrow();
         return of(seed, IdentityProviderType.GITLAB, server, connection.getId());

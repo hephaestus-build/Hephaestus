@@ -229,9 +229,9 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
             assertThat(WorkspaceTestFixtures.organizationOf(
                             workspaces.findById(own).orElseThrow()))
                     .isNull();
-            CompletableFuture.runAsync(() -> organization
+            CompletableFuture.runAsync(OrganizationJobs.capture(() -> organization
                             .bind()
-                            .run(() -> inWorkspace(own, () -> roots.linkOrganization(own, connection, stored))))
+                            .run(() -> inWorkspace(own, () -> roots.linkOrganization(own, connection, stored)))))
                     .join();
 
             assertThat(roots.linkOrganization(own, connection, other)).isFalse();

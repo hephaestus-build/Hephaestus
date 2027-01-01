@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitH
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.groupdetail.ProductItemDirectoryQuery;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
@@ -332,8 +333,8 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
                     .thenReturn(gitHubClient(held));
 
         try (var threads = Executors.newSingleThreadExecutor()) {
-            Future<?> add = threads.submit(
-                    () -> monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), connectionId, path));
+            Future<?> add = threads.submit(OrganizationJobs.capture(
+                    () -> monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), connectionId, path)));
             try {
                 assertThat(asked.await(20, SECONDS))
                         .as("the Add's lookup reached the provider transport")

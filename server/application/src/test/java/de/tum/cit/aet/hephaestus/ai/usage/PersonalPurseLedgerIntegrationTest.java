@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.ai.adapter.AgentPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.ai.metrics.AgentMetrics;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -349,7 +350,7 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
                                 String.class))
                         .isEqualTo("INSTALLATION"));
         var removal = CompletableFuture.runAsync(
-                () -> transactions.executeWithoutResult(tx -> store.erase(selection, scope)),
+                OrganizationJobs.capture(() -> transactions.executeWithoutResult(tx -> store.erase(selection, scope))),
                 Thread::startVirtualThread);
         recovery.commitAfter(removal, () -> assertThat(removal).isNotDone());
         removal.get(20, TimeUnit.SECONDS);

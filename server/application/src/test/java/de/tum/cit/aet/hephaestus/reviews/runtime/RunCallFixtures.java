@@ -28,11 +28,11 @@ public final class RunCallFixtures {
                     'detail',jsonb_build_object('id',repeat('b',64),'digest',repeat('a',64)))))
                 """, workspace, run, step, key);
         owner.update("""
-                INSERT INTO llm_usage_event(id,workspace_id,job_type,source_type,source_id,review_id,model_kind,model,
+                INSERT INTO llm_usage_event(id,organization_id,workspace_id,job_type,source_type,source_id,review_id,model_kind,model,
                     started_at,dispatched_at,ended_at,occurred_at,runtime_call,runtime_attempt)
-                VALUES (?,?,'RUNTIME_REVIEW','REVIEW_JOB',?,?,'CHAT','test-model',now(),now(),now(),now(),?,
+                VALUES (?,(SELECT organization_id FROM workspace WHERE id=?),?,'RUNTIME_REVIEW','REVIEW_JOB',?,?,'CHAT','test-model',now(),now(),now(),now(),?,
                     '{"end":"usable"}')
-                """, call, workspace, run, review, key);
+                """, call, workspace, workspace, run, review, key);
         return call;
     }
 }

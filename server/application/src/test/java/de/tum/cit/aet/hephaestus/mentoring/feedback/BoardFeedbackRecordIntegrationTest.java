@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionWoken;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.review.AbstractCheckAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
@@ -171,17 +172,18 @@ class BoardFeedbackRecordIntegrationTest extends AbstractCheckAdmissionIntegrati
         var commit = new CountDownLatch(1);
 
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            var first = executor.submit(() -> record(port -> {
+            var first = executor.submit(OrganizationJobs.capture(() -> record(port -> {
                 port.delivered(workspace, same);
                 port.delivered(workspace, other);
                 written.countDown();
                 await(commit);
-            }));
+            })));
             try {
                 assertThat(written.await(10, TimeUnit.SECONDS)).isTrue();
-                var repeat = executor.submit(() -> record(port -> port.delivered(workspace, same)));
-                var conflict =
-                        executor.submit(() -> record(port -> port.withheld(workspace, other, Cause.NOT_ADMITTED)));
+                var repeat = executor.submit(
+                        OrganizationJobs.capture(() -> record(port -> port.delivered(workspace, same))));
+                var conflict = executor.submit(OrganizationJobs.capture(
+                        () -> record(port -> port.withheld(workspace, other, Cause.NOT_ADMITTED))));
                 assertThatThrownBy(() -> repeat.get(3, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
                 commit.countDown();
                 first.get(10, TimeUnit.SECONDS);

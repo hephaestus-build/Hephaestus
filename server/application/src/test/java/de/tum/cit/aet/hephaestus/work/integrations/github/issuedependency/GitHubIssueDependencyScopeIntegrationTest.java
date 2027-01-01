@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
+import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
@@ -60,7 +61,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import reactor.core.publisher.Mono;
 
-class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
+class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest implements ServiceWorkspace {
     @Autowired
     private WorkspaceSyncStates syncStates;
 
@@ -112,6 +113,12 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
     private IdentityProvider github;
     private IdentityProvider gitlab;
     private Workspace workspace;
+
+    @Override
+    public long serviceWorkspaceId() {
+        return workspace.getId();
+    }
+
     private String owner;
     private long nativeId;
 

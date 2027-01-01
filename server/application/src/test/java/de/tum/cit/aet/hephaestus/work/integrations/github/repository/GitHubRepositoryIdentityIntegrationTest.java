@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -256,12 +257,12 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
             var removal = HeldTransaction.holdIn(
                     transactions, jdbc, () -> unusedRepositories.lockForRemoval(List.of(stored)));
             var delivery = CompletableFuture.runAsync(
-                    () -> TestEventAttempt.handleIn(
+                    OrganizationJobs.capture(() -> TestEventAttempt.handleIn(
                             monitor.getWorkspaceId(),
                             monitor.getConnectionId(),
                             handler,
                             deletedFor(installation),
-                            new TestEventAttempt(observations.databaseTime(), transactions, false)),
+                            new TestEventAttempt(observations.databaseTime(), transactions, false))),
                     executor);
             removal.commitAfter(delivery, () -> {
                 assertThat(delivery).isNotDone();
