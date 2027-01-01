@@ -101,16 +101,16 @@ void test("the design reviewer requires the frame pixels before it judges the de
 			tools: [{ function: { name: tool } }],
 			messages: [
 				{ role: "user", content: prompt },
-				...(pixels
-					? [
+				...(pixels === undefined
+					? []
+					: [
 							{
 								role: "user",
 								content: [
-									{ type: "image_url", image_url: { url: "data:image/png;base64," + pixels } },
+									{ type: "image_url", image_url: { url: `data:image/png;base64,${pixels}` } },
 								],
 							},
-						]
-					: []),
+						]),
 			],
 		}).body;
 	const open = answer("open");
