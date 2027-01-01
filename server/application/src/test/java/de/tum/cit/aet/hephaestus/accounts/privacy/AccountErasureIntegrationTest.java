@@ -678,39 +678,19 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 INSERT INTO slack.message (workspace_id,slack_team_id,slack_channel_id,slack_ts,author_account_id,text)
                 VALUES (?,'T1','C1','1795680000.000001',?,'Own message') RETURNING id
                 """, Long.class, workspace, person));
-        long grant = Objects.requireNonNull(jdbc.queryForObject("""
-                INSERT INTO slack.personal_context_grant
-                    (workspace_id,account_id,connection_id,team_id,slack_user_id,generation,terms_version,granted_at)
-                VALUES (?,?,?,'T1','UTARGET',1,1,now()) RETURNING id
-                """, Long.class, workspace, person, connection));
+        jdbc.update("""
+                INSERT INTO slack.direct_message_grant
+                    (workspace_id,account_id,connection_id,slack_user_id,granted_at)
+                VALUES (?,?,?,'UTARGET',now())
+                """, workspace, person, connection);
 
         var id = personData.preview(operator, person, List.of()).request().getId();
         personData.requestErasure(id, operator, true, false);
         var paused = pauseAfterStore(id, "slack_message");
         var done = PersonDataStoreReceipt.read(mapper, paused.getCompletedJson());
-        assertThat(done).doesNotContainKeys("slack_thread", "slack_personal_context_grant");
+        assertThat(done).doesNotContainKeys("slack_thread", "slack_direct_message_grant");
         var receipt = Objects.requireNonNull(done.get("slack_message"));
         assertThat(receipt.count()).isOne();
-
-        // The previous catalog wrote these keys. Its message step committed, and the grant is still pending.
-        var frozen = mapper.readValue(Objects.requireNonNull(paused.getSelectionsJson()), ObjectNode.class);
-        var oldKeys = mapper.readTree("""
-                {
-                    "slack_message":{"rows":[{"columns":{"id":"%d"}}]},
-                    "slack_thread":{"rows":[]},
-                    "slack_personal_context_grant":{"rows":[{"columns":{"id":"%d"}}]},
-                    "slack_participant_consent":{"rows":[]},
-                    "slack_channel_consent_event":{"rows":[]},
-                    "slack_monitored_channel":{"rows":[]}
-                }
-                """.formatted(message, grant));
-        for (var name : oldKeys.propertyNames()) {
-            assertThat(frozen.path(name).path("rows"))
-                    .as(name)
-                    .isEqualTo(oldKeys.path(name).path("rows"));
-            frozen.set(name, oldKeys.path(name));
-        }
-        jdbc.update("UPDATE person_data_request SET selections_json=? WHERE id=?", frozen.toString(), id);
 
         personData.run(id);
         var request = personData.get(id).request();
@@ -723,11 +703,14 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                         "slack_participant_consent",
                         "slack_channel_consent_event",
                         "slack_monitored_channel");
-        assertThat(Objects.requireNonNull(receipts.get("slack_personal_context_grant"))
+        assertThat(Objects.requireNonNull(receipts.get("slack_direct_message_grant"))
                         .count())
                 .isOne();
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM slack.personal_context_grant WHERE id=?", Long.class, grant))
+                        "SELECT count(*) FROM slack.direct_message_grant WHERE workspace_id=? AND account_id=?",
+                        Long.class,
+                        workspace,
+                        person))
                 .isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM slack.message WHERE id=?", Long.class, message))
                 .isZero();

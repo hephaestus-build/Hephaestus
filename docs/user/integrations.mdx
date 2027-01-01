@@ -17,7 +17,7 @@ This table lists where Hephaestus reads work, and the Chrome extension.
 | --- | --- | --- |
 | [GitHub](./workspace#create-a-workspace) | Reviews of pull requests, issues and code | Today, if your instance operator set up a GitHub App |
 | [GitLab](./workspace#create-a-workspace) | Reviews of merge requests, issues and code | Today, if your instance operator turned it on |
-| [Slack](#connect-slack) | Questions about team practices in direct messages, and monitored channels | Today, if your instance operator turned it on |
+| [Slack](#connect-slack) | Personal conversations in direct messages and shared answers in monitored channels | Today, if your instance operator turned it on |
 | [Outline](#connect-outline) | Reading of selected collections | Today, if your instance operator turned it on |
 | [Figma and FigJam](#connect-figma) | Open designs, boards, comments and versions in Work | When your administrator sets up a Figma app |
 | [Chrome extension](./browser-extension) | Review requests and links to comments for you on GitHub and GitLab | Today, if your instance allows it |
@@ -110,7 +110,7 @@ You can delete it in the plugin. Otherwise the history period applies.
 Your instance operator turns on Slack and Outline for the whole instance.
 If **Integrations** does not list **Slack** or **Outline**, ask your instance operator to turn it on.
 
-A Slack connection lets each member send Hephaestus direct messages.
+Members can [ask Hephaestus in Slack](./ask-hephaestus#use-hephaestus-in-slack) in a direct message or by mentioning it in a monitored channel.
 To do so, a member also connects their own Slack account in [their settings](./user-settings#connected-accounts).
 Hephaestus stores no channel message until you activate the channel.
 Each member decides if Hephaestus uses their messages in monitored channels, as [Slack messages](./user-settings#slack) describes.
@@ -140,6 +140,10 @@ Slack returns you to Hephaestus, and the page shows **Connected**.
 Finish the connection in the same browser where you started it.
 
 ## Monitor a Slack channel
+
+Hephaestus needs a review model to answer in shared threads.
+If the activation dialog says it cannot answer yet, open [AI models](./ai-models) and choose a model for **Practice reviews**.
+Direct messages use the model for **Ask Hephaestus**.
 
 1. On the **Slack** page, select **Add channels**.
 2. Select the channels, then select the **Add** button, for example **Add 2 channels**.
@@ -292,7 +296,7 @@ The page shows when erasure is in progress. Wait until it ends before you reconn
 | --- | --- | --- | --- |
 | GitHub | The issues, pull requests, comments and commits. The followed repositories and who can read them. Teams, memberships and activity from this connection. | The GitHub App installation, if the workspace uses the app | For a token-managed workspace, revoke the token in GitHub. |
 | GitLab | The issues, merge requests, comments and commits. The followed projects and who can read them. Groups, memberships and activity from this connection. | The group webhook, or the webhook of each project. The access token, if it is a group or project access token that no other workspace uses. | Revoke any other access token in GitLab, if no other workspace uses it. The dialog says if you need to. |
-| Slack | Stored messages and threads. The list of monitored channels. Every question from Slack and its answer. Each person's permission to use their personal context in Slack. | The bot token, if no other Hephaestus workspace uses the same Slack workspace | Remove the Hephaestus app in Slack if no other workspace uses it. |
+| Slack | Stored messages and threads. The list of monitored channels. Every question from Slack and its answer. Each person's permission for Hephaestus to message them first in Slack. | The bot token, if no other Hephaestus workspace uses the same Slack workspace | Remove the Hephaestus app in Slack if no other workspace uses it. |
 | Outline | Mirrored documents and the list of collections | The webhook subscription | Revoke the API key in Outline. |
 
 Hephaestus also erases the practice results and the feedback that came from this data.

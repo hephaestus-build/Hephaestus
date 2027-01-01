@@ -82,6 +82,11 @@ public record SlackConfig(
         return Optional.of(new PersonSourceNamespace(kind.name(), PersonSourceNamespace.SLACK_URL));
     }
 
+    @Override
+    public Optional<String> linkOrigin(IntegrationKind kind) {
+        return teamUrl == null ? sourceOrigin(kind) : Optional.of(teamUrl);
+    }
+
     /** Slack gives each team a subdomain. */
     @Override
     public Set<String> linkHosts() {

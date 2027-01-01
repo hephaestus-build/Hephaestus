@@ -5,7 +5,8 @@ import { loginProvider } from "@/integrations/login";
 import {
 	getSlackUserPreferencesOptions,
 	getSlackUserPreferencesQueryKey,
-	revokeSlackPersonalContextMutation,
+	allowSlackDirectMessagesMutation,
+	stopSlackDirectMessagesMutation,
 	updateSlackUserPreferencesMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { SlackUserPreferences, WorkspaceSlackPreferences } from "@/api/types.gen";
@@ -22,8 +23,8 @@ import { useConnectedAccounts } from "./use-connected-accounts";
 
 /** Every Slack preference write, whichever workspace it changes. */
 const SLACK_PREFERENCE_WRITE_KEY = ["updateSlackUserPreferences"];
-/** Every withdrawal of a personal-context grant, whichever workspace it changes. */
-const SLACK_CONTEXT_WRITE_KEY = ["slackPersonalContext"];
+/** Permission to message first, whichever workspace it changes. */
+const SLACK_DIRECT_WRITE_KEY = ["slackDirectMessages"];
 
 /**
  * The Slack preferences with one workspace's row changed. A write puts in only the choice it saved: its
@@ -44,32 +45,11 @@ function withSlackChange(
 /** Without its revision, no choice of a workspace can be turned on until a read supplies the next one. */
 const NO_SLACK_REVISION = { bindingRevision: undefined };
 
-/** The Slack preferences after a withdrawn grant, which the server answers with no body. */
-function withoutSlackGrant(
-	current: SlackUserPreferences,
-	workspaceSlug: string,
-): SlackUserPreferences {
-	const { workspaces } = withSlackChange(current, workspaceSlug, NO_SLACK_REVISION);
-	return {
-		workspaces: workspaces.map((workspace) =>
-			workspace.workspaceSlug === workspaceSlug
-				? {
-						...workspace,
-						personalContext: {
-							granted: false,
-							termsVersion: workspace.personalContext.termsVersion,
-						},
-					}
-				: workspace,
-		),
-	};
-}
-
 function slackPreferenceWorkspaceOf(variables: unknown): string | undefined {
 	return pathString(variables, "workspaceSlug");
 }
 
-/** What Hephaestus may read of the person's Slack messages, for each workspace. */
+/** What Hephaestus may read and when it may send a direct message in each workspace. */
 export function useSlackPreferences(returnTo: string): SlackPreferencesSectionProps {
 	const queryClient = useQueryClient();
 	const { linkAccount } = useAuth();
@@ -135,11 +115,9 @@ export function useSlackPreferences(returnTo: string): SlackPreferencesSectionPr
 		slackPreferenceWorkspaceOf,
 	);
 
-	const [slackContextErrors, setSlackContextErrors] = useState<ReadonlyMap<string, unknown>>(
-		new Map(),
-	);
-	const settleSlackContext = (workspaceSlug: string, error?: unknown) => {
-		setSlackContextErrors((current) => {
+	const [directErrors, setDirectErrors] = useState<ReadonlyMap<string, unknown>>(new Map());
+	const settleDirect = (workspaceSlug: string, error?: unknown) => {
+		setDirectErrors((current) => {
 			const next = new Map(current);
 			if (error === undefined) {
 				next.delete(workspaceSlug);
@@ -149,37 +127,54 @@ export function useSlackPreferences(returnTo: string): SlackPreferencesSectionPr
 			return next;
 		});
 	};
-	const revokeSlackContextMutation = useMutation({
-		...filedUnder(SLACK_CONTEXT_WRITE_KEY, revokeSlackPersonalContextMutation()),
-		retry: false,
-		onMutate: ({ path }) => {
-			markSlackConflict(path.workspaceSlug, false);
-			settleSlackContext(path.workspaceSlug);
-		},
-		// The grant is gone, whatever the read after it does.
-		onSuccess: async (_answer, { path }) => {
-			queryClient.setQueryData<SlackUserPreferences>(
-				slackPreferencesQueryKey,
-				(current) => current && withoutSlackGrant(current, path.workspaceSlug),
-			);
-			// The field goes with the grant, so the answer shows here.
-			toast.success("Your personal context in Slack DMs is off.");
+	const saving = ({ path }: { path: { workspaceSlug: string } }) => {
+		markSlackConflict(path.workspaceSlug, false);
+		settleDirect(path.workspaceSlug);
+	};
+	const saved = (workspaceSlug: string, directMessagesAllowed: boolean) => {
+		queryClient.setQueryData<SlackUserPreferences>(
+			slackPreferencesQueryKey,
+			(current) =>
+				current &&
+				withSlackChange(current, workspaceSlug, {
+					directMessagesAllowed,
+					...NO_SLACK_REVISION,
+				}),
+		);
+		void refreshSlackPreferences();
+	};
+	const failed = async (error: unknown, { path }: { path: { workspaceSlug: string } }) => {
+		if (problemStatusOf(error) === 409) {
+			await reloadAfterSlackConflict(path.workspaceSlug);
+			return;
+		}
+		settleDirect(path.workspaceSlug, error);
+		if (problemStatusOf(error) === 404) {
 			await refreshSlackPreferences();
-		},
-		onError: async (error, { path }) => {
-			settleSlackContext(path.workspaceSlug, error);
-			if (problemStatusOf(error) === 404) {
-				await refreshSlackPreferences();
-			}
-		},
+		}
+	};
+	const allowDirect = useMutation({
+		...filedUnder(SLACK_DIRECT_WRITE_KEY, allowSlackDirectMessagesMutation()),
+		retry: false,
+		onMutate: saving,
+		onSuccess: ({ directMessagesAllowed }, { path }) =>
+			saved(path.workspaceSlug, directMessagesAllowed),
+		onError: failed,
 	});
-	const slackContextPendingSlugs = usePendingMutationIds(
-		SLACK_CONTEXT_WRITE_KEY,
+	const stopDirect = useMutation({
+		...filedUnder(SLACK_DIRECT_WRITE_KEY, stopSlackDirectMessagesMutation()),
+		retry: false,
+		onMutate: saving,
+		onSuccess: (_answer, { path }) => saved(path.workspaceSlug, false),
+		onError: failed,
+	});
+	const directPendingSlugs = usePendingMutationIds(
+		SLACK_DIRECT_WRITE_KEY,
 		slackPreferenceWorkspaceOf,
 	);
-	const slackContextWriting = (workspaceSlug: string) =>
+	const directWriting = (workspaceSlug: string) =>
 		queryClient.isMutating({
-			mutationKey: SLACK_CONTEXT_WRITE_KEY,
+			mutationKey: SLACK_DIRECT_WRITE_KEY,
 			predicate: ({ state }) => slackPreferenceWorkspaceOf(state.variables) === workspaceSlug,
 		}) > 0;
 
@@ -227,13 +222,19 @@ export function useSlackPreferences(returnTo: string): SlackPreferencesSectionPr
 			}
 		},
 		updatingWorkspaceSlugs: updatingSlackWorkspaceSlugs,
-		onRevokePersonalContext: (workspaceSlug) => {
-			if (!slackContextWriting(workspaceSlug)) {
-				revokeSlackContextMutation.mutate({ path: { workspaceSlug } });
+		onToggleDirectMessages: (workspaceSlug, allowed, bindingRevision) => {
+			if (directWriting(workspaceSlug)) {
+				return;
+			}
+			const path = { workspaceSlug };
+			if (!allowed) {
+				stopDirect.mutate({ path });
+			} else if (hasText(bindingRevision)) {
+				allowDirect.mutate({ path, body: { bindingRevision } });
 			}
 		},
-		personalContextPendingSlugs: slackContextPendingSlugs,
-		personalContextErrors: slackContextErrors,
+		directMessagesPendingSlugs: directPendingSlugs,
+		directMessagesErrors: directErrors,
 		state:
 			linkedIdentitiesQuery.isPending || identityProvidersQuery.isPending
 				? { status: "loading" }

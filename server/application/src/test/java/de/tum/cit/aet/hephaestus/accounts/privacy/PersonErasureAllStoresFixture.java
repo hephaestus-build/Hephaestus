@@ -370,21 +370,15 @@ final class PersonErasureAllStoresFixture {
                 "guest",
                 false);
         row(
-                "slack.personal_context_grant",
+                "slack.direct_message_grant",
                 "workspace_id",
                 workspace,
                 "account_id",
                 account,
                 "connection_id",
                 connection,
-                "team_id",
-                "T1",
                 "slack_user_id",
                 "UTARGET",
-                "generation",
-                1,
-                "terms_version",
-                1,
                 "granted_at",
                 now);
         row(

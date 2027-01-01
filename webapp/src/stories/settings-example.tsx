@@ -252,7 +252,7 @@ const PANES = {
 						slackTeamName: "orbit-labs",
 						channelMessagesAllowed: true,
 						activeMonitoredChannelCount: 2,
-						personalContext: { granted: false, termsVersion: 1 },
+						directMessagesAllowed: false,
 						removed: false,
 						slackAccountConnected: true,
 						bindingRevision: "revision-1",
@@ -262,7 +262,7 @@ const PANES = {
 				canConnectSlack
 				onConnectSlack={fn()}
 				onToggleChannelMessages={fn()}
-				onRevokePersonalContext={fn()}
+				onToggleDirectMessages={fn()}
 			/>
 			<Stateful<boolean> initial={false}>
 				{(participates, setParticipates) => (

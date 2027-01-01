@@ -22,7 +22,7 @@ const MEMBER_MAY = [
 	`DELETE ${HERE}/mentor/notes/{id}`,
 	`DELETE ${HERE}/mentoring-plans/{planId}/contact`,
 	`DELETE ${HERE}/practices/feedback/{feedbackId}/response`,
-	`DELETE ${HERE}/slack/me/personal-context`,
+	`DELETE ${HERE}/slack/me/direct-messages`,
 	`PATCH ${HERE}/conversation/turns/{turnId}/status`,
 	`PATCH ${HERE}/conversations/{id}`,
 	`PATCH ${HERE}/slack/me/preferences`,
@@ -42,7 +42,7 @@ const MEMBER_MAY = [
 	`PUT ${HERE}/practices/feedback/{feedbackId}/response`,
 	`PUT ${HERE}/practices/items/{itemId}/feedback-plan/sends/{sendKey}/posted`,
 	`PUT ${HERE}/practices/items/{itemId}/feedback-plan/sends/{sendKey}/removal`,
-	`PUT ${HERE}/slack/me/personal-context`,
+	`PUT ${HERE}/slack/me/direct-messages`,
 ];
 
 /** What an admin of the workspace may not change, because it is for its owner. */

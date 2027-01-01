@@ -85,7 +85,7 @@ export const WITHOUT_A_ROW: Reasons = {
 		"slack.message",
 		"slack.channel",
 		"slack.participant_consent",
-		"slack.personal_context_grant",
+		"slack.direct_message_grant",
 		"slack.thread",
 	],
 	"Neither of the two people, nor an admin, does in this run what writes it.": [

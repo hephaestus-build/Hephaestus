@@ -53,7 +53,23 @@ interface ItemNewsRepository extends Repository<ItemNews, ItemNews.Id> {
             @Param("cause") String cause,
             @Param("id") UUID id);
 
-    record Question(String cause, @Nullable UUID firstDelivery) {}
+    record Question(
+            String cause,
+            @Nullable UUID firstDelivery,
+            @Nullable String refusedCall) {}
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying
+    @NativeQuery("""
+            UPDATE item_news SET refused_reply_call=:call
+            WHERE workspace_id=:workspace AND item_id=:item AND delivery_id=:id
+              AND decided_at IS NULL AND refused_reply_call IS NULL
+            """)
+    int refuse(
+            @Param("workspace") long workspace,
+            @Param("item") long item,
+            @Param("id") UUID id,
+            @Param("call") String call);
 
     @Transactional(propagation = Propagation.MANDATORY)
     @NativeQuery("""
@@ -65,7 +81,7 @@ interface ItemNewsRepository extends Repository<ItemNews, ItemNews.Id> {
                     AND prior.delivery->>'message'=n.delivery->>'message'
                     AND prior.delivery->>'effect' IN ('TURN','CLARIFY','RECHECK')
                 ORDER BY prior.n LIMIT 1
-            )
+            ), n.refused_reply_call
             FROM item_news n WHERE n.workspace_id=:workspace AND n.item_id=:item AND n.delivery_id=:id
             AND CAST(n.delivery->>'connection' AS bigint)=:connection AND n.delivery->>'message'=:message
             AND n.delivery->>'thread'=:thread AND n.delivery->>'version'=:version

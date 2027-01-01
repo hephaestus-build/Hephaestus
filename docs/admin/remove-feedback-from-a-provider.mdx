@@ -202,53 +202,39 @@ These are answers of every person in the workspace.
 With the default conversation retention, they can be up to 400 days old.
 The channel erasure does not delete replies that Hephaestus sent in Slack direct messages (DMs).
 
-Only replies from before the first upgrade to 1.0.0-rc.30 or later can repeat a channel message.
-Since that upgrade, a Slack answer reads no channel messages.
-It cannot use answers from before the upgrade.
-It reads only the Slack part of the person's conversation, the workspace's practices and the workspace's name.
-If the instance started with 1.0.0-rc.30 or later, skip this procedure.
+An answer in a personal conversation can use a decision from a connected channel.
+If you must remove copies of the decision, check direct messages that contain an answer from Hephaestus.
+A delivery record gives the destination. It does not show which channel the answer used.
 
-Hephaestus did not record which channel an answer used.
-The query lists the kept locations of replies across the workspace, from the first activation of the channel until the upgrade.
-A location without a time is always in the list.
-The query changes no data and returns no message text.
-
-1. In `psql`, set `workspace_id` to the workspace ID and `channel_id` to the Slack channel ID.
-   The Hephaestus server uses `Europe/Berlin` for the database session that runs the upgrade.
-   If your upgrade used a different time zone, replace `Europe/Berlin` with that zone.
-2. Run this query.
+1. Before you disconnect Slack, use an authorized database session for the workspace.
+   Set `workspace_id` and `channel_id` in `psql`. Use the Slack channel ID for `channel_id`.
+2. Find the replies that Hephaestus sent or tried to send since the channel was first active.
+   The query returns no message text.
+   If the activation record is gone, it includes all remaining deliveries.
 
    ```sql
-   SELECT sent.at, l.locator
-   FROM feedback_copy_location l
-   CROSS JOIN LATERAL (
-     SELECT to_timestamp(substring(l.locator FROM '(?:/|[?]after=)([0-9]{10})[.][0-9]+')::double precision) AS at
-   ) sent
-   WHERE l.workspace_id = :'workspace_id'::bigint
-     AND l.recorded_at IS NULL
-     AND starts_with(l.locator, 'slack:')
-     AND (sent.at IS NULL OR (
-       sent.at >= (
-         SELECT min(e.created_at) FROM slack.channel_consent_event e
-         WHERE e.workspace_id = l.workspace_id AND e.slack_channel_id = :'channel_id' AND e.to_state = 'ACTIVE')
-       AND sent.at < (
-         SELECT dateexecuted AT TIME ZONE 'Europe/Berlin' FROM databasechangelog WHERE id = '1797447118456-1')))
-   ORDER BY sent.at;
+   SELECT d.connection_id, d.channel, p.native_id AS question_ts,
+          d.native_id AS answer_ts, d.state
+   FROM personal_message_delivery d
+   JOIN personal_message_place p
+     ON (p.organization_id, p.workspace_id, p.account_id, p.connection_id, p.channel, p.id)
+      = (d.organization_id, d.workspace_id, d.account_id, d.connection_id, d.channel, d.place_id)
+   JOIN connection c ON c.workspace_id = d.workspace_id AND c.id = d.connection_id
+   WHERE d.workspace_id = :'workspace_id'::bigint AND c.kind = 'SLACK'
+     AND d.state IN ('confirmed', 'sending')
+     AND d.updated_at >= COALESCE((
+       SELECT min(e.created_at) FROM slack.channel_consent_event e
+       WHERE e.workspace_id = d.workspace_id
+         AND e.slack_channel_id = :'channel_id' AND e.to_state = 'ACTIVE'
+     ), '-infinity'::timestamptz)
+   ORDER BY d.updated_at;
    ```
 
-   An empty result does not prove that Slack has no copies.
-   If the result is empty, check for an `ACTIVE` event for this workspace and channel in `slack.channel_consent_event`.
-   Check that `SELECT dateexecuted FROM databasechangelog WHERE id = '1797447118456-1'` returns one row.
-   Without either date, the query returns only locations without a time.
-3. If the locator contains `?after=`, search the DM it names and its threads after the question timestamp.
-   Hephaestus recorded the DM but has no reply timestamp.
-   Slack might never have received the reply.
-   If Hephaestus saved neither the DM nor the reply timestamp, the query cannot list the reply.
-4. For `&dm=unrecorded` or `slack:conversation/`, use the locator rules in steps 10 and 11 of [Find every copy](#find-every-copy).
-   The erasure dialog applies only to a person's erasure.
-   For each reply you find, check the question ID in the metadata as step 9 describes.
-5. Read only enough of each reply to decide whether it repeats a channel message.
-6. If it does, use the Slack API in [Delete each copy](#delete-each-copy) to delete it.
-   Check the result as steps 3 and 4 describe.
-7. Record the locator, decision and result in the restricted incident record.
-   Do not copy the message text.
+3. Check each direct message that you are authorized to inspect. Use the channel and answer timestamp to find the reply.
+   If the answer timestamp is missing, check the messages after the question and its thread.
+   Make sure the app sent the reply before you delete it.
+4. If the reply repeats the decision, use the Slack API in [Delete each copy](#delete-each-copy).
+   Check the result and record the location and outcome in the restricted incident record. Do not copy the text.
+
+An empty result does not prove that Slack has no copies.
+For example, the query cannot find a delivery after Hephaestus removed its location.

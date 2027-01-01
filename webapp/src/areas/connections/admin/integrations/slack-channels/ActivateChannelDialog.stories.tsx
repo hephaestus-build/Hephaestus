@@ -47,12 +47,13 @@ const meta = preview.meta({
 	parameters: { docs: isolatedDocs, layout: "centered" },
 	args: {
 		channel,
+		reviewModel: "ready",
 		onOpenChange: fn(),
 		onConfirm: fn(),
 	},
 });
 
-/** Open — the three consequences are spelled out and confirming reports the channel back. */
+/** Open — the consequences are spelled out and confirming reports the channel back. */
 export const Open = meta.story({
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("dialog"));
@@ -102,5 +103,31 @@ export const Retry = meta.story({
 
 		await userEvent.click(dialog.getByRole("button", { name: /^retry activation$/iu }));
 		await expect(args.onConfirm).toHaveBeenCalledWith({ ...channel, consent: "failed" });
+	},
+});
+
+export const MissingModel = meta.story({
+	args: { reviewModel: "missing" },
+	play: async () => {
+		const dialog = within(await screen.findByRole("dialog"));
+		dialog.getByText(/can’t answer in this channel yet/iu);
+		dialog.getByText(/choose a model for Practice reviews/iu);
+		await expect(dialog.getByRole("button", { name: /activate monitoring/iu })).toBeEnabled();
+	},
+});
+
+export const CheckingModel = meta.story({
+	args: { reviewModel: "loading" },
+	play: async () => {
+		const dialog = within(await screen.findByRole("dialog"));
+		await expect(dialog.getByRole("button", { name: /activate monitoring/iu })).toBeDisabled();
+	},
+});
+
+export const ModelCheckFailed = meta.story({
+	args: { reviewModel: "unknown" },
+	play: async () => {
+		const dialog = within(await screen.findByRole("dialog"));
+		dialog.getByText(/couldn’t check the review model/iu);
 	},
 });

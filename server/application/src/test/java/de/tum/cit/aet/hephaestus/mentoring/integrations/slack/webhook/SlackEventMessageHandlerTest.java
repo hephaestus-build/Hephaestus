@@ -44,6 +44,9 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
     @Mock
     private SlackChannelJoinNoticeHandler joinNoticeHandler;
 
+    @Mock
+    private SlackQuestions questions;
+
     private SlackConversationDmMessageHandler dmHandler;
     private SlackAppHomeOpenedEventHandler appHomeHandler;
     private SlackMemberJoinedChannelEventHandler joinHandler;
@@ -53,7 +56,8 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
         dmHandler = new SlackConversationDmMessageHandler(
                 conversationService,
                 mock(StoredEvents.class),
-                JsonMapper.builder().build());
+                JsonMapper.builder().build(),
+                questions);
         appHomeHandler = new SlackAppHomeOpenedEventHandler(appHomeService);
         joinHandler = new SlackMemberJoinedChannelEventHandler(joinNoticeHandler);
     }
@@ -223,6 +227,7 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
 
         verify(conversationService)
                 .handleDelete(eq(new Receiver(42L, 1L)), eq("T1"), eq("D1"), eq("U1"), eq("100.2"), any());
+        verify(questions, never()).direct(any(), any(), any(), any());
     }
 
     @Test

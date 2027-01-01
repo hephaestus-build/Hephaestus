@@ -192,7 +192,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/slack/me/personal-context",
+		"operation": "DELETE /workspaces/{workspaceSlug}/slack/me/direct-messages",
 		"access": "internal"
 	},
 	{
@@ -2177,7 +2177,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "PUT /workspaces/{workspaceSlug}/slack/me/personal-context",
+		"operation": "PUT /workspaces/{workspaceSlug}/slack/me/direct-messages",
 		"access": "internal"
 	},
 	{

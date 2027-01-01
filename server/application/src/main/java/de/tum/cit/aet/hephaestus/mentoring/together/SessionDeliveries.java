@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
@@ -79,7 +80,20 @@ public class SessionDeliveries {
         });
     }
 
-    public record Question(String cause, Optional<UUID> firstDelivery) {}
+    public record Question(UUID id, String cause, Optional<UUID> firstDelivery, Optional<String> refusedCall) {
+        /** Transport can replay the first refusal. Only a different call is the model's next answer. */
+        public boolean refusedBefore(String call) {
+            return refusedCall
+                    .filter(previous -> !previous.equals(CanonicalDigest.sha256Hex(call)))
+                    .isPresent();
+        }
+    }
+
+    /** The caller holds the question until it has decided whether to send the answer. */
+    public void refused(long workspace, long item, UUID id, String call) {
+        if (news.refuse(workspace, item, id, CanonicalDigest.sha256Hex(call)) != 1)
+            throw new IllegalStateException("Question changed");
+    }
 
     public Optional<Question> question(
             long workspace,
@@ -90,7 +104,11 @@ public class SessionDeliveries {
             String thread,
             ProviderVersion version) {
         return news.question(workspace, item, id, connection, message.value(), thread, version.value())
-                .map(row -> new Question(row.cause(), Optional.ofNullable(row.firstDelivery())));
+                .map(row -> new Question(
+                        id,
+                        row.cause(),
+                        Optional.ofNullable(row.firstDelivery()),
+                        Optional.ofNullable(row.refusedCall())));
     }
 
     /** The Review holds the item and its question while admitting the request. */

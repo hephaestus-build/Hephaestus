@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixture
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -156,11 +157,14 @@ class SlackSyncTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldSkipMetadataWhenOnlyNewChannelsWait() {
+    void shouldReadMembershipBeforeHistoryWhenOnlyNewChannelsWait() {
         when(history.syncWorkspace(eq(REF), any(), any(), eq(true)))
                 .thenReturn(new WorkspaceSyncSummary(1, 1, 0, 0L, 1, false, 0));
         runner.sync(run(SyncRun.Pass.WAITING));
         verifyNoInteractions(metadata);
+        var order = inOrder(members, history);
+        order.verify(members).readWorkspace(eq(REF), any());
+        order.verify(history).syncWorkspace(eq(REF), any(), any(), eq(true));
         verify(handle).progress(eq(1), eq(1), any());
     }
 

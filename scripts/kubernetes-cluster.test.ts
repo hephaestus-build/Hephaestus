@@ -35,7 +35,6 @@ import {
 	restartedPods,
 	serversUseSlackFake,
 	slackTurnChecks,
-	loggedSlackRefusal,
 	signInApi,
 	signInPod,
 	statefulPods,
@@ -58,7 +57,7 @@ import {
 	type ReceivedCall,
 	slackDeliveryFailure,
 	type SlackTurnState,
-	slackReplyTs,
+	slackReceipt,
 	type SlackWatch,
 } from "./lib/slack-turn.ts";
 
@@ -806,9 +805,13 @@ await test("the drill reads what the Slack fake received, and the ts in the rece
 		],
 	);
 	assert.throws(() => receivedCalls('[{"method":1}]'), /method/u);
-	assert.equal(slackReplyTs("\n"), null, "the outbox has no receipt yet");
-	assert.equal(slackReplyTs('{"channelId":"D1","ts":"1.2","recipient":null}\n'), "1.2");
-	assert.throws(() => slackReplyTs('{"channelId":"D1"}'), /receipt ts/u);
+	assert.equal(slackReceipt("\n"), null);
+	const input = { place: "a04471eb-8996-4089-85da-931847e8c603", revision: "1700000000.000100" };
+	const requestId = `direct:${input.place}/${input.revision}`;
+	for (const ts of [null, "1700000001.000200"]) {
+		assert.deepEqual(slackReceipt(JSON.stringify({ ...input, ts })), { requestId, replyTs: ts });
+	}
+	assert.throws(() => slackReceipt(JSON.stringify(input)), /receipt ts/u);
 });
 
 const turn = (
@@ -914,15 +917,6 @@ await test("the drill's wait fails at once on a failed turn, and on a post that 
 		0,
 		"a refused post ends the wait before the server's record is read",
 	);
-});
-
-await test("the refusal must name the reply action even when the fake saw no post", () => {
-	const log = JSON.stringify({
-		context: { event: { name: "slack.write.refused" }, action: { id: "reply" } },
-	});
-	assert.equal(loggedSlackRefusal(`bad slack.write.refused\n${log}`, "reply"), true);
-	assert.equal(loggedSlackRefusal(log, "other"), false);
-	assert.equal(loggedSlackRefusal(log.replace("slack.write.refused", "unrelated"), "reply"), false);
 });
 
 await test("a failed Slack reply names each call and the outbox row, never a text, also when one read fails", async () => {

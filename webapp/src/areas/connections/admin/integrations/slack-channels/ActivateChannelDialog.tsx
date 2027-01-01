@@ -2,6 +2,7 @@ import { MegaphoneIcon } from "lucide-react";
 import { useState } from "react";
 
 import type { ConnectionChannel } from "@/api/types.gen";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -16,6 +17,7 @@ import {
 export interface ActivateChannelDialogProps {
 	/** Non-null drives the open state and names the channel being activated. */
 	channel: ConnectionChannel | null;
+	reviewModel: "ready" | "missing" | "loading" | "unknown";
 	onOpenChange: (open: boolean) => void;
 	/** Confirm activation. Resolves on success (dialog closes), rejects to keep it open. */
 	onConfirm: (channel: ConnectionChannel) => Promise<void> | void;
@@ -23,12 +25,13 @@ export interface ActivateChannelDialogProps {
 
 /**
  * Deliberate affirmative-consent step (a Dialog, not a Switch): activation posts a public
- * announcement and begins reading the channel, so the three consequences are enumerated
+ * announcement and begins reading the channel, so the consequences are enumerated
  * before the admin confirms. Also used for the retry flow when a FAILED channel needs a
  * second activation attempt.
  */
 export function ActivateChannelDialog({
 	channel,
+	reviewModel,
 	onOpenChange,
 	onConfirm,
 }: ActivateChannelDialogProps) {
@@ -88,14 +91,33 @@ export function ActivateChannelDialog({
 						including recent ones from before it.
 					</li>
 					<li>
-						<strong>Record practice observations with AI.</strong> They go to each author’s private
-						Practices page, never into the channel.
+						<strong>Keep practice feedback private.</strong> Each author can read it on their
+						Practices page.
 					</li>
 					<li>
 						Let any member <strong>opt out</strong> individually from the app’s Home tab.
 					</li>
 				</ul>
 
+				{reviewModel === "loading" && <p role="status">Checking the review model…</p>}
+				{reviewModel === "unknown" && (
+					<Alert variant="warning">
+						<AlertTitle>We couldn’t check the review model</AlertTitle>
+						<AlertDescription>
+							Check Practice reviews in AI models. Hephaestus needs a review model to answer
+							questions in this channel.
+						</AlertDescription>
+					</Alert>
+				)}
+				{reviewModel === "missing" && (
+					<Alert variant="warning">
+						<AlertTitle>Hephaestus can’t answer in this channel yet</AlertTitle>
+						<AlertDescription>
+							In AI models, choose a model for Practice reviews. Hephaestus uses it to answer
+							questions in shared threads.
+						</AlertDescription>
+					</Alert>
+				)}
 				<DialogFooter>
 					<DialogClose render={<Button variant="outline" disabled={submitting} />}>
 						Cancel
@@ -104,7 +126,7 @@ export function ActivateChannelDialog({
 						onClick={() => {
 							void confirm();
 						}}
-						disabled={submitting}
+						disabled={submitting || reviewModel === "loading"}
 					>
 						{submitting ? "Requesting…" : actionLabel}
 					</Button>

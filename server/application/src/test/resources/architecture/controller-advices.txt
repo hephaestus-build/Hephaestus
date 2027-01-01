@@ -39,7 +39,7 @@ PracticeWorkflowController <- PracticesControllerAdvice -2147483648
 ReviewBatchController <- ReviewScheduleControllerAdvice -2147483648
 ReviewScheduleController <- ReviewScheduleControllerAdvice -2147483648
 SlackChannelController <- SlackChannelControllerAdvice -2147483648
-SlackPersonalContextController <- SlackChannelControllerAdvice -2147483648
+SlackDirectMessageController <- SlackChannelControllerAdvice -2147483648
 SlackThreadController <- SlackChannelControllerAdvice -2147483648
 SlackUserPreferencesUserController <- SlackChannelControllerAdvice -2147483648
 SyncController <- SyncControllerAdvice -2147483648

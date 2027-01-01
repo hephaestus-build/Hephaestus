@@ -14,13 +14,11 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.node.JsonNodeFactory;
 
 /** What a personal session asks of Java. The person must be an active member at each call, and the door has checked the address. */
 @Component
@@ -37,7 +35,7 @@ class PersonalCallbacks implements SessionCallbacks {
     private final SessionProfile profiles;
     private final PersonalSubjects subjects;
     private final PersonalChecks checks;
-    private final ObjectProvider<SessionReplies> replies;
+    private final SessionReplies replies;
 
     @Override
     public String kind() {
@@ -75,25 +73,9 @@ class PersonalCallbacks implements SessionCallbacks {
             case "profile" -> profile(b, caller, body);
             case "checks" -> held(b, () -> checks.read(b.workspace(), b.account(), body.path("request")));
             case "about" -> held(b, () -> subjects.now(b.workspace(), b.account(), body.path("subject")));
-            case "reply" -> calls.held(caller, go -> reply(b, body));
-            case "together" -> together(b, caller, body);
+            case "reply" -> held(b, () -> replies.reply(b.workspace(), b.account(), body));
             default -> calls.invoke(caller, op, body);
         };
-    }
-
-    /** A message that is gone from the session also goes from the tool that has it. */
-    private JsonNode together(Binding b, SessionCalls.Caller caller, JsonNode body) {
-        if (!SessionCalls.text(body, "op").equals("removed")) return calls.invoke(caller, "together", body);
-        return Objects.requireNonNull(transactions.execute(status -> {
-            // The call checks the session and holds the person before the outbox is read.
-            var answer = calls.invoke(caller, "together", body);
-            var request = body.path("request");
-            if (request.path("tool").asBoolean(false)) {
-                String message = SessionCalls.text(request, "message");
-                replies.ifAvailable(tool -> tool.removed(b.workspace(), b.account(), message));
-            }
-            return answer;
-        }));
     }
 
     private JsonNode profile(Binding b, SessionCalls.Caller caller, JsonNode body) {
@@ -112,26 +94,5 @@ class PersonalCallbacks implements SessionCallbacks {
         var value = work.get();
         transactions.executeWithoutResult(status -> hold(b));
         return value;
-    }
-
-    private JsonNode reply(Binding b, JsonNode body) {
-        var tool = replies.getIfAvailable();
-        if (tool == null)
-            return JsonNodeFactory.instance
-                    .objectNode()
-                    .put("state", "refused")
-                    .put("reason", "This tool is not connected");
-        var to = body.path("to");
-        return tool.reply(
-                b.workspace(),
-                b.account(),
-                new SessionReplies.Reply(
-                        SessionCalls.text(body, "message"),
-                        SessionCalls.text(body, "key"),
-                        SessionCalls.text(to, "connection"),
-                        SessionCalls.text(to, "channel"),
-                        SessionCalls.text(body, "answers"),
-                        body.has("replyTo") ? SessionCalls.text(body, "replyTo") : null,
-                        SessionCalls.text(body, "text")));
     }
 }
