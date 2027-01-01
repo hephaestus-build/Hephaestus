@@ -126,4 +126,11 @@ export const Saving = meta.story({
 export const NarrowScreen = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		const range = document.createRange();
+		for (const reason of canvas.getAllByText("No export record here")) {
+			range.selectNodeContents(reason);
+			await expect(range.getClientRects()).toHaveLength(1);
+		}
+	},
 });

@@ -226,8 +226,8 @@ describe("research datasets route", () => {
 		]);
 		// The browser reads the file after the click, so its address is still there.
 		expect(revoked).toStrictEqual([]);
-		screen.getByText("2026-04-01 to 2026-09-30 (UTC)");
-		screen.getByText("2027-09-30 (UTC)");
+		screen.getByText("1 April – 30 September 2026 (UTC)");
+		screen.getByText("30 September 2027 (UTC)");
 		screen.getByText("50 or more");
 		// The release proved a fresh passkey, so the open datasets are read again from the server.
 		await waitFor(() => expect(research.checks).toBe(1));

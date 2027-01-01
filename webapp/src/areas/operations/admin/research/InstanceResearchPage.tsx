@@ -5,6 +5,7 @@ import { LoadingRegion } from "@/components/ui/loading-region";
 import {
 	lastDayBefore,
 	type ResearchReleaseReceipt,
+	utcDay,
 } from "@/areas/operations/lib/research-release";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
@@ -22,6 +23,7 @@ import {
 } from "@/components/ui/field";
 import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { formatCalendarDate, formatUtcDayRange } from "@/lib/dates";
 import { isProblemType, problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 
@@ -477,10 +479,11 @@ function ReleaseReceipt({ receipt }: { receipt: ResearchReleaseReceipt }) {
 					<code className="break-all">{receipt.datasetId}</code>
 				</DescriptionListRow>
 				<DescriptionListRow label="Days">
-					{receipt.window.from} to {lastDayBefore(receipt.window.to)} (UTC)
+					{formatUtcDayRange(utcDay(receipt.window.from), utcDay(lastDayBefore(receipt.window.to)))}{" "}
+					(UTC)
 				</DescriptionListRow>
 				<DescriptionListRow label="Use allowed through">
-					{lastDayBefore(receipt.useUntil)} (UTC)
+					{formatCalendarDate(utcDay(lastDayBefore(receipt.useUntil)))} (UTC)
 				</DescriptionListRow>
 				<DescriptionListRow label="Participants">
 					{receipt.minimumParticipants} or more

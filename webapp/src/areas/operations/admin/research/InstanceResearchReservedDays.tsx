@@ -173,7 +173,7 @@ export function InstanceResearchReservedDays({
 									<TableRow key={`${period.workspaceId}:${period.datasetId ?? ""}:${days}`}>
 										<TableCell>{period.workspaceLabel}</TableCell>
 										<TableCell>{days}</TableCell>
-										<TableCell className="whitespace-normal">
+										<TableCell className="min-w-56 whitespace-normal">
 											{hasText(period.datasetId) ? (
 												<>
 													Exported in dataset <code className="break-all">{period.datasetId}</code>

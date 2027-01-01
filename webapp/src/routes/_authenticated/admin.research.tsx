@@ -268,7 +268,7 @@ function ResearchRoute() {
 	}
 
 	return (
-		<PageLayout>
+		<PageLayout width="focused">
 			<PageHeader
 				title={PAGE_LABELS["research-datasets"]}
 				description="Release pseudonymous research data from people who gave consent. Track each copy."
