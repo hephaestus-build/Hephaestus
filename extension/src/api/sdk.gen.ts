@@ -4279,7 +4279,7 @@ export const adminHoldProviderChanges = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Get the instance public usage policy
+ * Get the public usage policy of this organization
  */
 export const getPublicUsagePolicy = <ThrowOnError extends boolean = false>(
 	options?: Options<GetPublicUsagePolicyData, ThrowOnError>,
@@ -4327,7 +4327,7 @@ export const updatePublicUsagePolicy = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Get the instance-wide silent mode
+ * Get the silent mode of this organization
  */
 export const adminGetSilentMode = <ThrowOnError extends boolean = false>(
 	options?: Options<AdminGetSilentModeData, ThrowOnError>,
@@ -4349,7 +4349,7 @@ export const adminGetSilentMode = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Engage or release the instance-wide silent mode
+ * Engage or release the silent mode of this organization
  */
 export const adminUpdateSilentMode = <ThrowOnError extends boolean = false>(
 	options: Options<AdminUpdateSilentModeData, ThrowOnError>,

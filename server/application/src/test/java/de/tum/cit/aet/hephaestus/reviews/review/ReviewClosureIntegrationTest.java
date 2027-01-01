@@ -464,7 +464,7 @@ class ReviewClosureIntegrationTest extends AbstractCheckAdmissionIntegrationTest
     private long known(Account account) {
         long id = Objects.requireNonNull(account.getId());
         jdbc.update(
-                "WITH provider AS (INSERT INTO identity_provider(type,server_url) VALUES ('GITLAB',?) RETURNING id)"
+                "WITH provider AS (INSERT INTO integration_server(type,server_url) VALUES ('GITLAB',?) RETURNING id)"
                         + " INSERT INTO identity(account_id,provider_id,provider_user_key,linked_via)"
                         + " SELECT ?,id,?,'MANUAL' FROM provider",
                 "https://" + UUID.randomUUID() + ".example.test",

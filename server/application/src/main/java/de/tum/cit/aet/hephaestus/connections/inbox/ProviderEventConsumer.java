@@ -4,7 +4,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationWork;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import jakarta.annotation.PreDestroy;
 import java.io.Serial;
 import java.time.Clock;
@@ -23,14 +24,12 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
-import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.availability.AvailabilityChangeEvent;
 import org.springframework.boot.availability.LivenessState;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
@@ -134,8 +133,6 @@ public class ProviderEventConsumer {
     }
 
     /** Returns events with expired leases to the queue. An event that used its attempts becomes a failed event. */
-    @Scheduled(fixedDelayString = "PT30S", initialDelayString = "PT30S")
-    @WorkspaceAgnostic("The reaper takes back the expired leases of every workspace")
     public void reap() {
         var reaped = store.reapExpired(properties.retry().maxAttempts());
         if (!reaped.isEmpty()) {
@@ -158,9 +155,6 @@ public class ProviderEventConsumer {
      * Deletes the handled events and the failed events, each after its retention. An event that waits for a credential or
      * for the resume of its workspace has the retention of a failed event.
      */
-    @Scheduled(fixedDelayString = "PT1H", initialDelayString = "PT5M")
-    @SchedulerLock(name = "provider-event-retention", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
-    @WorkspaceAgnostic("Retention removes the ended events of every workspace")
     public void deleteEnded() {
         Instant now = clock.instant();
         try {
@@ -214,6 +208,13 @@ public class ProviderEventConsumer {
         return true;
     }
 
+    private static Runnable bound(Runnable task) {
+        if (InstallationWork.active()) return () -> InstallationWork.bind().run(task);
+        return OrganizationContext.current()
+                .<Runnable>map(owner -> () -> owner.bind().run(task))
+                .orElse(task);
+    }
+
     void handle(ProviderEventStore.Claimed claimed) {
         handle(
                 claimed,
@@ -234,11 +235,11 @@ public class ProviderEventConsumer {
                 failure.set(thrown);
             }
         });
-        Future<?> renewal = scheduleRenewal.apply(() -> renew(claimed));
+        Future<?> renewal = scheduleRenewal.apply(bound(() -> renew(claimed)));
         long start = System.nanoTime();
         try {
             try {
-                new BoundedRun(handler).await(claimed);
+                new BoundedRun(bound(handler)).await(claimed);
             } finally {
                 renewal.cancel(false);
             }

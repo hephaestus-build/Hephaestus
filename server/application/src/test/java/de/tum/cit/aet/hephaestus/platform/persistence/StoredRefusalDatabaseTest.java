@@ -35,7 +35,7 @@ class StoredRefusalDatabaseTest {
             INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,server_url,origin,github_installation_id,config)
             VALUES(978120,978001,'GITHUB','978120','DISCONNECTED','https://github.com','https://github.com',978120,'{"mode":"GITHUB_APP"}');
             INSERT INTO github.connected_repository(id,workspace_id,connection_id,provider_id,generated_paths,name_with_owner,native_id)
-            VALUES(978120,978001,978120,(SELECT id FROM identity_provider WHERE type='GITHUB' AND server_url='https://github.com'),'[]','course/repo',978120);
+            VALUES(978120,978001,978120,(SELECT id FROM integration_server WHERE type='GITHUB' AND server_url='https://github.com'),'[]','course/repo',978120);
             """;
 
     private static final String CALL_POOL =
@@ -57,7 +57,7 @@ class StoredRefusalDatabaseTest {
             """;
 
     private static final String GITLAB_APPROVAL = """
-            INSERT INTO identity_provider(id,type,server_url) VALUES(978170,'GITLAB','https://gitlab-978170.test');
+            INSERT INTO integration_server(id,type,server_url) VALUES(978170,'GITLAB','https://gitlab-978170.test');
             INSERT INTO "user"(id,native_id,provider_id,login,avatar_url,html_url,type)
             VALUES(978171,978171,978170,'reviewer','a','h','USER');
             INSERT INTO gitlab.project(id,provider_id,native_id,path_with_namespace,archived)
@@ -70,7 +70,7 @@ class StoredRefusalDatabaseTest {
     private static final String NUMBERED_ISSUE = """
             INSERT INTO github.repository(id,native_id,provider_id,name,name_with_owner,html_url,is_private,is_archived,is_disabled,visibility)
             SELECT 978170,978170,id,'numbers','course/numbers','https://github.com/course/numbers',false,false,false,'PUBLIC'
-            FROM identity_provider WHERE type='GITHUB' AND server_url='https://github.com';
+            FROM integration_server WHERE type='GITHUB' AND server_url='https://github.com';
             INSERT INTO github.issue(provider_id,repository_id,number,state,created_at,comments_count)
             SELECT provider_id,id,7,'OPEN',now(),0 FROM github.repository WHERE id=978170;
             """;
@@ -137,7 +137,7 @@ class StoredRefusalDatabaseTest {
             new Refusal(
                     "a reader of a repository that another workspace monitors",
                     MONITORED_REPOSITORY
-                            + "INSERT INTO identity_provider(id,type,server_url)"
+                            + "INSERT INTO integration_server(id,type,server_url)"
                             + " VALUES(978121,'GITHUB','https://github-978121.test')",
                     """
                     INSERT INTO github.repository_access(workspace_id,connected_repository_id,provider_id,reader_native_id)
@@ -148,7 +148,7 @@ class StoredRefusalDatabaseTest {
                     MONITORED_REPOSITORY,
                     """
                     INSERT INTO github.connected_repository(id,workspace_id,connection_id,provider_id,generated_paths,name_with_owner,native_id)
-                    VALUES(978122,978001,978120,(SELECT id FROM identity_provider WHERE type='GITHUB' AND server_url='https://github.com'),'[]','course/repo',978122)""",
+                    VALUES(978122,978001,978120,(SELECT id FROM integration_server WHERE type='GITHUB' AND server_url='https://github.com'),'[]','course/repo',978122)""",
                     "uk_connected_repository_path"),
             new Refusal(
                     "a failure time without its failure",

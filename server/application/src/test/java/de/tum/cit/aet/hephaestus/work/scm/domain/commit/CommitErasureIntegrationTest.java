@@ -714,7 +714,7 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
     /** Each test has a provider of its own, so the erasure reaches only the commits of that test. */
     private long alias() {
         String url =
-                jdbc.queryForObject("SELECT server_url FROM identity_provider WHERE id = ?", String.class, provider);
+                jdbc.queryForObject("SELECT server_url FROM integration_server WHERE id = ?", String.class, provider);
         return Objects.requireNonNull(providers
                 .saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, url + ":443/"))
                 .getId());

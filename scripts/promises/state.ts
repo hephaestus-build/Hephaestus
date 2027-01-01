@@ -602,7 +602,7 @@ async function endReview(
 		// One statement, because a result that is not met needs its problem when the transaction ends.
 		await ask(
 			`WITH found AS (
-				INSERT INTO result (id, workspace_id, review_id, practice_id, practice_version_id, item_id, item_kind, revision,
+				INSERT INTO review_check (id, workspace_id, review_id, practice_id, practice_version_id, item_id, item_kind, revision,
 					about_account_id, about_role, outcome, summary, explanation, source_kinds, recorded_at)
 				SELECT $1::uuid, r.workspace_id, r.id, p.practice_id, p.practice_version_id, r.item_id, r.item_kind, r.item_version,
 					$3::bigint, CASE WHEN $3::bigint IS NOT NULL THEN 'AUTHOR' END, 'NOT_MET', $4::text, $4::text,
@@ -613,12 +613,12 @@ async function endReview(
 				INSERT INTO problem (id, workspace_id, item_id, practice_id, about_account_id, about_role, key)
 				SELECT $6::uuid, workspace_id, item_id, practice_id, about_account_id, about_role, 'no-reason' FROM found
 			), seen AS (
-				INSERT INTO finding (id, result_id, problem_id, workspace_id, position, severity, statement, explanation, basis)
+				INSERT INTO finding (id, check_id, problem_id, workspace_id, position, severity, statement, explanation, basis)
 				SELECT gen_random_uuid(), id, $6::uuid, workspace_id, 0, 'MAJOR', $4::text, $4::text,
 					'{"type":"duty","criterionQuote":"Explain why.","event":0,"explanation":"The change has no reason."}'::jsonb
 				FROM found
 			)
-			INSERT INTO evidence (id, workspace_id, result_id, problem_id, ordinal, use, item_id, revision, source, source_path,
+			INSERT INTO evidence (id, workspace_id, check_id, problem_id, ordinal, use, item_id, revision, source, source_path,
 				path, part_type, part_native_id, part_scope, part_label, from_pos, to_pos, quote, digest, source_digest)
 			SELECT gen_random_uuid(), workspace_id, id, CASE q WHEN 1 THEN $6::uuid END, q, 'CLAIM', item_id,
 				coalesce($9::text, revision), $7::text,
@@ -662,7 +662,7 @@ async function endReview(
 				person_account_id, role)
 			SELECT gen_random_uuid(), run.workspace_id, run.review_id, run.run_id, practice_version_id, practice_id, item_id,
 				about_account_id, about_role
-			FROM run JOIN result ON result.id = $3`,
+			FROM run JOIN review_check ON review_check.id = $3`,
 			[reviewId, workflow, resultId],
 		);
 		await ask(
@@ -671,7 +671,7 @@ async function endReview(
 			[reviewId, workflow],
 		);
 		await ask(
-			`UPDATE review_target SET closed_at = now(), reason = NULL, result_id = $2, closure = $3::jsonb, closure_digest = $4
+			`UPDATE review_target SET closed_at = now(), reason = NULL, check_id = $2, closure = $3::jsonb, closure_digest = $4
 			WHERE review_id = $1`,
 			[reviewId, resultId, closure, sha256(closure)],
 		);
@@ -726,7 +726,7 @@ export async function storedRun(result: string, marker: string) {
 	const detail = sha256(randomUUID());
 	const [found] = await query(
 		`WITH target AS (
-			UPDATE review_target SET closure_digest = $2, closure = closure || $3::jsonb WHERE result_id = $1
+			UPDATE review_target SET closure_digest = $2, closure = closure || $3::jsonb WHERE check_id = $1
 			RETURNING id, workspace_id, review_id, run_id, person_account_id
 		), run AS (
 			UPDATE review_assignment r SET last_position = last_position + 1 FROM target WHERE r.run_id = target.run_id
@@ -920,8 +920,8 @@ export async function planned(comment: PlannedComment): Promise<number> {
 	return together(async (ask) => {
 		await ask(
 			`INSERT INTO item_news_head (item_id, workspace_id, n, revision)
-			SELECT item_id, workspace_id, 1, coalesce(revision, '') FROM result
-			WHERE id IN (SELECT result_id FROM finding WHERE problem_id = $1) ON CONFLICT DO NOTHING`,
+			SELECT item_id, workspace_id, 1, coalesce(revision, '') FROM review_check
+			WHERE id IN (SELECT check_id FROM finding WHERE problem_id = $1) ON CONFLICT DO NOTHING`,
 			[problemId],
 		);
 		await ask(
@@ -1031,7 +1031,7 @@ export async function finishReview(
 			],
 		);
 		await query(
-			`INSERT INTO text_source (id, workspace_id, feedback_id, result_id, person_account_id, ordinal)
+			`INSERT INTO text_source (id, workspace_id, feedback_id, check_id, person_account_id, ordinal)
 			VALUES ($1, $2, $3, $4, $5, 0)`,
 			[randomUUID(), workspace, id, resultId, account],
 		);

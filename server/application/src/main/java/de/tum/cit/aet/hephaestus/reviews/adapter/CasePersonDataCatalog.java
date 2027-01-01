@@ -206,7 +206,7 @@ public class CasePersonDataCatalog implements PersonDataCatalog {
                 """
                 SELECT p.type,p.server_url,i.subject,i."teamId"
                 FROM jsonb_to_recordset(CAST(? AS jsonb)) AS i("providerId" bigint,subject text,"teamId" text)
-                JOIN identity_provider_view p ON p.id=i."providerId"
+                JOIN integration_server_view p ON p.id=i."providerId"
                 WHERE p.type=ANY(?)
                 """,
                 (rs, row) -> new PersonCopyIdentity(

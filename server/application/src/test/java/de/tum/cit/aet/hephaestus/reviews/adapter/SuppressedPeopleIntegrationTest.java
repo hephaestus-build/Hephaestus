@@ -22,7 +22,7 @@ class SuppressedPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldRefuseOnlyACopyThatNamesAnErasedPerson() {
         long gitHub = Objects.requireNonNull(ensureGitHubProvider().getId());
         jdbc.execute("""
-                INSERT INTO identity_provider(id,type,server_url,outline_origin) VALUES
+                INSERT INTO integration_server(id,type,server_url,outline_origin) VALUES
                     (973301,'GITHUB','https://github-973301.test',NULL),
                     (973302,'OUTLINE','https://outline-973302.test','https://outline-973302.test');
                 INSERT INTO account(id,display_name) VALUES (973303,'Linked Person');

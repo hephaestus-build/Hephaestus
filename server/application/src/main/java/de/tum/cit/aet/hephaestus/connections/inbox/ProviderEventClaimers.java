@@ -2,6 +2,9 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.InstallationWork;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -12,7 +15,10 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
+import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.context.SmartLifecycle;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
@@ -20,6 +26,7 @@ import org.springframework.stereotype.Component;
  * idle claimer looks again when this server queues an event ({@link ProviderEventNotifications}), and at least every
  * {@link #IDLE_POLL}.
  */
+@Slf4j
 @Component
 @ConditionalOnServerRole
 @ConditionalOnBackgroundWork
@@ -34,6 +41,7 @@ public class ProviderEventClaimers implements SmartLifecycle {
     /** The part of {@link #SHUTDOWN_WAIT} that an interrupted claimer has to stop its handler and give its lease back. */
     static final Duration SHUTDOWN_RELEASE = Duration.ofSeconds(4);
 
+    private final OrganizationJobs organizations;
     private final ProviderEventConsumer consumer;
     private final int count;
     private final Object idle = new Object();
@@ -43,7 +51,9 @@ public class ProviderEventClaimers implements SmartLifecycle {
     ProviderEventClaimers(
             ProviderEventConsumer consumer,
             ProviderEventNotifications notifications,
-            ProviderEventConsumerProperties properties) {
+            ProviderEventConsumerProperties properties,
+            OrganizationJobs organizations) {
+        this.organizations = organizations;
         this.consumer = consumer;
         this.count = properties.concurrency();
         notifications.subscribe(this::wake);
@@ -150,9 +160,39 @@ public class ProviderEventClaimers implements SmartLifecycle {
         }
     }
 
+    @Scheduled(fixedDelayString = "PT30S", initialDelayString = "PT30S")
+    @WorkspaceAgnostic("Each organization reclaims its own leases")
+    public void reap() {
+        InstallationWork.bind().run(consumer::reap);
+        for (var organization : organizations.active()) organization.bind().run(consumer::reap);
+    }
+
+    @Scheduled(fixedDelayString = "PT1H", initialDelayString = "PT5M")
+    @SchedulerLock(name = "provider-event-retention", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
+    @WorkspaceAgnostic("Retention visits each organization and the installation queue separately")
+    public void deleteEnded() {
+        InstallationWork.bind().run(consumer::deleteEnded);
+        for (var organization : organizations.all()) organization.bind().run(consumer::deleteEnded);
+    }
+
+    private boolean claimRound() {
+        boolean handled = InstallationWork.bind().call(consumer::claimAndHandle);
+        for (var organization : organizations.active()) {
+            if (!running.get()) break;
+            handled |= organization.bind().call(consumer::claimAndHandle);
+        }
+        return handled;
+    }
+
     private void claimLoop() {
         while (running.get()) {
-            if (consumer.claimAndHandle()) continue;
+            try {
+                if (claimRound()) continue;
+            } catch (RuntimeException unavailable) {
+                log.warn(
+                        "Could not poll the provider inbox: error.type={}",
+                        unavailable.getClass().getName());
+            }
             synchronized (idle) {
                 if (!running.get()) return;
                 try {

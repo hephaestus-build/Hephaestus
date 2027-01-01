@@ -11,7 +11,7 @@ import type {
 } from "../../types.gen.js";
 
 /**
- * Engage or release the instance-wide silent mode
+ * Engage or release the silent mode of this organization
  */
 export const adminUpdateSilentModeMutation = (
 	options?: Partial<Options<AdminUpdateSilentModeData>>,

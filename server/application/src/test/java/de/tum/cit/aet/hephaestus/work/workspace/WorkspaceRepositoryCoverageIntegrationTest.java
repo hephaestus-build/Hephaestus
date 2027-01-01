@@ -238,7 +238,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         var owner = PostgreSQLTestContainer.ownerJdbc();
         owner.update("""
                 INSERT INTO github.stopped_repository (workspace_id,provider_id,native_id)
-                SELECT ?,id,92 FROM identity_provider WHERE type='GITHUB' AND server_url='https://github.com'
+                SELECT ?,id,92 FROM integration_server WHERE type='GITHUB' AND server_url='https://github.com'
                 """, id);
         workspaceRepositoryMonitorService.ensureRepositoryAndMonitorFromSnapshot(
                 INSTALLATION_ID, project, Instant.now());

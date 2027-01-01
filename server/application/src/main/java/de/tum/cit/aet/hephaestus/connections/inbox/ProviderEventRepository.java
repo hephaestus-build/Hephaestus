@@ -13,6 +13,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Every write of an event is a conditional statement on the database clock. A write of a lease holder names its epoch
@@ -141,7 +142,8 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
      * An event that waits for the resume of its workspace counts as due and never as an event behind a lock. One that
      * waits for a credential is not due: the connection shows that problem.
      */
-    @WorkspaceAgnostic("The inbox backlog of the whole instance; its gauges name no workspace")
+    @Transactional(readOnly = true)
+    @WorkspaceAgnostic("The inbox backlog of the bound organization or the installation queue")
     @Query(
             value = """
             SELECT provider, state, count(*) AS events,
@@ -163,14 +165,8 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
             nativeQuery = true)
     List<BacklogRow> backlog();
 
-    /** A pre-upgrade receipt without a proven connection still covers the original workspace delivery. */
     String NEW_DELIVERY = """
-            WHERE NOT EXISTS (
-                SELECT 1 FROM provider_event prior
-                WHERE prior.workspace_id = CAST(:#{#event.workspaceId()} AS bigint)
-                  AND prior.connection_id IS NULL AND prior.provider = :#{#event.provider()}
-                  AND prior.delivery_key = :#{#event.deliveryKey()})
-            ON CONFLICT (workspace_id, connection_id, provider, delivery_key) DO NOTHING
+            ON CONFLICT (organization_id, workspace_id, connection_id, provider, delivery_key) DO NOTHING
             """;
 
     /** One row as the receiver stores it. */
