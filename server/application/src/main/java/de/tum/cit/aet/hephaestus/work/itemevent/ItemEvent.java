@@ -21,7 +21,8 @@ import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
 // The changelog also holds one event of a name per version in the partial unique index uk_item_event_version, which
-// JPA cannot express: every name except scm.pull_request.checks_completed, which records one event per settled run set
+// JPA cannot express: every name except github.pull_request.checks_completed, which records one event per settled run
+// set
 // and dedupes on its source key.
 @Entity
 @Table(
