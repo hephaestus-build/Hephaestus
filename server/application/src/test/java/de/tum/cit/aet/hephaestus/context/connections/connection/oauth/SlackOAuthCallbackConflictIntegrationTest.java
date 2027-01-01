@@ -217,7 +217,7 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
         Workspace target = workspaceOwnedBy(stranger, "Intro Course");
 
         try (java.sql.Connection winner = dataSource.getConnection()) {
-            winner.setAutoCommit(false);
+            beginFixtureTransaction(winner);
             // This fixture must retain the JDBC transaction ID for the conflict barrier below. Model the legal
             // DISCONNECTED -> ACTIVE change, including both generation and optimistic-lock version, on that connection.
             try (var activate = winner.prepareStatement(
@@ -540,7 +540,7 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
     private void assertRefusedAfterWaitingFor(Workspace workspace, User admin, String... statements) throws Exception {
         String issued = state(workspace, admin);
         try (java.sql.Connection change = dataSource.getConnection()) {
-            change.setAutoCommit(false);
+            beginFixtureTransaction(change);
             var changing = new CompletableFuture<String>();
             doAnswer(call -> {
                         try (var statement = change.createStatement()) {
@@ -572,7 +572,7 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
         Workspace workspace = workspaceOwnedBy(admin, "Intro Course");
         String issued = state(workspace, admin);
         try (java.sql.Connection holder = dataSource.getConnection()) {
-            holder.setAutoCommit(false);
+            beginFixtureTransaction(holder);
             doAnswer(call -> {
                         try (var statement = holder.createStatement()) {
                             statement.execute(
@@ -611,7 +611,7 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     @Test
-    void shouldConnectForAnInstanceAdminWhoIsNoMember() {
+    void shouldRefuseAnInstanceAdminWithoutMembershipOrEmergencyAccess() {
         Workspace workspace = workspaceOwnedBy(accountHolder("team-owner"), "Intro Course");
         long instanceAdmin = Objects.requireNonNull(
                 persistInstanceAdmin("instance-admin-" + System.nanoTime()).getId());
@@ -619,21 +619,19 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
                 .issue(workspace.getId(), IntegrationKind.SLACK, instanceAdmin, register(workspace))
                 .value();
 
-        webTestClient
-                .get()
-                .uri(uri -> uri.path("/oauth/callback/slack")
-                        .queryParam("state", issued)
-                        .queryParam("code", "code")
-                        .build())
-                .cookie(OAuthBrowserBinding.cookieName(issued), OAuthBrowserBinding.cookieValue(issued))
-                .accept(MediaType.TEXT_HTML)
-                .exchange()
-                .expectStatus()
-                .isFound()
-                .expectBody(Void.class);
+        assertNotAllowed(jsonCallback(issued, 403));
+        verifyNoInteractions(slackOAuthClient);
+        assertThat(connectionRepository.findByWorkspaceId(workspace.getId())).isEmpty();
+    }
 
-        assertThat(connectionRepository.findActive(workspace.getId(), IntegrationKind.SLACK))
-                .isPresent();
+    /** These raw connections hold a lock across the callback, outside Spring's transaction manager. */
+    private static void beginFixtureTransaction(java.sql.Connection connection) throws java.sql.SQLException {
+        connection.setAutoCommit(false);
+        try (var select = connection.prepareStatement(
+                "SELECT set_config('row_security', 'on', true), set_config('hephaestus.organization_id', ?, true)")) {
+            select.setString(1, Long.toString(OrganizationJobs.requireCurrent().id()));
+            select.execute();
+        }
     }
 
     private void end(Ending ending, Workspace workspace, User admin) {

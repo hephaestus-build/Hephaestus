@@ -83,7 +83,7 @@ class SlackDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegration
         check.seedSync(workspaceId, connectionId, IntegrationKind.SLACK);
 
         var tables = DisconnectErasureCheck.derivedTables();
-        tables.put(Erased.MESSAGES, Set.of("slack.message", "slack.thread"));
+        tables.put(Erased.MESSAGES, Set.of("slack.message", "slack.thread", "item_connection"));
         tables.put(Erased.CHANNELS, Set.of("slack.channel"));
         tables.put(Erased.CONTEXT_PERMISSIONS, Set.of("slack.direct_message_grant"));
         tables.put(Erased.DIRECT_MESSAGES, Set.of("provider_event", "provider_event_step", "agent_action"));
