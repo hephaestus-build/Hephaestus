@@ -686,7 +686,9 @@ export function slackFake(
 			try {
 				const url = new URL(request.url ?? "/", "http://fake");
 				const path = url.pathname;
-				if (
+				if (login && request.method === "GET" && path === "/model/v1/models") {
+					answer(response, { object: "list", data: [{ id: "stand-in", object: "model" }] });
+				} else if (
 					login &&
 					[
 						"/openid/connect/keys",

@@ -623,6 +623,7 @@
 				"scripts/github-course.ts",
 				"scripts/lib/application-course.ts",
 				"scripts/outline-course.ts",
+				"scripts/slack-course.ts",
 				"runtime/test/course-runtime.ts"
 			],
 			"rules": { "import/no-relative-parent-imports": "off" }

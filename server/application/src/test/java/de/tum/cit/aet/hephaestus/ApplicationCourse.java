@@ -48,6 +48,10 @@ final class ApplicationCourse {
         }
     }
 
+    String recordingUrl() {
+        return LOCAL + recording;
+    }
+
     void configure(DynamicPropertyRegistry registry) {
         var database = PostgreSQLTestContainer.createApplicationDatabase(name + "_course");
         registry.add("spring.liquibase.enabled", () -> false);
@@ -69,8 +73,7 @@ final class ApplicationCourse {
 
         private URI endpoint(URI uri) {
             if (!course.hosts.contains(uri.getHost())) return uri;
-            return URI.create(LOCAL
-                    + course.recording
+            return URI.create(course.recordingUrl()
                     + uri.getRawPath()
                     + (uri.getRawQuery() == null ? "" : "?" + uri.getRawQuery()));
         }
