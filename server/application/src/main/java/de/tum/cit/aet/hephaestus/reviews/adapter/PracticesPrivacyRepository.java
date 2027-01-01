@@ -3,18 +3,103 @@ package de.tum.cit.aet.hephaestus.reviews.adapter;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemHistory;
+import jakarta.persistence.QueryHint;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
+import org.hibernate.jpa.HibernateHints;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Transactional(readOnly = true)
 interface PracticesPrivacyRepository extends Repository<ReviewCheck, UUID> {
+    /** Each text has one known writer. The account a Check is about did not write the Check. */
+    @Query(value = """
+        SELECT reason FROM check_mark WHERE workspace_id=:ws AND created_by_id=:account AND reason IS NOT NULL
+        UNION ALL
+        SELECT removal_reason FROM check_mark WHERE workspace_id=:ws AND removed_by_id=:account AND removal_reason IS NOT NULL
+        UNION ALL
+        SELECT a.comment FROM feedback_response a
+          JOIN finding f ON f.workspace_id=a.workspace_id AND f.id=a.feedback_id
+          JOIN review_check c ON c.workspace_id=f.workspace_id AND c.id=f.check_id
+         WHERE a.workspace_id=:ws AND c.about_account_id=:account AND a.comment IS NOT NULL
+        UNION ALL
+        SELECT quote FROM evidence
+         WHERE workspace_id=:ws AND writer_account_ids=ARRAY[CAST(:account AS bigint)] AND quote IS NOT NULL
+        """, nativeQuery = true)
+    @QueryHints(@QueryHint(name = HibernateHints.HINT_FETCH_SIZE, value = "256"))
+    Stream<String> authoredWords(long ws, long account);
+
+    interface CheckText {
+        UUID getReviewId();
+
+        UUID getCheckId();
+
+        String getWords();
+    }
+
+    /** Keep field boundaries. Two adjacent fields do not make a quotation. */
+    @Query(value = """
+        SELECT c.review_id AS "reviewId", c.id AS "checkId", t.words AS "words"
+          FROM review_check c
+          CROSS JOIN LATERAL (
+            SELECT v.words FROM (VALUES (c.summary),(c.explanation),(c.example_note),
+                                        (CAST(c.warrants AS text)),(CAST(c.facts AS text))) v(words)
+            UNION ALL
+            SELECT v.words FROM finding f
+              CROSS JOIN LATERAL (VALUES (f.statement),(f.explanation),(f.next_step),(CAST(f.basis AS text))) v(words)
+             WHERE f.workspace_id=c.workspace_id AND f.check_id=c.id
+            UNION ALL
+            SELECT e.quote FROM evidence e WHERE e.workspace_id=c.workspace_id AND e.check_id=c.id
+          ) t
+         WHERE c.workspace_id=:ws AND t.words IS NOT NULL
+        """, nativeQuery = true)
+    @QueryHints(@QueryHint(name = HibernateHints.HINT_FETCH_SIZE, value = "256"))
+    Stream<CheckText> checkText(long ws);
+
+    interface Annotation {
+        UUID getId();
+
+        String getField();
+
+        String getWords();
+    }
+
+    @Query(value = """
+        SELECT id, 'reason' AS field, reason AS words FROM check_mark WHERE workspace_id=:ws
+        UNION ALL
+        SELECT id, 'removal', removal_reason FROM check_mark WHERE workspace_id=:ws AND removal_reason IS NOT NULL
+        UNION ALL
+        SELECT id, 'response', comment FROM feedback_response WHERE workspace_id=:ws AND comment IS NOT NULL
+        """, nativeQuery = true)
+    @QueryHints(@QueryHint(name = HibernateHints.HINT_FETCH_SIZE, value = "256"))
+    Stream<Annotation> annotations(long ws);
+
+    @Modifying
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Query(value = "UPDATE check_mark SET reason='[erased]' WHERE workspace_id=:ws AND id IN (:ids)", nativeQuery = true)
+    int eraseReasons(long ws, List<UUID> ids);
+
+    @Modifying
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Query(value = """
+        UPDATE check_mark SET removal_reason='[erased]' WHERE workspace_id=:ws AND id IN (:ids)
+        """, nativeQuery = true)
+    int eraseRemovalReasons(long ws, List<UUID> ids);
+
+    @Modifying
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Query(value = """
+        UPDATE feedback_response SET comment='[erased]' WHERE workspace_id=:ws AND id IN (:ids)
+        """, nativeQuery = true)
+    int eraseComments(long ws, List<UUID> ids);
+
     /** The function deletes only the captures of this workspace. */
     @Query(
             value = "SELECT public.erase_calibration_sources(:workspaceId,:kinds,CAST(:items AS bigint[]))",
