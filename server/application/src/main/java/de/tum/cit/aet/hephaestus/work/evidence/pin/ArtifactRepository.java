@@ -145,26 +145,49 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
-            UPDATE artifact_reference SET trace_ended_at=now()
-            WHERE workspace_id=:workspaceId AND owner_kind='TRACE' AND owner_id=:owner AND trace_ended_at IS NULL
+            INSERT INTO artifact_trace(workspace_id,owner_id,ended_at)
+            VALUES (:workspaceId,:owner,now())
+            ON CONFLICT (workspace_id,owner_id) DO NOTHING
             """)
     void endTrace(@Param("workspaceId") long workspaceId, @Param("owner") UUID owner);
 
-    /** The delete trigger starts the grace period only after the last reference is gone. */
+    /**
+     * A cancellation can precede the first provider response. Keep one end time for the owner, even then.
+     * The sweep holds the exclusive copy fence. Each read holds the shared fence until its reference commits.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
             WITH due AS (
-                SELECT artifact_id,owner_id FROM artifact_reference
-                WHERE workspace_id=:workspaceId AND owner_kind='TRACE' AND trace_ended_at<=:cutoff
-                ORDER BY trace_ended_at,owner_id,artifact_id LIMIT :limit FOR UPDATE
+                SELECT owner_id FROM artifact_trace
+                WHERE workspace_id=:workspaceId AND ended_at<=:cutoff
+                ORDER BY ended_at,owner_id LIMIT :limit FOR UPDATE
+            ), expired AS (
+                DELETE FROM artifact_trace t USING due
+                WHERE t.workspace_id=:workspaceId AND t.owner_id=due.owner_id
+                RETURNING t.owner_id
             )
-            DELETE FROM artifact_reference r USING due
-            WHERE r.workspace_id=:workspaceId AND r.owner_kind='TRACE'
-              AND r.owner_id=due.owner_id AND r.artifact_id=due.artifact_id
+            DELETE FROM artifact_reference r USING expired
+            WHERE r.workspace_id=:workspaceId AND r.owner_kind='TRACE' AND r.owner_id=expired.owner_id
             """)
     void releaseEndedTraces(
             @Param("workspaceId") long workspaceId, @Param("cutoff") Instant cutoff, @Param("limit") int limit);
+
+    /** Copy only the references of the verified inputs, never the text or the trace deadline. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying
+    @NativeQuery("""
+            INSERT INTO artifact_reference(workspace_id,artifact_id,owner_kind,owner_id,authority,read_at,address,finding_id)
+            SELECT workspace_id,artifact_id,'FINDING',:finding,:authority,read_at,address,:finding
+            FROM artifact_reference WHERE workspace_id=:workspaceId AND owner_kind='TRACE' AND owner_id=:review
+              AND artifact_id=ANY(CAST(:parts AS uuid[]))
+            """)
+    int keepFinding(
+            @Param("workspaceId") long workspaceId,
+            @Param("review") UUID review,
+            @Param("finding") UUID finding,
+            @Param("authority") String authority,
+            @Param("parts") UUID[] parts);
 
     /** Serialize the decision about a first read, never object I/O. */
     @NativeQuery("""
@@ -189,9 +212,10 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @NativeQuery("""
-            INSERT INTO artifact_reference(workspace_id,artifact_id,owner_kind,owner_id,authority,read_at,address,connection_id,item_id)
+            INSERT INTO artifact_reference(workspace_id,artifact_id,owner_kind,owner_id,authority,read_at,address,connection_id,item_id,finding_id)
             VALUES (:workspaceId,:object,:kind,:owner,:authority,now(),CAST(:address AS jsonb),:connectionId,
-                    CASE WHEN :kind='WORK' THEN CAST(CAST(:address AS jsonb)->'address'->>'item' AS bigint) END)
+                    CASE WHEN :kind='WORK' THEN CAST(CAST(:address AS jsonb)->'address'->>'item' AS bigint) END,
+                    CASE WHEN :kind='FINDING' THEN :owner END)
             ON CONFLICT (workspace_id,artifact_id,owner_kind,owner_id)
             DO UPDATE SET address=excluded.address
             WHERE artifact_reference.authority=excluded.authority AND artifact_reference.address->'address'=excluded.address->'address'

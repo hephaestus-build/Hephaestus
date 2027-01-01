@@ -81,9 +81,10 @@ public class WorkTools {
     public record Answer(
             JsonNode result,
             @JsonIgnore List<PersonIdentity> writers,
-            @JsonIgnore SourceKind source) {
+            @JsonIgnore SourceKind source,
+            @JsonIgnore Optional<UUID> object) {
         public Answer(JsonNode result, List<PersonIdentity> writers) {
-            this(result, writers, new SourceKind("work.part"));
+            this(result, writers, new SourceKind("work.part"), Optional.empty());
         }
 
         public Answer {
@@ -207,16 +208,18 @@ public class WorkTools {
                         name,
                         input.path("part").asString(""),
                         input.path("relation").asString(""))) return new Answer(gap(Gap.UNSUPPORTED), List.of());
-        var writers = new ArrayList<PersonIdentity>();
-        var answer = invoke(
-                read, rootToken ? fixed : List.of(), operation, args, opened -> writers.addAll(opened.writers()));
+        var opened = new ArrayList<Opened>();
+        var answer = invoke(read, rootToken ? fixed : List.of(), operation, args, opened::add);
+        var part = opened.stream().findFirst();
+        var writers = part.map(Opened::writers).orElse(List.of());
+        var object = part.map(value -> value.reference().object());
         if (bare && answer instanceof ObjectNode value && value.has("item")) value.put("item", item);
         // Linked work must never inherit the selected item's permission to send feedback.
         if (rootToken && answer.path("state").asString("").equals("opened")) {
             var source = descriptors.openedSource(name, input.required("part").asString());
-            if (source.isPresent()) return new Answer(answer, writers, source.get());
+            if (source.isPresent()) return new Answer(answer, writers, source.get(), object);
         }
-        return new Answer(answer, writers);
+        return new Answer(answer, writers, new SourceKind("work.part"), object);
     }
 
     /** Fixed addresses are the event and previously resolved parts of this Run or turn. */

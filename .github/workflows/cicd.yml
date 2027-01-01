@@ -547,11 +547,9 @@ jobs:
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
             server:
-              - 'runtime/package.json'
-              - 'runtime/src/**'
-              - 'runtime/*.capnp'
-              - 'runtime/build.ts'
-              - 'runtime/test/{review,state,workers}.ts'
+              - 'runtime/**'
+              - 'scripts/github-course.ts'
+              - 'scripts/lib/application-course.ts'
               - 'server/**'
               # Server tests read these pages; check-affected.test.ts holds them in step with
               # `serverDocs` in scripts/check-affected.ts.
@@ -1755,14 +1753,14 @@ jobs:
   # The classes of the Gradle suites, beside the package job, so that the image does not wait for them. This job
   # compiles the main classes only as their classpath and does not upload them: every suite runs the main
   # classes of `server-package`. It runs when a job that reads test classes can run: a leg of `Test`, or
-  # `Database migrations` in `Build`. A migration-only draft leaves each of them out.
+  # `Database migrations` in `Build`. The GitHub course also runs on a migration-only draft.
   server-test-classes:
     name: Server test classes
     needs: [detect-changes]
     if: |
       (github.event_name != 'push' || needs.detect-changes.outputs.version-bump == 'true') &&
       needs.detect-changes.outputs.should_skip != 'true' && (
-        (needs.detect-changes.outputs.server-tests == 'true' && !(needs.detect-changes.outputs.migration-only == 'true' && needs.detect-changes.outputs.draft-tier == 'true')) ||
+        needs.detect-changes.outputs.server-tests == 'true' ||
         (needs.detect-changes.outputs.queue-tier == 'true' && (needs.detect-changes.outputs.api-clients == 'true' || needs.detect-changes.outputs.postgres-image == 'true' || needs.detect-changes.outputs.postgres-drill == 'true' || needs.detect-changes.outputs.build-config == 'true'))
       )
     runs-on: ubuntu-latest

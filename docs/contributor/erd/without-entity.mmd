@@ -13,6 +13,12 @@ erDiagram
         BIGINT account_id PK,FK
     }
 
+    ArtifactTrace {
+        BIGINT workspace_id PK,FK
+        UUID owner_id PK
+        TIMESTAMPTZ ended_at "NOT NULL"
+    }
+
     AuthRateLimitBucket {
         VARCHAR(255) id PK
         BYTEA state
@@ -32,7 +38,7 @@ erDiagram
     }
 
     EventPublication {
-        BIGINT organization_id FK
+        BIGINT organization_id
         UUID id PK
         TEXT listener_id "NOT NULL"
         TEXT event_type "NOT NULL"
@@ -44,6 +50,12 @@ erDiagram
         TIMESTAMPTZ last_resubmission_date
     }
 
+    FirstAdmin {
+        BIGINT organization_id PK,FK
+        BIGINT server_id FK "NOT NULL"
+        VARCHAR(255) subject "NOT NULL"
+    }
+
     GitRepository {
         BIGINT id PK,UK
         BIGINT provider_id FK,UK "NOT NULL"
@@ -51,16 +63,31 @@ erDiagram
     }
 
     PersonalMessageDelivery {
+        UUID place_id FK "NOT NULL"
         BIGINT organization_id PK,FK
         BIGINT account_id PK,FK
         UUID message_id PK
-        BIGINT connection_id PK,FK
-        TEXT channel PK
-        BIGINT workspace_id FK "NOT NULL"
+        BIGINT connection_id FK "NOT NULL"
+        TEXT channel FK "NOT NULL"
+        BIGINT workspace_id PK,FK
         TEXT delivery_key "NOT NULL"
         TEXT state "NOT NULL"
         TEXT native_id
         TIMESTAMPTZ updated_at "NOT NULL"
+    }
+
+    PersonalMessagePlace {
+        BIGINT organization_id PK,FK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT account_id FK,UK "NOT NULL"
+        UUID id PK,UK
+        BIGINT connection_id FK,UK "NOT NULL"
+        TEXT channel UK "NOT NULL"
+        TEXT sender "NOT NULL"
+        TEXT native_id UK "NOT NULL"
+        TEXT thread
+        TEXT revision "NOT NULL"
+        BOOLEAN removed "NOT NULL"
     }
 
     RestoreBarrier {
@@ -225,14 +252,18 @@ erDiagram
     Account ||--|| AccountPublicActivityHiddenByDefault : has
 
     %% One-to-Many relationships
+    Workspace ||--o{ ArtifactTrace : has
     Feedback ||--o{ CardCommand : copy_feedback_id
     Feedback ||--o{ CardCommand : feedback_id
     Workspace ||--o{ CardCommand : has
-    Organization ||--o{ EventPublication : has
     IntegrationServer ||--o{ GitRepository : references
     Connection ||--o{ PersonalMessageDelivery : has
     Account ||--o{ PersonalMessageDelivery : references
+    PersonalMessagePlace ||--o{ PersonalMessageDelivery : references
     Workspace ||--o{ PersonalMessageDelivery : references
+    Connection ||--o{ PersonalMessagePlace : has
+    Account ||--o{ PersonalMessagePlace : references
+    Workspace ||--o{ PersonalMessagePlace : references
     Connection ||--o{ GithubStoppedRepository : has
     IntegrationServer ||--o{ GithubStoppedRepository : references
     Workspace ||--o{ GithubStoppedRepository : has
@@ -251,6 +282,8 @@ erDiagram
     Connection ||--o{ SlackTeamMember : belongs_to
 
     %% Many-to-Many relationships
+    Organization }o--o{ FirstAdmin : has
+    IntegrationServer }o--o{ FirstAdmin : references
     Account }o--o{ ReviewPerson : reviewed
     Review }o--o{ ReviewPerson : reviewed
     GitCommit }o--o{ GithubPullRequestCommit : has

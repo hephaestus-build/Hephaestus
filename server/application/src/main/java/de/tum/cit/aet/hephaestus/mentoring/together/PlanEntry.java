@@ -9,6 +9,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import java.io.Serializable;
+import java.time.Instant;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -56,7 +57,10 @@ class PlanEntry {
     @Column(name = "receipt", columnDefinition = "TEXT")
     private @Nullable String receipt;
 
-    /** The Finding the personal session read when it took this point. */
+    @Column(name = "delivered_at")
+    private @Nullable Instant deliveredAt;
+
+    /** The Finding that the session used to explain this problem. */
     @Column(name = "finding_id")
     private @Nullable UUID findingId;
 
@@ -160,7 +164,8 @@ class PlanEntry {
         unsure = false;
     }
 
-    void receipt(String nativeId) {
+    void receipt(String nativeId, Instant at) {
+        deliveredAt = at;
         receipt = nativeId;
     }
 

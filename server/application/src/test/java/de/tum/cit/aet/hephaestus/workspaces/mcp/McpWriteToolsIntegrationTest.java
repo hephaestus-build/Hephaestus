@@ -533,7 +533,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         var author = reviewData.member(Objects.requireNonNull(workspace.getId()));
         var work = pulls.of(new ReviewIntegrationData.Scenario(workspace, author, seed.practice(), seed.item()));
         fixtureRows.update(
-                "UPDATE github.connected_repository SET repository_visibility_confirmed_at=now(), public_check_at=now(), "
+                "UPDATE github.connected_repository SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
                         + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
                 workspace.getId());
         return Objects.requireNonNull(work.item().getId());

@@ -15,9 +15,14 @@ import de.tum.cit.aet.hephaestus.ai.run.personal.PersonalModelAdmission;
 import de.tum.cit.aet.hephaestus.ai.run.personal.PersonalReadiness;
 import de.tum.cit.aet.hephaestus.ai.run.personal.PersonalResultAuthority;
 import de.tum.cit.aet.hephaestus.ai.run.personal.PersonalRoute;
+import de.tum.cit.aet.hephaestus.ai.usage.LlmBudgetRepository;
+import de.tum.cit.aet.hephaestus.ai.usage.LlmBudgetService.MonthWindow;
+import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEventRepository;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
+import java.time.YearMonth;
+import java.time.ZoneOffset;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
@@ -48,6 +53,8 @@ class PersonalModelAdmissionAdapter implements PersonalModelAdmission {
     private final PersonalModelAssignmentRepository assignments;
     private final LlmModelPriceRepository prices;
     private final PersonalDispatchGrant grants;
+    private final LlmUsageEventRepository usage;
+    private final LlmBudgetRepository budgets;
     private final ObjectProvider<RunModelCalls> calls;
     /** One series for each result, registered at start, so an alert reads a rate from zero. */
     private final Counter granted;
@@ -61,6 +68,8 @@ class PersonalModelAdmissionAdapter implements PersonalModelAdmission {
             PersonalModelAssignmentRepository assignments,
             LlmModelPriceRepository prices,
             PersonalDispatchGrant grants,
+            LlmUsageEventRepository usage,
+            LlmBudgetRepository budgets,
             ObjectProvider<RunModelCalls> calls,
             MeterRegistry meters) {
         this.removals = removals;
@@ -69,6 +78,8 @@ class PersonalModelAdmissionAdapter implements PersonalModelAdmission {
         this.assignments = assignments;
         this.prices = prices;
         this.grants = grants;
+        this.usage = usage;
+        this.budgets = budgets;
         this.calls = calls;
         this.granted = meters.counter(AgentMetrics.LLM_PERSONAL_GRANTS, "result", "granted");
         for (PersonalGrant.Reason reason : PersonalGrant.Reason.values())
@@ -95,7 +106,7 @@ class PersonalModelAdmissionAdapter implements PersonalModelAdmission {
         if (!removals.holdForAccount(accountId, Removals.AccountWrite.RECORD)) {
             return new PersonalAdmission.Refused(PersonalReadiness.PERSON_UNAVAILABLE);
         }
-        return decideWithFenceHeld(accountId);
+        return decideWithFenceHeld(accountId, settings.personalCaps());
     }
 
     /** Counted after the grant's transaction commits, so a rolled-back grant counts nothing. */
@@ -126,15 +137,15 @@ class PersonalModelAdmissionAdapter implements PersonalModelAdmission {
      * erasure of a newly linked identity while that erasure waits for the account row.
      */
     PersonalReadiness statusWithFenceHeld(long accountId) {
-        return switch (decideWithFenceHeld(accountId)) {
-            case PersonalAdmission.Admitted _ -> PersonalReadiness.READY;
+        var caps = settings.personalCaps();
+        return switch (decideWithFenceHeld(accountId, caps)) {
+            case PersonalAdmission.Admitted _ -> capacity(accountId, caps);
             case PersonalAdmission.Refused refused -> refused.reason();
         };
     }
 
     /** The person's own steps come first: only a route that the policy admits can still find no call to run on. */
-    private PersonalAdmission decideWithFenceHeld(long accountId) {
-        PersonalCaps instance = settings.personalCaps();
+    private PersonalAdmission decideWithFenceHeld(long accountId, PersonalCaps instance) {
         PersonalAdmission decided = PersonalAdmissionPolicy.admit(
                 accountId,
                 consents.committedConsent(accountId).orElse(null),
@@ -144,6 +155,20 @@ class PersonalModelAdmissionAdapter implements PersonalModelAdmission {
         if (decided instanceof PersonalAdmission.Admitted && calls.getIfAvailable() == null)
             return new PersonalAdmission.Refused(PersonalReadiness.NOT_SET_UP);
         return decided;
+    }
+
+    /** This snapshot explains a pause. Only the dispatch grant can promise room for a specific call. */
+    private PersonalReadiness capacity(long accountId, PersonalCaps caps) {
+        var at = usage.databaseClock();
+        var month = MonthWindow.of(YearMonth.from(at.atOffset(ZoneOffset.UTC)));
+        var local = usage.personalSpend(accountId, month.from(), month.to());
+        if (local.getAccount().compareTo(Objects.requireNonNull(caps.account())) >= 0)
+            return PersonalReadiness.PERSONAL_LIMIT;
+        if (local.getUnknown() || local.getShared().compareTo(Objects.requireNonNull(caps.shared())) >= 0)
+            return PersonalReadiness.ORGANIZATION_LIMIT;
+        var installation = budgets.installationBalance(at).orElse(null);
+        if (installation != null && installation.blocked()) return PersonalReadiness.INSTALLATION_LIMIT;
+        return PersonalReadiness.READY;
     }
 
     private List<PersonalAdmissionPolicy.Slot> slots() {

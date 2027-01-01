@@ -1052,6 +1052,6 @@ describe("organization enrollment", () => {
 		assign.answer = () => new HttpResponse(null, { status: 204 });
 		await user.click(screen.getByRole("button", { name: "Change administrator" }));
 		await screen.findByRole("button", { name: "Add organization" });
-		expect(assign.requests[1]?.body).toEqual({ subject: "63" });
+		expect(assign.requests[1]?.body).toStrictEqual({ subject: "63" });
 	});
 });

@@ -37,7 +37,8 @@ class OrganizationBindingDatabaseTest {
         owner.execute("""
                 INSERT INTO workspace(id, organization_id, display_name, slug, status, created_at)
                     VALUES (90, 1, 'Example', 'example', 'ACTIVE', now());
-                SET LOCAL session_replication_role = replica;
+                INSERT INTO connection (id,workspace_id,kind,credentials_associated_data,state,origin,server_url,provider_team_id,config)
+                    VALUES (93,90,'OUTLINE','fixture','ACTIVE','https://outline.test','https://outline.test','team','{"mode":"OUTLINE"}');
                 INSERT INTO outline.collection(workspace_id, connection_id, collection_id, state, sync_status, updated_at)
                     VALUES (90, 93, 'visible', 'ENABLED', 'PENDING', now());
                 """);

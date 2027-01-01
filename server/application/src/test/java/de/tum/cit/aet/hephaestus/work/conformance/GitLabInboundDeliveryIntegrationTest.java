@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitL
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabServers;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabProofFixture;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabWebhookSecretToken;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
@@ -141,6 +142,7 @@ class GitLabInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     }
 
     /** Each GitLab server counts from one, so two groups, projects, milestones and deliveries can have the same id. */
+    @UnboundEntryPoint
     @Test
     void shouldApplyEachDeliveryToTheProjectOnItsOwnServerWhenTheIdsAreTheSame() {
         var first = connect(ConnectionState.ACTIVE);

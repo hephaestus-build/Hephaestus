@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -119,6 +120,7 @@ class AccountExportDurabilityIntegrationTest extends BaseIntegrationTest {
         assertThat(publications(accountId)).isEmpty();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldOrderErasureAfterAnAdmittedExportAndPreventItsRedeliveryFromCreatingABundle() throws Exception {
         long accountId = Objects.requireNonNull(
@@ -146,6 +148,7 @@ class AccountExportDurabilityIntegrationTest extends BaseIntegrationTest {
         assertThat(publications(accountId)).isEmpty();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldGenerateTheExportWhenTheRegistryResubmitsAnInterruptedGeneration() {
         long accountId = Objects.requireNonNull(
@@ -189,6 +192,7 @@ class AccountExportDurabilityIntegrationTest extends BaseIntegrationTest {
                 .isEmpty();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldLeaveAReadyExportUnchangedWhenItsGenerationIsDeliveredAgain() {
         long accountId = Objects.requireNonNull(

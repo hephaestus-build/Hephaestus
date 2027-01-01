@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -71,6 +72,7 @@ class GitLabWebhookIngressIntegrationTest extends BaseIntegrationTest {
         clearInvocations(publisher);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldHaveNoSharedEndpoint() {
         // Neither the instance secret nor a connection's own credential is accepted on the former shared path.
@@ -85,6 +87,7 @@ class GitLabWebhookIngressIntegrationTest extends BaseIntegrationTest {
         verify(publisher, never()).receive(any(), any(), any(), any());
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldPublishOnTheConnectionSubjectOnlyWhatTheCredentialProves() {
         GitLabWebhookSecretToken.Issued issued = webhookSecretToken.issue(ROUTE);
@@ -105,6 +108,7 @@ class GitLabWebhookIngressIntegrationTest extends BaseIntegrationTest {
         assertThat(published.getValue().sender()).isEqualTo(ROUTE.sender());
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldStoreNothingWhenAProjectHookDeliversAnotherProject() {
         GitLabWebhookSecretToken.Issued issued = webhookSecretToken.issue(route(HOOK, 7001L));
@@ -117,6 +121,7 @@ class GitLabWebhookIngressIntegrationTest extends BaseIntegrationTest {
         verify(publisher, never()).receive(any(), any(), any(), any());
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldPublishOneEventThatTwoHooksOfTheConnectionDeliverUnderOneDedupKey() {
         GitLabWebhookSecretToken.Issued issued = webhookSecretToken.issue(ROUTE);
@@ -136,6 +141,7 @@ class GitLabWebhookIngressIntegrationTest extends BaseIntegrationTest {
         assertThat(published.getAllValues()).containsOnly(dedupId);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldRejectAConnectionCredentialAnywhereElse() {
         GitLabWebhookSecretToken.Issued issued = webhookSecretToken.issue(ROUTE);
@@ -176,6 +182,7 @@ class GitLabWebhookIngressIntegrationTest extends BaseIntegrationTest {
         verify(publisher, never()).receive(any(), any(), any(), any());
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldReturnProblemDetailsWhenAuthenticatedPayloadIsInvalidJson() {
         byte[] body = "invalid-json-private-payload".getBytes(StandardCharsets.UTF_8);
@@ -187,6 +194,7 @@ class GitLabWebhookIngressIntegrationTest extends BaseIntegrationTest {
         verify(publisher, never()).receive(any(), any(), any(), any());
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldReturnRetryableProblemDetailsWhenTheInboxCannotStore() {
         doThrow(new CannotGetJdbcConnectionException("database down"))

@@ -27,6 +27,8 @@ final class TableOwners {
     static final Map<String, String> NATIVE_TABLES = Map.ofEntries(
             Map.entry("event_publication", "platform"),
             Map.entry("shedlock", "platform"),
+            Map.entry("artifact_trace", "work"),
+            Map.entry("first_admin", "accounts"),
             Map.entry("auth_rate_limit_bucket", "accounts"),
             Map.entry("account_public_activity_hidden_by_default", "accounts"),
             Map.entry("restore_barrier", "actions"),

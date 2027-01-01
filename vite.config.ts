@@ -334,6 +334,9 @@ export default defineConfig({
 			"test:server:verification": run(`${gradlew} :application:verification`),
 			// Gradle reads the CI shard from the environment; locally the whole tier runs.
 			"test:server:integration": run("node scripts/test-server-integration.ts"),
+			"test:server:github": run(
+				`${gradlew} :application:liveTest --tests de.tum.cit.aet.hephaestus.GitHubCourseIntegrationTest`,
+			),
 			"test:server:mutation": run("node scripts/run-security-mutations.ts"),
 			"test:postgres-restore": run("node scripts/postgres-backup-restore-test.ts"),
 			"test:postgres-pitr": run("node scripts/postgres-pitr-test.ts"),

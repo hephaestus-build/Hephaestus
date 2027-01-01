@@ -128,7 +128,7 @@ class QuillroomTest extends BaseUnitTest {
     @Test
     void shouldRequireTheOriginalServerWithoutRegisteringAnIdentityProvider() {
         var registration = mock(IdentityProviderLookup.Registration.class);
-        var namespaces = new SourceProviderNamespaces(mock(), registration, mock());
+        var namespaces = new SourceProviderNamespaces(mock(), registration, mock(), mock());
         var settings = new QuillroomConnection.Settings(QuillroomConnection.SERVER, "team");
 
         namespaces.ensure(QuillroomConnection.KIND, settings);

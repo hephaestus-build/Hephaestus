@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
@@ -66,6 +67,8 @@ interface ArtifactIndex {
             String authority,
             JsonNode address,
             @Nullable Long connectionId);
+
+    void keepFinding(long workspaceId, UUID review, UUID manifest, UUID finding, Set<UUID> inputs);
 
     void endTrace(long workspaceId, UUID owner);
 

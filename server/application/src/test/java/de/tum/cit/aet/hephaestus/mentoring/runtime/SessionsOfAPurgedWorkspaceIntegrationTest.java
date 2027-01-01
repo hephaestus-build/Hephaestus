@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import java.time.Instant;
@@ -117,6 +118,7 @@ class SessionsOfAPurgedWorkspaceIntegrationTest extends AbstractWorkspaceIntegra
                 .post(eq("control"), eq(workspace), startsWith("session:"), eq("system"), eq("erase"), any());
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @EnumSource(names = {"QUEUED", "RUNNING"})
     void shouldEraseTheSessionsAndLetNothingComeBackWhenTheWorkspaceIsPurgedDuringTheirWork(ReviewStatus review) {
@@ -175,6 +177,7 @@ class SessionsOfAPurgedWorkspaceIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     /** Java takes the end of a turn without a check of access, so that a session whose person left can end too. */
+    @UnboundEntryPoint
     @Test
     void shouldStartNoPlanAgainWhenATurnEndsAfterThePurge() {
         lifecycle.purgeWorkspace(scenario.workspace().getWorkspaceSlug());

@@ -62,16 +62,18 @@ export function useOrganizationSettings(
 			setEditor((current) =>
 				current === request ? { mode: "assign", organization, server } : current,
 			);
-		} catch (failure) {
+		} catch (error_) {
 			close();
-			const required = stepUpChallengeOf(failure);
-			if (required) challenge(required);
-			else
+			const required = stepUpChallengeOf(error_);
+			if (required) {
+				challenge(required);
+			} else {
 				toast.error(
-					problemStatusOf(failure) === 404
+					problemStatusOf(error_) === 404
 						? "There is no pending first administrator for this organization."
-						: problemDetailOf(failure, "We could not load the sign-in method."),
+						: problemDetailOf(error_, "We could not load the sign-in method."),
 				);
+			}
 		}
 	}
 
@@ -86,13 +88,15 @@ export function useOrganizationSettings(
 				editor?.mode === "create" ? "Organization created." : "First administrator changed.",
 			);
 			void client.invalidateQueries({ queryKey: options.queryKey });
-		} catch (failure) {
-			const required = stepUpChallengeOf(failure);
-			if (required) challenge(required);
-			else setError(problemDetailOf(failure, "We could not save the organization. Try again."));
-		} finally {
-			setPending(false);
+		} catch (error_) {
+			const required = stepUpChallengeOf(error_);
+			if (required) {
+				challenge(required);
+			} else {
+				setError(problemDetailOf(error_, "We could not save the organization. Try again."));
+			}
 		}
+		setPending(false);
 	}
 	return {
 		state,
@@ -100,7 +104,9 @@ export function useOrganizationSettings(
 			setError(undefined);
 			setEditor({ mode: "create" });
 		},
-		onChangeFirst: (organization) => void check(organization),
+		onChangeFirst: (organization) => {
+			void check(organization);
+		},
 		checkingId: editor?.mode === "checking" ? editor.organization.id : undefined,
 		enrollment:
 			editor && editor.mode !== "checking"
@@ -108,25 +114,32 @@ export function useOrganizationSettings(
 						pending,
 						error,
 						onCancel: close,
-						onLookup: async (server, username) =>
-							(await lookupFirstAdmin({ query: { ...server, username }, throwOnError: true })).data,
+						onLookup: async (server, username) => {
+							const { data } = await lookupFirstAdmin({
+								query: { ...server, username },
+								throwOnError: true,
+							});
+							return data;
+						},
 						action:
 							editor.mode === "create"
 								? {
 										mode: "create",
-										onCreate: (body) =>
-											void save(() => createOrganization({ body, throwOnError: true })),
+										onCreate: (body) => {
+											void save(async () => createOrganization({ body, throwOnError: true }));
+										},
 									}
 								: {
 										...editor,
-										onAssign: (subject) =>
-											void save(() =>
+										onAssign: (subject) => {
+											void save(async () =>
 												assignFirstAdmin({
 													path: { id: editor.organization.id },
 													body: { subject },
 													throwOnError: true,
 												}),
-											),
+											);
+										},
 									},
 					}
 				: undefined,

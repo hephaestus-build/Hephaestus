@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.InstallationRef
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.work.integrations.github.check.GitHubHeadCheckRunsReread;
 import de.tum.cit.aet.hephaestus.work.integrations.github.commit.CommitMetadataEnrichmentService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.commit.GitHubCommitBackfillService;
@@ -276,6 +277,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         assertThat(waiting.getLost()).isOne();
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldDiscardThePageOfALostJobAndContinueAtItsCursorOnTheNextServer() {
         var old = new SyncJobService(jobRepository, rows, connections, requests, transactions);
@@ -345,6 +347,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         assertCompleted(first);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldContinueOnAnotherServerAfterAnInterruptedRateLimitWait() {
         var stopping = new SyncJobService(jobRepository, rows, connections, requests, transactions);
@@ -367,6 +370,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         assertSuccessful(run);
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldRetryAnInterruptedOnlyRepositoryOnAnotherServer(boolean waitingOnly) {
@@ -397,6 +401,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         assertSuccessful(run);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldRepeatInterruptedInstallationDiscoveryOnAnotherServer() {
         var stopping = new SyncJobService(jobRepository, rows, connections, requests, transactions);
@@ -429,6 +434,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 .isEqualTo(SyncJobStatus.PENDING);
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldRepairARepositoryAfterTakeoverWithBothWatermarksSaved(boolean waitingOnly) {
@@ -459,6 +465,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         assertSuccessful(run);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldReadTeamsAgainAfterAnInterruptedFirstRead() {
         var stopping = new SyncJobService(jobRepository, rows, connections, requests, transactions);
@@ -480,6 +487,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         assertSuccessful(run);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldKeepTheWarningWhenTheFirstRepositoryWasMissingBeforeTheTakeover() {
         var old = new SyncJobService(jobRepository, rows, connections, requests, transactions);
@@ -525,6 +533,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         assertThat(lastJob(run.connection()).getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED_WITH_WARNINGS);
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldKeepACompletedRepositoryWarningAfterTakeover(boolean waitingOnly) {
@@ -560,6 +569,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         assertThat(lastJob(run.connection()).getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED_WITH_WARNINGS);
     }
 
+    @UnboundEntryPoint
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldContinueOnTheNextServerWithoutReadingTheCompletedRepositoryAgain(boolean app) {
@@ -943,6 +953,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         verifyNoInteractions(metadata);
     }
 
+    @UnboundEntryPoint
     @Test
     void shouldWaitWhenTheWorkspacePausedDuringDiscoveryAndContinueAfterResume() {
         Run run = connect(true);

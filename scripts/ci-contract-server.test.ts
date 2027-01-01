@@ -39,6 +39,32 @@ const pluginRepositories = async (file: string) => {
 	return block.replaceAll(/\s*\/\/.*$/gmu, "");
 };
 
+void test("the GitHub course runs on server changes in every pull request tier", async () => {
+	const tests = parseDocument(await readFile(".github/workflows/ci-tests.yml", "utf8"));
+	const courseJob = "server-github-course";
+	const command = namedStep(tests, ["jobs", courseJob], "Verify the GitHub course");
+	assert.equal(command.get("run"), "vp run test:server:github");
+	assert.equal(command.getIn(["env", "HEPHAESTUS_TEST_POSTGRES_IMAGE"]), "hephaestus-postgres:ci");
+	for (const [server, skip, draft, light, migration, expected] of [
+		[true, false, false, false, false, true],
+		[true, false, true, false, true, true],
+		[true, false, false, true, false, true],
+		[false, false, false, false, false, false],
+		[true, true, false, false, false, false],
+	] as const) {
+		assert.equal(
+			jobRuns(tests, courseJob, "pull_request", {}, false, {
+				application_server_changed: String(server),
+				should_skip: String(skip),
+				draft_tier: String(draft),
+				light_tier: String(light),
+				migration_only: String(migration),
+			}),
+			expected,
+		);
+	}
+});
+
 void test("the review shard checks the packaged server against the workflow runtime", async () => {
 	const tests = parseDocument(await readFile(".github/workflows/ci-tests.yml", "utf8"));
 	const command = namedStep(
@@ -590,7 +616,7 @@ void describe("ci-contract: server", () => {
 			assert.ok(packaged, JSON.stringify(run));
 			const compiled = jobRuns(caller, "server-test-classes", "pull_request", results);
 			results["server-test-classes"] = { result: compiled ? "success" : "skipped" };
-			assert.equal(compiled, outputs["migration-only"] !== "true" || !draft, JSON.stringify(run));
+			assert.ok(compiled, JSON.stringify(run));
 			assert.ok(jobRuns(caller, "Test", "pull_request", results), JSON.stringify(run));
 			// A layer of a stack runs only Generated API of the build legs: ci-cd.mdx § Light tier for stacked layers.
 			const built = jobRuns(caller, "Build", "pull_request", results);
@@ -1268,7 +1294,7 @@ void describe("ci-contract: server", () => {
 					(item) => item.get("uses") === "./.github/actions/restore-server-build",
 				);
 				const runsSuite = declared.some((item) =>
-					/test:server:(?:unit|integration)|:application:databaseTest/u.test(
+					/test:server:(?:unit|integration|github)|:application:databaseTest/u.test(
 						String(item.get("run")),
 					),
 				);
