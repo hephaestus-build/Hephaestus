@@ -89,7 +89,7 @@ await test("the limits of a turn survive a stop of the process", () => {
 			wake(conversations);
 			const turn = conversations.wake();
 			assert.ok(turn);
-			conversations.begin(turn, { items: [] });
+			conversations.begin(turn, conversations.woken, { items: [] });
 			for (let n = 1; n <= count; n += 1) {
 				// Each request sees a new conversations over the same store, as after a stop of the process.
 				assert.equal(ended(kv), undefined, `step ${String(n)}`);
@@ -120,7 +120,7 @@ function thrower(address: "shared:pr1" | "personal:17/7", requests: number) {
 				return { asked, turns };
 			}
 			turns += 1;
-			open().begin(turn, { items: [{ item: "pr1", n: 1 }] });
+			open().begin(turn, open().woken, { items: [{ item: "pr1", n: 1 }] });
 			for (let n = 0; n < requests && open().step(turn.position); n += 1) {
 				asked += 1;
 			}
@@ -165,12 +165,14 @@ await test("news that arrives during a turn does not start the count of that tur
 	wake(conversations);
 	const turn = conversations.wake();
 	assert.ok(turn);
-	conversations.begin(turn, { items: [] });
+	conversations.begin(turn, conversations.woken, { items: [] });
 	for (let n = 1; n <= steps; n += 1) {
 		assert.ok(conversations.step(turn.position));
 		if (n === 20) {
 			wake(conversations);
-			conversations.begin(conversations.turn(turn.position) ?? turn, { items: [] });
+			conversations.begin(conversations.turn(turn.position) ?? turn, conversations.woken, {
+				items: [],
+			});
 		}
 	}
 	assert.equal(conversations.step(turn.position), false);
@@ -184,7 +186,7 @@ await test("a stopped or replaced turn releases its reads without reporting a fa
 		wake(conversations);
 		const turn = conversations.wake();
 		assert.ok(turn);
-		conversations.begin(turn, { items: [] });
+		conversations.begin(turn, conversations.woken, { items: [] });
 		conversations.finish(turn, { state, reason: "Interrupted" });
 		assert.deepEqual(
 			conversations.callbacks().map(({ body }) => body),
@@ -200,7 +202,7 @@ await test("a turn that decided nothing ends its news, and an emergency stop cos
 		const start = () => {
 			const turn = conversations.wake();
 			assert.ok(turn);
-			conversations.begin(turn, { items: [] });
+			conversations.begin(turn, conversations.woken, { items: [] });
 			return turn;
 		};
 		for (let n = 0; n < steps + 5; n += 1) {
@@ -314,7 +316,7 @@ await test("a failed turn gives back what it holds", () => {
 	wake(conversations);
 	const turn = conversations.wake();
 	assert.ok(turn);
-	conversations.begin(turn, { items: [{ item: "pr1", n: 1 }] });
+	conversations.begin(turn, conversations.woken, { items: [{ item: "pr1", n: 1 }] });
 	const held = conversations.turn(turn.position);
 	assert.ok(held);
 	conversations.call(held, "take", "token", { entries: ["e"] }, "pr1");
@@ -460,7 +462,7 @@ await test("each failure in a row waits longer, and a decision ends it", () => {
 	const next = () => {
 		const turn = conversations.wake(conversations.retryAt + 1);
 		assert.ok(turn);
-		conversations.begin(turn, { items: [] });
+		conversations.begin(turn, conversations.woken, { items: [] });
 		return turn;
 	};
 	const waits = Array.from({ length: failures - 1 }, () => {

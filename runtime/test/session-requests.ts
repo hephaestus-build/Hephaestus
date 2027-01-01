@@ -32,6 +32,27 @@ async function wake(world: World, key: string) {
 }
 const calls = (world: World, op: string) => world.calls.filter((one) => one.op === op);
 
+for (const when of ["inbox", "ended"]) {
+	await using world = await open();
+	world.script = () => ({ name: "end", arguments: { reason: "Read the message" } });
+	const arrive = async () => {
+		world.db.reply("pr1", "question", "arrived-late");
+		world.db.takeWakes();
+		await wake(world, "second");
+	};
+	if (when === "inbox") {
+		world.afterInbox = arrive;
+	} else {
+		world.during.set("ended", arrive);
+	}
+	await wake(world, "first");
+	await world.settled(`a wake during ${when}`, work);
+	assert.equal(calls(world, "inbox").length, 2);
+	assert.equal(world.prompts.length, 1);
+	assert.match(world.prompts[0]?.raw ?? "", /thread:arrived-late/u);
+}
+console.log("ok an empty inbox does not consume a later wake");
+
 {
 	await using world = await open();
 	world.refuses.add("model");
@@ -124,7 +145,7 @@ console.log(
 {
 	await using world = await open();
 	world.otherNews = true;
-	// The turn that reads this inbox takes the wake of the request too, before Java answers what was asked.
+	// A second request arrives while Java reads the inbox.
 	world.during.set("inbox", async () => {
 		world.requests.push({ id: "asked:GITHUB:1", offered: true });
 		world.lose("asked");
