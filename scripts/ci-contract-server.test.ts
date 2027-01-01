@@ -1411,7 +1411,7 @@ void describe("ci-contract: server", () => {
 		);
 		for (const [file, expected] of [
 			["pnpm-workspace.yaml", true],
-			["docker/agents/practice-scripts/pnpm-workspace.yaml", true],
+			["runtime/package.json", true],
 			["server/gradle.properties", true],
 			["android/gradle.properties", true],
 			["android/gradle/libs.versions.toml", true],

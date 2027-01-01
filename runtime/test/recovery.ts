@@ -6,6 +6,7 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { build } from "esbuild";
 import { z } from "zod";
+import { questionRequests } from "#src/session/question.ts";
 import { png } from "./png.ts";
 import { Workers, answered } from "./workers.ts";
 
@@ -50,7 +51,7 @@ async function request(body?: string) {
 	assert.ok(r.ok);
 	return r.json();
 }
-async function control(op: "status" | "erase" | "remembers") {
+async function control(op: "status" | "erase" | "remembers" | "resume" | "alarm") {
 	const response = await fetch(`http://127.0.0.1:${host.port}/${op}`);
 	assert.ok(response.ok);
 	return response.json();
@@ -60,7 +61,6 @@ const state = z.object({
 	question: attempts,
 	stopping: attempts,
 	checking: attempts,
-	queued: attempts,
 	stopConfirm: attempts,
 	removalConfirm: attempts,
 	reserve: attempts,
@@ -264,6 +264,27 @@ assert.deepEqual(settled.settle, settled.reserve);
 for (const event of [id, ...followUps.map((q) => q.id)]) {
 	assert.equal(settled.reserve.filter((r) => r.details === event).length, 2);
 }
+{
+	const beforeStop = state.parse(await request());
+	const heldId = crypto.randomUUID();
+	await request(
+		JSON.stringify({
+			...wake,
+			cause: { ...cause, id: heldId },
+			body: { ...wake.body, messageVersion: "unbound", effect: "CLARIFY" },
+		}),
+	);
+	const parked = await wait("reserve", beforeStop.reserve.length + 1);
+	await delay(500);
+	assert.deepEqual(await control("status"), { ok: true, value: { state: "waiting" } });
+	const stopped = await fetch(`http://127.0.0.1:${host.port}/`, { method: "DELETE" });
+	assert.ok(stopped.ok);
+	await control("resume");
+	const ended = await wait("done", beforeStop.done.length + 1);
+	assert.equal(ended.done.at(-1)?.key, heldId);
+	assert.deepEqual(ended.reserve, parked.reserve);
+	assert.deepEqual(ended.reply, beforeStop.reply);
+}
 for (const version of [
 	"stopping",
 	"stop-send",
@@ -273,7 +294,11 @@ for (const version of [
 	"withdrawn",
 	"v2",
 	"truncated",
+	"unbound",
 	"budget",
+	"workspacePaused",
+	"paused-read",
+	"early",
 	"image",
 	"ambiguous",
 	"misnamed",
@@ -299,31 +324,73 @@ for (const version of [
 			await restart();
 		}
 	}
-	if (version === "budget") {
-		await wait("reserve", previous.reserve.length + 1);
-		const queued = crypto.randomUUID();
-		await request(
-			JSON.stringify({
-				...wake,
-				cause: { ...cause, id: queued },
-				body: { ...wake.body, messageVersion: "silent", effect: "CLARIFY" },
-			}),
-		);
-		await wait("queued", 1);
-		const resumed = await wait("done", previous.done.length + 2);
+	if (version === "early" || version === "paused-read") {
+		if (version === "paused-read") {
+			const heldQuestion = await wait("question", previous.question.length + 1);
+			await delay(1300);
+			const held = state.parse(await request());
+			assert.deepEqual(held.done, previous.done);
+			assert.deepEqual(held.question, heldQuestion.question);
+			assert.deepEqual(held.reserve, previous.reserve);
+			await control("resume");
+		}
+		const continued = await wait("done", previous.done.length + 1);
+		assert.equal(continued.done.at(-1)?.key, next);
+		assert.equal(continued.reply.length, previous.reply.length + 1);
+		assert.equal(continued.dispatch.length, previous.dispatch.length + 2);
+		continue;
+	}
+	if (["budget", "unbound", "workspacePaused"].includes(version)) {
+		const initial = await wait("reserve", previous.reserve.length + 1);
+		await delay(1500);
+		const waiting = state.parse(await request());
+		assert.deepEqual(waiting.reserve, initial.reserve, version);
+		assert.deepEqual(waiting.dispatch, previous.dispatch);
+		assert.deepEqual(waiting.done, previous.done);
+		const queued = version === "budget" ? crypto.randomUUID() : undefined;
+		if (queued !== undefined) {
+			await request(
+				JSON.stringify({
+					...wake,
+					cause: { ...cause, id: queued },
+					body: { ...wake.body, messageVersion: "silent", effect: "CLARIFY" },
+				}),
+			);
+			await delay(1200);
+			assert.deepEqual(state.parse(await request()).reserve, initial.reserve);
+		}
+		await restart();
+		z.object({ ok: z.literal(true) }).parse(await control("status"));
+		const today = new Date();
+		const month = Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + 1, 1);
+		assert.equal(await control("alarm"), version === "budget" ? month : null);
+		await delay(1250);
+		assert.deepEqual(state.parse(await request()).reserve, initial.reserve);
+		await control("resume");
+		await control("resume");
+		const expected = queued === undefined ? [next] : [next, queued];
+		const resumed = await wait("done", previous.done.length + expected.length);
 		assert.deepEqual(
-			new Set(resumed.done.slice(-2).map((row) => row.key)),
-			new Set([next, queued]),
+			resumed.done
+				.slice(previous.done.length)
+				.map((r) => r.key)
+				.toSorted(),
+			expected.toSorted(),
 		);
-		assert.deepEqual(
-			resumed.reserve.slice(-2).map((row) => row.details),
-			[next, queued],
+		assert.equal(resumed.reply.length, previous.reply.length + 1);
+		const sent = z
+			.object({ action: z.object({ input: z.unknown() }) })
+			.parse(JSON.parse(resumed.reply.at(-1)?.details ?? "null"));
+		assert.deepEqual(sent.action.input, {
+			thread: "9",
+			message: "review:11",
+			text: "CI passed.",
+		});
+		assert.equal(
+			resumed.dispatch.length,
+			previous.dispatch.length + (queued === undefined ? 2 : 3),
 		);
-		assert.deepEqual(
-			resumed.dispatch.slice(previous.dispatch.length).map((row) => row.details),
-			[queued],
-		);
-		assert.deepEqual(resumed.reply, previous.reply);
+		assert.equal(resumed.dispatch[previous.dispatch.length]?.key, initial.reserve.at(-1)?.key);
 		continue;
 	}
 	const after = await wait("done", previous.done.length + 1);
@@ -344,9 +411,10 @@ for (const version of [
 		continue;
 	}
 	if (version === "repeated") {
-		assert.equal(after.provider.length, previous.provider.length + 4);
-		assert.equal(after.settle.filter((call) => call.details === next).length, 4);
-		assert.equal(after.open.length, previous.open.length + 3);
+		assert.equal(after.provider.length, previous.provider.length + questionRequests);
+		assert.equal(after.settle.filter((call) => call.details === next).length, questionRequests);
+		// The provider asked to read again after its last request. The session refused it.
+		assert.equal(after.open.length, previous.open.length + questionRequests - 2);
 		assert.deepEqual(after.reply, previous.reply);
 		continue;
 	}

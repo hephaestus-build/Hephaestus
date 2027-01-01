@@ -171,7 +171,7 @@ public class ConversationController {
             WorkspaceContext workspace, @RequestParam @Nullable String cursor) {
         var rows = operations.inspect(
                 workspace.id(),
-                query("journal").put("after", cursor == null ? 0 : PersonalSessionOperations.position(cursor)));
+                query("activity").put("after", cursor == null ? 0 : PersonalSessionOperations.position(cursor)));
         var entries = rows.valueStream()
                 .limit(PAGE)
                 .map(ConversationController::activity)
@@ -181,17 +181,14 @@ public class ConversationController {
     }
 
     private static HephaestusActivityDTO activity(JsonNode row) {
-        var body = row.required("body");
-        boolean act = "act".equals(body.required("kind").asString());
-        String kind = body.required(act ? "act" : "kind").asString();
         return new HephaestusActivityDTO(
-                row.required("n").longValue(),
+                row.required("position").longValue(),
                 row.required("at").asString(),
-                row.required("cause").required("source").asString(),
-                kind,
-                body.path("op").asString(null),
-                body.path("conversation").asString(null),
-                body.path("reason").asString(null));
+                row.required("source").asString(),
+                row.required("kind").asString(),
+                null,
+                row.required("conversation").asString(),
+                row.path("reason").asString(null));
     }
 
     @RateLimitExempt(reason = PersonalSessionOperations.STARTS_NO_MODEL)

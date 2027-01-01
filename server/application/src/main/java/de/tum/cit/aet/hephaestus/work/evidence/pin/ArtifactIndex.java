@@ -40,7 +40,13 @@ interface ArtifactIndex {
             @Nullable Instant expiresAt,
             String state,
             @Nullable String version,
-            @Nullable Metadata metadata) {
+            @Nullable Metadata metadata,
+            boolean retained) {
+        /** A published object may still await its first reference or physical deletion. */
+        boolean expiredForRead(Instant now) {
+            return state.equals("expired") || expired(now) || (state.equals("ready") && !retained);
+        }
+
         boolean expired(Instant now) {
             return expiresAt != null && !now.isBefore(expiresAt);
         }

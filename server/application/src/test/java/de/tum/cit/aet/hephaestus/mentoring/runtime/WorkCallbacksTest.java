@@ -38,8 +38,10 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.http.HttpStatus;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -141,10 +143,12 @@ class WorkCallbacksTest {
             when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Wait(paused));
             assertThatThrownBy(() -> callbacks.pay(SESSION, "reserve", unpaid))
                     .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessage("paused");
+                    .hasMessage("workspacePaused");
         }
         when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Wait(WaitReason.BUSY));
-        assertThatThrownBy(() -> callbacks.pay(SESSION, "reserve", unpaid)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> callbacks.pay(SESSION, "reserve", unpaid))
+                .isInstanceOfSatisfying(ResponseStatusException.class, failure -> assertThat(failure.getStatusCode())
+                        .isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
     }
 
     @Test

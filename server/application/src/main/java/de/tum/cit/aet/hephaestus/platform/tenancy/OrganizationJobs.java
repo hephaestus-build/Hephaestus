@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.platform.tenancy;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.task.TaskDecorator;
@@ -53,6 +55,29 @@ public class OrganizationJobs {
         return jdbc.sql(DIRECTORY + " WHERE state = 'ACTIVE' ORDER BY id")
                 .query(CONTEXT)
                 .list();
+    }
+
+    /**
+     * Deliver a change of installation settings outside the publisher's organization and transaction.
+     * Each organization reads its own data. Keep the publication open if any organization must retry.
+     */
+    public void onInstallationChange(Runnable change) {
+        try (var jobs = Executors.newVirtualThreadPerTaskExecutor()) {
+            CompletableFuture.runAsync(() -> visitActive(change), jobs).join();
+        }
+    }
+
+    private void visitActive(Runnable change) {
+        RuntimeException failure = null;
+        for (var organization : active()) {
+            try {
+                organization.bind().run(change);
+            } catch (RuntimeException error) {
+                if (failure == null) failure = error;
+                else if (!failure.equals(error)) failure.addSuppressed(error);
+            }
+        }
+        if (failure != null) throw failure;
     }
 
     /** Export and erasure remain available when ordinary work stops. */

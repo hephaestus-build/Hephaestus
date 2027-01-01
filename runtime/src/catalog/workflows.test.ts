@@ -100,7 +100,7 @@ function verdict(p: Page, fail = false): Answer {
 	};
 }
 
-type Sources = Partial<Record<Scope, Page[] | "withheld">>;
+type Sources = Partial<Record<Scope, Page[] | "withheld" | { truncated: Page }>>;
 interface Call {
 	name: string;
 	prompt: string;
@@ -147,10 +147,9 @@ async function run(
 			query.item === pin.work || query.item === changed
 				? (sources[scope] ?? (scope === "description" ? [record] : []))
 				: (sources[query.item] ?? []);
-		const matches =
-			value === "withheld"
-				? []
-				: value.filter((p) => query.member === undefined || query.member === p.path);
+		const available = value === "withheld" ? [] : value;
+		const pagesRead = Array.isArray(available) ? available : [available.truncated];
+		const matches = pagesRead.filter((p) => query.member === undefined || query.member === p.path);
 		// Search lists a member once even if opening it takes several pages.
 		const all =
 			query.op === "search" && query.text === ""
@@ -169,6 +168,12 @@ async function run(
 			total: pages.length,
 			matches: pages.length + (skippedMatch && start === 0 ? 1 : 0),
 		};
+		if (!Array.isArray(available)) {
+			return {
+				pages,
+				receipt: { ...base, status: "partial", omitted: [{ reason: "INCOMPLETE" }] },
+			};
+		}
 		if (start + 1 < all.length) {
 			return {
 				pages,
@@ -426,6 +431,12 @@ await test("the default never judges without the commits that a practice needs",
 	assert.deepEqual(apart.calls[0]?.pages, [record, openedMember(diff)]);
 	assert.equal(typeof apart.calls[0].tools, "object");
 	assert.match(apart.calls[0].prompt, /commits are too long/u);
+});
+await test("a truncated description cannot support a judgment, even when the visible steps look complete", async () => {
+	const example = page("example", "Disconnect once, reconnect, and expect two attempts in total.");
+	const result = await run(standard, { description: { truncated: example } });
+	assert.deepEqual(result.value, { kind: "partial", missing: [{ reason: "INCOMPLETE" }] });
+	assert.equal(result.calls.length, 0);
 });
 await test("one investigation per target receives every required page", async () => {
 	const parts = [record, page("extra", "details")];

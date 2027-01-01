@@ -4257,6 +4257,7 @@ CREATE TABLE public.session (
     account_id bigint,
     state text DEFAULT 'OPEN'::text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    model_wait uuid,
     copies_gone_from timestamp with time zone,
     copies_gone_to timestamp with time zone,
     copies_gone_items bigint[],
@@ -13366,12 +13367,27 @@ CREATE TABLE public.integration_app (
         OR (organization_id IS NOT NULL AND server_id IS NOT NULL AND type IS NULL AND server_url IS NULL))
 );
 
+ALTER TABLE public.integration_server ADD COLUMN installation_app_id uuid
+    REFERENCES public.integration_app(id) ON DELETE SET NULL;
+CREATE INDEX idx_server_installation_app ON public.integration_server(installation_app_id)
+    WHERE installation_app_id IS NOT NULL;
+
 ALTER TABLE public.login_provider
     ADD CONSTRAINT fk_login_server FOREIGN KEY (organization_id,server_id) REFERENCES public.integration_server(organization_id,id),
     ADD CONSTRAINT fk_login_app FOREIGN KEY (app_id) REFERENCES public.integration_app(id);
 
 CREATE FUNCTION public.check_app_server() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
+    IF TG_TABLE_NAME='integration_server' THEN
+        IF NEW.installation_app_id IS NOT NULL AND (NEW.workspace_id IS NOT NULL OR NOT EXISTS (
+            SELECT FROM public.integration_app a WHERE a.id=NEW.installation_app_id
+                AND a.organization_id IS NULL AND a.type=NEW.type AND a.server_url=NEW.server_url
+        )) THEN RAISE EXCEPTION 'Choose an installation app for this organization server.' USING ERRCODE='23503'; END IF;
+        RETURN NEW;
+    END IF;
+    IF TG_OP='UPDATE' AND OLD.organization_id IS NULL AND
+        (NEW.organization_id,NEW.type,NEW.server_url) IS DISTINCT FROM (OLD.organization_id,OLD.type,OLD.server_url)
+    THEN RAISE EXCEPTION 'Register a new installation app to change its server.' USING ERRCODE='23503'; END IF;
     IF NEW.server_id IS NOT NULL AND NOT EXISTS (
         SELECT FROM public.integration_server s WHERE s.id=NEW.server_id AND s.organization_id=NEW.organization_id
             AND (s.workspace_id IS NULL OR s.workspace_id=NEW.workspace_id)
@@ -13384,6 +13400,9 @@ END $$;
 
 CREATE TRIGGER app_server BEFORE INSERT OR UPDATE ON public.integration_app
     FOR EACH ROW EXECUTE FUNCTION public.check_app_server();
+
+CREATE TRIGGER server_installation_app BEFORE INSERT OR UPDATE OF installation_app_id,workspace_id,type,server_url
+    ON public.integration_server FOR EACH ROW EXECUTE FUNCTION public.check_app_server();
 
 ALTER TABLE public.connection ADD CONSTRAINT fk_connection_app FOREIGN KEY (app_id) REFERENCES public.integration_app(id);
 CREATE INDEX idx_connection_app ON public.connection(app_id) WHERE app_id IS NOT NULL;
@@ -13496,10 +13515,6 @@ CREATE POLICY artifact_trace_owner ON public.artifact_trace TO hephaestus_app
 GRANT SELECT,INSERT,DELETE,UPDATE ON public.artifact_trace TO hephaestus_app;
 
 CREATE TABLE public.artifact_reference (
-    finding_id uuid,
-    FOREIGN KEY (workspace_id, finding_id) REFERENCES public.finding(workspace_id,id) ON DELETE CASCADE,
-    CONSTRAINT ck_artifact_finding CHECK ((owner_kind='FINDING')=(finding_id IS NOT NULL)
-        AND (finding_id IS NULL OR finding_id=owner_id)),
     workspace_id bigint NOT NULL,
     artifact_id uuid NOT NULL,
     owner_kind varchar(16) NOT NULL,
@@ -14198,7 +14213,6 @@ BEGIN
     END LOOP;
 END $$;
 
-CREATE INDEX idx_artifact_reference_finding ON public.artifact_reference (workspace_id,finding_id) WHERE finding_id IS NOT NULL;
 CREATE INDEX idx_artifact_reference_owner ON public.artifact_reference (workspace_id, owner_kind, owner_id);
 CREATE INDEX idx_artifact_reference_reader ON public.artifact_reference (workspace_id, authority);
 CREATE INDEX idx_artifact_targets ON public.artifact_reference USING gin ((address->'targets'));
@@ -14214,6 +14228,29 @@ END $$;
 
 CREATE TRIGGER release_artifact AFTER DELETE ON public.artifact_reference
     FOR EACH ROW EXECUTE FUNCTION public.release_artifact();
+
+-- Serialize the last two releases of one object before the delete trigger checks for other references.
+CREATE FUNCTION public.release_artifacts(p_workspace bigint, p_kind text, p_owner uuid)
+    RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM a.id FROM public.artifact a
+    JOIN public.artifact_reference r ON (r.workspace_id,r.artifact_id)=(a.workspace_id,a.id)
+    WHERE a.workspace_id=p_workspace AND r.owner_kind=p_kind AND r.owner_id=p_owner
+    ORDER BY a.id FOR UPDATE OF a;
+    DELETE FROM public.artifact_reference
+    WHERE workspace_id=p_workspace AND owner_kind=p_kind AND owner_id=p_owner;
+END $$;
+REVOKE ALL ON FUNCTION public.release_artifacts(bigint,text,uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.release_artifacts(bigint,text,uuid) TO hephaestus_app;
+
+CREATE FUNCTION public.release_finding_artifacts() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM public.release_artifacts(OLD.workspace_id,'FINDING',OLD.id);
+    RETURN NULL;
+END $$;
+REVOKE ALL ON FUNCTION public.release_finding_artifacts() FROM PUBLIC, hephaestus_app;
+CREATE TRIGGER release_finding_artifacts AFTER DELETE ON public.finding
+    FOR EACH ROW EXECUTE FUNCTION public.release_finding_artifacts();
 
 -- Scope each row through its organization or its parent. A second permissive policy
 -- would let either the owner or the organization grant access on its own.
@@ -14331,6 +14368,16 @@ ALTER TABLE public.silent_mode ADD CONSTRAINT fk_silent_mode_organization
 
 -- A restore or an emergency stop holds delivery for all organizations in the same transaction.
 -- An organization without a row is already silent.
+-- Only the owner of the stop function may record a change for another organization.
+CREATE FUNCTION public.audit_silent_stop(org bigint, stopped_at timestamptz, actor bigint, stop_reason text)
+    RETURNS bigint LANGUAGE sql VOLATILE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
+    INSERT INTO public.auth_event (organization_id, occurred_at, acting_account_id, event_type, result, details)
+    VALUES (org, stopped_at, actor, 'SILENT_MODE_CHANGED', 'SUCCESS',
+            json_build_object('engaged', true, 'reason', stop_reason)::text)
+    RETURNING id
+$$;
+REVOKE ALL ON FUNCTION public.audit_silent_stop(bigint,timestamptz,bigint,text) FROM PUBLIC, hephaestus_app;
+
 CREATE FUNCTION public.silence_organizations(stop_reason text, stopped_at timestamptz, actor bigint, renew boolean)
     RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE changed integer;
@@ -14356,11 +14403,8 @@ BEGIN
         WHERE NOT engaged OR renew
         RETURNING OLD.engaged AS already_silent, organization_id, changed_by_account_id
     )
-    INSERT INTO public.auth_event (organization_id, occurred_at, acting_account_id, event_type, result, details)
-    SELECT organization_id, stopped_at, changed_by_account_id, 'SILENT_MODE_CHANGED', 'SUCCESS',
-           json_build_object('engaged', true, 'reason', stop_reason)::text
-    FROM stopped WHERE NOT already_silent;
-    GET DIAGNOSTICS changed = ROW_COUNT;
+    SELECT count(public.audit_silent_stop(organization_id, stopped_at, changed_by_account_id, stop_reason))
+    INTO changed FROM stopped WHERE NOT already_silent;
     RETURN changed;
 END $$;
 

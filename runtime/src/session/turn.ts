@@ -12,11 +12,12 @@ import {
 } from "@earendil-works/pi-durable";
 import { z } from "zod";
 import { respond } from "#src/personal/kind.ts";
+import { undecided, type Turn } from "./conversations.ts";
 import { cx } from "./index.ts";
-import { undecided, type Turn } from "./journal.ts";
 import { unsaidNow, type Desk } from "./tools.ts";
 
 const turns = defineDoc<{
+	confirming?: TaskId;
 	running: Record<string, { task: TaskId; input?: SubmissionId; room: ConversationId }>;
 }>({
 	kind: "session.turns",
@@ -25,9 +26,15 @@ const turns = defineDoc<{
 	initial: () => ({ running: {} }),
 	checkpointWhen: () => false,
 });
-const inputEntry = z.object({ kind: z.literal("session.input"), data: z.int() });
-export function activeTurn(input: unknown) {
-	return inputEntry.parse(input).data;
+// After an abort, Pi continues from the first entry of the previous run.
+// Only the submissions placed for this generation identify its owner.
+export async function activeTurn(api: Pick<Harness, "snapshot">, inputs: readonly SubmissionId[]) {
+	const running = await submitted(api);
+	for (const [position, { input }] of Object.entries(running)) {
+		if (input && inputs.includes(input)) {
+			return Number(position);
+		}
+	}
 }
 
 interface Phase {
@@ -39,12 +46,32 @@ const done = (state: Awaited<ReturnType<typeof initialState>>, position: number)
 };
 const initialState = async (tx: Tx) => tx.doc(turns);
 
+async function queued(
+	tx: Tx,
+	running: Awaited<ReturnType<typeof initialState>>["running"],
+	roomId: ConversationId,
+	desk: Desk,
+) {
+	for (const [position, { input, room }] of Object.entries(running)) {
+		if (room !== roomId || input === undefined || !desk.conversations.turn(Number(position))) {
+			continue;
+		}
+		const submission = await tx.submission(input);
+		if (submission?.status === "queued") {
+			return true;
+		}
+	}
+	return false;
+}
 async function finishShared(desk: Desk, turn: Turn) {
 	try {
 		const open = await unsaidNow(desk, turn.id, false);
 		if (open.length === 0) {
 			desk.storage.transactionSync(() =>
-				desk.journal.finish(turn, { state: "quiet", reason: "The model ended without a reason" }),
+				desk.conversations.finish(turn, {
+					state: "quiet",
+					reason: "The model ended without a reason",
+				}),
 			);
 		}
 		return true;
@@ -53,7 +80,46 @@ async function finishShared(desk: Desk, turn: Turn) {
 	}
 }
 export function turnsOf(desk: Desk) {
-	const { journal, java, storage } = desk;
+	const { conversations, java, storage } = desk;
+	// These callbacks are stored with the message they change. A restarted task reads
+	// the next unconfirmed callback, including changes made while Java was away.
+	const confirm = defineTask<null, { phase: "send"; after?: number }, null>({
+		name: "session.confirm",
+		version: 1,
+		initial: () => ({ phase: "send" }),
+		phases: {
+			async send(task, runtime, ctx) {
+				const row = conversations.callbacks()[0];
+				if (row) {
+					try {
+						const result = await java.again(row.op, row.key, row.body);
+						const refused = z.object({ refused: z.string() }).safeParse(result);
+						if (refused.success) {
+							console.error(`The server refused "${row.op}" of a session: ${refused.data.refused}`);
+						}
+					} catch {
+						return runtime.sleepUntil(runtime.now() + 1000, task.state.checkpoint, ctx);
+					}
+					conversations.confirmed(row);
+					return runtime.commit(
+						() => ({ status: "running", checkpoint: { phase: "send", after: row.n } }),
+						ctx,
+					);
+				}
+				return runtime.commit(async (tx) => {
+					const state = await tx.doc(turns);
+					delete state.confirming;
+					return { status: "terminal", outcome: { status: "completed", result: null } };
+				}, ctx);
+			},
+		},
+		abort: async (_task, runtime, ctx) =>
+			runtime.commit(async (tx) => {
+				const state = await tx.doc(turns);
+				delete state.confirming;
+				return { status: "terminal", outcome: { status: "aborted" } };
+			}, ctx),
+	});
 	const finish = defineTask<{ position: number; content: string }, Phase, null>({
 		name: "session.turn",
 		version: 1,
@@ -67,8 +133,8 @@ export function turnsOf(desk: Desk) {
 				}
 				return runtime.commit(async (tx) => {
 					const state = await tx.doc(turns);
-					const turn = journal.turn(position);
-					if (!turn || !journal.current(turn)) {
+					const turn = conversations.turn(position);
+					if (!turn || !conversations.current(turn)) {
 						return done(state, position);
 					}
 					const input = await room.admit(tx, {
@@ -76,6 +142,7 @@ export function turnsOf(desk: Desk) {
 						entry: { kind: "session.input", data: position },
 						requestId: turn.id,
 						whenBusy: "followUp",
+						onAbort: "keep",
 						content,
 						notify: { taskId: task.id, key: "end" },
 					});
@@ -94,8 +161,8 @@ export function turnsOf(desk: Desk) {
 					throw new Error("Missing turn settlement");
 				}
 				const end = signal.value;
-				const turn = journal.turn(position);
-				if (turn && journal.current(turn) && end.type === "input") {
+				const turn = conversations.turn(position);
+				if (turn && conversations.current(turn) && end.type === "input") {
 					if (end.status === "done") {
 						const entry = await runtime.entry(end.answer, ctx);
 						const message = entry?.model?.find((m) => m.role === "assistant");
@@ -111,20 +178,32 @@ export function turnsOf(desk: Desk) {
 							await respond(desk, turn, text);
 						} else if (
 							java.person === undefined &&
-							journal.acted(turn) === true &&
+							conversations.acted(turn) === true &&
 							!(await finishShared(desk, turn))
 						) {
 							return runtime.sleepUntil(runtime.now() + 1000, task.state.checkpoint, ctx);
 						}
 					}
 					storage.transactionSync(() =>
-						journal.finish(turn, {
+						conversations.finish(turn, {
 							state: "failed",
 							reason: end.status === "done" ? undecided : "The turn could not finish.",
 						}),
 					);
 				}
-				return runtime.commit(async (tx) => done(await tx.doc(turns), position), ctx);
+				// An abort leaves the other submissions queued. Start the oldest one
+				// only if the aborted generation has no successor.
+				const room = await runtime.conversation(runtime.conversationId, ctx);
+				return runtime.commit(async (tx) => {
+					const state = await tx.doc(turns);
+					if (room && end.status === "unanswered") {
+						const { run } = await tx.doc(LiveDoc, room.id);
+						if (!run && (await queued(tx, state.running, room.id, desk))) {
+							await room.admit(tx, { type: "continue" });
+						}
+					}
+					return done(state, position);
+				}, ctx);
 			},
 		},
 		abort: async (task, runtime, ctx) =>
@@ -136,10 +215,22 @@ export function turnsOf(desk: Desk) {
 	});
 	return {
 		finish,
+		confirm,
+		async acknowledge(room: Conversation) {
+			await room.commit(async (tx) => {
+				const state = await tx.doc(turns);
+				if (state.confirming === undefined && conversations.callbacks().length > 0) {
+					state.confirming = await tx.createTask(confirm, null, {
+						ownership: { kind: "conversation" },
+						background: true,
+					});
+				}
+			}, cx);
+		},
 		async admit(room: Conversation, turn: Turn, content: string) {
 			await room.commit(async (tx) => {
 				const state = await tx.doc(turns);
-				if (!journal.current(turn) || state.running[String(turn.position)]) {
+				if (!conversations.current(turn) || state.running[String(turn.position)]) {
 					return;
 				}
 				const task = await tx.createTask(
@@ -153,15 +244,15 @@ export function turnsOf(desk: Desk) {
 	};
 }
 
-export async function submitted(harness: Harness) {
+export async function submitted(harness: Pick<Harness, "snapshot">) {
 	const state = await harness.snapshot(turns, cx);
 	return state?.running ?? {};
 }
 
-export async function withdraw(harness: Harness, desk: Pick<Desk, "journal">) {
+export async function withdraw(harness: Harness, desk: Pick<Desk, "conversations">) {
 	const running = await submitted(harness);
 	for (const [position, { room, input }] of Object.entries(running)) {
-		if (input === undefined || desk.journal.turn(Number(position))) {
+		if (input === undefined || desk.conversations.turn(Number(position))) {
 			continue;
 		}
 		if ((await harness.abortSubmission(input, cx)) !== "already_placed") {

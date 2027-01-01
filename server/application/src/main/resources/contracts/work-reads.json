@@ -196,6 +196,15 @@
 						"items": {
 							"type": "object",
 							"properties": {
+								"title": {
+									"type": "string"
+								},
+								"nativeKey": {
+									"type": "string"
+								},
+								"link": {
+									"type": "string"
+								},
 								"item": {
 									"type": "string"
 								},
@@ -230,6 +239,9 @@
 									"type": "string"
 								},
 								"place": {
+									"type": "string"
+								},
+								"placeName": {
 									"type": "string"
 								},
 								"version": {
@@ -323,6 +335,15 @@
 					"state": {
 						"const": "opened"
 					},
+					"title": {
+						"type": "string"
+					},
+					"nativeKey": {
+						"type": "string"
+					},
+					"link": {
+						"type": "string"
+					},
 					"item": {
 						"type": "string"
 					},
@@ -357,6 +378,9 @@
 						"type": "string"
 					},
 					"place": {
+						"type": "string"
+					},
+					"placeName": {
 						"type": "string"
 					},
 					"version": {
@@ -394,6 +418,9 @@
 							"type": "object",
 							"properties": {
 								"place": {
+									"type": "string"
+								},
+								"placeName": {
 									"type": "string"
 								},
 								"byline": {

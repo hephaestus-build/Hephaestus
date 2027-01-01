@@ -317,9 +317,7 @@ class AdmittedSourceOperations implements SourceOperations {
             var declared = connections.tools().get(manifest.get().kind().path());
             if (declared == null || !declared.turnedOn()) return Optional.empty();
         }
-        var purpose = access.ownerKind().equals("personal")
-                ? SourceUsePurpose.CONVERSATIONAL_MENTORING
-                : SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
+        var purpose = SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
         var descriptor = descriptors.descriptorFor(item.kind());
         if (descriptor.isEmpty()) return Optional.empty();
         var operation = SourceOperation.declare(manifest.get(), descriptor.get(), tool == null, purpose);
@@ -365,22 +363,19 @@ class AdmittedSourceOperations implements SourceOperations {
     }
 
     private boolean mayServe(Access access, String audience, Instant requestedAt) {
-        boolean personal = access.ownerKind().equals("personal");
-        if (personal && !audience.equals("PERSONAL")) return false;
         if (audience.equals("BOARD")
                 && !access.ownerKind().equals("review")
                 && !access.ownerKind().equals("run")) return false;
         Members.Audience request;
         if (access.accountId() == 0) {
-            if (audience.equals("BOARD") || personal || access.ownerKind().equals("case")) return false;
+            if (audience.equals("BOARD") || access.ownerKind().equals("case")) return false;
             request = new Members.Nobody();
         } else if (audience.equals("BOARD")) {
             request = new Members.Board(access.accountId());
         } else {
             request = new Members.People(Set.of(access.accountId()));
         }
-        var use = personal ? ServingUse.PERSONAL_QUESTION : ServingUse.STARTED_REVIEW;
-        return members.mayServe(new Members.Work(access.workspaceId(), request, use, requestedAt))
+        return members.mayServe(new Members.Work(access.workspaceId(), request, ServingUse.STARTED_REVIEW, requestedAt))
                 instanceof ServingAnswer.Go;
     }
 

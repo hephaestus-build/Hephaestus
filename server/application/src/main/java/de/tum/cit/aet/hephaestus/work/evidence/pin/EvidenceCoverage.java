@@ -10,14 +10,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Function;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /** Replay the bounded reads before trusting a receipt. A directory listing cannot substantiate a quote. */
 final class EvidenceCoverage {
     private final PinnedRead work;
-    private final Function<JsonNode, WorkTools.Answer> replayRead;
+
+    interface StoredAnswers {
+        WorkTools.Answer get(JsonNode query, String id);
+    }
+
+    private final StoredAnswers answers;
     private final Map<String, SourceOperations.Entry> entries = new HashMap<>();
     private final Map<String, UUID> originals = new HashMap<>();
     private final Map<String, Set<UUID>> inputsByPart = new HashMap<>();
@@ -37,8 +41,8 @@ final class EvidenceCoverage {
         return Map.copyOf(cited);
     }
 
-    EvidenceCoverage(PinnedRead work, Function<JsonNode, WorkTools.Answer> replayRead) {
-        this.replayRead = replayRead;
+    EvidenceCoverage(PinnedRead work, StoredAnswers answers) {
+        this.answers = answers;
         this.work = work;
     }
 
@@ -82,7 +86,7 @@ final class EvidenceCoverage {
             var query = receipt.path("query");
             if (!PartReceipt.accepts(query) || (query.has("cursor") && !continuations.contains(query)))
                 throw EvidenceQuery.invalid();
-            var answer = replayRead.apply(query);
+            var answer = answers.get(query, EvidenceQuery.text(receipt, "id"));
             var replay = answer.result();
             if (!receipt.equals(replay.path("receipt"))) throw EvidenceQuery.invalid();
             if (receipt.has("cursor") && query instanceof ObjectNode request)

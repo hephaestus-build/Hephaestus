@@ -113,6 +113,60 @@ async function saveBudget(amount: string) {
 }
 
 describe("instance AI usage route", () => {
+	it("pauses shared models, removes the limit and clears the choice", async () => {
+		mockUsageRoutes({ budgetUsd: 50 });
+		const report = adminUsageReport(MONTH, [row(50)]);
+		let amount: number | undefined = 25;
+		let chosen = true;
+		const writes: unknown[] = [];
+		server.use(
+			http.get("*/admin/llm/usage", () =>
+				HttpResponse.json({
+					...report,
+					installation: {
+						...report.installation,
+						monthlyBudgetUsd: amount,
+						choice: chosen ? "ADMIN" : "NOT_CHOSEN",
+					},
+					organizations: [
+						{
+							organizationId: 7,
+							confirmedCostUsd: 12,
+							unmeasured: { calls: 0, upperBoundUsd: 0 },
+							unknown: false,
+						},
+					],
+				}),
+			),
+			http.put<PathParams, { monthlyBudgetUsd?: number; unlimited?: boolean }>(
+				"*/admin/llm/installation-budget",
+				async ({ request }) => {
+					const body = await request.json();
+					writes.push(body);
+					amount = body.monthlyBudgetUsd;
+					return new HttpResponse(null, { status: 204 });
+				},
+			),
+			http.delete("*/admin/llm/installation-budget", () => {
+				chosen = false;
+				return new HttpResponse(null, { status: 204 });
+			}),
+		);
+		await renderUsageRoute();
+		fireEvent.click(screen.getByText("Costs by organization"));
+		screen.getByText("Organization 7");
+		fireEvent.click(screen.getByRole("button", { name: "Change installation budget" }));
+		await saveBudget("0");
+		await screen.findByText("Shared models paused");
+		fireEvent.click(screen.getByRole("button", { name: "Change installation budget" }));
+		fireEvent.click(
+			within(await screen.findByRole("dialog")).getByRole("button", { name: "No limit" }),
+		);
+		fireEvent.click(await screen.findByRole("button", { name: "Clear choice" }));
+		await screen.findByRole("button", { name: "Set installation budget" });
+		expect(writes).toStrictEqual([{ monthlyBudgetUsd: 0 }, { unlimited: true }]);
+	});
+
 	// `?month=` is route state, so only a mounted router exercises `usageSearchSchema`'s clamp.
 	it("clamps a future ?month= back to this month", async () => {
 		mockUsageRoutes({ budgetUsd: 50 });

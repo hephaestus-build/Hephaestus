@@ -151,6 +151,19 @@ export const NotEnabled = meta.story({
 });
 
 /** The operator turned Outline off while it was connected: the card offers no action, because the server refuses each. */
+export const AppUnavailable = meta.story({
+	args: {
+		connection,
+		disconnectTarget: target,
+		noActionReason: "APP_UNAVAILABLE",
+		nextAction: "NONE",
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/Outline paused/)).toBeVisible();
+		await expect(canvas.getByRole("button", { name: /Disconnect Outline/ })).toBeEnabled();
+	},
+});
+
 export const ConnectedButNotEnabled = meta.story({
 	args: {
 		connection,

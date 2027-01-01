@@ -24,23 +24,15 @@ public final class ShippedPractices {
 
     /** Spring enumerates the entries of a nested Boot JAR as well as an unpacked class path. */
     public static Map<String, Map<String, String>> folders() {
-        return folders("practices/", true);
-    }
-
-    public static Map<String, Map<String, String>> workflows() {
-        return folders("workflows/bundled/", false);
-    }
-
-    private static Map<String, Map<String, String>> folders(String root, boolean grouped) {
-        var pattern = grouped ? "*/*/**/*" : "*/**/*";
+        var root = "practices/";
         var folders = new TreeMap<String, Map<String, String>>();
         try {
             for (var resource :
-                    new PathMatchingResourcePatternResolver().getResources("classpath*:" + root + pattern)) {
+                    new PathMatchingResourcePatternResolver().getResources("classpath*:" + root + "*/*/**/*")) {
                 var url = resource.getURL().toExternalForm();
                 if (url.endsWith("/") || !resource.isReadable()) continue;
                 String path = url.substring(url.lastIndexOf("/" + root) + root.length() + 1);
-                int split = path.indexOf('/', grouped ? path.indexOf('/') + 1 : 0);
+                int split = path.indexOf('/', path.indexOf('/') + 1);
                 if (split < 0) continue;
                 var previous = folders.computeIfAbsent(path.substring(0, split), ignored -> new TreeMap<>())
                         .put(path.substring(split + 1), resource.getContentAsString(StandardCharsets.UTF_8));

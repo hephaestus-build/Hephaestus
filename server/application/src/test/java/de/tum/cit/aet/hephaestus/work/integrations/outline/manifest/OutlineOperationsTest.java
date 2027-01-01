@@ -43,7 +43,7 @@ class OutlineOperationsTest {
 
     @Test
     void shouldProveThePinnedReaderAndRevisionWithoutLoadingTheBodyAndRefuseAnExpiredGrant() {
-        var access = new Access(7, 5, "personal", "turn", 1, "PERSONAL");
+        var access = new Access(7, 5, "review", "review", 1, "PERSONAL");
         var item = new ItemRef(7, 41, DocumentEvents.DOCUMENT, 21L);
         var source = new Outline.Server(
                 new Connection(7, 21, "outline", "team"),

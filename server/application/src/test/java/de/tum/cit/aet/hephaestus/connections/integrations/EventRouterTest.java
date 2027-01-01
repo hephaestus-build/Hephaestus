@@ -86,6 +86,18 @@ class EventRouterTest {
     }
 
     @Test
+    void shouldRememberAReactionWithoutStartingASessionTurn() {
+        for (var kind : Set.of(Kind.REACTION_ADDED, Kind.REACTION_REMOVED)) {
+            var routes = EventRouter.decide(event(kind, Actor.PERSON, Address.REPLY_TO_US), facts(false, Set.of()));
+            assertThat(routes)
+                    .filteredOn(route -> route.to() != Destination.AUTOMATION)
+                    .extracting(EventRouter.Route::effect)
+                    .containsExactly(Effect.NOTE, Effect.NOTE);
+            assertThat(routes).noneMatch(EventRouter.Route::acknowledge);
+        }
+    }
+
+    @Test
     void shouldRememberALateQuestionWithoutStartingWork() {
         var routes = EventRouter.decide(event(Actor.PERSON, Address.MENTION), facts(false, Set.of()), true);
         assertThat(routes).extracting(EventRouter.Route::to).containsExactly(Destination.SHARED, Destination.PERSONAL);
