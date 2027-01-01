@@ -80,7 +80,8 @@ public class WorkspaceCreationController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "403",
-            description = "Only an instance admin may create a workspace here, or the account needs a recent sign-in",
+            description =
+                    "Only an organization admin may create a workspace here, or the account needs a recent sign-in",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "409",

@@ -30,6 +30,7 @@ public class ReviewTriggers {
         if (fact.version().isEmpty()) return Optional.empty();
         List<String> names = switch (fact.kind()) {
             case OPENED -> List.of("opened");
+            case READY -> List.of("ready");
             case VERSION -> List.of("synchronized", "updated", "edited");
             default -> List.of();
         };

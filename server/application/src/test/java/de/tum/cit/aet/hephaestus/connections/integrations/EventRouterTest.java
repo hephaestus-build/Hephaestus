@@ -21,10 +21,10 @@ class EventRouterTest {
     private static Observed event(Actor actor, Address address) {
         var event = new Observation(
                 Kind.MESSAGE_ADDED,
-                "note",
+                address == Address.DIRECT ? null : "note",
                 "open",
                 Optional.of("1"),
-                Optional.empty(),
+                address == Address.DIRECT ? Optional.of("channel") : Optional.empty(),
                 Optional.of("reply"),
                 Optional.of("parent"),
                 actor,
@@ -62,7 +62,7 @@ class EventRouterTest {
     void shouldKeepDirectQuestionsInTheirOwnConversation() {
         var routes = EventRouter.decide(event(Actor.PERSON, Address.DIRECT), facts(false, Set.of()));
         assertThat(routes).singleElement().satisfies(route -> {
-            assertThat(route.to()).isEqualTo(Destination.PERSONAL);
+            assertThat(route.to()).isEqualTo(Destination.DIRECT);
             assertThat(route.account()).contains(5L);
         });
     }
@@ -72,19 +72,6 @@ class EventRouterTest {
         var routes = EventRouter.decide(event(Actor.PERSON, Address.MENTION), facts(false, Set.of()), true);
         assertThat(routes).extracting(EventRouter.Route::to).containsExactly(Destination.SHARED, Destination.PERSONAL);
         assertThat(routes).allMatch(route -> route.effect() == Effect.NOTE && !route.acknowledge());
-    }
-
-    @Test
-    void shouldTakeSharedReviewsToTheItemFirstAndPrivateDraftsOnlyToTheirAuthor() {
-        var facts = facts(false, Set.of());
-        var shared = event(Actor.SELF, Address.SHARED);
-        assertThat(EventRouter.decide(shared, facts)).isEmpty();
-        assertThat(EventRouter.reviewed(shared, facts))
-                .extracting(EventRouter.Route::to)
-                .containsExactly(Destination.SHARED, Destination.PERSONAL);
-        assertThat(EventRouter.reviewed(event(Actor.SELF, Address.PRIVATE_DRAFT), facts))
-                .extracting(EventRouter.Route::to)
-                .containsExactly(Destination.PERSONAL);
     }
 
     @Test

@@ -14,4 +14,7 @@ public interface AccountRoleHold {
      * others. MANDATORY.
      */
     HeldRole hold(long accountId);
+
+    /** Holds the active organization role for a pending write. */
+    boolean holdOrganizationAdmin(long accountId);
 }

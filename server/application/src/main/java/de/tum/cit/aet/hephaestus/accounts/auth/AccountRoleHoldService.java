@@ -17,6 +17,12 @@ class AccountRoleHoldService implements AccountRoleHold {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
+    public boolean holdOrganizationAdmin(long accountId) {
+        return accounts.lockOrganizationAdminForShare(accountId).orElse(false);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
     public HeldRole hold(long accountId) {
         return accounts.lockActiveRoleForShare(accountId)
                 .map(role -> role.equals(Account.AppRole.APP_ADMIN.name()) ? HeldRole.INSTANCE_ADMIN : HeldRole.USER)
