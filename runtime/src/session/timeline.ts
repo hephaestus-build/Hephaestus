@@ -5,7 +5,9 @@ import type { Inspection } from "./wire.ts";
 const self = "hephaestus";
 // The words for the person when an admin, and not the person, stopped the turn.
 export const paused = "paused";
+export const outdated = "outdated";
 const stops = new Map<string | undefined, string>([
+	[outdated, "The work changed while Hephaestus waited."],
 	[paused, "Hephaestus is paused on this instance. An instance admin stopped it. Ask again later."],
 ]);
 export const retries = 4;
