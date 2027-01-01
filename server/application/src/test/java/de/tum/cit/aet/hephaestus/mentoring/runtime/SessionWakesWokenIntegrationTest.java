@@ -42,7 +42,8 @@ class SessionWakesWokenIntegrationTest implements IdempotentListenerIntegrationT
                         mock(OwnerScope.class),
                         new TransactionTemplate(mock(PlatformTransactionManager.class)),
                         Clock.systemUTC(),
-                        new SessionDeliveries(mock(), new tools.jackson.databind.json.JsonMapper()))
+                        new SessionDeliveries(mock(), new tools.jackson.databind.json.JsonMapper()),
+                        mock())
                 .wake(event);
     }
 
