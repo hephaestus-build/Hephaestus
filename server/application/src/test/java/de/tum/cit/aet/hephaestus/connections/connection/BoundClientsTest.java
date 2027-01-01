@@ -82,7 +82,7 @@ class BoundClientsTest {
                     assertThat(inside).isFalse();
                     return transport;
                 });
-        clients = new BoundClients(rows, credentials, locks, new TransactionTemplate(manager), transports, providers);
+        clients = new BoundClients(rows, credentials, locks, new TransactionTemplate(manager), transports, providers, mock());
     }
 
     @Test

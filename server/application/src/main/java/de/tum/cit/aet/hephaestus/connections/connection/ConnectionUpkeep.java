@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJob;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.function.BiConsumer;
@@ -52,6 +53,14 @@ public class ConnectionUpkeep {
     private final SyncConnections connections;
     private final Workspaces workspaces;
     private final InstanceWebhooks instanceWebhooks;
+
+    boolean refreshExpired(long workspaceId, ConnectionFencingToken grant, Instant expiresAt) {
+        return renewals.stream()
+                .filter(renewal -> renewal.kind().equals(grant.kind()))
+                .findFirst()
+                .map(renewal -> tokens.refreshExpired(workspaceId, grant, renewal, expiresAt))
+                .orElse(false);
+    }
 
     /** Nobody waits for this thread. The next run does what is still missing. */
     @Async
