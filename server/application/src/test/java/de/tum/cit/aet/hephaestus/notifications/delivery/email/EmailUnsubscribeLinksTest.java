@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthPropertiesFixture;
+import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.platform.web.ApplicationProperties;
-import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.net.URI;
 import org.junit.jupiter.api.Test;

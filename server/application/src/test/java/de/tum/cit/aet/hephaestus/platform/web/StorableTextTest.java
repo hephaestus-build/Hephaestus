@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.platform.persistence;
+package de.tum.cit.aet.hephaestus.platform.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

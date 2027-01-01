@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.platform.security;
+package de.tum.cit.aet.hephaestus.platform.jobs;
 
 import static de.tum.cit.aet.hephaestus.testconfig.TestSystemSecrets.systemSecrets;
 import static de.tum.cit.aet.hephaestus.testconfig.TestSystemSecrets.systemSecretsWithPrior;
@@ -9,6 +9,9 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.ai.models.LlmConnectionRepository;
+import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
+import de.tum.cit.aet.hephaestus.platform.security.SystemSecretOwner;
+import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;

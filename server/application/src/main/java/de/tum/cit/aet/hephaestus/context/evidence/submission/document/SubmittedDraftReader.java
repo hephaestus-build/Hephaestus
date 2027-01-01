@@ -3,16 +3,16 @@ package de.tum.cit.aet.hephaestus.context.evidence.submission.document;
 import static de.tum.cit.aet.hephaestus.context.entities.items.spi.CaptureRefusedException.Reason.INVALID_INPUT;
 import static de.tum.cit.aet.hephaestus.context.entities.items.spi.CaptureRefusedException.Reason.UNSUPPORTED_KIND;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.BoardCaptures;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.BoardCaptures.Draft;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.BoardCaptures;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.CaptureRefusedException;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SnapshotBoard;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SnapshotIndex;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SnapshotIndexer;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SnapshotRefusal;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SnapshotRefusedException;
-import de.tum.cit.aet.hephaestus.platform.persistence.StorableText;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.StorableText;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;

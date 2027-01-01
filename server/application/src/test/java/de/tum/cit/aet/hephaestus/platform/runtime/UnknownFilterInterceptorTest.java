@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.platform.web;
+package de.tum.cit.aet.hephaestus.platform.runtime;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;

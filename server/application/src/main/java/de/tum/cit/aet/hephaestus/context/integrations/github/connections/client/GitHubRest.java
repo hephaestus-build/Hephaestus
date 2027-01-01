@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.calls.Provider
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubCalls;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubRestApi;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.client.GitHubLimits.Count;
-import de.tum.cit.aet.hephaestus.platform.web.http.WebClientConnectors;
+import de.tum.cit.aet.hephaestus.platform.security.http.WebClientConnectors;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;

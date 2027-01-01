@@ -9,10 +9,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.signin.spi.LoginProviderQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.time.ControlledClock;
-import de.tum.cit.aet.hephaestus.platform.runtime.time.TimeConfig;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.testmode.EvaluationProperties;
+import de.tum.cit.aet.hephaestus.platform.testmode.TimeConfig;
 import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
 import java.time.Clock;
 import java.time.Instant;

@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceProperties;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceQueryService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.adapter.NewWorkspacesAdapter;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.dto.WorkspaceDTO;
-import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;

@@ -17,15 +17,15 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ProviderResource
 import de.tum.cit.aet.hephaestus.context.connections.connection.PublicAddressAdminController.ConfirmPublicAddressRequestDTO;
 import de.tum.cit.aet.hephaestus.context.connections.connection.PublicAddressAdminController.PublicAddressDTO;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.InstanceWebhooks;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResource;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResource.ResourceType;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResource;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSet;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.platform.web.errors.PublicAddressNotConfirmedException;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;

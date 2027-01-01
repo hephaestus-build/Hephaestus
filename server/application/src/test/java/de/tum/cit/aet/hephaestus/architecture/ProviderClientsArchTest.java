@@ -75,7 +75,7 @@ class ProviderClientsArchTest extends HephaestusArchitectureTest {
             "platform.runtime", "calls the runtime that runs the job",
             "operations.releases", "asks for the newest release without a token",
             "platform.testmode", "sends to the collector of an evaluation",
-            "platform.web.http", "builds transports, and knows no provider and no token",
+            "platform.security.http", "builds transports, and knows no provider and no token",
             "platform.security", "builds a transport that stays off the internal network, and knows no token");
 
     private static final Pattern CLIENTS = Pattern.compile("(?:"

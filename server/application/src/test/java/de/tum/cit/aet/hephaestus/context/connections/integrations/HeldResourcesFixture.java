@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connect
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabHeldResources;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.connection.OutlineHeldResources;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.connection.SlackHeldResources;
-import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
 import java.util.List;
 
 /** The answer of each kind that can have a connection, for a test that builds their users itself. */

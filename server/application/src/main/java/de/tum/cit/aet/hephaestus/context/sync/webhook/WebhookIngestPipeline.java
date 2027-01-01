@@ -4,16 +4,16 @@ import static de.tum.cit.aet.hephaestus.platform.telemetry.logging.LoggingUtils.
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.VerifiedEvent;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSignatureVerifier.VerificationResult;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSignatureVerifier.WebhookRequest;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.InboxMetricNames;
-import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventReceiver;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventReceiver.Reception;
-import de.tum.cit.aet.hephaestus.platform.persistence.StorableText;
+import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventReceiver;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
+import de.tum.cit.aet.hephaestus.platform.web.StorableText;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.http.HttpServletRequest;

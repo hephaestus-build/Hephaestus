@@ -24,8 +24,8 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBund
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResource;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookRoutingProperties;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSet;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSet.Hook;
+import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSet;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.client.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.client.OutlineClientFixture;
@@ -36,7 +36,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.connec
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.Outline.Access;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.OutlineApiException;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.sync.webhooks.ingress.OutlineWebhookClient.Subscription;
-import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.platform.security.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture;
 import java.net.URI;

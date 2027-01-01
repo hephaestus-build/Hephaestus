@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.outline.connections.client;
 
-import de.tum.cit.aet.hephaestus.platform.web.http.WebClientConnectors;
+import de.tum.cit.aet.hephaestus.platform.security.http.WebClientConnectors;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;

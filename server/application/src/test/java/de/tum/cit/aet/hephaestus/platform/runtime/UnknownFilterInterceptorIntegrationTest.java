@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.platform.web;
+package de.tum.cit.aet.hephaestus.platform.runtime;
 
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;

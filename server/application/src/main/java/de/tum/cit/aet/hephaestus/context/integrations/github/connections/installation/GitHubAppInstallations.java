@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.connections.Install
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.client.GitHubAppCalls;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.web.http.WebClientConnectors;
+import de.tum.cit.aet.hephaestus.platform.security.http.WebClientConnectors;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;

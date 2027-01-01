@@ -1,6 +1,6 @@
-package de.tum.cit.aet.hephaestus.platform.web;
+package de.tum.cit.aet.hephaestus.platform.runtime;
 
-import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;

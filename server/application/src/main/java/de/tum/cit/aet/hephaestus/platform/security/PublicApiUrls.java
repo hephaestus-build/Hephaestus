@@ -1,14 +1,16 @@
-package de.tum.cit.aet.hephaestus.platform.web;
+package de.tum.cit.aet.hephaestus.platform.security;
 
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import de.tum.cit.aet.hephaestus.platform.web.PublicApiSettings;
 import java.net.URI;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriComponentsBuilder;
 
 /** Public endpoint addresses use the configured API origin, independent of request headers. */
 @Component
+@NamedInterface("web")
 public class PublicApiUrls {
     private final String baseUrl;
     private final String originUrl;

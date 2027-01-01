@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.board;
 
-import de.tum.cit.aet.hephaestus.platform.persistence.StorableText;
+import de.tum.cit.aet.hephaestus.platform.web.StorableText;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;

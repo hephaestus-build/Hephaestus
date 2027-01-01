@@ -1174,15 +1174,6 @@ mentoring.sessions.WorkCallbacks -> mentoring.together.SessionDeliveries | Mento
 mentoring.sessions.WorkCallbacks -> mentoring.together.Sessions | Mentoring
 mentoring.together.IntegrationRouting -> mentoring.sessions.PersonalMessageIntake | Mentoring
 notifications.subscriptions.NotificationSubscriptionService -> notifications.delivery.email.Emails | Notifications
-platform.audit.auth.AuthEventPartitionMaintenance -> platform.privacy.PrivacyJobMetrics | Platform
-platform.runtime.time.TimeConfig -> platform.testmode.ConditionalOnEvaluation | Platform
-platform.security.SystemKeyRotation -> platform.persistence.TransactionCallbacks | Platform
-platform.web.OwnWords -> platform.persistence.StorableText | Platform
-platform.web.PublicApiUrls -> platform.security.ScmOrigin | Platform
-platform.web.Storable -> platform.persistence.StorableText | Platform
-platform.web.UnknownFilterWebConfiguration -> platform.runtime.ConditionalOnServerRole | Platform
-platform.web.http.SsrfGuardedResolverGroup -> platform.security.PrivateAddressGuard | Platform
-platform.web.http.SsrfGuardedResolverGroup -> platform.security.PrivateHostAllowlist | Platform
 reviews.adapter.AccountCurrentDeveloperAdapter -> reviews.spi.CurrentDeveloperLookup | Reviews
 reviews.adapter.AgreedMomentPersonDataCatalog -> reviews.spi.PlanRows | Reviews
 reviews.adapter.BoardReviewExportAdapter -> reviews.review.BoardReviewAvailability | Reviews

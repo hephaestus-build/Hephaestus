@@ -1,6 +1,6 @@
-package de.tum.cit.aet.hephaestus.platform.audit.auth;
+package de.tum.cit.aet.hephaestus.platform.privacy;
 
-import de.tum.cit.aet.hephaestus.platform.privacy.PrivacyJobMetrics;
+import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEventRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.PrivacyJobMetrics.Job;
 import de.tum.cit.aet.hephaestus.platform.privacy.PrivacyJobMetrics.Outcome;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;

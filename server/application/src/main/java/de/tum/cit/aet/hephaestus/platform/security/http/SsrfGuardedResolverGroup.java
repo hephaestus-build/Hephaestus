@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.platform.web.http;
+package de.tum.cit.aet.hephaestus.platform.security.http;
 
 import de.tum.cit.aet.hephaestus.platform.security.PrivateAddressGuard;
 import de.tum.cit.aet.hephaestus.platform.security.PrivateHostAllowlist;

@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProviderRepositor
 import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.platform.security.SecurityHeaders;
-import de.tum.cit.aet.hephaestus.platform.web.http.BlockedAddressException;
+import de.tum.cit.aet.hephaestus.platform.security.http.BlockedAddressException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.OfflineNetwork;
 import java.net.URI;

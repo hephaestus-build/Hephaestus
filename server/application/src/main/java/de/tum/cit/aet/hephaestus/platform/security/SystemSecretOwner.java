@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.platform.security;
 
-/** A module that stores values sealed by {@link SystemSecrets}. {@link SystemKeyRotation} calls each one. */
+/** A module that stores values sealed by {@link SystemSecrets}. {@code SystemKeyRotation} calls each one. */
 public interface SystemSecretOwner {
 
     /**
