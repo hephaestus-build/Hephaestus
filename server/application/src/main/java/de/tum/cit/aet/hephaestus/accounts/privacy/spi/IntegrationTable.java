@@ -46,12 +46,14 @@ public final class IntegrationTable {
                     throw new IllegalArgumentException("Duplicate treatment: " + table + "." + column);
             }
         }
-        if (parts.stream().anyMatch(part -> part instanceof IntegrationRows.Role role && role.delete()) && parts.size() != 1)
+        if (parts.stream().anyMatch(part -> part instanceof IntegrationRows.Role role && role.delete())
+                && parts.size() != 1)
             throw new IllegalArgumentException("Deleting a participant must not remove another role: " + table);
     }
 
     static void check(String name) {
-        if (!NAME.matcher(name).matches()) throw new IllegalArgumentException("Invalid integration identifier: " + name);
+        if (!NAME.matcher(name).matches())
+            throw new IllegalArgumentException("Invalid integration identifier: " + name);
     }
 
     public String table() {

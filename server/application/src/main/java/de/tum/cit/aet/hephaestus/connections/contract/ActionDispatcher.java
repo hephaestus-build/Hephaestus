@@ -1,0 +1,107 @@
+package de.tum.cit.aet.hephaestus.connections.contract;
+
+import de.tum.cit.aet.hephaestus.connections.contract.ActionHandler.Absence;
+import de.tum.cit.aet.hephaestus.connections.contract.ActionHandler.Action;
+import de.tum.cit.aet.hephaestus.connections.contract.ActionHandler.Binding;
+import de.tum.cit.aet.hephaestus.connections.contract.ActionHandler.Edit;
+import de.tum.cit.aet.hephaestus.connections.contract.ActionHandler.EditTarget;
+import de.tum.cit.aet.hephaestus.connections.contract.ActionHandler.FindResult;
+import de.tum.cit.aet.hephaestus.connections.contract.ActionHandler.PerformResult;
+import de.tum.cit.aet.hephaestus.connections.contract.ActionHandler.Performed;
+import de.tum.cit.aet.hephaestus.connections.contract.ActionHandler.PerformedAction;
+import de.tum.cit.aet.hephaestus.connections.contract.ActionHandler.ReversibleAction;
+import de.tum.cit.aet.hephaestus.connections.contract.ActionHandler.UndoResult;
+import de.tum.cit.aet.hephaestus.connections.contract.Integration.Act;
+import de.tum.cit.aet.hephaestus.connections.contract.Requests.ActionClient;
+import de.tum.cit.aet.hephaestus.connections.contract.Requests.ConnectionClient;
+import de.tum.cit.aet.hephaestus.connections.contract.Requests.Principal;
+import de.tum.cit.aet.hephaestus.connections.contract.Requests.ReadClient;
+import de.tum.cit.aet.hephaestus.connections.contract.UnconfirmedAction.Resolution;
+import java.util.Collection;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/** Resolve a stored action with its registered handler and the current authenticated principal. */
+final class ActionDispatcher {
+    record Recorded(Principal owner, String kind, String key, Performed result) {}
+
+    private final Map<String, Act<?>> handlers;
+    private final Function<String, Optional<Recorded>> recorded;
+
+    ActionDispatcher(Collection<Act<?>> bindings, Function<String, Optional<Recorded>> recorded) {
+        this.handlers = bindings.stream()
+                .collect(Collectors.toUnmodifiableMap(a -> a.binding().name(), a -> a));
+        this.recorded = recorded;
+    }
+
+    Act<?> declaration(String kind) {
+        var registered = handlers.get(kind);
+        if (registered == null) throw new IllegalArgumentException("The integration did not declare action " + kind);
+        return registered;
+    }
+
+    private Binding<?> binding(UnconfirmedAction<?> action, ReadClient client) {
+        if (!action.owner().equals(client.principal())) throw new SecurityException("Different account or server");
+        var binding = declaration(action.kind()).binding();
+        if (!binding.input().isInstance(action.target()))
+            throw new IllegalArgumentException("Unregistered action or wrong input");
+        if (binding instanceof Edit<?> edit) {
+            var target = (EditTarget) action.target();
+            var original = recorded.apply(target.originalKey()).orElseThrow();
+            if (!original.owner().equals(action.owner())
+                    || !original.key().equals(target.originalKey())
+                    || !Objects.equals(declaration(original.kind()).binding(), edit.coveredBy())
+                    || !original.result().locations().contains(target.location()))
+                throw new SecurityException("The edit does not name the original action and location");
+        }
+        return binding;
+    }
+
+    Resolution find(UnconfirmedAction<?> action, ConnectionClient client) {
+        if (!action.owner().equals(client.principal())) return Resolution.Unresolved.ADMINISTRATOR;
+        return findRegistered(action, client, binding(action, client));
+    }
+
+    private <T> Resolution findRegistered(UnconfirmedAction<?> action, ConnectionClient client, Binding<T> binding) {
+        var found = binding.handler().find(request(action, binding, client));
+        if (found instanceof Performed performed) return new Resolution.Confirmed(performed);
+        if (found == FindResult.Missing.ABSENT && binding.absence() == Absence.PROVES_NO_EFFECT)
+            return Resolution.Absent.NO_COPY;
+        return Resolution.Unresolved.UNKNOWN;
+    }
+
+    PerformResult perform(UnconfirmedAction<?> action, ConnectionClient client) {
+        var binding = binding(action, client);
+        return Requests.attempt(
+                client, declaration(action.kind()).perform(), writer -> performRegistered(action, writer, binding));
+    }
+
+    private <T> PerformResult performRegistered(UnconfirmedAction<?> action, ActionClient client, Binding<T> binding) {
+        return binding.handler().perform(request(action, binding, client));
+    }
+
+    UndoResult undo(UnconfirmedAction<?> action, ConnectionClient client) {
+        if (!(binding(action, client) instanceof ReversibleAction<?> reversible))
+            throw new IllegalArgumentException("This action has no undo");
+        var original = recorded.apply(action.key()).orElseThrow();
+        if (!original.key().equals(action.key())
+                || !original.owner().equals(action.owner())
+                || !original.kind().equals(action.kind())) throw new SecurityException("Wrong original action");
+        return Requests.attempt(
+                client,
+                declaration(action.kind()).undo(),
+                writer -> undoRegistered(action, writer, reversible, original.result()));
+    }
+
+    private <T> UndoResult undoRegistered(
+            UnconfirmedAction<?> action, ActionClient client, ReversibleAction<T> binding, Performed result) {
+        return binding.handler().undo(new PerformedAction<>(request(action, binding, client), result));
+    }
+
+    private static <T, C> Action<T, C> request(UnconfirmedAction<?> action, Binding<T> binding, C client) {
+        return new Action<>(action.key(), binding.input().cast(action.target()), action.marker(), client);
+    }
+}

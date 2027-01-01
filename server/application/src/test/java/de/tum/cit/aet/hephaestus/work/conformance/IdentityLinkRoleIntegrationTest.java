@@ -90,7 +90,8 @@ class IdentityLinkRoleIntegrationTest extends RealAuthIntegrationTest {
 
         accounts.unlinkIdentity(owner, id);
 
-        verify(AopTestUtils.<LinkedIntegrationRows>getUltimateTargetObject(data)).delete(id);
+        verify(AopTestUtils.<LinkedIntegrationRows>getUltimateTargetObject(data))
+                .delete(id);
     }
 
     @Test

@@ -3,11 +3,11 @@ package de.tum.cit.aet.hephaestus.platform.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonOwned;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationSchema;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationSchema.Policy;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationTables;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonOwned;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -341,5 +341,4 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
     private static String qualified(String table) {
         return table.contains(".") ? table : "public." + table;
     }
-
 }

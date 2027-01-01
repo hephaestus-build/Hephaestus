@@ -227,60 +227,6 @@ class IntegrationRowsIntegrationTest extends BaseIntegrationTest {
         tables.add(commentTable());
         tables.add(readers());
         tables.add(rows.linked("privacy_fixture.member", "comment_id"));
-        // Only the two pre-normalization tables have the JSON activity columns.
-        if (Boolean.TRUE.equals(jdbc.queryForObject("""
-            SELECT EXISTS (SELECT FROM pg_attribute WHERE attrelid='outline.document'::regclass
-                AND attname='outline_comments' AND NOT attisdropped)
-            """, Boolean.class))) {
-            var activity = catalogs.stream()
-                    .flatMap(catalog -> catalog.contributors().stream())
-                    .filter(store -> List.of(
-                                    "outline_comment",
-                                    "outline_comment_resolver",
-                                    "outline_revision",
-                                    "outline_document_collaborator")
-                            .contains(store.store()))
-                    .map(PersonDataCatalog.Store.class::cast)
-                    .toList();
-            tables.add(IntegrationTable.connection(
-                    "outline.collection",
-                    IntegrationTable.internal(
-                            "version",
-                            "collection_id",
-                            "url_id",
-                            "color",
-                            "icon",
-                            "proof_generation",
-                            "reader_lifecycle",
-                            "reader_credential",
-                            "last_sync_error",
-                            "documents_upstream",
-                            "exports_skipped_for_budget"),
-                    IntegrationTable.shared("name", "description"),
-                    rows.role("outline_collection", "reader_subject")));
-            tables.add(IntegrationTable.item(
-                    "outline.document",
-                    IntegrationTable.internal(
-                            "version",
-                            "document_id",
-                            "collection_id",
-                            "collection_slug",
-                            "parent_document_id",
-                            "slug",
-                            "content_hash",
-                            "reader_registration",
-                            "reader_generation",
-                            "outline_revision"),
-                    IntegrationTable.shared("title", "body_markdown"),
-                    rows.author("outline_document", "created_by_subject", "created_by_name"),
-                    rows.role("outline_document_editor", "updated_by_subject", "updated_by_name"),
-                    IntegrationTable.custom(
-                            "The existing activity stores redact individual JSON entries.",
-                            activity,
-                            "collaborator_subjects",
-                            "outline_comments",
-                            "outline_revisions")));
-        }
         new IntegrationSchema(jdbc).checkTables(tables);
     }
 

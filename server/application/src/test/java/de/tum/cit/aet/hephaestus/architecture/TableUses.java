@@ -220,7 +220,8 @@ final class TableUses {
                             new ArrayList<>(
                                     SourceSql.statements(SourceSql.withoutQueryAnnotations(Files.readString(source)))
                                             .stream()
-                                            .filter(text -> keyword.matcher(text).find())
+                                            .filter(text ->
+                                                    keyword.matcher(text).find())
                                             .toList()));
                 }
             }
@@ -243,7 +244,8 @@ final class TableUses {
                 classes,
                 path -> !ProviderAdapters.tool(path).isEmpty(),
                 Pattern.compile(SQL.pattern(), Pattern.CASE_INSENSITIVE));
-        var protectedTables = Set.of("connection", "login_provider", "loginprovider", "jwt_signing_key", "jwtsigningkey");
+        var protectedTables =
+                Set.of("connection", "login_provider", "loginprovider", "jwt_signing_key", "jwtsigningkey");
         var column = Pattern.compile(
                 "\\b(?:client_?secret|private_?key_?pem|token_?digest|credentials_?(?:encrypted|associated_?data|alg|key_?version))\\b",
                 Pattern.CASE_INSENSITIVE);

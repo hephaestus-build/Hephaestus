@@ -30,7 +30,10 @@ public record IntegrationSchema(JdbcTemplate jdbc) {
             String schema = name.substring(0, name.indexOf('.'));
             return Set.of("github", "gitlab", "slack").contains(schema) && !schemas.contains(schema);
         });
-        assertThat(names).doesNotHaveDuplicates().containsExactlyInAnyOrderElementsOf(actual);
+        assertThat(names)
+                .as("Declare each integration table exactly once for export and erasure")
+                .doesNotHaveDuplicates()
+                .containsExactlyInAnyOrderElementsOf(actual);
         tables.forEach(this::checkColumns);
     }
 

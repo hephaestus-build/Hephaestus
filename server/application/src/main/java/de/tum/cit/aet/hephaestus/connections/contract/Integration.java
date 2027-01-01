@@ -1,0 +1,85 @@
+package de.tum.cit.aet.hephaestus.connections.contract;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationTables;
+import de.tum.cit.aet.hephaestus.connections.contract.AccessRule.AccessParameters;
+import de.tum.cit.aet.hephaestus.connections.contract.Requests.ConnectionClient;
+import java.net.URI;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+
+/** Provider code supplies native operations. The core supplies the receiving connection and the reader. */
+public record Integration<T, P, E, A extends AccessParameters>(
+        Connect connect,
+        Read<T, P, A> read,
+        AccessRule<A> access,
+        Listen<E> listen,
+        List<Act<?>> actions,
+        IntegrationTables personalData) {
+    public Integration {
+        Objects.requireNonNull(connect);
+        Objects.requireNonNull(read);
+        Objects.requireNonNull(access, "An integration must supply its access rule");
+        Objects.requireNonNull(listen);
+        Objects.requireNonNull(personalData, "Declare the integration tables for export and erasure");
+        actions = List.copyOf(actions);
+        if (actions.stream().map(a -> a.binding().name()).distinct().count() != actions.size())
+            throw new IllegalArgumentException("Declare each action once");
+    }
+
+    public interface Connect {
+        String provider();
+
+        Server inspect(ConnectionClient client);
+
+        Set<Requests.Read<?, ?>> reads();
+    }
+
+    public record Server(
+            URI origin, Optional<String> version, String subject, Set<String> permissions, Set<Operation> supported) {
+        public Server {
+            permissions = Set.copyOf(permissions);
+            supported = Set.copyOf(supported);
+        }
+    }
+
+    public interface Read<T, P, A extends AccessParameters>
+            extends IntegrationSync<T, P>, ItemReads.Source<ItemContent, ItemContent, A>, ItemContent.Links {
+        /** Empty when access or the item is gone. Check the native audience and conversation before sending. */
+        Optional<State> current(ConnectionClient client, String item, Optional<String> thread);
+    }
+
+    public record State(String version, String audience, String lastMessage, String threadState) {}
+
+    public interface Listen<E> {
+        Set<Observation.Kind> reports();
+
+        List<Observation> translate(E verified);
+    }
+
+    public enum Operation {
+        COMMENT,
+        REPLY,
+        REACT,
+        EDIT,
+        RESOLVE,
+        REOPEN,
+        DIRECT_MESSAGE,
+        ANNOUNCE
+    }
+
+    public record Act<T>(
+            Operation operation,
+            ActionHandler.Binding<T> binding,
+            Set<Requests.Change<?, ?>> perform,
+            Set<Requests.Change<?, ?>> undo,
+            boolean conditional) {
+        public Act {
+            perform = Set.copyOf(perform);
+            undo = Set.copyOf(undo);
+            if (perform.isEmpty() || (binding instanceof ActionHandler.ReversibleAction<?>) != !undo.isEmpty())
+                throw new IllegalArgumentException("Declare the requests for the action and each supported undo");
+        }
+    }
+}
