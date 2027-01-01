@@ -18,7 +18,7 @@ const member: CommandListInputs = {
 const ADMIN = [
 	"practice-reviews",
 	"all-reviews",
-	"review-observations",
+	"review-checks",
 	"review-problems",
 	"review-settings",
 	"runs",

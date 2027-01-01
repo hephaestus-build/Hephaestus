@@ -16,7 +16,7 @@ import {
 	lineageRecords,
 	type NumberedById,
 } from "./lineage-chain";
-import { LineageSourceChips } from "./LineageResultChip";
+import { LineageSourceChips } from "./LineageCheckChip";
 import {
 	FeedbackLetter,
 	LineageTimes,
@@ -53,14 +53,14 @@ function composedElsewhere(
 	records: LineageRecords,
 	review: ReviewRef | undefined,
 ): Elsewhere | undefined {
-	const basis = records.results.filter((result) => feedback.basis.includes(result.id));
+	const basis = records.checks.filter((check) => feedback.basis.includes(check.id));
 	if (review === undefined || basis.length === 0) {
 		return undefined;
 	}
-	if (basis.some((result) => result.reviewId === review.id)) {
+	if (basis.some((check) => check.reviewId === review.id)) {
 		return undefined;
 	}
-	return basis.every((result) => result.recordedAt.getTime() < review.createdAt.getTime())
+	return basis.every((check) => check.recordedAt.getTime() < review.createdAt.getTime())
 		? "an earlier review"
 		: "a later review";
 }
@@ -228,7 +228,7 @@ function FeedbackSources({
 }) {
 	const listed = feedback.basis.filter((id) => byId.has(id)).length;
 	if (elsewhere !== undefined && listed === 0) {
-		return `From ${countOf(feedback.basis.length, "observation", "observations")} that review recorded`;
+		return `From ${countOf(feedback.basis.length, "check", "checks")} that review recorded`;
 	}
 	return (
 		<LineageSourceChips

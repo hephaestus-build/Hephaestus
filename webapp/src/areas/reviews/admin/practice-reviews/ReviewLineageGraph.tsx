@@ -53,9 +53,9 @@ import {
 } from "./trace-filter";
 import { traceVerdict } from "./trace-verdict";
 import { TraceBottleneckLine } from "./TraceBottleneckLine";
+import { checkRows, standsOnReview } from "./TraceCheckTable";
 import { TraceLegend } from "./TraceLegend";
 import { StageSteps } from "./TraceRailSteps";
-import { resultRows, standsOnReview } from "./TraceResultTable";
 import { traceStepFacts } from "./TraceStepFacts";
 import { type StoryContext, StoryNodes } from "./TraceStoryNode";
 
@@ -147,7 +147,7 @@ export function ReviewLineageGraph({
 		display.siblings || siblingsOpen || filtered || foldedOffPath(records, here, numbered, self);
 	// What a piece of feedback rests on is named by the whole review's numbers, filtered or not.
 	const byId: NumberedById = new Map(
-		numberedResults(fullRecords.results).map((entry) => [entry.result.id, entry]),
+		numberedResults(fullRecords.checks).map((entry) => [entry.check.id, entry]),
 	);
 	const letters = feedbackLetters(fullRecords.feedback);
 	const told = storyFeedback(records, here, siblingsShown);
@@ -157,13 +157,13 @@ export function ReviewLineageGraph({
 	const siblings: StorySiblings | undefined =
 		path === undefined
 			? undefined
-			: { results: numbered.length - path.length, feedback: told.siblings.length };
+			: { checks: numbered.length - path.length, feedback: told.siblings.length };
 	const stages = storyRail(records, told.shown, { startedBy: ownReview?.startedBy, siblings });
 	const verdict = traceVerdict(full, here);
 	const bottleneck = traceBottleneck(full, here, ownReview, now);
 	const spans = traceSpans(full, here, ownReview);
 	const traced = tracedBy(records, here);
-	const rows = resultRows(numbered, path, self, listed);
+	const rows = checkRows(numbered, path, self, listed);
 	const lanes = display.connections ? connectorLanes(rows, told.shown) : [];
 	const hasStart = stages[0]?.items.some((item) => item.kind === "start") ?? false;
 	const practices = tracePractices(full);
@@ -179,11 +179,11 @@ export function ReviewLineageGraph({
 			case "review": {
 				return chain === undefined ? undefined : { kind: "review", id: chain.id };
 			}
-			case "result":
+			case "check":
 			case "feedback": {
 				return { kind: node.kind, id: node.id };
 			}
-			case "results":
+			case "checks":
 			case "end": {
 				return undefined;
 			}
@@ -220,7 +220,7 @@ export function ReviewLineageGraph({
 		bottleneck,
 	};
 
-	const day = chain?.createdAt ?? numbered[0]?.result.recordedAt;
+	const day = chain?.createdAt ?? numbered[0]?.check.recordedAt;
 	const drawn = stages.flatMap(({ items }) => items);
 	const endAt = verdict.end.at ?? verdict.end.since;
 	const previousAt = (item: RailItem) => {
@@ -275,8 +275,8 @@ export function ReviewLineageGraph({
 								size="sm"
 								title={
 									expanded
-										? "Fold the observations, the siblings and the facts"
-										: "Open every observation, the siblings and every step’s facts"
+										? "Fold the checks, the siblings and the facts"
+										: "Open every check, the siblings and every step’s facts"
 								}
 								onClick={() => setAllOpen(!expanded)}
 							>
@@ -432,9 +432,9 @@ function foldedOffPath(
 	self: NumberedResult | undefined,
 ): boolean {
 	const node = here;
-	if (node?.kind === "result") {
+	if (node?.kind === "check") {
 		const path = pathResults(records, here, numbered, self) ?? [];
-		return !path.some((entry) => entry.result.id === node.id);
+		return !path.some((entry) => entry.check.id === node.id);
 	}
 	if (node?.kind === "feedback") {
 		return !storyFeedback(records, here, false).shown.some((entry) => entry.id === node.id);
@@ -458,8 +458,8 @@ function TraceFilterSelect({
 		{ value: "all", label: "Every step" },
 		{ value: "feedback", label: "Only feedback" },
 		{ value: "losses", label: "Only what was lost" },
-		// A result keeps its number under an outcome filter, and the results step says how many of
-		// all the results it shows.
+		// A check keeps its number under an outcome filter, and the checks step says how many of
+		// all the checks it shows.
 		...outcomes.map(({ outcome, count }) => ({
 			value: traceFilterValue({ kind: "outcome", outcome }),
 			label: `Only ${definitionFor(OUTCOME_DEFS, outcome).label.toLowerCase()} (${String(count)})`,
@@ -501,7 +501,7 @@ function pathResults(
 	numbered: readonly NumberedResult[],
 	self: NumberedResult | undefined,
 ): NumberedResult[] | undefined {
-	if (here?.kind === "result") {
+	if (here?.kind === "check") {
 		return self === undefined ? undefined : [self];
 	}
 	if (here?.kind === "feedback") {

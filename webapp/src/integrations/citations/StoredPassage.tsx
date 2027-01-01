@@ -18,7 +18,7 @@ import { isAvailableReference } from "@/lib/item-reference";
 import { rendersContent } from "@/lib/react-node";
 import { hasText } from "@/lib/text";
 
-/** A trial has no stored observation or live evidence reader. */
+/** A trial has no stored check or live evidence reader. */
 export function TrialEvidence({ citations }: { citations: readonly TrialCitation[] }) {
 	return citations.map((citation, index) => <StoredPassage key={index} citation={citation} />);
 }

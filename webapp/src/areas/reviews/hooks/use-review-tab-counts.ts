@@ -24,7 +24,7 @@ export function useReviewTabCounts(workspaceSlug: string, search: ReviewScope) {
 	const data = counts.isError && !problemIsRetryable(counts.error) ? undefined : counts.data;
 	return {
 		reviews: data?.reviews,
-		results: data?.results,
+		checks: data?.checks,
 		problems: data?.problems,
 		feedback: data?.feedback,
 	};

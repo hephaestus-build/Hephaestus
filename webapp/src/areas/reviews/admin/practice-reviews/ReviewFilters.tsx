@@ -5,7 +5,7 @@ import { REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-stat
 import { nonEmpty } from "@/lib/search-params";
 
 import { listFacet } from "@/areas/reviews/vocabulary/AppliedFacetPills";
-import type { PracticeFacetOption } from "./ResultFilters";
+import type { PracticeFacetOption } from "./CheckFilters";
 import { QUEUE_STATE_LABELS } from "./review-queue";
 import { clearedScopeFilters, hasAppliedScope, readScope } from "./review-scope";
 import type { ReviewsSearch } from "./review-search";

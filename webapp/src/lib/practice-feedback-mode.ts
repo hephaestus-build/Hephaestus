@@ -26,7 +26,7 @@ export const FEEDBACK_MODE_LABELS: Record<FeedbackMode, string> = {
 };
 
 export const FEEDBACK_MODE_DESCRIPTIONS: Record<FeedbackMode, string> = {
-	OFF: "Reviews still record observations. Hephaestus sends no feedback on the work, on practice pages, or in conversations.",
+	OFF: "Reviews still record checks. Hephaestus sends no feedback on the work, on practice pages, or in conversations.",
 	ON_REQUEST:
 		"Reviews continue, but no feedback appears on the work, on practice pages, or in messages that Hephaestus starts.",
 	AUTOMATIC:

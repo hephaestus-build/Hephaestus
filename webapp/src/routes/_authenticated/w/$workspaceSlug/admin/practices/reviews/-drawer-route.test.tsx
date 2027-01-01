@@ -16,7 +16,7 @@ import type {
 	ReviewDetail,
 	ReviewLineage,
 	ReviewRequestOutcome,
-	ReviewResult,
+	ReviewCheck,
 	WorkAction,
 } from "@/api/types.gen";
 import {
@@ -26,7 +26,7 @@ import {
 	reviewDetailCompleted,
 	reviewProblems,
 	reviewRefOf,
-	reviewResults,
+	reviewChecks,
 	reviews,
 	withheldReview,
 	workspacePractices,
@@ -59,7 +59,7 @@ import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/tes
 beforeAll(async () => {
 	await loadRouteCode(
 		"/w/acme/admin/practices/reviews",
-		"/w/acme/admin/practices/reviews/results",
+		"/w/acme/admin/practices/reviews/checks",
 		"/w/acme/admin/practices/reviews/problems",
 		"/w/acme/admin/practices/reviews/overview",
 	);
@@ -107,24 +107,24 @@ afterEach(() => {
 	server.events.removeListener("request:start", record);
 });
 
-/** A review that recorded a Not met result, with the counts it shows. */
+/** A review that recorded a Not met check, with the counts it shows. */
 function reviewWithNotMet() {
-	const review = reviews.find((row) => (row.results?.notMet ?? 0) > 0);
-	return review?.results ? { ...review, results: review.results } : undefined;
+	const review = reviews.find((row) => (row.checks?.notMet ?? 0) > 0);
+	return review?.checks ? { ...review, checks: review.checks } : undefined;
 }
 
 function openRow(kind: string, name: string) {
 	return { name: (accessibleName: string) => accessibleName.startsWith(`Open ${kind} ${name},`) };
 }
 
-function summarized(predicate: (result: ReviewResult) => boolean): ReviewResult & {
+function summarized(predicate: (check: ReviewCheck) => boolean): ReviewCheck & {
 	summary: string;
 } {
-	const result = reviewResults.find((row) => row.summary !== null && predicate(row));
-	assert(result);
-	const { summary } = result;
+	const check = reviewChecks.find((row) => row.summary !== null && predicate(row));
+	assert(check);
+	const { summary } = check;
 	assert(summary !== null);
-	return { ...result, summary };
+	return { ...check, summary };
 }
 
 interface Located {
@@ -157,26 +157,26 @@ describe("practice review levels", () => {
 	 * A row opens its record over the list rather than instead of it, so closing the record is the
 	 * list exactly as the reader left it, filters and focus included.
 	 */
-	it("opens an observation over its filtered list, and closes back to its row", async () => {
+	it("opens a check over its filtered list, and closes back to its row", async () => {
 		turnOffThinControllers();
-		const result = summarized((row) => row.severity === "MAJOR");
-		const { router } = renderRouteAtWithRouter(`${REVIEWS}/results?severity=["MAJOR"]`);
+		const check = summarized((row) => row.severity === "MAJOR");
+		const { router } = renderRouteAtWithRouter(`${REVIEWS}/checks?severity=["MAJOR"]`);
 		await userEvent.click(
-			await screen.findByRole("link", openRow("observation", result.summary), ROUTE_RENDER_WAIT),
+			await screen.findByRole("link", openRow("check", check.summary), ROUTE_RENDER_WAIT),
 		);
 
-		const level = await screen.findByRole("dialog", { name: result.summary }, ROUTE_RENDER_WAIT);
-		within(level).getByRole("heading", { name: result.summary });
-		expect(router.state.location.searchStr).toBe(`?severity=MAJOR&detail=result:${result.id}`);
+		const level = await screen.findByRole("dialog", { name: check.summary }, ROUTE_RENDER_WAIT);
+		within(level).getByRole("heading", { name: check.summary });
+		expect(router.state.location.searchStr).toBe(`?severity=MAJOR&detail=check:${check.id}`);
 		await waitFor(() => expect(level.contains(document.activeElement)).toBe(true));
 
 		await userEvent.keyboard("{Escape}");
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), ROUTE_RENDER_WAIT);
-		expect(router.state.location.pathname).toBe(`${REVIEWS}/results`);
+		expect(router.state.location.pathname).toBe(`${REVIEWS}/checks`);
 		expect(router.state.location.searchStr).toBe("?severity=MAJOR");
 		await waitFor(() =>
 			expect(document.activeElement).toBe(
-				screen.getByRole("link", openRow("observation", result.summary)),
+				screen.getByRole("link", openRow("check", check.summary)),
 			),
 		);
 
@@ -188,14 +188,14 @@ describe("practice review levels", () => {
 	});
 
 	/**
-	 * One record sheet stands at a time (`single`), so a problem's result opens in the
+	 * One record sheet stands at a time (`single`), so a problem's check opens in the
 	 * problem's place as a step of its own: Back returns to the problem, and Escape then closes to the
 	 * list with focus on the row the problem was opened from.
 	 */
-	it("opens a problem from its row, its observation in its place, and the trace of the observation", async () => {
+	it("opens a problem from its row, its check in its place, and the trace of the check", async () => {
 		const problem = reviewProblems.find((row) => !row.evidenceHidden);
 		assert(problem);
-		const resultName = problemDetail(problem.id).result.summary;
+		const resultName = problemDetail(problem.id).check.summary;
 		assert(resultName !== null);
 		const { router } = renderRouteAtWithRouter(`${REVIEWS}/problems`);
 		const stack = () => stackInSearch(router.state.location.search.detail);
@@ -213,7 +213,7 @@ describe("practice review levels", () => {
 		await userEvent.click(within(problemSheet).getByRole("link", { name: resultName }));
 		const resultSheet = await screen.findByRole("dialog", { name: resultName }, ROUTE_RENDER_WAIT);
 		within(resultSheet).getByRole("list", { name: "Problems" });
-		expect(stack()).toStrictEqual([`result:${problem.resultId}`]);
+		expect(stack()).toStrictEqual([`check:${problem.checkId}`]);
 		await waitFor(
 			() => expect(screen.queryByRole("dialog", { name: problem.summary })).toBeNull(),
 			ROUTE_RENDER_WAIT,
@@ -238,7 +238,7 @@ describe("practice review levels", () => {
 			),
 		);
 
-		// A trace has no step per problem, so it stands on the observation that records it.
+		// A trace has no step per problem, so it stands on the check that records it.
 		await act(async () =>
 			router.history.push(`${REVIEWS}/problems?detail=trace:problem:${problem.id}`),
 		);
@@ -250,12 +250,12 @@ describe("practice review levels", () => {
 				expect(
 					trace.querySelector<HTMLElement>('[data-step-key]:has(> [aria-current="step"])')?.dataset
 						.stepKey,
-				).toBe(`result:${problem.resultId}`),
+				).toBe(`check:${problem.checkId}`),
 			ROUTE_RENDER_WAIT,
 		);
-		within(trace).getByText(/The trace of the observation that records this problem\./u);
+		within(trace).getByText(/The trace of the check that records this problem\./u);
 		const lists = await within(trace).findAllByRole("list", {
-			name: /^Problems of observation \d+$/u,
+			name: /^Problems of check \d+$/u,
 		});
 		const listed = lists.find((list) => list.textContent.includes(problem.summary));
 		assert(listed);
@@ -270,22 +270,22 @@ describe("practice review levels", () => {
 		expect(stack()).toStrictEqual([`trace:problem:${problem.id}`, `problem:${problem.id}`]);
 	});
 
-	it("opens a review's results by outcome and its problems from the review's sheet", async () => {
+	it("opens a review's checks by outcome and its problems from the review's sheet", async () => {
 		const review = reviewWithNotMet();
 		assert(review);
-		const { router } = renderRouteAtWithRouter(`${REVIEWS}/results?detail=review:${review.id}`);
+		const { router } = renderRouteAtWithRouter(`${REVIEWS}/checks?detail=review:${review.id}`);
 		const sheet = await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
 
 		const notMet = await within(sheet).findByRole(
 			"link",
-			{ name: `${String(review.results.notMet)} not met` },
+			{ name: `${String(review.checks.notMet)} not met` },
 			ROUTE_RENDER_WAIT,
 		);
-		const results = new URL(String(notMet.getAttribute("href")), "https://hephaestus.invalid");
-		expect(results.pathname).toBe(`${REVIEWS}/results`);
-		expect(results.searchParams.get("reviewId")).toBe(review.id);
-		expect(results.searchParams.has("detail")).toBe(false);
-		expect(router.state.location.pathname).toBe(`${REVIEWS}/results`);
+		const checks = new URL(String(notMet.getAttribute("href")), "https://hephaestus.invalid");
+		expect(checks.pathname).toBe(`${REVIEWS}/checks`);
+		expect(checks.searchParams.get("reviewId")).toBe(review.id);
+		expect(checks.searchParams.has("detail")).toBe(false);
+		expect(router.state.location.pathname).toBe(`${REVIEWS}/checks`);
 		expect(requestsTo(`/practices/reviews/${review.id}`)).toHaveLength(1);
 
 		await userEvent.click(within(sheet).getByRole("link", { name: "View problems" }));
@@ -415,7 +415,7 @@ function lineageOf(review: ReviewDetail, item = review.item): ReviewLineage {
 		root: { kind: "REVIEW", id: review.id },
 		item,
 		reviews: [{ ...reviewRefOf(review), item }],
-		results: [],
+		checks: [],
 		feedback: [],
 	});
 }
@@ -828,7 +828,7 @@ it("shows the answer of this practice test only while the trial read allows it",
 	await screen.findByText("This was a test of a practice.", {}, ROUTE_RENDER_WAIT);
 	await screen.findByText("The timeout has no unit.");
 	screen.getByText("Not met · 1 problem");
-	expect(screen.queryByText("No observation")).toBeNull();
+	expect(screen.queryByText("No check")).toBeNull();
 	server.use(
 		http.get(`*/workspaces/acme/practice-trials/${id}`, () =>
 			HttpResponse.json({ status: 404, detail: "Private trial" }, { status: 404 }),

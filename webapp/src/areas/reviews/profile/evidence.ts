@@ -1,4 +1,4 @@
-import type { ResultEvidence } from "@/api/types.gen";
+import type { CheckEvidence } from "@/api/types.gen";
 import { evidenceSourceDef } from "@/components/practice-vocabulary/evidence-source-defs";
 import { andList, hasText } from "@/lib/text";
 
@@ -8,7 +8,7 @@ export interface EvidenceCheck {
 	detail: string;
 }
 
-export function toEvidenceCheck(evidence: ResultEvidence | null): EvidenceCheck[] {
+export function toEvidenceCheck(evidence: CheckEvidence | null): EvidenceCheck[] {
 	const search = evidence?.search;
 	if (search) {
 		return [

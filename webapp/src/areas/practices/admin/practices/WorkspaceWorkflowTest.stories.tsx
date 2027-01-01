@@ -45,7 +45,7 @@ export const Removed = meta.story({
 	args: { result: { status: "ready", trial: { ...trial, outcomeRemoved: true } } },
 });
 export const Withheld = meta.story({
-	args: { result: { status: "ready", trial: { ...trial, withheldReason: "RESULT_WITHHELD" } } },
+	args: { result: { status: "ready", trial: { ...trial, withheldReason: "CHECK_WITHHELD" } } },
 });
 export const WorkflowFailed = meta.story({
 	args: {

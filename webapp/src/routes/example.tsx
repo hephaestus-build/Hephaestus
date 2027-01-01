@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 
-import { ReviewResultRow } from "@/areas/reviews/profile/ReviewResultRow";
+import { ReviewCheckRow } from "@/areas/reviews/profile/ReviewCheckRow";
 import { feedbackExample } from "@/areas/workspaces/onboarding/feedback-example";
 import { FeedbackExamplePage } from "@/areas/workspaces/onboarding/FeedbackExamplePage";
 import { pageHead } from "@/lib/page-title";
@@ -25,7 +25,7 @@ function PublicExampleRoute() {
 				<Link to="/example" search={{ view: step === "card" ? undefined : step }} />
 			)}
 			leaveLink={<Link to="/" preload={false} />}
-			renderObservation={(result) => <ReviewResultRow result={result} defaultOpen />}
+			renderCheck={(result) => <ReviewCheckRow check={result} defaultOpen />}
 		/>
 	);
 }

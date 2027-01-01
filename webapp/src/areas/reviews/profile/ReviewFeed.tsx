@@ -17,14 +17,14 @@ export interface ReviewFeedProps extends Pick<
 	| "renderFeedback"
 	| "showPracticeName"
 	| "openOnArrival"
-	| "selectedResultId"
+	| "selectedCheckId"
 	| "marksSearchMatches"
-	| "renderObservation"
+	| "renderCheck"
 > {
 	feed: ReviewFeedState;
 	/**
 	 * The reviews this surface shows, when they are not simply the feed's — a practice's own level
-	 * narrows them to its results.
+	 * narrows them to its checks.
 	 */
 	reviews?: ReviewEntry[];
 	skeletonRows: number;
@@ -42,9 +42,9 @@ export function ReviewFeed({
 	renderFeedback,
 	showPracticeName,
 	openOnArrival,
-	selectedResultId,
+	selectedCheckId,
 	marksSearchMatches,
-	renderObservation,
+	renderCheck,
 	emptyTitle,
 	emptyDescription,
 	emptyAction,
@@ -81,9 +81,7 @@ export function ReviewFeed({
 		return (
 			<div className="flex flex-col items-start gap-2">
 				{refreshAlert}
-				<p className="text-sm text-muted-foreground">
-					The latest reviews have no observations here.
-				</p>
+				<p className="text-sm text-muted-foreground">The latest reviews have no checks here.</p>
 				{emptyAction}
 				{/* The earlier reviews will appear here, so their placeholders do. */}
 				{loadingMore !== undefined && <ReviewTimeline reviews={[]} loadingMore={loadingMore} />}
@@ -114,9 +112,9 @@ export function ReviewFeed({
 				renderFeedback={renderFeedback}
 				showPracticeName={showPracticeName}
 				openOnArrival={openOnArrival}
-				selectedResultId={selectedResultId}
+				selectedCheckId={selectedCheckId}
 				marksSearchMatches={marksSearchMatches}
-				renderObservation={renderObservation}
+				renderCheck={renderCheck}
 				continues={feed.hasMore}
 				loadingMore={loadingMore}
 			/>

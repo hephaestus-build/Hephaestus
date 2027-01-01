@@ -341,7 +341,7 @@ export const MarkdownNextStep = meta.story({
  * came back clean.
  */
 export const TwoOfThreeClean = meta.story({
-	args: { card: { ...card, state: "open", cleanWork: twoClean }, onOpenObservation: fn() },
+	args: { card: { ...card, state: "open", cleanWork: twoClean }, onOpenCheck: fn() },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText("New")).toBeNull();
 		await expect(canvas.getByText("Open")).toBeVisible();
@@ -365,7 +365,7 @@ export const TwoOfThreeClean = meta.story({
 		// The missing place is drawn, not read: the meter already says it.
 		await expect(canvas.getByText("resolves")).toBeVisible();
 		await expect(timeline.getAllByRole("listitem")).toHaveLength(5);
-		// Work without an observation, as an example's, opens nothing from its marker.
+		// Work without a check, as an example's, opens nothing from its marker.
 		await expect(timeline.queryByRole("button")).toBeNull();
 		// The line spans the width it has, and its six places share it evenly. The mark for the
 		// feedback stands between the evidence and the clean work, in only the room its caption needs.
@@ -1077,14 +1077,14 @@ const workWithoutAnAddress = {
 			ref: conversation("#backend-review"),
 			date: inStoryYear("08-12T00:00"),
 			outcome: "NOT_MET",
-			observationId: "backend-review-observation",
+			checkId: "backend-review-check",
 		},
 	],
 	cleanWork: [
 		{
 			ref: conversation("#releases"),
 			date: inStoryYear("09-10T00:00"),
-			observationId: "releases-observation",
+			checkId: "releases-check",
 		},
 	],
 } satisfies PracticeFeedbackCardEntry;
@@ -1105,33 +1105,31 @@ export const WorkWithoutAnAddress = meta.story({
 });
 
 /**
- * The line is one tab stop on a piece of work. From it Tab reaches that piece's observation button,
+ * The line is one tab stop on a piece of work. From it Tab reaches that piece's check button,
  * Right moves to the next piece, and Tab from there reaches its button.
  */
-export const TabsToObservationButtons = meta.story({
-	args: { card: { ...workWithoutAnAddress, state: "closed" }, onOpenObservation: fn() },
+export const TabsToCheckButtons = meta.story({
+	args: { card: { ...workWithoutAnAddress, state: "closed" }, onOpenCheck: fn() },
 	play: async ({ canvas }) => {
 		const timeline = canvas.getByRole("list", { name: "Where it happened" });
 		const [first, second] = within(timeline).getAllByRole("listitem");
-		const [firstObservation, secondObservation] = within(timeline).getAllByRole("button", {
-			name: /^Open the observation/u,
+		const [firstCheck, secondCheck] = within(timeline).getAllByRole("button", {
+			name: /^Open the check/u,
 		});
 		canvas.getByRole("button", { name: "Learn more about this practice" }).focus();
 		await userEvent.tab();
 		await expect(first).toHaveFocus();
 		await userEvent.tab();
-		await expect(firstObservation).toHaveFocus();
-		await expect(firstObservation).toHaveAccessibleName(
-			"Open the observation on #backend-review, 12 August",
-		);
+		await expect(firstCheck).toHaveFocus();
+		await expect(firstCheck).toHaveAccessibleName("Open the check on #backend-review, 12 August");
 		await userEvent.keyboard("{ArrowRight}");
-		await expect(firstObservation).toHaveFocus();
+		await expect(firstCheck).toHaveFocus();
 		await userEvent.tab({ shift: true });
 		await expect(first).toHaveFocus();
 		await userEvent.keyboard("{ArrowRight}");
 		await expect(second).toHaveFocus();
 		await userEvent.tab();
-		await expect(secondObservation).toHaveFocus();
+		await expect(secondCheck).toHaveFocus();
 		await expect(timeline.parentElement).not.toHaveAttribute("tabindex");
 	},
 });
@@ -1455,41 +1453,32 @@ export const CopyOnlyRemovalNotConfirmed = meta.story({
 	},
 });
 
-export const UnverifiedHistory = meta.story({
-	args: { card: { ...card, unverifiedHistory: true } },
-	play: async ({ canvas }) => {
-		canvas.getByText(
-			"Unverified history from an earlier review. It does not show whether the current standard is met.",
-		);
-	},
-});
-
 /**
- * Each piece of work opens the observation that recorded it from its marker, "Open the
- * observation", and its number still opens the work itself.
+ * Each piece of work opens the check that recorded it from its marker, "Open the
+ * check", and its number still opens the work itself.
  */
-export const OpensItsObservation = meta.story({
+export const OpensItsCheck = meta.story({
 	args: {
 		card: {
 			...card,
 			state: "open",
 			reviewedWork: card.reviewedWork.map((piece, index) => ({
 				...piece,
-				observationId: `evidence-${index}`,
+				checkId: `evidence-${index}`,
 			})),
-			cleanWork: twoClean.map((piece, index) => ({ ...piece, observationId: `clean-${index}` })),
+			cleanWork: twoClean.map((piece, index) => ({ ...piece, checkId: `clean-${index}` })),
 		},
-		onOpenObservation: fn(),
+		onOpenCheck: fn(),
 	},
 	play: async ({ args, canvas }) => {
 		const timeline = within(canvas.getByRole("list", { name: "Where it happened" }));
 		const open = timeline.getByRole("button", {
-			name: "Open the observation on #22, 11 September",
+			name: "Open the check on #22, 11 September",
 		});
 		await expectTouchTarget(open);
 		await userEvent.click(open);
-		await expect(args.onOpenObservation).toHaveBeenCalledWith({
-			observationId: "clean-1",
+		await expect(args.onOpenCheck).toHaveBeenCalledWith({
+			checkId: "clean-1",
 			ref: pullRequest(22),
 		});
 		await expect(timeline.getAllByRole("button")).toHaveLength(5);

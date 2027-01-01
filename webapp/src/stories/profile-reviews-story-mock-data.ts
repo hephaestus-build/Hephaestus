@@ -2,13 +2,13 @@ import type {
 	ItemRef,
 	ProfileReview,
 	ProfileReviewDetail,
-	ResultDetail,
+	CheckDetail,
 	ReviewRef,
 } from "@/api/types.gen";
 import { exampleReference } from "@/stories/integrations/test-data";
 
 import {
-	detailResult,
+	detailCheck,
 	listedResult,
 	metWithExample,
 	ownFeedback,
@@ -42,10 +42,10 @@ export const tracedMergeRequest = {
 } satisfies ItemRef;
 
 function onReview(
-	result: ResultDetail,
+	result: CheckDetail,
 	review: ReviewRef,
-	practice: Pick<ResultDetail, "id" | "practiceSlug" | "practiceName">,
-	fields: Partial<ResultDetail> = {},
+	practice: Pick<CheckDetail, "id" | "practiceSlug" | "practiceName">,
+	fields: Partial<CheckDetail> = {},
 ) {
 	return listedResult({
 		...result,
@@ -76,8 +76,8 @@ export const openProfileReview: ProfileReview = {
 	review: openReview,
 	positionOnWork: 2,
 	totalOnWork: 2,
-	results: [
-		onReview(detailResult, openReview, {
+	checks: [
+		onReview(detailCheck, openReview, {
 			id: "00000000-0000-4000-8000-000000000301",
 			practiceSlug: "thin-controllers",
 			practiceName: "Thin controllers",
@@ -116,7 +116,7 @@ export const openProfileReviewDetail: ProfileReviewDetail = {
 		events: [
 			{ name: "Review requested", displayName: "Activity recorded", occurredAt: daysBefore(2) },
 		],
-		results: openProfileReview.results,
+		checks: openProfileReview.checks,
 	},
 };
 
@@ -126,8 +126,8 @@ export const profileReviews: ProfileReview[] = [
 		review: secondReview,
 		positionOnWork: 1,
 		totalOnWork: 2,
-		results: [
-			onReview(detailResult, secondReview, {
+		checks: [
+			onReview(detailCheck, secondReview, {
 				id: "00000000-0000-4000-8000-000000000304",
 				practiceSlug: "explain-changes",
 				practiceName: "Explain each change",
@@ -150,7 +150,7 @@ export const profileReviews: ProfileReview[] = [
 		review: issueReview,
 		positionOnWork: 1,
 		totalOnWork: 1,
-		results: [
+		checks: [
 			onReview(
 				metWithExample,
 				issueReview,
@@ -170,14 +170,14 @@ export const profileReviews: ProfileReview[] = [
 		}),
 		positionOnWork: 1,
 		totalOnWork: 1,
-		results: [],
+		checks: [],
 		feedback: [],
 	},
 	{
 		review: olderReview,
 		positionOnWork: 1,
 		totalOnWork: 1,
-		results: [
+		checks: [
 			onReview(metWithExample, olderReview, {
 				id: "00000000-0000-4000-8000-000000000307",
 				practiceSlug: "product-language",
@@ -196,6 +196,6 @@ export const runningProfileReview: ProfileReview = {
 	}),
 	positionOnWork: 1,
 	totalOnWork: 1,
-	results: [],
+	checks: [],
 	feedback: [],
 };

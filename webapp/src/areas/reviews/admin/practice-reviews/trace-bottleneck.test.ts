@@ -181,7 +181,7 @@ describe("traceBottleneck for the review itself", () => {
 			root: { kind: "ITEM", id: item.id },
 			item,
 			reviews: [review, { ...review, id: "11111111-1111-1111-1111-222222222222" }],
-			results: [],
+			checks: [],
 			feedback: [],
 		});
 		expect(traceBottleneck(several, { kind: "work" }, undefined, NOW)).toMatchObject({
@@ -201,12 +201,12 @@ describe("traceBottleneck for the review itself", () => {
 		});
 	});
 
-	it("gives a partial review's recorded reason and what its results cover", () => {
+	it("gives a partial review's recorded reason and what its checks cover", () => {
 		expect(bottleneckOf("many-jobs")).toMatchObject({
 			kind: "lost",
 			stage: "review",
 			title: "Partial review",
-			text: "The review’s budget was used up. Its observations and feedback cover only the practices it reviewed.",
+			text: "The review’s budget was used up. Its checks and feedback cover only the practices it reviewed.",
 			tone: "warning",
 		});
 	});
@@ -217,17 +217,17 @@ describe("traceBottleneck for the review itself", () => {
 		[
 			"ran to the end with a selected practice withheld",
 			"EXECUTION_INCOMPLETE",
-			"The review did not record an observation for every selected practice. Its observations and feedback cover only the practices it reviewed.",
+			"The review did not record a check for every selected practice. Its checks and feedback cover only the practices it reviewed.",
 		],
 		[
 			"ran out of time",
 			"TIMED_OUT",
-			"It ran past the time it is allowed and was stopped. Its observations and feedback cover only the practices it reviewed.",
+			"It ran past the time it is allowed and was stopped. Its checks and feedback cover only the practices it reviewed.",
 		],
 		[
-			"kept historical results without a settled answer",
-			"RESULT_WITHHELD",
-			"Its candidate observations were withheld. Its observations and feedback cover only the practices it reviewed.",
+			"kept historical checks without a settled answer",
+			"CHECK_WITHHELD",
+			"Its candidate checks were withheld. Its checks and feedback cover only the practices it reviewed.",
 		],
 	] as const)("says a partial review that %s by its reason alone", (_, stopReason, text) => {
 		const { lineage } = lineageStateCase("complete");
@@ -253,7 +253,7 @@ describe("traceBottleneck for the review itself", () => {
 	});
 
 	it("does not infer a delivery failure from a missing feedback row", () => {
-		for (const node of [REVIEW, { kind: "result", id: STATE_RESULT_ID }] as const) {
+		for (const node of [REVIEW, { kind: "check", id: STATE_RESULT_ID }] as const) {
 			expect(bottleneckOf("not-met-silent", node)).toMatchObject({
 				kind: "none",
 				text: "This trace lists no feedback on this path.",

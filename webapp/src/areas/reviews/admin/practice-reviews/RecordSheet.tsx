@@ -14,7 +14,7 @@ import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 
 /**
- * The parts of a record sheet in Practice reviews. An observation puts its details before the
+ * The parts of a record sheet in Practice reviews. A check puts its details before the
  * review metadata so a reader can start with the evidence. Each section remembers its fold
  * under its own key (`levelFoldKey`).
  */

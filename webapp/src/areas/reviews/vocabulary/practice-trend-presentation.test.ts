@@ -130,7 +130,7 @@ describe("practice trend copy", () => {
 			"This practice has no standing from your work in the last 90 days.",
 		);
 		expect(explainStanding("NO_OPPORTUNITY", "practice", support({ standingWork: 1 }))).toBe(
-			"This practice has no standing from your work in the last 90 days. The observations that count say that it did not apply, or that the evidence did not settle the question.",
+			"This practice has no standing from your work in the last 90 days. The checks that count say that it did not apply, or that the evidence did not settle the question.",
 		);
 	});
 

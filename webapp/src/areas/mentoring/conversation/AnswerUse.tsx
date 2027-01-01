@@ -44,7 +44,7 @@ export function usedSourceLabel(source: ConversationUsedSource): string {
 const REF_LINES: Readonly<Record<string, string>> = {
 	GOAL: "Your goal",
 	WORK_ITEM: "A version of your work",
-	OBSERVATION: "An observation of your work",
+	CHECK: "A check of your work",
 	ADVICE: "Practice feedback",
 	PROBLEM: "A problem in your work",
 	MESSAGE: "An earlier message",
@@ -107,7 +107,7 @@ export function AnswerUse({ used, subject }: AnswerUseProps) {
 			{used.cited && (
 				<UseGroup
 					title="Cited"
-					items={["The observations, problems and feedback that this answer links to"]}
+					items={["The checks, problems and feedback that this answer links to"]}
 				/>
 			)}
 			{used.recorded ? (

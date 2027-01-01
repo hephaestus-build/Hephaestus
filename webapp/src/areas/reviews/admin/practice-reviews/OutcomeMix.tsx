@@ -31,8 +31,8 @@ export interface OutcomeMixProps {
 	total: ShownSum | null;
 	slots: readonly OutcomeSlot[];
 	/**
-	 * Counts that overlap the parts — a met result marked incorrect is still a met
-	 * result — listed last in the same row, under their own name, quiet, and
+	 * Counts that overlap the parts — a met check marked incorrect is still a met
+	 * check — listed last in the same row, under their own name, quiet, and
 	 * never added to the total. No threshold colours them: they are a correction, not an outcome.
 	 */
 	flags?: { label: string; slots: readonly OutcomeSlot[] };

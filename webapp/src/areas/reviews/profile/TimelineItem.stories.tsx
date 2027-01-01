@@ -109,7 +109,7 @@ function textMiddle(element: Element): number {
 
 /**
  * The dot sits on the rail's axis and on the middle of the card's head (60 px high here, as one
- * observation's head is), level with the middle of the day and time beside it.
+ * check's head is), level with the middle of the day and time beside it.
  */
 export const DotOnTheCardHead = meta.story({
 	args: {

@@ -10,7 +10,7 @@ import { useStoryFeedbackResponses } from "@/stories/feedback-ratings";
 import { ownFeedbackRows } from "@/stories/feedback-rows";
 import {
 	detailFeedback,
-	detailResult,
+	detailCheck,
 	listedResult,
 	detailReview,
 	ownFeedback,
@@ -231,7 +231,7 @@ export const WithoutALink = meta.story({
 
 const soleReview = {
 	...detailReview,
-	results: [{ ...listedResult(detailResult), practiceName: "Keep changes focused" }],
+	checks: [{ ...listedResult(detailCheck), practiceName: "Keep changes focused" }],
 };
 
 export const OneResult = meta.story({
@@ -286,9 +286,9 @@ export const ManyResults = meta.story({
 
 		const held = "The description states the goal";
 		await expect(canvas.queryByText(held)).toBeNull();
-		await userEvent.click(canvas.getByRole("button", { name: "Show 1 more observation" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Show 1 more check" }));
 		await expect(canvas.getByText(held)).toBeVisible();
-		for (const result of denseReview.results) {
+		for (const result of denseReview.checks) {
 			await expect(canvas.getByText(result.summary ?? result.practiceName)).toBeVisible();
 		}
 

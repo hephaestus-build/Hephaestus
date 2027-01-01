@@ -51,14 +51,14 @@ describe("practiceMarker", () => {
 		expect(practiceMarker(null)).toBeUndefined();
 	});
 
-	it("marks nothing below 20 results", () => {
+	it("marks nothing below 20 checks", () => {
 		expect(practiceMarker(counted(0, 0, 19, 0))).toBeUndefined();
 	});
 });
 
-const row = (name: string, results: ReturnType<typeof counted>, markedIncorrect = 0) => ({
+const row = (name: string, checks: ReturnType<typeof counted>, markedIncorrect = 0) => ({
 	name,
-	results,
+	checks,
 	resultsMarkedIncorrect: markedIncorrect,
 });
 
@@ -103,7 +103,7 @@ describe("needsALookFirst", () => {
 
 describe("needsALookFirst with withheld rows", () => {
 	it("keeps a withheld row after the shown rows", () => {
-		const withheld = { name: "withheld", results: null, resultsMarkedIncorrect: null };
+		const withheld = { name: "withheld", checks: null, resultsMarkedIncorrect: null };
 		const rows = needsALookFirst([withheld, row("shown", counted(30, 0, 0, 0))]);
 		expect(rows.map(({ name }) => name)).toStrictEqual(["shown", "withheld"]);
 	});

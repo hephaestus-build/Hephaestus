@@ -129,7 +129,7 @@ export function WorkItemDetails({
 							review={review}
 							level={level}
 							reference={reference}
-							resultLink={navigation.resultLink}
+							checkLink={navigation.checkLink}
 						/>
 					)}
 					{state.feedback}
@@ -162,8 +162,8 @@ export function WorkItemDetails({
 									) : (
 										<PartOnly value>
 											<ReviewedItem value={reference}>
-												{review?.results?.map(({ resultId, evidence }) => (
-													<Fragment key={resultId}>{evidence}</Fragment>
+												{review?.checks?.map(({ checkId, evidence }) => (
+													<Fragment key={checkId}>{evidence}</Fragment>
 												))}
 											</ReviewedItem>
 										</PartOnly>

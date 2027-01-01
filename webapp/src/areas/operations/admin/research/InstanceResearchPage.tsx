@@ -327,10 +327,10 @@ function ReleaseDuties() {
 						selected days. You cannot pick people.
 					</li>
 					<li>
-						It holds structured observations, problems and feedback states. It holds nothing that
+						It holds structured checks, problems and feedback states. It holds nothing that
 						participants or models wrote, and no code, quotes or conversations. Its only text is the
 						public criteria of practices shipped with Hephaestus, where a version matches them.
-						Older observations say where their record is incomplete.
+						Older checks say where their record is incomplete.
 					</li>
 					<li>
 						You can export each day only once per workspace. Hephaestus does not keep the file. Give

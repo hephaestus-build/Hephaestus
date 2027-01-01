@@ -17,7 +17,7 @@ import { formatDay, formatShortDay } from "@/lib/dates";
 
 import { OUTCOME_DEFS, type Outcome } from "@/components/practice-vocabulary/outcome-defs";
 import type { TimelinePiece } from "@/integrations/items/practice-feedback-timeline";
-import type { WorkObservation } from "@/integrations/items/PracticeFeedbackCard";
+import type { WorkCheck } from "@/integrations/items/PracticeFeedbackCard";
 
 /**
  * The newest work is what matters, so a line wider than its box opens at its end and stays there when
@@ -173,8 +173,8 @@ function FeedbackCreated({ right }: { right: Joint }) {
  * one marked "resolves", so the line shows what the meter counts. It is a horizontal `Timeline`
  * with one tab stop and Left and Right between pieces (wrapped in Right to left text), and each
  * piece is named by its work and described by "28 August, needed attention"; a piece before the
- * feedback adds "before this feedback". A piece with an observation opens it from its marker,
- * "Open the observation", while its label keeps the link to the work; both stay in the Tab order. A
+ * feedback adds "before this feedback". A piece with a check opens it from its marker,
+ * "Open the check", while its label keeps the link to the work; both stay in the Tab order. A
  * narrow screen scrolls the line inside its own box, newest in view until the reader scrolls away
  * or a piece takes focus.
  */
@@ -183,7 +183,7 @@ export function FeedbackWorkTimeline({
 	earlier,
 	missing,
 	createdAt,
-	onOpenObservation,
+	onOpenCheck,
 }: {
 	pieces: TimelinePiece[];
 	createdAt: Date;
@@ -191,7 +191,7 @@ export function FeedbackWorkTimeline({
 	earlier: number;
 	/** The clean pieces still missing to resolve the feedback; zero once it can no longer resolve. */
 	missing: number;
-	onOpenObservation?: (work: WorkObservation) => void;
+	onOpenCheck?: (work: WorkCheck) => void;
 }) {
 	const references = pieces.map(({ ref }) => ref.reference);
 	const isClean = (index: number) => pieces[index]?.clean === true;
@@ -241,7 +241,7 @@ export function FeedbackWorkTimeline({
 						const def = definitionFor(OUTCOME_DEFS, piece.outcome);
 						const Icon = def.icon;
 						const beforeFeedback = index < split;
-						const { observationId } = piece;
+						const { checkId } = piece;
 						const to = piece.ref.reference;
 						const name = refText(to, isNumbered(to) ? "number" : "short", undefined, references);
 						const icon = (
@@ -265,16 +265,16 @@ export function FeedbackWorkTimeline({
 										left={before(index)}
 										right={after(index)}
 										marker={
-											observationId !== undefined && onOpenObservation ? (
+											checkId !== undefined && onOpenCheck ? (
 												// A marker is hidden from assistive technology, so the control sits beside it, not in it.
 												<Tooltip>
 													<TooltipTrigger
 														render={
 															<button
 																type="button"
-																data-observation-action=""
-																aria-label={`Open the observation on ${name}, ${formatDay(piece.date)}`}
-																onClick={() => onOpenObservation({ observationId, ref: piece.ref })}
+																data-check-action=""
+																aria-label={`Open the check on ${name}, ${formatDay(piece.date)}`}
+																onClick={() => onOpenCheck({ checkId, ref: piece.ref })}
 																// The marker keeps its place on the line; the padding only widens what a press hits.
 																className={cn(
 																	"-m-1 shrink-0 cursor-pointer rounded-full p-1",
@@ -285,7 +285,7 @@ export function FeedbackWorkTimeline({
 													>
 														{icon}
 													</TooltipTrigger>
-													<TooltipContent>Open the observation</TooltipContent>
+													<TooltipContent>Open the check</TooltipContent>
 												</Tooltip>
 											) : (
 												<TimelineMarker variant="icon">{icon}</TimelineMarker>

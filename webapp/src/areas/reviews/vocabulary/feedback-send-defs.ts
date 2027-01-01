@@ -222,11 +222,11 @@ export function sendWords(
 
 export const WITHDRAWN_NOW = {
 	ON_WORK:
-		"It is withdrawn. Copies it posted on the work are retracted there, and their receipts stay in this history. The observations behind it are unchanged.",
+		"It is withdrawn. Copies it posted on the work are retracted there, and their receipts stay in this history. The checks behind it are unchanged.",
 	PRACTICE_PAGE:
-		"It is off the developer’s practice pages and out of the feedback given to later reviews and conversations. The observations behind it are unchanged.",
+		"It is off the developer’s practice pages and out of the feedback given to later reviews and conversations. The checks behind it are unchanged.",
 	CONVERSATION:
-		"It is withdrawn, so Hephaestus does not raise it in a conversation. The observations behind it are unchanged.",
+		"It is withdrawn, so Hephaestus does not raise it in a conversation. The checks behind it are unchanged.",
 } satisfies Record<string, string>;
 
 /** Where removing withdrawn feedback from the work stands; the copy counts come from their receipts. */
@@ -237,26 +237,26 @@ function withdrawnOnWorkNow(feedback: ReviewFeedbackDetail): string {
 	// An unknown write is settled by reading the work again, not by a removal.
 	const check = deliveryCheck(feedback);
 	if (check === "available") {
-		return `It is withdrawn, but ${copies} may still be on the work, because a write was never confirmed. Check delivery to find out. A comment found there is then retracted. The observations behind it are unchanged.`;
+		return `It is withdrawn, but ${copies} may still be on the work, because a write was never confirmed. Check delivery to find out. A comment found there is then retracted. The checks behind it are unchanged.`;
 	}
 	if (check === "checking") {
-		return "It is withdrawn. Hephaestus is confirming whether a comment it began writing appeared on the work. A comment found there is then retracted. The observations behind it are unchanged.";
+		return "It is withdrawn. Hephaestus is confirming whether a comment it began writing appeared on the work. A comment found there is then retracted. The checks behind it are unchanged.";
 	}
 	switch (withdrawalCorrection(feedback)) {
 		case "pending": {
-			return "It is withdrawn. Hephaestus is still removing the copies it posted on the work. The observations behind it are unchanged.";
+			return "It is withdrawn. Hephaestus is still removing the copies it posted on the work. The checks behind it are unchanged.";
 		}
 		case "retryable": {
 			const kept = copiesStillOnWork(feedback.copies).filter(writtenByAnotherAccount).length;
 			if (kept > 0) {
 				const them = kept === 1 ? "it" : "them";
 				const which = kept === remaining ? them : `${String(kept)} of them`;
-				return `It is withdrawn, but ${copies} may still be on the work. Another account than the one Hephaestus uses now wrote ${which}, so Hephaestus could not remove ${them}. Someone who can delete other people’s comments there can remove ${them}. Or connect the earlier account again and select Retry removal. The observations behind it are unchanged.`;
+				return `It is withdrawn, but ${copies} may still be on the work. Another account than the one Hephaestus uses now wrote ${which}, so Hephaestus could not remove ${them}. Someone who can delete other people’s comments there can remove ${them}. Or connect the earlier account again and select Retry removal. The checks behind it are unchanged.`;
 			}
-			return `It is withdrawn, but ${copies} may still be on the work. At least one removal is unconfirmed. Check each copy above for details. The observations behind it are unchanged.`;
+			return `It is withdrawn, but ${copies} may still be on the work. At least one removal is unconfirmed. Check each copy above for details. The checks behind it are unchanged.`;
 		}
 		case "needsAttention": {
-			return `It is withdrawn, but ${copies} may still be on the work, and Hephaestus cannot remove ${one ? "it" : "them"}. The observations behind it are unchanged.`;
+			return `It is withdrawn, but ${copies} may still be on the work, and Hephaestus cannot remove ${one ? "it" : "them"}. The checks behind it are unchanged.`;
 		}
 		case "complete":
 		case undefined: {
@@ -266,7 +266,7 @@ function withdrawnOnWorkNow(feedback: ReviewFeedbackDetail): string {
 }
 
 /**
- * What staff read of the comments that rest on an observation marked as incorrect. The server does not
+ * What staff read of the comments that rest on a check marked as incorrect. The server does not
  * say how a removal went: a developer can ask for the same removal, and staff must not learn that.
  */
 export const MARKED_COMMENT_NOW: Record<
@@ -274,8 +274,8 @@ export const MARKED_COMMENT_NOW: Record<
 	string
 > = {
 	ON_WORK:
-		"A comment that rests on an observation marked as incorrect can still be on the work. Hephaestus tries for a few minutes after the mark to take it back. If the comment is still there after that, select Retry removal. If another account than the one Hephaestus uses now wrote it, connect that account again first, or ask someone who can delete other people’s comments there.",
-	TAKEN_BACK: "Hephaestus took back each comment that rests on an observation marked as incorrect.",
+		"A comment that rests on a check marked as incorrect can still be on the work. Hephaestus tries for a few minutes after the mark to take it back. If the comment is still there after that, select Retry removal. If another account than the one Hephaestus uses now wrote it, connect that account again first, or ask someone who can delete other people’s comments there.",
+	TAKEN_BACK: "Hephaestus took back each comment that rests on a check marked as incorrect.",
 };
 
 /** What the current state means, in place of an alert. */
@@ -297,7 +297,7 @@ function stateNow(feedback: ReviewFeedbackDetail): string | undefined {
 			: definitionFor(
 					WITHDRAWN_NOW,
 					feedback.destination,
-					"It is withdrawn. The observations behind it are unchanged.",
+					"It is withdrawn. The checks behind it are unchanged.",
 				);
 	}
 	switch (feedback.state) {

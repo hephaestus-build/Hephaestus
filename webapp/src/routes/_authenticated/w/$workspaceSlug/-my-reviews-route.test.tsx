@@ -5,7 +5,7 @@ import { http, HttpResponse } from "msw";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
-import { ownItemTrace, metOwnResult } from "@/areas/reviews/practice-trace/fixtures";
+import { ownItemTrace, metOwnCheck } from "@/areas/reviews/practice-trace/fixtures";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { OVERVIEW_FIXTURE } from "@/stories/practice-profile-story-mock-data";
@@ -63,12 +63,12 @@ async function follow(linked = false) {
 						...ownItemTrace,
 						runs: [],
 						outcomes: [],
-						results: [metOwnResult],
+						results: [metOwnCheck],
 						live: {
 							status: state,
 							stopping: false,
 							practices: [
-								{ name: "Waiting practice", slug: metOwnResult.practiceSlug, status: "RUNNING" },
+								{ name: "Waiting practice", slug: metOwnCheck.practiceSlug, status: "RUNNING" },
 							],
 						},
 					});
@@ -111,7 +111,7 @@ it("reads a running review again until it has ended, and never in a hidden tab",
 	focusManager.setFocused(true);
 	await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
 	await screen.findByText("Met");
-	expect(screen.getAllByText(metOwnResult.practiceName)).toHaveLength(1);
+	expect(screen.getAllByText(metOwnCheck.practiceName)).toHaveLength(1);
 	const ended = reads;
 	await vi.advanceTimersByTimeAsync(3 * ACTIVE_REVIEW_POLL_MS);
 	expect(reads).toBe(ended);

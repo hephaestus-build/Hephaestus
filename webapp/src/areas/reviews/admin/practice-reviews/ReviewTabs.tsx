@@ -9,13 +9,13 @@ import { carriedScope, type ScopeSource } from "./review-scope";
 
 /** How many each list tab holds under the shared scope; a tab whose count is not known yet is left out. */
 export type ReviewTabCounts = Partial<
-	Record<"reviews" | "results" | "problems" | "feedback", number>
+	Record<"reviews" | "checks" | "problems" | "feedback", number>
 >;
 
 /** The list that each page shows. The overview and the settings are not lists. */
 const COUNTED: Partial<Record<PageId, keyof ReviewTabCounts>> = {
 	"all-reviews": "reviews",
-	"review-observations": "results",
+	"review-checks": "checks",
 	"review-problems": "problems",
 	"sent-feedback": "feedback",
 };

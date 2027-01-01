@@ -5,7 +5,7 @@ import { expectNoPageOverflow, expectTablesScrollInPlace } from "@/stories/reflo
 
 import { type PlannedPractice, PlannedPracticeList } from "./PlannedPracticeList";
 
-const NO_RESULTS = { met: 0, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 };
+const NO_CHECKS = { met: 0, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 };
 
 const NAMES = {
 	"explains-why": "Explains why the change is needed",
@@ -24,14 +24,14 @@ function practice(
 		practiceSlug,
 		practiceName: NAMES[practiceSlug],
 		status: "DONE",
-		results: NO_RESULTS,
+		checks: NO_CHECKS,
 		reason: null,
 		...values,
 	};
 }
 
-const MET = { ...NO_RESULTS, met: 1 };
-const NOT_MET = { ...NO_RESULTS, notMet: 1 };
+const MET = { ...NO_CHECKS, met: 1 };
+const NOT_MET = { ...NO_CHECKS, notMet: 1 };
 const THREADS_NOT_READ =
 	"The practice reads the review threads, and the provider did not return them.";
 
@@ -49,14 +49,14 @@ const meta = preview.meta({
 	args: {
 		practices: [
 			practice("explains-why", {
-				results: NOT_MET,
+				checks: NOT_MET,
 			}),
 			practice("tests-new-behavior", {
-				results: MET,
+				checks: MET,
 			}),
-			practice("one-change", { results: MET }),
+			practice("one-change", { checks: MET }),
 			practice("no-secrets", {
-				results: { ...NO_RESULTS, doesNotApply: 1 },
+				checks: { ...NO_CHECKS, doesNotApply: 1 },
 			}),
 		],
 	},
@@ -68,7 +68,7 @@ export default meta;
 export const MostlyWithheld = meta.story({
 	args: {
 		practices: [
-			practice("explains-why", { results: NOT_MET }),
+			practice("explains-why", { checks: NOT_MET }),
 			...(["tests-new-behavior", "one-change", "no-secrets"] as const).map((slug) =>
 				practice(slug, {
 					status: "WITHHELD",
@@ -102,7 +102,7 @@ export const FailedAndWithheld = meta.story({
 				status: "WITHHELD",
 				reason: "The files of the change could not be read.",
 			}),
-			practice("one-change", { results: MET }),
+			practice("one-change", { checks: MET }),
 		],
 	},
 	play: async ({ canvas }) => {
@@ -118,10 +118,10 @@ export const NoReasonGiven = meta.story({
 		practices: [
 			practice("tests-new-behavior", { status: "FAILED" }),
 			practice("explains-why", {
-				results: NOT_MET,
-				reason: "An earlier review of the same version made this observation.",
+				checks: NOT_MET,
+				reason: "An earlier review of the same version made this check.",
 			}),
-			practice("one-change", { results: MET }),
+			practice("one-change", { checks: MET }),
 		],
 	},
 	play: async ({ canvas }) => {
@@ -135,19 +135,17 @@ export const PersonalReview = meta.story({
 	args: {
 		practices: [
 			practice("explains-why", {
-				results: null,
+				checks: null,
 			}),
-			practice("no-secrets", { status: "QUEUED", results: null }),
+			practice("no-secrets", { status: "QUEUED", checks: null }),
 		],
 	},
 	play: async ({ canvas }) => {
 		const ended = canvas.getByRole("row", { name: /Explains why the change is needed/u });
 		await expect(within(ended).getByText("Private")).toBeVisible();
 		await expect(canvas.getAllByText("Private")).toHaveLength(1);
-		await expect(canvas.queryByText("No observation")).toBeNull();
-		await expect(
-			canvas.getByText(/Observations from personal reviews stay private\./u),
-		).toBeVisible();
+		await expect(canvas.queryByText("No check")).toBeNull();
+		await expect(canvas.getByText(/Checks from personal reviews stay private\./u)).toBeVisible();
 	},
 });
 
@@ -172,24 +170,24 @@ export const UnknownStatus = meta.story({
 	},
 });
 
-/** When a practice read several files, its row counts the observations of each outcome. */
+/** When a practice read several files, its row counts the checks of each outcome. */
 export const SeveralFiles = meta.story({
 	args: {
 		practices: [
 			practice("clear-errors", {
-				results: { met: 14, notMet: 3, doesNotApply: 0, couldNotDetermine: 1 },
+				checks: { met: 14, notMet: 3, doesNotApply: 0, couldNotDetermine: 1 },
 			}),
-			practice("no-secrets", { reason: "The observation had no proof in the work." }),
+			practice("no-secrets", { reason: "The check had no proof in the work." }),
 		],
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("3 not met")).toBeVisible();
-		await expect(canvas.getByText("The observation had no proof in the work.")).toBeVisible();
-		await expect(canvas.queryByText("No observation")).toBeNull();
+		await expect(canvas.getByText("The check had no proof in the work.")).toBeVisible();
+		await expect(canvas.queryByText("No check")).toBeNull();
 	},
 });
 
-/** A practice opens from its name, its observations from their outcome, and its problems from their own link. */
+/** A practice opens from its name, its checks from their outcome, and its problems from their own link. */
 export const WithLinks = meta.story({
 	args: {
 		practiceLink: (slug) => <a href={`#${slug}`} />,
@@ -218,7 +216,7 @@ export const Phone = meta.story({
 		practices: [
 			practice("links-the-issue", { status: "WITHHELD", reason: THREADS_NOT_READ }),
 			practice("clear-errors", { status: "WITHHELD", reason: THREADS_NOT_READ }),
-			practice("explains-why", { results: NOT_MET }),
+			practice("explains-why", { checks: NOT_MET }),
 		],
 	},
 	globals: { viewport: { value: "reflow" } },

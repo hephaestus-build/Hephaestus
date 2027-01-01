@@ -5,7 +5,7 @@ import type {
 	ItemTrace,
 	OwnItemTrace,
 	PracticeTraceEntry,
-	ResultList,
+	CheckList,
 	ReviewRef,
 } from "@/api/types.gen";
 import { ITEM_KIND } from "@/lib/item-kinds";
@@ -30,7 +30,7 @@ export function eventLabel(name: string): string {
 	return EVENT_LABELS[name] ?? name;
 }
 
-const NO_RESULTS = { met: 0, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 };
+const NO_CHECKS = { met: 0, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 };
 
 export function itemRef({
 	parentId,
@@ -280,7 +280,7 @@ const practiceTraceEntries: PracticeTraceEntry[] = [
 		},
 		about: "AUTHOR",
 		review: readyReview,
-		results: { ...NO_RESULTS, notMet: 1, met: 2 },
+		checks: { ...NO_CHECKS, notMet: 1, met: 2 },
 		withheldReasons: [
 			{
 				reason: "REPEATS_DELIVERED_NOTE",
@@ -295,7 +295,7 @@ const practiceTraceEntries: PracticeTraceEntry[] = [
 		reviewOn: { events: ["scm.pull_request.ready"], state: {} },
 		about: "AUTHOR",
 		review: readyReview,
-		results: { ...NO_RESULTS, notMet: 2 },
+		checks: { ...NO_CHECKS, notMet: 2 },
 		withheldReasons: [
 			{
 				reason: "PRACTICE_REQUIRES_APPROVAL",
@@ -310,7 +310,7 @@ const practiceTraceEntries: PracticeTraceEntry[] = [
 		reviewOn: { events: ["scm.pull_request.synchronized"], state: {} },
 		about: "AUTHOR",
 		review: pushReview,
-		results: NO_RESULTS,
+		checks: NO_CHECKS,
 		withheldReasons: [],
 	},
 	{
@@ -319,7 +319,7 @@ const practiceTraceEntries: PracticeTraceEntry[] = [
 		reviewOn: { events: ["scm.pull_request.ready"], state: {} },
 		about: null,
 		review: readyReview,
-		results: { ...NO_RESULTS, met: 1 },
+		checks: { ...NO_CHECKS, met: 1 },
 		withheldReasons: [],
 	},
 	{
@@ -328,7 +328,7 @@ const practiceTraceEntries: PracticeTraceEntry[] = [
 		reviewOn: { events: ["scm.pull_request_review.submitted"], state: {} },
 		about: "REVIEWER",
 		review: null,
-		results: NO_RESULTS,
+		checks: NO_CHECKS,
 		withheldReasons: [],
 	},
 	{
@@ -337,7 +337,7 @@ const practiceTraceEntries: PracticeTraceEntry[] = [
 		reviewOn: { events: ["chat.thread.settled"], state: {} },
 		about: "AUTHOR",
 		review: null,
-		results: NO_RESULTS,
+		checks: NO_CHECKS,
 		withheldReasons: [],
 	},
 ];
@@ -390,16 +390,15 @@ export const untouchedItemTrace: ItemTrace = {
 			reviewOn: { events: ["scm.issue.opened"], state: {} },
 			about: "AUTHOR",
 			review: null,
-			results: NO_RESULTS,
+			checks: NO_CHECKS,
 			withheldReasons: [],
 		},
 	],
 };
 
-const ownResult = (
-	fields: Pick<ResultList, "id" | "practiceSlug" | "practiceName" | "outcome"> &
-		Partial<ResultList>,
-): ResultList => ({
+const ownCheck = (
+	fields: Pick<CheckList, "id" | "practiceSlug" | "practiceName" | "outcome"> & Partial<CheckList>,
+): CheckList => ({
 	reviewId: READY_REVIEW,
 	item: PULL_REQUEST_1423,
 	origin: "EVENT",
@@ -409,7 +408,7 @@ const ownResult = (
 	...fields,
 });
 
-export const notMetOwnResult = ownResult({
+export const notMetOwnCheck = ownCheck({
 	id: "00000000-0000-0000-0000-0000000001a1",
 	practiceSlug: "thin-controllers",
 	practiceName: "Thin controllers",
@@ -430,14 +429,14 @@ export const notMetOwnResult = ownResult({
 	],
 });
 
-export const metOwnResult = ownResult({
+export const metOwnCheck = ownCheck({
 	id: "00000000-0000-0000-0000-0000000001a2",
 	practiceSlug: "descriptive-pull-requests",
 	practiceName: "Descriptive pull requests",
 	outcome: "MET",
 });
 
-export const inapplicableOwnResult = ownResult({
+export const inapplicableOwnCheck = ownCheck({
 	id: "00000000-0000-0000-0000-0000000001a3",
 	practiceSlug: "product-language",
 	practiceName: "Product language",
@@ -445,7 +444,7 @@ export const inapplicableOwnResult = ownResult({
 	summary: "The change touches no copy",
 });
 
-export const ownResults: ResultList[] = [notMetOwnResult, metOwnResult, inapplicableOwnResult];
+export const ownChecks: CheckList[] = [notMetOwnCheck, metOwnCheck, inapplicableOwnCheck];
 
 export const ownItemTrace: OwnItemTrace = {
 	item: PULL_REQUEST_1423,
@@ -462,7 +461,7 @@ export const ownItemTrace: OwnItemTrace = {
 			occurredAt: new Date("2026-08-06T10:15:00Z"),
 		},
 	],
-	results: ownResults,
+	checks: ownChecks,
 };
 
 export function tracedItem(itemId: string) {

@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import type { GetWorkItemResponse, VisibleReference, WorkResult } from "@/api/types.gen";
+import type { GetWorkItemResponse, VisibleReference, WorkCheck } from "@/api/types.gen";
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { Section } from "@/components/patterns/page/Section";
 import { definitionFor } from "@/components/patterns/status/status-def";
@@ -19,7 +19,7 @@ export type ItemReviewData = Pick<
 	"recordedAt" | "counts" | "reviewedPerson"
 > & {
 	link?: ReactElement;
-	results?: readonly (WorkResult & { evidence?: ReactElement })[];
+	checks?: readonly (WorkCheck & { evidence?: ReactElement })[];
 };
 
 const reviewSurface = "min-w-0 rounded-lg border bg-card p-4 text-card-foreground";
@@ -34,17 +34,17 @@ function ReviewTitle() {
 }
 
 function ResultTitle({
-	result,
-	resultLink,
+	check,
+	checkLink,
 }: {
-	result: WorkResult;
-	resultLink?: ItemLinks["resultLink"];
+	check: WorkCheck;
+	checkLink?: ItemLinks["checkLink"];
 }) {
-	const { resultId, practiceName, outcome } = result;
+	const { checkId, practiceName, outcome } = check;
 	return (
 		<div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-			{resultLink ? (
-				<InlineLink render={resultLink(resultId)} tone="action">
+			{checkLink ? (
+				<InlineLink render={checkLink(checkId)} tone="action">
 					{practiceName}
 				</InlineLink>
 			) : (
@@ -56,41 +56,41 @@ function ResultTitle({
 }
 
 export function ItemReview({
-	resultLink,
+	checkLink,
 	review,
 	level,
 	reference,
 }: {
-	resultLink?: ItemLinks["resultLink"];
+	checkLink?: ItemLinks["checkLink"];
 	review: ItemReviewData;
 	level: 2 | 3;
 	reference: VisibleReference;
 }) {
 	const now = useNow();
-	const results = review.results ?? [];
-	const met = results.filter((result) => result.outcome === "MET");
-	const open = results.filter((result) => result.outcome !== "MET");
-	function rows(items: typeof results, label: string) {
+	const checks = review.checks ?? [];
+	const met = checks.filter((check) => check.outcome === "MET");
+	const open = checks.filter((check) => check.outcome !== "MET");
+	function rows(items: typeof checks, label: string) {
 		return (
 			<ul aria-label={label} className="divide-y text-sm">
-				{items.map((result) => (
+				{items.map((check) => (
 					<li
-						id={`result-${result.resultId}`}
-						key={result.resultId}
+						id={`check-${check.checkId}`}
+						key={check.checkId}
 						className="grid scroll-mt-4 gap-1 py-3 first:pt-0 last:pb-0"
 					>
-						<ResultTitle result={result} resultLink={resultLink} />
-						{!result.evidence && hasText(result.explanation) && (
-							<p className="wrap-anywhere whitespace-pre-wrap">{result.explanation}</p>
+						<ResultTitle check={check} checkLink={checkLink} />
+						{!check.evidence && hasText(check.explanation) && (
+							<p className="wrap-anywhere whitespace-pre-wrap">{check.explanation}</p>
 						)}
-						<ReviewedItem value={reference}>{result.evidence}</ReviewedItem>
+						<ReviewedItem value={reference}>{check.evidence}</ReviewedItem>
 					</li>
 				))}
 			</ul>
 		);
 	}
 	const showCounts =
-		(review.results?.length ?? 0) <
+		(review.checks?.length ?? 0) <
 		Object.values(review.counts).reduce((sum, total) => sum + total, 0);
 	return (
 		<Section
@@ -119,7 +119,7 @@ export function ItemReview({
 		>
 			{showCounts && (
 				<OutcomeLegend
-					label="Practice results in this review"
+					label="Practice checks in this review"
 					slots={Object.entries(review.counts).map(([key, total]) => ({
 						key,
 						count: total,
@@ -127,7 +127,7 @@ export function ItemReview({
 					}))}
 				/>
 			)}
-			{open.length > 0 && rows(open, "Practice results")}
+			{open.length > 0 && rows(open, "Practice checks")}
 			{met.length > 0 && (
 				<Collapsible>
 					<CollapsibleSummary>

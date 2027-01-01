@@ -1,9 +1,6 @@
 import type { OwnFeedbackRef } from "@/api/types.gen";
+import { type CheckFeedbackLinks, CheckFeedback } from "@/areas/mentoring/feedback/CheckFeedback";
 import { NO_ITEM_FEEDBACK } from "@/areas/mentoring/feedback/ItemFeedback";
-import {
-	type ObservationFeedbackLinks,
-	ObservationFeedback,
-} from "@/areas/mentoring/feedback/ObservationFeedback";
 import { OwnFeedbackList } from "@/areas/mentoring/feedback/OwnFeedbackList";
 import { ReviewFeed } from "@/areas/reviews/profile/ReviewFeed";
 import type { ReviewFeedState } from "@/areas/reviews/profile/reviews";
@@ -12,7 +9,7 @@ import type { FeedbackResponseControls } from "@/components/practice-vocabulary/
 import { useStoryFeedbackResponses } from "./feedback-ratings";
 
 /**
- * The reader's feedback under a review's observations, as the item feedback route draws it: with
+ * The reader's feedback under a review's checks, as the item feedback route draws it: with
  * response controls when `responses` is given.
  */
 export function ownFeedbackRows(responses?: FeedbackResponseControls) {
@@ -21,10 +18,10 @@ export function ownFeedbackRows(responses?: FeedbackResponseControls) {
 	};
 }
 
-/** The feedback an open observation gave, as the practice profile route draws it. */
-export function observationFeedbackRows(links?: ObservationFeedbackLinks) {
+/** The feedback an open check gave, as the practice profile route draws it. */
+export function checkFeedbackRows(links?: CheckFeedbackLinks) {
 	return function renderFeedback(feedback: OwnFeedbackRef[]) {
-		return <ObservationFeedback feedback={feedback} links={links} />;
+		return <CheckFeedback feedback={feedback} links={links} />;
 	};
 }
 

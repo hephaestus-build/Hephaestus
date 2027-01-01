@@ -36,7 +36,7 @@ const meta = preview.meta({
 	],
 	args: {
 		lineage: lineageResultFocus,
-		here: { kind: "result", id: LINEAGE_RESULT.cache404 },
+		here: { kind: "check", id: LINEAGE_RESULT.cache404 },
 		onOpen: fn(),
 	},
 });
@@ -63,8 +63,8 @@ function endOf(root: HTMLElement): HTMLElement | null {
 }
 
 /**
- * A trace that starts on one result keeps the review's other results folded to their dots and opens
- * with that result's problems shown. A press on a step opens that record's sheet over the trace, and
+ * A trace that starts on one check keeps the review's other checks folded to their dots and opens
+ * with that check's problems shown. A press on a step opens that record's sheet over the trace, and
  * "You started here" stays on the record the trace was opened for.
  */
 export const ResultStory = meta.story({
@@ -73,17 +73,17 @@ export const ResultStory = meta.story({
 		const verdict = verdictOf(canvasElement);
 		await expect(verdict).not.toBeNull();
 		await expect(visibleText(verdict ?? canvasElement)).toBe(
-			"This trace lists 4 pieces of feedback for the observation, of which two were delivered, and two did not arrive.",
+			"This trace lists 4 pieces of feedback for the check, of which two were delivered, and two did not arrive.",
 		);
 		await expect(hereOf(canvasElement)).toHaveAttribute(
 			"data-lineage-node",
-			`result:${LINEAGE_RESULT.cache404}`,
+			`check:${LINEAGE_RESULT.cache404}`,
 		);
 		const stages = [...stepsOf(canvasElement).querySelectorAll("[data-stage-label]")];
 		await expect(stages.map((stage) => stage.textContent)).toStrictEqual([
 			"Started by",
 			"Review",
-			"Observations",
+			"Checks",
 			"Feedback",
 			"Effect",
 		]);
@@ -92,19 +92,19 @@ export const ResultStory = meta.story({
 		);
 		await expect(stepsOf(canvasElement).querySelectorAll('[data-step="feedback"]')).toHaveLength(4);
 		await expect(
-			canvas.getByRole("button", { name: "3 other observations, 5 other pieces of feedback" }),
+			canvas.getByRole("button", { name: "3 other checks, 5 other pieces of feedback" }),
 		).toBeVisible();
 		await expect(endOf(canvasElement)).toHaveTextContent(
 			"4 pieces of feedback: 2 delivered, 2 did not arrive.",
 		);
 		// The trace links nowhere: a step opens its record over it.
 		await expect(within(stepsOf(canvasElement)).queryAllByRole("link")).toHaveLength(0);
-		await expect(canvas.getByRole("list", { name: "Observations on this path" })).toBeVisible();
+		await expect(canvas.getByRole("list", { name: "Checks on this path" })).toBeVisible();
 		await expect(
-			canvasElement.querySelectorAll('[data-trace-table="results"] [data-lineage-node]'),
+			canvasElement.querySelectorAll('[data-trace-table="checks"] [data-lineage-node]'),
 		).toHaveLength(1);
 		await expect(
-			canvas.getByRole("button", { name: /^Show all \d+ observations in the table$/u }),
+			canvas.getByRole("button", { name: /^Show all \d+ checks in the table$/u }),
 		).toHaveAttribute("aria-expanded", "false");
 		const [list, ...others] = canvas.getAllByRole("list", { name: PROBLEM_LIST });
 		await expect(others).toHaveLength(0);
@@ -119,17 +119,17 @@ export const ResultStory = meta.story({
 		await expect(args.onOpen).toHaveBeenCalledWith(expect.objectContaining({ kind: "feedback" }));
 		await expect(startedAt(canvasElement)).toHaveAttribute(
 			"data-step-key",
-			`result:${LINEAGE_RESULT.cache404}`,
+			`check:${LINEAGE_RESULT.cache404}`,
 		);
 		const review = stepsOf(canvasElement).querySelector<HTMLElement>('[data-step="review"]');
 		await userEvent.click(within(review ?? canvasElement).getByRole("button"));
 		await expect(args.onOpen).toHaveBeenLastCalledWith({ kind: "review", id: LINEAGE_REVIEW_ID });
 		await expect(startedAt(canvasElement)).toHaveAttribute(
 			"data-step-key",
-			`result:${LINEAGE_RESULT.cache404}`,
+			`check:${LINEAGE_RESULT.cache404}`,
 		);
 		await userEvent.click(
-			canvas.getByRole("button", { name: "3 other observations, 5 other pieces of feedback" }),
+			canvas.getByRole("button", { name: "3 other checks, 5 other pieces of feedback" }),
 		);
 		await expect(showToggle(canvasElement, "Siblings")).toHaveAttribute("aria-pressed", "false");
 		await expect(stepsOf(canvasElement).querySelectorAll('[data-step="feedback"]')).toHaveLength(9);
@@ -206,7 +206,7 @@ export const FeedbackStory = meta.story({
 			"data-lineage-node",
 			`feedback:${LINEAGE_FEEDBACK.onGitHub}`,
 		);
-		await expect(here?.querySelectorAll("[data-result-chip]")).toHaveLength(2);
+		await expect(here?.querySelectorAll("[data-check-chip]")).toHaveLength(2);
 		await expect(here).toHaveAttribute("data-here", "true");
 	},
 });
@@ -233,7 +233,7 @@ export const WorkWithoutListedReview = meta.story({
 			root: { kind: "ITEM", id: workItem.id },
 			item: workItem,
 			reviews: [],
-			results: [],
+			checks: [],
 			feedback: [],
 		}),
 		here: { kind: "work" },
@@ -244,7 +244,7 @@ export const WorkWithoutListedReview = meta.story({
 		);
 		canvas.getByText("No review listed");
 		canvas.getByText(/Personal reviews stay off this trace/u);
-		canvas.getByText("No observations listed");
+		canvas.getByText("No checks listed");
 		canvas.getByText("No feedback listed.");
 		await expect(canvas.queryByText(/is gone/u)).toBeNull();
 	},
@@ -267,9 +267,9 @@ export const FeedbackWithoutListedReview = meta.story({
 		);
 		canvas.getByText("No review listed");
 		canvas.getByText(/Personal reviews stay off this trace/u);
-		canvas.getByText("No observations listed");
+		canvas.getByText("No checks listed");
 		canvas.getByText("Work not listed");
-		canvas.getByText("Observations not listed");
+		canvas.getByText("Checks not listed");
 		await expect(canvas.queryByText(/is gone|No reviewed work|no recorded/u)).toBeNull();
 	},
 });
@@ -281,7 +281,7 @@ export const WorkWithSeveralReviews = meta.story({
 			root: { kind: "ITEM", id: workItem.id },
 			item: workItem,
 			reviews: [workReview, { ...workReview, id: "11111111-1111-1111-1111-222222222222" }],
-			results: [],
+			checks: [],
 			feedback: [],
 		}),
 		here: { kind: "work" },
@@ -289,7 +289,7 @@ export const WorkWithSeveralReviews = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByText("Open one to see what it did.");
 		await expect(canvas.queryByText("No review listed")).toBeNull();
-		await expect(canvas.queryByText("No observations listed")).toBeNull();
+		await expect(canvas.queryByText("No checks listed")).toBeNull();
 	},
 });
 
@@ -306,7 +306,7 @@ export const AllShown = meta.story({
 		await waitFor(async () => {
 			await expect(canvasElement.querySelectorAll("path[data-connector-line]")).toHaveLength(11);
 		});
-		await expect(canvas.getByRole("list", { name: "Observations of this review" })).toBeVisible();
+		await expect(canvas.getByRole("list", { name: "Checks of this review" })).toBeVisible();
 		// Said once, in the facts "Expand all" opens under the piece, not again on its line.
 		await expect(canvasElement.querySelectorAll("[data-step-facts]").length).toBeGreaterThan(0);
 		await expect(canvas.queryByText("Composed by")).toBeNull();
@@ -325,21 +325,19 @@ export const DeliveredFeedback = meta.story({
 });
 
 /**
- * A review's own trace opens on its observations table, every row listed: the observations are what the
+ * A review's own trace opens on its checks table, every row listed: the checks are what the
  * review is, not siblings. The table folds to the numbered dots and opens again on its own button.
  */
-export const ResultTable = meta.story({
+export const CheckTable = meta.story({
 	args: { lineage: wholeReview, here: { kind: "review" } },
 	play: async ({ canvas, canvasElement, userEvent }) => {
-		const table = () => canvasElement.querySelector('[data-trace-table="results"]');
+		const table = () => canvasElement.querySelector('[data-trace-table="checks"]');
 		const rows = () =>
-			canvas
-				.getByRole("list", { name: "Observations of this review" })
-				.querySelectorAll(":scope > li");
+			canvas.getByRole("list", { name: "Checks of this review" }).querySelectorAll(":scope > li");
 		await expect(showToggle(canvasElement, "Siblings")).toHaveAttribute("aria-pressed", "false");
 		await expect(rows()).toHaveLength(4);
 		await expect(
-			table()?.querySelector(`[data-lineage-node="result:${LINEAGE_RESULT.cache404}"]`),
+			table()?.querySelector(`[data-lineage-node="check:${LINEAGE_RESULT.cache404}"]`),
 		).toHaveTextContent(/Not met.*Major.*B, C, D, F/u);
 		const fold = canvas.getByRole("button", { name: "Fold the table" });
 		await expect(fold).toHaveAttribute(
@@ -349,16 +347,14 @@ export const ResultTable = meta.story({
 		await userEvent.click(fold);
 		await expect(fold).toHaveFocus();
 		await expect(table()).toBeNull();
-		await expect(canvas.getByRole("list", { name: "Observations by number" })).toBeVisible();
-		await userEvent.click(
-			canvas.getByRole("button", { name: "Show all 4 observations in the table" }),
-		);
+		await expect(canvas.getByRole("list", { name: "Checks by number" })).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Show all 4 checks in the table" }));
 		await expect(rows()).toHaveLength(4);
 		const tables = [...canvasElement.querySelectorAll('[data-trace-table="feedback"]')];
 		await expect(tables).toHaveLength(1);
 		const card = canvasElement.querySelector(`[data-feedback-row="${LINEAGE_FEEDBACK.onGitHub}"]`);
 		await expect(card).toHaveTextContent("On the work");
-		await expect(card?.querySelectorAll("[data-result-chip]")).toHaveLength(2);
+		await expect(card?.querySelectorAll("[data-check-chip]")).toHaveLength(2);
 	},
 });
 
@@ -398,7 +394,7 @@ function startedAt(root: HTMLElement): HTMLElement | null {
 export const StartedHere = meta.story({
 	args: { defaultDisplay: { ...DEFAULT_TRACE_DISPLAY, system: true } },
 	play: async ({ canvasElement, userEvent }) => {
-		const start = `result:${LINEAGE_RESULT.cache404}`;
+		const start = `check:${LINEAGE_RESULT.cache404}`;
 		await expect(startedAt(canvasElement)).toHaveAttribute("data-step-key", start);
 		await expect(hereOf(canvasElement)).toHaveAttribute("data-step-key", start);
 		await expect(
@@ -418,7 +414,7 @@ export const OnlyFeedback = meta.story({
 	play: async ({ canvasElement }) => {
 		await expect(showToggle(canvasElement, "Siblings")).toHaveAttribute("aria-disabled", "true");
 		await expect(
-			stepsOf(canvasElement).querySelectorAll('[data-lineage-node^="result:"]'),
+			stepsOf(canvasElement).querySelectorAll('[data-lineage-node^="check:"]'),
 		).toHaveLength(0);
 		await expect(
 			stepsOf(canvasElement).querySelectorAll('[data-step="feedback"]').length,
@@ -428,7 +424,7 @@ export const OnlyFeedback = meta.story({
 	},
 });
 
-/** The filter hides the observations the feedback rests on, not the review that recorded them. */
+/** The filter hides the checks the feedback rests on, not the review that recorded them. */
 export const OnlyFeedbackKeepsTheReview = meta.story({
 	args: {
 		lineage: lineageFeedbackFocus,
@@ -444,8 +440,8 @@ export const OnlyFeedbackKeepsTheReview = meta.story({
 });
 
 /**
- * Only one outcome's results, and the feedback written from them. The verdict still speaks of the
- * whole review, the results step says how many of them the filter shows, and the select offers
+ * Only one outcome's checks, and the feedback written from them. The verdict still speaks of the
+ * whole review, the checks step says how many of them the filter shows, and the select offers
  * only the outcomes the review has, each with its count.
  */
 export const OnlyOneOutcome = meta.story({
@@ -455,7 +451,7 @@ export const OnlyOneOutcome = meta.story({
 		filter: { kind: "outcome", outcome: "MET" },
 	},
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByText(/^It recorded 4 observations: /u)).toBeVisible();
+		await expect(canvas.getByText(/^It recorded 4 checks: /u)).toBeVisible();
 		await expect(canvas.getByText("The filter shows 1 of them.")).toBeVisible();
 		await userEvent.click(canvas.getByRole("combobox", { name: "Steps" }));
 		await expectSettledVisible(await screen.findByRole("option", { name: "Only met (1)" }));
@@ -467,21 +463,21 @@ export const OnlyOneOutcome = meta.story({
 
 const richRecords = lineageRecords(richReviewFixture.lineage);
 const richNumber = new Map(
-	numberedResults(richRecords.results).map(({ result, number }) => [result.id, number]),
+	numberedResults(richRecords.checks).map(({ check, number }) => [check.id, number]),
 );
-const richOutcome = new Map(richRecords.results.map((result) => [result.id, result.outcome]));
+const richOutcome = new Map(richRecords.checks.map((check) => [check.id, check.outcome]));
 const acrossOutcomes = richRecords.feedback.find(
 	(entry) =>
 		entry.basis.some((id) => richOutcome.get(id) === "MET") &&
 		entry.basis.some((id) => richOutcome.get(id) === "NOT_MET"),
 );
 if (acrossOutcomes === undefined) {
-	throw new Error("The rich review has feedback resting on a Met and a Not met result");
+	throw new Error("The rich review has feedback resting on a Met and a Not met check");
 }
 
 /**
- * Only Met results, on a review whose feedback can rest on a Met and a Not met result at once. The
- * table lists the Met results only, but that piece still names both results it rests on, by their
+ * Only Met checks, on a review whose feedback can rest on a Met and a Not met check at once. The
+ * table lists the Met checks only, but that piece still names both checks it rests on, by their
  * numbers in the whole review: a filter narrows what shows, never what a record says.
  */
 export const FilterKeepsWhatFeedbackRestsOn = meta.story({
@@ -491,20 +487,18 @@ export const FilterKeepsWhatFeedbackRestsOn = meta.story({
 		filter: { kind: "outcome", outcome: "MET" },
 	},
 	play: async ({ canvas, canvasElement }) => {
-		const met = richRecords.results.filter((result) => result.outcome === "MET");
+		const met = richRecords.checks.filter((check) => check.outcome === "MET");
 		await expect(
-			canvas
-				.getByRole("list", { name: "Observations of this review" })
-				.querySelectorAll(":scope > li"),
+			canvas.getByRole("list", { name: "Checks of this review" }).querySelectorAll(":scope > li"),
 		).toHaveLength(met.length);
 		const row = canvasElement.querySelector(`[data-feedback-row="${acrossOutcomes.id}"]`);
-		const chips = [...(row?.querySelectorAll<HTMLElement>("[data-result-chip]") ?? [])];
+		const chips = [...(row?.querySelectorAll<HTMLElement>("[data-check-chip]") ?? [])];
 		await expect(
 			chips
-				.map((chip) => chip.dataset.resultId ?? "")
+				.map((chip) => chip.dataset.checkId ?? "")
 				.sort((left, right) => left.localeCompare(right)),
 		).toStrictEqual([...acrossOutcomes.basis].sort((left, right) => left.localeCompare(right)));
-		await expect(chips.map((chip) => Number(chip.dataset.resultChip))).toStrictEqual(
+		await expect(chips.map((chip) => Number(chip.dataset.checkChip))).toStrictEqual(
 			acrossOutcomes.basis
 				.map((id) => richNumber.get(id))
 				.filter((number) => number !== undefined)
@@ -513,12 +507,12 @@ export const FilterKeepsWhatFeedbackRestsOn = meta.story({
 	},
 });
 
-const PROBLEM_TOGGLE = /^\d+ problems?: .+, of observation \d+$/u;
-const PROBLEM_LIST = /^Problems of observation \d+$/u;
+const PROBLEM_TOGGLE = /^\d+ problems?: .+, of check \d+$/u;
+const PROBLEM_LIST = /^Problems of check \d+$/u;
 
 /**
  * A Not met row folds its problems to their count and severities, so many problems do not bury the
- * other results. Each opens and folds again on its own, and "Expand all" opens every one.
+ * other checks. Each opens and folds again on its own, and "Expand all" opens every one.
  */
 export const ProblemsFoldUnderTheirResult = meta.story({
 	args: { lineage: wholeReview, here: { kind: "review" } },
@@ -527,16 +521,16 @@ export const ProblemsFoldUnderTheirResult = meta.story({
 		await expect(canvas.queryAllByRole("list", { name: PROBLEM_LIST })).toHaveLength(0);
 		const [toggle] = toggles;
 		if (toggle === undefined) {
-			throw new Error("The review has a Not met result with problems");
+			throw new Error("The review has a Not met check with problems");
 		}
 		await expect(toggle).toHaveAttribute("aria-expanded", "false");
 		await userEvent.click(toggle);
 		await expect(toggle).toHaveAttribute("aria-expanded", "true");
-		const number = /of observation (?<number>\d+)$/u.exec(toggle.getAttribute("aria-label") ?? "")
-			?.groups?.number;
-		const list = canvas.getByRole("list", { name: `Problems of observation ${String(number)}` });
+		const number = /of check (?<number>\d+)$/u.exec(toggle.getAttribute("aria-label") ?? "")?.groups
+			?.number;
+		const list = canvas.getByRole("list", { name: `Problems of check ${String(number)}` });
 		await expect(
-			within(list).getAllByRole("button", { name: /: problem \d+ of observation \d+$/u }).length,
+			within(list).getAllByRole("button", { name: /: problem \d+ of check \d+$/u }).length,
 		).toBeGreaterThan(0);
 		await userEvent.click(toggle);
 		await expect(toggle).toHaveAttribute("aria-expanded", "false");
@@ -551,7 +545,7 @@ export const ProblemsFoldUnderTheirResult = meta.story({
 		for (const step of [
 			'[data-step="start"]',
 			'[data-step="end"]',
-			'[data-step="results"] > [data-step-content] > [data-step-key="results"]',
+			'[data-step="checks"] > [data-step-content] > [data-step-key="checks"]',
 		]) {
 			const node = canvasElement.querySelector(step);
 			await expect(node?.querySelector(":scope > [data-step-facts]") ?? null).toBeNull();
@@ -567,11 +561,11 @@ export const ProblemsFoldUnderTheirResult = meta.story({
 const mixedHeights: ReviewLineage = {
 	...wholeReviewManyFeedback,
 	nodes: wholeReviewManyFeedback.nodes.map((node) =>
-		node.result?.id === LINEAGE_RESULT.testNames
+		node.check?.id === LINEAGE_RESULT.testNames
 			? {
 					...node,
-					result: {
-						...node.result,
+					check: {
+						...node.check,
 						summary:
 							"Three of the new tests are named after the method they call, not the behaviour they check. A failing run says which method broke, not what a reader expected. The names drift as the methods are renamed.",
 					},
@@ -614,10 +608,10 @@ async function expectConnectorsCentred(root: HTMLElement) {
 	}
 	// One assertion for the whole drawing, so a failure lists each line that is off.
 	const missed = paths.flatMap((path) => {
-		const result = CSS.escape(path.dataset.fromResult ?? "");
+		const check = CSS.escape(path.dataset.fromCheck ?? "");
 		const feedback = CSS.escape(path.dataset.toFeedback ?? "");
-		const source = cardOf(root, `[data-connector="source"][data-result-id="${result}"]`);
-		const target = cardOf(root, `[data-connector="use:${feedback}"][data-result-id="${result}"]`);
+		const source = cardOf(root, `[data-connector="source"][data-check-id="${check}"]`);
+		const target = cardOf(root, `[data-connector="use:${feedback}"][data-check-id="${check}"]`);
 		const { start, end } = endsOf(path);
 		const off = {
 			startsAtCentre: Math.abs(start.y - (source.top - drawing.top + source.height / 2)) < 1,
@@ -625,7 +619,7 @@ async function expectConnectorsCentred(root: HTMLElement) {
 			startsAtCard: start.x <= source.right - drawing.left + 1,
 			endsAtCard: end.x <= target.right - drawing.left + 1,
 		};
-		return Object.values(off).every(Boolean) ? [] : [{ result, feedback, ...off }];
+		return Object.values(off).every(Boolean) ? [] : [{ check, feedback, ...off }];
 	});
 	await expect(missed).toStrictEqual([]);
 	const lanes = [...new Set(paths.map((path) => Number(path.dataset.laneX)))].sort((a, b) => a - b);
@@ -717,7 +711,7 @@ function partialCaseArgs() {
 
 /**
  * A partial review that ran to the end with one practice withheld. The line gives the recorded reason
- * and marks the results that are missing; it does not say the review stopped.
+ * and marks the checks that are missing; it does not say the review stopped.
  */
 export const BottleneckReviewPartial = meta.story({
 	args: partialCaseArgs(),
@@ -725,10 +719,10 @@ export const BottleneckReviewPartial = meta.story({
 		const line = bottleneckOf(canvasElement);
 		await expect(line).toHaveTextContent(/^Partial review/u);
 		await expect(line).toHaveTextContent(
-			"The review did not record an observation for every selected practice.",
+			"The review did not record a check for every selected practice.",
 		);
 		await expect(line).not.toHaveTextContent(/did not finish|stopped before/u);
-		await expect(canvasElement.querySelector('[data-stage="results"]')).toHaveTextContent(
+		await expect(canvasElement.querySelector('[data-stage="checks"]')).toHaveTextContent(
 			"Lost here",
 		);
 		await expect(canvasElement.querySelector('[data-stage="review"]')).not.toHaveTextContent(
@@ -759,7 +753,7 @@ const lineageScroll = recordScrollIntoView();
 async function expectOpenedStep(canvasElement: HTMLElement) {
 	const target = hereOf(canvasElement);
 	if (target === null) {
-		throw new Error("The observation that opened the trace must be present");
+		throw new Error("The check that opened the trace must be present");
 	}
 	const control = within(target).getByRole("button", {
 		name: /A cache miss and a permission failure come back as the same 404/u,

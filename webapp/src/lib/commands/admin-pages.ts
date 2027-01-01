@@ -41,10 +41,10 @@ export function workspaceAdminEntries({
 					link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews", params }),
 				},
 				{
-					id: "review-observations",
-					tab: "Observations",
-					link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews/results", params }),
-					keywords: ["results"],
+					id: "review-checks",
+					tab: "Checks",
+					link: linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews/checks", params }),
+					keywords: ["checks"],
 				},
 				{
 					id: "review-problems",

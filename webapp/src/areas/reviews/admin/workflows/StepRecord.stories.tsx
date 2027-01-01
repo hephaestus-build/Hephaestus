@@ -32,7 +32,7 @@ export const Answer = meta.story({
 			prompt: "Check retries.",
 			input: { evidence: [{ ...receipt, pages }] },
 			output: {
-				kind: "result",
+				kind: "check",
 				judgment: {
 					summary: "The test covers a retry.",
 					outcome: "MET",
@@ -81,7 +81,7 @@ export const QuotedFirst = meta.story({
 				],
 			},
 			output: {
-				kind: "result",
+				kind: "check",
 				judgment: {
 					summary: "The test covers a retry.",
 					outcome: "MET",
@@ -151,7 +151,7 @@ export const MissingIssue = meta.story({
 			prompt: "Check the issue reference.",
 			input: { evidence: [{ query: reference, status: "complete", pages: [] }] },
 			output: {
-				kind: "result",
+				kind: "check",
 				judgment: {
 					outcome: "NOT_MET",
 					summary: "The change does not name an issue.",
@@ -195,7 +195,7 @@ export const RefusalsOnly = meta.story({
 	args: {
 		value: JSON.stringify({
 			kind: "agent",
-			rejections: [{ attempt: 1, reason: "TOO_LONG", field: "observations.0.statement" }],
+			rejections: [{ attempt: 1, reason: "TOO_LONG", field: "checks.0.statement" }],
 		}),
 	},
 	play: async ({ canvas }) => {
@@ -210,10 +210,10 @@ export const RefusedAnswer = meta.story({
 		value: JSON.stringify({
 			kind: "agent",
 			input: { evidence: [{ ...receipt, pages }] },
-			failure: { reason: "BAD_QUOTE", field: "observations.0.quote" },
+			failure: { reason: "BAD_QUOTE", field: "checks.0.quote" },
 			rejections: [
-				{ attempt: 1, reason: "INVALID_FIELD", field: "observations" },
-				{ attempt: 2, reason: "BAD_QUOTE", field: "observations.0.quote" },
+				{ attempt: 1, reason: "INVALID_FIELD", field: "checks" },
+				{ attempt: 2, reason: "BAD_QUOTE", field: "checks.0.quote" },
 			],
 		}),
 	},

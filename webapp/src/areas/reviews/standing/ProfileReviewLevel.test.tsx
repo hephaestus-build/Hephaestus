@@ -17,7 +17,7 @@ function reviewOf(
 ) {
 	const detail = {
 		...openProfileReviewDetail,
-		results: [],
+		checks: [],
 		practiceOutcomes: { met: 0, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 },
 		review: {
 			...openProfileReviewDetail.review,
