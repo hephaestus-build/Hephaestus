@@ -26,6 +26,7 @@ import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 /** What the tables of GitHub say of an issue or a pull request, for its page. */
 @Component
@@ -43,6 +44,7 @@ class GitHubWorkRows implements ToolWorkRows {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Optional<Work> work(ItemKind kind, long sourceId) {
         if (!rows.isShown(type(kind), sourceId)) return Optional.empty();
         return isChange(kind)

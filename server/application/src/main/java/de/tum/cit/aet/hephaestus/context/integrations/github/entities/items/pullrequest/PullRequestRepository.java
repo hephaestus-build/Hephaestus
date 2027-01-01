@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest;
 
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredRevision;
-import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.Issue;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.StoredItem;
@@ -171,10 +170,17 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
         """)
     Optional<PullRequest> findByIdWithRepository(@Param("id") Long id);
 
-    /** The pull requests of a repository in {@code state} that hold check runs read for some head. */
+    /** The heads of open pull requests whose stored checks had not all ended at the last read, after {@code since}. */
     @WorkspaceAgnostic("Sync reads one shared repository under its source grant")
-    List<PullRequest> findAllByRepository_IdAndStateAndHeadCheckRunsIsNotNull(
-            Long repositoryId, GitHubWork.State state);
+    @Query("""
+        SELECT DISTINCT p.headRefOid FROM PullRequest p
+        WHERE p.repository.id = :repositoryId
+            AND p.state = de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.GitHubWork$State.OPEN
+            AND p.rollupSha = p.headRefOid AND p.rollupObservedAt > :since
+            AND (p.rollupComplete = false OR p.rollupContexts IS EMPTY)
+        """)
+    List<String> findOpenHeadsWithUnfinishedChecks(
+            @Param("repositoryId") long repositoryId, @Param("since") Instant since);
 
     /** The pull requests whose head is {@code headRefOid}: the ones a check on that commit is about. */
     @WorkspaceAgnostic("Sync reads one shared repository under its source grant")

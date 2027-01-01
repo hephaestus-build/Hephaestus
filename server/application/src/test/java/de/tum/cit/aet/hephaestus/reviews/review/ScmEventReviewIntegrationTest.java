@@ -1036,7 +1036,17 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
     }
 
     private static HeadCheckRuns.Run checkRun(String name, String state, @Nullable Instant finishedAt) {
-        return new HeadCheckRuns.Run(name, "ci", state, finishedAt != null, null, null, finishedAt);
+        boolean ended = finishedAt != null;
+        return new HeadCheckRuns.Run(
+                name,
+                "ci",
+                state,
+                ended,
+                null,
+                null,
+                finishedAt,
+                new HeadCheckRuns.Occurrence(
+                        HeadCheckRuns.Kind.CHECK_RUN, name, null, ended ? "completed" : state, ended ? state : null));
     }
 
     private static HeadCheckRuns settled(String head, List<HeadCheckRuns.Run> runs, Instant readAt) {

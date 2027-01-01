@@ -130,6 +130,8 @@ final class ErasureOrder {
             new Step(WORK, "git_commit"),
             new Step(WORK, "git_commit_committer"),
             new Step(WORK, "github.issue"),
+            // Before github.pull_request, which names the author of the checks.
+            new Step(WORK, "github.status_check_rollup_context"),
             new Step(WORK, "github.pull_request"),
             new Step(WORK, "github.pull_request_merger"),
             new Step(WORK, "github.issue_closer"),

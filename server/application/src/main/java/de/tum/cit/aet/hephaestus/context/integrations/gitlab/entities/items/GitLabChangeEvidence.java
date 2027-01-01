@@ -13,8 +13,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * What the evidence of a review shows of a GitLab issue or merge request. GitLab names no single check runs for the
- * head, so {@link Work#checks} is always empty.
+ * What the evidence of a review shows of a GitLab issue or merge request.
  */
 @Component
 @RequiredArgsConstructor
@@ -30,7 +29,7 @@ class GitLabChangeEvidence implements ToolChangeEvidence {
     }
 
     @Override
-    public Optional<Work> work(long workspaceId, long connectionId, long itemId, String tool, boolean header) {
+    public Optional<Work> work(long workspaceId, long connectionId, long itemId, String tool) {
         if (!IntegrationKind.GITLAB.name().equals(tool)) return Optional.empty();
         return rows.findWork(workspaceId, connectionId, itemId, tool, KINDS).map(GitLabChangeEvidence::work);
     }
@@ -51,7 +50,6 @@ class GitLabChangeEvidence implements ToolChangeEvidence {
                 row.getSourceBranch(),
                 row.getHeadSha(),
                 row.getReadWholeAt(),
-                null,
                 state == null ? null : state.name(),
                 row.getPipelineSha(),
                 GitLabGeneralWords.mergeState(row.getMergeStatus()),

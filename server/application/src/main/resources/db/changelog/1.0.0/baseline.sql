@@ -644,7 +644,28 @@ CREATE FUNCTION github.pull_request_keeps_details_erased() RETURNS trigger
 BEGIN
     IF NEW.authored_text_erased THEN
         NEW.head_ref_name := NULL;
-        NEW.checks_runs := NULL;
+        NEW.rollup_sha := NULL;
+        NEW.rollup_complete := NULL;
+        NEW.rollup_observed_at := NULL;
+        NEW.rollup_awaiting_approval := NULL;
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE FUNCTION github.pull_request_drops_rollup_contexts() RETURNS trigger
+    LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+BEGIN
+    DELETE FROM github.status_check_rollup_context WHERE pull_request_id = NEW.id;
+    RETURN NULL;
+END $$;
+
+CREATE FUNCTION github.status_check_rollup_context_needs_rollup() RETURNS trigger
+    LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'pg_temp' AS $$
+BEGIN
+    PERFORM FROM github.pull_request WHERE id = NEW.pull_request_id AND rollup_sha IS NOT NULL FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'pull request % has no rollup for a check', NEW.pull_request_id
+            USING ERRCODE = 'check_violation', CONSTRAINT = 'ck_status_check_rollup_context_rollup';
     END IF;
     RETURN NEW;
 END $$;
@@ -4789,7 +4810,10 @@ CREATE TABLE github.pull_request (
     checks_sha character varying(40),
     checks_state character varying(16),
     checks_observed_at timestamp with time zone,
-    checks_runs jsonb,
+    rollup_sha character varying(40),
+    rollup_complete boolean,
+    rollup_observed_at timestamp with time zone,
+    rollup_awaiting_approval boolean,
     reviewers_observed_at timestamp with time zone,
     discussions_observed_at timestamp with time zone,
     discussion_read_whole boolean,
@@ -4803,12 +4827,48 @@ CREATE TABLE github.pull_request (
     read_whole_at timestamp with time zone,
     last_sync_at timestamp with time zone,
     deleted_at timestamp with time zone,
-    CONSTRAINT ck_pull_request_checks_runs CHECK ((jsonb_typeof(checks_runs) = 'object'::text)),
+    CONSTRAINT ck_pull_request_rollup CHECK (num_nonnulls(rollup_sha, rollup_complete, rollup_observed_at, rollup_awaiting_approval) = ANY (ARRAY[0, 4])),
+    CONSTRAINT ck_pull_request_rollup_complete CHECK (NOT (rollup_complete AND rollup_awaiting_approval)),
     CONSTRAINT ck_pull_request_checks_state CHECK (((checks_state)::text = ANY ((ARRAY['CANCELLED'::character varying, 'FAILURE'::character varying, 'NONE'::character varying, 'NO_PIPELINE'::character varying, 'PENDING'::character varying, 'SKIPPED'::character varying, 'SUCCESS'::character varying])::text[]))),
     CONSTRAINT ck_pull_request_merge_state_status CHECK (((merge_state_status)::text = ANY ((ARRAY['BEHIND'::character varying, 'BLOCKED'::character varying, 'CLEAN'::character varying, 'DIRTY'::character varying, 'HAS_HOOKS'::character varying, 'UNKNOWN'::character varying, 'UNSTABLE'::character varying])::text[]))),
     CONSTRAINT ck_pull_request_review_decision CHECK (((review_decision)::text = ANY ((ARRAY['APPROVED'::character varying, 'CHANGES_REQUESTED'::character varying, 'REVIEW_REQUIRED'::character varying])::text[]))),
     CONSTRAINT ck_pull_request_state CHECK (((state)::text = ANY ((ARRAY['OPEN'::character varying, 'CLOSED'::character varying, 'MERGED'::character varying])::text[])))
 );
+
+-- pull_request.rollup_sha: The commit that the rows of github.status_check_rollup_context are about. Can differ from checks_sha and from head_sha.
+-- pull_request.rollup_complete: Whether the read listed every check that GitHub knew of, and each one has ended.
+-- pull_request.rollup_awaiting_approval: Whether a check suite waits for a maintainer to approve its workflows.
+
+CREATE TABLE github.status_check_rollup_context (
+    pull_request_id bigint NOT NULL,
+    "position" integer NOT NULL,
+    kind character varying(16) NOT NULL,
+    node_id character varying(256) NOT NULL,
+    name character varying(200),
+    status character varying(40),
+    conclusion character varying(40),
+    app_id bigint,
+    app_name character varying(200),
+    details_url character varying(200),
+    started_at timestamp with time zone,
+    completed_at timestamp with time zone,
+    context character varying(200),
+    state character varying(40),
+    target_url character varying(200),
+    created_at timestamp with time zone,
+    CONSTRAINT ck_status_check_rollup_context_kind CHECK (
+        CASE kind
+            WHEN 'CheckRun' THEN name IS NOT NULL AND status IS NOT NULL
+                AND num_nonnulls(context, state, target_url, created_at) = 0
+            WHEN 'StatusContext' THEN context IS NOT NULL AND state IS NOT NULL
+                AND num_nonnulls(name, status, conclusion, app_id, app_name, details_url, started_at, completed_at) = 0
+            ELSE false
+        END),
+    CONSTRAINT ck_status_check_rollup_context_node_id CHECK (btrim(node_id) <> ''),
+    CONSTRAINT ck_status_check_rollup_context_position CHECK ("position" >= 0)
+);
+
+-- status_check_rollup_context: The checks of one commit of a pull request, in the order of GitHub: one row per CheckRun or StatusContext. github.pull_request.rollup_sha names the commit.
 
 CREATE TABLE github.requested_reviewer (
     pull_request_id bigint CONSTRAINT pull_request_requested_reviewers_pull_request_id_not_null NOT NULL,
@@ -8694,6 +8754,13 @@ ALTER TABLE ONLY github.pull_request_commit
 ALTER TABLE ONLY github.pull_request_label
     ADD CONSTRAINT pull_request_label_pkey PRIMARY KEY (pull_request_id, label_id);
 
+ALTER TABLE ONLY github.status_check_rollup_context
+    ADD CONSTRAINT status_check_rollup_context_pkey PRIMARY KEY (pull_request_id, "position");
+
+-- Hibernate writes a changed list one position at a time, so a check can have two positions until the commit.
+ALTER TABLE ONLY github.status_check_rollup_context
+    ADD CONSTRAINT uq_status_check_rollup_context_node UNIQUE (pull_request_id, node_id) DEFERRABLE INITIALLY DEFERRED;
+
 ALTER TABLE ONLY github.pull_request
     ADD CONSTRAINT pull_request_pkey PRIMARY KEY (id);
 
@@ -10629,6 +10696,19 @@ ALTER TABLE github.pull_request ENABLE ALWAYS TRIGGER trg_pull_request_keeps_det
 REVOKE ALL ON FUNCTION github.pull_request_keeps_details_erased() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION github.pull_request_keeps_details_erased() TO hephaestus_app;
 
+CREATE TRIGGER trg_pull_request_drops_rollup_contexts AFTER UPDATE ON github.pull_request
+    FOR EACH ROW WHEN (old.rollup_sha IS NOT NULL AND new.rollup_sha IS NULL)
+    EXECUTE FUNCTION github.pull_request_drops_rollup_contexts();
+ALTER TABLE github.pull_request ENABLE ALWAYS TRIGGER trg_pull_request_drops_rollup_contexts;
+REVOKE ALL ON FUNCTION github.pull_request_drops_rollup_contexts() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION github.pull_request_drops_rollup_contexts() TO hephaestus_app;
+
+CREATE TRIGGER trg_status_check_rollup_context_needs_rollup BEFORE INSERT ON github.status_check_rollup_context
+    FOR EACH ROW EXECUTE FUNCTION github.status_check_rollup_context_needs_rollup();
+ALTER TABLE github.status_check_rollup_context ENABLE ALWAYS TRIGGER trg_status_check_rollup_context_needs_rollup;
+REVOKE ALL ON FUNCTION github.status_check_rollup_context_needs_rollup() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION github.status_check_rollup_context_needs_rollup() TO hephaestus_app;
+
 CREATE TRIGGER trg_pull_request_merger_skips_erased_user BEFORE INSERT OR UPDATE OF merged_by_id ON github.pull_request FOR EACH ROW EXECUTE FUNCTION public.issue_merger_skips_erased_user();
 
 ALTER TABLE github.pull_request ENABLE ALWAYS TRIGGER trg_pull_request_merger_skips_erased_user;
@@ -11081,6 +11161,9 @@ ALTER TABLE ONLY github.pull_request_label
 
 ALTER TABLE ONLY github.pull_request_label
     ADD CONSTRAINT fk_pull_request_label_pull_request FOREIGN KEY (pull_request_id) REFERENCES github.pull_request(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY github.status_check_rollup_context
+    ADD CONSTRAINT fk_status_check_rollup_context_pull_request FOREIGN KEY (pull_request_id) REFERENCES github.pull_request(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY github.pull_request
     ADD CONSTRAINT fk_pull_request_merged_by FOREIGN KEY (merged_by_id) REFERENCES public.provider_user(id);
@@ -12891,6 +12974,8 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.organization_member TO hephaes
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.pull_request_commit TO hephaestus_app;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.pull_request_label TO hephaestus_app;
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.status_check_rollup_context TO hephaestus_app;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE github.repository_access TO hephaestus_app;
 

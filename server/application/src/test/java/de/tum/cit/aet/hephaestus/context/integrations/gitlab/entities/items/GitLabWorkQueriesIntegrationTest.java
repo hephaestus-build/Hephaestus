@@ -138,8 +138,8 @@ class GitLabWorkQueriesIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .itemId();
         long change = request.getId();
         long item = StoredWorkFixtures.selectWork(space, root, change).itemId();
-        assertThat(evidence.work(space, connection, item, "GITLAB", false)).isPresent();
-        assertThat(evidence.work(space, connection + 1, item, "GITLAB", false)).isEmpty();
+        assertThat(evidence.work(space, connection, item, "GITLAB")).isPresent();
+        assertThat(evidence.work(space, connection + 1, item, "GITLAB")).isEmpty();
         assertThat(evidence.boundedComments(space, connection, change)).isTrue();
         assertThat(evidence.thread(space, connection, change, discussion.getId()))
                 .singleElement()
@@ -158,11 +158,11 @@ class GitLabWorkQueriesIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .itemId();
         long outside = StoredWorkFixtures.selectWork(space, root, issue(project(11L, "course/other"), 3, false))
                 .itemId();
-        assertThat(evidence.work(space, connection, shown, "GITLAB", true)).isPresent();
-        assertThat(evidence.work(space, connection, hidden, "GITLAB", true)).isEmpty();
-        assertThat(evidence.work(space, connection, outside, "GITLAB", true)).isEmpty();
+        assertThat(evidence.work(space, connection, shown, "GITLAB")).isPresent();
+        assertThat(evidence.work(space, connection, hidden, "GITLAB")).isEmpty();
+        assertThat(evidence.work(space, connection, outside, "GITLAB")).isEmpty();
         assertThat(WorkFixtures.withdraw(space, connection, root)).isTrue();
-        assertThat(evidence.work(space, connection, shown, "GITLAB", true)).isEmpty();
+        assertThat(evidence.work(space, connection, shown, "GITLAB")).isEmpty();
     }
 
     private Project project(long nativeId, String path) {

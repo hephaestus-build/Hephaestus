@@ -1178,7 +1178,29 @@ final class PersonErasureAllStoresFixture {
                 "title",
                 CANARY,
                 "body",
-                CANARY);
+                CANARY,
+                "rollup_sha",
+                "a".repeat(40),
+                "rollup_complete",
+                false,
+                "rollup_observed_at",
+                Timestamp.from(Instant.EPOCH),
+                "rollup_awaiting_approval",
+                false);
+        row(
+                "github.status_check_rollup_context",
+                "pull_request_id",
+                pullRequest,
+                "position",
+                0,
+                "kind",
+                "CheckRun",
+                "node_id",
+                "CR_" + base,
+                "name",
+                CANARY,
+                "status",
+                "queued");
         row(
                 "github.issue",
                 "id",

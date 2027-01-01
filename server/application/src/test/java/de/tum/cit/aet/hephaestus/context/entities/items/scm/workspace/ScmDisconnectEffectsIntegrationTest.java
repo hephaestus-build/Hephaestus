@@ -170,6 +170,7 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                         "github.review",
                         "github.review_comment",
                         "github.review_thread",
+                        "github.status_check_rollup_context",
                         "github.deleted_item"),
                 Erased.REPOSITORIES,
                 Set.of(
@@ -301,6 +302,25 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                 "OPEN");
         long label = row("github.label", provider, "repository_id", id);
         insert("github.pull_request_label", Map.of("pull_request_id", request, "label_id", label));
+        jdbc.update("""
+                UPDATE github.pull_request SET rollup_sha = repeat('a', 40), rollup_complete = FALSE,
+                    rollup_observed_at = now(), rollup_awaiting_approval = FALSE WHERE id = ?
+                """, request);
+        insert(
+                "github.status_check_rollup_context",
+                Map.of(
+                        "pull_request_id",
+                        request,
+                        "position",
+                        0,
+                        "kind",
+                        "CheckRun",
+                        "node_id",
+                        "CR_1",
+                        "name",
+                        WORDS,
+                        "status",
+                        "queued"));
         insert("github.issue_label", Map.of("issue_id", issue, "label_id", label));
         insert("github.issue_assignee", Map.of("issue_id", issue, "user_id", contributor));
         row("github.comment", provider, "issue_id", issue, "author_id", contributor, "body", WORDS);

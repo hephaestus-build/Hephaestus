@@ -172,13 +172,22 @@ class GitHubPersonData implements IntegrationTables, ToolPersonRows {
                         "id",
                         "author_id=NULL,title='Erased work',body=NULL,html_url=NULL,authored_text_erased=TRUE",
                         true),
+                new StillMatchingJdbcPersonDataStore(
+                        jdbc,
+                        mapper,
+                        "github.status_check_rollup_context",
+                        "github.status_check_rollup_context",
+                        "t.pull_request_id IN (SELECT p.id FROM github.pull_request p WHERE p.author_id = ANY(:users))",
+                        "pull_request_id,position,kind,node_id,name,status,conclusion,app_id,app_name,details_url,started_at,completed_at,context,state,target_url,created_at",
+                        "pull_request_id,position",
+                        ""),
                 store(
                         "github.pull_request",
                         "pull_request",
                         "author_id",
-                        "id,server_id,native_id,repository_id,number,title,body,html_url,state,is_locked,author_id,merged_by_id,milestone_id,comments_count,draft,merged,merge_commit_sha,head_ref_name,head_sha,base_ref_name,base_sha,additions,deletions,changed_files,commits,merge_state_status,mergeable,review_decision,checks_sha,checks_state,checks_observed_at,checks_runs,reviewers_observed_at,discussions_observed_at,commits_read_head,commits_unlisted_head,created_at,updated_at,closed_at,merged_at,read_whole_at,last_sync_at,deleted_at",
+                        "id,server_id,native_id,repository_id,number,title,body,html_url,state,is_locked,author_id,merged_by_id,milestone_id,comments_count,draft,merged,merge_commit_sha,head_ref_name,head_sha,base_ref_name,base_sha,additions,deletions,changed_files,commits,merge_state_status,mergeable,review_decision,checks_sha,checks_state,checks_observed_at,rollup_sha,rollup_complete,rollup_observed_at,rollup_awaiting_approval,reviewers_observed_at,discussions_observed_at,commits_read_head,commits_unlisted_head,created_at,updated_at,closed_at,merged_at,read_whole_at,last_sync_at,deleted_at",
                         "id",
-                        "author_id=NULL,title='Erased work',body=NULL,html_url=NULL,head_ref_name=NULL,checks_runs=NULL,authored_text_erased=TRUE",
+                        "author_id=NULL,title='Erased work',body=NULL,html_url=NULL,head_ref_name=NULL,authored_text_erased=TRUE",
                         true));
     }
 
@@ -403,8 +412,7 @@ class GitHubPersonData implements IntegrationTables, ToolPersonRows {
                                         "title",
                                         "html_url",
                                         "body",
-                                        "head_ref_name",
-                                        "checks_runs"),
+                                        "head_ref_name"),
                                 IntegrationTable.internal(
                                         "additions",
                                         "authored_text_erased",
@@ -442,6 +450,10 @@ class GitHubPersonData implements IntegrationTables, ToolPersonRows {
                                         "repository_id",
                                         "review_decision",
                                         "reviewers_observed_at",
+                                        "rollup_awaiting_approval",
+                                        "rollup_complete",
+                                        "rollup_observed_at",
+                                        "rollup_sha",
                                         "state",
                                         "updated_at",
                                         "discussion_read_whole"))
@@ -505,6 +517,30 @@ class GitHubPersonData implements IntegrationTables, ToolPersonRows {
                 IntegrationTable.child(
                                 "github.pull_request_label", IntegrationTable.internal("pull_request_id", "label_id"))
                         .ownedBy(List.of("pull_request_id", "label_id"), List.of("pull_request_id", "label_id")),
+                // The checks belong to the author of the pull request.
+                IntegrationTable.child(
+                                "github.status_check_rollup_context",
+                                nativeRole(
+                                        byName,
+                                        "github.status_check_rollup_context",
+                                        "name",
+                                        "app_name",
+                                        "details_url",
+                                        "context",
+                                        "target_url"),
+                                IntegrationTable.internal(
+                                        "pull_request_id",
+                                        "position",
+                                        "kind",
+                                        "node_id",
+                                        "status",
+                                        "conclusion",
+                                        "app_id",
+                                        "started_at",
+                                        "completed_at",
+                                        "state",
+                                        "created_at"))
+                        .ownedBy(List.of("pull_request_id", "position"), List.of("pull_request_id")),
                 IntegrationTable.child(
                                 "github.repository_access",
                                 IntegrationTable.custom(

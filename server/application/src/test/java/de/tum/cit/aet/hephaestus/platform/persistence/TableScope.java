@@ -61,6 +61,7 @@ enum TableScope {
                         "github.review",
                         "github.review_comment",
                         "github.review_thread",
+                        "github.status_check_rollup_context",
                         "github.team",
                         "github.team_member",
                         "github.team_repository",

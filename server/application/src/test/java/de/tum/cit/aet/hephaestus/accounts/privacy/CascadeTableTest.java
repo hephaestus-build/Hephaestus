@@ -429,6 +429,7 @@ class CascadeTableTest extends BaseUnitTest {
             "github.review_comment",
             "github.review_thread",
             "github.reviewer_requester",
+            "github.status_check_rollup_context",
             "github.team_member",
             "github.team_requester",
             "gitlab.approval",

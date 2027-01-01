@@ -12,7 +12,9 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pull
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.team.Team;
 import jakarta.persistence.AssociationOverride;
 import jakarta.persistence.CascadeType;
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -22,14 +24,18 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.AccessLevel;
@@ -40,8 +46,6 @@ import lombok.ToString;
 import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.DynamicUpdate;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -264,14 +268,46 @@ public class PullRequest extends GitHubWork {
     private Instant headCheckObservedAt;
 
     /**
-     * The single runs behind {@link #headCheckState}, as the last read that listed them showed them. Their own SHA
-     * says which commit they are about; it can differ from {@link #headCheckSha}, because not every check event lists
-     * the runs. Null until a read listed them.
+     * The commit of {@link #rollupContexts}. It can differ from {@link #headCheckSha}, because not every check event
+     * lists the runs. Null until a read listed them, as are the three fields below.
      */
     @Nullable
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "checks_runs", columnDefinition = "jsonb")
-    private HeadCheckRuns headCheckRuns;
+    @Column(name = "rollup_sha", length = 40)
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    private String rollupSha;
+
+    @Nullable
+    @Column(name = "rollup_complete")
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    private Boolean rollupComplete;
+
+    @Nullable
+    @Column(name = "rollup_observed_at")
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    private Instant rollupObservedAt;
+
+    @Nullable
+    @Column(name = "rollup_awaiting_approval")
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    private Boolean rollupAwaitingApproval;
+
+    /** The single runs behind {@link #headCheckState}, as the last read that listed them showed them. */
+    @ElementCollection
+    @CollectionTable(
+            schema = "github",
+            name = "status_check_rollup_context",
+            joinColumns = @JoinColumn(name = "pull_request_id"),
+            foreignKey = @ForeignKey(name = "fk_status_check_rollup_context_pull_request"))
+    @OrderColumn(name = "position")
+    @BatchSize(size = 50)
+    @ToString.Exclude
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    private List<StatusCheckRollupContext> rollupContexts = new ArrayList<>();
 
     @OneToMany(mappedBy = "pullRequest", cascade = CascadeType.REMOVE, orphanRemoval = true)
     @BatchSize(size = 50)
@@ -459,18 +495,37 @@ public class PullRequest extends GitHubWork {
     /**
      * Stores the runs one read listed. A read of the same commit that is older than the stored one changes nothing,
      * and neither does one that shows the same runs, so a redelivered hook or a repeated read keeps the stored time.
+     * The work of an erased author takes no runs.
      *
      * @return whether the stored runs changed
      */
     public boolean observeHeadCheckRuns(HeadCheckRuns observed) {
-        HeadCheckRuns stored = headCheckRuns;
+        if (isAuthoredTextErased()) return false;
+        Instant observedAt = observed.observedAt().truncatedTo(ChronoUnit.MICROS);
+        HeadCheckRuns stored = getHeadCheckRuns();
         if (stored != null
                 && stored.sha().equals(observed.sha())
-                && (observed.observedAt().isBefore(stored.observedAt()) || observed.sameRunsAs(stored))) {
+                && (observedAt.isBefore(stored.observedAt()) || observed.sameRunsAs(stored))) {
             return false;
         }
-        this.headCheckRuns = observed;
+        this.rollupSha = observed.sha();
+        this.rollupComplete = observed.complete();
+        this.rollupObservedAt = observedAt;
+        this.rollupAwaitingApproval = HeadCheckRuns.AWAITING_APPROVAL.equals(observed.limitation());
+        this.rollupContexts.clear();
+        observed.runs().stream().map(StatusCheckRollupContext::of).forEach(rollupContexts::add);
         return true;
+    }
+
+    /** The single runs of a commit, which can be an earlier one than the head. Null until a read listed them. */
+    public @Nullable HeadCheckRuns getHeadCheckRuns() {
+        if (rollupSha == null) return null;
+        return new HeadCheckRuns(
+                rollupSha,
+                rollupContexts.stream().map(StatusCheckRollupContext::run).toList(),
+                Boolean.TRUE.equals(rollupComplete),
+                Objects.requireNonNull(rollupObservedAt),
+                Boolean.TRUE.equals(rollupAwaitingApproval) ? HeadCheckRuns.AWAITING_APPROVAL : null);
     }
 
     /**
@@ -478,9 +533,10 @@ public class PullRequest extends GitHubWork {
      * it, so it is pending even when GitHub's rollup reads success: the rollup leaves such a suite out.
      */
     public @Nullable CheckState getHeadCheckState() {
-        HeadCheckRuns runs = headCheckRuns;
-        return headCheckState != null && runs != null && runs.sha().equals(headCheckSha)
-                ? runs.effectiveState(headCheckState)
+        return headCheckState != null
+                        && Boolean.TRUE.equals(rollupAwaitingApproval)
+                        && Objects.equals(rollupSha, headCheckSha)
+                ? HeadCheckRuns.awaitingApproval(headCheckState)
                 : headCheckState;
     }
 

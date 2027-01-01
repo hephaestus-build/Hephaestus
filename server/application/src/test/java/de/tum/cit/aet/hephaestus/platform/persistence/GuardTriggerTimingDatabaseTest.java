@@ -27,7 +27,7 @@ class GuardTriggerTimingDatabaseTest {
                     "derives NEW.native_app_type from the app or its server before the uniqueness check"),
             Map.entry(
                     "github.pull_request.trg_pull_request_keeps_details_erased",
-                    "clears NEW.head_ref_name and NEW.checks_runs when the author is erased"),
+                    "clears NEW.head_ref_name and the NEW.rollup columns when the author is erased"),
             Map.entry("account.account_authority", "raises the account generation by setting NEW.authority_generation"),
             Map.entry(
                     "workspace.workspace_status_narrows_authority",

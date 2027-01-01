@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
@@ -39,6 +40,11 @@ public class StoredWorkReader {
     @Transactional(readOnly = true)
     public Optional<StoredChange> change(long id) {
         return one(tools, tool -> tool.change(id));
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<HeadCheckRuns> checks(long changeId) {
+        return one(tools, tool -> tool.checks(changeId));
     }
 
     @Transactional(readOnly = true)

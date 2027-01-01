@@ -15,7 +15,10 @@ import org.hibernate.SessionFactory;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.metamodel.MappingMetamodel;
 import org.hibernate.metamodel.mapping.ForeignKeyDescriptor;
+import org.hibernate.metamodel.mapping.PluralAttributeMapping;
+import org.hibernate.metamodel.mapping.SelectableConsumer;
 import org.hibernate.metamodel.mapping.TableDetails;
+import org.hibernate.metamodel.mapping.internal.EntityCollectionPart;
 import org.hibernate.persister.entity.EntityPersister;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -177,6 +180,7 @@ public class WorkspaceScopedTables {
             "github.review",
             "github.review_comment",
             "github.review_thread",
+            "github.status_check_rollup_context",
             "github.team",
             "github.team_member",
             "github.team_repository",
@@ -251,6 +255,7 @@ public class WorkspaceScopedTables {
                 recordCollectionKey(collectionKeys, key);
                 // Hibernate clears a collection by its key only from the owning side.
                 if (!collection.isInverse()) recordCollectionKey(ownedCollectionKeys, key);
+                recordListRowKey(keys, collection.getAttributeMapping());
             }
             // A many-to-many join table is the one shape whose rows Hibernate deletes by
             // both
@@ -314,6 +319,21 @@ public class WorkspaceScopedTables {
                 .forEachSelectable((index, selectable) -> columns.add(columnName(selectable.getSelectionExpression())));
         if (columns.size() != 1 || columns.getFirst().isEmpty()) return;
         keys.computeIfAbsent(table, _ -> new HashSet<>()).add(columns.getFirst());
+    }
+
+    /**
+     * The key of one row of a mapped list of values: the parent and the place in the list. Hibernate changes and
+     * removes single rows of such a table by it, and no entity names the table.
+     */
+    private static void recordListRowKey(Map<String, Set<String>> keys, PluralAttributeMapping list) {
+        var place = list.getIndexDescriptor();
+        if (place == null || list.getElementDescriptor() instanceof EntityCollectionPart) return;
+        Set<String> columns = new HashSet<>();
+        SelectableConsumer named = (index, selectable) -> columns.add(columnName(selectable.getSelectionExpression()));
+        list.getKeyDescriptor().getKeyPart().forEachSelectable(named);
+        place.forEachSelectable(named);
+        if (!columns.contains(""))
+            keys.putIfAbsent(tableName(list.getKeyDescriptor().getKeyTable()), Set.copyOf(columns));
     }
 
     /**

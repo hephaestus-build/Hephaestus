@@ -6,16 +6,13 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.HeadCheckRunsRecorder;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonSourceNamespace;
 import java.time.Clock;
 import java.time.Duration;
-import java.util.LinkedHashSet;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -61,17 +58,8 @@ public class GitHubHeadCheckRunsReread {
                 .orElse(null);
         if (repository == null) return;
         var since = clock.instant().minus(RECENT);
-        var heads = new LinkedHashSet<String>();
-        for (var pr : pullRequests.findAllByRepository_IdAndStateAndHeadCheckRunsIsNotNull(
-                repository.getId(), GitHubWork.State.OPEN)) {
-            HeadCheckRuns runs = pr.getHeadCheckRuns();
-            if (runs != null
-                    && runs.sha().equals(pr.getHeadRefOid())
-                    && !runs.finished()
-                    && runs.observedAt().isAfter(since)) heads.add(runs.sha());
-        }
         var context = ProcessingContext.forSync(scopeId, repository, IdentityProviderType.GITHUB);
-        for (String sha : heads) {
+        for (String sha : pullRequests.findOpenHeadsWithUnfinishedChecks(repository.getId(), since)) {
             checkRuns.read(
                     scopeId,
                     nameWithOwner,

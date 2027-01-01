@@ -55,7 +55,7 @@ public record HeadCheckRuns(
         COMMIT_STATUS
     }
 
-    /** Absent on observations stored before the provider supplied occurrence IDs. */
+    /** Absent for a tool that names no single check. */
     public record Occurrence(
             Kind kind,
             String nodeId,
@@ -101,9 +101,12 @@ public record HeadCheckRuns(
         }
     }
 
-    /** A withheld workflow cannot establish a pass or an empty pipeline. */
     public CheckState effectiveState(CheckState state) {
-        if (!AWAITING_APPROVAL.equals(limitation)) return state;
+        return AWAITING_APPROVAL.equals(limitation) ? awaitingApproval(state) : state;
+    }
+
+    /** A withheld workflow cannot establish a pass or an empty pipeline. */
+    public static CheckState awaitingApproval(CheckState state) {
         return switch (state) {
             case SUCCESS, NONE, NO_PIPELINE, SKIPPED -> CheckState.PENDING;
             case FAILURE, PENDING, CANCELLED -> state;

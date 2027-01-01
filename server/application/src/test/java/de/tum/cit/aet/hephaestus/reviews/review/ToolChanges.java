@@ -150,9 +150,13 @@ final class ToolChanges {
         });
     }
 
-    /** The row itself, for the checks, which only GitHub has. */
+    /** The row itself with its checks, which only GitHub has. */
     PullRequest pullRequest(long id) {
-        return beans.getBean(PullRequestRepository.class).findById(id).orElseThrow();
+        return inTransaction(() -> {
+            var row = beans.getBean(PullRequestRepository.class).findById(id).orElseThrow();
+            row.getHeadCheckRuns();
+            return row;
+        });
     }
 
     StoredRepository repository(long id) {

@@ -407,14 +407,21 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     private PullRequest checked(long id, String name, String conclusion, Instant finished) {
-        var pull = pulls.findById(id).orElseThrow();
-        pull.observeHeadCheckRuns(new HeadCheckRuns(
-                Objects.requireNonNull(pull.getHeadRefOid()),
-                List.of(new HeadCheckRuns.Run(name, null, conclusion, true, null, finished.minusSeconds(90), finished)),
+        var run = new HeadCheckRuns.Run(
+                name,
+                null,
+                conclusion,
                 true,
+                null,
+                finished.minusSeconds(90),
                 finished,
-                null));
-        return pulls.saveAndFlush(pull);
+                new HeadCheckRuns.Occurrence(HeadCheckRuns.Kind.CHECK_RUN, name, null, "completed", conclusion));
+        return Objects.requireNonNull(transactions.execute(status -> {
+            var pull = pulls.findById(id).orElseThrow();
+            pull.observeHeadCheckRuns(new HeadCheckRuns(
+                    Objects.requireNonNull(pull.getHeadRefOid()), List.of(run), true, finished, null));
+            return pulls.saveAndFlush(pull);
+        }));
     }
 
     private void inline(PullRequest pull, ProviderUser author) {
