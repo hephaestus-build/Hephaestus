@@ -9,9 +9,6 @@ import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
-import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
-import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
@@ -122,9 +119,6 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
     private ConnectionRepository connections;
 
     private long connectionId;
-
-    @Autowired
-    private IdentityProviderRepository identityProviders;
 
     @Autowired
     @FixtureSql.Rows
@@ -303,7 +297,7 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
     @WithAdminUser
     void shouldNameThePeopleOfTheWorkspaceWhoOptedOut() {
         ensureAdminMembership(workspace);
-        long slack = slackProvider();
+        long slack = WorkFixtures.slackServer(workspace.getId());
         link(slack, "T1", "U-LINKED", "Ada");
         eraseIn(slack, "T1", "U-ERASED");
         optOut(workspace, "U-LINKED", true, 3);
@@ -323,7 +317,7 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
     @WithAdminUser
     void shouldNameNobodyFromAnotherTeamAfterAReconnect() {
         ensureAdminMembership(workspace);
-        long slack = slackProvider();
+        long slack = WorkFixtures.slackServer(workspace.getId());
         link(slack, "T1", "U-FIRST", "Ada");
         link(slack, "T2", "U-SECOND", "Grace");
         eraseIn(slack, "T1", "U-ERASED-BEFORE");
@@ -379,12 +373,6 @@ class ConnectionChannelControllerIntegrationTest extends AbstractWorkspaceIntegr
                 slackUserId,
                 optedOut,
                 Timestamp.from(OPTED_OUT.plusSeconds(later)));
-    }
-
-    private long slackProvider() {
-        return Objects.requireNonNull(identityProviders
-                .saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com"))
-                .getId());
     }
 
     private void link(long slack, String teamId, String slackUserId, String name) {

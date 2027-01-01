@@ -1135,7 +1135,9 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 context.services().operations.coordinate(adopted);
                 context.services().adoption.requireAdoptableHooks(adopted);
             }
-            Connection connection = new Connection(workspace.getId(), provider.kind, config);
+            Connection connection = config instanceof SlackConfig slack
+                    ? ConnectionFixtures.slack(workspace.getId(), slack)
+                    : new Connection(workspace.getId(), provider.kind, config);
 
             connection.setCredentials(credential, converter);
             ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
@@ -1161,7 +1163,10 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         return Objects.requireNonNull(new TransactionTemplate(manager).execute(status -> {
             var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
                     "operation-owner-" + UUID.randomUUID().toString().substring(0, 8)));
-            Connection connection = new Connection(workspace.getId(), provider.kind, provider.config(fresh, sameBot));
+            var config = provider.config(fresh, sameBot);
+            Connection connection = config instanceof SlackConfig slack
+                    ? ConnectionFixtures.slack(workspace.getId(), slack)
+                    : new Connection(workspace.getId(), provider.kind, config);
             connection.setCredentials(credential, converter);
             ConnectionFixtures.reachState(connection, state);
             connection = connections.saveAndFlush(connection);
