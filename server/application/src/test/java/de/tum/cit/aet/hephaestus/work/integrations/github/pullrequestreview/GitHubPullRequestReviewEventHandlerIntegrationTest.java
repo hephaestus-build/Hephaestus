@@ -367,12 +367,12 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         storePullRequestThroughAComment("2025-10-28T21:36:00Z");
         handleIn(workspaceId, handler, loadPayload("pull_request_review.submitted"));
         long pullRequestId = storedPullRequest().getId();
-        assertThat(occasions("scm.pull_request.edited", pullRequestId)).isEmpty();
+        assertThat(occasions("github.pull_request.edited", pullRequestId)).isEmpty();
 
         receivePullRequest("2025-10-28T21:37:58Z", 1);
 
         assertThat(storedPullRequest().getChangedFiles()).isEqualTo(1);
-        assertThat(occasions("scm.pull_request.edited", pullRequestId))
+        assertThat(occasions("github.pull_request.edited", pullRequestId))
                 .singleElement()
                 .satisfies(occasion -> assertThat(occasion.get("item_version")).isNotNull());
     }
@@ -390,7 +390,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
                 ProcessingContext.forSync(null, testRepository, IdentityProviderType.GITHUB));
 
         assertThat(storedPullRequest().getCommits()).isEqualTo(2);
-        assertThat(occasions("scm.pull_request.edited", storedPullRequest().getId()))
+        assertThat(occasions("github.pull_request.edited", storedPullRequest().getId()))
                 .isEmpty();
     }
 
@@ -405,7 +405,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         assertThat(storedPullRequest().getChangedFiles()).isEqualTo(1);
         receivePullRequest("2025-10-28T21:41:00Z", 2);
 
-        assertThat(occasions("scm.pull_request.edited", storedPullRequest().getId()))
+        assertThat(occasions("github.pull_request.edited", storedPullRequest().getId()))
                 .isEmpty();
     }
 
@@ -561,7 +561,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
                 .findByNativeIdAndProviderId(required(event.review().id()), gitProviderId())
                 .orElseThrow()
                 .getId();
-        return occasions("scm.pull_request_review.submitted", reviewId);
+        return occasions("github.pull_request_review.submitted", reviewId);
     }
 
     private List<Map<String, @Nullable Object>> occasions(String name, long sourceId) {

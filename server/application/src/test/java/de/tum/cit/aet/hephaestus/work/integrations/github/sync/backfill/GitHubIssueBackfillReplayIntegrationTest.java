@@ -293,10 +293,10 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
                         WHERE e.workspace_id = ?
                         """, String.class, workspace.getId()))
                 .containsExactlyInAnyOrder(
-                        "1 scm.issue.opened true",
-                        "2 scm.issue.opened false",
-                        "3 scm.pull_request.opened true",
-                        "4 scm.pull_request.opened false");
+                        "1 github.issue.opened true",
+                        "2 github.issue.opened false",
+                        "3 github.pull_request.opened true",
+                        "4 github.pull_request.opened false");
     }
 
     private Repository repository(String owner) {

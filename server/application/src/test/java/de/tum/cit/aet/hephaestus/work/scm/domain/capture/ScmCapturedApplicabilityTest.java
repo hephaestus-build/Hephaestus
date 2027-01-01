@@ -362,7 +362,7 @@ class ScmCapturedApplicabilityTest extends BaseUnitTest {
 
     @Test
     void shouldLeaveOtherItemKindsToTheirCaptureAdapters() {
-        assertThat(evaluator.evaluate(new ItemKind("scm.issue"), conditions(dependencySubject()), List.of(), Map.of()))
+        assertThat(evaluator.evaluate(new ItemKind("github.issue"), conditions(dependencySubject()), List.of(), Map.of()))
                 .isEmpty();
     }
 
@@ -764,7 +764,7 @@ class ScmCapturedApplicabilityTest extends BaseUnitTest {
             files.put(
                     CHANGE_PATH,
                     mapper.writeValueAsBytes(Map.of("changed_paths", change.changedPaths(), "diff", change.text())));
-        var clauses = evaluator.evaluate(new ItemKind("scm.pull_request"), conditions(subject), captures, files);
+        var clauses = evaluator.evaluate(new ItemKind("github.pull_request"), conditions(subject), captures, files);
         AppliesWhenCheck check = new AppliesWhenCheck(
                 clauses.stream().allMatch(c -> c.result() == AppliesWhenCheck.Result.NOT_FOUND),
                 subject.otherwise(),
