@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.learning.contract.LearningEntries;
 import de.tum.cit.aet.hephaestus.learning.contract.LearningState;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.PortableField;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Section;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExportSources;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataErasureAudit;
@@ -48,7 +47,6 @@ public class Profiles {
     private final FeedbackPreferenceRepository preferences;
     private final OwnNoteRepository notes;
     private final LearningEntries learning;
-    private final ExportSources exports;
     private final OwnerScope owners;
     private final Removals removals;
     private final ProfileRemovalAdapter removed;
@@ -131,12 +129,15 @@ public class Profiles {
                         .orElse(null));
     }
 
-    /** The write fence of the account, then the key of the profile, in the order of the other person-owned writes. */
+    /**
+     * The write fence of the account, then the key of the profile, in the order of the other person-owned writes. The
+     * database withdraws the ready exports at the commit, after the rows of the profile. A deletion of a competency
+     * takes them in this order too.
+     */
     private void lock(long account) {
         if (!removals.holdForAccount(account, Removals.AccountWrite.RECORD))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         goals.lockOwner(account);
-        exports.changed(account);
     }
 
     private long lockOwn() {

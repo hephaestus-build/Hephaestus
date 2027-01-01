@@ -4,21 +4,27 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import de.tum.cit.aet.hephaestus.learning.material.LearningEntryService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceLifecycleService;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.profile.ProfileChanges.AddLearningGoalDTO;
 import de.tum.cit.aet.hephaestus.profile.ProfileChanges.SaveLearningGoalDTO;
 import de.tum.cit.aet.hephaestus.profile.ProfileDTO.LearningGoalDTO;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -47,6 +53,12 @@ class WorkspaceGoalsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     Profiles profiles;
+
+    @Autowired
+    LearningEntryService entries;
+
+    @Autowired
+    MeetingTransactions meetings;
 
     @Autowired
     OwnerScope owners;
@@ -143,6 +155,57 @@ class WorkspaceGoalsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         send(HttpMethod.POST, foreign, "", new AddLearningGoalDTO("Mine", null), HttpStatus.FORBIDDEN);
         send(HttpMethod.POST, member, "", new AddLearningGoalDTO(" ", null), HttpStatus.BAD_REQUEST);
         assertThat(goals(member)).isEmpty();
+    }
+
+    /** Both reach the goal and the ready export of its person. */
+    @Test
+    @WithMentorUser
+    void shouldNotStopTheDeletionOfACompetencyWhenItsGoalChangesAtTheSameTime() {
+        var workspace = joined("goals-met");
+        var ctx = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
+        competency(workspace, TESTING, "Testing");
+        add(workspace, new AddLearningGoalDTO("Smaller tests", TESTING));
+        var goal = goals(workspace).getFirst().id();
+        long account = Objects.requireNonNull(owner.queryForObject("SELECT account_id FROM learning_goal", Long.class));
+        Supplier<Boolean> change = () -> {
+            try {
+                profiles.saveGoalFromSession(id(workspace), account, goal, "call", "Smaller tests", "reached");
+                return true;
+            } catch (DataIntegrityViolationException deleted) {
+                return false;
+            }
+        };
+        Supplier<Boolean> deletion = () -> {
+            entries.delete(ctx, TESTING, 1, null);
+            return true;
+        };
+
+        meetings.meetInBothOrders(
+                () -> {
+                    owner.update("DELETE FROM learning_entry");
+                    long competency = competency(workspace, TESTING, "Testing");
+                    owner.update(
+                            "UPDATE learning_goal SET workspace_id = ?, competency_id = ?, state = 'ACTIVE'",
+                            id(workspace),
+                            competency);
+                    // A ready export is inserted only under the fence of its owner.
+                    owner.update("""
+                            WITH fence AS MATERIALIZED (SELECT a.id, pg_advisory_xact_lock(
+                                hashtext('account-export-sources'), hashtext(CAST(a.id AS text)) & 63)
+                                FROM account a WHERE a.id = ?)
+                            INSERT INTO account_export (account_id, status, expires_at, payload)
+                            SELECT id, 'READY', now() + interval '1 day', '\\x01' FROM fence
+                            """, account);
+                },
+                Tx.stopping(change, "update learning_goal"),
+                Tx.stopping(deletion, "DELETE FROM public.learning_entry"));
+
+        assertThat(goals(workspace)).singleElement().satisfies(left -> {
+            assertThat(left.words()).isEqualTo("Smaller tests");
+            assertThat(left.competency()).isNull();
+        });
+        assertThat(owner.queryForList("SELECT DISTINCT status FROM account_export", String.class))
+                .containsExactly("EXPIRED");
     }
 
     @ParameterizedTest

@@ -11,7 +11,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.learning.contract.LearningEntries;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExportSources;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataErasureAudit;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
@@ -48,14 +47,12 @@ class ProfilesTest {
     private final OwnerScope owners = mock(OwnerScope.class);
     private final Removals removals = mock(Removals.class);
     private final PrivacyJournal journal = mock(PrivacyJournal.class);
-    private final ProfileRemovalAdapter removed =
-            new ProfileRemovalAdapter(goals, preferences, notes, mock(ExportSources.class), owners, journal);
+    private final ProfileRemovalAdapter removed = new ProfileRemovalAdapter(goals, preferences, notes, owners, journal);
     private final Profiles profiles = new Profiles(
             goals,
             preferences,
             notes,
             mock(LearningEntries.class),
-            mock(ExportSources.class),
             owners,
             removals,
             removed,
