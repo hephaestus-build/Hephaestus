@@ -70,7 +70,7 @@ interface GitHubStoredSourceRepository extends StoredSourceRows {
     @NativeQuery("""
         SELECT m.id AS monitor_id, m.connection_id, m.name_with_owner AS path, r.id AS repository_id
         FROM github.connected_repository m
-        JOIN workspace_source_provider s USING (workspace_id, connection_id, provider_id)
+        JOIN active_connection s USING (workspace_id, connection_id, provider_id)
         JOIN github.repository r ON r.provider_id = m.provider_id AND r.native_id = m.native_id
         WHERE m.workspace_id = :workspaceId
         """)
@@ -78,7 +78,7 @@ interface GitHubStoredSourceRepository extends StoredSourceRows {
 
     @NativeQuery("""
         SELECT m.workspace_id, m.connection_id FROM github.connected_repository m
-        JOIN workspace_source_provider s USING (workspace_id, connection_id, provider_id)
+        JOIN active_connection s USING (workspace_id, connection_id, provider_id)
         WHERE m.provider_id = :providerId AND m.native_id = :nativeId AND m.name_with_owner = :path
           AND s.sync_problem IS NULL AND (CAST(:workspaceId AS bigint) IS NULL OR m.workspace_id = :workspaceId)
         ORDER BY m.workspace_id, m.id FOR KEY SHARE OF m NOWAIT

@@ -309,7 +309,7 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
             connectActivitySource(
                     scope, gitProviderRepository.findById(key.providerId()).orElseThrow());
             return Objects.requireNonNull(fixtureRows.queryForObject(
-                    "SELECT connection_id FROM workspace_source_provider WHERE workspace_id=? AND provider_id=?",
+                    "SELECT connection_id FROM active_connection WHERE kind IN ('GITHUB','GITLAB') AND workspace_id=? AND provider_id=?",
                     Long.class,
                     key.workspaceId(),
                     key.providerId()));

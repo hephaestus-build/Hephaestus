@@ -55,7 +55,7 @@ class OrganizationIsolationDatabaseTest {
                 """, a.id());
         owner.update("UPDATE connection SET server_id = ? WHERE workspace_id = ?", workspaceServer, a.workspace());
         assertThat(owner.queryForList(
-                        "SELECT provider_id FROM workspace_source_provider WHERE workspace_id=?",
+                        "SELECT provider_id FROM active_connection WHERE workspace_id=? AND kind='GITHUB'",
                         Long.class,
                         a.workspace()))
                 .containsExactly(workspaceServer);
@@ -65,6 +65,47 @@ class OrganizationIsolationDatabaseTest {
                 INSERT INTO connection(workspace_id,server_id,kind,credentials_associated_data,state,config,origin,server_url)
                 VALUES (?,?,'GITHUB',gen_random_uuid()::text,'ACTIVE','{"mode":"GITHUB_PAT"}','https://github.com','https://github.com')
                 """, another, workspaceServer);
+    }
+
+    @Test
+    void shouldShowOnlyActiveConnectionsAcrossToolsWithoutTheirCredentials() {
+        var database = TestDatabaseCleanup.createMigratedDatabase("active_connections");
+        var owner = PostgreSQLTestContainer.ownerJdbc(database);
+        var a = organization(owner, "one.example.test");
+        long server = insert(owner, """
+                INSERT INTO integration_server(organization_id,type,server_url)
+                VALUES (?, 'FIGMA', 'https://www.figma.com') RETURNING id
+                """, a.id());
+        long fileSource = insert(owner, """
+                INSERT INTO connection(workspace_id,server_id,kind,credentials_associated_data,state,config,origin)
+                VALUES (?,?,'FIGMA',gen_random_uuid()::text,'ACTIVE','{"mode":"FIGMA"}','https://www.figma.com')
+                RETURNING id
+                """, a.workspace(), server);
+        assertThat(owner.queryForList(
+                        "SELECT kind FROM active_connection WHERE workspace_id=?", String.class, a.workspace()))
+                .containsExactlyInAnyOrder("GITHUB", "FIGMA");
+        assertThat(owner.queryForMap(
+                        "SELECT * FROM active_connection WHERE workspace_id=? AND connection_id=?",
+                        a.workspace(),
+                        fileSource))
+                .containsEntry("provider_id", server)
+                .containsOnlyKeys(
+                        "workspace_id",
+                        "provider_id",
+                        "connection_id",
+                        "kind",
+                        "app_id",
+                        "provider_team_id",
+                        "lifecycle_generation",
+                        "credentials_generation",
+                        "repository_access_generation",
+                        "repository_access_changed_at",
+                        "sync_problem");
+        owner.update(
+                "UPDATE connection SET state='DISCONNECTED' WHERE workspace_id=? AND id=?", a.workspace(), fileSource);
+        assertThat(owner.queryForList(
+                        "SELECT kind FROM active_connection WHERE workspace_id=?", String.class, a.workspace()))
+                .containsExactly("GITHUB");
     }
 
     @Test

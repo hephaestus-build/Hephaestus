@@ -184,7 +184,7 @@ public final class ToolRows {
                 SELECT s.workspace_id, s.connection_id, r.provider_id, r.native_id, r.%2$s, 'RESTRICTED', 'PROVEN',
                     'READERS_LISTED', statement_timestamp(), s.connection_id, s.repository_access_generation,
                     CAST('[]' AS jsonb)
-                FROM %3$s r JOIN workspace_source_provider s ON s.provider_id = r.provider_id
+                FROM %3$s r JOIN active_connection s ON s.provider_id = r.provider_id
                 WHERE r.id = ? AND s.workspace_id = ? AND s.connection_id = ? RETURNING id
                 """.formatted(tool.connected, tool.path, tool.repository), repository, workspace, connection);
         WorkspaceTestFixtures.inWorkspace(jdbc, workspace, bound -> {
