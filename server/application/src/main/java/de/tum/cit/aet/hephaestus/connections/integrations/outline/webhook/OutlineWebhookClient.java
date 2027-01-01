@@ -8,7 +8,7 @@ public interface OutlineWebhookClient {
             @Nullable String id,
             @Nullable String name,
             @Nullable String url,
-            @Nullable Boolean enabled) {}
+            @Nullable Boolean deliversAllEvents) {}
 
     List<Subscription> listWebhookSubscriptions(String serverUrl, String token);
 

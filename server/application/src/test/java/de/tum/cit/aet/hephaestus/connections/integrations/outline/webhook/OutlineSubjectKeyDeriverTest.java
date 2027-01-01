@@ -2,9 +2,12 @@ package de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineWebhookEvents;
+import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -89,7 +92,7 @@ class OutlineSubjectKeyDeriverTest extends BaseUnitTest {
                  "webhookSubscriptionId":"451e2dc4-010e-44e7-8052-8537a3927ba8",
                  "event":"documents.delete","createdAt":"2026-07-11T05:23:27.872Z",
                  "payload":{"id":"aa24a6e9-2993-4877-9397-809a5a42ddb8",
-                            "model":{"collectionId":"fbe68839-b131-44e2-bb93-0bc533d39193",
+                            "model":{"revision":4,"collectionId":"fbe68839-b131-44e2-bb93-0bc533d39193",
                                      "updatedAt":"2026-07-11T05:23:27.831Z",
                                      "deletedAt":"2026-07-11T05:23:27.831Z"}}}
                 """));
@@ -106,19 +109,58 @@ class OutlineSubjectKeyDeriverTest extends BaseUnitTest {
                  "webhookSubscriptionId":"451e2dc4-010e-44e7-8052-8537a3927ba8",
                  "event":"documents.update","createdAt":"2026-07-11T05:23:18.474Z",
                  "payload":{"id":"7d11d73d-1b36-43e3-9f31-b43e98c69b5b",
-                            "model":{"collectionId":"fbe68839-b131-44e2-bb93-0bc533d39193",
+                            "model":{"revision":4,"collectionId":"fbe68839-b131-44e2-bb93-0bc533d39193",
                                      "updatedAt":"2026-07-11T05:23:18.441Z"}}}
                 """));
     }
 
+    @ParameterizedTest
+    @CsvSource({"comments.create,MESSAGE_ADDED", "comments.update,MESSAGE_EDITED", "comments.delete,MESSAGE_REMOVED"})
+    void reportsTheWorkItemAndThreadWithoutWords(String event, Observation.Kind kind) {
+        var body = """
+            {"event":"%s","actorId":"ignored","payload":{"id":"c","model":{
+            "documentId":"d","parentCommentId":"p","data":"private words"}}}
+            """.formatted(event).getBytes(StandardCharsets.UTF_8);
+        var stored = mapper.readTree(deriver.contentToStore(body));
+        assertThat(deriver.read(stored, "route").about()).containsExactly("document:d");
+        var delivery =
+                new OutlineWebhookEvents.Delivery(stored, 72, Observation.Actor.PERSON, Optional.of("writer"), true);
+        var observations = new OutlineWebhookEvents().translate(delivery);
+        assertThat(observations)
+                .containsExactly(new Observation(
+                        kind,
+                        "72",
+                        event,
+                        Optional.empty(),
+                        Optional.of("p"),
+                        Optional.of("c"),
+                        Optional.of("p"),
+                        Observation.Actor.PERSON,
+                        Optional.of("writer"),
+                        Optional.empty(),
+                        Observation.Address.REPLY_TO_US));
+    }
+
     @Test
-    void shouldStoreNothingButKnownFieldsOfAnEventThatHephaestusDoesNotHandle() {
+    void accessChangesNeitherStoreSubjectsNorTreatThemAsDocuments() {
+        var body = """
+            {"event":"documents.remove_user","actorId":"ignored","payload":{"id":"u","model":{"documentId":"d"}}}
+            """.getBytes(StandardCharsets.UTF_8);
+        var stored = mapper.readTree(deriver.contentToStore(body));
+        assertThat(stored).isEqualTo(json("""
+            {"event":"documents.remove_user","payload":{}}
+            """));
+        assertThat(deriver.read(stored, "route").about()).isEmpty();
+    }
+
+    @Test
+    void shouldKeepTheThreadAddressWithoutCommentTextOrWriter() {
         byte[] stored = deriver.contentToStore("""
-                {"event":"comments.create","actorId":"u","payload":{"id":"c","model":{"id":"c","data":"words"}}}
+                {"event":"comments.create","actorId":"u","payload":{"id":"c","model":{"id":"c","documentId":"d","parentCommentId":"p","data":"words"}}}
                 """.getBytes(StandardCharsets.UTF_8));
 
         assertThat(mapper.readTree(stored)).isEqualTo(json("""
-                {"event":"comments.create","payload":{"id":"c","model":{}}}
+                {"event":"comments.create","payload":{"id":"c","model":{"documentId":"d","parentCommentId":"p"}}}
                 """));
     }
 

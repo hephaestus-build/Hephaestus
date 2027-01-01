@@ -27,23 +27,19 @@ import org.springframework.transaction.annotation.Transactional;
 @Order(3)
 @RequiredArgsConstructor
 class SourceDependencyErasure implements ItemErasure, ConnectionDataErasure {
-    private final ItemIndexService items;
     private final ApplicationEventPublisher events;
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void eraseDocuments(WorkspaceConnectionRef source, Collection<Long> sourceIds, Reason reason) {
-        eraseItems(source.workspaceId(), items.documentImports(source, sourceIds));
+    public void eraseDocuments(WorkspaceConnectionRef source, Collection<Long> itemIds, Reason reason) {
+        eraseItems(source.workspaceId(), itemIds);
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void erase(long workspaceId, ItemKind kind, Collection<Long> sourceIds, Reason reason) {
+    public void erase(long workspaceId, ItemKind kind, Collection<Long> itemIds, Reason reason) {
         if (kind.isDocument()) throw new IllegalArgumentException("Documents require an importing connection");
-        var sources = sourceIds.stream()
-                .map(id -> new ItemIndexService.Source(kind.value(), id))
-                .toList();
-        eraseItems(workspaceId, items.idsOfSources(workspaceId, sources).keySet());
+        eraseItems(workspaceId, itemIds);
     }
 
     private void eraseItems(long workspaceId, Collection<Long> ids) {

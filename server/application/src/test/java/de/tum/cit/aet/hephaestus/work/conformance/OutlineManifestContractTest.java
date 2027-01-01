@@ -72,7 +72,7 @@ class OutlineManifestContractTest extends ReadOnlyManifestContractTest implement
     Read readableItem(Connection connection) {
         var documents = mock(OutlineDocumentRepository.class);
         var document =
-                new OutlineDocumentAccess(WORKSPACE, SOURCE, connection.getId(), "author", null, List.of(), null);
+                new OutlineDocumentAccess(WORKSPACE, SOURCE, connection.getId(), "author", null, new String[0], null);
         // Simulate a stale row from the wrong workspace. Only the permission check can reject it.
         when(documents.findAccess(anyLong(), eq(SOURCE))).thenReturn(Optional.of(document));
         var connections = mock(Outline.class);

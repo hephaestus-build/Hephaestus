@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.Kept
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentErasure;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineMembershipRepository;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -25,6 +26,7 @@ class OutlineConnectionDataErasure implements ConnectionDataErasure {
     private final OutlineDocumentErasure documents;
     private final OutlineCollectionRepository collections;
     private final ConversationContextLocks context;
+    private final OutlineMembershipRepository memberships;
 
     @Override
     public boolean covers(IntegrationKind kind) {
@@ -61,6 +63,7 @@ class OutlineConnectionDataErasure implements ConnectionDataErasure {
     @Transactional(propagation = Propagation.MANDATORY)
     public ErasureProgress erase(WorkspaceConnectionRef ref) {
         context.requireExcluded(ref.workspaceId());
+        memberships.deleteConnection(ref.workspaceId(), ref.connectionId());
         long erased = documents.eraseConnection(ref.workspaceId(), ref.connectionId());
         long registrations = collections.deleteByWorkspaceIdAndConnectionId(ref.workspaceId(), ref.connectionId());
         if (erased > 0 || registrations > 0) {

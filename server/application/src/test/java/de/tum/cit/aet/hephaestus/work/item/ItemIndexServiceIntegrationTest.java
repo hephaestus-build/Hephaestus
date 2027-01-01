@@ -103,6 +103,7 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         var other = open(elsewhere, root, "root", null);
         assertThat(a.itemId()).isEqualTo(b.itemId()).isNotEqualTo(other.itemId());
         assertThat(a.connectionId()).isNotEqualTo(b.connectionId());
+        assertThat(writer.find(workspace,a.itemId()).orElseThrow().ref()).isEqualTo(a);
         assertThat(writer.imports(first.toRef())).doesNotContain(a.itemId());
         var another = open(first, root, "another", null);
         long previous = 0;
@@ -127,6 +128,7 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         }
         transactions.executeWithoutResult(status -> assertThat(imports.withdraw(first.toRef(), a.itemId())).isTrue());
         assertThat(writer.imports(second.toRef())).contains(b.itemId());
+        assertThat(writer.find(workspace,b.itemId()).orElseThrow().ref().connectionId()).isNull();
         assertThatThrownBy(() -> open(first, issue, "123", a)).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> transactions.execute(status -> imports.supply(first.toRef(),
                 new ConnectionVersion(first.getLifecycleGeneration() + 1, first.getCredentialsGeneration()), root, "root", null)))
