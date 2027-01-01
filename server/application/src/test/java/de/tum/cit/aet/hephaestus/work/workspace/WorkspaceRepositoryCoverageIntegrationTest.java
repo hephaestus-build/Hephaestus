@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.workspace;
 
-import de.tum.cit.aet.hephaestus.connections.integrations.SyncProgress;
 import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
 import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static java.util.concurrent.TimeUnit.SECONDS;
