@@ -12,6 +12,13 @@ import org.springframework.modulith.NamedInterface;
 
 /** Native queries apply the access condition before paging. Discovery returns addresses, never snippets. */
 public interface ItemParts<A extends AccessParameters> {
+    /** Fixed destination of a shared answer. Connections rechecks the audience on every read. */
+    @NamedInterface(name = "integrations", propagate = false)
+    @FunctionalInterface
+    interface Shared {
+        boolean covers(long connection, Address address, String projection, boolean workspace, boolean members);
+    }
+
     /** Bound by Connections. No request can choose a reader, provider or workspace. */
     @NamedInterface(name = "integrations", propagate = false)
     sealed interface Authorized permits PartReads {
@@ -24,6 +31,8 @@ public interface ItemParts<A extends AccessParameters> {
         String provider();
 
         String purpose();
+
+        Optional<Shared> shared();
 
         /** Index a link without fetching its destination. Following it verifies the exact place. */
         Optional<ItemContent.Target> match(URI link);
@@ -180,6 +189,16 @@ public interface ItemParts<A extends AccessParameters> {
 
     /** A system or shared read must not follow a link to a narrower audience. */
     default boolean workspaceVisible(ItemAccess<A> access, Address address) {
+        return false;
+    }
+
+    /** All readers of the destination as linked account IDs. Empty means the full audience is unknown. */
+    default Optional<Set<Long>> audience(ItemAccess<A> access, Address destination) {
+        return Optional.empty();
+    }
+
+    /** Only opt in when the same projection can be checked for each member independently. */
+    default boolean shareWithMembers() {
         return false;
     }
 

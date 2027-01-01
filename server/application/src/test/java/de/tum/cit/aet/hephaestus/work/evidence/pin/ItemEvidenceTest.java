@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
@@ -64,7 +65,7 @@ class ItemEvidenceTest {
     private final PersonDataCopyFence fence = mock(PersonDataCopyFence.class);
     private final ItemReaders bindings = mock(ItemReaders.class);
     private final ItemEvidence evidence = new ItemEvidence(bindings, index, fence, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), objects);
-    private final NotebookProvider provider = new NotebookProvider(Map.of("3", new Note(
+    private final NotebookProvider provider = spy(new NotebookProvider(new HashMap<>(Map.of("3", new Note(
             "3", "book", "author", "The @chosen words" + " ".repeat(1100), Instant.EPOCH, "v1", true)), mock(NotebookTables.class));
     private long blocked = -1;
     private boolean crash;
@@ -138,6 +139,34 @@ class ItemEvidenceTest {
         rows.replaceAll((_, row) -> new ArtifactIndex.Stored(row.id(), row.expiresAt(), "deleted", null, null));
         assertThat(evidence.open(shared, opened.reference())).isInstanceOf(Unread.class);
         assertThat(evidence.open(workflow, ADDRESS)).isInstanceOf(Unread.class);
+    }
+
+    @Test
+    void keepsTheOriginalAfterAForcePushWithAnEmptyMirrorAndAnOfflineProviderOnDay31() {
+        var trace = read(0, "REVIEW");
+        var work = new Read(trace.reader(), UUID.randomUUID(), Owner.WORK);
+        var original = (Opened) evidence.open(work, ADDRESS);
+        var ref = original.reference();
+        assertThat(evidence.open(trace, ref)).isEqualTo(original);
+        var finding = new Read(trace.reader(), UUID.randomUUID(), Owner.FINDING);
+        var saved = new Read(read(3, "CASE").reader(), UUID.randomUUID(), Owner.CASE);
+        for (var destination : List.of(finding, saved)) {
+            assertThat(evidence.open(destination, ref)).isEqualTo(original);
+            assertThat(evidence.references(destination)).containsExactly(ref);
+        }
+        provider.stored().put("3", new Note("3", "book", "author", "replacement", Instant.EPOCH, "v2", true));
+        assertThat(evidence.open(trace, ref.address())).isEqualTo(new Unread(Gap.UNAVAILABLE));
+        evidence.release(1, Owner.WORK, work.cause());
+        evidence.release(1, Owner.TRACE, trace.cause());
+        doReturn(Gap.UNAVAILABLE).when(provider).open(any(), any());
+        var later = new ItemEvidence(bindings, index, fence,
+                Clock.fixed(Instant.EPOCH.plusSeconds(31L * 86400), ZoneOffset.UTC), objects);
+        assertThat(later.open(trace, ADDRESS)).isEqualTo(new Unread(Gap.UNAVAILABLE));
+        for (var destination : List.of(finding, saved)) {
+            assertThat(later.open(destination, ref)).isEqualTo(original);
+            later.release(1, destination.owner(), destination.cause());
+            verify(index).release(1, destination.owner().name(), destination.cause());
+        }
     }
 
     @Test

@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Kind;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Query;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Search;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Shared;
 import java.net.URI;
 import java.util.HashMap;
 import java.util.List;
@@ -28,8 +29,14 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
     private final String purpose;
     private final String provider;
     private final AccessRule.Reader binding;
+    private final Optional<Shared> shared;
 
     public PartReads(Integration<?, ?, ?, A> integration, ItemReads.Grants grants, String purpose) {
+        this(integration, grants, purpose, Optional.empty());
+    }
+
+    public PartReads(Integration<?, ?, ?, A> integration, ItemReads.Grants grants, String purpose, Optional<Shared> shared) {
+        this.shared = shared;
         provider = integration.connect().provider();
         binding = grants.check(new Request(purpose, Set.of()));
         reads = new ItemReads<>(new ItemReads.Grants() {
@@ -78,6 +85,22 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
     @Override
     public String purpose() {
         return purpose;
+    }
+
+    @Override
+    public Optional<Shared> shared() {
+        return shared;
+    }
+
+    /** Ask the connection that owns the destination. A channel can have readers outside its members. */
+    public Optional<Set<Long>> audience(Address destination) {
+        if (!declared(destination) || accountId() != 0) return Optional.empty();
+        return reads.read(request(destination), access -> {
+            if (access.permitted().filter(ids -> !ids.contains(destination.item())).isPresent()
+                    || source.visibility(access, destination).isEmpty()) return Optional.empty();
+            return source.audience(access, destination).map(Set::copyOf)
+                    .filter(ids -> !ids.isEmpty() && ids.stream().allMatch(id -> id > 0));
+        });
     }
 
     @Override
@@ -130,8 +153,11 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
         if (!declared(address)) return Optional.empty();
         return reads.read(request(address), access -> {
             if (access.permitted().filter(ids -> !ids.contains(address.item())).isPresent()) return Optional.empty();
-            if (accountId() == 0 && !source.workspaceVisible(access, address)) return Optional.empty();
-            return source.visibility(access, address).filter(value -> !value.isBlank());
+            var projection = source.visibility(access, address).filter(value -> !value.isBlank());
+            if (accountId() != 0 || projection.isEmpty()) return projection;
+            boolean workspace = source.workspaceVisible(access, address);
+            return projection.filter(value -> shared.map(audience -> audience.covers(
+                    connectionId(), address, value, workspace, source.shareWithMembers())).orElse(workspace));
         });
     }
 
