@@ -102,9 +102,7 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
                         "context.entities.items.scm.workspace.ManualRepositoryMonitorService -> gitlab",
                         "context.entities.items.scm.workspace.WorkspaceRepositoryMonitorService -> github",
                         "context.entities.items.scm.workspace.WorkspaceRepositoryMonitorService -> gitlab",
-                        "context.entities.items.scm.workspace.adapter.RepositoryRemovalRecoveryAdapter -> gitlab",
-                        "context.evidence.submission.capture.FigJamWorkReader -> figma",
-                        "context.evidence.submission.capture.FigmaSelectionReads -> figma");
+                        "context.entities.items.scm.workspace.adapter.RepositoryRemovalRecoveryAdapter -> gitlab");
     }
 
     /**

@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.context.evidence.submission.capture;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.InstalledClientKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.spi.BoardIndexer;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.evidence.CapturedExtent;
-import de.tum.cit.aet.hephaestus.context.integrations.figma.entities.items.adapter.FigmaSelectionIndexer;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class FigmaSelectionReads {
     private final CapturingMembers members;
     private final CapturedWorkRepository captures;
-    private final FigmaSelectionIndexer indexer;
+    private final BoardIndexer indexer;
 
     /** Sequence orders activity on this board across senders. Keep it internal. */
     public record Selection(
@@ -34,7 +34,7 @@ public class FigmaSelectionReads {
             CapturedExtent extent,
             Instant capturedAt,
             Instant expiresAt,
-            FigmaSelectionIndexer.Selection submitted) {}
+            BoardIndexer.Selection submitted) {}
 
     @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
     public Optional<Selection> read(PersonAct act, long workspaceId, UUID boardKey, UUID versionId) {
