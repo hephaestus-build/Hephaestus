@@ -239,6 +239,7 @@ public final class SyncRun<T, P> {
             return listing;
         }
 
+        @NamedInterface(name = "integrations", propagate = false)
         public final class Listing {
             private final ListKey key;
             private final Read<FullPageRequest, Page<P>> operation;
@@ -281,6 +282,7 @@ public final class SyncRun<T, P> {
                     .toList();
         }
 
+        @NamedInterface(name = "integrations", propagate = false)
         public final class MissingItem {
             private final String id;
             private final long revision;
@@ -317,6 +319,7 @@ public final class SyncRun<T, P> {
                 return new Recheck(answer, reason);
             }
 
+            @NamedInterface(name = "integrations", propagate = false)
             public final class Recheck {
                 private final Answer<T> answer;
                 private final Optional<Removal> reason;

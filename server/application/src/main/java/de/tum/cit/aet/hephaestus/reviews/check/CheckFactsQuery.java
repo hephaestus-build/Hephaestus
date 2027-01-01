@@ -38,6 +38,7 @@ public class CheckFactsQuery implements StoredChecks {
                 .toList();
     }
 
+    @NamedInterface(name = "check", propagate = false)
     public record Support(UUID check, UUID problem) {}
 
     /** A delivery names a Finding, never the latest appearance of its problem. */
