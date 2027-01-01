@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Search;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -28,6 +29,15 @@ public record ItemMembers(List<Member> members, Optional<Gap> gap) {
         public Member {
             fields = List.copyOf(fields);
             writers = Set.copyOf(writers);
+        }
+
+        public Member authored(PersonIdentity author, @Nullable Instant time) {
+            if (time == null) return this;
+            var digest = new CanonicalDigest().add(key).add(author.subject()).add(time.toString());
+            for (var field : fields) digest.add(field.place()).add(field.content());
+            var byline = new ItemContent.Byline(author, null, time, digest.hex());
+            return new Member(key, fields.stream().map(field -> new ItemContent.Part(
+                    field.place(), field.kind(), field.content(), field.links(), byline)).toList(), writers);
         }
 
         public static void field(List<ItemContent.Part> fields, String place, @Nullable Object value) {
@@ -69,7 +79,7 @@ public record ItemMembers(List<Member> members, Optional<Gap> gap) {
             writers.addAll(member.writers());
             for (var field : member.fields()) {
                 fields.add(whole ? new ItemContent.Part(member.key() + ":" + field.place(), field.kind(),
-                        field.content(), field.links()) : field);
+                        field.content(), field.links(), field.byline()) : field);
             }
         }
         return new Content(new ItemContent(address.item(), version, fields), writers, whole ? gap : Optional.empty());

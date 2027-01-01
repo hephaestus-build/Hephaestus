@@ -49,10 +49,10 @@ class GitLabRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
                                     "commits", "Read the commits from base to head, or open one by SHA",
                                     "repository", "Search files at the head commit and open one by path",
                                     "reviews", "Read the visible review decisions in submission order", "discussion", "Search or open a note in a discussion", "checks", "The tested commit and reported test failures"),
-                    Map.of("closes", "Issues this merge request closes", "mentions", "Follow references in the title and description"), Set.of("description", "reviews", "checks", "discussion")),
+                    Map.of("closes", "Issues this merge request closes", "mentions", "Follow references in the title and description"), Set.of("description", "reviews", "checks", "discussion"), Set.of("discussion", "reviews", "commits")),
             GITLAB_WORK_ITEM, new Kind("issue", "Open the issue or follow its closing merge requests.",
                     "Search by title, project or #number.", Map.of("description", "Title and description", "discussion", "Issue notes"),
-                    Map.of("closes", "Merge requests that close this issue", "mentions", "Follow references in the title and description"), Set.of("discussion")));
+                    Map.of("closes", "Merge requests that close this issue", "mentions", "Follow references in the title and description"), Set.of("discussion"), Set.of("discussion")));
     private final GitFiles files;
     private final GitCommits commits;
     private final GitLabSelection selection;

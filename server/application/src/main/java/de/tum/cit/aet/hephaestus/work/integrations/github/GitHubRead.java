@@ -54,14 +54,14 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
                                     "repository", "Search files at the head commit and open one by path",
                                     "reviews", "Read the visible review decisions in submission order",
                                     "discussion", "Search comments or open one issue: or review: member"),
-                            Map.of("closes", "Issues this pull request closes", "mentions", "Follow references in the title and description"), Set.of("description", "reviews", "discussion")),
+                            Map.of("closes", "Issues this pull request closes", "mentions", "Follow references in the title and description"), Set.of("description", "reviews", "discussion"), Set.of("discussion", "reviews", "commits")),
             GITHUB_ISSUE,
                     new Kind(
                             "issue",
                             "Open the issue or follow its closing pull requests.",
                             "Search by title, repository or #number.",
                             Map.of("description", "Title and description", "discussion", "Issue comments"),
-                            Map.of("closes", "Pull requests that close this issue", "mentions", "Follow references in the title and description"), Set.of("discussion")));
+                            Map.of("closes", "Pull requests that close this issue", "mentions", "Follow references in the title and description"), Set.of("discussion"), Set.of("discussion")));
     private final GitFiles files;
     private final GitCommits commits;
     private final GitHubSelection selection;

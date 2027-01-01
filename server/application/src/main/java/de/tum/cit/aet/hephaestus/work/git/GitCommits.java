@@ -39,13 +39,16 @@ public class GitCommits {
 
     public record Range(RepositoryKey key, @Nullable String base, String head) {}
 
-    private Map<String, Set<PersonIdentity>> authors(RepositoryKey key, List<CommitDetails> commits) {
-        var authors = new HashMap<String, Set<PersonIdentity>>();
+    private record Authors(PersonIdentity primary, Set<PersonIdentity> all) {}
+
+    private Map<String, Authors> authors(RepositoryKey key, List<CommitDetails> commits) {
+        var authors = new HashMap<String, Authors>();
+        var contributors = new HashMap<String, Set<PersonIdentity>>();
         var erased = new HashSet<String>();
         jdbc.sql("""
                 SELECT c.sha, c.authored_text_erased OR c.author_erased OR
                       public.person_identity_erased(u.provider_id,CAST(u.native_id AS text),'') AS erased,
-                      u.provider_id,u.native_id
+                      u.provider_id,u.native_id,u.id=c.author_id AS primary_author
                 FROM public.git_commit c
                 JOIN LATERAL (
                     SELECT c.author_id AS user_id UNION
@@ -58,8 +61,12 @@ public class GitCommits {
                 .query((row, index) -> {
                     String sha = row.getString("sha");
                     if (row.getBoolean("erased")) erased.add(sha);
-                    else authors.computeIfAbsent(sha, ignored -> new HashSet<>()).add(
-                            new PersonIdentity(row.getLong("provider_id"), row.getString("native_id"), null));
+                    else {
+                        var writer = new PersonIdentity(row.getLong("provider_id"), row.getString("native_id"), null);
+                        var people = contributors.computeIfAbsent(sha, ignored -> new HashSet<>());
+                        people.add(writer);
+                        if (row.getBoolean("primary_author")) authors.put(sha, new Authors(writer, people));
+                    }
                     return sha;
                 }).list();
         erased.forEach(authors::remove);
@@ -90,7 +97,7 @@ public class GitCommits {
                 incomplete = true;
                 continue;
             }
-            members.add(member(commit, people));
+            members.add(member(commit, people.primary(), people.all()));
         }
         return new ItemMembers(members, incomplete ? Optional.of(Gap.INCOMPLETE) : Optional.empty());
     }
@@ -100,7 +107,7 @@ public class GitCommits {
         private static final long serialVersionUID = 1L;
     }
 
-    static Member member(CommitDetails commit, Set<PersonIdentity> writers) {
+    static Member member(CommitDetails commit, PersonIdentity author, Set<PersonIdentity> writers) {
         var fields = new ArrayList<ItemContent.Part>();
         Member.field(fields, "sha", commit.sha());
         Member.field(fields, "message", commit.rawMessage());
@@ -114,7 +121,7 @@ public class GitCommits {
             Member.field(fields, prefix + "additions", file.additions());
             Member.field(fields, prefix + "deletions", file.deletions());
         }
-        return new Member(commit.sha(), fields, writers);
+        return new Member(commit.sha(), fields, writers).authored(author, commit.authoredAt());
     }
 
     public Answer open(Range range, Address address) {

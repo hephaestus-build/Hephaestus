@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Content;
@@ -102,13 +103,20 @@ class GitPartsTest extends BaseUnitTest {
         var rename = new CommitDetails.FileChange("after", ChangeType.RENAMED, 1, 2, 3, "before");
         var commit = new CommitDetails(sha, "Rename it", null, "A", "a@example.org", Instant.EPOCH,
                 "B", "b@example.org", Instant.EPOCH, 1, 2, 1, List.of(rename), List.of("b".repeat(40)), "Rename it");
-        var members = new ItemMembers(List.of(GitCommits.member(commit, Set.of())), Optional.empty());
+        var writer = new PersonIdentity(1, "7", null);
+        var contributor = new PersonIdentity(1, "8", null);
+        var members = new ItemMembers(List.of(GitCommits.member(commit, writer, Set.of(writer, contributor))), Optional.empty());
         var root = new Address("gitlab.merge_request", "4", "commits", Optional.empty(), Optional.of(sha));
         var all = (Content) members.open(root, root.version());
         assertThat(all.value().parts()).extracting(part -> part.place()).contains(sha + ":file:0:previousPath");
         var found = members.search(new Search(root, "before", new Page(0, 10)), root.version());
         assertThat(found.completeAt()).contains(sha);
         var one = (Content) members.open(found.items().getFirst(), root.version());
+        assertThat(all.writers()).containsExactlyInAnyOrder(writer, contributor);
+        var byline = all.value().parts().getFirst().byline();
+        assertThat(byline).isNotNull();
+        assertThat(java.util.Objects.requireNonNull(byline).writer()).isEqualTo(writer);
+        assertThat(one.value().parts()).allMatch(field -> java.util.Objects.equals(byline, field.byline()));
         assertThat(one.value().parts()).extracting(part -> part.content()).containsExactly(
                 sha, "Rename it", "1", Instant.EPOCH.toString(), "after", "before", "1", "2");
         assertThat(members.open(root.at("different"), root.version())).isEqualTo(Gap.UNAVAILABLE);

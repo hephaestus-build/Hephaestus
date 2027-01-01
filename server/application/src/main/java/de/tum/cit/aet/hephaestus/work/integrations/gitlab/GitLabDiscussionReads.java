@@ -63,7 +63,8 @@ class GitLabDiscussionReads {
                     Member.field(fields, "resolvedAt", dates.resolvedAt());
                 }
                 Member.field(fields, "body", note.body());
-                result.add(new Member(member, fields, Set.of(writer)));
+                result.add(new Member(member, fields, Set.of(writer))
+                        .authored(writer, dates == null ? null : dates.createdAt()));
             }
         }
         if (!before.equals(client.send(GitLabWorkRequests.REVISION, subject))) throw new IllegalStateException("The selected work changed");

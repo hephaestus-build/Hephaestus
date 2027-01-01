@@ -83,6 +83,7 @@ class GitLabReadTest extends BaseUnitTest {
         var client = new Requests.ConnectionClient(OWNER, transport, new GitLabIntegration().reads());
         when(clients.open(OWNER)).thenReturn(client);
         when(selection.one(access, WORK.id(), false)).thenReturn(Optional.of(WORK));
+        when(selection.times(WORK)).thenReturn(java.util.Map.of("note:6", new GitLabSelection.Times(Instant.EPOCH, null)));
         var description = (ItemParts.Content) provider.open(access, WORK.address());
         assertThat(description.value().parts()).extracting(part -> part.place())
                 .containsExactly("title", "body", "state", "createdAt");
@@ -96,7 +97,8 @@ class GitLabReadTest extends BaseUnitTest {
         var root = new ItemParts.Address(WORK.kind(), WORK.id(), "discussion", Optional.empty(), Optional.empty());
         var whole = (ItemParts.Content) provider.open(access, root);
         assertThat(whole.value().parts()).extracting(part -> part.place())
-                .containsExactly("note:6:thread", "note:6:author", "note:6:body");
+                .containsExactly("note:6:thread", "note:6:author", "note:6:createdAt", "note:6:body");
+        assertThat(whole.value().parts()).allMatch(field -> field.byline() != null);
         assertThat(whole.gap()).contains(ItemParts.Gap.INCOMPLETE);
         var matches = provider.query(access, new ItemParts.Search(root, "description", new ItemParts.Page(0, 10)));
         assertThat(matches.items()).hasSize(1);
@@ -104,7 +106,7 @@ class GitLabReadTest extends BaseUnitTest {
         assertThat(member.member()).contains("note:6");
         var content = (ItemParts.Content) provider.open(access, member);
         assertThat(content.writers()).containsExactly(new PersonIdentity(3, "8", null));
-        assertThat(content.value().parts()).extracting(part -> part.place()).containsExactly("thread", "author", "body");
+        assertThat(content.value().parts()).extracting(part -> part.place()).containsExactly("thread", "author", "createdAt", "body");
         assertThat(content.value().parts().getLast().content()).isEqualTo(reply.body());
         when(removals.isRemoved(3, "8", null)).thenReturn(true);
         assertThat(provider.open(access, member)).isEqualTo(ItemParts.Gap.UNAVAILABLE);

@@ -100,6 +100,7 @@ class GitHubReadTest extends BaseUnitTest {
                 ItemKind.GITHUB_PULL_REQUEST, "node", PULL.repository(), PULL.number(), 7, 8, "head", "now", "Fix", "", Set.of(), "OPEN", Instant.EPOCH, null, null, null, "base");
         when(selection.one(access, "44", true)).thenReturn(Optional.of(work));
         when(selection.one(access, "44", false)).thenReturn(Optional.of(work));
+        when(selection.times(work)).thenReturn(java.util.Map.of("review:6", new GitHubSelection.Times(Instant.EPOCH, null)));
         var description = (ItemParts.Content) provider.open(access, work.address());
         assertThat(description.value().parts()).extracting(part -> part.place())
                 .containsExactly("title", "body", "state", "createdAt");
@@ -113,8 +114,9 @@ class GitHubReadTest extends BaseUnitTest {
         var member = new ItemParts.Address(ItemKind.GITHUB_PULL_REQUEST, "44", "discussion",
                 Optional.of("review:6"), Optional.empty());
         var answer = (ItemParts.Content) provider.open(access, member);
-        assertThat(answer.value().parts()).extracting(part -> part.place()).containsExactly("thread", "author", "body");
+        assertThat(answer.value().parts()).extracting(part -> part.place()).containsExactly("thread", "author", "createdAt", "body");
         assertThat(answer.value().parts().getLast().content()).isEqualTo(reply.body());
+        assertThat(answer.value().parts()).allMatch(field -> field.byline() != null);
         assertThat(answer.writers()).containsExactly(new PersonIdentity(3, "7", null));
         var pinned = member.at(answer.value().version());
         assertThat(provider.query(access, new ItemParts.Search(member, "limit", new ItemParts.Page(0, 10))).items())

@@ -254,11 +254,12 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
                     Member.field(fields, "byAuthor", row.getObject("by_author", Boolean.class));
                     if (row.getString("type") != null) Member.field(fields, "bot", "BOT".equals(row.getString("type")));
                     Member.field(fields, "dismissed", row.getBoolean("dismissed"));
-                    Member.field(fields, "submittedAt", instant(row, "submitted_at"));
+                    var submitted = instant(row, "submitted_at");
+                    Member.field(fields, "submittedAt", submitted);
                     Member.field(fields, "observedAt", instant(row, "observed_at"));
                     Member.field(fields, "sha", row.getString("sha"));
                     Member.field(fields, "body", row.getString("body"));
-                    return new Member(row.getString("member"), fields, Set.of(author));
+                    return new Member(row.getString("member"), fields, Set.of(author)).authored(author, submitted);
                 }).list();
         // A current snapshot cannot prove that no earlier decision was withdrawn or deleted.
         return new ItemMembers(reviews.stream().limit(500).toList(), Optional.of(Gap.INCOMPLETE));
