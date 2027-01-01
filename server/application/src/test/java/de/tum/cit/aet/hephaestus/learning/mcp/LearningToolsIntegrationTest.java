@@ -82,26 +82,27 @@ class LearningToolsIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldWriteAPracticeFromItsDraftToItsVersions() {
         answer("create_learning_entry", Map.of("key", "testing", "kind", "COMPETENCY", "name", "Testing"));
-        answer(
+        int first = revision(answer(
                 "create_learning_entry",
-                Map.of("key", "small-tests", "kind", "PRACTICE", "name", "Small", "competencies", List.of("testing")));
-        assertThat(problem("publish_learning_draft", Map.of("key", "small-tests", "expectedRevision", 1))
+                Map.of("key", "small-tests", "kind", "PRACTICE", "name", "Small", "competencies", List.of("testing"))));
+        assertThat(problem("publish_learning_draft", Map.of("key", "small-tests", "expectedRevision", first))
                         .path("status")
                         .asInt())
                 .as("no summary and no page yet")
                 .isEqualTo(400);
 
-        var saved = answer("save_learning_draft", draft("small-tests", 1, "First words", SVG));
-        assertThat(saved.path("draftRevision").asInt()).isEqualTo(2);
-        var published = answer("publish_learning_draft", Map.of("key", "small-tests", "expectedRevision", 2));
+        var saved = answer("save_learning_draft", draft("small-tests", first, "First words", SVG));
+        assertThat(revision(saved)).isGreaterThan(first);
+        var published =
+                answer("publish_learning_draft", Map.of("key", "small-tests", "expectedRevision", revision(saved)));
         assertThat(published.path("state").asString()).isEqualTo("ACTIVE");
         assertThat(published.path("draftRevision").isNull()).isTrue();
         assertThat(published.path("competencies").path(0).asString()).isEqualTo("testing");
 
         // The client changes the words and does not send the drawing again.
-        answer("save_learning_draft", draft("small-tests", null, "Second words", null));
-        answer("save_learning_draft", draft("small-tests", 1, "Third words", null));
-        answer("publish_learning_draft", Map.of("key", "small-tests", "expectedRevision", 2));
+        int second = revision(answer("save_learning_draft", draft("small-tests", null, "Second words", null)));
+        int third = revision(answer("save_learning_draft", draft("small-tests", second, "Third words", null)));
+        answer("publish_learning_draft", Map.of("key", "small-tests", "expectedRevision", third));
         var read = answer("get_learning_entry", Map.of("key", "small-tests"));
         assertThat(read.path("name").asString()).isEqualTo("Third words");
         assertThat(read.path("pictures").path(0).asString()).isEqualTo("a-test.svg");
@@ -292,6 +293,10 @@ class LearningToolsIntegrationTest extends RealAuthIntegrationTest {
         draft.put("page", PAGE);
         draft.put("pictures", List.of(picture));
         return draft;
+    }
+
+    private static int revision(JsonNode entry) {
+        return entry.path("draftRevision").asInt();
     }
 
     private static List<String> keys(JsonNode list) {

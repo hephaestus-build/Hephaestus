@@ -103,8 +103,8 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
         get(at + "/entries/" + TESTS, HttpStatus.NOT_FOUND);
         assertThat(list(at + "/competencies", CompetencyDTO[].class)).isEmpty();
 
-        publish(at, TESTING, 1);
-        publish(at, TESTS, 1);
+        publish(at, TESTING);
+        publish(at, TESTS);
         var saved = saveDraft(at, TESTS, null, words("Second words"));
         var read = read(at + "/entries/" + TESTS, LearningEntryDTO.class);
         assertThat(read.name()).isEqualTo("First words");
@@ -127,26 +127,49 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldRefuseToSaveOrPublishADraftThatSomebodyElseChanged() {
         var at = learning("learn-stale");
         create(at, material(TESTS, "First words"));
-        saveDraft(at, TESTS, 1, words("Theirs"));
+        int seen = revision(at, TESTS);
+        int theirs = saveDraft(at, TESTS, seen, words("Theirs")).revision();
         var draft = at + "/entries/" + TESTS + "/draft";
 
-        conflict(HttpMethod.PUT, draft, new SaveLearningDraftRequestDTO(1, words("Mine")))
+        conflict(HttpMethod.PUT, draft, new SaveLearningDraftRequestDTO(seen, words("Mine")))
                 .jsonPath("$.reason")
                 .isEqualTo("CHANGED")
                 .jsonPath("$.updatedBy")
                 .isNotEmpty();
         conflict(HttpMethod.PUT, draft, new SaveLearningDraftRequestDTO(null, words("Mine")));
-        conflict(HttpMethod.POST, draft + "/publish", new PublishLearningDraftRequestDTO(1));
-        conflict(HttpMethod.DELETE, draft + "?revision=1", null);
+        conflict(HttpMethod.POST, draft + "/publish", new PublishLearningDraftRequestDTO(seen));
+        conflict(HttpMethod.DELETE, draft + "?revision=" + seen, null);
         assertThat(read(draft, LearningDraftDTO.class).name()).isEqualTo("Theirs");
 
         // The answer got lost, and the browser sends the same save again.
-        assertThat(saveDraft(at, TESTS, 1, words("Theirs")).revision()).isEqualTo(2);
+        assertThat(saveDraft(at, TESTS, seen, words("Theirs")).revision()).isEqualTo(theirs);
 
-        publish(at, TESTS, 2);
-        conflict(HttpMethod.PUT, draft, new SaveLearningDraftRequestDTO(2, words("Mine")))
+        publish(at, TESTS, theirs);
+        conflict(HttpMethod.PUT, draft, new SaveLearningDraftRequestDTO(theirs, words("Mine")))
                 .jsonPath("$.reason")
                 .isEqualTo("GONE");
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldNotTakeAnOldPageForTheDraftThatReplacedItsOwn() {
+        var at = learning("learn-replaced");
+        var draft = at + "/entries/" + TESTS + "/draft";
+        create(at, material(TESTS, "First words"));
+        int deleted = revision(at, TESTS);
+        send(HttpMethod.DELETE, at + "/entries/" + TESTS, null, HttpStatus.NO_CONTENT);
+        create(at, material(TESTS, "Another entry"));
+        conflict(HttpMethod.PUT, draft, new SaveLearningDraftRequestDTO(deleted, words("From an old page")));
+
+        publish(at, TESTS);
+        int discarded = saveDraft(at, TESTS, null, words("Discarded")).revision();
+        send(HttpMethod.DELETE, draft + "?revision=" + discarded, null, HttpStatus.NO_CONTENT);
+        saveDraft(at, TESTS, null, words("Theirs"));
+
+        conflict(HttpMethod.PUT, draft, new SaveLearningDraftRequestDTO(discarded, words("From an old page")));
+        conflict(HttpMethod.POST, draft + "/publish", new PublishLearningDraftRequestDTO(discarded));
+        conflict(HttpMethod.DELETE, draft + "?revision=" + discarded, null);
+        assertThat(read(draft, LearningDraftDTO.class).name()).isEqualTo("Theirs");
     }
 
     @Test
@@ -154,15 +177,21 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldRefuseToPublishAnUnfinishedPage() {
         var at = learning("learn-rules");
         create(at, material(TESTS, "Small tests"));
-        saveDraft(at, TESTS, 1, new LearningContentDTO("Small tests", "", null, List.of()));
+        int unfinished = saveDraft(
+                        at, TESTS, revision(at, TESTS), new LearningContentDTO("Small tests", "", null, List.of()))
+                .revision();
 
         send(
                 HttpMethod.POST,
                 at + "/entries/" + TESTS + "/draft/publish",
-                new PublishLearningDraftRequestDTO(2),
+                new PublishLearningDraftRequestDTO(unfinished),
                 HttpStatus.BAD_REQUEST);
         // Without another version, the entry itself goes.
-        send(HttpMethod.DELETE, at + "/entries/" + TESTS + "/draft?revision=2", null, HttpStatus.BAD_REQUEST);
+        send(
+                HttpMethod.DELETE,
+                at + "/entries/" + TESTS + "/draft?revision=" + unfinished,
+                null,
+                HttpStatus.BAD_REQUEST);
         send(HttpMethod.DELETE, at + "/entries/" + TESTS, null, HttpStatus.NO_CONTENT);
         assertThat(list(at + "/entries", ManagedLearningEntryDTO[].class)).isEmpty();
     }
@@ -173,8 +202,8 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var at = learning("learn-archive");
         create(at, competency(TESTING));
         create(at, material(TESTS, "Small tests", TESTING));
-        publish(at, TESTING, 1);
-        publish(at, TESTS, 1);
+        publish(at, TESTING);
+        publish(at, TESTS);
 
         state(at, TESTING, LearningState.ARCHIVED);
         assertThat(list(at + "/competencies", CompetencyDTO[].class)).isEmpty();
@@ -202,8 +231,8 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
         create(at, competency(TESTING));
         create(at, material(TESTS, "Small tests", TESTING));
         create(at, material("never-published", "A draft"));
-        publish(at, TESTING, 1);
-        publish(at, TESTS, 1);
+        publish(at, TESTING);
+        publish(at, TESTS);
         state(at, TESTS, LearningState.ARCHIVED);
         long id = Objects.requireNonNull(workspace.getId());
 
@@ -235,7 +264,7 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
         create(at, competency("reviewing"));
         create(at, material("first", "First", TESTING));
         create(at, material("second", "Second", TESTING));
-        for (var key : List.of(TESTING, "reviewing", "first", "second")) publish(at, key, 1);
+        for (var key : List.of(TESTING, "reviewing", "first", "second")) publish(at, key);
 
         var order = at + "/competencies/order";
         var turned = new ChangeKeysRequestDTO(List.of(TESTING, "reviewing"), List.of("reviewing", TESTING));
@@ -276,7 +305,7 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var one = learning("learn-one");
         var two = slugPath("learn-two", persistUser("learn-two-owner"));
         create(one, material(TESTS, "Of the first"));
-        publish(one, TESTS, 1);
+        publish(one, TESTS);
 
         get(two + "/entries/" + TESTS, HttpStatus.NOT_FOUND);
         create(two, material(TESTS, "Of the second"));
@@ -456,7 +485,7 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(read(at + "/entries/" + key + "/draft", LearningDraftDTO.class)
                         .name())
                 .isEqualTo("Our next words");
-        publish(at, key, 1);
+        publish(at, key);
         assertThat(list(at + "/entries/" + key + "/versions", LearningVersionDTO[].class)
                         .getFirst())
                 .satisfies(version -> {
@@ -593,6 +622,14 @@ class LearningIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .expectBody(LearningDraftDTO.class)
                 .returnResult()
                 .getResponseBody());
+    }
+
+    private int revision(String at, String key) {
+        return read(at + "/entries/" + key + "/draft", LearningDraftDTO.class).revision();
+    }
+
+    private void publish(String at, String key) {
+        publish(at, key, revision(at, key));
     }
 
     private void publish(String at, String key, int revision) {

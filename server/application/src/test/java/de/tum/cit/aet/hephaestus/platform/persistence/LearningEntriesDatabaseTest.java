@@ -45,11 +45,13 @@ class LearningEntriesDatabaseTest {
         second draft             | INSERT INTO learning_entry_version(workspace_id,learning_entry_id,number,name,summary) VALUES (979801,2,3,'P','s')            | uk_learning_entry_version_draft
         number twice             | INSERT INTO learning_entry_version(workspace_id,learning_entry_id,number,name,summary,published_at) VALUES (979801,2,1,'P','s',now()) | uk_learning_entry_version_number
         version of another workspace | INSERT INTO learning_entry_version(workspace_id,learning_entry_id,number,name,summary) VALUES (979801,4,1,'P','s')        | fk_learning_entry_version_entry
-        blank page               | UPDATE learning_entry_version SET page=' ',revision=2 WHERE id=13                                                             | learning_entry_version_page_check
-        published text changes   | UPDATE learning_entry_version SET page='Other',revision=2 WHERE id=12                                                         | a published version stays as it is
+        blank page               | UPDATE learning_entry_version SET page=' ',revision=nextval('learning_draft_revision_seq') WHERE id=13                                                             | learning_entry_version_page_check
+        published text changes   | UPDATE learning_entry_version SET page='Other',revision=nextval('learning_draft_revision_seq') WHERE id=12                                                         | a published version stays as it is
         published text goes      | DELETE FROM learning_entry_version WHERE id=12                                                                                | a published version stays as it is
         published text gets an author | UPDATE learning_entry_version SET created_by_id=979805 WHERE id=12                                                        | a published version stays as it is
-        save without a count     | UPDATE learning_entry_version SET page='Other' WHERE id=13                                                                    | a save of a draft counts its revision
+        save without a revision  | UPDATE learning_entry_version SET page='Other' WHERE id=13                                                                    | a save of a draft needs a new revision
+        catalog change of a workspace | INSERT INTO config_audit_event(workspace_id,actor_kind,entity_type,entity_id,action,changed_keys) VALUES (979801,'SYSTEM','LEARNING_CATALOG_ENTRY','testing','CREATED','{}') | ck_config_audit_event_scope
+        entry change of no workspace | INSERT INTO config_audit_event(actor_kind,entity_type,entity_id,action,changed_keys) VALUES ('SYSTEM','LEARNING_ENTRY','1','CREATED','{}') | ck_config_audit_event_scope
         picture of a published text | INSERT INTO learning_entry_picture(workspace_id,learning_entry_version_id,file_name,svg) VALUES (979801,12,'b.svg','<svg/>') | a published version stays as it is
         picture moves            | UPDATE learning_entry_picture SET learning_entry_version_id=12 WHERE learning_entry_version_id=13                             | a picture stays with its version
         catalog entry without a text | INSERT INTO learning_catalog_entry(key,kind,base) VALUES ('testing','COMPETENCY','{}')                                     | ck_learning_catalog_entry_changed
@@ -74,9 +76,9 @@ class LearningEntriesDatabaseTest {
             VALUES (979801,3,2,'PRACTICE',0);
             INSERT INTO learning_entry_version(id,workspace_id,learning_entry_id,number,name,summary,page,from_catalog)
             VALUES (14,979801,2,3,'Small change','Keep it small.','From the catalog',true);
-            UPDATE learning_entry_version SET published_at=now(),revision=revision+1 WHERE id=14;
-            UPDATE learning_entry_version SET page='Second',revision=revision+1 WHERE id=13;
-            UPDATE learning_entry_version SET published_at=now(),revision=revision+1 WHERE id=13;
+            UPDATE learning_entry_version SET published_at=now(),revision=nextval('learning_draft_revision_seq') WHERE id=14;
+            UPDATE learning_entry_version SET page='Second',revision=nextval('learning_draft_revision_seq') WHERE id=13;
+            UPDATE learning_entry_version SET published_at=now(),revision=nextval('learning_draft_revision_seq') WHERE id=13;
             UPDATE learning_entry SET current_version_id=13 WHERE id=2
             """);
         assertThat(PracticeDatabase.column(

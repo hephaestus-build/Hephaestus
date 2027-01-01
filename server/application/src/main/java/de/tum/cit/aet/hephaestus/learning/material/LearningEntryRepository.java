@@ -196,7 +196,8 @@ public class LearningEntryRepository {
     public void saveDraft(long workspace, long version, LearningContentDTO content, @Nullable Long account) {
         jdbc.sql("""
                 UPDATE public.learning_entry_version SET name=:name,summary=:summary,page=:page,updated_by_id=:account,
-                    updated_at=now(),revision=revision+1 WHERE workspace_id=:workspace AND id=:version
+                    updated_at=now(),revision=nextval('public.learning_draft_revision_seq')
+                WHERE workspace_id=:workspace AND id=:version
                 """)
                 .param("workspace", workspace)
                 .param("version", version)
@@ -236,7 +237,8 @@ public class LearningEntryRepository {
     /** From now on the version stays as it is. It gets the newest number, also if others came after the draft. */
     public void publish(long workspace, long version) {
         jdbc.sql("""
-                UPDATE public.learning_entry_version v SET published_at=now(),revision=revision+1,
+                UPDATE public.learning_entry_version v SET published_at=now(),
+                    revision=nextval('public.learning_draft_revision_seq'),
                     number=greatest(v.number,(SELECT max(o.number)+1 FROM public.learning_entry_version o
                         WHERE o.workspace_id=v.workspace_id AND o.learning_entry_id=v.learning_entry_id AND o.id<>v.id))
                 WHERE v.workspace_id=:workspace AND v.id=:version

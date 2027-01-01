@@ -8,7 +8,7 @@ import org.jspecify.annotations.Nullable;
 
 @JsonInclude(JsonInclude.Include.ALWAYS)
 public record LearningDraftInfoDTO(
-        @Schema(description = "Counts the saves of the draft. Send it with the next save")
+        @Schema(description = "Names this save of the draft. No other save has it. Send it with the next save")
         int revision,
 
         Instant updatedAt,
