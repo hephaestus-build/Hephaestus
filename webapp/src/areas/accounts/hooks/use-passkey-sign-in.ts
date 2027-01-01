@@ -5,7 +5,7 @@ import type { SignInButtonsProps } from "@/areas/accounts/signin/SignInButtons";
 import { problemStatusOf } from "@/lib/problem-detail";
 
 /** Every page loads this hook, so the prompt and its schemas stay out of it until a passkey button shows. */
-const loadPrompt = async () => import("@/areas/accounts/lib/passkey-sign-in");
+const loadPrompt = async () => import("@/areas/accounts/signin/hooks/passkey-sign-in");
 
 async function signIn(returnTo: string | undefined, signal: AbortSignal) {
 	try {

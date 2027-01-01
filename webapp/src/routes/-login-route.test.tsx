@@ -5,7 +5,7 @@ import { HttpResponse, http } from "msw";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as passkeySupport from "@/areas/accounts/lib/passkey-support";
-import * as passkeys from "@/areas/accounts/lib/passkeys";
+import * as passkeys from "@/areas/accounts/signin/passkeys";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { unauthenticatedUser } from "@/mocks/handlers";

@@ -1,5 +1,5 @@
+import { usePasskeySettings } from "@/areas/accounts/account/hooks/use-passkey-settings";
 import { PasskeySettings } from "@/areas/accounts/account/settings/PasskeySettings";
-import { usePasskeySettings } from "@/areas/accounts/hooks/use-passkey-settings";
 import { useSessions } from "@/areas/accounts/sessions/hooks/use-sessions";
 import { SessionsSection } from "@/areas/accounts/sessions/SessionsSection";
 import { RecentSignInConfirmAccess } from "./RecentSignInConfirmAccess";

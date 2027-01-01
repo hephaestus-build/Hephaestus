@@ -18,7 +18,7 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import { releaseResearchDataset } from "@/api/sdk.gen";
 import type { AdminWorkspaceView, ResearchDays } from "@/api/types.gen";
-import { usePasskeySettings } from "@/areas/accounts/hooks/use-passkey-settings";
+import { usePasskeySettings } from "@/areas/accounts/account/hooks/use-passkey-settings";
 import type { InstanceResearchDisclosureListState } from "@/areas/evaluation/studies/admin/InstanceResearchDisclosureList";
 import {
 	InstanceResearchPage,

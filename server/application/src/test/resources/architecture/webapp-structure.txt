@@ -1,14 +1,9 @@
 # debt: shrink-only
 # Remove a line when its area takes the file or removes the import.
 areas/accounts/hooks/use-login-navigation.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/accounts/hooks/use-passkey-settings.test.tsx has no area part | Move this file into its feature when the area takes its route logic.
-areas/accounts/hooks/use-passkey-settings.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/accounts/hooks/use-passkey-settings.ts imports app/access/use-confirm-access.ts | Pass the shell dependency from the route.
 areas/accounts/hooks/use-passkey-sign-in.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/accounts/hooks/use-sign-in-providers.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/accounts/lib/passkey-sign-in.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/accounts/lib/passkey-support.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/accounts/lib/passkeys.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/ai/lib/admin-llm-model-save.test.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/ai/lib/admin-llm-model-save.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/ai/lib/llm-api-protocol-labels.test.ts has no area part | Move this file into its feature when the area takes its route logic.
@@ -203,7 +198,6 @@ areas/reviews/vocabulary/withholding-defs.test.ts has no area part | Move this f
 areas/reviews/vocabulary/withholding-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
 components/icons/ai-connection-platform-logos.ts imports api/types.gen.ts | Give the shared component its own props.
 components/icons/ai-model-brand-logos.ts imports api/types.gen.ts | Give the shared component its own props.
-components/patterns/access/SignInProviderButton.tsx imports api/types.gen.ts | Give the shared component its own props.
 components/patterns/content/ContributorGrid.tsx imports api/types.gen.ts | Give the shared component its own props.
 components/patterns/content/ContributorGrid.tsx imports domain/people/avatar.ts | Separate the product rule from the shared helper.
 components/patterns/details/LineTabsRail.tsx imports domain/navigation/navigation-labels.ts | Separate the product rule from the shared helper.

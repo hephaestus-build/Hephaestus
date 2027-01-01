@@ -8,7 +8,7 @@ import {
 	refuseMcpConsentRequestMutation,
 } from "@/api/@tanstack/react-query.gen";
 import { useConfirmAccess } from "@/app/access/use-confirm-access";
-import { usePasskeySettings } from "@/areas/accounts/hooks/use-passkey-settings";
+import { usePasskeySettings } from "@/areas/accounts/account/hooks/use-passkey-settings";
 import {
 	type McpAuthorizationError,
 	McpConsentPage,

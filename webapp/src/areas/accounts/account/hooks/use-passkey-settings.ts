@@ -21,10 +21,14 @@ import {
 	updatePasskeyProtection,
 	verifyPasskey,
 } from "@/api/sdk.gen";
-import { useConfirmAccess } from "@/app/access/use-confirm-access";
 import { passkeyPromptCanceled, passkeysSupported } from "@/areas/accounts/lib/passkey-support";
-import { assertPasskey, createPasskey, defaultPasskeyLabel } from "@/areas/accounts/lib/passkeys";
+import {
+	assertPasskey,
+	createPasskey,
+	defaultPasskeyLabel,
+} from "@/areas/accounts/signin/passkeys";
 import type { ConfirmAccessDialogProps } from "@/components/patterns/access/ConfirmAccessDialog";
+import { signInChoice } from "@/domain/integrations/login";
 import {
 	isProblemType,
 	problemIsRetryable,
@@ -34,6 +38,7 @@ import {
 } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 import { withSessionLock } from "@/runtime/auth/session-lock";
+import { useRecentSignIn } from "@/runtime/auth/use-recent-sign-in";
 
 import type {
 	PasskeyAction,
@@ -84,7 +89,7 @@ export function usePasskeySettings({
 } = {}) {
 	const queryClient = useQueryClient();
 	const [challenge, setChallenge] = useState<StepUpChallenge>();
-	const confirmation = useConfirmAccess(challenge !== undefined, signInReturnTo);
+	const confirmation = useRecentSignIn(challenge !== undefined, signInChoice, signInReturnTo);
 	const options = getPasskeyStatusOptions();
 	const status = useQuery(options);
 	useQueryReadRefusal(options.queryKey, status.isError, status.error);

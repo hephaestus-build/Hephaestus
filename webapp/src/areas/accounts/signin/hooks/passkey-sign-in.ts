@@ -1,5 +1,5 @@
 import { getPasskeySignInOptions, signInWithPasskey } from "@/api/sdk.gen";
-import { assertPasskey } from "@/areas/accounts/lib/passkeys";
+import { assertPasskey } from "@/areas/accounts/signin/passkeys";
 import { safeReturnTo } from "@/runtime/auth/return-to";
 import { withSessionLock } from "@/runtime/auth/session-lock";
 
