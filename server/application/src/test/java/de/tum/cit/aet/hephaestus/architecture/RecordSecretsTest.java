@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.ai.catalog.LlmProbeTarget;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceConnectionTokenRequestDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateProperties;
+import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.integrations.WebhookRoutingProperties;
 import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSignatureVerifier.WebhookRequest;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.webhook.GitHubWebhookProperties;
@@ -16,6 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.Slack
 import de.tum.cit.aet.hephaestus.platform.security.SecurityProperties;
 import java.lang.reflect.RecordComponent;
 import java.net.URI;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -65,7 +67,8 @@ class RecordSecretsTest extends HephaestusArchitectureTest {
             "PasskeyController$VerifyPasskeyRequestDTO.credentialJson",
             "PasskeyService$PasskeyRecoveryCodesDTO.codes",
             "SignedState.value",
-            "TokenRenewal$Token.value");
+            "TokenRenewal$Token.credential",
+            "TokenRenewal$Renewal$Renewed.credential");
 
     static Stream<Class<?>> recordsWithASecret() {
         return classes.stream()
@@ -145,6 +148,8 @@ class RecordSecretsTest extends HephaestusArchitectureTest {
         if (type == int.class) return 100;
         if (type == Integer.class) return 2;
         if (type == long.class) return 1L;
+        if (type == Instant.class) return Instant.EPOCH;
+        if (type == CredentialBundle.AccessToken.class) return new CredentialBundle.BearerToken(text, Instant.EPOCH);
         if (type == UUID.class) return new UUID(0, 1);
         if (type == URI.class) return URI.create("http://localhost" + (isSecret(component) ? "/" + text : ""));
         return null;

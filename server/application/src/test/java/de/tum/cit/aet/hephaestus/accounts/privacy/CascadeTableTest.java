@@ -260,7 +260,7 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeDependent.PRACTICE_CHECK,
                     Action.ERASE,
                     List.of("accounts.privacy.AccountErasureIntegrationTest"
-                            + "#shouldEraseNotMetResultsAndTheirProblemsWithoutTouchingAnotherPersonsResult"),
+                            + "#shouldEraseNotMetResultsAndTheirProblemsWithoutTouchingAnotherPersonsCheck"),
                     "The person's own results go with their problems and their feedback."
                             + " Another person's result loses the proof that names the person."),
             new Cell(
