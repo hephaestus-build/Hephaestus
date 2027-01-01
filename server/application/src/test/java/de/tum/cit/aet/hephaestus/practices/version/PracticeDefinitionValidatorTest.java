@@ -63,7 +63,7 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
     void acceptsACommentOrThePrivatePageWhenThePracticePrefersAPlace() {
         var definition = DefinitionTestFixtures.definition();
         var kind = new PracticeKind("change");
-        var nativeKind = descriptor.kind();
+        var nativeKind = new ItemKind(ItemKind.GITHUB_PULL_REQUEST);
         var selected = mock(WorkDeclarations.Declaration.class);
         when(sources.connected(10L)).thenReturn(List.of(selected));
         when(selected.kind()).thenReturn(nativeKind);
