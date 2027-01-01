@@ -50,6 +50,13 @@ public class ItemRelations {
                         .toList());
     }
 
+    @Transactional
+    public void clear(long workspace, long connection, long item, String part) {
+        rows.lockLinks(workspace);
+        rows.identify(workspace, connection, item, List.of());
+        rows.clear(workspace, connection, item, part);
+    }
+
     /** Parse text under its own origin. Links may resolve on other connections of the same workspace. */
     @Transactional
     public void mentions(Authorized reader, Address source, ItemContent content, List<URI> own, boolean imported) {

@@ -24,6 +24,11 @@ public class ItemMentions {
     private final ObjectProvider<ItemReaders> readers;
     private final ItemRelations relations;
 
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void clear(ItemRef item, String part) {
+        relations.clear(item.workspaceId(), Objects.requireNonNull(item.connectionId()), item.itemId(), part);
+    }
+
     /** Supply the current native links and a complete projection from the provider's write transaction. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void stored(ItemRef item, String part, String version, List<URI> own, Map<String, String> places) {

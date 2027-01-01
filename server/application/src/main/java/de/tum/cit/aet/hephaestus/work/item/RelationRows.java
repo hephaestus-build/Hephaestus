@@ -99,6 +99,14 @@ class RelationRows {
             """).params(workspace, key).query(Long.class).optional();
     }
 
+    @Transactional(propagation = Propagation.MANDATORY)
+    void clear(long workspace, long connection, long item, String part) {
+        jdbc.sql("""
+            DELETE FROM item_relation WHERE workspace_id=? AND connection_id=? AND from_item_id=?
+                AND from_part=? AND kind='mentions'
+            """).params(workspace, connection, item, part).update();
+    }
+
     record Pending(Destination target, String sourcePlace) {}
 
     @Transactional(propagation = Propagation.MANDATORY)
