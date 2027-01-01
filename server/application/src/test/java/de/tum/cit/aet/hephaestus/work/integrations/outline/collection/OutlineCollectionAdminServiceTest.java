@@ -16,7 +16,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.NativeId;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
@@ -139,8 +138,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
                 syncRuns,
                 eventPublisher,
                 journal,
-                mock(OutlineMembershipRepository.class),
-                mock(OwnerScope.class));
+                mock(OutlineMembershipRepository.class));
     }
 
     private OutlineCollection registeredRow(MirrorState state, SyncStatus syncStatus) {

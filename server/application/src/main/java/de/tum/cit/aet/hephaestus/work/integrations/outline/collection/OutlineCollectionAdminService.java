@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.work.integrations.outline.collection;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.NativeId;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
@@ -60,7 +59,6 @@ import org.springframework.web.server.ResponseStatusException;
  * the wire.
  */
 @Service
-@OwnerScope.StoredOwnerOperation
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)
 @RequiredArgsConstructor
@@ -82,7 +80,6 @@ public class OutlineCollectionAdminService {
 
     private final PrivacyJournal journal;
     private final OutlineMembershipRepository memberships;
-    private final OwnerScope owners;
 
     private Access require(long workspaceId, long connectionId) {
         return access.access(workspaceId, connectionId)
@@ -127,7 +124,6 @@ public class OutlineCollectionAdminService {
         if (rows.isEmpty()) return;
         // The provider read must finish outside the transaction. Admission and the insert share a lifecycle lock.
         transactions.executeWithoutResult(status -> {
-            owners.keepWorkspaceJob(grant.workspaceId());
             if (!locks.share(grant.workspaceId(), ConnectionFencingToken.from(grant.grant())))
                 throw new ConnectionEndedException(grant.workspaceId());
             collectionRepository.saveAll(rows);
