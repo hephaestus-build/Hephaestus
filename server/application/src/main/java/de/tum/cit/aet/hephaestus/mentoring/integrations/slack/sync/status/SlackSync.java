@@ -85,10 +85,8 @@ public class SlackSync implements IntegrationSync<Void, Void> {
             metadata.refreshWorkspace(ref, handle.startedAt(), cancelled);
             if (cancelled.getAsBoolean()) return;
         }
-        if (!waiting) {
-            members.readWorkspace(ref, cancelled);
-            if (cancelled.getAsBoolean()) return;
-        }
+        members.readWorkspace(ref, cancelled);
+        if (cancelled.getAsBoolean()) return;
         WorkspaceSyncSummary summary = history.syncWorkspace(ref, cancelled, handle.startedAt(), waiting);
         handle.progress(summary.synced() + summary.skipped(), summary.channels(), progressDetail(summary));
         if (summary.failed() > 0 || summary.budgetExhausted()) {

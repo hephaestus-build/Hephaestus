@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -17,7 +16,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion.Outcome
 import de.tum.cit.aet.hephaestus.actions.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.actions.action.ActionResult;
 import de.tum.cit.aet.hephaestus.actions.action.ActionRevisions;
-import de.tum.cit.aet.hephaestus.actions.action.ActionState;
 import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys.SlackKind;
@@ -53,7 +51,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
@@ -65,7 +62,6 @@ class SlackReplyRemovalTest extends BaseUnitTest {
     private static final long WORKSPACE = 7L;
     private static final UUID QUESTION = UUID.fromString("0f8fad5b-d9cb-469f-a165-70867728950e");
     private static final String KEY = "slack:v1:" + "a".repeat(40);
-    private static final String ANSWER_KEY = "slack:v1:" + "b".repeat(40);
     private static final String TS = "1798098000.000100";
     private static final String LATER = "1798098001.000200";
     private static final String FROZEN = "slack:T1/D9/" + TS + "?question=" + QUESTION + "&dm=unrecorded";
@@ -94,7 +90,6 @@ class SlackReplyRemovalTest extends BaseUnitTest {
                         new SlackReplyRemoval(
                                 beans.getBeanProvider(SlackReplyDeletion.class),
                                 beans.getBeanProvider(SlackMessageService.class),
-                                beans.getBeanProvider(SlackNoticeActions.class),
                                 teams,
                                 erasures,
                                 meters),
@@ -231,44 +226,6 @@ class SlackReplyRemovalTest extends BaseUnitTest {
                                 ? new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED)
                                 : new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
         verifyNoInteractions(client, port);
-    }
-
-    /** The answer of a personal session has its own row, so the removal asks there first. */
-    private ActionResult afterTheAnswer(ActionState state, @Nullable String ts) {
-        var notices = mock(SlackNoticeActions.class);
-        when(notices.deletedAnswer(WORKSPACE, QUESTION, new Removal("T1", "D9", "90.1", "100.1", null, DELETED)))
-                .thenReturn(Optional.of(new SlackNoticeActions.DeletedAnswer(state, ts, ANSWER_KEY)));
-        return attempt(adapter(Map.of("deletion", port, "slack", client, "notices", notices)), null);
-    }
-
-    @ParameterizedTest
-    @EnumSource(names = {"ADMITTED", "EXECUTING"})
-    void shouldWaitForTheEndOfAnAnswerThatCanStillReachSlack(ActionState running) {
-        assertThat(afterTheAnswer(running, null)).isEqualTo(new ActionResult.Defer(SlackMessageAdapter.REREAD));
-        verifyNoInteractions(client, port);
-    }
-
-    @Test
-    void shouldDeleteAnAnswerWhoseEndGaveItsTimestampAndLookForNoneThatWasNeverSent() {
-        slackAnswers(TS, new Outcome.Deleted());
-
-        assertThat(afterTheAnswer(ActionState.DONE, TS)).isEqualTo(new ActionResult.Done(null));
-        verify(port).delete(anyLong(), any(), any());
-        assertThat(afterTheAnswer(ActionState.CANCELLED, null)).isEqualTo(new ActionResult.Done(null));
-        verifyNoInteractions(client);
-    }
-
-    @Test
-    void shouldLookForAnUnconfirmedAnswerByTheKeyThatItCarries() {
-        when(client.readOwnMessages(any(), any(), any())).thenAnswer(invocation -> {
-            Predicate<Message> isTheAnswer = invocation.getArgument(2);
-            assertThat(isTheAnswer).accepts(reply(ANSWER_KEY)).rejects(reply(KEY));
-            return new Matches(List.of(TS), false);
-        });
-        slackAnswers(TS, new Outcome.Deleted());
-
-        assertThat(afterTheAnswer(ActionState.UNCERTAIN, null)).isEqualTo(new ActionResult.Done(null));
-        verify(port).delete(anyLong(), any(), any());
     }
 
     private static Message reply(String key) {

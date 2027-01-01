@@ -17,9 +17,9 @@ import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelJoinActions;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackDirectMessageGrants;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackPersonalContextGrantRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -56,7 +56,7 @@ class SlackDataEraserTest extends BaseUnitTest {
     private StoredEvents events;
 
     @Mock
-    private SlackPersonalContextGrantRepository personalContext;
+    private SlackDirectMessageGrants directMessage;
 
     @InjectMocks
     private SlackDataEraser eraser;
@@ -80,7 +80,7 @@ class SlackDataEraserTest extends BaseUnitTest {
         // Consent registrations (per-channel) are cleared. Each person's own choice stays.
         verify(slackMonitoredChannelRepository).deleteByWorkspaceId(42L);
         // The personal's intake rows of the workspace, of every account.
-        verify(personalContext).deleteByWorkspaceId(42L);
+        verify(directMessage).deleteByWorkspaceId(42L);
     }
 
     /**

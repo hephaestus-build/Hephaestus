@@ -74,6 +74,9 @@ class ItemNews {
 
     private @Nullable Instant decidedAt;
 
+    @Column(length = 64)
+    private @Nullable String refusedReplyCall;
+
     void route(UUID deliveryId, SessionDeliveries.Input delivery) {
         this.deliveryId = deliveryId;
         this.delivery = delivery;

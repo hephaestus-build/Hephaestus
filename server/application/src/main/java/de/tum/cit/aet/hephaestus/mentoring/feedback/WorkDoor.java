@@ -312,8 +312,8 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
     }
 
     @Override
-    public Optional<Current> current(long workspaceId, long itemId, Optional<String> thread) {
-        return comments.current(workspaceId, itemId, thread);
+    public Optional<Current> current(long workspaceId, long itemId, Optional<String> thread, String text, String call) {
+        return comments.current(workspaceId, itemId, thread, text, call);
     }
 
     @Override

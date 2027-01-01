@@ -91,13 +91,31 @@ function requestOf(raw: string) {
 	const last =
 		JSON.stringify(messages.at(question) ?? "").includes("Try until done.") &&
 		messages.slice(question).filter((m) => m.role === "tool").length === questionRequests - 2;
-	if (names !== (last ? "end" : "end,find,follow,open,practices,search")) {
+	const repair = JSON.stringify(messages.at(question)).includes("Your answer was refused");
+	if (names !== (last || repair ? "end" : "end,find,follow,open,practices,search")) {
 		throw new Error("Wrong tools for an addressed question");
 	}
 	if (last && !JSON.stringify(messages.at(-1)).includes("Final request.")) {
 		throw new Error("Missing final request");
 	}
 	return { messages, last };
+}
+function repairAnswer(content: string, messages: unknown[]) {
+	if (content.includes("Final request.")) {
+		const request = JSON.stringify(messages.at(-2));
+		if (request.includes("Your answer was refused")) {
+			if (
+				request.includes("notAllowed") &&
+				request.includes("Readers cannot open https://notes.invalid/private")
+			) {
+				return { words: "The build passed." };
+			}
+			if (request.includes("stale")) {
+				return { words: "The work changed." };
+			}
+			throw new Error("Missing refusal reason");
+		}
+	}
 }
 function answer(raw: string, image: typeof png) {
 	const { messages, last } = requestOf(raw);
@@ -109,7 +127,17 @@ function answer(raw: string, image: typeof png) {
 	}
 	const latest = messages.findLast((m) => m.role === "user");
 	const content = JSON.stringify(latest);
+	const repair = repairAnswer(content, messages);
+	if (repair !== undefined) {
+		return repair;
+	}
 	checkFeedback(raw, content);
+	if (content.includes("Where is the build?")) {
+		return { words: "See [this build](https://notes.invalid/private)." };
+	}
+	if (content.includes("Has the work changed?")) {
+		return { words: "The work has changed." };
+	}
 	if (content.includes("Try until done.")) {
 		return { words: " " };
 	}
@@ -216,6 +244,8 @@ async function open(env: Env, key: string, body: z.infer<typeof call>["body"]) {
 		"stop-send": "Stop before sending.",
 		"remove-copy": "Stop before sending.",
 		image: "Check the image.",
+		privateLink: "Where is the build?",
+		stale: "Has the work changed?",
 		empty: "Why is this empty?",
 		repeated: "Try until done.",
 		silent: "No answer needed.",
@@ -434,6 +464,21 @@ const worker = {
 				}
 				await record(env, "done", key, { id: body.id, turn: z.uuid().parse(body.turn) });
 				return ok({ recorded: true });
+			}
+			const { text } = z.object({ text: z.string() }).parse(body.request);
+			if (text.includes("notes.invalid/private") || text.startsWith("The work ")) {
+				await receiver.record("refused", key, JSON.stringify(body.request));
+				return ok(
+					text.startsWith("The work ")
+						? { ok: false, reason: "stale", n: 4, news: [] }
+						: {
+								ok: false,
+								reason: "notAllowed",
+								why: "Readers cannot open https://notes.invalid/private",
+								n: 3,
+								news: [],
+							},
+				);
 			}
 			await record(env, "reply", key, body.request);
 			return ok({ ok: true });

@@ -122,11 +122,7 @@ public class SlackParticipantConsentService {
         // After every decision and before the messages, as a handler takes them: the erasure below then finds what an
         // open step stored.
         channelEvents.endWaiting(workspaceId, slackTeamId, withdrawn);
-        members.removePeople(
-                workspaceId,
-                withdrawn.stream()
-                        .map(user -> identities.nativeSubject(slackTeamId, user))
-                        .toList());
+        members.removePeople(workspaceId, slackTeamId, withdrawn);
         for (String slackUserId : withdrawn) {
             // Ingestion may have linked the author's account before it released the consent lock. The erasure follows
             // the account that holds the Slack link, also after a disconnect disabled it.

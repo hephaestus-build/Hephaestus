@@ -84,8 +84,6 @@ mentoring.integrations.slack.capture	Work
 mentoring.integrations.slack.channel	Work
 mentoring.integrations.slack.domain	Work
 mentoring.integrations.slack.domain.EarlierConnection	Mentoring
-mentoring.integrations.slack.domain.SlackPersonalContextGrant	Mentoring
-mentoring.integrations.slack.domain.SlackPersonalContextGrantRepository	Mentoring
 mentoring.integrations.slack.item	Work
 mentoring.integrations.slack.retention	Work
 mentoring.integrations.slack.sync	Work
@@ -117,7 +115,6 @@ work	Work
 workspaces	Workspaces
 workspaces.ProviderSync	Workspaces
 workspaces.ProviderSyncLocks	Workspaces
-workspaces.authority.spi.PersonalContextGrants	Mentoring
 workspaces.resource	Work
 workspaces.spi.ReviewAudience	Reviews
 workspaces.spi.ReviewCadence	Reviews

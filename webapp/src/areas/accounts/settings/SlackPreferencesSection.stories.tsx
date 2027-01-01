@@ -4,13 +4,11 @@ import preview from "#.storybook/preview";
 import { StandardPageSurface } from "@/components/patterns/page/StandardPageSurface";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
-import { daysBefore } from "@/stories/story-clock";
 
 import { SlackPreferencesSection } from "./SlackPreferencesSection";
 
 /**
- * Each workspace has its own Slack preferences. Disconnecting a Slack account
- * leaves those preferences in place. Turning off message use deletes collected
+ * Each workspace has its own Slack preferences. Unlinking a Slack account ends permission to start direct messages. Turning off message use deletes collected
  * messages and the observations and feedback about you that came from them.
  */
 const meta = preview.meta({
@@ -22,7 +20,7 @@ const meta = preview.meta({
 		state: { status: "ready", pending: false, onReload: fn() },
 		onConnectSlack: fn(),
 		onToggleChannelMessages: fn(),
-		onRevokePersonalContext: fn(),
+		onToggleDirectMessages: fn(),
 	},
 });
 
@@ -33,7 +31,7 @@ const workspace = {
 	slackTeamName: "hephaestus-test",
 	channelMessagesAllowed: true,
 	activeMonitoredChannelCount: 2,
-	personalContext: { granted: false, termsVersion: 1 },
+	directMessagesAllowed: false,
 	removed: false,
 	slackAccountConnected: true,
 	bindingRevision: "revision-1",
@@ -108,11 +106,7 @@ export const ConnectionChangedReloading = meta.story({
 				...workspace,
 				channelMessagesAllowed: false,
 				bindingRevision: undefined,
-				personalContext: {
-					granted: true,
-					grantedAt: daysBefore(4),
-					termsVersion: 1,
-				},
+				directMessagesAllowed: true,
 			},
 		],
 		changedWorkspaceSlugs: new Set([workspace.workspaceSlug]),
@@ -127,24 +121,26 @@ export const ConnectionChangedReloading = meta.story({
 		await expect(canvas.getByRole("button", { name: "Reloading…" })).toBeVisible();
 		await userEvent.click(canvas.getByRole("switch", { name: /^Use your channel messages/u }));
 		await expect(args.onToggleChannelMessages).not.toHaveBeenCalled();
-		await userEvent.click(canvas.getByRole("switch", { name: /personal context/iu }));
-		await expect(args.onRevokePersonalContext).toHaveBeenCalledWith("hephaestustest");
+		await userEvent.click(canvas.getByRole("switch", { name: /message me first/iu }));
+		await expect(args.onToggleDirectMessages).toHaveBeenCalledWith(
+			"hephaestustest",
+			false,
+			undefined,
+		);
 	},
 });
 
 /** Withdrawing access updates the row immediately. The row stays clear of errors while the preferences reload. */
-export const PersonalContextWithdrawn = meta.story({
+export const DirectMessagesWithdrawn = meta.story({
 	args: {
 		workspaces: [{ ...workspace, bindingRevision: undefined }],
-		personalContextPendingSlugs: new Set([workspace.workspaceSlug]),
+		directMessagesPendingSlugs: new Set([workspace.workspaceSlug]),
 		isSlackLinked: true,
 		canConnectSlack: true,
 		state: { status: "ready", pending: true, onReload: fn() },
 	},
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.queryByRole("switch", { name: /personal context/iu }),
-		).not.toBeInTheDocument();
+		await expect(canvas.getByRole("switch", { name: /message me first/iu })).not.toBeChecked();
 		await expect(canvas.queryByText("Check your Slack connection")).not.toBeInTheDocument();
 	},
 });
@@ -157,17 +153,13 @@ export const Linked = meta.story({
 	},
 });
 
-/** Access to personal context and permission to use channel messages are separate choices. */
-export const PersonalContextOn = meta.story({
+/** Permission to message first and permission to use channel messages are separate choices. */
+export const DirectMessagesOn = meta.story({
 	args: {
 		workspaces: [
 			{
 				...workspace,
-				personalContext: {
-					granted: true,
-					grantedAt: daysBefore(4),
-					termsVersion: 1,
-				},
+				directMessagesAllowed: true,
 			},
 		],
 		isSlackLinked: true,
@@ -175,12 +167,16 @@ export const PersonalContextOn = meta.story({
 	},
 	play: async ({ args, canvas }) => {
 		const grant = canvas.getByRole("switch", {
-			name: "Use my personal context in Slack DMs with hephaestus-test",
+			name: "Hephaestus can message me first in hephaestus-test",
 		});
 		await expect(grant).toBeChecked();
 		await expect(canvas.getByRole("switch", { name: /^Use your channel messages/u })).toBeVisible();
 		await userEvent.click(grant);
-		await expect(args.onRevokePersonalContext).toHaveBeenCalledWith("hephaestustest");
+		await expect(args.onToggleDirectMessages).toHaveBeenCalledWith(
+			"hephaestustest",
+			false,
+			undefined,
+		);
 	},
 });
 
@@ -299,18 +295,19 @@ export const SavingTwoWorkspaces = meta.story({
 
 const disconnected = { ...workspace, slackAccountConnected: false };
 
-/** Disconnecting Slack leaves the existing choice in place. You can still stop message use and delete the collected data. */
+/** Unlinking Slack keeps the channel message choice. You can still stop message use and delete the collected data. */
 export const DisconnectedMessageUseOn = meta.story({
 	args: {
-		workspaces: [{ ...disconnected, personalContext: { granted: true, termsVersion: 1 } }],
+		workspaces: [disconnected],
 		isSlackLinked: false,
 		canConnectSlack: true,
 	},
 	play: async ({ args, canvas }) => {
 		await expect(canvas.getByText("Slack is not connected")).toBeVisible();
 		await expect(canvas.getByText("Slack not connected")).toBeVisible();
-		await userEvent.click(canvas.getByRole("switch", { name: /use my personal context/iu }));
-		await expect(args.onRevokePersonalContext).toHaveBeenCalledWith("hephaestustest");
+		await expect(
+			canvas.queryByRole("switch", { name: /message me first/iu }),
+		).not.toBeInTheDocument();
 
 		await userEvent.click(canvas.getByRole("switch", { name: /^Use your channel messages/u }));
 		const dialog = await screen.findByRole("alertdialog");

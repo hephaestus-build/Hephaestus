@@ -143,7 +143,7 @@ public interface DataOwner {
         FEEDBACK_RESPONSES,
         PROFILE,
         CONVERSATION_HISTORY,
-        SLACK_PERSONAL_CONTEXT,
+        SLACK_DIRECT_MESSAGES,
         PERSONAL_MESSAGES,
         CAPTURED_WORK,
         BOARD_REVIEW_CHECKS,

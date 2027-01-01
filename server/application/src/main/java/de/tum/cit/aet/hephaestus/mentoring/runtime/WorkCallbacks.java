@@ -139,9 +139,14 @@ class WorkCallbacks implements SessionCallbacks {
         long workspace = b.workspace();
         String session = session(b);
         if (op.equals("together") && body.path("op").asString("").equals("say")) {
-            var thread = body.path("request").path("action").path("input").path("thread");
+            var request = body.path("request");
+            var thread = request.path("action").path("input").path("thread");
             var snapshot = work.current(
-                    workspace, item(session), thread.isString() ? Optional.of(thread.asString()) : Optional.empty());
+                    workspace,
+                    item(session),
+                    thread.isString() ? Optional.of(thread.asString()) : Optional.empty(),
+                    request.path("text").asString(""),
+                    SessionCalls.text(body, "key"));
             if (snapshot.isPresent())
                 return ScopedValue.where(OnWork.CURRENT, snapshot.orElseThrow()).call(() -> invokeSession(b, op, body));
         }

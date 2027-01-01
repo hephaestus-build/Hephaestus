@@ -12,16 +12,28 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.function.SingletonSupplier;
 import tools.jackson.databind.JsonNode;
 
-/** Personal data operations on integration rows in the caller's transaction. */
+/** Personal data operations on integration rows for the admitted person. */
 @Repository
 @ConditionalOnServerRole
 @RequiredArgsConstructor
+@OwnerScope.StoredOwnerOperation
 public class IntegrationRows {
     private final NamedParameterJdbcTemplate jdbc;
     private final Stores stores;
+    private final OwnerScope owners;
+    private final TransactionTemplate transactions;
+
+    // Preparation runs between admission and the individual erasure transactions.
+    private void prepare(Store store, PersonDataSelection selection, PersonScope scope) {
+        transactions.executeWithoutResult(status -> {
+            owners.ofPerson(scope.accountId(), scope.identities());
+            store.prepareErasure(selection, scope);
+        });
+    }
 
     public IntegrationTable linked(String table, String... disclosed) {
         return linked(table, List.of(), disclosed);
@@ -118,7 +130,7 @@ public class IntegrationRows {
 
                 @Override
                 public void prepareErasure(PersonDataSelection selection, PersonScope scope) {
-                    rows.obtain().prepareErasure(selection, scope);
+                    prepare(rows.obtain(), selection, scope);
                 }
 
                 @Override

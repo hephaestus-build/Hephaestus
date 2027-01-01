@@ -102,7 +102,8 @@ class SlackManifestTemplateTest extends BaseUnitTest {
                 new SlackConversationDmMessageHandler(
                         mock(SlackConversationService.class),
                         mock(StoredEvents.class),
-                        JsonMapper.builder().build()),
+                        JsonMapper.builder().build(),
+                        mock(SlackQuestions.class)),
                 new SlackAppHomeOpenedEventHandler(mock(SlackAppHomeService.class)),
                 new SlackMemberJoinedChannelEventHandler(mock(SlackChannelJoinNoticeHandler.class)),
                 new SlackAppUninstalledEventHandler(botTokenRevocation),

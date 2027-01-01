@@ -50,7 +50,7 @@ const ALPHA: Wire<WorkspaceSlackPreferences> = {
 	removed: false,
 	slackAccountConnected: true,
 	bindingRevision: "revision-1",
-	personalContext: { granted: true, grantedAt: "2026-12-02T09:00:00Z", termsVersion: 1 },
+	directMessagesAllowed: true,
 };
 
 /** One Slack workspace, its grant as the server stores it, and every revocation it got. */
@@ -63,7 +63,7 @@ function serveSlack({ granted = true }: { granted?: boolean } = {}) {
 		failRevocation: false,
 	};
 	if (!granted) {
-		slack.workspace.personalContext = { granted: false, termsVersion: 1 };
+		slack.workspace.directMessagesAllowed = false;
 	}
 	server.use(
 		// The settings page lists the reader's workspaces; this reader has none beyond Slack's.
@@ -78,19 +78,26 @@ function serveSlack({ granted = true }: { granted?: boolean } = {}) {
 				? new HttpResponse(null, { status: 503 })
 				: HttpResponse.json({ workspaces: [slack.workspace] });
 		}),
-		http.delete("*/workspaces/alpha-lab/slack/me/personal-context", () => {
+		http.put("*/workspaces/alpha-lab/slack/me/direct-messages", async ({ request }) => {
+			await expect(request.json()).resolves.toStrictEqual({
+				bindingRevision: ALPHA.bindingRevision,
+			});
+			slack.workspace.directMessagesAllowed = true;
+			return HttpResponse.json(slack.workspace);
+		}),
+		http.delete("*/workspaces/alpha-lab/slack/me/direct-messages", () => {
 			slack.revocations += 1;
 			if (slack.failRevocation) {
 				return new HttpResponse(null, { status: 503 });
 			}
-			slack.workspace.personalContext = { granted: false, termsVersion: 1 };
+			slack.workspace.directMessagesAllowed = false;
 			return new HttpResponse(null, { status: 204 });
 		}),
 	);
 	return slack;
 }
 
-const SWITCH = { name: "Use my personal context in Slack DMs with Alpha Slack" };
+const SWITCH = { name: "Hephaestus can message me first in Alpha Slack" };
 
 /** The page once it shows the workspace. */
 async function openSettings() {
@@ -98,12 +105,16 @@ async function openSettings() {
 	await screen.findByRole("group", { name: "Alpha Lab Slack preferences" }, ROUTE_RENDER_WAIT);
 }
 
-describe("the personal context in Slack DMs on the settings page", () => {
-	it("asks a person without a grant for nothing", async () => {
+describe("permission to message first in Slack DMs on the settings page", () => {
+	it("starts off and saves permission for the displayed connection", async () => {
 		serveSlack({ granted: false });
 		await openSettings();
 
-		expect(screen.queryByRole("switch", SWITCH)).toBeNull();
+		expect(screen.getByRole("switch", SWITCH).getAttribute("aria-checked")).toBe("false");
+		await userEvent.click(screen.getByRole("switch", SWITCH));
+		await waitFor(() =>
+			expect(screen.getByRole("switch", SWITCH).getAttribute("aria-checked")).toBe("true"),
+		);
 	});
 
 	it("turns it off with one action, says so, and reads the preferences again", async () => {
@@ -113,8 +124,9 @@ describe("the personal context in Slack DMs on the settings page", () => {
 
 		await userEvent.click(screen.getByRole("switch", SWITCH));
 
-		await screen.findByText("Your personal context in Slack DMs is off.");
-		await waitFor(() => expect(screen.queryByRole("switch", SWITCH)).toBeNull());
+		await waitFor(() =>
+			expect(screen.getByRole("switch", SWITCH).getAttribute("aria-checked")).toBe("false"),
+		);
 		await waitFor(() => expect(slack.reads).toBeGreaterThan(readsBefore));
 		expect(slack.revocations).toBe(1);
 		expect(screen.queryByRole("alertdialog")).toBeNull();
@@ -127,7 +139,9 @@ describe("the personal context in Slack DMs on the settings page", () => {
 
 		await userEvent.click(screen.getByRole("switch", SWITCH));
 
-		await waitFor(() => expect(screen.queryByRole("switch", SWITCH)).toBeNull());
+		await waitFor(() =>
+			expect(screen.getByRole("switch", SWITCH).getAttribute("aria-checked")).toBe("false"),
+		);
 		expect(slack.revocations).toBe(1);
 	});
 
@@ -139,7 +153,7 @@ describe("the personal context in Slack DMs on the settings page", () => {
 		await userEvent.click(screen.getByRole("switch", SWITCH));
 
 		await screen.findByText("We could not refresh your Slack preferences", {}, ROUTE_RENDER_WAIT);
-		expect(screen.queryByRole("switch", SWITCH)).toBeNull();
+		expect(screen.getByRole("switch", SWITCH).getAttribute("aria-checked")).toBe("false");
 	});
 
 	it("keeps the switch on and says so when the withdrawal fails, and a second try works", async () => {
@@ -153,6 +167,8 @@ describe("the personal context in Slack DMs on the settings page", () => {
 
 		slack.failRevocation = false;
 		await userEvent.click(screen.getByRole("switch", SWITCH));
-		await waitFor(() => expect(screen.queryByRole("switch", SWITCH)).toBeNull());
+		await waitFor(() =>
+			expect(screen.getByRole("switch", SWITCH).getAttribute("aria-checked")).toBe("false"),
+		);
 	});
 });

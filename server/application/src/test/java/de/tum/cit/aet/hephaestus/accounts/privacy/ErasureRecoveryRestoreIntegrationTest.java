@@ -52,7 +52,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredMemberships;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredNamespaceErasures;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredPeople;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredPersonalContextGrants;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredRecordDeletions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredRepositoryRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredResearch;
@@ -85,7 +84,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackConversation;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackDirectChanges;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChannelErasure;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackRetentionPurger;
@@ -977,21 +976,24 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                         address,
                         workspace.getId(),
                         ownerAccount);
-        var held = new HashSet<>(Set.of(ts));
+        var conversation = UUID.nameUUIDFromBytes((workspace.getId() + "/T-restore").getBytes(StandardCharsets.UTF_8));
+        var place = UUID.nameUUIDFromBytes((conversation + "/D-restore/" + ts).getBytes(StandardCharsets.UTF_8))
+                .toString();
+        var held = new HashSet<>(Set.of(place));
         doAnswer(call -> {
                     assertThat(call.<String>getArgument(2)).isEqualTo("session:" + address);
                     var input = call.<JsonNode>getArgument(5).required("body");
                     assertThat(input.required("kind").asString()).isEqualTo("unsaid");
-                    assertThat(input.at("/surface/connection").asString()).isEqualTo("T-restore");
-                    assertThat(input.at("/surface/channel").asString()).isEqualTo("D-restore");
+                    assertThat(input.at("/surface/conversation").asString()).isEqualTo(conversation.toString());
+                    assertThat(input.at("/surface/place").asString()).isEqualTo(place);
                     held.remove(input.required("nativeId").asString());
                     return mapper.readTree("{\"ok\":true,\"value\":{\"position\":1}}");
                 })
                 .when(beans.getBean(RuntimeClient.class))
                 .post(eq("event"), anyLong(), anyString(), anyString(), anyString(), any());
         var backup = Backup.of(jdbc, workspace.getId());
-        beans.getBean(SlackConversation.class)
-                .revise(workspace.getId(), new SlackConversation.Message("T-restore", "D-restore", ts), "", null, null);
+        beans.getBean(SlackDirectChanges.class)
+                .changed(workspace.getId(), "T-restore", "D-restore", ts, SlackDirectChanges.Change.DELETE);
         assertThat(held).isEmpty();
         var fact = jdbc.queryForMap(
                 "SELECT entry_id, recorded_at, refs::text AS refs FROM privacy_journal"
@@ -999,7 +1001,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 ts);
 
         backup.restore();
-        held.add(ts);
+        held.add(place);
         recover("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"entryId":"%s","kind":"SLACK_MESSAGE_CHANGED","recordedAt":"%s","refs":%s}]}
@@ -3061,22 +3063,22 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     void shouldRevokeRestoredSlackGrantsEvenWithoutLaterFacts() throws Exception {
         var slack = ConnectionFixtures.slack(workspace.getId(), new SlackConfig("T-restore", null, null));
         long connectionId = Objects.requireNonNull(connections.save(slack).getId());
-        long grant = Objects.requireNonNull(
-                jdbc.queryForObject("""
-                INSERT INTO slack.personal_context_grant
-                    (workspace_id,account_id,connection_id,team_id,slack_user_id,generation,terms_version,granted_at)
-                VALUES (?,?,?,'T-restore','UTARGET',1,1,now()) RETURNING id
-                """, Long.class, workspace.getId(), ownerAccount, connectionId));
+        jdbc.update("""
+                INSERT INTO slack.direct_message_grant
+                    (workspace_id,account_id,connection_id,slack_user_id,granted_at)
+                VALUES (?,?,?,'UTARGET',now())
+                """, workspace.getId(), ownerAccount, connectionId);
 
         recover("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":true,"facts":[]}
                 """);
 
         assertThat(jdbc.queryForObject(
-                        "SELECT revoked_at IS NOT NULL FROM slack.personal_context_grant WHERE id=?",
-                        Boolean.class,
-                        grant))
-                .isTrue();
+                        "SELECT count(*) FROM slack.direct_message_grant WHERE workspace_id=? AND account_id=?",
+                        Long.class,
+                        workspace.getId(),
+                        ownerAccount))
+                .isZero();
     }
 
     /** No fact names a withdrawn confirmation, so a recovery asks each person again. */
@@ -3860,7 +3862,6 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                                     beans.getBean(RestoredSlackChannelErasures.class),
                                     beans.getBean(RestoredSlackMessageChanges.class),
                                     beans.getBean(RestoredAccounts.class),
-                                    beans.getBean(RestoredPersonalContextGrants.class),
                                     new RecoveryPeople(
                                             resolver,
                                             beans.getBean(Removals.class),

@@ -7,11 +7,10 @@ import de.tum.cit.aet.hephaestus.accounts.authority.spi.AccountGenerations;
 import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.StoredTeam;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackDirectMessageGrants;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackParticipantConsentRepository;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackPersonalContextGrant;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackPersonalContextGrantRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackParticipantConsentService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.authority.spi.BindingGenerations;
@@ -45,7 +44,7 @@ public class SlackUserPreferencesService {
     /**
      * The Slack links that an account holds for one team.
      *
-     * @param view the enabled link, else the newest disabled one; the personal context follows its Slack user
+     * @param view the enabled link, else the newest disabled one; the permission to send a direct message follows its Slack user
      * @param slackUserIds every Slack user of the team that the account holds, enabled or disabled, in a fixed order
      *     so that every writer locks them alike; turning message use off applies to all of them
      * @param connectedSlackUserIds the Slack users with an enabled link; turning message use on applies to these only
@@ -69,7 +68,7 @@ public class SlackUserPreferencesService {
     private final SlackMonitoredChannelRepository monitoredChannelRepository;
     private final SlackParticipantConsentService participantConsentService;
     private final Workspaces workspaceSummaryQuery;
-    private final SlackPersonalContextGrantRepository grants;
+    private final SlackDirectMessageGrants grants;
     private final MessageHistory history;
     private final BindingGenerations bindings;
     private final AccountGenerations accounts;
@@ -82,7 +81,7 @@ public class SlackUserPreferencesService {
             SlackMonitoredChannelRepository monitoredChannelRepository,
             SlackParticipantConsentService participantConsentService,
             Workspaces workspaceSummaryQuery,
-            SlackPersonalContextGrantRepository grants,
+            SlackDirectMessageGrants grants,
             MessageHistory history,
             BindingGenerations bindings,
             AccountGenerations accounts) {
@@ -314,7 +313,7 @@ public class SlackUserPreferencesService {
                 allowed,
                 monitoredChannelRepository.countByWorkspaceIdAndSlackTeamIdAndConsentState(
                         workspaceId, teamId, ConsentState.ACTIVE),
-                personalContext(binding, accountId, slackUserId),
+                grants.allows(workspaceId, accountId, binding.connectionId(), slackUserId),
                 binding.removed(),
                 slackLink.connected(),
                 revision);
@@ -337,21 +336,6 @@ public class SlackUserPreferencesService {
                 generation,
                 link.slackUserId(),
                 link.connectedSlackUserIds());
-    }
-
-    private SlackPersonalContextDTO personalContext(StoredTeam binding, long accountId, String slackUserId) {
-        int terms = SlackPersonalContextGrant.TERMS_VERSION;
-        var active = grants.findByWorkspaceIdAndAccountId(binding.workspaceId(), accountId).stream()
-                .filter(grant -> grant.getRevokedAt() == null
-                        && grant.getTermsVersion() == terms
-                        && grant.getTeamId().equals(binding.teamId())
-                        && grant.getSlackUserId().equals(slackUserId)
-                        && grant.getConnectionId() == binding.connectionId())
-                .findFirst();
-        return new SlackPersonalContextDTO(
-                active.isPresent(),
-                active.map(SlackPersonalContextGrant::getGrantedAt).orElse(null),
-                terms);
     }
 
     private long slackProviderId() {

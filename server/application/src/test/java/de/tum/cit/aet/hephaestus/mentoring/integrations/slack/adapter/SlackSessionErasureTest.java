@@ -10,8 +10,10 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackChannelConsentEventRepository;
+import de.tum.cit.aet.hephaestus.mentoring.runtime.PersonalMessagePlaces;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
@@ -32,6 +34,9 @@ class SlackSessionErasureTest extends BaseUnitTest {
     private ToolDisconnects mentors;
 
     @Mock
+    private PersonalMessagePlaces places;
+
+    @Mock
     private ConversationContextLocks context;
 
     @InjectMocks
@@ -43,6 +48,7 @@ class SlackSessionErasureTest extends BaseUnitTest {
 
         erasure.erase(new WorkspaceConnectionRef(IntegrationKind.SLACK, 42L, "T1", 7L));
 
+        verify(places).erase(new Receiver(42L, 7L));
         verify(mentors).forgetTool(42L, "T1");
         verify(mentors).forgetLooks(42L, FIRST_READ);
     }
