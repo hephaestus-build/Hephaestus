@@ -30,7 +30,11 @@ public class RuntimeClient {
     public RuntimeClient(
             RestClient.Builder builder,
             @Value("${hephaestus.runtime.url}") String url,
-            @Value("${hephaestus.runtime.token}") String token) {
+            @Value("${hephaestus.runtime.token}") String token,
+            @Value("${hephaestus.evidence.bucket:}") String bucket) {
+        if (bucket.isBlank())
+            throw new IllegalStateException(
+                    "Set hephaestus.evidence.bucket before you start a server that runs Reviews.");
         if (token.isBlank() || token.length() < 32) throw new IllegalStateException("Missing runtime credential");
         client = builder.baseUrl(url)
                 .requestFactory(ClientHttpRequestFactoryBuilder.jdk()
