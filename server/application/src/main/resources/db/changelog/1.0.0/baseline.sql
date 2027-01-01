@@ -8775,6 +8775,151 @@ CREATE TABLE public.workspace_slug_reservation (
     slug character varying(64) NOT NULL
 );
 
+-- Each branch has one source and the same column types. A condition on a branch can keep PostgreSQL
+-- from using the index of the source for a join. Callers apply their conditions to the complete view.
+CREATE VIEW github.place_row (id, server_id, native_id, kind, path) WITH (security_invoker = true) AS
+    SELECT id, server_id, native_id, 'github.repository', name_with_owner FROM github.repository;
+
+CREATE VIEW gitlab.place_row (id, server_id, native_id, kind, path) WITH (security_invoker = true) AS
+    SELECT id, server_id, native_id, 'gitlab.project', path_with_namespace FROM gitlab.project;
+
+CREATE VIEW public.scm_place_row WITH (security_invoker = true) AS
+    SELECT id, server_id, native_id, kind, path FROM github.place_row
+    UNION ALL
+    SELECT id, server_id, native_id, kind, path FROM gitlab.place_row;
+
+CREATE VIEW github.item_row (id, server_id, native_id, kind, repository_id, parent_row_id) WITH (security_invoker = true) AS
+    SELECT id, server_id, native_id, 'github.issue', repository_id, NULL::bigint FROM github.issue
+    UNION ALL
+    SELECT id, server_id, native_id, 'github.pull_request', repository_id, NULL::bigint FROM github.pull_request
+    UNION ALL
+    SELECT v.id, v.server_id, v.native_id, 'github.pull_request_review',
+           (SELECT p.repository_id FROM github.pull_request p WHERE p.id=v.pull_request_id), v.pull_request_id
+    FROM github.review v;
+
+CREATE VIEW gitlab.item_row (id, server_id, native_id, kind, repository_id, parent_row_id) WITH (security_invoker = true) AS
+    SELECT id, server_id, native_id, 'gitlab.work_item', project_id, NULL::bigint FROM gitlab.issue
+    UNION ALL
+    SELECT id, server_id, native_id, 'gitlab.merge_request', project_id, NULL::bigint FROM gitlab.merge_request;
+
+CREATE VIEW public.scm_item_row WITH (security_invoker = true) AS
+    SELECT id, server_id, native_id, kind, repository_id, parent_row_id FROM github.item_row
+    UNION ALL
+    SELECT id, server_id, native_id, kind, repository_id, parent_row_id FROM gitlab.item_row;
+
+CREATE VIEW github.review_parent WITH (security_invoker = true) AS
+    SELECT id, server_id, native_id, repository_id FROM github.pull_request;
+
+CREATE VIEW public.scm_review_parent WITH (security_invoker = true) AS
+    SELECT id, server_id, native_id, repository_id FROM github.review_parent;
+
+REVOKE ALL ON github.place_row, gitlab.place_row, public.scm_place_row,
+    github.item_row, gitlab.item_row, public.scm_item_row,
+    github.review_parent, public.scm_review_parent FROM hephaestus_app;
+GRANT SELECT ON github.place_row, gitlab.place_row, public.scm_place_row,
+    github.item_row, gitlab.item_row, public.scm_item_row,
+    github.review_parent, public.scm_review_parent TO hephaestus_app;
+
+-- An index entry can still name work whose text was erased. Lists omit that work, and the index keeps its identity.
+CREATE VIEW github.work_row (
+    id, server_id, native_id, kind, repository_id, author_id, title, reference, created_at,
+    changed_at, closed_at, status, checks, visible, authored_text_erased, url, updated_at, body
+) WITH (security_invoker = true) AS
+    SELECT w.id,w.server_id,w.native_id,'github.issue' AS kind,w.repository_id,w.author_id,
+       w.title,'#'||w.number AS reference,w.created_at,coalesce(w.updated_at,w.created_at) AS changed_at,
+       CASE WHEN w.state='CLOSED' THEN w.closed_at END AS closed_at,
+       CASE WHEN w.state='CLOSED' THEN 'closed'
+            WHEN w.comments_count<=(SELECT count(*) FROM github.comment c WHERE c.issue_id=w.id AND c.author_id=w.author_id)
+                THEN 'no_reply' WHEN w.state IS NOT NULL THEN 'open' END AS status,CAST(NULL AS text) AS checks,
+       w.deleted_at IS NULL, w.authored_text_erased, CAST(w.html_url AS text), w.updated_at, w.body
+    FROM github.issue w
+    UNION ALL
+    SELECT w.id,w.server_id,w.native_id,'github.pull_request',w.repository_id,w.author_id,
+       w.title,'#'||w.number,w.created_at,coalesce(w.updated_at,w.created_at),
+       CASE WHEN w.state='MERGED' OR w.merged THEN w.merged_at WHEN w.state='CLOSED' THEN w.closed_at END,
+       CASE WHEN w.state='MERGED' OR w.merged THEN 'merged' WHEN w.state='CLOSED' THEN 'closed'
+            WHEN w.state IS NULL THEN NULL WHEN w.draft THEN 'draft'
+            WHEN w.review_decision='CHANGES_REQUESTED' THEN 'changes'
+            WHEN EXISTS(SELECT FROM github.requested_reviewer q WHERE q.pull_request_id=w.id)
+              OR EXISTS(SELECT FROM github.requested_team q WHERE q.pull_request_id=w.id) THEN 'review'
+            WHEN w.review_decision='APPROVED' THEN 'merge' ELSE 'open' END,
+       CAST(CASE WHEN w.checks_sha=w.head_sha THEN w.checks_state END AS text),
+       w.deleted_at IS NULL, w.authored_text_erased, CAST(w.html_url AS text), w.updated_at, w.body
+    FROM github.pull_request w;
+
+CREATE VIEW gitlab.work_row (
+    id, server_id, native_id, kind, repository_id, author_id, title, reference, created_at,
+    changed_at, closed_at, status, checks, visible, authored_text_erased, url, updated_at, body
+) WITH (security_invoker = true) AS
+    SELECT w.id,w.server_id,w.native_id,'gitlab.work_item',w.project_id,w.author_id,
+       w.title,'#'||w.iid,w.created_at,coalesce(w.updated_at,w.created_at),
+       CASE WHEN w.state='closed' THEN w.closed_at END,
+       CASE WHEN w.state='closed' THEN 'closed'
+            WHEN w.user_notes_count<=(SELECT count(*) FROM gitlab.note n WHERE n.issue_id=w.id AND n.author_id=w.author_id)
+                THEN 'no_reply' WHEN w.state IS NOT NULL THEN 'open' END,NULL,
+       w.deleted_at IS NULL AND NOT w.confidential, w.authored_text_erased, w.web_url, w.updated_at, w.description
+    FROM gitlab.issue w
+    UNION ALL
+    SELECT w.id,w.server_id,w.native_id,'gitlab.merge_request',w.project_id,w.author_id,
+       w.title,'!'||w.iid,w.created_at,coalesce(w.updated_at,w.created_at),
+       CASE WHEN w.state='merged' THEN w.merged_at WHEN w.state='closed' THEN w.closed_at END,
+       CASE WHEN w.state='merged' THEN 'merged' WHEN w.state='closed' THEN 'closed'
+            WHEN w.state IS NULL THEN NULL WHEN w.draft THEN 'draft'
+            WHEN w.detailed_merge_status='requested_changes' OR w.changes_requested THEN 'changes'
+            WHEN EXISTS(SELECT FROM gitlab.reviewer q WHERE q.merge_request_id=w.id
+                     AND (q.state IS NULL OR q.state IN ('UNREVIEWED','REVIEW_STARTED'))) THEN 'review'
+            WHEN w.approved THEN 'merge' ELSE 'open' END,
+       CASE WHEN w.head_pipeline_sha=w.head_sha AND w.head_pipeline_status='failed' THEN 'FAILURE' END,
+       w.deleted_at IS NULL, w.authored_text_erased, w.web_url, w.updated_at, w.description
+    FROM gitlab.merge_request w;
+
+CREATE VIEW public.scm_work_row WITH (security_invoker = true) AS
+    SELECT id, server_id, native_id, kind, repository_id, author_id, title, reference, created_at,
+           changed_at, closed_at, status, checks, visible, authored_text_erased, url, updated_at, body
+    FROM github.work_row
+    UNION ALL
+    SELECT id, server_id, native_id, kind, repository_id, author_id, title, reference, created_at,
+           changed_at, closed_at, status, checks, visible, authored_text_erased, url, updated_at, body
+    FROM gitlab.work_row;
+
+REVOKE ALL ON github.work_row, gitlab.work_row, public.scm_work_row FROM hephaestus_app;
+GRANT SELECT ON github.work_row, gitlab.work_row, public.scm_work_row TO hephaestus_app;
+
+CREATE VIEW github.work_participant (work_id, kind, user_id, role, since) WITH (security_invoker = true) AS
+    SELECT issue_id, 'github.issue', user_id, 'ASSIGNEE', NULL::timestamptz FROM github.issue_assignee
+    UNION ALL
+    SELECT pull_request_id, 'github.pull_request', user_id, 'ASSIGNEE', NULL FROM github.pull_request_assignee
+    UNION ALL
+    SELECT pull_request_id, 'github.pull_request', user_id, 'REQUESTED', requested_at FROM github.requested_reviewer
+    UNION ALL
+    SELECT pull_request_id, 'github.pull_request', author_id, 'REVIEWED', submitted_at FROM github.review
+    WHERE author_id IS NOT NULL AND state IN ('APPROVED','CHANGES_REQUESTED','COMMENTED','DISMISSED');
+
+CREATE VIEW gitlab.work_participant (work_id, kind, user_id, role, since) WITH (security_invoker = true) AS
+    SELECT issue_id, 'gitlab.work_item', user_id, 'ASSIGNEE', NULL::timestamptz FROM gitlab.issue_assignee
+    UNION ALL
+    SELECT merge_request_id, 'gitlab.merge_request', user_id, 'ASSIGNEE', NULL FROM gitlab.merge_request_assignee
+    UNION ALL
+    SELECT merge_request_id, 'gitlab.merge_request', user_id, CASE WHEN pending THEN 'REQUESTED' ELSE 'REVIEWER' END,
+           CASE WHEN pending THEN requested_at END
+    FROM gitlab.reviewer
+    CROSS JOIN LATERAL (SELECT state IS NULL OR state IN ('UNREVIEWED','REVIEW_STARTED') AS pending) q
+    UNION ALL
+    SELECT merge_request_id, 'gitlab.merge_request', user_id, 'REVIEWED', max(at)
+    FROM (
+        SELECT merge_request_id, user_id, approved_at AS at FROM gitlab.approval WHERE withdrawn_at IS NULL
+        UNION ALL
+        SELECT merge_request_id, user_id, state_changed_at FROM gitlab.reviewer WHERE state='REQUESTED_CHANGES'
+    ) decisions GROUP BY merge_request_id, user_id;
+
+CREATE VIEW public.scm_work_participant WITH (security_invoker = true) AS
+    SELECT work_id, kind, user_id, role, since FROM github.work_participant
+    UNION ALL
+    SELECT work_id, kind, user_id, role, since FROM gitlab.work_participant;
+
+REVOKE ALL ON github.work_participant, gitlab.work_participant, public.scm_work_participant FROM hephaestus_app;
+GRANT SELECT ON github.work_participant, gitlab.work_participant, public.scm_work_participant TO hephaestus_app;
+
 CREATE VIEW public.workspace_directory WITH (security_invoker = true) AS
  SELECT id, organization_id, slug, display_name, kind
  FROM public.workspace;

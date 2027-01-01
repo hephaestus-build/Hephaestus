@@ -22,55 +22,9 @@ public final class ReadableItems {
 
     public static final String FILES = PERMISSION + "=2";
 
-    /** A condition of one branch is a part of {@code hidden}: see {@link ScmItemQueryRepository#WORK}. */
-    private static final String WORK = """
-            (SELECT w.id,w.server_id,w.native_id,'github.issue' AS kind,w.repository_id,w.author_id,
-                w.title,'#'||w.number AS reference,w.created_at,coalesce(w.updated_at,w.created_at) AS changed_at,
-                CASE WHEN w.state='CLOSED' THEN w.closed_at END AS closed_at,
-                CASE WHEN w.state='CLOSED' THEN 'closed'
-                     WHEN w.comments_count<=(SELECT count(*) FROM github.comment c WHERE c.issue_id=w.id AND c.author_id=w.author_id)
-                         THEN 'no_reply' WHEN w.state IS NOT NULL THEN 'open' END AS status,CAST(NULL AS text) AS checks,
-                w.deleted_at IS NOT NULL OR w.authored_text_erased AS hidden
-             FROM github.issue w
-             UNION ALL
-             SELECT w.id,w.server_id,w.native_id,'github.pull_request',w.repository_id,w.author_id,
-                w.title,'#'||w.number,w.created_at,coalesce(w.updated_at,w.created_at),
-                CASE WHEN w.state='MERGED' OR w.merged THEN w.merged_at WHEN w.state='CLOSED' THEN w.closed_at END,
-                CASE WHEN w.state='MERGED' OR w.merged THEN 'merged' WHEN w.state='CLOSED' THEN 'closed'
-                     WHEN w.state IS NULL THEN NULL WHEN w.draft THEN 'draft'
-                     WHEN w.review_decision='CHANGES_REQUESTED' THEN 'changes'
-                     WHEN EXISTS(SELECT FROM github.requested_reviewer q WHERE q.pull_request_id=w.id)
-                       OR EXISTS(SELECT FROM github.requested_team q WHERE q.pull_request_id=w.id) THEN 'review'
-                     WHEN w.review_decision='APPROVED' THEN 'merge' ELSE 'open' END,
-                CAST(CASE WHEN w.checks_sha=w.head_sha THEN w.checks_state END AS text),
-                w.deleted_at IS NOT NULL OR w.authored_text_erased
-             FROM github.pull_request w
-             UNION ALL
-             SELECT w.id,w.server_id,w.native_id,'gitlab.work_item',w.project_id,w.author_id,
-                w.title,'#'||w.iid,w.created_at,coalesce(w.updated_at,w.created_at),
-                CASE WHEN w.state='closed' THEN w.closed_at END,
-                CASE WHEN w.state='closed' THEN 'closed'
-                     WHEN w.user_notes_count<=(SELECT count(*) FROM gitlab.note n WHERE n.issue_id=w.id AND n.author_id=w.author_id)
-                         THEN 'no_reply' WHEN w.state IS NOT NULL THEN 'open' END,NULL,
-                w.deleted_at IS NOT NULL OR w.authored_text_erased OR w.confidential
-             FROM gitlab.issue w
-             UNION ALL
-             SELECT w.id,w.server_id,w.native_id,'gitlab.merge_request',w.project_id,w.author_id,
-                w.title,'!'||w.iid,w.created_at,coalesce(w.updated_at,w.created_at),
-                CASE WHEN w.state='merged' THEN w.merged_at WHEN w.state='closed' THEN w.closed_at END,
-                CASE WHEN w.state='merged' THEN 'merged' WHEN w.state='closed' THEN 'closed'
-                     WHEN w.state IS NULL THEN NULL WHEN w.draft THEN 'draft'
-                     WHEN w.detailed_merge_status='requested_changes' OR w.changes_requested THEN 'changes'
-                     WHEN EXISTS(SELECT FROM gitlab.reviewer q WHERE q.merge_request_id=w.id
-                              AND (q.state IS NULL OR q.state IN ('UNREVIEWED','REVIEW_STARTED'))) THEN 'review'
-                     WHEN w.approved THEN 'merge' ELSE 'open' END,
-                CASE WHEN w.head_pipeline_sha=w.head_sha AND w.head_pipeline_status='failed' THEN 'FAILURE' END,
-                w.deleted_at IS NOT NULL OR w.authored_text_erased
-             FROM gitlab.merge_request w)
-            """;
-
-    private static final String WORK_ITEMS = "item i JOIN " + WORK + """
-             w ON w.kind=i.kind AND w.server_id=i.server_id AND w.native_id=i.native_number AND NOT w.hidden
+    private static final String WORK_ITEMS = """
+            item i JOIN public.scm_work_row w ON w.kind=i.kind AND w.server_id=i.server_id
+             AND w.native_id=i.native_number AND w.visible AND NOT w.authored_text_erased
             """;
 
     public static final String NATIVE_WORK = " FROM " + WORK_ITEMS;
@@ -127,22 +81,9 @@ public final class ReadableItems {
     public static final String PARTICIPANTS = """
             LATERAL (
                 SELECT w.author_id AS user_id,'AUTHOR' AS role,CAST(NULL AS timestamptz) AS since WHERE w.author_id IS NOT NULL
-                UNION ALL SELECT user_id,'ASSIGNEE',NULL FROM github.issue_assignee WHERE w.kind='github.issue' AND issue_id=w.id
-                UNION ALL SELECT user_id,'ASSIGNEE',NULL FROM github.pull_request_assignee WHERE w.kind='github.pull_request' AND pull_request_id=w.id
-                UNION ALL SELECT user_id,'ASSIGNEE',NULL FROM gitlab.issue_assignee WHERE w.kind='gitlab.work_item' AND issue_id=w.id
-                UNION ALL SELECT user_id,'ASSIGNEE',NULL FROM gitlab.merge_request_assignee WHERE w.kind='gitlab.merge_request' AND merge_request_id=w.id
-                UNION ALL SELECT user_id,'REQUESTED',requested_at FROM github.requested_reviewer WHERE w.kind='github.pull_request' AND pull_request_id=w.id
-                UNION ALL SELECT author_id,'REVIEWED',submitted_at FROM github.review
-                    WHERE w.kind='github.pull_request' AND pull_request_id=w.id AND author_id IS NOT NULL
-                      AND author_id IS DISTINCT FROM w.author_id AND state IN ('APPROVED','CHANGES_REQUESTED','COMMENTED','DISMISSED')
-                UNION ALL SELECT user_id,CASE WHEN pending THEN 'REQUESTED' ELSE 'REVIEWER' END,
-                         CASE WHEN pending THEN requested_at END FROM gitlab.reviewer
-                    CROSS JOIN LATERAL (SELECT state IS NULL OR state IN ('UNREVIEWED','REVIEW_STARTED') AS pending) q
-                    WHERE w.kind='gitlab.merge_request' AND merge_request_id=w.id
-                UNION ALL SELECT user_id,'REVIEWED',max(at) FROM (
-                    SELECT user_id,approved_at AS at FROM gitlab.approval WHERE merge_request_id=w.id AND withdrawn_at IS NULL
-                    UNION ALL SELECT user_id,state_changed_at FROM gitlab.reviewer WHERE merge_request_id=w.id AND state='REQUESTED_CHANGES'
-                ) decisions WHERE w.kind='gitlab.merge_request' AND user_id IS DISTINCT FROM w.author_id GROUP BY user_id
+                UNION ALL
+                SELECT p.user_id,p.role,p.since FROM public.scm_work_participant p
+                WHERE p.kind=w.kind AND p.work_id=w.id AND (p.role<>'REVIEWED' OR p.user_id IS DISTINCT FROM w.author_id)
             )
             """;
 

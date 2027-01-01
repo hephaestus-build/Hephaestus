@@ -21,23 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 /** Where the items of source control stand in the index of a workspace. What they say is in the rows of their tool. */
 @Transactional(readOnly = true)
 public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrigins {
-    String PLACES = """
-            (SELECT id,server_id,native_id,'github.repository' AS kind,name_with_owner AS path FROM github.repository
-             UNION ALL SELECT id,server_id,native_id,'gitlab.project',path_with_namespace FROM gitlab.project)
-            """;
-
-    /**
-     * PostgreSQL uses an index of each table for a join on this union only if each branch reads one table, has no
-     * {@code WHERE} and gives each column the same type. So a caller filters outside.
-     */
-    String WORK = """
-            (SELECT id,server_id,native_id,'github.issue' AS kind,repository_id FROM github.issue
-             UNION ALL SELECT id,server_id,native_id,'github.pull_request',repository_id FROM github.pull_request
-             UNION ALL SELECT id,server_id,native_id,'gitlab.work_item',project_id FROM gitlab.issue
-             UNION ALL SELECT id,server_id,native_id,'gitlab.merge_request',project_id FROM gitlab.merge_request
-             UNION ALL SELECT v.id,v.server_id,v.native_id,'github.pull_request_review',
-                  (SELECT p.repository_id FROM github.pull_request p WHERE p.id=v.pull_request_id) FROM github.review v)
-            """;
+    String PLACES = "public.scm_place_row ";
+    String WORK = "public.scm_item_row ";
 
     String ROOT_ITEMS = """
             FROM item root JOIN\s""" + PLACES + """
@@ -174,7 +159,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
             AND active.connection_id=c.connection_id AND active.server_id=i.server_id
         LEFT JOIN item holder ON i.kind='github.pull_request_review' AND holder.workspace_id=c.workspace_id
             AND holder.id=c.parent_item_id AND holder.kind='github.pull_request'
-        LEFT JOIN github.pull_request pr ON pr.server_id=holder.server_id AND pr.native_id=holder.native_number
+        LEFT JOIN public.scm_review_parent pr ON pr.server_id=holder.server_id AND pr.native_id=holder.native_number
             AND pr.repository_id=place.id
         LEFT JOIN\s""" + WORK_ROW;
 
@@ -264,10 +249,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
             @Nullable String body) {}
 
     String DESCRIPTIONS = """
-            (SELECT id,repository_id,server_id,native_id,'github.issue' AS kind,html_url AS url,updated_at,title,body FROM github.issue WHERE deleted_at IS NULL
-                UNION ALL SELECT id,repository_id,server_id,native_id,'github.pull_request',html_url,updated_at,title,body FROM github.pull_request WHERE deleted_at IS NULL
-                UNION ALL SELECT id,project_id,server_id,native_id,'gitlab.work_item',web_url,updated_at,title,description FROM gitlab.issue WHERE deleted_at IS NULL AND NOT confidential
-                UNION ALL SELECT id,project_id,server_id,native_id,'gitlab.merge_request',web_url,updated_at,title,description FROM gitlab.merge_request WHERE deleted_at IS NULL
+            (SELECT id,repository_id,server_id,native_id,kind,url,updated_at,title,body FROM public.scm_work_row WHERE visible
             """;
 
     record ClosingLink(long itemId, long sourceId, @Nullable Long peerId) {}
@@ -328,8 +310,8 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
             """;
 
     @NativeQuery(SELECTED_WORK + DESCRIPTIONS + """
-                UNION ALL SELECT v.id,p.repository_id,v.server_id,v.native_id,'github.pull_request_review',NULL,NULL,NULL,NULL
-                  FROM github.review v JOIN github.pull_request p ON p.id=v.pull_request_id)
+                UNION ALL SELECT id,repository_id,server_id,native_id,kind,NULL,NULL,NULL,NULL
+                  FROM public.scm_item_row WHERE kind='github.pull_request_review')
             """ + UNDER_ROOT + " AND w.id=:id AND w.kind IN (:kinds)")
     Optional<NativeWork> nativeWork(long workspaceId, long connectionId, long rootId, long id, List<String> kinds);
 

@@ -31,9 +31,9 @@ interface RecordedWorkRepository extends Repository<Item, Long> {
         WHERE i.workspace_id=:workspaceId AND (EXISTS(SELECT FROM\s""" + ScmItemQueryRepository.WORK + """
              w WHERE w.server_id=i.server_id AND w.native_id=i.native_number AND w.kind=i.kind
                  AND w.kind<>'github.pull_request_review' AND w.id=ANY(CAST(:changes AS bigint[])))
-            OR i.kind='github.pull_request_review' AND EXISTS(SELECT FROM github.review v
-             WHERE v.server_id=i.server_id AND v.native_id=i.native_number
-                 AND v.pull_request_id=ANY(CAST(:changes AS bigint[]))))
+            OR i.kind='github.pull_request_review' AND EXISTS(SELECT FROM public.scm_item_row v
+             WHERE v.kind=i.kind AND v.server_id=i.server_id AND v.native_id=i.native_number
+                 AND v.parent_row_id=ANY(CAST(:changes AS bigint[]))))
         UNION ALL SELECT i.id, true, i.created_at FROM item i
         WHERE i.workspace_id=:workspaceId AND EXISTS(SELECT FROM\s""" + ScmItemQueryRepository.PLACES + """
              place JOIN git_commit c ON c.repository_id=place.id

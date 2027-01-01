@@ -88,9 +88,10 @@ public class ScmPersonSourceIdentityContributor implements SourcePeople.Indexed 
                     SELECT p.id FROM item child
                     JOIN item_connection c ON c.workspace_id=child.workspace_id AND c.item_id=child.id
                     JOIN item parent ON parent.workspace_id=c.workspace_id AND parent.id=c.parent_item_id
-                    JOIN github.review v ON v.server_id=child.server_id AND v.native_id=child.native_number
-                    JOIN github.pull_request p ON p.server_id=parent.server_id AND p.native_id=parent.native_number
-                        AND p.id=v.pull_request_id
+                    JOIN public.scm_item_row v ON v.kind=child.kind AND v.server_id=child.server_id
+                        AND v.native_id=child.native_number
+                    JOIN public.scm_review_parent p ON p.server_id=parent.server_id
+                        AND p.native_id=parent.native_number AND p.id=v.parent_row_id
                     WHERE child.workspace_id=? AND child.kind='github.pull_request_review' AND v.id=?
                         AND parent.kind='github.pull_request' AND p.id=?
                     """, (rs, row) -> rs.getLong(1), workspaceId, sourceId, review.changeId());
