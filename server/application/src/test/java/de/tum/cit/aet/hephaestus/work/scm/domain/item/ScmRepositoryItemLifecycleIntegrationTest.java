@@ -750,7 +750,8 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         erasure.get(20, TimeUnit.SECONDS);
 
         assertActive(fixture.workspace(), repositoryItemId(fixture), true);
-        assertUnindexed(leaving, fixture.repository());
+        // Recording an event for one workspace must not index the shared repository in another.
+        assertThat(places(leaving.getId(), fixture.repository())).isEmpty();
     }
 
     @ParameterizedTest
