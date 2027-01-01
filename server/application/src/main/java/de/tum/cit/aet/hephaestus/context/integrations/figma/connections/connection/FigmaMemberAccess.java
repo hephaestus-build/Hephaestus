@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.integrations.figma.connections.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceApps;
+import de.tum.cit.aet.hephaestus.accounts.clients.spi.WorkspaceApps;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.context.connections.connection.encryption.EncryptionContext;
@@ -11,11 +11,11 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Recei
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaMembers;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.client.FigmaOAuth;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.web.ApplicationProperties;
+import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import java.net.URI;
 import java.time.Clock;
 import java.util.Objects;

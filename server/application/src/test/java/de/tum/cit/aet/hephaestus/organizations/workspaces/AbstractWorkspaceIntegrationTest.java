@@ -2,13 +2,13 @@ package de.tum.cit.aet.hephaestus.organizations.workspaces;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectAttempt;
@@ -19,8 +19,8 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLifecy
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.TokenConnections;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.installation.GitHubAccountType;
@@ -29,8 +29,8 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.connections.install
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.lifecycle.GitHubInstallationLifecycle;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabServers;
-import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
+import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
@@ -317,10 +317,11 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
     }
 
     /** Gives an instance admin emergency access for one hour. It counts only at {@link #emergencyAddress}. */
-    protected void grantEmergencyAccess(Workspace workspace, long instanceAdmin) {
-        OrganizationJobs.workspace(workspace.getId())
-                .run(() -> emergencyGrants.saveAndFlush(
-                        new EmergencyAccess(workspace, instanceAdmin, "Check access", Instant.now())));
+    protected long grantEmergencyAccess(Workspace workspace, long instanceAdmin) {
+        return OrganizationJobs.workspace(workspace.getId())
+                .call(() -> emergencyGrants
+                        .saveAndFlush(new EmergencyAccess(workspace, instanceAdmin, "Check access", Instant.now()))
+                        .getId());
     }
 
     /** What stands for the slug in an address that an instance admin enters with emergency access. */

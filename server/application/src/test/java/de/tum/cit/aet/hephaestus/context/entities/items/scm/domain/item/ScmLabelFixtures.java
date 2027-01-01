@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemAccess;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
@@ -12,7 +14,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitL
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabMergeRequestDescriptor;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabProjectDescriptor;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.GitLabWorkItemDescriptor;
-import de.tum.cit.aet.hephaestus.context.queries.ItemIndexService;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -48,7 +49,7 @@ public final class ScmLabelFixtures {
                 index, mock(ScmItemRows.class), selections, mock(StoredWorkReader.class), manifests(), descriptors());
     }
 
-    static ItemDescriptorRegistry descriptors() {
+    public static ItemDescriptorRegistry descriptors() {
         return new ItemDescriptorRegistry(List.of(
                 new GitLabProjectDescriptor(),
                 new GitLabMergeRequestDescriptor(),

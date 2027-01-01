@@ -52,6 +52,9 @@ class KnownWorkIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
     private RunSections sections;
 
     @Autowired
+    private RunQuestions questions;
+
+    @Autowired
     private EvidenceWriters writers;
 
     @Autowired
@@ -147,7 +150,7 @@ class KnownWorkIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
         var published = new RuntimePackages.Published(
                 1, "default", json.readTree("{\"source\":\"\",\"roles\":{},\"dependencies\":[]}"));
         when(packages.published(anyLong(), anyLong())).thenReturn(Optional.of(published));
-        var bodies = new RuntimeStartBody(packages, sections, known, writers, json);
+        var bodies = new RuntimeStartBody(packages, sections, known, questions, writers, json);
         return transactions.writeOfWorkspace(workspace, () -> {
             var stored = runs.findByWorkspaceIdAndRunId(workspace, run(review.getId()))
                     .orElseThrow();
@@ -171,7 +174,7 @@ class KnownWorkIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
                     List.of(target),
                     assignments.findForItem(workspace, review.getId(), review.getItemId(), List.of(practiceId)),
                     Set.of(),
-                    Set.of());
+                    _ -> false);
             return bodies.of(held, pin(review.getId()));
         });
     }

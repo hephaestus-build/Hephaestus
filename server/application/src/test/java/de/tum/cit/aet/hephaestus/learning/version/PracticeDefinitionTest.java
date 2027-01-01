@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.learning.version;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.context.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.learning.catalog.dto.AcceptPracticeReleaseRequestDTO;
 import de.tum.cit.aet.hephaestus.learning.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.learning.contract.ReviewedByKind;

@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.mentoring.plans;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonRemovals;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.privacy.MentoringPlanPersonDataCatalog;

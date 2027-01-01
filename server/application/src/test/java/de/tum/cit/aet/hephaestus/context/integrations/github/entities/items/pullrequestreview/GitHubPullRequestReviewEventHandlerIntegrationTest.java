@@ -345,7 +345,8 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         var event = objectMapper.treeToValue(edited, GitHubPullRequestEventDTO.class);
         pullRequests.process(
                 required(event.pullRequest()),
-                contexts.forWebhookEvent(new Event("github", "fixture", null, Instant.EPOCH, "", null, null), event)
+                contexts.forWebhookEvent(
+                                new Event("github", "fixture", workspaceId, Instant.EPOCH, "", null, null), event)
                         .orElseThrow());
 
         assertThat(storedPullRequest().getTitle()).isEqualTo("Greet the reader");
@@ -376,7 +377,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
     }
 
     @Test
-    void shouldReportTheHeadOnceTheFirstWholePayloadFollowsTheReview() throws Exception {
+    void shouldReportOnlyAChangedHeadAfterTheFirstWholePayloadFollowsTheReview() throws Exception {
         storePullRequestThroughAComment("2025-10-28T21:36:00Z");
         handleIn(workspaceId, handler, loadPayload("pull_request_review.submitted"));
         long pullRequestId = storedPullRequest().getId();
@@ -385,7 +386,14 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         receivePullRequest("2025-10-28T21:37:58Z", 1);
 
         assertThat(storedPullRequest().getChangedFiles()).isEqualTo(1);
-        assertThat(occasions("github.pull_request.edited", pullRequestId))
+        assertThat(occasions("github.pull_request.edited", pullRequestId)).isEmpty();
+        assertThat(occasions("github.pull_request.synchronized", pullRequestId)).isEmpty();
+
+        receivePullRequest("2025-10-28T21:38:00Z", 2, "c".repeat(40));
+
+        assertThat(storedPullRequest().getHeadRefOid()).isEqualTo("c".repeat(40));
+        assertThat(occasions("github.pull_request.edited", pullRequestId)).isEmpty();
+        assertThat(occasions("github.pull_request.synchronized", pullRequestId))
                 .singleElement()
                 .satisfies(occasion -> assertThat(occasion.get("item_version")).isNotNull());
     }
@@ -538,18 +546,24 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         comments.processWithParentCreation(
                 event.comment(),
                 event.issue(),
-                contexts.forWebhookEvent(new Event("github", "fixture", null, Instant.EPOCH, "", null, null), event)
+                contexts.forWebhookEvent(
+                                new Event("github", "fixture", workspaceId, Instant.EPOCH, "", null, null), event)
                         .orElseThrow());
         assertThat(storedPullRequest().getHeadRefOid()).isNull();
     }
 
     /** An event of the pull request that changes no text and no head. With no commits its payload has no counts. */
     private void receivePullRequest(String updatedAt, int commits) throws IOException {
+        receivePullRequest(updatedAt, commits, null);
+    }
+
+    private void receivePullRequest(String updatedAt, int commits, @Nullable String head) throws IOException {
         ObjectNode labeled = json("pull_request_review.submitted");
         labeled.remove("review");
         labeled.put("action", "labeled").put("number", 1);
         ObjectNode pullRequest = (ObjectNode) labeled.get("pull_request");
         pullRequest.put("updated_at", updatedAt);
+        if (head != null) ((ObjectNode) pullRequest.required("head")).put("sha", head);
         if (commits > 0) {
             pullRequest
                     .put("commits", commits)
@@ -560,7 +574,8 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         var event = objectMapper.treeToValue(labeled, GitHubPullRequestEventDTO.class);
         pullRequests.process(
                 required(event.pullRequest()),
-                contexts.forWebhookEvent(new Event("github", "fixture", null, Instant.EPOCH, "", null, null), event)
+                contexts.forWebhookEvent(
+                                new Event("github", "fixture", workspaceId, Instant.EPOCH, "", null, null), event)
                         .orElseThrow());
     }
 

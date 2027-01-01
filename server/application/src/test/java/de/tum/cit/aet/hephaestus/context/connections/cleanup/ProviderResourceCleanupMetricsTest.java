@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.TestTool;
 import de.tum.cit.aet.hephaestus.context.connections.cleanup.ProviderResourceOperationRepository.OpenCount;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResourceAdapter.Removal;
-import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
+import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GaugeFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;

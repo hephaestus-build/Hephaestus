@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.accounts.privacy.consent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchParticipationQuery.GrantStanding;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.account.spi.ResearchParticipationQuery.GrantStanding;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;

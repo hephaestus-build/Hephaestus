@@ -17,8 +17,8 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackSen
 import de.tum.cit.aet.hephaestus.mentoring.settings.Conversations;
 import de.tum.cit.aet.hephaestus.mentoring.settings.MentoringPermission;
 import de.tum.cit.aet.hephaestus.mentoring.spi.ConversationReadinessQuery;
-import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.errors.TransientFailures;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;

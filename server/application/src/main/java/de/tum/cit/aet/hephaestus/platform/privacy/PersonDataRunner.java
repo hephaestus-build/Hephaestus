@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.platform.privacy;
 import static de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService.WAITING_FOR_ADMINISTRATOR;
 import static de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService.notFound;
 
-import de.tum.cit.aet.hephaestus.platform.errors.JournalPendingException;
-import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Done;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.EraseRows;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.LockWorkspaces;
@@ -12,10 +10,13 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner.Prepare;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelectionIncomplete;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataStillRemoving;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure;
+import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.platform.web.errors.JournalPendingException;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.SQLException;
@@ -101,6 +102,15 @@ final class PersonDataRunner {
             throw pending;
         } catch (RuntimeException exception) {
             @Nullable String store = activeStore.get();
+            // The step is rolled back. Nothing failed, and a later pass continues from the store.
+            if (exception instanceof PersonDataStillRemoving) {
+                log.atInfo()
+                        .addKeyValue("event.name", "person_data.erasure.removing")
+                        .addKeyValue("person_data.request.id", id)
+                        .addKeyValue("person_data.store", store)
+                        .log("Person data erasure left for a later pass: a comment is still being removed");
+                return false;
+            }
             // Another transaction, such as a workspace purge, held a row or a lock past the bound. The pass ends
             // without a failure, and a later one continues from the store.
             if (isLockTimeout(exception)) {
@@ -208,14 +218,12 @@ final class PersonDataRunner {
                         waitsAgain.set(true);
                         return null;
                     }
-                    var confirmed = ListedCopies.confirmed(mapper, registry, replies, selections(r), r);
-                    // The rows that matched the person after the admission selected them (#6793).
-                    var rebuilt =
-                            PersonDataSelectionRebuild.rebuild(scopes, registry, mapper, r, scope(r), selections(r));
-                    var found = ListedCopies.unconfirmed(registry, replies, confirmed, rebuilt, r);
-                    // A resolution that recovery replays covers a new copy.
-                    boolean covered = recovery != null && recovery.resolution();
-                    boolean starts = PersonDataOpenWrites.selectedAgain(r, found.isEmpty() || covered, jdbc, failures);
+                    var frozen = selections(r);
+                    var confirmed = ListedCopies.confirmed(mapper, registry, replies, frozen, r);
+                    var rebuilt = PersonDataSelectionRebuild.rebuild(scopes, registry, mapper, r, scope(r), frozen);
+                    boolean covered = ListedCopies.confirmedAfterRebuild(
+                            mapper, registry, replies, confirmed, frozen, rebuilt, r, recovery);
+                    boolean starts = PersonDataOpenWrites.selectedAgain(r, covered, jdbc, failures);
                     requests.saveAndFlush(r);
                     if (!starts) return null;
                 }

@@ -66,7 +66,7 @@ class Together implements TogetherCalls {
     private final AssessmentPort assessments;
     private final OnWork work;
     private final Removals removals;
-    private final de.tum.cit.aet.hephaestus.accounts.people.People accounts;
+    private final de.tum.cit.aet.hephaestus.accounts.identities.people.People accounts;
     private final ObjectMapper json;
     private final ApplicationEventPublisher events;
 

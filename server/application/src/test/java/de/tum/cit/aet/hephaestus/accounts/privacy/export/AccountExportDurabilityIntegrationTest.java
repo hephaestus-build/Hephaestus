@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus.accounts.privacy.export;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.AccountPurger;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.notifications.NotificationRedeliveryJob;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.auth.AccountPurger;
+import de.tum.cit.aet.hephaestus.notifications.delivery.NotificationRedeliveryJob;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;

@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
 import de.tum.cit.aet.hephaestus.learning.practice.Practice;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.commit;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitErasure;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitRepository;

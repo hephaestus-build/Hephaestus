@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.context.queries;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;

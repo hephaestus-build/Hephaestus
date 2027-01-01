@@ -113,6 +113,7 @@ For a proposal with an implementation, the entry covers the part in use. The pro
 - [0206](0206-the-application-connection-checks-sql-and-postgresql-enforces-row-scope.md) The application connection checks SQL and PostgreSQL enforces row scope.
 - [0207](0207-figma-connects-to-a-workspace.md) Figma connects to a workspace.
 - [0208](0208-the-web-app-groups-code-by-module-and-part.md) The web app groups code by module and part.
+- [0209](0209-a-part-of-the-web-app-reads-its-own-data-in-a-hook-or-a-container-and-a-view-takes-props.md) A part of the web app reads its own data in a hook or a container, and a view takes props.
 
 ### Not built yet
 

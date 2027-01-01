@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountContactQuery;
+import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountContactQuery;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.ClosedWorkspaces;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.metrics.WorkspaceMetrics;
-import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.platform.tenancy.PerOrganization;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import io.micrometer.core.instrument.Tags;

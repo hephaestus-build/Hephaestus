@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.platform.testmode;
 
-import de.tum.cit.aet.hephaestus.platform.events.EventPublicationStore;
+import de.tum.cit.aet.hephaestus.platform.persistence.events.EventPublicationStore;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;

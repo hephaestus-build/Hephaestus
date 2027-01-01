@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.conversations;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.ai.config.ModelAssignmentLimits;
+import de.tum.cit.aet.hephaestus.ai.models.config.ModelAssignmentLimits;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.node.JsonNodeFactory;

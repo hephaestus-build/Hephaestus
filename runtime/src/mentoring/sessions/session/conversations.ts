@@ -177,6 +177,8 @@ const both = (one: Copied | undefined, other: Copied): Copied => ({
 			? undefined
 			: [...new Set([...(one?.items ?? []), ...other.items])],
 });
+// The name of the transcript in which a room of questions is answered.
+export const questionTranscript = (room: string) => `question:${room}`;
 const locator = (surface: Extract<Said["surface"], { kind: "tool" }>, nativeId: string) =>
 	JSON.stringify([surface.conversation, surface.place, nativeId]);
 
@@ -525,7 +527,10 @@ export class Conversations {
 		call: string,
 		room: string,
 		fetch: () => Promise<T>,
-		shows: (result: T) => { items: readonly string[]; told?: readonly Told[] },
+		shows: (result: T) => {
+			items?: readonly string[] | undefined;
+			told?: readonly Told[] | undefined;
+		},
 	) {
 		const marker = `pi:question:${call}`;
 		const from = this.kv.get<string>(marker) ?? new Date().toISOString();
@@ -537,14 +542,14 @@ export class Conversations {
 			}
 			const { items: shown, told = [] } = shows(result);
 			this.tell(told, room);
-			if (shown.length > 0) {
-				const name = "pi:copied:question";
+			if (shown?.length !== 0) {
+				const name = `pi:copied:${questionTranscript(room)}`;
 				this.kv.put(
 					name,
 					both(this.kv.get<Copied>(name), {
 						from,
 						to: new Date().toISOString(),
-						items: [...shown],
+						items: shown && [...shown],
 					}),
 				);
 			}
@@ -552,6 +557,13 @@ export class Conversations {
 		} finally {
 			this.kv.delete(marker);
 		}
+	}
+	// What a text of this transcript about its own item can rest on. Undefined: nobody can say.
+	restsOn(transcript: string, own: string) {
+		const copied = this.kv.get<Copied>(`pi:copied:${transcript}`);
+		return copied && copied.items === undefined
+			? undefined
+			: [...new Set([own, ...(copied?.items ?? [])])];
 	}
 	// A call of this turn starts to look at other work. What it shows is known when it ends.
 	looks(position: number, call: string) {

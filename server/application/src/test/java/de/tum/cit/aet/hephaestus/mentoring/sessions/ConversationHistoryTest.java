@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.mentoring.sessions.ConversationHistory.EraseSes
 import de.tum.cit.aet.hephaestus.mentoring.sessions.ToolDisconnects.DeleteAgain;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.ToolDisconnects.ForgetTool;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionSubject;
-import de.tum.cit.aet.hephaestus.platform.events.EventPublicationStore;
+import de.tum.cit.aet.hephaestus.platform.persistence.events.EventPublicationStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExportSources;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
@@ -27,6 +27,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -221,7 +222,7 @@ class ConversationHistoryTest {
         var rows = List.of(personal(11, 7));
         when(sessions.findByAccountIdOrderByAddress(7)).thenReturn(rows);
         var left = new LinkedHashMap<UUID, Object>();
-        left.put(UUID.randomUUID(), new PersonWorkErased(UUID.randomUUID(), 11, Instant.EPOCH));
+        left.put(UUID.randomUUID(), new PersonWorkErased(UUID.randomUUID(), 11, Instant.EPOCH, Set.of("4")));
         left.put(
                 UUID.randomUUID(),
                 new DeleteAgain(UUID.randomUUID(), 11, "personal:11/8", "page", null, Instant.EPOCH));

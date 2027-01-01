@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchRule;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import java.util.List;
 import java.util.Set;
@@ -38,6 +39,22 @@ class OwnerBindingArchitectureTest extends HephaestusArchitectureTest {
     }
 
     @Test
+    void shouldEnterAPersonalSpaceOnlyDuringItsErasure() {
+        var scope = classes.get(BASE_PACKAGE + ".organizations.workspaces.PersonalSpaceErasureScope");
+        var erasure = classes.get(WorkspaceLifecycleService.class).getMethod("erasePersonalSpace", long.class);
+        assertThat(erasure.getOwner().isAnnotatedWith(OwnerScope.StoredOwnerOperation.class))
+                .isTrue();
+        assertThat(erasure.getOwner().isMetaAnnotatedWith(Controller.class)).isFalse();
+        var callers = classes.stream()
+                .flatMap(type -> type.getCodeUnitAccessesFromSelf().stream())
+                .filter(access -> access.getTargetOwner().equals(scope)
+                        && access.getName().equals("inErasedPersonalSpace"))
+                .map(access -> access.getOrigin())
+                .toList();
+        assertThat(callers).containsOnly(erasure);
+    }
+
+    @Test
     void shouldDetectCallsAndMethodReferencesFromAnUnmarkedCaller() {
         var fixture = new ClassFileImporter().importClasses(UnmarkedCaller.class, ControllerCaller.class);
         assertThat(unauthorizedBindings(fixture)).hasSize(4);
@@ -56,13 +73,7 @@ class OwnerBindingArchitectureTest extends HephaestusArchitectureTest {
                         || type.isMetaAnnotatedWith(Controller.class))
                 .flatMap(type -> type.getCodeUnitAccessesFromSelf().stream())
                 .filter(access -> access.getTargetOwner().isAssignableTo(OwnerScope.class)
-                        && Set.of(
-                                        "ofJob",
-                                        "ofPerson",
-                                        "ofWorkspaceJob",
-                                        "inWorkspaceJob",
-                                        "inErasedPersonalSpace",
-                                        "ofBoardJob")
+                        && Set.of("ofJob", "ofPerson", "ofWorkspaceJob", "inWorkspaceJob", "ofBoardJob")
                                 .contains(access.getName()))
                 .map(access -> access.getDescription())
                 .toList();

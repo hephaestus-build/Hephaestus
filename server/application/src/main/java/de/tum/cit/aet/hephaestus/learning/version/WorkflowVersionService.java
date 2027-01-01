@@ -4,9 +4,9 @@ import de.tum.cit.aet.hephaestus.learning.catalog.CatalogLock;
 import de.tum.cit.aet.hephaestus.learning.contract.PinnedWorkflow;
 import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -30,6 +30,7 @@ public class WorkflowVersionService {
     private final WorkspaceLocks workspaces;
     private final OwnerScope owners;
     private final StoredWorkflows stored;
+    private final Criteria criteria;
 
     /** The catalog installer holds the catalog and workspace locks and has bound the workspace owner. */
     @Transactional(propagation = Propagation.MANDATORY)
@@ -62,7 +63,7 @@ public class WorkflowVersionService {
             throw new InvalidInputException("This workspace is not active, so it cannot save a workflow package.");
         owners.ofWorkspaceJob(workspaceId);
         var checked = checked(workspaceId, files);
-        return rows.findByWorkspaceIdAndWorkflowKeyAndDigest(workspaceId, workflowKey, checked.digest())
+        long id = rows.findByWorkspaceIdAndWorkflowKeyAndDigest(workspaceId, workflowKey, checked.digest())
                 .orElseGet(() -> rows.saveAndFlush(new WorkflowVersion(
                         workspaceId,
                         workflowKey,
@@ -72,7 +73,10 @@ public class WorkflowVersionService {
                         checked,
                         sourceCommit)))
                 .getId();
+        criteria.publish(workspaceId, workflowKey, id);
+        return id;
     }
+
     /** Checks a workspace draft without saving it. The save reads the callees again under the catalog lock. */
     @Transactional(readOnly = true)
     public void check(long workspaceId, FolderWorkflow workflow) {

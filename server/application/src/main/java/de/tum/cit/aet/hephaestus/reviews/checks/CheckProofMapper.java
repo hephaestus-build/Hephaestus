@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.checks;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.context.evidence.ElementAnchor;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.reviews.findings.FindingRepository;
 import de.tum.cit.aet.hephaestus.reviews.findings.ProblemRepository;

@@ -3,12 +3,12 @@ package de.tum.cit.aet.hephaestus.organizations.workspaces;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ch.qos.logback.classic.Level;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContextFilter;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.dto.WorkspaceDTO;
-import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
-import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
+import de.tum.cit.aet.hephaestus.platform.telemetry.logging.LogCapture;
+import de.tum.cit.aet.hephaestus.platform.web.errors.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
@@ -18,6 +18,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -176,7 +177,9 @@ class WorkspaceContextFilterIntegrationTest extends AbstractWorkspaceIntegration
         Workspace workspace = createWorkspace("gamma-space", "Gamma", "gamma", AccountType.ORG, workspaceOwner);
         grantEmergencyAccess(workspace, accountId(admin));
 
-        WorkspaceEchoControllers.WorkspaceContextSnapshot response = requestContextEcho(emergencyAddress(workspace));
+        WorkspaceEchoControllers.WorkspaceContextSnapshot response = requestContextEcho(
+                emergencyAddress(workspace),
+                headers -> headers.setBearerAuth("mock-jwt-verified-admin-" + accountId(admin)));
 
         assertThat(response.contextSlug()).isEqualTo(emergencyAddress(workspace));
         assertThat(response.roles()).containsExactly("ADMIN");
@@ -495,10 +498,15 @@ class WorkspaceContextFilterIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     private WorkspaceEchoControllers.WorkspaceContextSnapshot requestContextEcho(String slug) {
+        return requestContextEcho(slug, TestAuthUtils.withCurrentUser());
+    }
+
+    private WorkspaceEchoControllers.WorkspaceContextSnapshot requestContextEcho(
+            String slug, Consumer<HttpHeaders> caller) {
         WorkspaceEchoControllers.WorkspaceContextSnapshot response = webTestClient
                 .get()
                 .uri("/workspaces/{workspaceSlug}/context-echo", slug)
-                .headers(TestAuthUtils.withCurrentUser())
+                .headers(caller)
                 .exchange()
                 .expectStatus()
                 .isOk()

@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.context.connections.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
+import de.tum.cit.aet.hephaestus.accounts.account.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;

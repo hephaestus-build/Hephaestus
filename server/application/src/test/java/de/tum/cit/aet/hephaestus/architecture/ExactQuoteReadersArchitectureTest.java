@@ -40,6 +40,8 @@ class ExactQuoteReadersArchitectureTest extends HephaestusArchitectureTest {
                         // Writes the row of each quote, and makes the citation of a stored check again.
                         BASE + "reviews.checks.CheckProofMapper",
                         BASE + "reviews.review.report.ProblemComparison",
+                        // Stores the words that an answer rests on.
+                        BASE + "reviews.runs.RunResults$Answers",
                         // Looks for the quote of an earlier problem in the newer version of the work.
                         BASE + "reviews.runs.PinnedTextProbe");
     }
@@ -72,9 +74,11 @@ class ExactQuoteReadersArchitectureTest extends HephaestusArchitectureTest {
             assertThat(naming)
                     .containsExactlyInAnyOrder(
                             base + "reviews/review/admission/CitationVerification.java",
-                            // The runtime names the quote of a judgment, and Hephaestus checks it against the source.
+                            // The runtime names the quote of an answer, and Hephaestus checks it against the source.
                             base + "reviews/runs/RuntimeProtocol.java",
-                            base + "reviews/runs/RunJudgment.java",
+                            base + "reviews/runs/RunQuotes.java",
+                            // Shows the column only to who can open the work, and without the value of a key.
+                            base + "reviews/checks/ReviewAnswersRepository.java",
                             base + "context/evidence/pin/EvidenceCoverage.java",
                             // A run learns the quotes of the problems that the item already has.
                             base + "reviews/runs/KnownWork.java",

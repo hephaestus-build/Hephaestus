@@ -458,7 +458,8 @@ class SessionComments implements PersonalFeedback.Delivery {
                     send.seen(),
                     words,
                     List.of(),
-                    send.words());
+                    send.words(),
+                    send.looked());
         }
         if (blocked != null) return sends.notAllowed(ws, item, send, blocked.repair());
         var proof = provenance
@@ -515,7 +516,8 @@ class SessionComments implements PersonalFeedback.Delivery {
                         read,
                         text,
                         List.of(),
-                        Map.of()));
+                        Map.of(),
+                        Set.of()));
         if (admitted instanceof Answer.Refused<Intent> no)
             return Objects.requireNonNullElseGet(no.why(), () -> no.reason().name());
         var address = new ActionInput.Address(Long.toString(current.item()), current.thread());

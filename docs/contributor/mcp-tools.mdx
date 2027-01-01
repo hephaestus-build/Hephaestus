@@ -26,6 +26,7 @@ The tool runs on the request thread, so the workspace context and the authentica
      The tools `adopt_catalog_practice`, `adopt_catalog_group`, `accept_practice_release`, `decline_practice_release` and `reset_practice` require `practices:publish`.
      An earlier grant does not permit adoption or reset. The client can request publication in a new grant while the earlier grant stays active.
      The catalog preview tools require only `practices:read`.
+     The tools that change the words that people read of a competency or a practice also take it, such as `publish_learning_draft`.
    - A read whose result only `practices:write` may read, such as trial output, takes `PRACTICES_WRITE` too.
      It still uses `McpTools.readTool` and carries no audit annotation.
 
@@ -34,7 +35,7 @@ The tool runs on the request thread, so the workspace context and the authentica
    Request the missing scope with the ones the client still needs. A refresh cannot add a scope.
    The consent page compares the request with this account's active grants for the same workspace, client ID and resource.
    A client ID can identify several installations. The comparison never adds scopes to the new grant.
-2. **Put the tool in the module of the handler**, in its `mcp` package, such as `learning.practice.mcp`.
+2. **Put the tool in the module of the handler**, in its `mcp` package, such as `learning.mcp`.
    The module allows `core::mcp-spi` in its `package-info.java`.
 3. **Put `@RequireAtLeastWorkspaceAdmin` on the `call` method.** Every tool needs the admin role, even if its handler lets any member read.
    If the handler has `@RequireWorkspaceAdminMembership`, put that annotation on `call` instead.

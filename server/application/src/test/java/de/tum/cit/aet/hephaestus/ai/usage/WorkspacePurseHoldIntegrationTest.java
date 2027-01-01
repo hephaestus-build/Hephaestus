@@ -3,11 +3,14 @@ package de.tum.cit.aet.hephaestus.ai.usage;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetHold;
+import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetService;
+import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetService.MonthWindow;
+import de.tum.cit.aet.hephaestus.ai.budgets.WorkspaceBudgets;
 import de.tum.cit.aet.hephaestus.ai.models.LlmCallPool;
 import de.tum.cit.aet.hephaestus.ai.models.LlmCallPoolRepository;
-import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
-import de.tum.cit.aet.hephaestus.ai.spi.UsagePricingState;
-import de.tum.cit.aet.hephaestus.ai.usage.LlmBudgetService.MonthWindow;
+import de.tum.cit.aet.hephaestus.ai.models.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.ai.usage.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;

@@ -24,8 +24,8 @@ import {
 } from "@/integrations/slack/foundations/glyphs";
 import type { ChannelInfo } from "@/integrations/slack/items/thread/Channel";
 import { firstNonBlank } from "@/lib/text";
+import { activityNouns } from "./declaration/vocabulary";
 import { tool } from "./tool";
-import { activityNouns } from "./vocabulary";
 
 const activities = new Map<string, NativeActivity>([
 	[

@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.discussion;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.common.CommentRead;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SyncedReviewCommand;

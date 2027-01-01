@@ -12,10 +12,10 @@ import de.tum.cit.aet.hephaestus.context.queries.activity.overview.dto.WorkOverv
 import de.tum.cit.aet.hephaestus.context.queries.activity.overview.dto.WorkOverviewDTO.WorkOverviewStatusDTO;
 import de.tum.cit.aet.hephaestus.context.queries.activity.overview.dto.WorkOverviewDTO.WorkOverviewToolDTO;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.MemberWorkSources;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
+import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.LocalDate;

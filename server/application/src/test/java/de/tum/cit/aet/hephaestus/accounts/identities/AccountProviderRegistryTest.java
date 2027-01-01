@@ -8,11 +8,11 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry.IdentityKey;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.ScmIdentityLookup;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry.IdentityKey;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.ScmIdentityLookup;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;

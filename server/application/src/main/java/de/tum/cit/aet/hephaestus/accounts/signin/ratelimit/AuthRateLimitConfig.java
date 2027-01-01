@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.accounts.signin.ratelimit;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.metrics.AuthMetrics;
-import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketResolver;
+import de.tum.cit.aet.hephaestus.accounts.signin.metrics.AuthMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.RequestRoutes;
+import de.tum.cit.aet.hephaestus.platform.web.ratelimit.BucketResolver;
 import io.github.bucket4j.distributed.ExpirationAfterWriteStrategy;
 import io.github.bucket4j.distributed.jdbc.PrimaryKeyMapper;
 import io.github.bucket4j.distributed.proxy.ProxyManager;

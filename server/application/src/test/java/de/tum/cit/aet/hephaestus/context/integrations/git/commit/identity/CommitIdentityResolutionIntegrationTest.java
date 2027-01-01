@@ -34,9 +34,9 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConf
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReplyTest;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReplyTest.ReplyCase;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryScopeProvider;
 import de.tum.cit.aet.hephaestus.context.integrations.git.commit.CommitContributorRepository;

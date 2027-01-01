@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.reviews.checks;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
+import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountMembershipQuery;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.learning.spi.ReviewPracticeQueries.PracticeVersionFacts;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.sync;
 
-import de.tum.cit.aet.hephaestus.platform.errors.TransientFailure;
+import de.tum.cit.aet.hephaestus.platform.web.errors.TransientFailure;
 import java.io.Serial;
 import org.springframework.modulith.NamedInterface;
 

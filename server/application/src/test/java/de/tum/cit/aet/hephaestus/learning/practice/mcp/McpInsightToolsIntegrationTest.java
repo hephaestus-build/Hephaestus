@@ -4,7 +4,7 @@ import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CU
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.clients.authorization.McpAuthorizationFlow;
-import de.tum.cit.aet.hephaestus.ai.spi.HistoryCustody;
+import de.tum.cit.aet.hephaestus.ai.models.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;

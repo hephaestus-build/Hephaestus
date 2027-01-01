@@ -1,13 +1,14 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemAccess;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.PullRequestChecksRecord;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemChecks;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemChecksSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Objects;
 import java.util.UUID;

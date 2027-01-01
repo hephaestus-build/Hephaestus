@@ -20,8 +20,8 @@ import {
 	QuestionMark,
 	Trash,
 } from "@/integrations/outline/foundations/glyphs";
+import { activityNouns } from "./declaration/vocabulary";
 import { tool } from "./tool";
-import { activityNouns } from "./vocabulary";
 import styles from "@/integrations/outline/foundations/Colors.module.css";
 
 const activities = new Map<string, NativeActivity>([

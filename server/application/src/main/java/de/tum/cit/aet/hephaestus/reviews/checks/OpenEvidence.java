@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.reviews.checks;
 
 import static de.tum.cit.aet.hephaestus.context.entities.items.spi.EvidencePiece.UNAVAILABLE;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.EvidencePiece;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.EvidenceReader;
 import de.tum.cit.aet.hephaestus.context.evidence.ReadVersions;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.StandingWorkspaceAccess;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.checks.dto.EvidenceCitationDTO;

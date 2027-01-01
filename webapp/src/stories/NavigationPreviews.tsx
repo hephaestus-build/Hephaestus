@@ -74,6 +74,7 @@ import {
 	PopoverTrigger,
 } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { SegmentedLink, SegmentedLinks } from "@/components/ui/segmented-links";
 import {
 	Sheet,
 	SheetBody,
@@ -219,6 +220,16 @@ export const navigationPreviews = {
 				</CurrentListItem>
 			))}
 		</CurrentList>
+	),
+	"Segmented Links": (
+		<SegmentedLinks aria-label="Group by" currentId="person">
+			<SegmentedLink itemId="person" render={<a href="?group=person" />}>
+				Person
+			</SegmentedLink>
+			<SegmentedLink itemId="type" render={<a href="?group=type" />}>
+				Type
+			</SegmentedLink>
+		</SegmentedLinks>
 	),
 	"Section Index": <IndexPreview />,
 	"Alert Dialog": <ShareDraft />,

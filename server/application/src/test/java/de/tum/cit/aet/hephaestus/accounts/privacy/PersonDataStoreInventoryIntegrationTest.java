@@ -9,15 +9,15 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.platform.privacy.AccountDeletion;
 import de.tum.cit.aet.hephaestus.platform.privacy.IdentityRestrictionService;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataErasureHold;
@@ -33,7 +33,6 @@ import de.tum.cit.aet.hephaestus.platform.privacy.spi.AdministratorWorkspaceHold
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.LiveJdbcPersonDataStore;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
@@ -426,7 +425,7 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
     private PersonDataService service(
             List<PersonDataContributor> stores, SimpleMeterRegistry meters, PrivacyJournalShipping shipping) {
         return new PersonDataService(
-                new PersonDataScopeResolver(resolver, TestDataOwner.registry(), new OwnerScope(jdbc)),
+                new PersonDataScopeResolver(resolver, TestDataOwner.registry(), new AccountOwnerScope(jdbc)),
                 TestDataOwner.registry(stores.toArray(PersonDataContributor[]::new)),
                 requests,
                 new PersonDataErasureHold(

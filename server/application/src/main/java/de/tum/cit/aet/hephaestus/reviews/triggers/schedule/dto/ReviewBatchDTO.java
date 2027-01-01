@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.triggers.schedule.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
+import de.tum.cit.aet.hephaestus.accounts.account.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchPauseReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchStatus;

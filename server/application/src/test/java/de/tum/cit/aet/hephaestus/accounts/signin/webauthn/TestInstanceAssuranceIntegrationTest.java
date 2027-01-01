@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.accounts.signin.webauthn;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
@@ -105,6 +105,8 @@ class TestInstanceAssuranceIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldAllowAdminWithOldOAuthSessionWithoutInventingPasskeyProof() {
         var account = account(true);
+        account.setAppRole(Account.AppRole.APP_ADMIN);
+        accounts.saveAndFlush(account);
         String oauth = token(account);
         client.get()
                 .uri("/admin/users")

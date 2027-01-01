@@ -170,7 +170,7 @@ class ElevationRefusingRouteIntegrationTest extends AbstractWorkspaceIntegration
         var snapshot = webTestClient
                 .get()
                 .uri("/workspaces/{slug}/context-echo", slug)
-                .headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + adminId))
+                .headers(headers -> headers.setBearerAuth("mock-jwt-verified-admin-" + adminId))
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -206,7 +206,7 @@ class ElevationRefusingRouteIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     private Answer answer(WebTestClient.RequestHeadersSpec<?> request, String slug, String csrf) {
-        var result = request.headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + adminId))
+        var result = request.headers(headers -> headers.setBearerAuth("mock-jwt-verified-admin-" + adminId))
                 .headers(TestAuthUtils.withCsrf(csrf))
                 .exchange()
                 .expectBody(PROBLEM)

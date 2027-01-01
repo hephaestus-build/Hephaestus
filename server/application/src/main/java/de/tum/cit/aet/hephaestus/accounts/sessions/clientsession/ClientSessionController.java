@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.accounts.sessions.clientsession;
 
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
-import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimitExempt;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;

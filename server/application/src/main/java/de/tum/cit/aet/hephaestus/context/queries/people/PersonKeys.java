@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.queries.people;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
+import de.tum.cit.aet.hephaestus.accounts.account.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.PlaceReader.Person;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipViews;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.Removals;

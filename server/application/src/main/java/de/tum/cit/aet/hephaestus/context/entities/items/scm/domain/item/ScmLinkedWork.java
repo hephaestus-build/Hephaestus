@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference.Visible;
+import de.tum.cit.aet.hephaestus.context.access.scm.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemReferenceSource.Preview;
 import de.tum.cit.aet.hephaestus.context.queries.AdmittedWorkItemDTO;

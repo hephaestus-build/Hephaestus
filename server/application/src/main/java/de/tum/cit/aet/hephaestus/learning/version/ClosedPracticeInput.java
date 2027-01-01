@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.learning.version;
 
 import com.fasterxml.jackson.annotation.JsonAnySetter;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import java.io.Serial;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;

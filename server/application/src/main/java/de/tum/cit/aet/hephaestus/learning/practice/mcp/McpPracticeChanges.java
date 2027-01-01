@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.learning.practice.dto.PracticeConflictDTO;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersion;
 import de.tum.cit.aet.hephaestus.learning.version.Publication.Expectation;
 import de.tum.cit.aet.hephaestus.learning.version.Publication.TestState;
-import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;

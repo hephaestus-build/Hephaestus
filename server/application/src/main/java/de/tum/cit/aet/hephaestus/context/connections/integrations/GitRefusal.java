@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.connections.integrations;
 
-import de.tum.cit.aet.hephaestus.platform.provider.SourceControlContract;
+import de.tum.cit.aet.hephaestus.platform.egress.provider.SourceControlContract;
 import org.springframework.modulith.NamedInterface;
 
 /** Why a Git server refused a fetch. Its own answer does not tell: many servers answer 404 for each of these causes. */

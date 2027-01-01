@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.pullrequest;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.actors.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.BaseGitHubProcessor;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.ProcessingContext;

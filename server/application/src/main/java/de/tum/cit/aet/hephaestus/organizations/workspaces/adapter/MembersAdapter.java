@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountStandings;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountStandings.Standing;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountStandings;
+import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountStandings.Standing;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipRepository.ServingFacts;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceKind;

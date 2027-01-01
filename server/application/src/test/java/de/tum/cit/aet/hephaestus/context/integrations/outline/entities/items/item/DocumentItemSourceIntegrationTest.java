@@ -3,13 +3,13 @@ package de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.it
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
@@ -17,6 +17,8 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations.Access;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentContentSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.EvidencePiece;
@@ -26,8 +28,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemCaptureException
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceReadAudience;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceOperations.Access;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.declaration.OutlineOperations;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineCollection;

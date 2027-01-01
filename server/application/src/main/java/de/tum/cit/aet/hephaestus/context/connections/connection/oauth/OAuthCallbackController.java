@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.connections.connection.oauth;
 
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectAttempt;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
@@ -13,12 +13,12 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectRefused
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.RedirectConnectionStrategy;
-import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
-import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
-import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.errors.AccessForbiddenException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.MaintenanceInProgressException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.platform.web.errors.PublicAddressNotConfirmedException;
 import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;

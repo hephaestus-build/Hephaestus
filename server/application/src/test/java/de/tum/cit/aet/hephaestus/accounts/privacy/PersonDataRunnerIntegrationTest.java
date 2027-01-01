@@ -9,15 +9,15 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
@@ -35,7 +35,6 @@ import de.tum.cit.aet.hephaestus.platform.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.AdministratorWorkspaceHold;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ErasureReplyOutcome;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
-import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyFence;
@@ -402,9 +401,8 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
         assertThat(events).filteredOn("early_step"::equals).hasSize(2);
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldListAnUnresolvedCopyFoundInAnotherRoundUnlessRecoveryReplaysAResolution(boolean resolved) {
+    @Test
+    void shouldStopForAnUnresolvedCopyFoundInAnotherRoundDespiteAnEarlierDecision() {
         var copies = new Step("copies");
         copies.unresolved = true;
         var late = new Step("late");
@@ -412,17 +410,12 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
         var erasure = service(new SimpleMeterRegistry(), copies, late);
         UUID id = admit(erasure);
 
-        erasure.runRecovery(id, new PersonDataReplyDeletions.Evidence(resolved, Set.of()));
+        erasure.runRecovery(id, new PersonDataReplyDeletions.Evidence(Set.of("a".repeat(64)), Set.of()));
 
-        if (resolved) {
-            assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-            assertThat(copies.rows).isEmpty();
-        } else {
-            assertStopped(id, PersonDataService.WAITING_FOR_ADMINISTRATOR);
-            assertThat(erasure.get(id).externalDeliveries())
-                    .extracting(ExternalDelivery::locator)
-                    .containsExactly(COPY);
-        }
+        assertStopped(id, PersonDataService.WAITING_FOR_ADMINISTRATOR);
+        assertThat(erasure.get(id).externalDeliveries())
+                .extracting(ExternalDelivery::locator)
+                .containsExactly(COPY);
     }
 
     @Test
@@ -649,7 +642,7 @@ class PersonDataRunnerIntegrationTest extends BaseIntegrationTest {
                 .when(fence)
                 .erase();
         return new PersonDataService(
-                new PersonDataScopeResolver(resolver, TestDataOwner.registry(), new OwnerScope(jdbc)),
+                new PersonDataScopeResolver(resolver, TestDataOwner.registry(), new AccountOwnerScope(jdbc)),
                 TestDataOwner.registry(stores),
                 requests,
                 new PersonDataErasureHold(suppression, removals, fence, mock(AdministratorWorkspaceHold.class)),

@@ -1,8 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.ai.config.ModelAssignmentRequestDTO;
-import de.tum.cit.aet.hephaestus.ai.config.ModelAssignmentService;
-import de.tum.cit.aet.hephaestus.ai.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.ai.models.CreateWorkspaceLlmConnectionRequestDTO;
 import de.tum.cit.aet.hephaestus.ai.models.CreateWorkspaceLlmModelRequestDTO;
 import de.tum.cit.aet.hephaestus.ai.models.InstanceLlmSettings;
@@ -12,9 +9,12 @@ import de.tum.cit.aet.hephaestus.ai.models.LlmAuthMode;
 import de.tum.cit.aet.hephaestus.ai.models.PricingMode;
 import de.tum.cit.aet.hephaestus.ai.models.WorkspaceLlmConnectionService;
 import de.tum.cit.aet.hephaestus.ai.models.WorkspaceLlmModelService;
-import de.tum.cit.aet.hephaestus.ai.spi.UsagePricingState;
+import de.tum.cit.aet.hephaestus.ai.models.config.ModelAssignmentRequestDTO;
+import de.tum.cit.aet.hephaestus.ai.models.config.ModelAssignmentService;
+import de.tum.cit.aet.hephaestus.ai.models.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.ai.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource;
+import de.tum.cit.aet.hephaestus.ai.usage.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;

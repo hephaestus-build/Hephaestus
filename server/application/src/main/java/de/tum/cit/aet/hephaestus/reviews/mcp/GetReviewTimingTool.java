@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpTools;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
+import de.tum.cit.aet.hephaestus.platform.runtime.time.TimeRange;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewOverviewController;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTimingService;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewTimeSharesDTO;

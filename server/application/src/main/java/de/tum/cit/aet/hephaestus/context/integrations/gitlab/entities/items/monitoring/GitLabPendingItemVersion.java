@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.mon
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.mergerequest.MergeRequest;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.mergerequest.MergeRequestRepository;
@@ -10,7 +11,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.pull
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.context.queries.ItemEventService;
 import de.tum.cit.aet.hephaestus.context.queries.ItemEventVersionRequested;
-import de.tum.cit.aet.hephaestus.context.queries.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.sync.WorkReadTarget;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;

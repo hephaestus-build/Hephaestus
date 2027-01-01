@@ -213,6 +213,19 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
             assertInvokerViews(table);
             return;
         }
+        if (table.equals("learning_entry_version")) {
+            // The export of an admin reads the versions that the admin wrote.
+            assertPolicies(
+                    table,
+                    List.of(
+                            new Policy("*", REQUIRED_WORKSPACE, REQUIRED_WORKSPACE),
+                            new Policy(
+                                    "r",
+                                    "((current_owner_account() = created_by_id) OR (current_owner_account() = updated_by_id))",
+                                    null)));
+            assertInvokerViews(table);
+            return;
+        }
         if (table.equals("artifact")) {
             // After workspace deletion the bucket cleanup can still finish a row with no metadata or object key.
             String policy =

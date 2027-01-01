@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.reviews.runs;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.McpWorkspaceDirectory;
+import de.tum.cit.aet.hephaestus.accounts.clients.spi.McpWorkspaceDirectory;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.OpenWork;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.StandingWorkspaceAccess;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;

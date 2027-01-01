@@ -5,17 +5,17 @@ import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.object;
 import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.require;
 import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.text;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
-import de.tum.cit.aet.hephaestus.ai.runtime.RuntimePayments;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.ai.usage.runtime.RuntimePayments;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.context.evidence.ReadVersions;
 import de.tum.cit.aet.hephaestus.context.evidence.StepDetails;
 import de.tum.cit.aet.hephaestus.learning.version.RuntimePackages;
-import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.platform.telemetry.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.runs.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.runs.job.ReviewMethodVerifier;
@@ -54,6 +54,7 @@ class ReviewOperations {
     private final PinnedEvidence evidence;
     private final StepDetails details;
     private final RunOutcomes outcomes;
+    private final RunResults results;
     private final RuntimePayments payments;
     private final ReviewMemberAiPolicy policy;
     private final ReviewMethodVerifier methods;
@@ -140,8 +141,26 @@ class ReviewOperations {
                         admission.access(), reads.checkId(), admission.item(), admission.version());
                 yield evidence.prepareAdmission(check, reads.receipts()).call(close::get);
             }
+            case "result" -> {
+                RuntimeProtocol.result(body);
+                var id = held(binding, locked -> result(locked, body));
+                var proof = evidence.verifiedResult(id.access(), id.review(), binding.run(), PartNames.read(body))
+                        .orElseThrow(() -> new IllegalArgumentException("invalid"));
+                yield held(binding, locked -> {
+                    result(locked, body);
+                    return results.admit(locked, body, proof);
+                });
+            }
             default -> throw new IllegalArgumentException("unsupported");
         };
+    }
+
+    private static Read result(RunAuthority.Locked locked, JsonNode body) {
+        var review = locked.review();
+        require(body.path("pin").equals(review.getRuntimePin()), "stale");
+        require(text(body, "review").equals(review.getId().toString()), "denied");
+        if (!locked.run().said(RuntimeProtocol.digest(body))) locked.active();
+        return new Read(review.getId(), locked.access(), null);
     }
 
     private <T> T held(RuntimeBinding binding, Function<RunAuthority.Locked, T> action) {

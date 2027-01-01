@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.TokenHolders.Holder;
 import de.tum.cit.aet.hephaestus.context.connections.connection.TokenHolders.Token;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
+import de.tum.cit.aet.hephaestus.platform.jobs.locks.ClusterLock;
 import java.time.Duration;
 import java.util.HashSet;
 import java.util.List;

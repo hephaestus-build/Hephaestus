@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.ai.usage.fx;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.ai.LlmProperties;
+import de.tum.cit.aet.hephaestus.ai.providers.LlmProperties;
 import de.tum.cit.aet.hephaestus.ai.usage.fx.EcbFxRateClient.EcbDailyRate;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;

@@ -14,23 +14,23 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import de.tum.cit.aet.hephaestus.accounts.auth.AccountDirectoryService;
-import de.tum.cit.aet.hephaestus.accounts.auth.AccountReferenceService;
-import de.tum.cit.aet.hephaestus.accounts.auth.AccountService;
-import de.tum.cit.aet.hephaestus.accounts.auth.PeopleRegistryService;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.account.auth.AccountDirectoryService;
+import de.tum.cit.aet.hephaestus.accounts.account.auth.AccountReferenceService;
+import de.tum.cit.aet.hephaestus.accounts.account.auth.AccountService;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.auth.PeopleRegistryService;
+import de.tum.cit.aet.hephaestus.accounts.identities.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.people.People;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.AccessTokenAdmission;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.IssuedJwtRepository;
@@ -53,9 +53,10 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionStra
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.AppInstallationCredential;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmCaptureConsent;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.ConnectedRepositoryRepository;
@@ -70,7 +71,6 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.dom
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentErasure;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
-import de.tum.cit.aet.hephaestus.context.queries.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.context.sync.SyncJobRepository;
@@ -96,7 +96,6 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
-import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.privacy.AccountDeletion;
 import de.tum.cit.aet.hephaestus.platform.privacy.ExternalCopiesFoundOnResume;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataRequest;
@@ -127,6 +126,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.checks.StoredChecks;
@@ -2138,9 +2138,10 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         theirs.seedFeedbackPlan(workspace.getId(), item, account);
         var owner = PostgreSQLTestContainer.ownerJdbc();
         owner.update(
-                "UPDATE send_intent SET state='ATTEMPTING' WHERE workspace_id=? AND item_id=?",
+                "UPDATE send_intent SET state='ATTEMPTING' WHERE workspace_id=? AND item_id=? AND intent_key=?",
                 workspace.getId(),
-                item);
+                item,
+                Long.toString(account));
         long administrator = Objects.requireNonNull(persistOrganizationAdmin("Person data admin " + UUID.randomUUID())
                 .getId());
         UUID request =
@@ -2159,9 +2160,10 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 .isNotEmpty();
 
         owner.update(
-                "UPDATE send_intent SET state='CONFIRMED',receipt='note-41' WHERE workspace_id=? AND item_id=?",
+                "UPDATE send_intent SET state='CONFIRMED',receipt='note-41' WHERE workspace_id=? AND item_id=? AND intent_key=?",
                 workspace.getId(),
-                item);
+                item,
+                Long.toString(account));
         assertThatThrownBy(() -> service.requestErasure(request, administrator, false, false))
                 .as("the comment arrived, and no confirmation covers it yet")
                 .isInstanceOf(ExternalCopiesFoundOnResume.class);
@@ -2376,7 +2378,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                     provider,
                     new SqlArrayValue("uuid", restrictions.toArray()));
             restore.update("DELETE FROM provider_user WHERE id = ?", developerId);
-            Backup.insert(restore, "provider_user", profile, Set.of());
+            Backup.insert(restore, "provider_user", profile, backup.workspace().generated());
             for (var row : synced) {
                 restore.update(
                         "DELETE FROM " + row.table() + " WHERE " + PersonErasureAllStoresFixture.whereKeys(row.keys()),

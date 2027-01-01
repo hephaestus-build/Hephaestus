@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.sun.net.httpserver.HttpServer;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -49,7 +49,7 @@ class RuntimeClientTest {
         try {
             var url = "http://127.0.0.1:" + server.getAddress().getPort();
             var client = new RuntimeClient(RestClient.builder(), url, "t".repeat(32), "evidence");
-            assertThatThrownBy(() -> client.compile(11, 7, "default", "source", declarations))
+            assertThatThrownBy(() -> client.compile(11, 7, "default", "source", null, declarations))
                     .isInstanceOf(InvalidInputException.class)
                     .hasMessage(diagnostic);
             assertThat(json.readTree(requests.remove()).at("/body/declarations"))

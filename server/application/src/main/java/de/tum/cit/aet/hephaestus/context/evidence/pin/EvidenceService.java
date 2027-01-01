@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.context.evidence.pin;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.context.evidence.CaseEvidence;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.context.evidence.ReadVersions;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.context.evidence.StrictJson;
 import de.tum.cit.aet.hephaestus.context.evidence.UnreadEvidence;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkTools;
@@ -295,6 +295,16 @@ class EvidenceService implements ReadVersions, PinnedEvidence, CaseEvidence, Unr
                         .filter(section -> section.scope().equals(scope))
                         .flatMap(section -> section.unread().stream())
                         .toList());
+    }
+
+    @Override
+    public Optional<VerifiedResult> verifiedResult(
+            PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode result) {
+        return use(access, reviewId, runId, result.path("pin"), work -> {
+            var stored = new StoredReceipts(access, work, index, storage(), clock);
+            return new ResultProof(new EvidenceCoverage(work, (query, id) -> stored.get(query, id, new HashSet<>())))
+                    .of(result);
+        });
     }
 
     @Override

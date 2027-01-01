@@ -142,8 +142,18 @@ export type ActivityWord = {
 	measure: string;
 };
 
+/**
+ * At least one of the two.
+ */
 export type AddLearningGoal = {
-	words: string;
+	/**
+	 * The key of a competency in use of this workspace
+	 */
+	competency?: string;
+	/**
+	 * The goal in your own words
+	 */
+	words?: string;
 };
 
 export type AddOwnNote = {
@@ -376,6 +386,22 @@ export type AllowPublic = {
 	allowPublic: boolean;
 };
 
+export type AnswerEnd = "REPLACED" | "CORRECTED" | "SUBJECT_CHANGED" | "NO_LONGER_ASKED";
+
+export type AnswerForm = "DECISION" | "RUBRIC" | "CATEGORY" | "MEASUREMENT";
+
+export type AnswerOption = {
+	description: string;
+	/**
+	 * How the answer stands to the expectation
+	 */
+	interpretation?: Interpretation;
+	key: string;
+	label: string;
+};
+
+export type AnswerStatus = "ANSWERED" | "NOT_APPLICABLE" | "INCONCLUSIVE";
+
 export type AppConnection = {
 	connectionId: number;
 	workspaceId: number;
@@ -455,6 +481,33 @@ export type Asked = {
 	prompt: string | null;
 	truncated: boolean;
 	workflow: string | null;
+};
+
+/**
+ * One question of the workflow version that the review used, with its words at that time.
+ */
+export type AskedCriterion = {
+	appliesWhen?: string;
+	checks: Array<RecordedCheck>;
+	/**
+	 * Whether the review could list every subject
+	 */
+	complete: boolean;
+	/**
+	 * What the workspace wants to see. Without it the question only informs.
+	 */
+	expectation?: string;
+	form: AnswerForm;
+	key: string;
+	notChecked: Array<NotChecked>;
+	options: Array<AnswerOption>;
+	question: string;
+	responsibleRole?: string;
+	/**
+	 * The type of the parts that it asks about. Without it: the whole work.
+	 */
+	subjectType?: string;
+	unit?: string;
 };
 
 /**
@@ -802,6 +855,25 @@ export type CatalogAdoptionGroup = {
 
 export type CatalogChangeKind = "NONE" | "WORDING" | "PRESENTATION" | "REVIEW";
 
+/**
+ * What the catalog says about one competency or one material.
+ */
+export type CatalogContent = {
+	/**
+	 * Only of a competency
+	 */
+	color: string | null;
+	/**
+	 * Only of a competency
+	 */
+	icon: string | null;
+	/**
+	 * The keys of the material that explains a competency, in order
+	 */
+	material: Array<string>;
+	text: LearningContent;
+};
+
 export type CatalogEntryState =
 	| "FROM_HEPHAESTUS"
 	| "EDITED_HERE"
@@ -863,6 +935,24 @@ export type CatalogGroupUpdate = {
 	icon: string | null;
 	name: string;
 	position: null | number;
+};
+
+/**
+ * An entry of the catalog with what it is about.
+ */
+export type CatalogItem = {
+	color: string | null;
+	icon: string | null;
+	key: string;
+	keyInUse: boolean;
+	kind: LearningKind;
+	/**
+	 * What explains a competency, in order
+	 */
+	material: Array<CatalogRef>;
+	name: string;
+	summary: string;
+	taken: boolean;
 };
 
 /**
@@ -985,6 +1075,41 @@ export type CatalogPracticeUpdate = {
 	 * A replacement package. Omit to keep the current package.
 	 */
 	workflow: FolderWorkflow | null;
+};
+
+/**
+ * An entry of the catalog as a workspace sees it.
+ */
+export type CatalogRef = {
+	key?: string;
+	/**
+	 * The workspace has an entry of its own with this key, so it cannot take this one
+	 */
+	keyInUse?: boolean;
+	kind?: LearningKind;
+	name?: string;
+	/**
+	 * The workspace has it, perhaps with other words or archived
+	 */
+	taken?: boolean;
+};
+
+export type CatalogTagRequest = {
+	/**
+	 * of the entry as the admin saw it
+	 */
+	tag: string;
+};
+
+export type ChangeKeysRequest = {
+	/**
+	 * The keys as the admin saw them
+	 */
+	from: Array<string>;
+	/**
+	 * The keys as they shall be
+	 */
+	to: Array<string>;
 };
 
 export type ChangeOrganizationRequest = {
@@ -1294,12 +1419,35 @@ export type ComparisonTest = {
 	version?: number;
 };
 
+export type Competency = {
+	color: string | null;
+	icon: string | null;
+	key: string;
+	/**
+	 * The material in use that explains it, in its order
+	 */
+	material: Array<LearningRef>;
+	name: string;
+	summary: string;
+};
+
 /**
  * Supply at least one missing cache rate in USD per million tokens. A saved rate cannot change.
  */
 export type CompleteLlmModelPriceRequest = {
 	per1mCacheReadUsd?: number;
 	per1mCacheWriteUsd?: number;
+};
+
+export type ConcernedPerson = {
+	avatarUrl?: string;
+	/**
+	 * names the person in a correction. It is absent for work that was made in Hephaestus
+	 */
+	id?: number;
+	login?: string;
+	name?: string;
+	url?: string;
 };
 
 export type ConfigAuditAction = "CREATED" | "UPDATED" | "DELETED";
@@ -1340,6 +1488,8 @@ export type ConfigAuditEntityType =
 	| "PRACTICE_USAGE"
 	| "PRACTICE_DEFINITION"
 	| "PRACTICE_GROUP"
+	| "LEARNING_ENTRY"
+	| "LEARNING_CATALOG_ENTRY"
 	| "CATALOG_PRACTICE"
 	| "CATALOG_GROUP"
 	| "WORKSPACE_INSTANCE_LLM_BUDGET"
@@ -2566,6 +2716,16 @@ export type CopyWords = {
 	summary?: string;
 };
 
+/**
+ * Exactly one of option and value when it is answered, and neither otherwise.
+ */
+export type CorrectAnswer = {
+	optionKey?: string;
+	status: AnswerStatus;
+	total?: number;
+	value?: number;
+};
+
 export type CreateCheckMarkRequest = {
 	kind: CheckMarkKind;
 	reason: string;
@@ -2622,6 +2782,18 @@ export type CreateHostPairingRequest = {
 	 * What the member calls this install, such as the editor and the device. The Settings list of sessions shows it. Letters, digits, spaces and . _ ( ) ' , - only; at most 64. Not only spaces.
 	 */
 	deviceLabel: string;
+};
+
+export type CreateLearningEntryRequest = {
+	color: string | null;
+	/**
+	 * The competencies that new material explains. It comes last in each of them
+	 */
+	competencies: Array<string>;
+	content: LearningContent;
+	icon: string | null;
+	key: string;
+	kind: LearningKind;
 };
 
 /**
@@ -3351,11 +3523,86 @@ export type DismissRestoreNoticeRequest = {
 	restoredAt: string;
 };
 
+export type Dispute = {
+	about: DisputeAbout;
+	/**
+	 * The name of the writer. Null after an erasure
+	 */
+	author?: string;
+	createdAt: string;
+	decidedAt?: string;
+	decision?: DisputeDecision;
+	decisionReason?: string;
+	id: string;
+	/**
+	 * Whether the reader wrote it
+	 */
+	own: boolean;
+	/**
+	 * Null if the writer gave none, and after an erasure
+	 */
+	reason?: string;
+};
+
+export type DisputeAbout = "ANSWER" | "CRITERION" | "COVERAGE" | "PERSON" | "CLAIM" | "EVIDENCE";
+
+export type DisputeDecision = "CORRECTED" | "STANDS" | "CRITERION_UNCLEAR" | "WITHDRAWN";
+
+/**
+ * The decision about what a reader said. CORRECTED needs what is right instead, and nothing else has it.
+ */
+export type DisputeDecisionRequest = {
+	/**
+	 * The right answer, for a check
+	 */
+	answer?: CorrectAnswer;
+	decision: DisputeDecision;
+	/**
+	 * Whom the answer is about, out of the people that it names, when only they were wrong
+	 */
+	people?: Array<number>;
+	reason: string;
+	/**
+	 * The right sentence, for a finding
+	 */
+	statement?: string;
+	/**
+	 * The version of each finding that explained the corrected answer and is wrong too
+	 */
+	withdrawnFindings?: Array<string>;
+};
+
+/**
+ * What a reader says against one answer or against one version of a finding.
+ */
+export type DisputeRequest = {
+	/**
+	 * CLAIM and EVIDENCE are about a finding, the others about a check
+	 */
+	about: DisputeAbout;
+	/**
+	 * Everyone who can read the review reads it, with the name of its writer
+	 */
+	reason: string;
+	/**
+	 * The id of the check, or the version id of the finding
+	 */
+	target: string;
+};
+
 export type DutyBasis = Omit<ClaimBasis, "type"> & {
 	criterionQuote?: string;
 	event?: number;
 	explanation?: string;
 	type: "duty";
+};
+
+export type EarlierAnswer = {
+	endReason?: AnswerEnd;
+	optionKey?: string;
+	status: AnswerStatus;
+	total?: number;
+	value?: number;
 };
 
 export type Edit = {
@@ -3520,6 +3767,8 @@ export type EvidenceDiff = {
 	url?: string;
 	version?: string;
 };
+
+export type EvidenceForm = "LOCATION" | "SEARCH";
 
 export type EvidenceHeader = {
 	base?: ProviderReference;
@@ -4517,7 +4766,9 @@ export type FigmaReturn = {
 };
 
 export type FigmaSelection = {
+	files?: number;
 	id: string;
+	name: string;
 	scope: string;
 	workspaceVisible?: boolean;
 };
@@ -4555,6 +4806,12 @@ export type FilingRepositoryCheck =
 	| "NOT_PRIVATE"
 	| "NOT_PUBLIC"
 	| "DIFFERENT_OWNER";
+
+export type FindingKind = "POSITIVE" | "NEGATIVE";
+
+export type FindingSeverity = "CRITICAL" | "MAJOR" | "MINOR";
+
+export type FindingState = "ACTIVE" | "RESOLVED" | "WITHDRAWN";
 
 export type FirstAdminCandidate = {
 	avatarUrl?: string;
@@ -5767,6 +6024,12 @@ export type IncompleteTool = {
 	tool: IntegrationKind;
 };
 
+export type InconclusiveReason =
+	| "NOT_ENOUGH_EVIDENCE"
+	| "EVALUATORS_DISAGREE"
+	| "BELOW_THRESHOLD"
+	| "REFUSED";
+
 export type InstallationApp = {
 	allowed: boolean;
 	clientId: string;
@@ -5942,6 +6205,8 @@ export type IntegrationNextAction = string;
  */
 export type IntegrationNoActionReason = string;
 
+export type Interpretation = "MET" | "PARTLY_MET" | "NOT_MET";
+
 export type IntroducedBasis = Omit<ClaimBasis, "type"> & {
 	explanation?: string;
 	head?: number;
@@ -6081,17 +6346,235 @@ export type LatestRelease = {
 	version: string;
 };
 
+/**
+ * One entry of the catalog with its whole text, and what this release brings.
+ */
+export type LearningCatalogEntry = {
+	/**
+	 * The released text that the changes here started from. Null if nothing was changed here
+	 */
+	base: CatalogContent | null;
+	content: CatalogContent;
+	key: string;
+	kind: LearningKind;
+	offered: boolean;
+	/**
+	 * What this release brings. Null if it has no such entry
+	 */
+	released: CatalogContent | null;
+	state: LearningCatalogState;
+	/**
+	 * Send it back with a change. It differs when somebody changed the entry
+	 */
+	tag: string;
+};
+
+/**
+ * One entry in the list of the instance admins.
+ */
+export type LearningCatalogItem = {
+	color: string | null;
+	icon: string | null;
+	key: string;
+	kind: LearningKind;
+	material: Array<string>;
+	name: string;
+	/**
+	 * Workspaces can take it, and a new workspace gets it
+	 */
+	offered: boolean;
+	state: LearningCatalogState;
+	summary: string;
+	/**
+	 * Send it back with a change. It differs when somebody changed the entry
+	 */
+	tag: string;
+};
+
+export type LearningCatalogState =
+	| "RELEASED"
+	| "CHANGED_HERE"
+	| "RELEASE_WAITING"
+	| "OWN"
+	| "NO_LONGER_RELEASED";
+
+/**
+ * The words of an entry. A draft can lack a summary and a page; a published material has both.
+ */
+export type LearningContent = {
+	name: string;
+	page: string | null;
+	pictures: Array<LearningPicture>;
+	summary: string;
+};
+
+export type LearningDraft = {
+	name: string;
+	page: string | null;
+	pictures: Array<LearningPicture>;
+	/**
+	 * Counts the saves of the draft. Send it with the next save
+	 */
+	revision: number;
+	summary: string;
+	updatedAt: string;
+	updatedBy: AccountRef | null;
+};
+
+export type LearningDraftInfo = {
+	/**
+	 * Names this save of the draft. No other save has it. Send it with the next save
+	 */
+	revision: number;
+	updatedAt: string;
+	updatedBy: AccountRef | null;
+};
+
+/**
+ * One entry as people read it: the words of its current version, and the entries that belong to it.
+ */
+export type LearningEntry = {
+	color: string | null;
+	/**
+	 * The competencies that this material explains. Empty for a competency
+	 */
+	competencies: Array<LearningRef>;
+	icon: string | null;
+	key: string;
+	kind: LearningKind;
+	/**
+	 * What explains this competency, in its order. Empty for material
+	 */
+	material: Array<LearningRef>;
+	name: string;
+	page: string | null;
+	pictures: Array<LearningPicture>;
+	publishedAt: string;
+	state: LearningState;
+	summary: string;
+	version: number;
+};
+
 export type LearningGoal = {
+	competency?: LearningGoalCompetency;
 	id: string;
 	revision: number;
 	startedBy: LearningGoalStartedBy;
 	state: LearningGoalState;
-	words: string;
+	/**
+	 * Absent when the goal only names a competency
+	 */
+	words?: string;
+};
+
+/**
+ * The competency that a goal is about
+ */
+export type LearningGoalCompetency = {
+	key: string;
+	name: string;
+	/**
+	 * The workspace of the competency
+	 */
+	workspaceSlug: string;
 };
 
 export type LearningGoalStartedBy = "PERSON" | "HEPHAESTUS";
 
 export type LearningGoalState = "ACTIVE" | "REACHED" | "ENDED";
+
+export type LearningKind = "COMPETENCY" | "PRACTICE";
+
+export type LearningMaterial = {
+	/**
+	 * The competencies in use that this material explains. Empty: list it under Other
+	 */
+	competencies?: Array<LearningRef>;
+	key?: string;
+	kind?: LearningKind;
+	name?: string;
+	summary?: string;
+};
+
+/**
+ * A drawing of a page. The page shows it with ![description](file-name.svg).
+ */
+export type LearningPicture = {
+	fileName: string;
+	svg: string;
+};
+
+/**
+ * An entry of Learning in the words of its current version, or of its draft if it was never published.
+ */
+export type LearningRef = {
+	key?: string;
+	kind?: LearningKind;
+	name?: string;
+	state?: LearningState;
+};
+
+/**
+ * The catalog has other words for an entry than those that the workspace last took or declined.
+ */
+export type LearningRelease = {
+	/**
+	 * The words of the catalog that the workspace last took or declined
+	 */
+	base?: ShownText;
+	/**
+	 * The workspace changed the words. Taking the release replaces them
+	 */
+	changedHere?: boolean;
+	/**
+	 * What people read now
+	 */
+	current?: ShownText;
+	/**
+	 * Send it back with the decision
+	 */
+	currentVersion?: number;
+	/**
+	 * An admin has a draft. It stays, also when the release is taken
+	 */
+	hasDraft?: boolean;
+	key?: string;
+	kind?: LearningKind;
+	/**
+	 * What the catalog offers now
+	 */
+	offered?: ShownText;
+	/**
+	 * Send it back with the decision
+	 */
+	offeredTag?: string;
+};
+
+/**
+ * The two texts that the admin compared.
+ */
+export type LearningReleaseDecision = {
+	currentVersion: number;
+	offeredTag: string;
+};
+
+export type LearningState = "DRAFT" | "ACTIVE" | "ARCHIVED";
+
+/**
+ * A published version. It stays as it is, also after a newer one.
+ */
+export type LearningVersion = {
+	createdBy: AccountRef | null;
+	current: boolean;
+	fromCatalog: boolean;
+	name: string;
+	number: number;
+	page: string | null;
+	pictures: Array<LearningPicture>;
+	publishedAt: string;
+	sourceCommit: string | null;
+	summary: string;
+};
 
 /**
  * <code>side</code> names the side of a diff; a note on the file as it stands has none.
@@ -6638,6 +7121,32 @@ export type LoginProviderView = {
 	use: IdentityProviderUse;
 };
 
+/**
+ * One entry in any state, as an admin works on it.
+ */
+export type ManagedLearningEntry = {
+	color: string | null;
+	competencies: Array<LearningRef>;
+	draft: LearningDraftInfo | null;
+	icon: string | null;
+	key: string;
+	kind: LearningKind;
+	material: Array<LearningRef>;
+	name: string;
+	origin: ManagedLearningEntryOrigin;
+	/**
+	 * The place of a competency. Material has its place in each of its competencies
+	 */
+	position: null | number;
+	/**
+	 * The catalog has other words than those that the workspace last took or declined
+	 */
+	releaseOffered: boolean;
+	state: LearningState;
+};
+
+export type ManagedLearningEntryOrigin = "OWN" | "CATALOG" | "CHANGED_HERE";
+
 export type MarkedCommentState = "ON_WORK" | "TAKEN_BACK";
 
 /**
@@ -7033,6 +7542,11 @@ export type MyReview = {
 	status: ReviewStatus;
 };
 
+export type NamedPractice = {
+	name: string;
+	slug: string;
+};
+
 export type NarrowResearchReservedDays = {
 	/**
 	 * The parts that stay reserved, one for each export without a record. Empty to make every one of these days available.
@@ -7064,6 +7578,24 @@ export type NoCopyCard = {
 	item: ItemRef;
 };
 
+/**
+ * How many subjects have no answer, by reason. A reason that would tell something about a person is NOT_REVIEWED.
+ */
+export type NotChecked = {
+	count: number;
+	reason: NotCheckedReason;
+};
+
+export type NotCheckedReason =
+	| "NOT_SELECTED"
+	| "TOO_LARGE"
+	| "UNREADABLE"
+	| "NO_ACCESS"
+	| "LIMIT"
+	| "FAILED"
+	| "CORRECTION_STANDS"
+	| "NOT_REVIEWED";
+
 export type NotificationPreferences = {
 	/**
 	 * This instance has an email transport and sender configured
@@ -7077,6 +7609,23 @@ export type NotificationPreferences = {
 	productFeedback: boolean;
 	productFeedbackUpdates: boolean;
 	workspaceAlerts: boolean;
+};
+
+/**
+ * An entry of the catalog with its whole text. An admin reads it before people do.
+ */
+export type OfferedLearning = {
+	color: string | null;
+	icon: string | null;
+	key: string;
+	keyInUse: boolean;
+	kind: LearningKind;
+	/**
+	 * What explains a competency, in order. Each one has its own text to read
+	 */
+	material: Array<CatalogRef>;
+	taken: boolean;
+	text: ShownText;
 };
 
 /**
@@ -9530,6 +10079,10 @@ export type PublicUsagePolicy = {
 	allowed: boolean;
 };
 
+export type PublishLearningDraftRequest = {
+	expectedRevision: number;
+};
+
 /**
  * The versions to publish. Either all of them are published, or none
  */
@@ -9661,6 +10214,39 @@ export type ReconnectGitLabRequest = {
 
 export type RecordResearchRemovals = {
 	participantKeys: Array<string>;
+};
+
+/**
+ * One answer about one piece of work. Exactly one of option and value is set when it is answered.
+ */
+export type RecordedCheck = {
+	/**
+	 * The answer that this one took the place of
+	 */
+	before?: EarlierAnswer;
+	disputes: Array<Dispute>;
+	endReason?: AnswerEnd;
+	endedAt?: string;
+	evidence: Array<WorkEvidence>;
+	explanation?: string;
+	/**
+	 * Whether a person gave this answer
+	 */
+	fromPerson: boolean;
+	id: string;
+	inconclusiveReason?: InconclusiveReason;
+	optionKey?: string;
+	partKey?: string;
+	partType?: string;
+	people: Array<ConcernedPerson>;
+	recordedAt: string;
+	/**
+	 * The words that the answer is measured against. Absent when the reader cannot open their source
+	 */
+	requirement?: string;
+	status: AnswerStatus;
+	total?: number;
+	value?: number;
 };
 
 export type RecoverPasskeyRequest = {
@@ -10048,6 +10634,14 @@ export type Review = {
 	startedBy: ItemEvent | null;
 	status: ReviewStatus;
 	stopReason: ReviewStopReason | null;
+};
+
+/**
+ * The questions of a review with their answers, and the findings of the review
+ */
+export type ReviewAnswers = {
+	criteria: Array<AskedCriterion>;
+	findings: Array<WorkFinding>;
 };
 
 export type ReviewAudience = "OPERATIONAL" | "BOARD" | "PERSONAL";
@@ -11424,13 +12018,37 @@ export type SaveFeedbackPreference = {
 	words: string;
 };
 
+export type SaveLearningCatalogEntryRequest = {
+	content: CatalogContent;
+	kind: LearningKind;
+	/**
+	 * The tag of the entry that the admin edited, or null to add an entry
+	 */
+	tag: string | null;
+};
+
+export type SaveLearningDraftRequest = {
+	content: LearningContent;
+	/**
+	 * The revision of the draft that the admin edited, or null to start a draft
+	 */
+	expectedRevision: null | number;
+};
+
 export type SaveLearningGoal = {
+	/**
+	 * The key of the competency. Without this field it stays. An empty text removes it
+	 */
+	competency?: string;
 	/**
 	 * The revision that you change
 	 */
 	revision: number;
 	state: LearningGoalState;
-	words: string;
+	/**
+	 * The goal in your own words. Without this field they stay. An empty text removes them
+	 */
+	words?: string;
 };
 
 export type SaveMentoringPlanDraftRequest = {
@@ -11549,6 +12167,11 @@ export type SessionView = {
 	userAgent?: string;
 };
 
+export type SetCatalogOfferedRequest = {
+	offered: boolean;
+	tag: string;
+};
+
 export type SetCatalogStatusRequest = {
 	excluded: boolean;
 };
@@ -11559,6 +12182,10 @@ export type SetFeedbackModeRequest = {
 	 * Whether this override lets a copy appear on the work. Null leaves it as it is. A null feedbackMode resets the override, and this switch with it. An override only narrows: it cannot turn on what the workspace turned off.
 	 */
 	workCopyEnabled?: boolean | null;
+};
+
+export type SetLearningStateRequest = {
+	state: LearningState;
 };
 
 export type SetMentoringPlanAudienceRequest = {
@@ -11635,6 +12262,28 @@ export type SharedWorkflowTarget = {
 	 */
 	expectedVersionId: string;
 	practiceSlug: string;
+};
+
+/**
+ * A drawing of a text that an admin reads before a decision.
+ */
+export type ShownPicture = {
+	/**
+	 * The same digest means the same drawing
+	 */
+	digest?: string;
+	fileName?: string;
+	svg?: string;
+};
+
+/**
+ * The whole text of an entry, as an admin reads it before people do.
+ */
+export type ShownText = {
+	name: string;
+	page: string | null;
+	pictures: Array<ShownPicture>;
+	summary: string;
 };
 
 /**
@@ -12197,7 +12846,8 @@ export type SyncResourceCount = {
 		| "reviewComments"
 		| "commits"
 		| "messages"
-		| "documents";
+		| "documents"
+		| "files";
 	/**
 	 * Display name
 	 */
@@ -12209,7 +12859,7 @@ export type SyncResourceCount = {
 };
 
 /**
- * One synced resource (repository / channel / collection) — unified read-model row
+ * One synced resource (repository / channel / collection / file / folder) — unified read-model row
  */
 export type SyncResourceState = {
 	/**
@@ -12235,7 +12885,7 @@ export type SyncResourceState = {
 	/**
 	 * The integration's own row id
 	 */
-	id: number;
+	id: string;
 	/**
 	 * Headline mirrored item count — the rollup of `counts`
 	 */
@@ -12263,7 +12913,7 @@ export type SyncResourceState = {
 	upstreamCount?: number;
 };
 
-export type SyncResourceStateType = "REPOSITORY" | "CHANNEL" | "COLLECTION";
+export type SyncResourceStateType = "REPOSITORY" | "CHANNEL" | "COLLECTION" | "FILE" | "FOLDER";
 
 export type Target = {
 	id: number;
@@ -12579,6 +13229,11 @@ export type UpdateApp = {
 	enabled?: boolean;
 	optionalScopes?: Array<string>;
 	version: number;
+};
+
+export type UpdateCompetencyLookRequest = {
+	color: string | null;
+	icon: string | null;
 };
 
 /**
@@ -13619,6 +14274,25 @@ export type WorkEvent = {
 	versionScheme: ItemVersionScheme;
 };
 
+/**
+ * A place without its words is in work that the reader cannot open now, or its words were erased.
+ */
+export type WorkEvidence = {
+	endLine?: number;
+	kind: EvidenceForm;
+	/**
+	 * Whether the reader can open the source now
+	 */
+	open: boolean;
+	partKey?: string;
+	partType?: string;
+	quote?: string;
+	searchedCount?: number;
+	searchedFor?: string;
+	startLine?: number;
+	url?: string;
+};
+
 export type WorkFile = {
 	additions?: number;
 	/**
@@ -13643,6 +14317,29 @@ export type WorkFile = {
 	 */
 	status: string;
 	url?: string;
+};
+
+/**
+ * A conclusion about the work. It can explain answers of this review, and it can stand alone.
+ */
+export type WorkFinding = {
+	basis: Array<NamedPractice>;
+	disputes: Array<Dispute>;
+	evidence: Array<WorkEvidence>;
+	/**
+	 * The checks that it explains, and for a withdrawn finding also their corrected answers
+	 */
+	explains: Array<string>;
+	explanation?: string;
+	id: string;
+	kind: FindingKind;
+	learning: Array<NamedPractice>;
+	partKey?: string;
+	partType?: string;
+	severity?: FindingSeverity;
+	state: FindingState;
+	statement: string;
+	versionId: string;
 };
 
 /**
@@ -15897,6 +16594,254 @@ export type UpdateOrganizationAppResponses = {
 
 export type UpdateOrganizationAppResponse =
 	UpdateOrganizationAppResponses[keyof UpdateOrganizationAppResponses];
+
+export type ListLearningCatalogData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/admin/learning-catalog/entries";
+};
+
+export type ListLearningCatalogErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListLearningCatalogError = ListLearningCatalogErrors[keyof ListLearningCatalogErrors];
+
+export type ListLearningCatalogResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<LearningCatalogItem>;
+};
+
+export type ListLearningCatalogResponse =
+	ListLearningCatalogResponses[keyof ListLearningCatalogResponses];
+
+export type ResetLearningCatalogEntryData = {
+	body?: never;
+	path: {
+		key: string;
+	};
+	query: {
+		tag: string;
+	};
+	url: "/admin/learning-catalog/entries/{key}";
+};
+
+export type ResetLearningCatalogEntryErrors = {
+	/**
+	 * Somebody changed the catalog after the admin opened it
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ResetLearningCatalogEntryError =
+	ResetLearningCatalogEntryErrors[keyof ResetLearningCatalogEntryErrors];
+
+export type ResetLearningCatalogEntryResponses = {
+	/**
+	 * The catalog has no own text with this key
+	 */
+	204: void;
+};
+
+export type ResetLearningCatalogEntryResponse =
+	ResetLearningCatalogEntryResponses[keyof ResetLearningCatalogEntryResponses];
+
+export type GetLearningCatalogEntryData = {
+	body?: never;
+	path: {
+		key: string;
+	};
+	query?: never;
+	url: "/admin/learning-catalog/entries/{key}";
+};
+
+export type GetLearningCatalogEntryErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetLearningCatalogEntryError =
+	GetLearningCatalogEntryErrors[keyof GetLearningCatalogEntryErrors];
+
+export type GetLearningCatalogEntryResponses = {
+	/**
+	 * OK
+	 */
+	200: LearningCatalogEntry;
+};
+
+export type GetLearningCatalogEntryResponse =
+	GetLearningCatalogEntryResponses[keyof GetLearningCatalogEntryResponses];
+
+export type SaveLearningCatalogEntryData = {
+	body: SaveLearningCatalogEntryRequest;
+	path: {
+		key: string;
+	};
+	query?: never;
+	url: "/admin/learning-catalog/entries/{key}";
+};
+
+export type SaveLearningCatalogEntryErrors = {
+	/**
+	 * Somebody changed the catalog after the admin opened it, or the key of a new entry is in use
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SaveLearningCatalogEntryError =
+	SaveLearningCatalogEntryErrors[keyof SaveLearningCatalogEntryErrors];
+
+export type SaveLearningCatalogEntryResponses = {
+	/**
+	 * The saved entry
+	 */
+	200: LearningCatalogEntry;
+};
+
+export type SaveLearningCatalogEntryResponse =
+	SaveLearningCatalogEntryResponses[keyof SaveLearningCatalogEntryResponses];
+
+export type SetLearningCatalogOfferedData = {
+	body: SetCatalogOfferedRequest;
+	path: {
+		key: string;
+	};
+	query?: never;
+	url: "/admin/learning-catalog/entries/{key}/offered";
+};
+
+export type SetLearningCatalogOfferedErrors = {
+	/**
+	 * Somebody changed the catalog after the admin opened it
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SetLearningCatalogOfferedError =
+	SetLearningCatalogOfferedErrors[keyof SetLearningCatalogOfferedErrors];
+
+export type SetLearningCatalogOfferedResponses = {
+	/**
+	 * The entry
+	 */
+	200: LearningCatalogEntry;
+};
+
+export type SetLearningCatalogOfferedResponse =
+	SetLearningCatalogOfferedResponses[keyof SetLearningCatalogOfferedResponses];
+
+export type KeepLearningCatalogTextData = {
+	body: CatalogTagRequest;
+	path: {
+		key: string;
+	};
+	query?: never;
+	url: "/admin/learning-catalog/entries/{key}/own-text";
+};
+
+export type KeepLearningCatalogTextErrors = {
+	/**
+	 * Somebody changed the catalog after the admin opened it
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type KeepLearningCatalogTextError =
+	KeepLearningCatalogTextErrors[keyof KeepLearningCatalogTextErrors];
+
+export type KeepLearningCatalogTextResponses = {
+	/**
+	 * The entry, without a waiting release
+	 */
+	200: LearningCatalogEntry;
+};
+
+export type KeepLearningCatalogTextResponse =
+	KeepLearningCatalogTextResponses[keyof KeepLearningCatalogTextResponses];
+
+export type SetLearningCatalogOrderData = {
+	body: ChangeKeysRequest;
+	path?: never;
+	query?: never;
+	url: "/admin/learning-catalog/order";
+};
+
+export type SetLearningCatalogOrderErrors = {
+	/**
+	 * Somebody changed the catalog after the admin opened it
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SetLearningCatalogOrderError =
+	SetLearningCatalogOrderErrors[keyof SetLearningCatalogOrderErrors];
+
+export type SetLearningCatalogOrderResponses = {
+	/**
+	 * The competencies have this order
+	 */
+	204: void;
+};
+
+export type SetLearningCatalogOrderResponse =
+	SetLearningCatalogOrderResponses[keyof SetLearningCatalogOrderResponses];
 
 export type AdminListLlmCallPoolsData = {
 	body?: never;
@@ -28576,6 +29521,14 @@ export type ListWorkspaceAppsData = {
 
 export type ListWorkspaceAppsErrors = {
 	/**
+	 * The account cannot manage apps in this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace or app is unavailable to this account
+	 */
+	404: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -28589,7 +29542,7 @@ export type ListWorkspaceAppsError = ListWorkspaceAppsErrors[keyof ListWorkspace
 
 export type ListWorkspaceAppsResponses = {
 	/**
-	 * OK
+	 * The workspace apps
 	 */
 	200: AppRegistrations;
 };
@@ -28611,6 +29564,26 @@ export type RegisterWorkspaceAppData = {
 
 export type RegisterWorkspaceAppErrors = {
 	/**
+	 * The app settings are invalid
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account cannot manage apps in this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace or app is unavailable to this account
+	 */
+	404: ProblemDetail;
+	/**
+	 * The app changed or another app is active on this server
+	 */
+	409: ProblemDetail;
+	/**
+	 * The server could not record the app change
+	 */
+	503: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -28625,9 +29598,9 @@ export type RegisterWorkspaceAppError =
 
 export type RegisterWorkspaceAppResponses = {
 	/**
-	 * OK
+	 * The registered app
 	 */
-	200: IntegrationApp;
+	201: IntegrationApp;
 };
 
 export type RegisterWorkspaceAppResponse =
@@ -28648,6 +29621,26 @@ export type UpdateWorkspaceAppData = {
 
 export type UpdateWorkspaceAppErrors = {
 	/**
+	 * The app settings are invalid
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account cannot manage apps in this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace or app is unavailable to this account
+	 */
+	404: ProblemDetail;
+	/**
+	 * The app changed or another app is active on this server
+	 */
+	409: ProblemDetail;
+	/**
+	 * The server could not record the app change
+	 */
+	503: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -28661,13 +29654,885 @@ export type UpdateWorkspaceAppError = UpdateWorkspaceAppErrors[keyof UpdateWorks
 
 export type UpdateWorkspaceAppResponses = {
 	/**
-	 * OK
+	 * The updated app
 	 */
 	200: IntegrationApp;
 };
 
 export type UpdateWorkspaceAppResponse =
 	UpdateWorkspaceAppResponses[keyof UpdateWorkspaceAppResponses];
+
+export type ListOfferedLearningData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/learning/catalog";
+};
+
+export type ListOfferedLearningErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListOfferedLearningError = ListOfferedLearningErrors[keyof ListOfferedLearningErrors];
+
+export type ListOfferedLearningResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<CatalogItem>;
+};
+
+export type ListOfferedLearningResponse =
+	ListOfferedLearningResponses[keyof ListOfferedLearningResponses];
+
+export type GetOfferedLearningData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		key: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/learning/catalog/{key}";
+};
+
+export type GetOfferedLearningErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetOfferedLearningError = GetOfferedLearningErrors[keyof GetOfferedLearningErrors];
+
+export type GetOfferedLearningResponses = {
+	/**
+	 * OK
+	 */
+	200: OfferedLearning;
+};
+
+export type GetOfferedLearningResponse =
+	GetOfferedLearningResponses[keyof GetOfferedLearningResponses];
+
+export type TakeFromLearningCatalogData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		key: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/learning/catalog/{key}";
+};
+
+export type TakeFromLearningCatalogErrors = {
+	/**
+	 * The workspace has an entry of its own with this key
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type TakeFromLearningCatalogError =
+	TakeFromLearningCatalogErrors[keyof TakeFromLearningCatalogErrors];
+
+export type TakeFromLearningCatalogResponses = {
+	/**
+	 * The workspace has the entry
+	 */
+	204: void;
+};
+
+export type TakeFromLearningCatalogResponse =
+	TakeFromLearningCatalogResponses[keyof TakeFromLearningCatalogResponses];
+
+export type ListCompetenciesData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/learning/competencies";
+};
+
+export type ListCompetenciesErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListCompetenciesError = ListCompetenciesErrors[keyof ListCompetenciesErrors];
+
+export type ListCompetenciesResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<Competency>;
+};
+
+export type ListCompetenciesResponse = ListCompetenciesResponses[keyof ListCompetenciesResponses];
+
+export type SetCompetencyOrderData = {
+	body: ChangeKeysRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/learning/competencies/order";
+};
+
+export type SetCompetencyOrderErrors = {
+	/**
+	 * from is not true any more
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SetCompetencyOrderError = SetCompetencyOrderErrors[keyof SetCompetencyOrderErrors];
+
+export type SetCompetencyOrderResponses = {
+	/**
+	 * The competencies have this order
+	 */
+	204: void;
+};
+
+export type SetCompetencyOrderResponse =
+	SetCompetencyOrderResponses[keyof SetCompetencyOrderResponses];
+
+export type ListManagedEntriesData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/learning/entries";
+};
+
+export type ListManagedEntriesErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListManagedEntriesError = ListManagedEntriesErrors[keyof ListManagedEntriesErrors];
+
+export type ListManagedEntriesResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<ManagedLearningEntry>;
+};
+
+export type ListManagedEntriesResponse =
+	ListManagedEntriesResponses[keyof ListManagedEntriesResponses];
+
+export type CreateLearningEntryData = {
+	body: CreateLearningEntryRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/learning/entries";
+};
+
+export type CreateLearningEntryErrors = {
+	/**
+	 * The workspace has an entry with this key
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type CreateLearningEntryError = CreateLearningEntryErrors[keyof CreateLearningEntryErrors];
+
+export type CreateLearningEntryResponses = {
+	/**
+	 * The draft is saved
+	 */
+	201: unknown;
+};
+
+export type DeleteLearningEntryData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		key: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/learning/entries/{key}";
+};
+
+export type DeleteLearningEntryErrors = {
+	/**
+	 * A criterion, a Check or a Finding names the entry
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type DeleteLearningEntryError = DeleteLearningEntryErrors[keyof DeleteLearningEntryErrors];
+
+export type DeleteLearningEntryResponses = {
+	/**
+	 * The entry is deleted
+	 */
+	204: void;
+};
+
+export type DeleteLearningEntryResponse =
+	DeleteLearningEntryResponses[keyof DeleteLearningEntryResponses];
+
+export type GetLearningEntryData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		key: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/learning/entries/{key}";
+};
+
+export type GetLearningEntryErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetLearningEntryError = GetLearningEntryErrors[keyof GetLearningEntryErrors];
+
+export type GetLearningEntryResponses = {
+	/**
+	 * OK
+	 */
+	200: LearningEntry;
+};
+
+export type GetLearningEntryResponse = GetLearningEntryResponses[keyof GetLearningEntryResponses];
+
+export type UpdateCompetencyLookData = {
+	body: UpdateCompetencyLookRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		key: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/learning/entries/{key}";
+};
+
+export type UpdateCompetencyLookErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type UpdateCompetencyLookError =
+	UpdateCompetencyLookErrors[keyof UpdateCompetencyLookErrors];
+
+export type UpdateCompetencyLookResponses = {
+	/**
+	 * The competency has this look
+	 */
+	204: void;
+};
+
+export type UpdateCompetencyLookResponse =
+	UpdateCompetencyLookResponses[keyof UpdateCompetencyLookResponses];
+
+export type SetMaterialCompetenciesData = {
+	body: ChangeKeysRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		key: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/learning/entries/{key}/competencies";
+};
+
+export type SetMaterialCompetenciesErrors = {
+	/**
+	 * from is not true any more
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SetMaterialCompetenciesError =
+	SetMaterialCompetenciesErrors[keyof SetMaterialCompetenciesErrors];
+
+export type SetMaterialCompetenciesResponses = {
+	/**
+	 * The material explains these competencies
+	 */
+	204: void;
+};
+
+export type SetMaterialCompetenciesResponse =
+	SetMaterialCompetenciesResponses[keyof SetMaterialCompetenciesResponses];
+
+export type DiscardLearningDraftData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		key: string;
+	};
+	query: {
+		revision: number;
+	};
+	url: "/workspaces/{workspaceSlug}/learning/entries/{key}/draft";
+};
+
+export type DiscardLearningDraftErrors = {
+	/**
+	 * Somebody saved, published or discarded the draft. reason, updatedBy and updatedAt say what happened
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type DiscardLearningDraftError =
+	DiscardLearningDraftErrors[keyof DiscardLearningDraftErrors];
+
+export type DiscardLearningDraftResponses = {
+	/**
+	 * The entry has no draft
+	 */
+	204: void;
+};
+
+export type DiscardLearningDraftResponse =
+	DiscardLearningDraftResponses[keyof DiscardLearningDraftResponses];
+
+export type GetLearningDraftData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		key: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/learning/entries/{key}/draft";
+};
+
+export type GetLearningDraftErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetLearningDraftError = GetLearningDraftErrors[keyof GetLearningDraftErrors];
+
+export type GetLearningDraftResponses = {
+	/**
+	 * OK
+	 */
+	200: LearningDraft;
+};
+
+export type GetLearningDraftResponse = GetLearningDraftResponses[keyof GetLearningDraftResponses];
+
+export type SaveLearningDraftData = {
+	body: SaveLearningDraftRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		key: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/learning/entries/{key}/draft";
+};
+
+export type SaveLearningDraftErrors = {
+	/**
+	 * Somebody saved, published or discarded the draft. reason, updatedBy and updatedAt say what happened
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SaveLearningDraftError = SaveLearningDraftErrors[keyof SaveLearningDraftErrors];
+
+export type SaveLearningDraftResponses = {
+	/**
+	 * The saved draft
+	 */
+	200: LearningDraft;
+};
+
+export type SaveLearningDraftResponse =
+	SaveLearningDraftResponses[keyof SaveLearningDraftResponses];
+
+export type PublishLearningDraftData = {
+	body: PublishLearningDraftRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		key: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/learning/entries/{key}/draft/publish";
+};
+
+export type PublishLearningDraftErrors = {
+	/**
+	 * Somebody saved, published or discarded the draft. reason, updatedBy and updatedAt say what happened
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type PublishLearningDraftError =
+	PublishLearningDraftErrors[keyof PublishLearningDraftErrors];
+
+export type PublishLearningDraftResponses = {
+	/**
+	 * The entry as people read it
+	 */
+	200: LearningEntry;
+};
+
+export type PublishLearningDraftResponse =
+	PublishLearningDraftResponses[keyof PublishLearningDraftResponses];
+
+export type SetCompetencyMaterialData = {
+	body: ChangeKeysRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		key: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/learning/entries/{key}/material";
+};
+
+export type SetCompetencyMaterialErrors = {
+	/**
+	 * from is not true any more
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SetCompetencyMaterialError =
+	SetCompetencyMaterialErrors[keyof SetCompetencyMaterialErrors];
+
+export type SetCompetencyMaterialResponses = {
+	/**
+	 * The competency has this material
+	 */
+	204: void;
+};
+
+export type SetCompetencyMaterialResponse =
+	SetCompetencyMaterialResponses[keyof SetCompetencyMaterialResponses];
+
+export type SetLearningEntryStateData = {
+	body: SetLearningStateRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		key: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/learning/entries/{key}/state";
+};
+
+export type SetLearningEntryStateErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SetLearningEntryStateError =
+	SetLearningEntryStateErrors[keyof SetLearningEntryStateErrors];
+
+export type SetLearningEntryStateResponses = {
+	/**
+	 * The entry has the state
+	 */
+	204: void;
+};
+
+export type SetLearningEntryStateResponse =
+	SetLearningEntryStateResponses[keyof SetLearningEntryStateResponses];
+
+export type ListLearningVersionsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		key: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/learning/entries/{key}/versions";
+};
+
+export type ListLearningVersionsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListLearningVersionsError =
+	ListLearningVersionsErrors[keyof ListLearningVersionsErrors];
+
+export type ListLearningVersionsResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<LearningVersion>;
+};
+
+export type ListLearningVersionsResponse =
+	ListLearningVersionsResponses[keyof ListLearningVersionsResponses];
+
+export type UseLearningVersionData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		key: string;
+		number: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/learning/entries/{key}/versions/{number}/use";
+};
+
+export type UseLearningVersionErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type UseLearningVersionError = UseLearningVersionErrors[keyof UseLearningVersionErrors];
+
+export type UseLearningVersionResponses = {
+	/**
+	 * OK
+	 */
+	200: LearningEntry;
+};
+
+export type UseLearningVersionResponse =
+	UseLearningVersionResponses[keyof UseLearningVersionResponses];
+
+export type ListMaterialData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		kind?: LearningKind;
+	};
+	url: "/workspaces/{workspaceSlug}/learning/material";
+};
+
+export type ListMaterialErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListMaterialError = ListMaterialErrors[keyof ListMaterialErrors];
+
+export type ListMaterialResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<LearningMaterial>;
+};
+
+export type ListMaterialResponse = ListMaterialResponses[keyof ListMaterialResponses];
+
+export type ListLearningReleasesData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/learning/releases";
+};
+
+export type ListLearningReleasesErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListLearningReleasesError =
+	ListLearningReleasesErrors[keyof ListLearningReleasesErrors];
+
+export type ListLearningReleasesResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<LearningRelease>;
+};
+
+export type ListLearningReleasesResponse =
+	ListLearningReleasesResponses[keyof ListLearningReleasesResponses];
+
+export type KeepOwnLearningTextData = {
+	body: LearningReleaseDecision;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		key: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/learning/releases/{key}/keep-own";
+};
+
+export type KeepOwnLearningTextErrors = {
+	/**
+	 * One of the two texts changed after the admin compared them
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type KeepOwnLearningTextError = KeepOwnLearningTextErrors[keyof KeepOwnLearningTextErrors];
+
+export type KeepOwnLearningTextResponses = {
+	/**
+	 * The text in use stays
+	 */
+	204: void;
+};
+
+export type KeepOwnLearningTextResponse =
+	KeepOwnLearningTextResponses[keyof KeepOwnLearningTextResponses];
+
+export type TakeLearningReleaseData = {
+	body: LearningReleaseDecision;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		key: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/learning/releases/{key}/take";
+};
+
+export type TakeLearningReleaseErrors = {
+	/**
+	 * One of the two texts changed after the admin compared them
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type TakeLearningReleaseError = TakeLearningReleaseErrors[keyof TakeLearningReleaseErrors];
+
+export type TakeLearningReleaseResponses = {
+	/**
+	 * People read the text of the catalog
+	 */
+	204: void;
+};
+
+export type TakeLearningReleaseResponse =
+	TakeLearningReleaseResponses[keyof TakeLearningReleaseResponses];
 
 export type WorkspaceListAvailableLlmModelsData = {
 	body?: never;
@@ -33454,7 +35319,7 @@ export type RequestReviewData = {
 
 export type RequestReviewErrors = {
 	/**
-	 * Hephaestus cannot review this item. The problem type and the label code name the cause. review-refused: review.refused.no-practice, review.refused.workspace-inactive, review.refused.practices-disabled, review.refused.requested-reviews-disabled, review.refused.practices-not-eligible, review.refused.out-of-review-scope, review.refused.bot-work, review.refused.commit-author-unknown, review.refused.commits-unreadable or review.refused.own-ai-choice. work-unreadable: work-unreadable.item-removed, work-unreadable.item-not-visible, work-unreadable.version-unavailable, work-unreadable.source-too-large or work-unreadable.unreadable-file-kind. Accept codes that the client does not know
+	 * Hephaestus cannot review this item. The problem type and the label code name the cause. review-refused: review.refused.no-practice, review.refused.workspace-inactive, review.refused.practices-disabled, review.refused.requested-reviews-disabled, review.refused.practices-not-eligible, review.refused.out-of-review-scope, review.refused.bot-work, review.refused.commit-author-unknown, review.refused.commits-unreadable, review.refused.no-ai-choice or review.refused.own-ai-choice. work-unreadable: work-unreadable.item-removed, work-unreadable.item-not-visible, work-unreadable.version-unavailable, work-unreadable.source-too-large or work-unreadable.unreadable-file-kind. Accept codes that the client does not know
 	 */
 	422: ProblemDetail;
 	/**
@@ -33998,6 +35863,111 @@ export type GetLastChangeReviewResponses = {
 
 export type GetLastChangeReviewResponse =
 	GetLastChangeReviewResponses[keyof GetLastChangeReviewResponses];
+
+export type DisputeReviewAnswerData = {
+	body: DisputeRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/reviews/disputes";
+};
+
+export type DisputeReviewAnswerErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type DisputeReviewAnswerError = DisputeReviewAnswerErrors[keyof DisputeReviewAnswerErrors];
+
+export type DisputeReviewAnswerResponses = {
+	/**
+	 * Created
+	 */
+	201: unknown;
+};
+
+export type WithdrawReviewDisputeData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		disputeId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/reviews/disputes/{disputeId}";
+};
+
+export type WithdrawReviewDisputeErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type WithdrawReviewDisputeError =
+	WithdrawReviewDisputeErrors[keyof WithdrawReviewDisputeErrors];
+
+export type WithdrawReviewDisputeResponses = {
+	/**
+	 * No Content
+	 */
+	204: void;
+};
+
+export type WithdrawReviewDisputeResponse =
+	WithdrawReviewDisputeResponses[keyof WithdrawReviewDisputeResponses];
+
+export type DecideReviewDisputeData = {
+	body: DisputeDecisionRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		disputeId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/reviews/disputes/{disputeId}";
+};
+
+export type DecideReviewDisputeErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type DecideReviewDisputeError = DecideReviewDisputeErrors[keyof DecideReviewDisputeErrors];
+
+export type DecideReviewDisputeResponses = {
+	/**
+	 * No Content
+	 */
+	204: void;
+};
+
+export type DecideReviewDisputeResponse =
+	DecideReviewDisputeResponses[keyof DecideReviewDisputeResponses];
 
 export type ListReviewFeedbackData = {
 	body?: never;
@@ -34584,6 +36554,41 @@ export type GetReviewResponses = {
 };
 
 export type GetReviewResponse = GetReviewResponses[keyof GetReviewResponses];
+
+export type GetReviewAnswersData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		reviewId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/answers";
+};
+
+export type GetReviewAnswersErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetReviewAnswersError = GetReviewAnswersErrors[keyof GetReviewAnswersErrors];
+
+export type GetReviewAnswersResponses = {
+	/**
+	 * OK
+	 */
+	200: ReviewAnswers;
+};
+
+export type GetReviewAnswersResponse = GetReviewAnswersResponses[keyof GetReviewAnswersResponses];
 
 export type ListReviewCallsData = {
 	body?: never;
@@ -35427,6 +37432,111 @@ export type SubmitWorkspaceProductFeedbackResponses = {
 
 export type SubmitWorkspaceProductFeedbackResponse =
 	SubmitWorkspaceProductFeedbackResponses[keyof SubmitWorkspaceProductFeedbackResponses];
+
+export type ListWorkspaceGoalsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/profile/goals";
+};
+
+export type ListWorkspaceGoalsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListWorkspaceGoalsError = ListWorkspaceGoalsErrors[keyof ListWorkspaceGoalsErrors];
+
+export type ListWorkspaceGoalsResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<LearningGoal>;
+};
+
+export type ListWorkspaceGoalsResponse =
+	ListWorkspaceGoalsResponses[keyof ListWorkspaceGoalsResponses];
+
+export type AddWorkspaceGoalData = {
+	body: AddLearningGoal;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/profile/goals";
+};
+
+export type AddWorkspaceGoalErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AddWorkspaceGoalError = AddWorkspaceGoalErrors[keyof AddWorkspaceGoalErrors];
+
+export type AddWorkspaceGoalResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<LearningGoal>;
+};
+
+export type AddWorkspaceGoalResponse = AddWorkspaceGoalResponses[keyof AddWorkspaceGoalResponses];
+
+export type SaveWorkspaceGoalData = {
+	body: SaveLearningGoal;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		id: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/profile/goals/{id}";
+};
+
+export type SaveWorkspaceGoalErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SaveWorkspaceGoalError = SaveWorkspaceGoalErrors[keyof SaveWorkspaceGoalErrors];
+
+export type SaveWorkspaceGoalResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<LearningGoal>;
+};
+
+export type SaveWorkspaceGoalResponse =
+	SaveWorkspaceGoalResponses[keyof SaveWorkspaceGoalResponses];
 
 export type ListRunsData = {
 	body?: never;

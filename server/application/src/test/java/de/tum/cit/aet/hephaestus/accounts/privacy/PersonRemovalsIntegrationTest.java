@@ -5,14 +5,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 import com.google.errorprone.annotations.Immutable;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
@@ -286,7 +286,8 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
 
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             removals.holdForErasure(List.of(identity));
-            suppression.suppress(new PersonScope(null, List.of(identity), List.of()), request.getId(), false, false);
+            suppression.suppress(
+                    new PersonScope(null, List.of(identity), List.of()), request.getId(), false, false, List.of());
         });
 
         assertThat(jdbc.queryForObject(
@@ -317,7 +318,8 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
 
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             removals.holdForErasure(List.of(identity));
-            suppression.suppress(new PersonScope(null, List.of(identity), List.of()), request.getId(), false, false);
+            suppression.suppress(
+                    new PersonScope(null, List.of(identity), List.of()), request.getId(), false, false, List.of());
         });
 
         assertThat(removals.isRemoved(Objects.requireNonNull(bareOrigin.getId()), "42", null))
@@ -409,7 +411,7 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
                         locked.countDown();
                         waitFor(release);
                         suppression.suppress(
-                                new PersonScope(null, identities, List.of()), request.getId(), false, false);
+                                new PersonScope(null, identities, List.of()), request.getId(), false, false, List.of());
                     })));
             assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
             var writer = executor.submit(OrganizationJobs.captureCall(() -> new TransactionTemplate(transactions)

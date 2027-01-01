@@ -16,8 +16,8 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.connections.install
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.installation.GitHubInstallationReader;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.installation.VerifiedInstallation;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceProviderAccounts;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;

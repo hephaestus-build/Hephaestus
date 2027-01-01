@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.evidence.ElementAnchor;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.context.evidence.submission.adapter.BoardElementsAdapter;
-import de.tum.cit.aet.hephaestus.context.queries.ItemIndexService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.reviews.checks.StoredChecks;

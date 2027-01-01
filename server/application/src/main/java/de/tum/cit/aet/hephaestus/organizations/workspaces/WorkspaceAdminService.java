@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces;
 
-import de.tum.cit.aet.hephaestus.accounts.people.People;
-import de.tum.cit.aet.hephaestus.accounts.people.People.AccountView;
+import de.tum.cit.aet.hephaestus.accounts.identities.people.People;
+import de.tum.cit.aet.hephaestus.accounts.identities.people.People.AccountView;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipRepository.MemberCount;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipRepository.WorkspaceOwner;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.dto.AdminWorkspaceViewDTO;

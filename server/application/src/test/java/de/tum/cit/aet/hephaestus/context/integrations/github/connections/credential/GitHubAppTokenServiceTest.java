@@ -14,8 +14,8 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.connections.Install
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.InstallationSuspendedException;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.client.GitHubAppCallsFixture;
 import de.tum.cit.aet.hephaestus.context.sync.MutableClock;
-import de.tum.cit.aet.hephaestus.platform.errors.TransientFailure;
-import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
+import de.tum.cit.aet.hephaestus.platform.web.errors.TransientFailure;
+import de.tum.cit.aet.hephaestus.platform.web.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PinnedParks;
 import java.time.Clock;

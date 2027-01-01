@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.learning.practice;
 
-import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
+import de.tum.cit.aet.hephaestus.accounts.account.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.learning.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.learning.practice.dto.CreatePracticeRequestDTO;
@@ -20,9 +20,9 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.platform.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
-import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.PositiveOrZero;
 import java.time.Clock;

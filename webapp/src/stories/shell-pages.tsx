@@ -355,11 +355,13 @@ function ExampleWork({ entry }: { entry: NavigationEntry }) {
 	const title = entryLabel(entry.id);
 	const tabs = (
 		<LineTabsRail render={<nav aria-label={title} />} className="justify-start gap-x-4 gap-y-1">
-			{entry.pages.map(({ id, tab, link }) => (
-				<PageTabLink key={id} page={id} render={<Link {...link} />}>
-					{tab}
-				</PageTabLink>
-			))}
+			{entry.pages
+				.filter(({ tab }) => tab !== undefined)
+				.map(({ id, tab, link }) => (
+					<PageTabLink key={id} page={id} render={<Link {...link} />}>
+						{tab}
+					</PageTabLink>
+				))}
 		</LineTabsRail>
 	);
 	return (

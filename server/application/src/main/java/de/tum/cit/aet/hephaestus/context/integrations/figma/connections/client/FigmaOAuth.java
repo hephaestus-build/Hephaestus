@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.context.integrations.figma.connections.client;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceApps.Registration;
+import de.tum.cit.aet.hephaestus.accounts.clients.spi.WorkspaceApps.Registration;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.OAuthToken;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi.Failure;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi.Reason;
-import de.tum.cit.aet.hephaestus.platform.http.WebClientConnectors;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.http.WebClientConnectors;
 import java.net.URI;
 import java.time.Clock;
 import java.util.Optional;

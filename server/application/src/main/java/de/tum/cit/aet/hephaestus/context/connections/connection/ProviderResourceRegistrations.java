@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBund
 import de.tum.cit.aet.hephaestus.context.connections.integrations.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderResource;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSet;
-import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.PublicAddressNotConfirmedException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.ArrayList;

@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.context.queries.activity.overview.dto;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.ReviewDecision;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.repository.RepositoryInfoDTO;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWork.State;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserInfoDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;

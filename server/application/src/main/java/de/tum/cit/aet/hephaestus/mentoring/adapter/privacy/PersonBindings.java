@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.adapter.privacy;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipWorkspaces;
+import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountMembershipWorkspaces;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.CopiedIdentityMatch;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.JdbcPersonDataStore;

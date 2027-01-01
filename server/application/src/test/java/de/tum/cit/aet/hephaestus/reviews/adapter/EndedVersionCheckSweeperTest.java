@@ -12,8 +12,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SubmittedVersions;
-import de.tum.cit.aet.hephaestus.context.queries.ItemIndexService;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.CleanupRuns;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionRepository.ReviewedVersion;

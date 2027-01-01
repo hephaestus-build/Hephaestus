@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.OpenWork;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.commands.feedback.ScriptedGitLabTransport;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventReceiver;
+import de.tum.cit.aet.hephaestus.learning.version.PublishedCriteria;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSteps;
 import de.tum.cit.aet.hephaestus.reviews.checks.StoredChecks;
@@ -61,6 +62,7 @@ import tools.jackson.databind.ObjectMapper;
     // Stateless review fixtures: one shared import keeps every test that uses them in this context.
     ReviewIntegrationData.class,
     StoredChecks.class,
+    PublishedCriteria.class,
     ReviewLookupData.class,
     ReviewAdmissionData.class,
     MonitoredPullRequestData.class,

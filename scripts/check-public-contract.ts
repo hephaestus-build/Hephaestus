@@ -36,7 +36,7 @@ const API_SPEC = "server/openapi.yaml";
 const SHIPPED = "server/application/src/test/resources/practices/shipped-definitions.txt";
 const CATALOG = "server/application/src/main/resources/practices/catalog.yaml";
 const PROBLEM_TYPES =
-	"server/application/src/main/java/de/tum/cit/aet/hephaestus/platform/errors/ProblemType.java";
+	"server/application/src/main/java/de/tum/cit/aet/hephaestus/platform/web/errors/ProblemType.java";
 /** The chart templates: each key of the release Secret that they read. */
 const CHART_TEMPLATES = "deploy/chart/hephaestus/templates/";
 

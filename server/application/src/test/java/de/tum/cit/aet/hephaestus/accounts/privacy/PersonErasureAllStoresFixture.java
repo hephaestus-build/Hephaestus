@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.signin.ratelimit.AuthRateLimitFilter;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.context.queries.ItemIndexService;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -65,6 +65,7 @@ final class PersonErasureAllStoresFixture {
             "slack.team_member",
             "board_feedback",
             "workflow_decision",
+            "learning_entry_version",
             "item_news_head",
             "feedback_plan_problem",
             "feedback_plan",
@@ -641,6 +642,7 @@ final class PersonErasureAllStoresFixture {
                 seeded.add(new SeededRow("evidence", Map.of("id", quote)));
         }
         seedWorkflowDecision(person);
+        seedLearningVersion(person);
         row(
                 "text_source",
                 "workspace_id",
@@ -1037,6 +1039,12 @@ final class PersonErasureAllStoresFixture {
                 INSERT INTO send_intent(item_id,workspace_id,intent_key,by_session,kind,covers,parts,depends_on,seen,state)
                 VALUES (?,?,?,?,'TELL',ARRAY[?],ARRAY[''],'{}',1,'SAVED')
                 """, item, workspace, name, mentor, entry);
+        // A comment about somebody else that can show words of the person. It never arrived, so no tool has to remove
+        // it.
+        owner.update("""
+                INSERT INTO send_intent(item_id,workspace_id,intent_key,by_session,kind,covers,parts,depends_on,seen,
+                    state,writer_account_ids) VALUES (?,?,?,?,'TELL','{}','{}','{}',1,'FAILED',ARRAY[?])
+                """, item, workspace, "resting:" + name, "shared:" + item, account);
         owner.update("""
                 INSERT INTO item_news(item_id,workspace_id,n,news_id,what,touches,stops,by_session)
                 VALUES (?,?,?,?,'being said',ARRAY['entry:' || ?],'NEVER',?)
@@ -1840,6 +1848,22 @@ final class PersonErasureAllStoresFixture {
     /** What the person decided about a workflow as an administrator. */
     private void seedWorkflowDecision(Subject person) {
         seedWorkflowDecision(person.workspace(), person.account(), "all-stores");
+    }
+
+    /** A text that the person started and last saved as an administrator. */
+    private void seedLearningVersion(Subject person) {
+        Long entry = owner.queryForObject(
+                "INSERT INTO learning_entry(workspace_id,kind,key) VALUES (?,'PRACTICE',?) RETURNING id",
+                Long.class,
+                person.workspace(),
+                "all-stores-" + person.account());
+        owner.update(
+                "INSERT INTO learning_entry_version(workspace_id,learning_entry_id,number,name,summary,created_by_id,"
+                        + "updated_by_id) VALUES (?,?,1,'Small changes','Why',?,?)",
+                person.workspace(),
+                entry,
+                person.account(),
+                person.account());
     }
 
     private void seedWorkflowDecision(long workspace, long account, String workflow) {

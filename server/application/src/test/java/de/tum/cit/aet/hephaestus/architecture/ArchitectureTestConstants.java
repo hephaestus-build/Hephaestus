@@ -68,10 +68,10 @@ public final class ArchitectureTestConstants {
 
     /** Activity can read workspace membership and repository scope, but never a workspace's practice settings. */
     static final DescribedPredicate<JavaClass> PRACTICE_CODE = resideInAnyPackage(
-                    BASE_PACKAGE + ".ai.spi..",
+                    BASE_PACKAGE + ".ai.models.spi..",
                     BASE_PACKAGE + ".context.commands.spi..",
                     BASE_PACKAGE + ".mentoring..",
-                    BASE_PACKAGE + ".operations.research..",
+                    BASE_PACKAGE + ".evaluation.studies..",
                     BASE_PACKAGE + ".operations.installation.usage..",
                     BASE_PACKAGE + ".learning..",
                     BASE_PACKAGE + ".reviews..",

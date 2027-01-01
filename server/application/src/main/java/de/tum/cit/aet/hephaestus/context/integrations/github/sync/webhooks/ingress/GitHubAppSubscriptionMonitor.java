@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.sync.webhooks.ingress;
 
-import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
+import static de.tum.cit.aet.hephaestus.platform.telemetry.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubEventType;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.client.GitHubAppCalls;

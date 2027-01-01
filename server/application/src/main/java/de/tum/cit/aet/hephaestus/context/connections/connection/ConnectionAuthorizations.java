@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.connections.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
+import de.tum.cit.aet.hephaestus.accounts.account.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authority.spi.BindingGenerations;
 import lombok.RequiredArgsConstructor;

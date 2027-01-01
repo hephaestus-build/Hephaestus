@@ -5,7 +5,7 @@ import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.object;
 import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.require;
 import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.text;
 
-import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks.Binding;
+import de.tum.cit.aet.hephaestus.ai.providers.runtime.SessionCallbacks.Binding;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import io.swagger.v3.oas.annotations.Hidden;
@@ -146,7 +146,7 @@ class RuntimeController {
     }
 
     private static void sameRun(String op, JsonNode body, String run) {
-        if (op.equals("close") || op.equals("record")) {
+        if (op.equals("close") || op.equals("record") || op.equals("result")) {
             require(run.equals(text(body, "run")), "denied");
             return;
         }

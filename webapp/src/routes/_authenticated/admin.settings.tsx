@@ -39,6 +39,7 @@ import {
 	adminGetRestoreBarrierInfiniteOptions,
 	adminGetSilentModeOptions,
 	adminHoldProviderChangesMutation,
+	adminConfirmRestoreHoldMutation,
 	adminHoldRestoreSendsMutation,
 	adminReleaseEmergencyStopMutation,
 	adminUpdateOperatorStatementMutation,
@@ -328,12 +329,19 @@ function WorkspaceSettingsPage() {
 		toast.error(
 			problemDetailOf(
 				error,
-				action === "hold"
-					? "We could not hold sends again. Try again."
-					: "We could not stop the checks. Try again.",
+				{
+					hold: "We could not hold sends again. Try again.",
+					stop: "We could not stop the checks. Try again.",
+					confirm: "We could not release the hold. Refresh the list and try again.",
+				}[action],
 			),
 		);
 	}
+	const confirmRestoreMutation = useMutation({
+		...adminConfirmRestoreHoldMutation(),
+		onSuccess: rereadBarrier,
+		onError: (error) => barrierFailed("confirm", error),
+	});
 	const stopMutation = useMutation({
 		...adminStopRestoreChecksMutation(),
 		onSuccess: (data) => {
@@ -562,14 +570,20 @@ function WorkspaceSettingsPage() {
 							<RestoreBarrierCard
 								state={restoreBarrier}
 								outcome={barrierOutcome}
-								pending={stopMutation.isPending || holdMutation.isPending}
+								pending={
+									stopMutation.isPending ||
+									holdMutation.isPending ||
+									confirmRestoreMutation.isPending
+								}
 								onRefresh={() => {
 									void barrierQuery.refetch();
 								}}
 								onConfirm={(change) => {
 									setBarrierOutcome(undefined);
 									const { heldSince } = change;
-									if (change.action === "hold") {
+									if (change.action === "confirm") {
+										confirmRestoreMutation.mutate({ body: { heldSince } });
+									} else if (change.action === "hold") {
 										holdMutation.mutate({ body: { heldSince, liftedAt: change.liftedAt } });
 									} else {
 										stopMutation.mutate({ body: { heldSince } });

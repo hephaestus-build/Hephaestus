@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.signin.webauthn;
 
-import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
 import java.io.Serial;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;

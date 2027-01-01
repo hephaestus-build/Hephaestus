@@ -97,8 +97,12 @@ const item = {
 	place: opt(str()),
 	placeName: opt(str()),
 };
+// The item of the repository whose code or history this shows, or "" when nobody can say which. A session records it.
+// No model sees this.
+const code = opt(str());
 const candidates = obj({
 	state: lit("candidates"),
+	code,
 	items: arr(obj({ ...item, version: opt(str()), sourcePlaces: opt(arr(str())) }), {
 		maxItems: 100,
 	}),
@@ -120,6 +124,7 @@ export const byline = obj({
 export type Byline = Static<typeof byline>;
 const opened = obj({
 	state: lit("opened"),
+	code,
 	...item,
 	version: str(),
 	evidence: str(),

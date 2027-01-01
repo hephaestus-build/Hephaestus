@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.context.evidence.host;
 
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
-import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited;
+import de.tum.cit.aet.hephaestus.accounts.signin.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.BoardCaptures;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;

@@ -14,14 +14,14 @@ import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.export.AccountExport;
@@ -39,10 +39,10 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionReposi
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.context.connections.connection.oauth.OAuthStateNonceStore;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectRefusedException;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUserRepository;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUserRepository;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.privacy.ScmRestrictedIdentitySweep;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceSuppressions;
@@ -55,7 +55,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.connections.install
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackConfig;
-import de.tum.cit.aet.hephaestus.context.queries.ItemIndexService;
+import de.tum.cit.aet.hephaestus.context.privacy.scm.ScmRestrictedIdentitySweep;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackDestination;
@@ -1058,6 +1058,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         decisions.update(action, workspace.getId(), 2, otherId);
         String exportBucket = AuthRateLimitFilter.accountKey(RateLimit.EXPORT, Long.toString(targetId));
         assertThat(exportBucket).as("the filter names the organization first").startsWith("org:");
+        long started = learningVersion(workspace, "started-by-target", targetId, otherId);
+        long saved = learningVersion(workspace, "saved-by-target", otherId, targetId);
+        long notTheirs = learningVersion(workspace, "not-theirs", otherId, otherId);
         List<String> targetBuckets = List.of(exportBucket, "host-pairing-code:acct:" + targetId);
         List<String> keptBuckets = List.of(
                 AuthRateLimitFilter.accountKey(RateLimit.EXPORT, Long.toString(otherId)),
@@ -1089,6 +1092,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                     assertThat(row.has("setting")).isFalse();
                     assertThat(row.has("adoption")).isFalse();
                 });
+        assertThat(export.path("stores").path("learning_entry_version"))
+                .as("who else worked on the text is not the person's data")
+                .allSatisfy(row -> assertThat(row.propertyNames()).doesNotContain("created_by_id", "updated_by_id"))
+                .extracting(row -> row.path("id").asLong())
+                .containsExactlyInAnyOrder(started, saved);
         assertThat(export.path("stores").path("practice_version_publication"))
                 .singleElement()
                 .satisfies(row -> assertThat(row.path("reason").asString()).isEqualTo("Published by " + targetId));
@@ -1122,6 +1130,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                         Long.class,
                         workspace.getId()))
                 .containsExactly(null, otherId, null);
+        assertThat(learningAuthors(started)).containsExactly(null, otherId);
+        assertThat(learningAuthors(saved)).containsExactly(otherId, null);
+        assertThat(learningAuthors(notTheirs)).containsExactly(otherId, otherId);
         assertThat(publication(corrected))
                 .as("the publication stays without the person")
                 .containsExactly(null, "SAME", "Published by " + targetId, Long.toString(authored));
@@ -1854,6 +1865,34 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         var connection = new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(1L, null));
         connection.setDisplayName(login);
         return Objects.requireNonNull(connections.saveAndFlush(connection).getId());
+    }
+
+    /** A published text, so the erasure also shows that only its people change. */
+    private long learningVersion(Workspace workspace, String key, long createdBy, long updatedBy) {
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        Long entry = owner.queryForObject(
+                "INSERT INTO learning_entry(workspace_id,kind,key) VALUES (?,'PRACTICE',?) RETURNING id",
+                Long.class,
+                workspace.getId(),
+                key);
+        return Objects.requireNonNull(owner.queryForObject(
+                "INSERT INTO learning_entry_version(workspace_id,learning_entry_id,number,name,summary,page,created_by_id,"
+                        + "updated_by_id,published_at) VALUES (?,?,1,'Small changes','Why','How',?,?,now()) RETURNING id",
+                Long.class,
+                workspace.getId(),
+                entry,
+                createdBy,
+                updatedBy));
+    }
+
+    private List<@Nullable Long> learningAuthors(long version) {
+        return PostgreSQLTestContainer.ownerJdbc()
+                .query(
+                        "SELECT created_by_id,updated_by_id FROM learning_entry_version WHERE id=?",
+                        (row, _) -> Arrays.<@Nullable Long>asList(
+                                row.getObject("created_by_id", Long.class), row.getObject("updated_by_id", Long.class)),
+                        version)
+                .getFirst();
     }
 
     /** A later version of the practice that the person published as a correction of the given one. */

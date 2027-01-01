@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.integrations.slack.sync.webhooks.ingress;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.WebhookRegistrations;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.WebhookRegistrations.Registration;
+import de.tum.cit.aet.hephaestus.accounts.clients.spi.WebhookRegistrations;
+import de.tum.cit.aet.hephaestus.accounts.clients.spi.WebhookRegistrations.Registration;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -45,6 +45,12 @@ public class SlackEventsApiSignatureVerifier implements WebhookSignatureVerifier
     @Override
     public IntegrationKind kind() {
         return IntegrationKind.SLACK;
+    }
+
+    /** Each Slack app has its own signing secret, which an admin stores. */
+    @Override
+    public boolean readsStoredKey() {
+        return true;
     }
 
     @Override

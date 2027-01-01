@@ -46,7 +46,7 @@ public class ScmItemRows {
      * {@link #find} of the items whose connection is active and reads the server of their repository. It reads no stored
      * work of any other item.
      */
-    List<Row> findConnected(long workspaceId, List<Long> ids) {
+    public List<Row> findConnected(long workspaceId, List<Long> ids) {
         if (ids.isEmpty()) return List.of();
         var connected = items.nodes(workspaceId, ids).stream()
                 .filter(node -> node.getConnectedServerId() != null)

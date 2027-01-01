@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.context.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.context.queries.ItemEventView.Stop;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.StoredEvents;
-import de.tum.cit.aet.hephaestus.platform.metrics.ReviewRefusalRecorder;
+import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.ReviewRefusalRecorder;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Instant;

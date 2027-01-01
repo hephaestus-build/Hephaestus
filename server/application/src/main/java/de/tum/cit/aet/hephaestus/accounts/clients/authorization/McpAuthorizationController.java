@@ -1,15 +1,15 @@
 package de.tum.cit.aet.hephaestus.accounts.clients.authorization;
 
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
-import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
-import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
-import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.clients.authorization.dto.McpConsentApprovalDTO;
 import de.tum.cit.aet.hephaestus.accounts.clients.authorization.dto.McpConsentRedirectDTO;
 import de.tum.cit.aet.hephaestus.accounts.clients.authorization.dto.McpConsentRequestDTO;
 import de.tum.cit.aet.hephaestus.accounts.clients.authorization.dto.McpTokenErrorDTO;
 import de.tum.cit.aet.hephaestus.accounts.clients.authorization.dto.McpTokenResponseDTO;
+import de.tum.cit.aet.hephaestus.accounts.sessions.web.CurrentAccount;
+import de.tum.cit.aet.hephaestus.accounts.signin.access.RecentSignInExempt;
+import de.tum.cit.aet.hephaestus.accounts.signin.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.platform.audit.AuditLedger;
 import de.tum.cit.aet.hephaestus.platform.audit.Audited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;

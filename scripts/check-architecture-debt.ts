@@ -70,10 +70,15 @@ export function baselineCount(name: string, source: string, base?: string): Debt
 	}
 	const previous = entries(name, base ?? "");
 	const frozen =
-		base !== undefined && ["moved-mentoring-packages.txt", "webapp-structure.txt"].includes(name);
+		base !== undefined &&
+		["moved-mentoring-packages.txt", "server-parts.txt", "webapp-structure.txt"].includes(name);
 	const current = entries(name, source);
 	const problems: string[] = [];
 	for (const [key, entry] of current) {
+		if (name === "server-parts.txt" && entry.reason === "") {
+			problems.push(`${name}:${String(entry.line)}: add the owner of ${key} after " | ".`);
+			continue;
+		}
 		// A rename changes a name in foreign-uses.txt, so only the number of its lines is compared.
 		if (previous.has(key) || name === "foreign-uses.txt") {
 			continue;
@@ -106,7 +111,7 @@ export function measure(cwd: string, revision: string | undefined): DebtCount[] 
 		if (listed.has(name)) {
 			return git(["show", `${base}:${file}`], cwd);
 		}
-		if (name !== "webapp-structure.txt") {
+		if (!["server-parts.txt", "webapp-structure.txt"].includes(name)) {
 			return;
 		}
 

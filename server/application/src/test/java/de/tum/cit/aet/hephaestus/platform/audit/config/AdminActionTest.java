@@ -8,8 +8,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.web.AccountAuditCaller;
-import de.tum.cit.aet.hephaestus.accounts.auth.web.AuthAuditController;
+import de.tum.cit.aet.hephaestus.accounts.account.access.AccountAuditCaller;
+import de.tum.cit.aet.hephaestus.accounts.account.web.AuthAuditController;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AdminActionRecorder;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthAuditService;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEvent;

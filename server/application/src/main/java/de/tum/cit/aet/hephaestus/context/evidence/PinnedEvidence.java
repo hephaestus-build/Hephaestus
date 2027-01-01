@@ -1,10 +1,15 @@
 package de.tum.cit.aet.hephaestus.context.evidence;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
 /** Operations that may read object storage. The caller checks assignment ownership before calling them. */
@@ -48,6 +53,54 @@ public interface PinnedEvidence {
     }
 
     Optional<Verified> verified(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode closure);
+
+    /** One comment, commit or file of the item, at its version. */
+    record Place(String part, String member, String version) {}
+
+    /** Who made a place, and when, as the tool tells it. */
+    record Maker(PersonIdentity who, Instant at) {}
+
+    /** Where a page is. The item can be a linked one, and the member is absent when the page is of the whole part. */
+    record Address(
+            long item,
+            String version,
+            String part,
+            @Nullable String member) {
+        public Spot spot() {
+            return new Spot(item, part, member);
+        }
+    }
+
+    /** A place of an item at any version. The member is absent when it is the whole part. */
+    record Spot(long item, String part, @Nullable String member) {}
+
+    /**
+     * @param cited the sources that the result quotes, by their source
+     * @param addresses where each source is
+     * @param makers the maker of each place that the run opened. A place without a byline is absent
+     * @param listed each place that a complete listing of its part holds, by the part
+     * @param read the parts and relations that the run read to their end
+     * @param digests the digest of the text of each place that the run read to its end. It changes only with the text
+     */
+    record VerifiedResult(
+            Map<String, PinnedSources.Entry> cited,
+            Map<String, Address> addresses,
+            Map<Place, Maker> makers,
+            Map<String, Set<Place>> listed,
+            Set<String> read,
+            Map<Spot, String> digests) {
+        public VerifiedResult {
+            cited = Map.copyOf(cited);
+            addresses = Map.copyOf(addresses);
+            makers = Map.copyOf(makers);
+            listed = Map.copyOf(listed);
+            read = Set.copyOf(read);
+            digests = Map.copyOf(digests);
+        }
+    }
+
+    /** Replays what the run read, and proves each subject, quote and absence of its result with it. */
+    Optional<VerifiedResult> verifiedResult(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode result);
 
     /** Compare the verified reads before starting the transaction that creates this Check. */
     ScopedValue.Carrier prepareAdmission(ReadVersions.Check check, Set<UUID> receipts);

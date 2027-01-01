@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.commands.feedback;
 
 import static de.tum.cit.aet.hephaestus.context.integrations.gitlab.commands.feedback.GitLabMrResolver.GRAPHQL_TIMEOUT;
-import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
+import static de.tum.cit.aet.hephaestus.platform.telemetry.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.context.commands.spi.FeedbackDeliveryException;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabCalls;

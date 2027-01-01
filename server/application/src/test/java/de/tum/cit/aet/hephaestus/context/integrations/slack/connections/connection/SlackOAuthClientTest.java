@@ -5,14 +5,14 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceApps.Registration;
+import de.tum.cit.aet.hephaestus.accounts.clients.spi.WorkspaceApps.Registration;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.client.LocalSlack;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.client.SlackClient;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.connection.SlackOAuthClient.OAuthV2Access;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.credential.SlackTokenAnswer;
-import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
+import de.tum.cit.aet.hephaestus.platform.web.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
 import java.util.UUID;

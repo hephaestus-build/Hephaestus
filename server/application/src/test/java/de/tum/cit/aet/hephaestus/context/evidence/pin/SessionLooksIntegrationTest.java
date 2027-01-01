@@ -2,8 +2,9 @@ package de.tum.cit.aet.hephaestus.context.evidence.pin;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.context.evidence.Looked;
 import de.tum.cit.aet.hephaestus.context.evidence.PersonWorkErased;
-import de.tum.cit.aet.hephaestus.context.evidence.pin.adapter.SessionLooksPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.context.privacy.evidence.SessionLooksPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
@@ -61,14 +62,16 @@ class SessionLooksIntegrationTest extends BaseIntegrationTest {
     private final PersonScope person = new PersonScope(account, List.of(), List.of());
     private long worked;
     private long other;
+    private long workedLater;
+    private long workedFirst;
 
     @BeforeEach
     void seed() {
         jdbc.update("INSERT INTO account(id,display_name) VALUES (?,'Reader')", account);
         worked = workspace();
         other = workspace();
-        copy(worked, account, LATER);
-        copy(worked, account, FIRST);
+        workedLater = copy(worked, account, LATER);
+        workedFirst = copy(worked, account, FIRST);
         copy(other, positiveId(), FIRST);
         for (long workspace : List.of(worked, other))
             transactions.executeWithoutResult(_ -> {
@@ -86,8 +89,15 @@ class SessionLooksIntegrationTest extends BaseIntegrationTest {
     void shouldMarkTheSessionsOfAWorkspaceOfThePersonAlsoWhenTheErasureStops() {
         var selected = asPerson(store -> store.select(person));
         assertThat(selected.rows())
-                .containsExactly(new PersonDataSelection.RowKey(
-                        Map.of("workspace_id", Long.toString(worked), "since", FIRST.toString())));
+                .containsExactlyInAnyOrder(
+                        new PersonDataSelection.RowKey(Map.of(
+                                "workspace_id", Long.toString(worked),
+                                "since", FIRST.toString(),
+                                "looked", Looked.item(workedFirst))),
+                        new PersonDataSelection.RowKey(Map.of(
+                                "workspace_id", Long.toString(worked),
+                                "since", FIRST.toString(),
+                                "looked", Looked.item(workedLater))));
 
         transactions.executeWithoutResult(status -> {
             owners.ofJob(account);
@@ -155,8 +165,10 @@ class SessionLooksIntegrationTest extends BaseIntegrationTest {
         return id;
     }
 
-    private void copy(long workspace, long reader, Instant created) {
+    /** An artifact of the reader that rests on this item. Returns the item's id. */
+    private long copy(long workspace, long reader, Instant created) {
         var id = UUID.randomUUID();
+        long item = positiveId();
         var metadata = new ArtifactIndex.Metadata(
                 "input", "part", JsonNodeFactory.instance.objectNode(), 1, List.of(reader), List.of("origin"), null);
         assertThat(records.begin(workspace, id.toString(), id, null, metadata)).isTrue();
@@ -167,6 +179,11 @@ class SessionLooksIntegrationTest extends BaseIntegrationTest {
                         created.atOffset(ZoneOffset.UTC),
                         workspace,
                         id));
+        jdbc.update("""
+                INSERT INTO artifact_reference(workspace_id,artifact_id,owner_kind,owner_id,authority,read_at,address)
+                VALUES (?,?,'CASE',?,'test',now(),jsonb_build_object('address',jsonb_build_object('item',?)))
+                """, workspace, id, UUID.randomUUID(), Long.toString(item));
+        return item;
     }
 
     private static long positiveId() {

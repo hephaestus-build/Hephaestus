@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces.host;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.HostSessions;
-import de.tum.cit.aet.hephaestus.accounts.people.People;
+import de.tum.cit.aet.hephaestus.accounts.clients.spi.HostSessions;
+import de.tum.cit.aet.hephaestus.accounts.identities.people.People;
 import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.HostScope;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceSummaryQuery;
-import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
-import de.tum.cit.aet.hephaestus.platform.errors.RefusalProblem;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.platform.web.errors.RefusalProblem;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;

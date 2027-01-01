@@ -1,19 +1,19 @@
 package de.tum.cit.aet.hephaestus.evaluation.runs;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceAdminAssurance;
+import de.tum.cit.aet.hephaestus.accounts.signin.spi.WorkspaceAdminAssurance;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO.TrialViewDTO;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO.WorkflowConversationViewDTO;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO.WorkflowViewDTO;
 import de.tum.cit.aet.hephaestus.learning.version.WorkflowDrafts;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.StandingWorkspaceAccess;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.reviews.review.CalibrationTrials;
 import de.tum.cit.aet.hephaestus.reviews.review.OpenCases;
 import de.tum.cit.aet.hephaestus.reviews.runs.TrialHistory;
@@ -24,12 +24,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -38,6 +40,10 @@ import tools.jackson.databind.json.JsonMapper;
 @ConditionalOnAgentRuntime
 @RequiredArgsConstructor
 public class CalibrationOperations {
+    private static final String METHOD = "workflow.ts";
+    private static final String CRITERIA = "criteria.json";
+    private static final Set<String> FILES = Set.of(METHOD, CRITERIA);
+
     private final WorkflowDrafts drafts;
     private final WorkflowAdoption adoption;
     private final CalibrationTrials trials;
@@ -110,7 +116,6 @@ public class CalibrationOperations {
         if (!Objects.equals(state.draft(), body.expectedVersion())
                 || state.draftRevision() != body.draftRevision()
                 || !state.practices().equals(body.practices())) return false;
-        String file = "workflow.ts";
         Map<String, String> files;
         switch (body.op()) {
             case "write" -> {
@@ -130,21 +135,21 @@ public class CalibrationOperations {
                 files = drafts.read(ws, account, key, body.version(), false).files();
             }
             case "replace" -> {
-                if (!file.equals(body.path())
+                var path = Objects.requireNonNullElse(body.path(), "");
+                var current = state.files().get(path);
+                if (current == null
                         || body.files() != null
                         || body.version() != null
                         || body.find() == null
                         || body.replacement() == null) throw invalid();
-                files = Map.of(file, replace(state.files().getOrDefault(file, ""), body.find(), body.replacement()));
+                files = new TreeMap<>(state.files());
+                files.put(path, replace(current, body.find(), body.replacement()));
             }
             default -> throw invalid();
         }
-        var source = files.get(file);
-        if (files.size() != 1
-                || source == null
-                || source.isBlank()
-                || source.length() > 262144
-                || source.indexOf(0) >= 0) throw invalid();
+        if (files.isEmpty() || !FILES.containsAll(files.keySet())) throw invalid();
+        for (var text : files.values())
+            if (text == null || text.isBlank() || text.length() > 262144 || text.indexOf(0) >= 0) throw invalid();
         return drafts.edit(
                 ws,
                 account,
@@ -154,7 +159,26 @@ public class CalibrationOperations {
                         body.draftRevision(),
                         body.practices(),
                         files,
-                        client.compile(ws, account, key, source, state.declarations())));
+                        compile(ws, account, key, files.get(METHOD), files, state.declarations())));
+    }
+
+    private JsonNode compile(
+            long ws,
+            long account,
+            String key,
+            @Nullable String source,
+            Map<String, String> files,
+            JsonNode declarations) {
+        return client.compile(ws, account, key, source, criteria(files.get(CRITERIA)), declarations);
+    }
+
+    @SuppressWarnings("PMD.PreserveStackTrace") // The parser can quote the submitted file.
+    private @Nullable JsonNode criteria(@Nullable String text) {
+        try {
+            return text == null ? null : json.readTree(text);
+        } catch (JacksonException unreadable) {
+            throw new InvalidInputException("Write " + CRITERIA + " as valid JSON.");
+        }
     }
 
     public WorkflowViewDTO setting(long ws, long account, CalibrationDTO.SettingDTO body) {
@@ -198,7 +222,8 @@ public class CalibrationOperations {
         if (testRun != null) spec.put("testRun", testRun.toString());
         if (body.mode().equals("probe") != (body.source() != null)) throw invalid();
         if (body.source() != null)
-            spec.set("probe", client.compile(ws, account, body.workflow(), body.source(), state.declarations()));
+            spec.set(
+                    "probe", compile(ws, account, body.workflow(), body.source(), state.files(), state.declarations()));
         if (body.sourceRun() != null) {
             var original = history.read(ws, account, body.sourceRun());
             if (!original.caseId().equals(body.caseId())

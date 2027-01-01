@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
+import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.ClosedWorkspaces;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.RecoveredResearchPeriods;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -98,7 +98,7 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     boolean isActive(@Param("workspaceId") long workspaceId);
 
     @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery$WorkspaceView(
+        SELECT new de.tum.cit.aet.hephaestus.accounts.account.spi.AccountMembershipQuery$WorkspaceView(
             w.workspaceSlug, w.displayName)
         FROM Workspace w
         WHERE w.id = :id

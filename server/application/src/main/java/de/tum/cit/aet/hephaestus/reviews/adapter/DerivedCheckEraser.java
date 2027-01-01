@@ -2,12 +2,13 @@ package de.tum.cit.aet.hephaestus.reviews.adapter;
 
 import static java.util.Comparator.naturalOrder;
 
-import de.tum.cit.aet.hephaestus.context.queries.ItemIndexService;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.ErasedOfItem;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.LockedReview;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.checks.CriterionChecks;
 import de.tum.cit.aet.hephaestus.reviews.contract.ChecksErased;
 import de.tum.cit.aet.hephaestus.reviews.review.CalibrationCleanup;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
@@ -48,6 +49,7 @@ class DerivedCheckEraser {
     private final ConversationContextLocks context;
     private final ItemIndexService items;
     private final ApplicationEventPublisher events;
+    private final CriterionChecks answers;
 
     /**
      * Erases everything that Hephaestus derived from {@code work}, in the caller's transaction, and returns the rows
@@ -68,6 +70,7 @@ class DerivedCheckEraser {
             // A session names what it read of that check by the work of the check, not by the quoted item.
             tell(ws, rows.quoting(ws, itemIds));
             erased += rows.endQuotesOf(ws, itemIds);
+            erased += answers.erase(ws, List.of(itemIds));
         }
         return erased + clearTrialReports(ws, stopped);
     }
@@ -77,7 +80,10 @@ class DerivedCheckEraser {
         var itemIds = itemIds(ws, work);
         var stopped = stop(ws, work, itemIds);
         erase(ws, checkIds(ws, work, itemIds), CheckErasureCause.RETENTION);
-        if (work.person() == null && itemIds.length > 0) rows.endQuotesOf(ws, itemIds);
+        if (work.person() == null && itemIds.length > 0) {
+            rows.endQuotesOf(ws, itemIds);
+            answers.erase(ws, List.of(itemIds));
+        }
         clearTrialReports(ws, stopped);
     }
 

@@ -4,25 +4,25 @@ import static de.tum.cit.aet.hephaestus.accounts.signin.oauth.VerifiedAccountCla
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.PeopleRegistryService;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.AccountDeletionAdmission;
-import de.tum.cit.aet.hephaestus.ai.adapter.AgentPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.ai.models.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.ai.models.PricingMode;
-import de.tum.cit.aet.hephaestus.ai.productfeedback.DraftCallFixture;
-import de.tum.cit.aet.hephaestus.ai.productfeedback.drafting.ProductFeedbackDraftCalls;
-import de.tum.cit.aet.hephaestus.ai.productfeedback.drafting.ProductFeedbackDraftCalls.Admission;
-import de.tum.cit.aet.hephaestus.ai.productfeedback.drafting.ProductFeedbackDrafts;
-import de.tum.cit.aet.hephaestus.ai.runtime.TextCallbacks;
+import de.tum.cit.aet.hephaestus.ai.privacy.adapter.AgentPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.ai.providers.runtime.TextCallbacks;
 import de.tum.cit.aet.hephaestus.ai.usage.BudgetFixtures;
+import de.tum.cit.aet.hephaestus.ai.usage.productfeedback.DraftCallFixture;
+import de.tum.cit.aet.hephaestus.ai.usage.productfeedback.drafting.ProductFeedbackDraftCalls;
+import de.tum.cit.aet.hephaestus.ai.usage.productfeedback.drafting.ProductFeedbackDraftCalls.Admission;
+import de.tum.cit.aet.hephaestus.ai.usage.productfeedback.drafting.ProductFeedbackDrafts;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackRequestDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ProductfeedbackPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ReportDeletion;
@@ -30,11 +30,11 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.PersonalSpaceFixtures;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.platform.web.errors.AccessForbiddenException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
@@ -450,7 +450,10 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
         var opened = usage(call);
         assertThat(opened).containsEntry("call_state", "OPEN").containsEntry("source_id", report);
 
-        transactions.executeWithoutResult(status -> lifecycle.erasePersonalSpace(author));
+        transactions.executeWithoutResult(status -> {
+            accounts.startErasureOnce(author);
+            lifecycle.erasePersonalSpace(author);
+        });
 
         assertThat(workspaces.existsById(space)).isFalse();
         assertSettled(report, call);

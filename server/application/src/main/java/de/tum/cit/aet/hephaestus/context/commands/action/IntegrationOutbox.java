@@ -38,6 +38,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -48,6 +49,9 @@ import tools.jackson.databind.ObjectMapper;
 class IntegrationOutbox implements ActionAdapter, IntegrationActions {
     static final ActionKind KIND = ActionKind.readBack("INTEGRATION", "integration", RestoreScopeRule.SOURCE_TIME);
     private static final Duration RETRY = Duration.ofMinutes(1);
+    /** The tool can be away for a while. After this time the removal ends as one that did not happen. */
+    private static final Duration REMOVAL = Duration.ofHours(24);
+
     private final AgentActions actions;
     private final AgentActionRepository rows;
     private final ConnectionClients clients;
@@ -284,6 +288,48 @@ class IntegrationOutbox implements ActionAdapter, IntegrationActions {
             @Nullable PersonIdentity recipient,
             Instant expiresAt) {
         return queue(source, map(source, input), account, recipient, expiresAt, false);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Override
+    public TakeBack takeBack(long workspaceId, String item, String nativeId, String decision, Instant now) {
+        var written = rows.receiptsOn(workspaceId, List.of(item)).stream()
+                .map(raw -> mapper.readValue(raw, Receipt.class))
+                .filter(receipt -> receipt.source().authority().equals("session")
+                        && receipt.parts().size() == 1
+                        && receipt.parts().getFirst().location().object().equals(nativeId)
+                        // An edit has the same receipt as the message that it changed.
+                        && dispatcher(receipt.source())
+                                        .declaration(receipt.source().action())
+                                        .operation()
+                                != Operation.EDIT)
+                .map(Receipt::source)
+                .findFirst()
+                .orElse(null);
+        if (written == null
+                || !(dispatcher(written).declaration(written.action()).binding()
+                        instanceof ActionHandler.ReversibleAction<?>)) return TakeBack.IMPOSSIBLE;
+        var earlier = actions.byKeys(workspaceId, List.of(written.id(true))).get(written.id(true));
+        if (earlier != null) return earlier.state() == ActionState.DONE ? TakeBack.GONE : TakeBack.IMPOSSIBLE;
+        var source = new Source(
+                written.owner(),
+                new Cause(written.cause().receiver(), Optional.empty(), decision, now),
+                written.authority(),
+                decision,
+                written.requireItem(),
+                written.thread(),
+                written.requireState(),
+                written.action(),
+                written.key(),
+                true,
+                written.findings());
+        enqueue(
+                source,
+                new ActionInput.Remove(new ActionInput.Address(item, written.thread()), written.key()),
+                null,
+                null,
+                now.plus(REMOVAL));
+        return TakeBack.QUEUED;
     }
 
     /** A single confirmed app receipt can cover several private findings, even across items. */

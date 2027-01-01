@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.context.evidence.pin;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedSources;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkTools;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -34,6 +35,43 @@ final class EvidenceCoverage {
     private final Set<SourceKind> opened = new HashSet<>();
     private final Set<Member> openedMembers = new HashSet<>();
     private final Set<JsonNode> continuations = new HashSet<>();
+    private final List<JsonNode> receipts = new ArrayList<>();
+    private final List<Opened> pages = new ArrayList<>();
+
+    /** The number of the item. A listing names it with its connection too, as in {@code item:4:<digest>}. */
+    private static String itemId(JsonNode value) {
+        var name = EvidenceQuery.text(value, "item");
+        return name.startsWith("item:") ? name.split(":", 3)[1] : name;
+    }
+
+    /** The member is set when the run opened only that member. */
+    record Opened(String item, String part, @Nullable String member, JsonNode page) {}
+
+    List<Opened> pages() {
+        return List.copyOf(pages);
+    }
+
+    /** Every receipt that the replay confirmed. */
+    List<JsonNode> receipts() {
+        return List.copyOf(receipts);
+    }
+
+    Set<Member> listed() {
+        return Set.copyOf(listed);
+    }
+
+    Set<Member> openedMembers() {
+        return Set.copyOf(openedMembers);
+    }
+
+    JsonNode pin() {
+        return work.pin();
+    }
+
+    void check(JsonNode coverage) {
+        if (!coverage.isArray()) throw EvidenceQuery.invalid();
+        for (var step : coverage) checkStep(step);
+    }
 
     Set<SourceKind> opened() {
         return Set.copyOf(opened);
@@ -95,6 +133,7 @@ final class EvidenceCoverage {
             var answer = answers.get(query, EvidenceQuery.text(receipt, "id"));
             var replay = answer.result();
             if (!receipt.equals(replay.path("receipt"))) throw EvidenceQuery.invalid();
+            receipts.add(receipt);
             if (receipt.has("cursor") && query instanceof ObjectNode request)
                 continuations.add(request.deepCopy().put("cursor", EvidenceQuery.text(receipt, "cursor")));
             for (var gap : receipt.path("omitted")) if (!omitted.contains(gap)) throw EvidenceQuery.invalid();
@@ -106,6 +145,11 @@ final class EvidenceCoverage {
             for (var page : replay.path("pages")) {
                 if (!query.path("op").asString().equals("open")) throw EvidenceQuery.invalid();
                 Span span = Span.of(page);
+                pages.add(new Opened(
+                        itemId(query),
+                        EvidenceQuery.text(query, "part"),
+                        query.path("member").asString(null),
+                        page));
                 answer.object().ifPresent(id -> originals.put(span.source(), id));
                 var original = new SourceOperations.Entry(
                         span.source(),
@@ -210,7 +254,7 @@ final class EvidenceCoverage {
         return true;
     }
 
-    private boolean quote(JsonNode node) {
+    boolean quote(JsonNode node) {
         var span = Span.of(node);
         var entry = entries.get(span.source());
         if (entry == null || !entry.revision().equals(span.revision()) || !span.in(presented)) return false;
@@ -221,10 +265,10 @@ final class EvidenceCoverage {
         return true;
     }
 
-    private record Member(String item, String part, String member, String version) {
+    record Member(String item, String part, String member, String version) {
         static Member of(JsonNode value) {
             return new Member(
-                    EvidenceQuery.text(value, "item"),
+                    itemId(value),
                     EvidenceQuery.text(value, "part"),
                     EvidenceQuery.text(value, "member"),
                     EvidenceQuery.text(value, "version"));

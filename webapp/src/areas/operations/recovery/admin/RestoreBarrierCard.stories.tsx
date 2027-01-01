@@ -140,6 +140,7 @@ export const Holding = meta.story({
 	args: { state: ready(UP) },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/Holding sends since/u)).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: "Release the hold…" })).toBeNull();
 		const table = canvas.getByRole("table", { name: "Held sends" });
 		await expect(table).toBeVisible();
 		await expect(canvas.getAllByRole("row")).toHaveLength(8);
@@ -235,16 +236,63 @@ export const StillPending = meta.story({
 	},
 });
 
-/** Every check ended: the hold lifted, and the stopped sends stay listed as not proven. */
+const CHECKED: RestoreBarrierView = {
+	state: "UP",
+	heldSince: HELD_SINCE,
+	counts: LIFTED.counts,
+	sends: LIFTED.sends,
+	someNotListed: false,
+};
+
+export const ConfirmRelease = meta.story({
+	args: { state: ready(CHECKED) },
+	play: async ({ args, canvas, userEvent }) => {
+		await expect(canvas.queryByRole("button", { name: STOP })).toBeNull();
+		const release = canvas.getByRole("button", { name: "Release the hold…" });
+		await userEvent.click(release);
+		await userEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+		await expect(args.onConfirm).not.toHaveBeenCalled();
+		await userEvent.click(release);
+		const dialog = await screen.findByRole("alertdialog", { name: "Release the hold?" });
+		await userEvent.click(within(dialog).getByRole("button", { name: "Release the hold" }));
+		await expect(args.onConfirm).toHaveBeenCalledOnce();
+		await expect(args.onConfirm).toHaveBeenCalledWith({ action: "confirm", heldSince: HELD_SINCE });
+	},
+});
+
+export const ReleaseUnavailable = meta.story({
+	args: { state: ready(CHECKED), outcome: { status: "unavailable", action: "confirm" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("The hold could not be released")).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Release the hold…" })).toBeEnabled();
+	},
+});
+
+export const ReleaseAfterFailedRefresh = meta.story({
+	args: {
+		state: ready(CHECKED, {
+			refreshFailure: { error: { status: 503 }, onRetry: fn(), pending: false },
+		}),
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Release the hold…" })).toBeDisabled();
+	},
+});
+
+export const Releasing = meta.story({
+	args: { state: ready(CHECKED), pending: true },
+});
+
+/** Stopping checks leaves the hold in place. */
 export const Stopped = meta.story({
-	args: { state: ready(LIFTED), outcome: { status: "stopped", stopped: 1, stillPending: 0 } },
+	args: { state: ready(CHECKED), outcome: { status: "stopped", stopped: 1, stillPending: 0 } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Checks stopped")).toBeVisible();
 		await expect(
 			canvas.getByText(/1 send will not be carried out. It stays listed/u),
 		).toBeVisible();
 		await expect(canvas.getByText("checks-stopped")).toBeVisible();
-		await expect(canvas.getByRole("button", { name: HOLD })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Release the hold…" })).toBeVisible();
 	},
 });
 

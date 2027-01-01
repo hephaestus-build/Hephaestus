@@ -19,7 +19,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackCon
 import de.tum.cit.aet.hephaestus.context.sync.inbox.InboxArrivals.Arrival;
 import de.tum.cit.aet.hephaestus.context.sync.inbox.ProviderEventStore.Claimed;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
+import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;

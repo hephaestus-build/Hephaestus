@@ -6,8 +6,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionResources;
 import de.tum.cit.aet.hephaestus.context.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.CredentialBundle.BearerToken;
@@ -18,9 +18,9 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.client.
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.client.GitLabClient;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connection.GitLabResourceAdapter;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.credential.GitLabTokenRotationClient;
-import de.tum.cit.aet.hephaestus.platform.http.SsrfGuardedResolverGroup;
 import de.tum.cit.aet.hephaestus.platform.security.PrivateHostAllowlist;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.platform.web.http.SsrfGuardedResolverGroup;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture;
 import java.net.InetAddress;

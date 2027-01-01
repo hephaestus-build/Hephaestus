@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.runs.job;
 
-import de.tum.cit.aet.hephaestus.ai.run.model.ModelRoute;
-import de.tum.cit.aet.hephaestus.ai.run.model.ModelTarget;
-import de.tum.cit.aet.hephaestus.ai.run.model.RunModelRoutes;
-import de.tum.cit.aet.hephaestus.ai.run.model.RunModelUse;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.ModelRoute;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.ModelTarget;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelUse;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;

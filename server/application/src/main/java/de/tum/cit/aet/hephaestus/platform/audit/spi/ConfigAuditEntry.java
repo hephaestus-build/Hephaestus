@@ -78,6 +78,12 @@ public record ConfigAuditEntry(
                 requireSnapshot(after, "after"));
     }
 
+    public static ConfigAuditEntry instanceDeleted(
+            ConfigAuditEntityType entityType, Object entityId, ConfigAuditSnapshot before) {
+        return new ConfigAuditEntry(
+                entityType, String.valueOf(entityId), null, requireSnapshot(before, "before"), null);
+    }
+
     private static ConfigAuditSnapshot requireSnapshot(@Nullable ConfigAuditSnapshot snapshot, String side) {
         if (snapshot == null) {
             throw new IllegalArgumentException("config audit entry is missing its '" + side + "' snapshot");

@@ -208,6 +208,11 @@ The publication of a practice version also binds its workspace.
 The export and the erasure of a person are bound to an account and span workspaces.
 Thus they read and clear `practice_version_publication` through `person_practice_publications` and `erase_person_practice_publications`, which compare the bound account.
 
+The versions of competencies and practices also bind their workspace, and name the accounts that wrote them.
+The bound account can read its own versions for the export.
+When erasure clears the account ID, the row becomes invisible to that account.
+Thus the owner function `erase_person_learning_versions` clears the ID, only for the bound account.
+
 The account can read its own workflow decisions.
 When erasure clears the account ID, the row becomes invisible to that account.
 The owner function `erase_person_workflow_decisions` clears the ID only for the bound account.
@@ -218,7 +223,9 @@ These owner functions serve the transactions that span workspaces.
 
 - `person_plan_rows` returns the rows of one table that name the bound account.
 - `erase_person_plan_rows` takes the bound account out of one table. A row that also names others stays without the person.
-- `claim_person_plan_rows` gives the rows of an unclaimed account to the person who claims it. For two accounts, it requires the same admission as `person_row_sweep`. For one account, it requires that the account is active.
+- `claim_person_plan_rows` gives the rows of an unclaimed account to the person who claims it. For two accounts, it requires the same admission as `person_row_sweep`. For one account, it requires that the account is active. It also moves that account's id among the writers that a comment on someone else's work kept.
+- `person_resting_comments` finds comments on other people's work that show a person's words or may have used their work. Such a comment does not tell that person.
+- `hold_person_resting_comments` and `erase_person_resting_comments` mark and then clear the ids of a person that such a comment kept. The erasure calls them, and they take the comment back in its tool first.
 - `workspaces_with_quiet_over` returns only the workspace IDs where a quiet time is over. The clock ends each quiet time in its workspace.
 
 The purge of a team workspace binds the workspace.

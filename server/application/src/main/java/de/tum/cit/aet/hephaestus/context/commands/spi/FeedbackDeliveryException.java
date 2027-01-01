@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.context.commands.spi;
 
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
-import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
+import de.tum.cit.aet.hephaestus.platform.web.errors.TransientFailures;
 import java.io.Serial;
 
 /** A delivery failure. Only the writer knows whether a provider write may already have started. */

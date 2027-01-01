@@ -5,10 +5,10 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolWorkPeople.Part;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolWorkPeople.Role;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkPeople;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
-import java.time.Instant;
 import java.util.Collection;
 import java.util.EnumSet;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -48,12 +48,23 @@ class RecordedWork implements RecordedScmWork {
     }
 
     @Override
-    public Optional<Instant> firstStored(long workspaceId, PersonScope person) {
+    public List<Stored> showing(long workspaceId, PersonScope person) {
         // A resumed erasure can have deleted the rows that name the person, so the ids of the selection count too.
         var changes = new HashSet<>(person.scmArtifactIds());
         changes.addAll(work.itemsNaming(person.userIds()));
-        return Optional.ofNullable(records.findFirstStored(
-                workspaceId, changes.toArray(Long[]::new), person.userIds().toArray(Long[]::new)));
+        return records
+                .findShowing(
+                        workspaceId,
+                        changes.toArray(Long[]::new),
+                        person.userIds().toArray(Long[]::new))
+                .stream()
+                .map(row -> new Stored(row.getItemId(), row.getCode(), row.getSince()))
+                .toList();
+    }
+
+    @Override
+    public Optional<Long> repositoryItem(long workspaceId, long itemId) {
+        return records.findRepositoryItem(workspaceId, itemId);
     }
 
     @Override

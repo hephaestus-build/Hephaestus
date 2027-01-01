@@ -4,10 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.clients.authorization.McpAuthorizationFlow;
-import de.tum.cit.aet.hephaestus.ai.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.ai.models.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.ai.models.LlmDataOperator;
 import de.tum.cit.aet.hephaestus.ai.models.LlmModelRepository;
+import de.tum.cit.aet.hephaestus.ai.models.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.context.evidence.host.dto.HostCapturedVersionDTO;
 import de.tum.cit.aet.hephaestus.learning.practice.Practice;
 import de.tum.cit.aet.hephaestus.learning.practice.PracticeState;

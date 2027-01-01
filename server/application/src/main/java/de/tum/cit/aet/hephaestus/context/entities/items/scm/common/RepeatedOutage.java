@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.common;
 
-import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
+import de.tum.cit.aet.hephaestus.platform.web.errors.TransientFailures;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;

@@ -24,6 +24,7 @@ import type {
 	Span,
 } from "#src/reviews/workflows/contract/kit.ts";
 import { readSchemas, type ReadName } from "#src/reviews/workflows/contract/work.ts";
+import type { CheckForm } from "./checks.ts";
 import { decision } from "./decision.ts";
 
 // A workflow can bound its own agent. The runtime sets no bound.
@@ -125,6 +126,8 @@ interface Options {
 	tools?: z.infer<typeof tools>;
 	focus?: Quote[];
 	correction?: string;
+	/** The questions of a check step. */
+	form?: CheckForm;
 }
 type Observation = Extract<Claim, { kind: "observed" }>;
 const span = ({ source, revision, from, to }: Span) => ({ source, revision, from, to });
@@ -250,11 +253,14 @@ function compact(session: Session) {
 	return true;
 }
 function offered(options: Options, limits: Limits, short: Short, last: boolean, text: boolean) {
+	const reads = last || options.tools === false ? [] : (limits.allow ?? readNames);
+	if (options.form) {
+		return text ? undefined : toolFor(options.form.parameters, reads);
+	}
 	if (options.format !== "answer" || text) {
 		return;
 	}
-	const allowed = last || options.tools === false || short ? [] : (limits.allow ?? readNames);
-	return toolFor(short?.parameters ?? response, allowed);
+	return toolFor(short?.parameters ?? response, short ? [] : reads);
 }
 async function askOnce(
 	ask: Ask,
@@ -375,15 +381,9 @@ export async function investigate(
 	session = conversation(),
 ) {
 	const limits = allowance(options);
-	const { messages, reads, observations, presented, asked } = session;
+	const { messages, reads, observations, asked } = session;
 	if (messages.length === 0) {
-		if (!verifyQuotes(options.focus ?? [], initial)) {
-			throw new WorkflowError("BAD_QUOTE");
-		}
-		reads.push(...initial);
-		for (const r of initial) {
-			show(session, r);
-		}
+		begin(session, initial, options.focus);
 	}
 	const short = shortDecision(options, initial, target);
 	let next: object | string = firstRequest(options, initial, target, session, short);
@@ -394,10 +394,7 @@ export async function investigate(
 		const index = session.calls;
 		const raw = await complete(ask, session, limits, next, answerOnly, options, short);
 		messages.push({ role: "assistant", content: raw });
-		for (const p of reads.flatMap((r) => r.pages)) {
-			const range = span(p);
-			presented.set(JSON.stringify(range), range);
-		}
+		present(session);
 		const step = decode(raw, short, options, reads, answerOnly, limits);
 		if ("query" in step) {
 			noteRead(session, step.query);
@@ -418,7 +415,7 @@ export async function investigate(
 			reads.push(result);
 			session.shown.set(messages.length, { key, receipt: result.receipt.id });
 			show(session, result);
-			next = { result: numbered(result) };
+			next = options.form?.show(result) ?? { result: numbered(result) };
 			continue;
 		}
 		collect(step.kept, options, observations);
@@ -436,7 +433,30 @@ export async function investigate(
 			return settle(step, best, raw, session);
 		}
 		answerOnly ||= step.answered;
-		next = { correction: correction(step.faults, short !== undefined, options, answerOnly) };
+		next = {
+			correction: correction(
+				step.faults,
+				short !== undefined || options.form !== undefined,
+				options,
+				answerOnly,
+			),
+		};
+	}
+}
+function begin(session: Session, initial: readonly Read[], focus: readonly Quote[] = []) {
+	if (!verifyQuotes(focus, initial)) {
+		throw new WorkflowError("BAD_QUOTE");
+	}
+	session.reads.push(...initial);
+	for (const r of initial) {
+		show(session, r);
+	}
+}
+/** The model answered, so it had every page that the request held. */
+function present({ reads, presented }: Session) {
+	for (const p of reads.flatMap((r) => r.pages)) {
+		const range = span(p);
+		presented.set(JSON.stringify(range), range);
 	}
 }
 function settle(
@@ -493,6 +513,10 @@ function firstRequest(
 	session: ReturnType<typeof conversation>,
 	short: Short,
 ) {
+	if (options.form && session.messages.length === 0) {
+		const { content, parameters } = options.form;
+		return `${content}\n\nReturn JSON matching ${JSON.stringify(parameters)}`;
+	}
 	if (short && session.messages.length === 0) {
 		return `${short.content}\n\nReturn JSON matching ${JSON.stringify(short.parameters)}`;
 	}
@@ -517,6 +541,13 @@ function collect(kept: unknown, options: Options, observations: Observation[]) {
 		}
 	}
 }
+function unpackClaims(fields: object, short: Short) {
+	if (short && "observations" in fields) {
+		fields.observations = unpack(fields.observations);
+	} else if ("judgment" in fields) {
+		fields.judgment = unpack(fields.judgment);
+	}
+}
 type Step = { query: Query } | (Attempt & { answered: boolean });
 function decode(
 	raw: string,
@@ -535,14 +566,15 @@ function decode(
 	const { format } = options;
 	const fields = typeof value === "object" && value !== null ? value : {};
 	if (format === "answer") {
-		if (short && "observations" in fields) {
-			fields.observations = unpack(fields.observations);
-		} else if ("judgment" in fields) {
-			fields.judgment = unpack(fields.judgment);
-		}
+		unpackClaims(fields, short);
 	}
 	if (short) {
 		const { faults, value: kept } = short.parse(value);
+		return { faults, kept, answered: true };
+	}
+	if (options.form && "answers" in fields) {
+		fields.answers = unpack(fields.answers);
+		const { faults, value: kept } = options.form.parse(fields);
 		return { faults, kept, answered: true };
 	}
 	const answered = "judgment" in fields || ("query" in fields && typeof fields.query === "string");
@@ -551,6 +583,9 @@ function decode(
 		return wanted
 			? { query: wanted }
 			: { faults: [{ field: "query", reason: "INVALID_READ" }], answered };
+	}
+	if (options.form) {
+		return { faults: [{ field: "answers", reason: "INVALID_ANSWER" }], answered };
 	}
 	if (format === "answer") {
 		return { ...assess(value, reads, modelAnswer), answered };
@@ -614,6 +649,12 @@ function advice(
 				? "Return the answer only. Put kind and judgment at the top level and omit op and query."
 				: "For a read, use one allowed function. In text, supply op and its arguments at the top level. Otherwise submit the answer.";
 		}
+		case "NOT_ANSWERED": {
+			return `${field}: no answer yet.`;
+		}
+		case "ANSWERED_TWICE": {
+			return `${field}: this question already has an answer. Give one answer for each subject and question.`;
+		}
 		case "INVALID_JSON": {
 			return "The answer is not one valid JSON value.";
 		}
@@ -627,7 +668,9 @@ function correction(faults: Fault[], short: boolean, options: Options, answerOnl
 	const lines = faults.map((fault) => advice(fault, short, options, answerOnly));
 	let hint =
 		'A practice verdict needs kind "check" and a nested judgment with outcome and summary. Put claims in findings for NOT_MET and evidence for the other outcomes.';
-	if (short) {
+	if (options.form) {
+		({ hint } = options.form);
+	} else if (short) {
 		hint = `Supply observations as a JSON array of objects, never as a quoted string. Use the page number for each quote. For NOT_MET include severity on every observation. Choose one of ${problemSeverity.options.join(", ")}. Give question and settledBy for COULD_NOT_DETERMINE.`;
 	} else if (options.format !== "answer") {
 		hint = "Return one valid JSON value matching jsonSchema. Omit Markdown and surrounding prose.";

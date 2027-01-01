@@ -1,12 +1,17 @@
 package de.tum.cit.aet.hephaestus.mentoring.together;
 
+import de.tum.cit.aet.hephaestus.context.evidence.EvidenceWriters.Writers;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -67,8 +72,10 @@ public class CommentRemovals {
                 Intent.Kind.TAKE_BACK,
                 covers,
                 covers.stream().map(_ -> List.<String>of()).toList(),
-                List.of(),
-                step.n()));
+                comments(workspaceId, itemId, covers),
+                step.n(),
+                new Writers(Set.of(), Set.of()),
+                Set.of()));
         held.forEach(entry -> entry.saying(key));
         step.arrive(
                 "removal:" + key,
@@ -77,5 +84,78 @@ public class CommentRemovals {
                 Stops.NEVER,
                 null);
         return true;
+    }
+
+    /**
+     * Saves that a comment must go because of an erasure, and holds the entries that it tells.
+     *
+     * @param receipt the id of the comment in its tool
+     * @return false when the comment is removed or its removal was tried already, and then nothing is saved
+     * @throws ConcurrencyFailureException when a send changes the comment now
+     */
+    @Transactional
+    public boolean saveErasure(long workspaceId, long itemId, String key, String receipt) {
+        PlanLock.Step step = locks.lock(workspaceId, itemId);
+        boolean tried = intentRows.of(workspaceId, itemId).stream()
+                .filter(intent -> intent.getKind() == Intent.Kind.TAKE_BACK
+                        && intent.grounds().contains(comment(receipt)))
+                .anyMatch(intent -> intent.getState() == Intent.State.CONFIRMED
+                        || intent.open()
+                        || intent.getBy().equals(Sessions.ERASURE));
+        if (tried) return false;
+        Map<String, String> receipts = receipts(workspaceId, itemId);
+        List<PlanEntry> held = new ArrayList<>();
+        of(workspaceId, itemId).told().forEach((cover, told) -> {
+            PlanEntry entry = step.entries.get(cover);
+            if (entry == null || !receipt.equals(receipts.get(told))) return;
+            if (entry.getState() == Entry.State.SAYING)
+                throw new ConcurrencyFailureException("A send changes the comment now");
+            if (entry.getState() == Entry.State.SAID) held.add(entry);
+        });
+        List<EntryKey> covers = held.stream().map(PlanEntry::key).toList();
+        intentRows.save(new SendIntent(
+                workspaceId,
+                itemId,
+                key,
+                Sessions.ERASURE,
+                Intent.Kind.TAKE_BACK,
+                covers,
+                covers.stream().map(_ -> List.<String>of()).toList(),
+                List.of(comment(receipt)),
+                step.n(),
+                new Writers(Set.of(), Set.of()),
+                Set.of()));
+        held.forEach(entry -> entry.saying(key));
+        step.arrive(
+                "removal:" + key,
+                "Hephaestus removes one of its comments",
+                covers.stream().map(Touch::entry).toList(),
+                Stops.NEVER,
+                null);
+        return true;
+    }
+
+    /** What a removal names as the comment that it takes back. {@code person_resting_comments} reads it too. */
+    private static String comment(String receipt) {
+        return "comment:" + receipt;
+    }
+
+    private List<String> comments(long workspaceId, long itemId, List<EntryKey> covers) {
+        Map<String, String> receipts = receipts(workspaceId, itemId);
+        Map<EntryKey, String> told = of(workspaceId, itemId).told();
+        return covers.stream()
+                .map(cover -> receipts.get(told.get(cover)))
+                .filter(Objects::nonNull)
+                .distinct()
+                .map(CommentRemovals::comment)
+                .toList();
+    }
+
+    /** By the key of each send that a tool confirmed. */
+    private Map<String, String> receipts(long workspaceId, long itemId) {
+        Map<String, String> receipts = new HashMap<>();
+        for (SendIntent intent : intentRows.of(workspaceId, itemId))
+            if (intent.getReceipt() != null) receipts.put(intent.intent().key(), intent.getReceipt());
+        return receipts;
     }
 }

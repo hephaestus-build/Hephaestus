@@ -66,11 +66,14 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWrit
         return action.get();
     }
 
-    public Optional<Instant> firstWork(
+    /** The items of the workspace that hold work of this person, each with the time of its first. */
+    public Map<Long, Instant> work(
             long workspaceId, @Nullable Long account, List<Long> users, List<Long> documents, String[] writers) {
         bind(workspaceId);
-        return rows.firstWork(
-                workspaceId, account, users.toArray(Long[]::new), documents.toArray(Long[]::new), writers);
+        return rows
+                .work(workspaceId, account, users.toArray(Long[]::new), documents.toArray(Long[]::new), writers)
+                .stream()
+                .collect(Collectors.toMap(ArtifactRepository.WorkRow::getItemId, ArtifactRepository.WorkRow::getSince));
     }
 
     @Override

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.queries.activity.overview.dto;
 
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest.MergeStateStatus;
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserInfoDTO;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 

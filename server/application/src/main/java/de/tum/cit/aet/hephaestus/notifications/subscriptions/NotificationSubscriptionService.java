@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.notifications.subscriptions;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountContactQuery;
+import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountContactQuery;
 import de.tum.cit.aet.hephaestus.notifications.delivery.email.Emails;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;

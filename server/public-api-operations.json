@@ -1,5 +1,9 @@
 [
 	{
+		"operation": "DELETE /admin/learning-catalog/entries/{key}",
+		"access": "internal"
+	},
+	{
 		"operation": "DELETE /admin/llm/connections/{id}",
 		"access": "internal"
 	},
@@ -104,6 +108,14 @@
 		"access": "internal"
 	},
 	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/learning/entries/{key}",
+		"access": "internal"
+	},
+	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/learning/entries/{key}/draft",
+		"access": "internal"
+	},
+	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/llm/connections/{id}",
 		"access": "internal"
 	},
@@ -180,6 +192,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/practices/reviews/disputes/{disputeId}",
+		"access": "internal"
+	},
+	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/practices/{practiceSlug}",
 		"access": "internal"
 	},
@@ -250,6 +266,14 @@
 	},
 	{
 		"operation": "GET /admin/email/status",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /admin/learning-catalog/entries",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /admin/learning-catalog/entries/{key}",
 		"access": "internal"
 	},
 	{
@@ -682,6 +706,42 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/learning/catalog",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/learning/catalog/{key}",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/learning/competencies",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/learning/entries",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/learning/entries/{key}",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/learning/entries/{key}/draft",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/learning/entries/{key}/versions",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/learning/material",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/learning/releases",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/llm/available-models",
 		"access": "internal"
 	},
@@ -873,6 +933,14 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/answers",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/profile/goals",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/runs",
 		"access": "internal"
 	},
@@ -909,11 +977,27 @@
 		"access": "internal"
 	},
 	{
+		"operation": "PATCH /admin/learning-catalog/entries/{key}/offered",
+		"access": "internal"
+	},
+	{
 		"operation": "PATCH /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/status",
 		"access": "internal"
 	},
 	{
 		"operation": "PATCH /workspaces/{workspaceSlug}/conversations/{id}",
+		"access": "internal"
+	},
+	{
+		"operation": "PATCH /workspaces/{workspaceSlug}/learning/entries/{key}",
+		"access": "internal"
+	},
+	{
+		"operation": "PATCH /workspaces/{workspaceSlug}/learning/entries/{key}/state",
+		"access": "internal"
+	},
+	{
+		"operation": "PATCH /workspaces/{workspaceSlug}/practices/reviews/disputes/{disputeId}",
 		"access": "internal"
 	},
 	{
@@ -1785,6 +1869,30 @@
 		]
 	},
 	{
+		"operation": "POST /workspaces/{workspaceSlug}/learning/catalog/{key}",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/learning/entries",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/learning/entries/{key}/draft/publish",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/learning/entries/{key}/versions/{number}/use",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/learning/releases/{key}/keep-own",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/learning/releases/{key}/take",
+		"access": "internal"
+	},
+	{
 		"operation": "POST /workspaces/{workspaceSlug}/llm/connections",
 		"access": "internal"
 	},
@@ -1877,6 +1985,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "POST /workspaces/{workspaceSlug}/practices/reviews/disputes",
+		"access": "internal"
+	},
+	{
 		"operation": "POST /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/cancel",
 		"access": "internal"
 	},
@@ -1890,6 +2002,22 @@
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/product-feedback",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/profile/goals",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /admin/learning-catalog/entries/{key}",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /admin/learning-catalog/entries/{key}/own-text",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /admin/learning-catalog/order",
 		"access": "internal"
 	},
 	{
@@ -2055,6 +2183,22 @@
 		"access": "internal"
 	},
 	{
+		"operation": "PUT /workspaces/{workspaceSlug}/learning/competencies/order",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /workspaces/{workspaceSlug}/learning/entries/{key}/competencies",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /workspaces/{workspaceSlug}/learning/entries/{key}/draft",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /workspaces/{workspaceSlug}/learning/entries/{key}/material",
+		"access": "internal"
+	},
+	{
 		"operation": "PUT /workspaces/{workspaceSlug}/llm/budget",
 		"access": "internal"
 	},
@@ -2119,6 +2263,10 @@
 	},
 	{
 		"operation": "PUT /workspaces/{workspaceSlug}/practices/{practiceSlug}/group",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /workspaces/{workspaceSlug}/profile/goals/{id}",
 		"access": "internal"
 	},
 	{

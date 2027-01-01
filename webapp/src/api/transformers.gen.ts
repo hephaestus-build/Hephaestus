@@ -106,6 +106,8 @@ import type {
 	GetItemFactsResponse,
 	GetItemTraceResponse,
 	GetLastChangeReviewResponse,
+	GetLearningDraftResponse,
+	GetLearningEntryResponse,
 	GetLlmUsageReportResponse,
 	GetMentoringPlanResponse,
 	GetMentoringPlanVersionResponse,
@@ -135,6 +137,7 @@ import type {
 	GetProductFeedbackDestinationsResponse,
 	GetProductFeedbackSharingResponse,
 	GetRestoreNoticeResponse,
+	GetReviewAnswersResponse,
 	GetReviewCallResponse,
 	GetReviewCheckResponse,
 	GetReviewFeedbackResponse,
@@ -190,7 +193,9 @@ import type {
 	ListHostBoardReviewsResponse,
 	ListInstanceAppsResponse,
 	ListInstanceProviderResourceCleanupsResponse,
+	ListLearningVersionsResponse,
 	ListLinkedIdentitiesResponse,
+	ListManagedEntriesResponse,
 	ListMcpClientGrantsResponse,
 	ListMembershipsResponse,
 	ListMentoringPlansResponse,
@@ -250,6 +255,7 @@ import type {
 	PracticePageCopyOnly,
 	PracticePageFeedback,
 	PreviewMentoringPlanResponse,
+	PublishLearningDraftResponse,
 	PutPracticeVersionsInUseResponse,
 	ReadResponse,
 	RefreshClientSessionResponse,
@@ -271,6 +277,7 @@ import type {
 	ResolveReviewContextResponse,
 	ResolveWorkAcrossWorkspacesResponse,
 	RunWorkflowTestsResponse,
+	SaveLearningDraftResponse,
 	SaveMentoringPlanDraftResponse,
 	SavePracticeCaseResponse,
 	SaveTestCaseResponse,
@@ -314,6 +321,7 @@ import type {
 	UpdateReviewScheduleResponse,
 	UpdateStatusResponse,
 	UpdateWorkspaceAppResponse,
+	UseLearningVersionResponse,
 	WithdrawnCard,
 	WithheldCard,
 	WorkspaceCreateLlmConnectionResponse,
@@ -3461,6 +3469,82 @@ export const updateWorkspaceAppResponseTransformer = async (
 	return data;
 };
 
+const learningDraftInfoSchemaResponseTransformer = (data: any) => {
+	data.updatedAt = new Date(data.updatedAt);
+	return data;
+};
+
+const managedLearningEntrySchemaResponseTransformer = (data: any) => {
+	if (data.draft) {
+		data.draft = learningDraftInfoSchemaResponseTransformer(data.draft);
+	}
+	return data;
+};
+
+export const listManagedEntriesResponseTransformer = async (
+	data: any,
+): Promise<ListManagedEntriesResponse> => {
+	data = data.map((item: any) => managedLearningEntrySchemaResponseTransformer(item));
+	return data;
+};
+
+const learningEntrySchemaResponseTransformer = (data: any) => {
+	data.publishedAt = new Date(data.publishedAt);
+	return data;
+};
+
+export const getLearningEntryResponseTransformer = async (
+	data: any,
+): Promise<GetLearningEntryResponse> => {
+	data = learningEntrySchemaResponseTransformer(data);
+	return data;
+};
+
+const learningDraftSchemaResponseTransformer = (data: any) => {
+	data.updatedAt = new Date(data.updatedAt);
+	return data;
+};
+
+export const getLearningDraftResponseTransformer = async (
+	data: any,
+): Promise<GetLearningDraftResponse> => {
+	data = learningDraftSchemaResponseTransformer(data);
+	return data;
+};
+
+export const saveLearningDraftResponseTransformer = async (
+	data: any,
+): Promise<SaveLearningDraftResponse> => {
+	data = learningDraftSchemaResponseTransformer(data);
+	return data;
+};
+
+export const publishLearningDraftResponseTransformer = async (
+	data: any,
+): Promise<PublishLearningDraftResponse> => {
+	data = learningEntrySchemaResponseTransformer(data);
+	return data;
+};
+
+const learningVersionSchemaResponseTransformer = (data: any) => {
+	data.publishedAt = new Date(data.publishedAt);
+	return data;
+};
+
+export const listLearningVersionsResponseTransformer = async (
+	data: any,
+): Promise<ListLearningVersionsResponse> => {
+	data = data.map((item: any) => learningVersionSchemaResponseTransformer(item));
+	return data;
+};
+
+export const useLearningVersionResponseTransformer = async (
+	data: any,
+): Promise<UseLearningVersionResponse> => {
+	data = learningEntrySchemaResponseTransformer(data);
+	return data;
+};
+
 const workspaceLlmConnectionSchemaResponseTransformer = (data: any) => {
 	data.createdAt = new Date(data.createdAt);
 	if (data.keyRefusedAt) {
@@ -5927,6 +6011,46 @@ const reviewDetailSchemaResponseTransformer = (data: any) => {
 
 export const getReviewResponseTransformer = async (data: any): Promise<GetReviewResponse> => {
 	data = reviewDetailSchemaResponseTransformer(data);
+	return data;
+};
+
+const disputeSchemaResponseTransformer = (data: any) => {
+	data.createdAt = new Date(data.createdAt);
+	if (data.decidedAt) {
+		data.decidedAt = new Date(data.decidedAt);
+	}
+	return data;
+};
+
+const recordedCheckSchemaResponseTransformer = (data: any) => {
+	data.disputes = data.disputes.map((item: any) => disputeSchemaResponseTransformer(item));
+	if (data.endedAt) {
+		data.endedAt = new Date(data.endedAt);
+	}
+	data.recordedAt = new Date(data.recordedAt);
+	return data;
+};
+
+const askedCriterionSchemaResponseTransformer = (data: any) => {
+	data.checks = data.checks.map((item: any) => recordedCheckSchemaResponseTransformer(item));
+	return data;
+};
+
+const workFindingSchemaResponseTransformer = (data: any) => {
+	data.disputes = data.disputes.map((item: any) => disputeSchemaResponseTransformer(item));
+	return data;
+};
+
+const reviewAnswersSchemaResponseTransformer = (data: any) => {
+	data.criteria = data.criteria.map((item: any) => askedCriterionSchemaResponseTransformer(item));
+	data.findings = data.findings.map((item: any) => workFindingSchemaResponseTransformer(item));
+	return data;
+};
+
+export const getReviewAnswersResponseTransformer = async (
+	data: any,
+): Promise<GetReviewAnswersResponse> => {
+	data = reviewAnswersSchemaResponseTransformer(data);
 	return data;
 };
 

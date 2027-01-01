@@ -22,14 +22,14 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemReferenceSource.
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceOccurrenceDTO;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceOperationManifest;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ThreadDiscussion;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkDetailReader;
 import de.tum.cit.aet.hephaestus.context.queries.WorkDirectoryRepository.Candidate;
 import de.tum.cit.aet.hephaestus.context.queries.WorkRelationDTO.WorkRelationKind;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.context.queries.spi.WorkDetailReader;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.security.SecurityProperties;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Clock;
 import java.time.Instant;

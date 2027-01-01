@@ -1,15 +1,15 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.ai.spi.HistoryCustody;
-import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.ai.models.spi.HistoryCustody;
+import de.tum.cit.aet.hephaestus.ai.models.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.item.Item;
 import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.context.queries.ItemIndexService;
 import de.tum.cit.aet.hephaestus.learning.practice.Practice;
 import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.version.DefinitionTestFixtures;
@@ -76,6 +76,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import lombok.RequiredArgsConstructor;
@@ -237,7 +238,8 @@ public class ReviewIntegrationData {
                 seen,
                 words,
                 List.of(),
-                Map.of(entry, words));
+                Map.of(entry, words),
+                Set.of());
         if (!(sends.send(ws, item, send, Map.of(entry, finding)) instanceof Answer.Done<?>))
             throw new IllegalStateException("The shared session could not claim the Finding");
         sends.receipt(ws, item, key, receipt, List.of());

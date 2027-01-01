@@ -167,7 +167,14 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // RunSelection stores workflow version references or a refusal code, plus the dispatch state.
             "review_assignment",
             "catalog_entry",
+            "learning_catalog_entry",
             "practice_group",
+            // What a competency or a practice is, its drawings and its links. Who wrote a text is in its version.
+            "learning_entry",
+            "learning_entry_picture",
+            "competency_material",
+            // When the workspace got its copy of the catalog, with no person.
+            "learning_settings",
             // When the workspace got its copy of the catalog, with no person.
             "practice_settings",
             // When a version of a practice came into use, with no person: the audit entry names who changed it.
@@ -221,7 +228,25 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "workspace_llm_model",
             "workspace_slug_history",
             // Namespace labels with no account or contributor reference; erasure replaces a person's with a token.
-            "workspace_slug_reservation");
+            "workspace_slug_reservation",
+            // The questions, what a Review looked at and the links between an answer, a Finding and Learning. They are
+            // text of the workspace or keys.
+            "reviews.criterion",
+            "reviews.criterion_version",
+            "reviews.answer_option",
+            "reviews.criterion_learning",
+            "reviews.workflow_version_criterion",
+            "reviews.review_coverage",
+            "reviews.review_not_checked",
+            "reviews.finding",
+            "reviews.finding_learning",
+            "reviews.check_finding",
+            // No column refers to a person. AnswerText replaces the words of an erased person in these answers.
+            "reviews.review_check",
+            "reviews.finding_version",
+            // Admission and publication refuse a passage of a document, so both hold only the version of a practice.
+            "reviews.criterion_basis",
+            "reviews.finding_basis");
 
     /** Closed list of personal data retained for security: every addition requires an accepted ADR. */
     private static final Map<String, SecurityRetention> SECURITY_RETENTION = Map.of(
@@ -304,6 +329,9 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
 
     /** Columns whose name matches the person heuristic but that hold no person. */
     private static final Map<String, String> NOT_A_PERSON = Map.ofEntries(
+            Map.entry(
+                    "reviews.evidence.is_subject",
+                    "whether the quote is the part of the work that the answer is about"),
             Map.entry(
                     "membership.listed_by_connection_ids",
                     "The connections that list the member. The column names no person, and goes with the membership"),

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.docs.item;
 
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderVersion;
+import de.tum.cit.aet.hephaestus.context.entities.items.ReviewPart;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventDefinition;
@@ -13,7 +14,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewLimitation;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewStateDimension;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ReviewStateValue;
-import de.tum.cit.aet.hephaestus.context.evidence.ReviewPart;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
 import java.util.List;
 import java.util.Set;

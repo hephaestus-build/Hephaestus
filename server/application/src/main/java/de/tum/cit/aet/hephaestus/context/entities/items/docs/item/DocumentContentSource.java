@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.docs.item;
 
-import de.tum.cit.aet.hephaestus.context.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 
 public final class DocumentContentSource {
     private DocumentContentSource() {}

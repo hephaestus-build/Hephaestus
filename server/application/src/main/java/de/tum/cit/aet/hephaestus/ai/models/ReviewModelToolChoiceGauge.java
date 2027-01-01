@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.ai.models;
 
-import de.tum.cit.aet.hephaestus.ai.config.ModelPurpose;
-import de.tum.cit.aet.hephaestus.ai.config.WorkspaceModelAssignmentRepository;
-import de.tum.cit.aet.hephaestus.ai.metrics.AgentMetrics;
+import de.tum.cit.aet.hephaestus.ai.models.config.ModelPurpose;
+import de.tum.cit.aet.hephaestus.ai.models.config.WorkspaceModelAssignmentRepository;
+import de.tum.cit.aet.hephaestus.ai.usage.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;
-import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.StoredGauges;
 import io.micrometer.core.instrument.Tags;
 import java.util.List;
 import java.util.stream.Stream;

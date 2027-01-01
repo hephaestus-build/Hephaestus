@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.context.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.evidence.SourceSections;
 import de.tum.cit.aet.hephaestus.learning.catalog.ShippedCatalogFixture;
 import de.tum.cit.aet.hephaestus.learning.contract.ReadNeed;

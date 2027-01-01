@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations.feedback;
 
-import de.tum.cit.aet.hephaestus.accounts.people.People.AccountView;
+import de.tum.cit.aet.hephaestus.accounts.identities.people.People.AccountView;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.learning.contract.FeedbackModeQuery;
@@ -50,7 +50,7 @@ class AdmittedChecks {
     private final AdmittedFindings findings;
     private final ReviewSnapshotQuery reviews;
     private final FeedbackModeQuery modes;
-    private final de.tum.cit.aet.hephaestus.accounts.people.People accounts;
+    private final de.tum.cit.aet.hephaestus.accounts.identities.people.People accounts;
 
     @EventListener
     @Transactional(propagation = Propagation.MANDATORY)

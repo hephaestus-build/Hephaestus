@@ -42,8 +42,12 @@ public final class TestTool {
         return IntegrationKind.linked();
     }
 
-    public static Stream<IntegrationKind> withInstallations() {
-        return connectable().filter(kind -> !kind.equals(IntegrationKind.FIGMA));
+    /**
+     * The tools whose webhook or token one connection can take over from another. GitHub has no such resource: its App
+     * has one webhook for all. The double of the providers in {@code ProviderResourceAdoptionIntegrationTest} has no Figma.
+     */
+    public static Stream<IntegrationKind> withAdoptableResources() {
+        return Stream.of(IntegrationKind.GITLAB, IntegrationKind.SLACK, IntegrationKind.OUTLINE);
     }
 
     public static List<ConnectableTool> tools() {

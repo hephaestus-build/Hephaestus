@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.checks;
 
-import de.tum.cit.aet.hephaestus.context.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.checks.dto.CheckDetailDTO;
 import de.tum.cit.aet.hephaestus.reviews.checks.dto.CheckListDTO;

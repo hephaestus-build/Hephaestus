@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.learning.contract.WorkflowContentDTO;
 import de.tum.cit.aet.hephaestus.learning.contract.WorkflowMetaDTO;
 import de.tum.cit.aet.hephaestus.learning.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.learning.version.dto.WorkflowPackageDTO;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -158,7 +158,6 @@ public class StoredWorkflows implements PracticeWorkflows {
     }
 
     private WorkflowContentDTO content(String name, String digest, Map<String, String> files) {
-        return new WorkflowContentDTO(
-                name, digest, files, packages.meta(Objects.requireNonNull(files.get(WorkflowFiles.ENTRY))));
+        return new WorkflowContentDTO(name, digest, files, packages.meta(files));
     }
 }

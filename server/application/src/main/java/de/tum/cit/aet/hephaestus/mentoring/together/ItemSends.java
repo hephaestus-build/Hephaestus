@@ -1,13 +1,16 @@
 package de.tum.cit.aet.hephaestus.mentoring.together;
 
+import de.tum.cit.aet.hephaestus.context.evidence.Looked;
 import de.tum.cit.aet.hephaestus.mentoring.together.Answer.Done;
 import de.tum.cit.aet.hephaestus.mentoring.together.Answer.Reason;
 import de.tum.cit.aet.hephaestus.mentoring.together.Answer.Refused;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.checks.FindingWriters;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -15,6 +18,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -35,6 +39,7 @@ public class ItemSends {
     private final PlanEntryRepository entryRows;
     private final SendIntentRepository intentRows;
     private final SendPassRepository passes;
+    private final FindingWriters writers;
     private final WorkspaceLocks workspaces;
     private final Clock clock;
 
@@ -45,6 +50,8 @@ public class ItemSends {
      * @param text what people will read
      * @param notes the texts that stand at a place of the work, sent together with the text
      * @param words for each entry whose problem has no place or name of its own: the words of the text that tell it
+     * @param looked what the sender had looked at before it wrote the text, by the {@link Looked names} of a look; null when
+     *     nobody can say
      */
     public record Send(
             String key,
@@ -55,7 +62,8 @@ public class ItemSends {
             long seen,
             String text,
             List<Note> notes,
-            Map<EntryKey, String> words) {}
+            Map<EntryKey, String> words,
+            @Nullable Set<String> looked) {}
 
     public record Note(String text, Where anchor) {}
 
@@ -164,7 +172,9 @@ public class ItemSends {
                 request.covers(),
                 parts,
                 request.dependsOn(),
-                request.seen()));
+                request.seen(),
+                writers.of(workspaceId, findings(step, request.covers(), findings)),
+                restsOn(workspaceId, itemId, request)));
         for (EntryKey key : request.covers()) {
             PlanEntry entry = Objects.requireNonNull(step.entries.get(key));
             entry.saying(request.key());
@@ -192,6 +202,29 @@ public class ItemSends {
                         : new Refused<>(Reason.NOT_ALLOWED, step.n(), List.of(), known.getReason());
             case SAVED, ATTEMPTING, CONFIRMED, UNCERTAIN -> new Done<>(step.n(), known.intent());
         };
+    }
+
+    /**
+     * What the text can rest on beside the evidence of its Findings. For a text about Findings, the evidence says whose words
+     * and whose code of the item it used. Every other text can rest on everything that its sender had looked at.
+     */
+    private static Set<String> restsOn(long workspaceId, long itemId, Send request) {
+        Set<String> looked = request.looked();
+        if (looked == null) return Set.of(Looked.unknown(workspaceId));
+        if (request.covers().isEmpty()) return looked;
+        return looked.stream()
+                .filter(name -> !name.equals(Looked.item(itemId)) && !Looked.isCode(name))
+                .collect(Collectors.toUnmodifiableSet());
+    }
+
+    /** The Findings that the text explains: those that the caller names, and those that earlier texts explained. */
+    private static Set<UUID> findings(PlanLock.Step step, List<EntryKey> covers, Map<EntryKey, UUID> named) {
+        Set<UUID> findings = new HashSet<>(named.values());
+        for (EntryKey key : covers) {
+            PlanEntry entry = step.entries.get(key);
+            if (entry != null && entry.getFindingId() != null) findings.add(entry.getFindingId());
+        }
+        return findings;
     }
 
     /** What became of a key that a sender used before. Empty for a new key. */
@@ -315,7 +348,7 @@ public class ItemSends {
         end(step, intent, reason);
         return step.arrive(
                 "ended:" + key,
-                (intent.wish() ? "the comment that the author wants removed is still there: " : "not sent: ") + reason,
+                (intent.wish() ? intent.unwanted() + " is still there: " : "not sent: ") + reason,
                 touches,
                 Stops.ONCE,
                 null);
@@ -349,7 +382,7 @@ public class ItemSends {
         giveReason(step, intent, reason);
         return step.arrive(
                 "failed:" + key,
-                (intent.wish() ? "the tool refused the removal that the author wants: " : "the tool refused the text: ")
+                (intent.wish() ? "the tool did not remove " + intent.unwanted() + ": " : "the tool refused the text: ")
                         + reason,
                 touches(intent),
                 Stops.ONCE,
@@ -378,7 +411,7 @@ public class ItemSends {
         return step.arrive(
                 "uncertain:" + key,
                 intent.wish()
-                        ? "not proven that the comment that the author wants removed is gone"
+                        ? "not proven that " + intent.unwanted() + " is gone"
                         : "not proven that the text was sent",
                 touches(intent),
                 Stops.ONCE,
@@ -405,7 +438,7 @@ public class ItemSends {
         return step.arrive(
                 "settled:" + key,
                 intent.wish()
-                        ? "a person saw that the comment that the author wants removed is still there"
+                        ? "a person saw that " + intent.unwanted() + " is still there"
                         : "a person saw that the text was not sent",
                 touches(intent),
                 Stops.ONCE,
@@ -443,7 +476,7 @@ public class ItemSends {
                 entry.tookBack();
                 entry.owes(false);
             }
-            return step.arrive("receipt:" + key, "the author had the comment removed", touches, Stops.ONCE, null);
+            return step.arrive("receipt:" + key, "removed: " + intent.unwanted(), touches, Stops.ONCE, null);
         }
         if (endedBefore) {
             // The tool was past the time in which a call can land, and it landed. The plan has moved on, so the

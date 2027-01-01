@@ -46,7 +46,7 @@ class McpPracticeToolsIntegrationTest extends RealAuthIntegrationTest {
 
     /** A word shaped like a tool name: a verb that starts a tool name, an underscore, and a noun. */
     private static final Pattern TOOL_NAME = Pattern.compile(
-            "\\b(?:adopt|check|create|export|get|list|move|preview|publish|remove|reset|save|set|sync|try|update|use)_[a-z_]+\\b");
+            "\\b(?:adopt|check|create|delete|discard|export|get|keep|list|move|preview|publish|remove|reset|save|set|sync|take|try|update|use)_[a-z_]+\\b");
 
     private static final String LIST_PRACTICES = """
             {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "list_practices", "arguments": {}}}

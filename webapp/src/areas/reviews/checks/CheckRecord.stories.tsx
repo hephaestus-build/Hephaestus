@@ -6,91 +6,79 @@ import { FeedbackResponseForm } from "@/domain/feedback/FeedbackResponseForm";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { CheckRecord } from "./CheckRecord";
-import { Disagreement } from "./Disagreement";
-import { FindingRecord } from "./FindingRecord";
+import { DisputeRecord } from "./DisputeRecord";
 import {
 	answered,
 	CATEGORY,
-	commentEvidence,
 	DECISION,
-	descriptionEvidence,
 	MEASURED,
 	MEASUREMENT,
 	Person,
 	RUBRIC,
 	subject,
-	time,
 } from "./fixtures";
+import { SubjectChecks } from "./SubjectChecks";
 
-const strength = (
-	<FindingRecord
-		kind="STRENGTH"
-		headingLevel={5}
-		claim="Your comment on the cache names the change and the reason for it."
-		basis="the practice Clear review comments"
-		checks={1}
-		quotes={1}
-		evidence={commentEvidence}
-	/>
-);
-
+/** A Check names its Finding in a line. The Finding stands in full where the page has its Findings. */
 const problem = (
-	<FindingRecord
-		kind="PROBLEM"
-		severity="MINOR"
-		headingLevel={5}
-		claim="The description names no issue."
-		basis="the practice Linked work"
-		checks={1}
-		quotes={1}
-		evidence={descriptionEvidence}
-	/>
+	<p className="text-xs text-muted-foreground">Finding: The description names no issue.</p>
 );
 
 const meta = preview.meta({
 	component: CheckRecord,
 	parameters: { layout: "padded" },
+	// A Check stands under what it was asked about.
+	decorators: [
+		(Story) => (
+			<SubjectChecks subject={subject}>
+				<Story />
+			</SubjectChecks>
+		),
+	],
 	args: {
-		subject,
-		time,
 		question: DECISION.question,
 		result: answered("decision", DECISION.options[0]),
 	},
 });
 
+/** A chosen option needs no Finding, and nothing says so. */
 export const DecisionMetWithoutAFinding = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: DECISION.question })).toBeVisible();
 		await expect(canvas.getByText("Met")).toBeVisible();
-		await expect(canvas.getByText("No Finding. This answer still counts.")).toBeVisible();
+		await expect(canvas.queryByText(/^Expected:/u)).not.toBeInTheDocument();
 	},
 });
 
 export const DecisionNotMetWithAProblem = meta.story({
 	args: {
 		result: answered("decision", DECISION.options[1]),
+		expectation: "The description names the issue that the change closes.",
 		explanation: "The description gives the reason for the change and names no issue.",
 		findings: problem,
-		disagreement: <Disagreement onDisagree={fn()} />,
+		headingId: "check-question",
+		action: <DisputeRecord describedBy="check-question" onDispute={fn()} />,
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Not met")).toBeVisible();
 		await expect(
-			canvas.getByRole("heading", { name: "The description names no issue." }),
+			canvas.getByText("Expected: The description names the issue that the change closes."),
 		).toBeVisible();
-		await expect(canvas.getByRole("button", { name: "I disagree" })).toBeVisible();
+		await expect(canvas.getByText("Finding: The description names no issue.")).toBeVisible();
+		// The question tells this "Dispute" from the next one on the page.
+		await expect(
+			canvas.getByRole("button", { name: "Dispute", description: DECISION.question }),
+		).toBeVisible();
 	},
 });
 
-export const RubricLevelWithAStrength = meta.story({
+export const RubricLevel = meta.story({
 	args: {
 		question: RUBRIC.question,
-		result: answered("rubric", RUBRIC.options[0]),
-		findings: strength,
+		result: answered("rubric", RUBRIC.options[1]),
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Clear")).toBeVisible();
-		await expect(canvas.getByText("Strength")).toBeVisible();
+		await expect(canvas.getByText("Partly clear")).toBeVisible();
 	},
 });
 
@@ -101,28 +89,34 @@ export const WithALinkToTheOpenedCheck = meta.story({
 		result: answered("rubric", RUBRIC.options[2]),
 		explanation: "The comment names neither the part that is wrong nor another way.",
 		detailLink: <Link to="/" />,
-		disagreement: <Disagreement onDisagree={fn()} />,
+		action: <DisputeRecord onDispute={fn()} />,
 	},
 	play: async ({ canvas }) => {
 		// In a list each link names its own question.
 		const link = canvas.getByRole("link", { name: `Open check: ${RUBRIC.question}` });
-		const disagree = canvas.getByRole("button", { name: "I disagree" });
-		await expect(link.getBoundingClientRect().top).toBeLessThan(
-			disagree.getBoundingClientRect().bottom,
+		const button = canvas.getByRole("button", { name: "Dispute" });
+		// The action stands beside the answer, and the link closes the Check.
+		await expect(button.getBoundingClientRect().top).toBeLessThan(
+			canvas
+				.getByText("The comment names neither the part that is wrong nor another way.")
+				.getBoundingClientRect().top,
+		);
+		await expect(link.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+			button.getBoundingClientRect().bottom,
 		);
 	},
 });
 
-/** An open disagreement takes the whole line, and the link stands under it. */
-export const WithAnOpenDisagreementAndTheLink = meta.story({
+/** An open dispute takes the whole line, and the link stands under it. */
+export const WithAnOpenDisputeAndTheLink = meta.story({
 	args: {
 		detailLink: <Link to="/" />,
-		disagreement: (
-			<Disagreement state="OPEN" note="The description does link the issue, in the last line." />
+		dispute: (
+			<DisputeRecord state="OPEN" note="The description does link the issue, in the last line." />
 		),
 	},
 	play: async ({ canvas }) => {
-		const card = canvas.getByText("Disagreement").closest("div")?.parentElement;
+		const card = canvas.getByText("Dispute").closest("div")?.parentElement;
 		const link = canvas.getByRole("link", { name: /^Open check/u });
 		const record = canvas.getByRole("article");
 		await expect(card?.getBoundingClientRect().width).toBeGreaterThan(
@@ -135,13 +129,13 @@ export const WithAnOpenDisagreementAndTheLink = meta.story({
 });
 
 /** The form takes the whole line too. */
-export const WithTheDisagreementFormAndTheLink = meta.story({
+export const WithTheDisputeFormAndTheLink = meta.story({
 	args: {
 		detailLink: <Link to="/" />,
-		disagreement: (
-			<Disagreement>
+		dispute: (
+			<DisputeRecord>
 				<FeedbackResponseForm
-					name="Disagree with this Check"
+					name="Dispute this Check"
 					label="What is not right?"
 					placeholder="Say what the Check missed or got wrong"
 					submitLabel="Send"
@@ -149,11 +143,11 @@ export const WithTheDisagreementFormAndTheLink = meta.story({
 					onSave={fn()}
 					onCancel={fn()}
 				/>
-			</Disagreement>
+			</DisputeRecord>
 		),
 	},
 	play: async ({ canvas }) => {
-		const form = canvas.getByRole("form", { name: "Disagree with this Check" });
+		const form = canvas.getByRole("form", { name: "Dispute this Check" });
 		const record = canvas.getByRole("article");
 		await expect(form.getBoundingClientRect().width).toBeGreaterThan(
 			record.getBoundingClientRect().width * 0.9,
@@ -184,8 +178,6 @@ export const Measurement = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Review threads: 1 of 12")).toBeVisible();
 		await expect(canvas.getByText(MEASUREMENT.method)).toBeVisible();
-		// A measurement counts in no standing, so nothing says that it counts.
-		await expect(canvas.queryByText(/No Finding\./u)).not.toBeInTheDocument();
 	},
 });
 
@@ -210,11 +202,13 @@ export const DoesNotApply = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Does not apply")).toBeVisible();
-		await expect(canvas.queryByText(/No Finding\./u)).not.toBeInTheDocument();
 	},
 });
 
-/** The question names a role, and the Check the people in it. A person needs no account here. */
+/**
+ * The question names a role, and the Check the people in it. A person needs no account here. The
+ * subject names them once where all of its questions name the same people.
+ */
 export const WithTheResponsiblePerson = meta.story({
 	args: { responsible: { role: "Author", people: <Person name="Kim Lee" /> } },
 	play: async ({ canvas }) => {
@@ -255,14 +249,14 @@ export const CouldNotDetermine = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Could not determine")).toBeVisible();
-		await expect(canvas.queryByText(/No Finding\./u)).not.toBeInTheDocument();
+		await expect(canvas.getByText("There was not enough evidence to answer.")).toBeVisible();
 	},
 });
 
-export const CorrectedAfterADisagreement = meta.story({
+export const CorrectedAfterADispute = meta.story({
 	args: {
-		disagreement: (
-			<Disagreement
+		dispute: (
+			<DisputeRecord
 				state="CORRECTED"
 				note="The description does link the issue, in the last line."
 				decision="The link was in the last line. The answer is now Met."
@@ -282,8 +276,8 @@ export const LongTextOnPhone = meta.story({
 		result: answered("rubric", RUBRIC.options[2]),
 		explanation:
 			"Three of the comments say only “please fix”. The author cannot tell which line is meant, or what a fix would be.",
-		findings: strength,
-		disagreement: <Disagreement onDisagree={fn()} />,
+		findings: problem,
+		action: <DisputeRecord onDispute={fn()} />,
 	},
 	play: async () => {
 		await expectNoPageOverflow();

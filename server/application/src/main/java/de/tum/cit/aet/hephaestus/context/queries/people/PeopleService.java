@@ -2,15 +2,15 @@ package de.tum.cit.aet.hephaestus.context.queries.people;
 
 import static java.util.Objects.requireNonNull;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
+import de.tum.cit.aet.hephaestus.accounts.account.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference.Visible;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.PlaceReader.Member;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.PlaceReader.Place;
 import de.tum.cit.aet.hephaestus.context.queries.people.PersonDTO.PersonAccountDTO;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;

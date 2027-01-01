@@ -37,7 +37,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class ErasedNamespaces {
+public class ErasedNamespaces {
     static final String ERASED_DISPLAY_NAME = "Erased workspace";
     static final String ERASED_CONNECTION_NAME = "Erased connection";
     private static final int CANDIDATES = 50;

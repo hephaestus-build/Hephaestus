@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.sessions;
 
 import de.tum.cit.aet.hephaestus.context.evidence.ItemsErased;
+import de.tum.cit.aet.hephaestus.context.evidence.Looked;
 import de.tum.cit.aet.hephaestus.context.evidence.PersonWorkErased;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.ToolDisconnects.DeleteAgain;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.ToolDisconnects.ForgetLooks;
@@ -13,7 +14,9 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -61,25 +64,30 @@ final class SessionEnds {
             case ForgetTool one -> List.of(forget(one));
             case ForgetMessage one -> List.of(unsaid(one));
             case DeleteAgain one -> one.personal().equals(address) ? List.of(deleted(one)) : List.of();
-            case ForgetLooks one -> uncopy(one.from(), Objects.requireNonNullElse(one.to(), until), one.items());
-            case PersonWorkErased one -> uncopy(one.since(), until, null);
-            case ItemsErased one -> uncopy(one.since(), Objects.requireNonNullElse(one.to(), until), one.items());
-            case ChecksErased one -> uncopy(one.since(), until, one.items());
+            case ForgetLooks one -> uncopy(one.from(), Objects.requireNonNullElse(one.to(), until), names(one.items()));
+            case PersonWorkErased one -> uncopy(one.since(), until, one.looked());
+            case ItemsErased one ->
+                uncopy(one.since(), Objects.requireNonNullElse(one.to(), until), names(one.items()));
+            case ChecksErased one -> uncopy(one.since(), until, names(one.items()));
             case SessionSubject one -> one.session().equals(address) ? List.of(subject(one, until)) : List.of();
             default -> throw new IllegalArgumentException("No session hears of " + event.getClass());
         };
     }
 
+    /** The names of these items in a look, or null for every look. */
+    static @Nullable Set<String> names(@Nullable Set<Long> items) {
+        return items == null ? null : items.stream().map(Looked::item).collect(Collectors.toUnmodifiableSet());
+    }
+
     /** Each time is new input: a session that heard the same time can have looked at the source again since then. */
-    static List<Input> uncopy(Instant from, Instant to, @Nullable Collection<Long> items) {
+    static List<Input> uncopy(Instant from, Instant to, @Nullable Collection<String> items) {
         if (items == null) return List.of(uncopy(from, to));
         var named = List.copyOf(items);
         var inputs = new ArrayList<Input>();
         for (int first = 0; first < named.size(); first += MAX_ITEMS) {
             var input = uncopy(from, to);
             var list = input.body().putArray("items");
-            for (long item : named.subList(first, Math.min(first + MAX_ITEMS, named.size())))
-                list.add(Long.toString(item));
+            named.subList(first, Math.min(first + MAX_ITEMS, named.size())).forEach(list::add);
             inputs.add(input);
         }
         return inputs;

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.learning.version;
 
 import de.tum.cit.aet.hephaestus.learning.version.dto.PracticeFileSizeDTO;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import java.io.Serial;
 import java.util.List;
 

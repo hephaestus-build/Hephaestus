@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.organizations.organization;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRoleHold;
+import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountRoleHold;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.FirstAdministratorClaims;

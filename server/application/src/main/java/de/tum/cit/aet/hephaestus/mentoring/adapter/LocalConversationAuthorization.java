@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.authority.spi.AccountGenerations;
-import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
+import de.tum.cit.aet.hephaestus.accounts.account.authority.spi.AccountGenerations;
+import de.tum.cit.aet.hephaestus.accounts.account.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.mentoring.metrics.ConversationMetrics;
 import de.tum.cit.aet.hephaestus.mentoring.spi.Audience;
 import de.tum.cit.aet.hephaestus.mentoring.spi.AuthorityScope;

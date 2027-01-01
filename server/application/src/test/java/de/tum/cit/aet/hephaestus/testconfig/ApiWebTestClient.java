@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import java.nio.file.Path;
 import java.util.List;
@@ -29,6 +29,7 @@ public class ApiWebTestClient {
             // Connections
             "/workspaces/{workspaceSlug}/connections/**",
             "/workspaces/{workspaceSlug}/notices",
+            "/workspaces/{workspaceSlug}/integration-apps/**",
             "/oauth/callback/{kind}",
             "/admin/settings/public-address/**",
             "/admin/provider-resource-cleanup/**",

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus;
 
-import static de.tum.cit.aet.hephaestus.platform.openapi.NamedEnumModelConverter.OPEN_ENUM_NOTE;
+import static de.tum.cit.aet.hephaestus.platform.web.openapi.NamedEnumModelConverter.OPEN_ENUM_NOTE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.groups.Tuple.tuple;
@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.quillroom.QuillroomWork;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.IntegrationManifest;
-import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
 import io.swagger.v3.core.converter.AnnotatedType;
 import io.swagger.v3.core.converter.ModelConverterContextImpl;
 import io.swagger.v3.oas.models.Components;

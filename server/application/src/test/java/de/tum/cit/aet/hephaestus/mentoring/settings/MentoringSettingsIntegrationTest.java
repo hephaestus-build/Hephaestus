@@ -6,7 +6,7 @@ import static org.awaitility.Awaitility.await;
 import de.tum.cit.aet.hephaestus.context.commands.spi.SendPermission;
 import de.tum.cit.aet.hephaestus.context.commands.spi.SendPermission.Off;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPermission;

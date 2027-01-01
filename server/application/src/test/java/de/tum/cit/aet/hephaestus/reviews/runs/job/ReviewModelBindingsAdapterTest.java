@@ -7,11 +7,11 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.ai.run.model.ModelRoute;
-import de.tum.cit.aet.hephaestus.ai.run.model.ModelTarget;
-import de.tum.cit.aet.hephaestus.ai.run.model.RunModelRoutes;
-import de.tum.cit.aet.hephaestus.ai.run.model.RunModelUse;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.ModelRoute;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.ModelTarget;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.BoardReviewChoices;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;

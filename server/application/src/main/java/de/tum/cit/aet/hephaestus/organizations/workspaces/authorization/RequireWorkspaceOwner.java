@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces.authorization;
 
-import de.tum.cit.aet.hephaestus.accounts.access.AdminAccess;
+import de.tum.cit.aet.hephaestus.accounts.account.access.AdminAccess;
 import java.lang.annotation.Documented;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;

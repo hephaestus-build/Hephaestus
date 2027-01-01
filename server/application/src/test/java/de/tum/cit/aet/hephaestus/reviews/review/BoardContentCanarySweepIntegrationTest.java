@@ -9,10 +9,11 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.HostSessions;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RequireOrganizationAdmin;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpTool;
+import de.tum.cit.aet.hephaestus.accounts.clients.spi.HostSessions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.export.AccountExport;
 import de.tum.cit.aet.hephaestus.accounts.privacy.export.AccountExportRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.export.ExportGenerationWorker;
@@ -28,6 +29,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireW
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
@@ -203,7 +205,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(
                     "/admin/login-providers/{registrationId}/dependent-accounts",
                     "Instance admin only: no reader of this sweep reaches it."),
-            Map.entry("/admin/person-data/{id}", "Instance admin only: no reader of this sweep reaches it."),
+            Map.entry("/admin/person-data/{id}", "Organization admin only: no reader of this sweep reaches it."),
             Map.entry("/auth/client/configuration", "An installed client's sign-in settings; no review content."),
             Map.entry("/auth/dev-login/client", "A development sign-in for an installed client; no review content."),
             Map.entry("/auth/login", "The start of an OAuth sign-in; no review content."),
@@ -359,6 +361,19 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     "The caller's own Personal session, addressed by their account. No session runs here."),
             Map.entry(W + "/work/durations", "WorkDurationsDTO: numbers and times of repository work."),
             Map.entry(
+                    W + "/work/items/{itemId}/history",
+                    "Source events. For a board, each event gives the sender and the submission time."),
+            Map.entry(W + "/work/links/resolve", "The item and place of a link that the reader can open."),
+            Map.entry(
+                    W + "/work/figma/files", "References to files from Figma. A board submission is a separate item."),
+            Map.entry(
+                    W + "/work/figma/files/{itemId}",
+                    "Opens only a figma.file item. A submission is a figma.board item."),
+            Map.entry(W + "/work/outline/collections/{id}/members", "People who can open an Outline collection."),
+            Map.entry(W + "/work/outline/groups", "Groups that give access to a collection the reader can open."),
+            Map.entry(W + "/work/outline/groups/{id}/members", "People in an Outline group."),
+            Map.entry(W + "/work/outline/memberships", "The Outline collections and groups of the requested people."),
+            Map.entry(
                     W + "/work/figma/insights",
                     "FigJamInsightsDTO: how many boards the member submitted on which days."),
             Map.entry(W + "/work/outline/documents", "Outline documents that the member may list; no board is one."),
@@ -467,12 +482,13 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
 
     private record Route(String path, HandlerMethod handler) {
         /**
-         * A route that only workspace administrators or an instance admin may call. The method's own rule decides
+         * A route that only workspace, organization or instance administrators may call. The method's own rule decides
          * before its class's.
          */
         boolean staffOnly() {
             for (var element : List.<AnnotatedElement>of(handler.getMethod(), handler.getBeanType())) {
-                if (AnnotatedElementUtils.hasAnnotation(element, RequireAtLeastWorkspaceAdmin.class)
+                if (AnnotatedElementUtils.hasAnnotation(element, RequireOrganizationAdmin.class)
+                        || AnnotatedElementUtils.hasAnnotation(element, RequireAtLeastWorkspaceAdmin.class)
                         || AnnotatedElementUtils.hasAnnotation(element, RequireWorkspaceAdminMembership.class)
                         || AnnotatedElementUtils.hasAnnotation(element, RequireWorkspaceOwner.class)) return true;
                 var rule = AnnotatedElementUtils.findMergedAnnotation(element, PreAuthorize.class);
@@ -629,7 +645,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         assertNotes(read(notes, appToken(workspaceAdmin)), "The workspace admin's note");
         assertNotes(read(notes, "mock-jwt-admin-" + instanceAdminAsMember), "The instance admin's note");
 
-        String bearer = "mock-jwt-admin-" + elevated;
+        String bearer = "mock-jwt-verified-admin-" + elevated;
         // Emergency access has an address of its own. Under the name of the workspace each route answers 404.
         String emergency = "/workspaces/~" + ws;
         assertThat(read(emergency + "/context-echo", bearer).status())
@@ -1119,6 +1135,8 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             sample.put("run", uuid);
             sample.put("path", "a".repeat(64));
             sample.put("accountId", "1");
+            sample.put("workspaceId", "1");
+            sample.put("organizationId", "1");
             sample.put("personKey", "member.1");
             sample.put("person", "member.1");
             sample.put("from", uuid);
@@ -1252,7 +1270,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
 
         // A person-data read needs the reader's identity: without one, the practice page answers nothing to anyone.
         for (long reader : List.of(member, removed)) identity(reader);
-        var standing = standing(course, plain, scenario);
+        var standing = OrganizationJobs.workspace(ws).call(() -> standing(course, plain, scenario));
         sessions(ws, Map.of(member, BOARD, plain, TWIN));
         memberships.leave(ws, removed);
 
@@ -1280,7 +1298,8 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         Map<Reader, String> readyExports = new EnumMap<>(Reader.class);
         readers.forEach((reader, account) -> readyExports.put(reader, Long.toString(readyExport(account))));
         Map<Reader, String> deliveries = new EnumMap<>(Reader.class);
-        long operator = instanceAdmin();
+        long operator = Objects.requireNonNull(accounts.save(AccountFixtures.organizationAdmin("Delivering admin"))
+                .getId());
         readers.forEach((reader, account) ->
                 deliveries.put(reader, delivery(operator, account).toString()));
         // A pending pairing request, so every reader probes the request read with an id that exists.
@@ -1295,6 +1314,8 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         shared.put("pairingId", pairing.toString());
         shared.put("workspaceSlug", course.getWorkspaceSlug());
         shared.put("accountId", Long.toString(member));
+        shared.put("workspaceId", Long.toString(ws));
+        shared.put("organizationId", Long.toString(course.getOrganizationId()));
         shared.put("personKey", "member." + member);
         shared.put("person", "member." + member);
         shared.put("slug", course.getWorkspaceSlug());
@@ -1588,16 +1609,16 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             """;
 
     private long instanceAdmin() {
-        var admin = new Account("Delivering admin");
+        var admin = new Account("Instance admin");
         admin.setAppRole(Account.AppRole.APP_ADMIN);
         return Objects.requireNonNull(accounts.save(admin).getId());
     }
 
-    /** The account's records, previewed and delivered by an instance admin, so each reader probes their own. */
+    /** The account's records, previewed and delivered by an organization admin, so each reader probes their own. */
     private UUID delivery(long admin, long account) {
         var preview = Objects.requireNonNull(client.post()
                 .uri("/admin/person-data/preview")
-                .headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + admin))
+                .headers(headers -> headers.setBearerAuth("mock-jwt-organization-admin-" + admin))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(Map.of("accountId", account, "identities", List.of()))
                 .exchange()
@@ -1609,7 +1630,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         UUID request = UUID.fromString(preview.path("id").asString());
         client.post()
                 .uri("/admin/person-data/{id}/delivery", request)
-                .headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + admin))
+                .headers(headers -> headers.setBearerAuth("mock-jwt-organization-admin-" + admin))
                 .exchange()
                 .expectStatus()
                 .isOk()

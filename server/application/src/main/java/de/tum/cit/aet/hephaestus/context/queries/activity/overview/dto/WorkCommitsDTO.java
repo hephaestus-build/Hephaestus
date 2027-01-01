@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.queries.activity.overview.dto;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.UserInfoDTO;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.UserInfoDTO;
 import java.time.Instant;
 import java.util.List;
 import org.jspecify.annotations.NonNull;

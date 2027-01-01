@@ -13,8 +13,8 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.client.S
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.client.SlackTransport.Use;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.credential.SlackGrants;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.credential.SlackTokenAnswers;
-import de.tum.cit.aet.hephaestus.platform.provider.EgressExempt;
-import de.tum.cit.aet.hephaestus.platform.provider.EgressExemption;
+import de.tum.cit.aet.hephaestus.platform.egress.provider.EgressExempt;
+import de.tum.cit.aet.hephaestus.platform.egress.provider.EgressExemption;
 import jakarta.annotation.PreDestroy;
 import java.io.IOException;
 import java.io.UncheckedIOException;

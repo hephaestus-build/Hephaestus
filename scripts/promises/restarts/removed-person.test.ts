@@ -140,7 +140,10 @@ void test("who is removed is gone, also after a stop and after a restore", async
 	const others = await places(other);
 	const removedAccount = await accountOf(developer);
 	const removedPointers = await pointersTo(removedAccount, removed.number ?? "");
-	for (const column of ["account: identity.account_id", "provider_user: gitlab.group_member.user_id"]) {
+	for (const column of [
+		"account: identity.account_id",
+		"provider_user: gitlab.group_member.user_id",
+	]) {
 		assert.ok(removedPointers.has(column), `the removed person has no row in ${column}`);
 	}
 	const account = await accountOf(colleague);

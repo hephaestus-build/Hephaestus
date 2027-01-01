@@ -9,10 +9,10 @@ import de.tum.cit.aet.hephaestus.evaluation.runs.dto.CalibrationDTO.WorkflowView
 import de.tum.cit.aet.hephaestus.learning.version.RuntimePackages;
 import de.tum.cit.aet.hephaestus.learning.version.WorkflowDrafts;
 import de.tum.cit.aet.hephaestus.learning.version.WorkflowDrafts.State;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.reviews.review.CalibrationTrials;
 import de.tum.cit.aet.hephaestus.reviews.runs.TrialHistory;
 import de.tum.cit.aet.hephaestus.reviews.runs.TrialHistory.Report;

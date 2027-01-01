@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.context.commands.action.DeliveryKeys.SlackPaylo
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.WritePermit;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackRequests;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
-import de.tum.cit.aet.hephaestus.platform.markdown.ModelLinks;
+import de.tum.cit.aet.hephaestus.platform.web.markdown.ModelLinks;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;

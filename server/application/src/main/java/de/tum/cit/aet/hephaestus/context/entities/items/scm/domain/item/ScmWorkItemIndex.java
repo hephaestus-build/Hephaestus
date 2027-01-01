@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.access.scm.ScmRepositoryAccess;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ItemReaders;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectionVersion;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemContent;
@@ -9,8 +10,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Addr
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Content;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.entities.events.ItemEventRepository;
-import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRelations;
-import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRelations.Inventory;
+import de.tum.cit.aet.hephaestus.context.entities.items.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredReview;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.stored.StoredWorkReader;
@@ -27,8 +27,9 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ProviderOccasion;
+import de.tum.cit.aet.hephaestus.context.entities.relations.ItemRelations;
+import de.tum.cit.aet.hephaestus.context.entities.relations.ItemRelations.Inventory;
 import de.tum.cit.aet.hephaestus.context.queries.ItemImports;
-import de.tum.cit.aet.hephaestus.context.queries.ItemIndexService;
 import de.tum.cit.aet.hephaestus.context.queries.ItemText;
 import de.tum.cit.aet.hephaestus.context.sync.WorkReadTarget;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;

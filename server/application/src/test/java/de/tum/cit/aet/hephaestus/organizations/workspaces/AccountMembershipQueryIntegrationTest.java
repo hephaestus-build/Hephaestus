@@ -2,16 +2,16 @@ package de.tum.cit.aet.hephaestus.organizations.workspaces;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.AccountPreferencesQueryAdapter;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipWorkspaces;
+import de.tum.cit.aet.hephaestus.accounts.account.AccountPreferencesQueryAdapter;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountMembershipQuery;
+import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountMembershipWorkspaces;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonRemovals;
@@ -172,7 +172,8 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
         entityManager.flush();
         var subject = new PersonIdentity(Objects.requireNonNull(alias.getId()), "erased-key", null);
         removals.holdForErasure(List.of(subject));
-        suppression.suppress(new PersonScope(null, List.of(subject), List.of()), request.getId(), false, false);
+        suppression.suppress(
+                new PersonScope(null, List.of(subject), List.of()), request.getId(), false, false, List.of());
         assertThat(removals.isRemoved(Objects.requireNonNull(provider.getId()), "erased-key", null))
                 .isTrue();
         List<Long> ids = List.of(

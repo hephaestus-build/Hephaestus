@@ -1,18 +1,18 @@
 package de.tum.cit.aet.hephaestus.accounts.signin.ratelimit;
 
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
-import de.tum.cit.aet.hephaestus.accounts.auth.OAuthLoginPaths;
-import de.tum.cit.aet.hephaestus.accounts.auth.metrics.AuthMetrics;
-import de.tum.cit.aet.hephaestus.accounts.auth.web.AccountPrincipal;
-import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketLimit;
-import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketResolver;
-import de.tum.cit.aet.hephaestus.platform.ratelimit.RateLimitResponse;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimited;
+import de.tum.cit.aet.hephaestus.accounts.sessions.web.AccountPrincipal;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.OAuthLoginPaths;
+import de.tum.cit.aet.hephaestus.accounts.signin.metrics.AuthMetrics;
 import de.tum.cit.aet.hephaestus.platform.security.HostAddresses;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
 import de.tum.cit.aet.hephaestus.platform.web.RequestRoutes;
+import de.tum.cit.aet.hephaestus.platform.web.ratelimit.BucketLimit;
+import de.tum.cit.aet.hephaestus.platform.web.ratelimit.BucketResolver;
+import de.tum.cit.aet.hephaestus.platform.web.ratelimit.RateLimitResponse;
 import io.github.bucket4j.ConsumptionProbe;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;

@@ -24,6 +24,14 @@ const REFUSED_BY_THE_THING = [
 	"PATCH /workspaces/{workspaceSlug}/admin/review-settings body generatedPaths",
 	"PATCH /workspaces/{workspaceSlug}/admin/review-settings body reviewScope",
 	"POST /workspaces/{workspaceSlug}/calibration/test-cases body itemUrl",
+	"POST /workspaces/{workspaceSlug}/learning/entries body competencies",
+	"PUT /workspaces/{workspaceSlug}/learning/competencies/order body from",
+	"PUT /workspaces/{workspaceSlug}/learning/competencies/order body to",
+	"PUT /workspaces/{workspaceSlug}/learning/entries/{key}/competencies body from",
+	"PUT /workspaces/{workspaceSlug}/learning/entries/{key}/competencies body to",
+	"PUT /workspaces/{workspaceSlug}/learning/entries/{key}/material body from",
+	"PUT /workspaces/{workspaceSlug}/learning/entries/{key}/material body to",
+	'PUT /workspaces/{workspaceSlug}/profile/goals/{id} path id: 409 {"status":409,"title":"Conflict"',
 	"POST /workspaces/{workspaceSlug}/practice-trials body itemUrl",
 	"POST /workspaces/{workspaceSlug}/practice-trials/cases body trial.itemUrl",
 	'PATCH /workspaces/{workspaceSlug}/conversations/{id} path id: 409 {"status":409,"title":"Conflict"',
@@ -48,7 +56,7 @@ const NEEDS: Readonly<Record<string, string>> = {
 };
 
 /** Things that only the owner who saved them finds, and no other owner of the workspace. */
-const OF_ONE_OWNER = new Set(["caseRef", "comparisonId", "testCase"]);
+const OF_ONE_OWNER = new Set(["caseRef", "comparisonId", "goal", "testCase"]);
 
 /** Whether a request about `about` also names a thing of one owner. */
 const namesThingOfOneOwner = ({ name }: Operation, about: Input) =>

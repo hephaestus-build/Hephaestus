@@ -11,7 +11,6 @@
             "accounts::auth-validation",
             "accounts::authority",
             "accounts::authority-spi",
-            "accounts::contract",
             "accounts::current-account",
             "accounts::event",
             "accounts::identity",

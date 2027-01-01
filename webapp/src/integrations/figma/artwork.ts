@@ -6,8 +6,8 @@ import type {
 } from "@/domain/integrations/contract/define-integration";
 import { nativeState } from "@/integrations/figma/components/states";
 import { glyph, type SymbolName } from "@/integrations/figma/foundations/glyphs";
+import { activityNouns } from "./declaration/vocabulary";
 import { tool } from "./tool";
-import { activityNouns } from "./vocabulary";
 
 const activities = new Map<string, NativeActivity>([
 	[

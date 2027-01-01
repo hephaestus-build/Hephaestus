@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.item;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery.LinkedAccount;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery.LinkedAccount;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference.Noun;
@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.PlaceReader;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceActivityReader;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkActivityReader;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkDetailReader;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.Outline;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.connections.contract.Outline.Server;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.documentation.OutlineReaders;
@@ -26,9 +25,10 @@ import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.ite
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.item.OutlineAccess.Authors;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.item.OutlineDocumentDTO.OutlineCommentDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.outline.entities.items.item.OutlineDocumentDTO.OutlineRevisionDTO;
+import de.tum.cit.aet.hephaestus.context.queries.spi.WorkDetailReader;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.WorkSources;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
+import de.tum.cit.aet.hephaestus.platform.runtime.time.TimeRange;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;

@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.together;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.ProviderUser;
+import de.tum.cit.aet.hephaestus.context.entities.actors.scm.ProviderUser;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans.ProblemUpdate;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends.Send;
@@ -75,7 +75,8 @@ class UnsettledSendPurgeIntegrationTest extends AbstractWorkspaceIntegrationTest
                                 plans.picture(ws, item).n(),
                                 "The nightly job has no error path.",
                                 List.of(),
-                                Map.of())))
+                                Map.of(),
+                                Set.of())))
                 .isInstanceOf(Answer.Done.class);
         sends.attempt(ws, item, "w1");
         sends.uncertain(ws, item, "w1");

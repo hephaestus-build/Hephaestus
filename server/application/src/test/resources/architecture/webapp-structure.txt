@@ -12,7 +12,6 @@ areas/ai/vocabulary/model-purpose-defs.test.ts has no area part | Move this file
 areas/ai/vocabulary/model-purpose-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/ai/vocabulary/purpose-status-defs.test.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/ai/vocabulary/purpose-status-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
-areas/context/connections/admin/integrations/outline/AddCollectionDialog.tsx imports integrations/outline/items/document/CollectionIcon.tsx | Keep tool details behind the integration lookup or connection controls.
 areas/context/items/commands/admin/OperatingModeCard.tsx:251 tool name | Remove this copy with the installation stop controls.
 areas/context/items/commands/admin/OperatingModeCard.tsx:252 tool name | Remove this copy with the installation stop controls.
 areas/context/items/commands/admin/OperatingModeCard.tsx:303 tool name | Remove this copy with the installation stop controls.
@@ -175,9 +174,6 @@ areas/reviews/vocabulary/standing-counts.ts has no area part | Move this file in
 areas/reviews/vocabulary/status-registries.stories.tsx has no area part | Move this file into its feature when the area takes its route logic.
 areas/reviews/vocabulary/withholding-defs.test.ts has no area part | Move this file into its feature when the area takes its route logic.
 areas/reviews/vocabulary/withholding-defs.ts has no area part | Move this file into its feature when the area takes its route logic.
-components/patterns/metrics/BucketBars.tsx imports api/types.gen.ts | Give the shared component its own props.
-components/patterns/metrics/time-buckets.ts imports api/types.gen.ts | Give the shared component its own props.
 domain/integrations/tool-navigation.ts imports integrations/slack/navigation.ts | Keep tool details behind the integration lookup or connection controls.
 lib/hooks/use-evidence.ts imports domain/evidence/readers.ts | Separate the product rule from the shared helper.
 lib/page-tools/openable-pages.ts imports app/shell/commands/command-list.ts | Pass the shell dependency from the route.
-routes/_authenticated/w/$workspaceSlug/admin/integrations/-FigmaConnection.tsx imports integrations/figma/components/FileSelection.tsx | Keep tool details behind the integration lookup or connection controls.

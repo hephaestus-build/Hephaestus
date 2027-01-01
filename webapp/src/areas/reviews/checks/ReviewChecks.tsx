@@ -5,40 +5,52 @@ import { Section } from "@/components/patterns/page/Section";
 import { countOf } from "./check-answer";
 
 export interface ReviewChecksProps {
+	/** How many Findings are active. */
+	openFindingCount: number;
 	/**
-	 * What the review looked at, for each question: found, examined, left out and why, and the answers
-	 * (`WorkflowPicture` with its review). Where the page has it, it comes first, so no count below
-	 * is read without it.
+	 * The Findings (`FindingRecord`): the active ones, then those that no longer count, folded with
+	 * their number.
 	 */
-	picture?: ReactNode;
+	findings?: ReactNode;
 	/** How many Checks the review recorded, answers and non-answers together. */
 	checkCount: number;
-	/** The Checks, each with its Findings (`CheckRecord`). */
-	checks: ReactNode;
-	/** How many Findings belong to no Check. */
-	otherFindingCount: number;
-	/** The Findings that belong to no Check (`FindingRecord`). */
-	otherFindings?: ReactNode;
+	/**
+	 * For each question, its answers and what the review left out and why. It stands before the Checks,
+	 * so no Check below is read without it.
+	 */
+	questions?: ReactNode;
+	/**
+	 * The Checks by what they were asked about (`SubjectChecks`): those to look at, then the rest,
+	 * folded with its number.
+	 */
+	checks?: ReactNode;
 }
 
 /**
- * What one review recorded: what it looked at, then its Checks with their Findings, then what it
- * noticed outside every Check.
+ * What one review recorded. Its result comes first: the Findings that are open. The Checks follow as
+ * their basis.
  */
 export function ReviewChecks({
-	picture,
+	openFindingCount,
+	findings,
 	checkCount,
+	questions,
 	checks,
-	otherFindingCount,
-	otherFindings,
 }: ReviewChecksProps) {
 	return (
 		<div className="flex flex-col gap-8">
-			{picture !== undefined && (
-				<Section level={2} title="What this review looked at">
-					{picture}
-				</Section>
-			)}
+			<Section
+				level={2}
+				title="Findings"
+				description={openFindingCount === 0 ? undefined : `${openFindingCount} open`}
+			>
+				<div className="flex flex-col gap-3">
+					{openFindingCount === 0 && (
+						<p className="text-sm text-muted-foreground">This review has no open Finding.</p>
+					)}
+					{findings}
+				</div>
+			</Section>
 			<Section
 				level={2}
 				title="Checks"
@@ -46,21 +58,14 @@ export function ReviewChecks({
 					checkCount === 0 ? undefined : countOf(checkCount, { one: "Check", many: "Checks" })
 				}
 			>
-				{checkCount === 0 ? (
-					<p className="text-sm text-muted-foreground">This review recorded no Check.</p>
-				) : (
-					<div className="flex flex-col gap-3">{checks}</div>
-				)}
+				<div className="flex flex-col gap-6">
+					{checkCount === 0 && (
+						<p className="text-sm text-muted-foreground">This review recorded no Check.</p>
+					)}
+					{questions}
+					{checks !== undefined && <div className="flex flex-col gap-3">{checks}</div>}
+				</div>
 			</Section>
-			{otherFindingCount > 0 && (
-				<Section
-					level={2}
-					title="Also noticed"
-					description="Findings that answer no question of a practice. They count in no standing."
-				>
-					<div className="flex flex-col gap-3">{otherFindings}</div>
-				</Section>
-			)}
 		</div>
 	);
 }

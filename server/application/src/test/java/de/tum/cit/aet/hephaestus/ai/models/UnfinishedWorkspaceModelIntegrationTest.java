@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.ai.models;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.ai.config.ModelPurpose;
-import de.tum.cit.aet.hephaestus.ai.config.WorkspaceModelAssignment;
-import de.tum.cit.aet.hephaestus.ai.config.WorkspaceModelAssignmentRepository;
+import de.tum.cit.aet.hephaestus.ai.models.config.ModelPurpose;
+import de.tum.cit.aet.hephaestus.ai.models.config.WorkspaceModelAssignment;
+import de.tum.cit.aet.hephaestus.ai.models.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;

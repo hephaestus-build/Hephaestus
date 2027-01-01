@@ -1,13 +1,12 @@
 package de.tum.cit.aet.hephaestus;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
-import de.tum.cit.aet.hephaestus.accounts.auth.PasskeySignInPaths;
-import de.tum.cit.aet.hephaestus.accounts.auth.web.PublicUsageReadRequestMatcher;
+import de.tum.cit.aet.hephaestus.accounts.account.web.PublicUsageReadRequestMatcher;
 import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.InstalledClientRegistry;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.PasskeySignInPaths;
 import de.tum.cit.aet.hephaestus.accounts.signin.ratelimit.AuthRateLimitFilter;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectableTool;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.spi.ConversationScopeEpoch;
-import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.security.HostAddresses;
 import de.tum.cit.aet.hephaestus.platform.security.ProblemSecurityResponses;
 import de.tum.cit.aet.hephaestus.platform.security.SecurityHeaders;
@@ -17,6 +16,7 @@ import de.tum.cit.aet.hephaestus.platform.web.CorsProperties;
 import de.tum.cit.aet.hephaestus.platform.web.ProblemResponse;
 import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
 import de.tum.cit.aet.hephaestus.platform.web.WebAppRequests;
+import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.Cookie;
@@ -25,7 +25,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -34,6 +33,7 @@ import java.util.Set;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.actuate.autoconfigure.web.server.ManagementPortType;
 import org.springframework.boot.context.properties.bind.Binder;
@@ -65,6 +65,7 @@ import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.session.NullAuthenticatedSessionStrategy;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.AndRequestMatcher;
 import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
@@ -198,6 +199,19 @@ public class SecurityConfig {
     }
 
     /**
+     * The addresses that the tools post to. {@code OrganizationFilter} leaves them to the webhook pipeline. Any other
+     * address below {@code /webhooks} goes through the sign-in chain, which needs the organization.
+     */
+    @Bean
+    RequestMatcher webhookAddresses(ObjectProvider<ConnectableTool> tools) {
+        var paths = tools.orderedStream()
+                .flatMap(tool -> tool.webhookPaths().stream())
+                .<RequestMatcher>map(PathPatternRequestMatcher.withDefaults()::matcher)
+                .toList();
+        return paths.isEmpty() ? request -> false : new OrRequestMatcher(paths);
+    }
+
+    /**
      * Dedicated filter chain for webhook ingress and the actuator probes. These paths carry their own auth — HMAC or a
      * token at the controller layer for webhooks, or no auth at all for health and info — and must NOT be processed by
      * the user-facing OAuth2 resource server.
@@ -206,21 +220,21 @@ public class SecurityConfig {
     @Order(Ordered.HIGHEST_PRECEDENCE + 4)
     SecurityFilterChain ingressSecurityFilterChain(
             HttpSecurity http,
-            ObjectProvider<ConnectableTool> tools,
+            @Qualifier("webhookAddresses") RequestMatcher webhookAddresses,
             ObjectProvider<AuthRateLimitFilter> authRateLimitFilterProvider)
             throws Exception {
         // Only paths whose auth lives at the controller / handshake layer go on this chain.
         // Prometheus has its own listener-restricted chain. Other actuator endpoints
         // (metrics, loggers, heapdump, …) fall through to the OAuth2 chain.
-        var paths = new ArrayList<>(List.of(
-                "/actuator/health",
-                "/actuator/health/**",
-                "/actuator/info",
-                "/livez",
-                "/readyz",
-                ApiPath.of("/oauth/callback/**")));
-        tools.orderedStream().map(ConnectableTool::webhookPaths).forEach(paths::addAll);
-        http.securityMatcher(paths.toArray(String[]::new))
+        http.securityMatchers(addresses -> addresses
+                        .requestMatchers(
+                                "/actuator/health",
+                                "/actuator/health/**",
+                                "/actuator/info",
+                                "/livez",
+                                "/readyz",
+                                ApiPath.of("/oauth/callback/**"))
+                        .requestMatchers(webhookAddresses))
                 .sessionManagement(sessions -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .csrf(csrf -> csrf.disable())
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))

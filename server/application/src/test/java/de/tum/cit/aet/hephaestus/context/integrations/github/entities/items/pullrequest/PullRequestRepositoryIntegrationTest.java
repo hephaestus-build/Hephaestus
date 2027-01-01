@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repo
 import de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.github.sync.jobs.backfill.GitHubBackfillRepair;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.platform.async.SpringAsyncConfig;
+import de.tum.cit.aet.hephaestus.platform.jobs.async.SpringAsyncConfig;
 import de.tum.cit.aet.hephaestus.platform.tenancy.TenancyBypass;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;

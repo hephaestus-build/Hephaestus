@@ -1,0 +1,120 @@
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { beforeAll, expect, it } from "vitest";
+
+import type { Dispute, DisputeRequest } from "@/api/types.gen";
+import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
+import { server } from "@/mocks/server";
+import { loadRouteCode, renderRouteAt, ROUTE_RENDER_WAIT } from "@/test/router-harness";
+
+const REVIEW = "00000000-0000-4000-8000-000000000001";
+const path = `/w/acme/reviews/${REVIEW}`;
+
+beforeAll(async () => loadRouteCode(path), ROUTE_RENDER_WAIT.timeout);
+
+const missing = () => HttpResponse.json({ status: 404 }, { status: 404 });
+
+/** The server of a review with one answer. It keeps what a reader says against it. */
+function reviewWithAnAnswer(answers: () => Response | undefined = () => undefined) {
+	const disputes: Dispute[] = [];
+	server.use(
+		http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])),
+		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership())),
+		http.get("*/workspaces/acme/conversation", missing),
+		// The steps of the review and its older results are not what this page is tested for.
+		http.get("*/workspaces/acme/my-reviews/:review", missing),
+		http.get("*/workspaces/acme/practice-profile/reviews/:review", missing),
+		http.get("*/workspaces/acme/practices/reviewed", () => HttpResponse.json([])),
+		http.get("*/workspaces/acme/practices/reviews/:review/answers", () => {
+			const refused = answers();
+			return (
+				refused ??
+				HttpResponse.json({
+					criteria: [
+						{
+							key: "comment-clarity",
+							question: "Does the comment say what to change and why?",
+							subjectType: "comment",
+							expectation: "The comment names a change or a problem.",
+							form: "RUBRIC",
+							options: [
+								{
+									key: "unclear",
+									label: "Unclear",
+									description: "Neither is there.",
+									interpretation: "NOT_MET",
+								},
+							],
+							complete: true,
+							checks: [
+								{
+									id: "00000000-0000-4000-8000-000000000002",
+									partType: "comment",
+									status: "ANSWERED",
+									optionKey: "unclear",
+									fromPerson: false,
+									recordedAt: "2026-12-01T10:00:00Z",
+									people: [],
+									evidence: [
+										{ kind: "LOCATION", partType: "comment", open: true, quote: "Fix this." },
+									],
+									disputes,
+								},
+							],
+							notChecked: [],
+						},
+					],
+					findings: [],
+				})
+			);
+		}),
+		http.post<never, DisputeRequest>(
+			"*/workspaces/acme/practices/reviews/disputes",
+			async ({ request }) => {
+				const { about, reason } = await request.json();
+				disputes.push({
+					id: "00000000-0000-4000-8000-000000000003",
+					about,
+					reason,
+					own: true,
+					createdAt: new Date("2026-12-02T10:00:00Z"),
+				});
+				return new HttpResponse(null, { status: 201 });
+			},
+		),
+		http.delete("*/workspaces/acme/practices/reviews/disputes/:dispute", ({ params }) => {
+			disputes.splice(
+				disputes.findIndex(({ id }) => id === params.dispute),
+				1,
+			);
+			return new HttpResponse(null, { status: 204 });
+		}),
+	);
+	renderRouteAt(path);
+	return userEvent.setup();
+}
+
+it("shows the answer with its quote, and a dispute until the reader takes it back", async () => {
+	const user = reviewWithAnAnswer();
+	await screen.findByText("Fix this.", {}, ROUTE_RENDER_WAIT);
+
+	await user.click(screen.getByRole("button", { name: "Dispute" }));
+	const form = within(screen.getByRole("form", { name: /^Dispute:/u }));
+	await user.type(form.getByRole("textbox", { name: "Why?" }), "It names the line.");
+	await user.click(form.getByRole("button", { name: "Dispute" }));
+
+	await screen.findByText("It names the line.");
+	// The reader is a member. Only an admin decides.
+	expect(screen.queryByRole("button", { name: "Decide" })).toBeNull();
+
+	await user.click(screen.getByRole("button", { name: "Take back" }));
+	await screen.findByRole("button", { name: "Dispute" });
+	expect(screen.queryByText("It names the line.")).toBeNull();
+});
+
+it("says that the answers could not be loaded, and never that there are none", async () => {
+	reviewWithAnAnswer(() => HttpResponse.json({ status: 400 }, { status: 400 }));
+	await screen.findByText("We could not load the answers of this review", {}, ROUTE_RENDER_WAIT);
+	expect(screen.queryByText("This review recorded no Check.")).toBeNull();
+});

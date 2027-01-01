@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.context.connections.rules.ConnectionLife.End;
 import de.tum.cit.aet.hephaestus.context.connections.rules.ConnectionLife.Ending;
 import de.tum.cit.aet.hephaestus.context.connections.rules.ConnectionLife.KeptData;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.MemberConnections;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;

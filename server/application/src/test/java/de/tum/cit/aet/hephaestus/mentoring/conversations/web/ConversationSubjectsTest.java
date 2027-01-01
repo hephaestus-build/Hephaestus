@@ -16,7 +16,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.context.queries.AdmittedWorkItemDTO;
 import de.tum.cit.aet.hephaestus.context.queries.AdmittedWorkService;
 import de.tum.cit.aet.hephaestus.mentoring.conversations.ConversationSubjectDTO;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import jakarta.validation.Validation;
 import java.util.List;

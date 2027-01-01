@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.pullrequest;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemChecks;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceKind;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;

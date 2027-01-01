@@ -1,16 +1,20 @@
 package de.tum.cit.aet.hephaestus.platform.privacy;
 
-import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.privacy.PersonDataService.ListedCopy;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.SlackReplyDeletion;
+import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.CoreMetrics;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -33,7 +37,7 @@ final class ListedCopies {
      * @throws PersonDataCopyUnresolved when a copy's provider write is unresolved and can still settle: the erasure
      *     waits for it. A copy whose settled answer was deleted is left out instead, as {@link #withAnswer} says
      */
-    static List<ListedCopy> listed(
+    static Listing listed(
             PersonDataRegistry registry,
             PersonDataReplyDeletions replies,
             Map<String, PersonDataSelection> selected,
@@ -64,7 +68,8 @@ final class ListedCopies {
             PersonDataReplyDeletions replies,
             Map<String, PersonDataSelection> selected,
             @Nullable UUID request) {
-        return listed(registry, replies, selected, request, PersonDataCopyUnresolved::copies);
+        return listed(registry, replies, selected, request, PersonDataCopyUnresolved::copies)
+                .copies();
     }
 
     /**
@@ -101,7 +106,8 @@ final class ListedCopies {
             return Objects.requireNonNullElse(recorded(mapper, request), List.of());
         var lines = frozenLines(frozen);
         return PersonDataService.Snapshot.deliveries(
-                        listed(registry, replies, frozen, request.getId(), ListedCopies::withAnswer))
+                        listed(registry, replies, frozen, request.getId(), ListedCopies::withAnswer)
+                                .copies())
                 .stream()
                 .filter(copy -> SlackReplyDeletion.unconfirmedDm(copy.locator()) == null || lines.contains(copy))
                 .toList();
@@ -137,22 +143,77 @@ final class ListedCopies {
     }
 
     /**
-     * The copies for the administrator that the new selection lists and {@code confirmed} lacks: a new copy, a selected
+     * Whether the decisions still cover the new selection. Check for a new copy, a selected
      * copy that was posted since a record, and a line of unconfirmed answers that is new or counts more answers. A copy
      * whose provider write is unresolved is one of them.
      *
      * <p>A reply that Hephaestus deletes itself is not. Neither is a copy that {@link #withAnswer} leaves out.
      */
-    static List<ExternalDelivery> unconfirmed(
+    static boolean confirmedAfterRebuild(
+            ObjectMapper mapper,
             PersonDataRegistry registry,
             PersonDataReplyDeletions replies,
             List<ExternalDelivery> confirmed,
+            Map<String, PersonDataSelection> frozen,
             Map<String, PersonDataSelection> selected,
-            PersonDataRequest request) {
+            PersonDataRequest request,
+            PersonDataReplyDeletions.@Nullable Evidence recovery) {
         var now = listed(registry, replies, selected, request.getId(), ListedCopies::withAnswer);
-        return PersonDataService.Snapshot.deliveries(now).stream()
-                .filter(copy -> !confirmed.contains(copy))
-                .toList();
+        if (now.deliveries().isEmpty()) return true;
+        var earlier = now.proofs(mapper, frozen);
+        var current = now.proofs(mapper, selected);
+        return now.deliveries().stream()
+                .allMatch(copy -> (confirmed.contains(copy) && Objects.equals(earlier.get(copy), current.get(copy)))
+                        || (recovery != null
+                                && recovery.reviewedCopies().contains(Objects.requireNonNull(current.get(copy)))));
+    }
+
+    /**
+     * A work URL can name several comments. Bind the decision to the rows and inspection revision of each
+     * store that supplied the locator. A change to that store can require a second review. Use sorted keys so
+     * neither database order nor JSON object order can change the proof. Only the digests leave the request.
+     */
+    record Listing(List<ListedCopy> copies, Map<ExternalDelivery, List<String>> sources) {
+        List<ExternalDelivery> deliveries() {
+            return PersonDataService.Snapshot.deliveries(copies);
+        }
+
+        Map<ExternalDelivery, String> proofs(ObjectMapper mapper, Map<String, PersonDataSelection> selected) {
+            Map<String, String> versions = new HashMap<>();
+            Map<ExternalDelivery, String> proofs = new LinkedHashMap<>();
+            for (var copy : deliveries()) {
+                if (SlackReplyDeletion.namesMessage(copy.locator())
+                        || SlackReplyDeletion.listsUnconfirmed(copy.locator())) {
+                    proofs.put(copy, PersonDataReplyDeletions.reviewedReply(copy.workspaceId(), copy.locator()));
+                    continue;
+                }
+                var stores = Objects.requireNonNull(sources.get(copy));
+                if (!selected.keySet().containsAll(stores)) continue;
+                var revisions = stores.stream()
+                        .distinct()
+                        .sorted()
+                        .map(store -> versions.computeIfAbsent(
+                                store, key -> revision(mapper, key, Objects.requireNonNull(selected.get(key)))))
+                        .toList();
+                proofs.put(
+                        copy,
+                        PersonDataReplyDeletions.digest(
+                                copy.workspaceId(),
+                                "reviewed-copy-v1\n" + mapper.writeValueAsString(List.of(copy.locator(), revisions))));
+            }
+            return proofs;
+        }
+
+        private static String revision(ObjectMapper mapper, String store, PersonDataSelection selection) {
+            var keys = selection.rows().stream()
+                    .map(row -> mapper.writeValueAsString(new TreeMap<>(row.columns())))
+                    .sorted()
+                    .toList();
+            return PersonDataReplyDeletions.digest(
+                    0,
+                    mapper.writeValueAsString(List.of(
+                            store, keys, Objects.requireNonNullElse(selection.externalDeliveryRevision(), ""))));
+        }
     }
 
     /** The recorded copies, or null when the request has no record. */
@@ -162,27 +223,22 @@ final class ListedCopies {
     }
 
     /** @param unresolved the copies of a store that refuses because the provider write of one is unresolved */
-    private static List<ListedCopy> listed(
+    private static Listing listed(
             PersonDataRegistry registry,
             PersonDataReplyDeletions replies,
             Map<String, PersonDataSelection> selected,
             @Nullable UUID request,
             Function<PersonDataCopyUnresolved, List<ExternalDelivery>> unresolved) {
-        return replies.listed(
-                deliveries(registry, selected, unresolved), selected.get(SlackReplyDeletion.STORE), request);
-    }
-
-    private static List<ExternalDelivery> deliveries(
-            PersonDataRegistry registry,
-            Map<String, PersonDataSelection> selected,
-            Function<PersonDataCopyUnresolved, List<ExternalDelivery>> unresolved) {
-        // A preview that an earlier release made has no selection for a store added since. It still opens, and its
-        // erasure is refused because its stores differ from the inventory.
-        return registry.stores().stream()
-                .filter(s -> selected.containsKey(s.store()))
-                .flatMap(s -> deliveries(s, Objects.requireNonNull(selected.get(s.store())), unresolved).stream())
-                .distinct()
-                .toList();
+        // Older previews have no selection for a new store. Keep the sources from the same read as the list.
+        Map<ExternalDelivery, List<String>> sources = new LinkedHashMap<>();
+        for (var store : registry.stores()) {
+            var selection = selected.get(store.store());
+            if (selection == null) continue;
+            for (var copy : deliveries(store, selection, unresolved))
+                sources.computeIfAbsent(copy, _ -> new ArrayList<>()).add(store.store());
+        }
+        var copies = replies.listed(List.copyOf(sources.keySet()), selected.get(SlackReplyDeletion.STORE), request);
+        return new Listing(copies, sources);
     }
 
     private static List<ExternalDelivery> deliveries(

@@ -8,9 +8,9 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.GitLabG
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.group.Group;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.group.GroupRepository;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.group.WorkspaceGroupRepository;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;

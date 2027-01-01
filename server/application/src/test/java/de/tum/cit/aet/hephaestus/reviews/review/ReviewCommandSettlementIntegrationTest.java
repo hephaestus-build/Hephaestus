@@ -9,14 +9,14 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.ai.models.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
@@ -34,8 +34,8 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.connections.connect
 import de.tum.cit.aet.hephaestus.learning.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.RoleHolder;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
@@ -144,7 +144,10 @@ class ReviewCommandSettlementIntegrationTest extends AbstractCheckAdmissionInteg
         var event = target.event();
         var item = productItems.require(event.workspaceId(), event.itemId());
         var author = new PersonIdentity(event.serverId(), Long.toString(event.authorNativeId()), null);
+        var version = (ProductItemQuery.CurrentWorkVersion.Known)
+                productItems.currentWorkVersion(event.workspaceId(), event.itemId());
         var pinned = ItemFixtures.snapshot(item, Map.of("state", "OPEN", "draft", "false"))
+                .version(new ItemVersion(version.value(), null))
                 .integration(new WorkspaceConnectionRef(
                         kind, event.workspaceId(), null, Objects.requireNonNull(item.connectionId())))
                 .roles(List.of(new RoleHolder(AboutRole.AUTHOR, author, true, false)))

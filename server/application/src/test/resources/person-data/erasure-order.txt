@@ -17,6 +17,11 @@ MENTORING feedback_decision_actor
 MENTORING check_mark_created_actor
 MENTORING check_mark_removed_actor
 REVIEWS evidence_author
+REVIEWS evidence_person
+REVIEWS check_person
+REVIEWS dispute_created_actor
+REVIEWS dispute_decided_actor
+REVIEWS evaluator_output_actor
 MENTORING review
 MENTORING review_batch
 MENTORING review_schedule
@@ -82,11 +87,14 @@ WORK gitlab.discussion
 WORK git_commit
 WORK git_commit_committer
 WORK github.issue
+WORK github.status_check_rollup_context
 WORK github.pull_request
 WORK github.pull_request_merger
 WORK github.issue_closer
 WORK github.pull_request_closer
 WORK gitlab.issue
+WORK gitlab.pipeline_job
+WORK gitlab.pipeline_test_suite
 WORK gitlab.merge_request
 WORK gitlab.merge_request_merger
 WORK gitlab.merge_request_closer
@@ -131,8 +139,9 @@ INSTANCE product_feedback_resolver
 WORK sync_job
 PRACTICES practice_version_publication
 PRACTICES workflow_decision
+PRACTICES learning_entry_version
 WORKSPACES membership
-WORK user
+WORK provider_user
 ACCOUNTS privacy_journal
 DELIVERY silent_mode
 ACCOUNTS auth_event
@@ -154,6 +163,7 @@ ACCOUNTS passkey_credential
 ACCOUNTS passkey_recovery_code
 ACCOUNTS person_data_request_administration
 ACCOUNTS person_data_store_administration
+MENTORING resting_comment
 WORKSPACES workspace
 ACCOUNTS account
 MENTORING review_item_copied_identity

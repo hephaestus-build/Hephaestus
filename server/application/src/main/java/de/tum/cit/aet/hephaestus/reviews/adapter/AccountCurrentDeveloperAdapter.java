@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
+import de.tum.cit.aet.hephaestus.accounts.account.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import java.util.Optional;
 import org.springframework.stereotype.Component;

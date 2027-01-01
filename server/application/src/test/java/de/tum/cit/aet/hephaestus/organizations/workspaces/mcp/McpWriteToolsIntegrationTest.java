@@ -6,10 +6,10 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.McpClientGrants;
 import de.tum.cit.aet.hephaestus.accounts.clients.authorization.McpAuthorizationFlow;
+import de.tum.cit.aet.hephaestus.accounts.clients.spi.McpClientGrants;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.evaluation.runs.PracticeTrialService;
 import de.tum.cit.aet.hephaestus.evaluation.runs.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.learning.catalog.CatalogService;
@@ -37,8 +37,8 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPeopleFixtures;
@@ -721,7 +721,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     void shouldSaveTestPublishAndUseAPackageAndGoBackToTheVersionBefore() throws ClassNotFoundException {
         doReturn(JSON.readTree("{\"graph\":{\"name\":\"Hand-off\",\"roles\":{}},\"dependencies\":[]}"))
                 .when(runtimeClient)
-                .compile(anyLong(), anyLong(), anyString(), anyString(), any());
+                .compile(anyLong(), anyLong(), anyString(), anyString(), any(), any());
         String standard = inUse("mcp-package");
         assertLabel(
                 call(writeToken, "save_practice_draft", Map.of("slug", "mcp-package", "files", packaged("Read all."))),

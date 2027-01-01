@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceActivityReader;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceOccurrenceDTO;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.WorkDetailReader;
+import de.tum.cit.aet.hephaestus.context.queries.spi.WorkDetailReader;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackActivityRepository;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackActivityRepository.Cursor;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackActivityRepository.Turn;

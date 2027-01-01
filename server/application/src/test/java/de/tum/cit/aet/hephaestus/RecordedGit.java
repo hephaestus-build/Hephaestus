@@ -11,9 +11,13 @@ import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
 import java.util.function.BooleanSupplier;
 import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.api.ResetCommand.ResetType;
 import org.eclipse.jgit.api.errors.GitAPIException;
+import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.PersonIdent;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
@@ -26,6 +30,8 @@ final class RecordedGit extends GitRepositoryManager {
     private final String local;
     final String base;
     final String head;
+    /** What the author pushes later to the same branch. Until then, no ref of the remote names these commits. */
+    final List<String> pushes;
 
     RecordedGit(
             GitRepositoryProperties properties,
@@ -63,6 +69,31 @@ final class RecordedGit extends GitRepositoryManager {
                     .setCommitter(author)
                     .call()
                     .name();
+            pushes = List.of(
+                    push(source, author, "Say what the limit protects"), push(source, author, "Name the import job"));
+            source.reset().setMode(ResetType.HARD).setRef(head).call();
+        }
+    }
+
+    private static String push(Git source, PersonIdent author, String message) throws GitAPIException {
+        return source.commit()
+                .setMessage(message)
+                .setAllowEmpty(true)
+                .setAuthor(author)
+                .setCommitter(author)
+                .call()
+                .name();
+    }
+
+    /** Moves the branch and the review ref of the change to a push that the remote already holds. */
+    private synchronized void publish(String ref, String sha) {
+        try (var source = Git.open(Path.of(local).toFile())) {
+            source.reset().setMode(ResetType.HARD).setRef(sha).call();
+            var review = source.getRepository().updateRef(ref);
+            review.setNewObjectId(ObjectId.fromString(sha));
+            review.forceUpdate();
+        } catch (IOException | GitAPIException e) {
+            throw new IllegalStateException("The recorded remote could not take the push", e);
         }
     }
 
@@ -85,6 +116,7 @@ final class RecordedGit extends GitRepositoryManager {
     @Override
     public boolean fetchRemoteCommit(
             RepositoryKey repository, String url, String ref, String sha, @Nullable GitCredential credential) {
+        if (pushes.contains(sha)) publish(ref, sha);
         return super.fetchRemoteCommit(repository, recording(url), ref, sha, null);
     }
 }

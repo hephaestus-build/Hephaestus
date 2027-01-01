@@ -31,7 +31,7 @@ const reasons = new Map([
 	["SUPERSEDED", "Newer work replaced this check."],
 	["UNSUPPORTED", "This source does not support the request."],
 	["UNCERTAIN", "The provider could not confirm what happened."],
-	["NO_CHECK", "The check ended without a result."],
+	["NO_RESULT", "The check ended without a result."],
 	["DUPLICATE_RESULT", "The check returned more than one result."],
 	["BAD_TARGET", "The answer referred to a different practice or item."],
 	["CONTRADICTION", "The answer contradicted the evidence."],

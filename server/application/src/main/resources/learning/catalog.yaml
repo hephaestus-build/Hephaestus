@@ -1,0 +1,134 @@
+version: 2.1.0
+competencies:
+  - key: review-ready-work
+    name: Packaging work for review
+    summary: Handing over your work so that others understand it, can check it, and know that it’s ready.
+    icon: Package
+    color: sky
+    material:
+      - key: scope-one-reviewable-change
+      - key: describe-what-and-why
+      - key: links-the-change-to-its-issue
+      - key: states-how-to-verify-the-change
+      - key: ready-and-traceable-handoff
+      - key: commit-subjects-explain-each-change
+      - key: honours-linked-issue-acceptance-criteria
+  - key: acting-on-review-feedback
+    name: Acting on review feedback
+    summary: Having someone else look at your work, deciding what to do about what they say, and showing what became of it.
+    icon: MessageSquareReply
+    color: cyan
+    material:
+      - key: engaging-with-inline-review-comments
+      - key: defers-review-asks-into-tracked-work
+      - key: merged-past-unresolved-review-threads
+      - key: merges-only-after-approval
+  - key: actionable-issue-authoring
+    name: Writing issues a maintainer can act on
+    summary: Describing a problem or a wish so that someone else can start on it, and everyone can tell when it’s done.
+    icon: FileText
+    color: violet
+    material:
+      - key: issue-states-an-actionable-problem
+      - key: issue-scoped-to-single-concern
+      - key: issue-has-checkable-outcome
+      - key: issue-points-to-relevant-context
+  - key: constructive-code-review
+    name: Reviewing a teammate's work constructively
+    summary: Finding what matters most in someone else’s work, and saying it clearly and with respect, so that they can use it.
+    icon: Eye
+    color: teal
+    material:
+      - key: leaves-useful-specific-review-comments
+      - key: reviews-respectfully-asks-rather-than-demands
+      - key: reviews-substantively-with-understanding
+  - key: testing-discipline
+    name: Testing your changes
+    summary: Showing with tests that a change works, and making sure that someone notices when it stops working.
+    icon: TestTube
+    color: amber
+    material:
+      - key: ships-tests-with-the-change
+      - key: keeps-the-test-suite-honest
+  - key: code-craftsmanship
+    name: Writing maintainable code
+    summary: Writing and choosing code that the next person can understand, change and look after without having to guess.
+    icon: Wrench
+    color: emerald
+    material:
+      - key: removes-duplication-instead-of-copy-pasting
+      - key: keeps-functions-small-and-single-purpose
+      - key: leaves-the-code-clean-with-intent-revealing-comments
+      - key: changes-dependencies-deliberately
+  - key: robust-error-handling
+    name: Handling failure well
+    summary: Expecting what can go wrong in a program, so that people can go on and someone who can help finds out why.
+    icon: ShieldAlert
+    color: rose
+    material:
+      - key: handles-errors-instead-of-swallowing-them
+      - key: logs-through-the-platform-logger
+      - key: validates-inputs-and-edge-cases-at-the-boundary
+      - key: avoids-unsafe-panics-and-chosen-crashes
+  - key: secure-by-default-changes
+    name: Making changes secure by default
+    summary: Changing a system without opening it further than it needs, and seeing where outside input, access or foreign code could do harm.
+    icon: ShieldCheck
+    color: red
+    material:
+      - key: validates-and-escapes-untrusted-input
+      - key: avoids-insecure-defaults-and-over-broad-permissions
+      - key: changes-dependencies-deliberately
+  - key: decisions-and-documentation
+    name: Recording decisions and documenting changes
+    summary: Passing on what others need to know later, such as why something was decided, what changed, and what it means for them.
+    icon: BookText
+    color: slate
+    material:
+      - key: records-significant-decisions-with-rationale
+      - key: documents-public-api-and-behaviour-changes
+      - key: change-keeps-linked-docs-consistent
+      - key: published-decisions-name-the-alternatives
+  - key: delivery-and-version-control-discipline
+    name: Keeping a clear commit history
+    summary: Keeping a commit history that people can read and undo step by step, with nothing in it that doesn’t belong there.
+    icon: GitBranch
+    color: fuchsia
+    material:
+      - key: commits-are-atomic-and-cohesive
+      - key: commit-subjects-explain-each-change
+      - key: excludes-generated-and-build-artifacts
+  - key: issue-traceability-and-lifecycle
+    name: Tracking work from issue to merge
+    summary: Planning and following work in the open, so that everyone can see why it’s done, how far it is, and how it ended.
+    icon: ListChecks
+    color: indigo
+    material:
+      - key: breaks-large-work-into-trackable-subtasks
+      - key: triages-the-issue-with-labels-and-ownership
+      - key: closed-issue-outcome-recorded
+      - key: links-the-change-to-its-issue
+      - key: defers-review-asks-into-tracked-work
+      - key: plans-the-work-in-an-issue-first
+  - key: ios-app-craft
+    name: Building iOS apps well
+    summary: Building iOS apps that everyone can use, that treat people’s data with care, and that stay easy to change.
+    icon: Monitor
+    color: orange
+    material:
+      - key: keeps-views-free-of-networking-and-persistence
+      - key: owns-state-at-the-right-level
+      - key: makes-ui-accessible-by-default
+      - key: uses-structured-concurrency-safely
+      - key: ships-a-preview-with-each-new-view
+      - key: declares-permissions-truthfully-at-point-of-use
+      - key: uses-adaptive-colors-for-every-appearance
+  - key: communication
+    name: Communicating in the open
+    summary: Asking, answering and sharing where things stand in shared channels, so that the team can help each other and go on.
+    icon: MessageCircle
+    color: violet
+    material:
+      - key: asks-answerable-questions
+      - key: gives-actionable-answers
+      - key: posts-clear-status-and-blocker-updates

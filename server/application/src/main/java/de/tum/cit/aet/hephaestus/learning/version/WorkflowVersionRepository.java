@@ -17,6 +17,27 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Transactional(readOnly = true)
 interface WorkflowVersionRepository extends JpaRepository<WorkflowVersion, Long> {
+    /**
+     * The workflow in use whose questions rest on the practice of version {@code p}, or are relevant to it. It wins
+     * over the package of the version.
+     */
+    String ASKED = """
+         LEFT JOIN LATERAL (
+            SELECT used.workflow_key FROM workflow_head used
+            JOIN reviews.workflow_version_criterion asks
+              ON asks.workspace_id=used.workspace_id AND asks.workflow_version_id=used.active_version_id
+            WHERE used.workspace_id=p.workspace_id AND (EXISTS (SELECT FROM reviews.criterion_learning relevant
+                WHERE relevant.workspace_id=asks.workspace_id
+                  AND relevant.criterion_version_id=asks.criterion_version_id
+                  AND relevant.learning_entry_id=p.practice_id)
+              OR EXISTS (SELECT FROM reviews.criterion_basis basis JOIN practice_version named
+                  ON named.workspace_id=basis.workspace_id AND named.id=basis.learning_entry_version_id
+                WHERE basis.workspace_id=asks.workspace_id AND basis.criterion_version_id=asks.criterion_version_id
+                  AND named.practice_id=p.practice_id))
+            ORDER BY used.workflow_key LIMIT 1
+        ) asked ON true
+        """;
+
     /** A key with any history or a selection already belongs to the workspace. */
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
@@ -79,10 +100,12 @@ interface WorkflowVersionRepository extends JpaRepository<WorkflowVersion, Long>
 
     /** The current version of each practice that this key reviews. A practice with no package belongs to 'default'. */
     @Query(value = """
-        SELECT p.kind AS kind,p.slug AS slug,p.current_version_id AS "versionId" FROM practice p JOIN practice_version v
-          ON v.workspace_id=p.workspace_id AND v.id=p.current_version_id
-        LEFT JOIN workflow_version w ON w.workspace_id=p.workspace_id AND w.id=v.workflow_version_id
-        WHERE p.workspace_id=:workspaceId AND coalesce(w.workflow_key,'default')=:workflowKey ORDER BY p.id
+        SELECT k.kind AS kind,k.slug AS slug,p.id AS "versionId" FROM practice k JOIN practice_version p
+          ON p.workspace_id=k.workspace_id AND p.id=k.current_version_id
+        LEFT JOIN workflow_version w ON w.workspace_id=p.workspace_id AND w.id=p.workflow_version_id
+        """ + ASKED + """
+        WHERE k.workspace_id=:workspaceId
+          AND coalesce(asked.workflow_key,w.workflow_key,'default')=:workflowKey ORDER BY k.id
         """, nativeQuery = true)
     List<PracticeLink> practicesOf(@Param("workspaceId") long workspaceId, @Param("workflowKey") String workflowKey);
 
@@ -136,15 +159,16 @@ interface WorkflowVersionRepository extends JpaRepository<WorkflowVersion, Long>
               THEN COALESCE(h.conversion_refusals->>CAST(authored.id AS text), h.active_blocked_reason)
             WHEN h.active_blocked_reason IS NOT NULL THEN h.active_blocked_reason
             WHEN h.active_version_id IS NULL THEN 'UNSUPPORTED'
-            WHEN p.workflow_version_id IS NOT NULL AND authored.runtime_package IS NULL AND NOT EXISTS (
+            WHEN asked.workflow_key IS NULL AND authored.id IS NOT NULL AND authored.runtime_package IS NULL AND NOT EXISTS (
               SELECT FROM workflow_version successor
               WHERE successor.workspace_id=p.workspace_id AND successor.workflow_key=authored.workflow_key
                 AND successor.runtime_package->>'convertedFrom'=CAST(authored.id AS text)
             ) THEN COALESCE(h.conversion_refusals->>CAST(authored.id AS text), 'UNSUPPORTED')
           END AS blocked FROM practice_version p
         LEFT JOIN workflow_version authored ON authored.workspace_id=p.workspace_id AND authored.id=p.workflow_version_id
+        """ + ASKED + """
         LEFT JOIN workflow_head h ON h.workspace_id=p.workspace_id
-          AND h.workflow_key=CASE WHEN p.workflow_version_id IS NULL THEN 'default' ELSE authored.workflow_key END
+          AND h.workflow_key=coalesce(asked.workflow_key,authored.workflow_key,'default')
         WHERE p.workspace_id=:workspaceId AND p.id IN (:practiceVersionIds)
         """, nativeQuery = true)
     List<Selection> active(long workspaceId, Collection<Long> practiceVersionIds);

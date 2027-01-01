@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.signin.provider;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.LoginProviderQuery;
+import de.tum.cit.aet.hephaestus.accounts.signin.spi.LoginProviderQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import lombok.RequiredArgsConstructor;

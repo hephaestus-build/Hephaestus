@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentoring.conversations;
 
-import de.tum.cit.aet.hephaestus.ai.config.ModelAssignmentLimits;
 import de.tum.cit.aet.hephaestus.ai.models.ReasoningEffort;
-import de.tum.cit.aet.hephaestus.ai.run.model.AdmittedRunModel;
-import de.tum.cit.aet.hephaestus.ai.run.model.ModelTarget;
+import de.tum.cit.aet.hephaestus.ai.models.config.ModelAssignmentLimits;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.AdmittedRunModel;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;

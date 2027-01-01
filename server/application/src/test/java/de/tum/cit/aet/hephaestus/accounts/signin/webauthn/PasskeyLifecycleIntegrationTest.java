@@ -3,17 +3,17 @@ package de.tum.cit.aet.hephaestus.accounts.signin.webauthn;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.zaxxer.hikari.HikariDataSource;
-import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
-import de.tum.cit.aet.hephaestus.accounts.auth.AuthSessionService;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.clients.authorization.McpAuthorizationFlow;
+import de.tum.cit.aet.hephaestus.accounts.identities.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.sessions.auth.AuthSessionService;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.TokenConstraints;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.signin.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.context.commands.silentmode.SilentModeAdminController;
@@ -24,8 +24,8 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspacePasskeyPolicyController;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.dto.UpdateWorkspaceFeaturesRequestDTO;
-import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
@@ -305,7 +305,18 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
     void shouldRequireInstanceElevationProofWithoutGrantingWorkspaceOwnership() {
         var member = workspaceActor(WorkspaceRole.MEMBER);
         var admin = account();
-        String base = "/workspaces/" + member.workspace().getWorkspaceSlug();
+        var workspace = member.workspace();
+        post(
+                        "/admin/organizations/" + workspace.getOrganizationId() + "/emergency-access/"
+                                + workspace.getId(),
+                        token(admin, Instant.now()),
+                        csrf())
+                .bodyValue(Map.of("reason", "Check workspace access"))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        String base = "/workspaces/~" + workspace.getId();
         client.get()
                 .uri(base + "/members")
                 .header(HttpHeaders.COOKIE, cookie + "=" + token(admin, null))

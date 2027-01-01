@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.organizations.workspaces;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.HostSessions;
+import de.tum.cit.aet.hephaestus.accounts.clients.spi.HostSessions;
 import de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.InstalledClientKind;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.JwtSigningKeyService;
 import de.tum.cit.aet.hephaestus.platform.audit.auth.AuthEvent;
@@ -105,7 +105,7 @@ class PersonalSpaceElevationRefusalTest extends AbstractWorkspaceIntegrationTest
             var request = webTestClient
                     .method(route.method())
                     .uri(route.path().replace("{workspaceSlug}", slug))
-                    .headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + adminId))
+                    .headers(headers -> headers.setBearerAuth("mock-jwt-verified-admin-" + adminId))
                     .headers(TestAuthUtils.withCsrf(csrf));
             // A body, so that a route outside /workspaces reaches its workspace lookup rather than refusing the input.
             var exchange = HttpMethod.GET.equals(route.method()) || HttpMethod.DELETE.equals(route.method())
@@ -135,7 +135,7 @@ class PersonalSpaceElevationRefusalTest extends AbstractWorkspaceIntegrationTest
         UUID id = UUID.randomUUID();
 
         for (var route : editorHostRoutes()) {
-            for (String token : new String[] {null, "mock-jwt-admin-" + adminId, "not-an-editor-token"}) {
+            for (String token : new String[] {null, "mock-jwt-verified-admin-" + adminId, "not-an-editor-token"}) {
                 Answer unknown = hostAnswer(route, "no-such-workspace", id, token);
                 assertThat(unknown.status())
                         .as("%s with token %s", route, token)
@@ -193,7 +193,7 @@ class PersonalSpaceElevationRefusalTest extends AbstractWorkspaceIntegrationTest
         var snapshot = webTestClient
                 .get()
                 .uri("/workspaces/{slug}/context-echo", emergencyAddress(team))
-                .headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + adminId))
+                .headers(headers -> headers.setBearerAuth("mock-jwt-verified-admin-" + adminId))
                 .exchange()
                 .expectStatus()
                 .isOk()

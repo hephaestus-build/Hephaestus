@@ -12,10 +12,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
-import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.context.connections.connection.CheckedConnect;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionAdminService;
@@ -60,7 +60,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
+import de.tum.cit.aet.hephaestus.platform.telemetry.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -201,7 +201,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("de.tum.cit.aet.hephaestus.context.connections.TestTool#withInstallations")
+    @MethodSource("de.tum.cit.aet.hephaestus.context.connections.TestTool#withAdoptableResources")
     void anAcceptedLateRemovalCannotDestroyAnAdmittedReplacement(IntegrationKind kind) {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -236,7 +236,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("de.tum.cit.aet.hephaestus.context.connections.TestTool#withInstallations")
+    @MethodSource("de.tum.cit.aet.hephaestus.context.connections.TestTool#withAdoptableResources")
     void aLiveOwnerInAnotherWorkspacePreventsRemoval(IntegrationKind kind) {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -470,7 +470,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("de.tum.cit.aet.hephaestus.context.connections.TestTool#withInstallations")
+    @MethodSource("de.tum.cit.aet.hephaestus.context.connections.TestTool#withAdoptableResources")
     void shouldSerializeCrossWorkspaceAdoptionBehindCapturedRemoval(IntegrationKind kind) throws Exception {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -547,7 +547,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("de.tum.cit.aet.hephaestus.context.connections.TestTool#withInstallations")
+    @MethodSource("de.tum.cit.aet.hephaestus.context.connections.TestTool#withAdoptableResources")
     void shouldObserveACrossWorkspaceOwnerThatCommitsBeforeRemoval(IntegrationKind kind) throws Exception {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -582,7 +582,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("de.tum.cit.aet.hephaestus.context.connections.TestTool#withInstallations")
+    @MethodSource("de.tum.cit.aet.hephaestus.context.connections.TestTool#withAdoptableResources")
     void shouldRetainEveryFenceWhenTheProviderHidesItsTargetBehind404(IntegrationKind kind) {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -597,7 +597,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("de.tum.cit.aet.hephaestus.context.connections.TestTool#withInstallations")
+    @MethodSource("de.tum.cit.aet.hephaestus.context.connections.TestTool#withAdoptableResources")
     void shouldResumeEachAdapterAfterACrashBeforeDispatchWithoutLosingItsFence(IntegrationKind kind) {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -617,7 +617,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("de.tum.cit.aet.hephaestus.context.connections.TestTool#withInstallations")
+    @MethodSource("de.tum.cit.aet.hephaestus.context.connections.TestTool#withAdoptableResources")
     void shouldRetainEachAdaptersFenceAfterACrashFollowingRemoteDispatch(IntegrationKind kind) {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -895,7 +895,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("de.tum.cit.aet.hephaestus.context.connections.TestTool#withInstallations")
+    @MethodSource("de.tum.cit.aet.hephaestus.context.connections.TestTool#withAdoptableResources")
     void shouldTryARemovalAgainAfterAFaultOfHephaestusBeforeItsRequest(IntegrationKind kind) {
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -938,7 +938,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("de.tum.cit.aet.hephaestus.context.connections.TestTool#withInstallations")
+    @MethodSource("de.tum.cit.aet.hephaestus.context.connections.TestTool#withAdoptableResources")
     void shouldKeepTheOutcomeOpenAfterAFaultOfHephaestusThatFollowsTheRequest(IntegrationKind kind) {
         Wire provider = new Wire(kind);
         Context context = context(provider);

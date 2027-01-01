@@ -46,7 +46,7 @@ export type RestoreBarrierCardState =
 
 /** Keep the timestamps the admin saw when opening the dialog, even if a refresh finishes before confirmation. */
 export type RestoreChange =
-	| { action: "stop"; heldSince: string }
+	| { action: "stop" | "confirm"; heldSince: string }
 	| { action: "hold"; heldSince: string; liftedAt: string };
 
 export type RestoreChangeOutcome =
@@ -61,6 +61,27 @@ export interface RestoreBarrierCardProps {
 	onRefresh: () => void;
 	onConfirm: (change: RestoreChange) => void;
 }
+
+const CONFIRMATIONS = {
+	hold: {
+		label: "Hold sends again",
+		description:
+			"Hephaestus will pause sends, new reviews and model calls across every workspace until an instance admin releases the hold. Emails that wait to go out now will not be sent. Sends whose checks you stopped stay stopped.",
+		failure: "No new hold started",
+	},
+	stop: {
+		label: "Stop the checks",
+		description:
+			"Hephaestus will not carry out a send whose check you stop. Each stopped send stays listed as not proven. The hold stays in place. This does not restart a stopped send.",
+		failure: "Nothing was stopped",
+	},
+	confirm: {
+		label: "Release the hold",
+		description:
+			"Hephaestus can resume sends, reviews and model calls across every workspace. Sends marked as not proven stay stopped. Release the hold only after you verify the recovery.",
+		failure: "The hold could not be released",
+	},
+} as const;
 
 const SEND_COLUMNS = ["w-40", "w-28", "w-32", "w-20"] as const;
 
@@ -92,8 +113,8 @@ export function RestoreBarrierCard({
 					}
 				/>
 				<CardDescription>
-					After a restore, Hephaestus pauses delivery and checks with GitHub, GitLab, and Slack to
-					avoid sending duplicates.
+					After a restore, Hephaestus pauses delivery, new reviews and model calls. It checks with
+					GitHub, GitLab, and Slack to avoid sending duplicates.
 				</CardDescription>
 				{state.status === "ready" && (
 					<CardAction>
@@ -139,6 +160,9 @@ function ReadyBarrier({
 }) {
 	const { barrier } = state;
 	const { heldSince, liftedAt } = barrier;
+	const checksPending = barrier.counts.some(
+		(count) => count.outcome === "PENDING" && count.sends > 0,
+	);
 	const [confirming, setConfirming] = useState<RestoreChange | null>(null);
 	return (
 		<div className="flex flex-col gap-4">
@@ -155,7 +179,7 @@ function ReadyBarrier({
 			) : (
 				<>
 					<BarrierSummary barrier={barrier} />
-					{barrier.state === "UP" && heldSince !== undefined && (
+					{barrier.state === "UP" && heldSince !== undefined && checksPending && (
 						<div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
 							<p className="text-sm text-muted-foreground">
 								If GitHub, GitLab, or Slack cannot respond, you can stop the pending checks.
@@ -167,6 +191,21 @@ function ReadyBarrier({
 								onClick={() => setConfirming({ action: "stop", heldSince })}
 							>
 								{pending ? "Stopping…" : "Stop the checks…"}
+							</Button>
+						</div>
+					)}
+					{barrier.state === "UP" && heldSince !== undefined && !checksPending && (
+						<div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
+							<p className="text-sm text-muted-foreground">
+								All checks have ended. The hold stays in place until an instance admin releases it.
+							</p>
+							<Button
+								type="button"
+								pending={pending}
+								disabled={state.refreshFailure !== undefined || state.isRefreshing === true}
+								onClick={() => setConfirming({ action: "confirm", heldSince })}
+							>
+								{pending ? "Releasing…" : "Release the hold…"}
 							</Button>
 						</div>
 					)}
@@ -190,14 +229,10 @@ function ReadyBarrier({
 			)}
 			<ConfirmDialog
 				subject={confirming}
-				title={({ action }) => (action === "hold" ? "Hold sends again?" : "Stop the checks?")}
-				description={({ action }) =>
-					action === "hold"
-						? "Hephaestus will hold sends across every workspace from now until the new checks end. Emails that wait to go out now will not be sent. Sends whose checks you stopped stay stopped."
-						: "Hephaestus will not carry out a send whose check you stop. Each stopped send stays listed as not proven. You can hold sends again later. This does not restart a stopped send."
-				}
-				confirmLabel={({ action }) => (action === "hold" ? "Hold sends again" : "Stop the checks")}
-				confirmVariant={({ action }) => (action === "hold" ? "default" : "destructive")}
+				title={({ action }) => `${CONFIRMATIONS[action].label}?`}
+				description={({ action }) => CONFIRMATIONS[action].description}
+				confirmLabel={({ action }) => CONFIRMATIONS[action].label}
+				confirmVariant={({ action }) => (action === "stop" ? "destructive" : "default")}
 				onConfirm={onConfirm}
 				onClose={() => setConfirming(null)}
 			/>
@@ -342,8 +377,7 @@ function ChangeOutcome({ outcome }: { outcome: RestoreChangeOutcome }) {
 				<Alert variant="warning">
 					<AlertTitle>The held sends changed</AlertTitle>
 					<AlertDescription>
-						{outcome.action === "hold" ? "No new hold started." : "Nothing was stopped."} Review the
-						list before you try again.
+						{CONFIRMATIONS[outcome.action].failure}. Review the list before you try again.
 					</AlertDescription>
 				</Alert>
 			);
@@ -351,9 +385,7 @@ function ChangeOutcome({ outcome }: { outcome: RestoreChangeOutcome }) {
 		case "unavailable": {
 			return (
 				<Alert variant="destructive">
-					<AlertTitle>
-						{outcome.action === "hold" ? "No new hold started" : "Nothing was stopped"}
-					</AlertTitle>
+					<AlertTitle>{CONFIRMATIONS[outcome.action].failure}</AlertTitle>
 					<AlertDescription>
 						Hephaestus could not record the change. Try again in a moment.
 					</AlertDescription>

@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.organizations.workspaces;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.operator.OperatorStatementDTO;
+import de.tum.cit.aet.hephaestus.accounts.account.operator.OperatorStatementDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.dto.SupportResourcesDTO;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -117,7 +117,9 @@ class OperatorStatementReadIntegrationTest extends AbstractWorkspaceIntegrationT
         long adminId =
                 Objects.requireNonNull(persistInstanceAdmin("Instance admin").getId());
 
-        assertThat(resources(own.getWorkspaceSlug(), "mock-jwt-sub-" + adminId).text())
+        grantEmergencyAccess(own, adminId);
+        assertThat(resources(emergencyAddress(own), "mock-jwt-verified-admin-" + adminId)
+                        .text())
                 .isEqualTo(WORKSPACE_TEXT);
     }
 

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.clients.authorization;
 
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
+import de.tum.cit.aet.hephaestus.accounts.account.access.RateLimitExempt;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpOfferedScopes;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;

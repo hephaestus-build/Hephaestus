@@ -76,6 +76,9 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.tool_person_rows(target regclass, role_column name, tool text)",
             "public.person_gitlab_groups()",
             "public.erase_person_plan_rows(p_table text)",
+            "public.person_resting_comments(p_writers text[], p_looked text[])",
+            "public.hold_person_resting_comments(p_writers text[], p_looked text[])",
+            "public.erase_person_resting_comments(p_writers text[])",
             "public.claim_person_plan_rows(p_unclaimed bigint, p_claimed bigint)",
             "public.workspaces_with_quiet_over(p_now timestamp with time zone)",
             "public.workspaces_with_session_moments(p_now timestamp with time zone)",
@@ -99,8 +102,10 @@ class DefinerFunctionAllowlistDatabaseTest {
             "github.erase_repository_readers(identities jsonb)",
             "public.connection_webhook_holders(p_target text, p_native_id text)",
             "public.connection_webhook_recorded()",
+            "public.erase_person_learning_versions()",
             "public.erase_person_mentoring_plans()",
             "public.maintain_auth_event_partitions()",
+            "public.own_goal_competencies()",
             "public.own_mentoring_plans(p_workspace bigint, p_held uuid)",
             "public.person_mentoring_plans()",
             "public.erase_person_practice_publications()",
@@ -112,6 +117,8 @@ class DefinerFunctionAllowlistDatabaseTest {
     private static final Set<String> ROW_TRIGGERS = Set.of(
             "public.clear_work_description", // Clear copies under the server ID on the changed issue or request.
             "public.delete_board_feedback_of_source",
+            "public.delete_goals_without_words", // The goal belongs to an account, and the admin who deletes never sees
+            // it.
             "public.end_mentoring_plan_names",
             "slack.invalidate_members",
             "public.llm_adjust_charges",

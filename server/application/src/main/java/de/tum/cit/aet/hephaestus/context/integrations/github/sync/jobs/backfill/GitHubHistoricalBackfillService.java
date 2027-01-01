@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.context.integrations.github.sync.jobs.backfill
 import static de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubExceptionClassifier.rethrowIfStopped;
 import static de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubSyncConstants.DEFAULT_PAGE_SIZE;
 import static de.tum.cit.aet.hephaestus.context.integrations.github.entities.items.common.GitHubSyncConstants.adaptPageSize;
-import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
+import static de.tum.cit.aet.hephaestus.platform.telemetry.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
@@ -42,7 +42,7 @@ import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider.Sy
 import de.tum.cit.aet.hephaestus.context.sync.HistoricalBackfill;
 import de.tum.cit.aet.hephaestus.context.sync.SyncRunLostException;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.resource.SyncSchedulerProperties;
-import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
+import de.tum.cit.aet.hephaestus.platform.web.errors.TransientFailures;
 import java.io.Serial;
 import java.time.Duration;
 import java.time.Instant;

@@ -142,9 +142,9 @@ class ReviewSettingsControllerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldShowOldAndNewChangesOfScopeInOneHistory() {
         PostgreSQLTestContainer.ownerJdbc().update("""
-                INSERT INTO config_audit_event (workspace_id, actor_kind, entity_type, entity_id, action, changed_keys,
+                INSERT INTO config_audit_event (organization_id, workspace_id, actor_kind, entity_type, entity_id, action, changed_keys,
                                                 old_value, new_value, occurred_at)
-                SELECT id, 'SYSTEM', 'PRACTICE_REVIEW_SETTINGS', id::text, 'UPDATED',
+                SELECT organization_id, id, 'SYSTEM', 'PRACTICE_REVIEW_SETTINGS', id::text, 'UPDATED',
                        ARRAY['reviewScope.personMode'], '{"reviewScope":{"personMode":"SELECTED"}}',
                        '{"cooldownMinutes":30,"reviewScope":{"personMode":"ALL"}}', now() - interval '1 day'
                 FROM workspace WHERE id = ?

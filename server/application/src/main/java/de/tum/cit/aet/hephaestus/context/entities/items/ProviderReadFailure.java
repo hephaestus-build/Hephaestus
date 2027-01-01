@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.ExpiredCredent
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.AwayException;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
-import de.tum.cit.aet.hephaestus.platform.errors.DeferredUntilException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.DeferredUntilException;
 import java.time.Instant;
 
 public final class ProviderReadFailure {

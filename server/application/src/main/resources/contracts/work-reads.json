@@ -191,6 +191,9 @@
 					"state": {
 						"const": "candidates"
 					},
+					"code": {
+						"type": "string"
+					},
 					"items": {
 						"type": "array",
 						"items": {
@@ -363,6 +366,9 @@
 				"properties": {
 					"state": {
 						"const": "opened"
+					},
+					"code": {
+						"type": "string"
 					},
 					"title": {
 						"type": "string"

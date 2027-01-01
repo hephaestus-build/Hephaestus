@@ -9,10 +9,14 @@ export function attribution({ name, time, version }: Byline) {
 	return { name, time, version };
 }
 export function readText(result: ReadResult<ReadName>) {
-	if (result.state !== "opened") {
+	if (result.state === "gap") {
 		return JSON.stringify(result);
 	}
-	const { told: _, ...shown } = result;
+	if (result.state === "candidates") {
+		const { code: _, ...shown } = result;
+		return JSON.stringify(shown);
+	}
+	const { told: _, code: __, ...shown } = result;
 	return JSON.stringify({
 		...shown,
 		content: result.content.map(({ byline, ...part }) => ({

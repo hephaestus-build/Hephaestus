@@ -1,4 +1,5 @@
 import {
+	ArrowRightIcon,
 	CircleCheckIcon,
 	CircleMinusIcon,
 	MoreHorizontalIcon,
@@ -319,9 +320,10 @@ export function InFocus({
 	const ready = state.status === "ready";
 	// The reader finds a goal that is reached or no longer in use there, also with nothing in focus.
 	const allGoals = (
-		<p className="text-sm">
-			<InlineLink render={goalsLink} tone="muted">
+		<p>
+			<InlineLink render={goalsLink} tone="action" size="sm">
 				All goals and preferences
+				<ArrowRightIcon className="size-3.5 shrink-0" aria-hidden />
 			</InlineLink>
 		</p>
 	);

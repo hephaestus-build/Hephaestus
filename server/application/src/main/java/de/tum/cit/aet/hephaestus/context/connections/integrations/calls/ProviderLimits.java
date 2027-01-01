@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.context.connections.integrations.calls;
 
 import de.tum.cit.aet.hephaestus.context.connections.contract.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
-import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
+import de.tum.cit.aet.hephaestus.platform.runtime.time.ControlledClock;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;

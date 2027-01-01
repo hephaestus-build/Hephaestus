@@ -4,12 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.AccountService;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.account.auth.AccountService;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipRepository;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
@@ -263,7 +263,11 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
         var aboutThem = new Expectations.Key(savedCase(scenario), work.practiceId(), second, "AUTHOR");
         expectations.write(workspace, second, own, answer);
         expectations.write(workspace, first, aboutThem, answer);
-        expectations.write(workspace, first, work, answer);
+        expectations.write(
+                workspace,
+                first,
+                work,
+                new Expectations.Answer(version, CheckOutcome.MET, "A separate explanation.", 0));
 
         service.softDelete(second);
 
@@ -281,7 +285,7 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
                 .hasEntrySatisfying(
                         work.caseId(),
                         kept -> assertThat(kept).singleElement().satisfies(row -> {
-                            assertThat(row.why()).isEqualTo("The issue has it.");
+                            assertThat(row.why()).isEqualTo("A separate explanation.");
                             assertThat(row.changedBy()).isEqualTo(first);
                         }));
     }

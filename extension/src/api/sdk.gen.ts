@@ -31,6 +31,9 @@ import type {
 	AddOwnNoteData,
 	AddOwnNoteErrors,
 	AddOwnNoteResponses,
+	AddWorkspaceGoalData,
+	AddWorkspaceGoalErrors,
+	AddWorkspaceGoalResponses,
 	AdminCheckReleaseData,
 	AdminCheckReleaseErrors,
 	AdminCheckReleaseResponses,
@@ -377,6 +380,9 @@ import type {
 	CreateHostPairingData,
 	CreateHostPairingErrors,
 	CreateHostPairingResponses,
+	CreateLearningEntryData,
+	CreateLearningEntryErrors,
+	CreateLearningEntryResponses,
 	CreateMentoringPlanData,
 	CreateMentoringPlanErrors,
 	CreateMentoringPlanResponses,
@@ -401,6 +407,9 @@ import type {
 	CreateWorkspaceData,
 	CreateWorkspaceErrors,
 	CreateWorkspaceResponses,
+	DecideReviewDisputeData,
+	DecideReviewDisputeErrors,
+	DecideReviewDisputeResponses,
 	DeclinePracticeReleaseData,
 	DeclinePracticeReleaseErrors,
 	DeclinePracticeReleaseResponses,
@@ -416,6 +425,9 @@ import type {
 	DeleteHostCaptureData,
 	DeleteHostCaptureErrors,
 	DeleteHostCaptureResponses,
+	DeleteLearningEntryData,
+	DeleteLearningEntryErrors,
+	DeleteLearningEntryResponses,
 	DeleteMentoringPlanData,
 	DeleteMentoringPlanErrors,
 	DeleteMentoringPlanResponses,
@@ -437,6 +449,9 @@ import type {
 	DeleteTestCaseData,
 	DeleteTestCaseErrors,
 	DeleteTestCaseResponses,
+	DiscardLearningDraftData,
+	DiscardLearningDraftErrors,
+	DiscardLearningDraftResponses,
 	DiscardStartedSetupData,
 	DiscardStartedSetupErrors,
 	DiscardStartedSetupResponses,
@@ -452,6 +467,9 @@ import type {
 	DismissRestoreNoticeData,
 	DismissRestoreNoticeErrors,
 	DismissRestoreNoticeResponses,
+	DisputeReviewAnswerData,
+	DisputeReviewAnswerErrors,
+	DisputeReviewAnswerResponses,
 	DownloadDataExportData,
 	DownloadDataExportErrors,
 	DownloadDataExportResponses,
@@ -635,6 +653,15 @@ import type {
 	GetLastChangeReviewData,
 	GetLastChangeReviewErrors,
 	GetLastChangeReviewResponses,
+	GetLearningCatalogEntryData,
+	GetLearningCatalogEntryErrors,
+	GetLearningCatalogEntryResponses,
+	GetLearningDraftData,
+	GetLearningDraftErrors,
+	GetLearningDraftResponses,
+	GetLearningEntryData,
+	GetLearningEntryErrors,
+	GetLearningEntryResponses,
 	GetLlmUsageReportData,
 	GetLlmUsageReportErrors,
 	GetLlmUsageReportResponses,
@@ -677,6 +704,9 @@ import type {
 	GetNotificationPreferencesData,
 	GetNotificationPreferencesErrors,
 	GetNotificationPreferencesResponses,
+	GetOfferedLearningData,
+	GetOfferedLearningErrors,
+	GetOfferedLearningResponses,
 	GetOperatorStatementData,
 	GetOperatorStatementErrors,
 	GetOperatorStatementResponses,
@@ -797,6 +827,9 @@ import type {
 	GetRestoreNoticeData,
 	GetRestoreNoticeErrors,
 	GetRestoreNoticeResponses,
+	GetReviewAnswersData,
+	GetReviewAnswersErrors,
+	GetReviewAnswersResponses,
 	GetReviewCallData,
 	GetReviewCallErrors,
 	GetReviewCallResponses,
@@ -899,9 +932,15 @@ import type {
 	JoinWorkspaceData,
 	JoinWorkspaceErrors,
 	JoinWorkspaceResponses,
+	KeepLearningCatalogTextData,
+	KeepLearningCatalogTextErrors,
+	KeepLearningCatalogTextResponses,
 	KeepMyProductFeedbackPrivateData,
 	KeepMyProductFeedbackPrivateErrors,
 	KeepMyProductFeedbackPrivateResponses,
+	KeepOwnLearningTextData,
+	KeepOwnLearningTextErrors,
+	KeepOwnLearningTextResponses,
 	LeaveMentoringPlanContactData,
 	LeaveMentoringPlanContactErrors,
 	LeaveMentoringPlanContactResponses,
@@ -929,6 +968,9 @@ import type {
 	ListCheckMarksData,
 	ListCheckMarksErrors,
 	ListCheckMarksResponses,
+	ListCompetenciesData,
+	ListCompetenciesErrors,
+	ListCompetenciesResponses,
 	ListConnectionChannelConsentEventsData,
 	ListConnectionChannelConsentEventsErrors,
 	ListConnectionChannelConsentEventsResponses,
@@ -1055,9 +1097,24 @@ import type {
 	ListInstanceProviderResourceCleanupsData,
 	ListInstanceProviderResourceCleanupsErrors,
 	ListInstanceProviderResourceCleanupsResponses,
+	ListLearningCatalogData,
+	ListLearningCatalogErrors,
+	ListLearningCatalogResponses,
+	ListLearningReleasesData,
+	ListLearningReleasesErrors,
+	ListLearningReleasesResponses,
+	ListLearningVersionsData,
+	ListLearningVersionsErrors,
+	ListLearningVersionsResponses,
 	ListLinkedIdentitiesData,
 	ListLinkedIdentitiesErrors,
 	ListLinkedIdentitiesResponses,
+	ListManagedEntriesData,
+	ListManagedEntriesErrors,
+	ListManagedEntriesResponses,
+	ListMaterialData,
+	ListMaterialErrors,
+	ListMaterialResponses,
 	ListMcpClientGrantsData,
 	ListMcpClientGrantsErrors,
 	ListMcpClientGrantsResponses,
@@ -1085,6 +1142,9 @@ import type {
 	ListNotesData,
 	ListNotesErrors,
 	ListNotesResponses,
+	ListOfferedLearningData,
+	ListOfferedLearningErrors,
+	ListOfferedLearningResponses,
 	ListOrganizationAppsData,
 	ListOrganizationAppsErrors,
 	ListOrganizationAppsResponses,
@@ -1232,6 +1292,9 @@ import type {
 	ListWorkspaceGitLabProjectsData,
 	ListWorkspaceGitLabProjectsErrors,
 	ListWorkspaceGitLabProjectsResponses,
+	ListWorkspaceGoalsData,
+	ListWorkspaceGoalsErrors,
+	ListWorkspaceGoalsResponses,
 	ListWorkspaceNoticesData,
 	ListWorkspaceNoticesErrors,
 	ListWorkspaceNoticesResponses,
@@ -1301,6 +1364,9 @@ import type {
 	PreviewWorkspaceJoinData,
 	PreviewWorkspaceJoinErrors,
 	PreviewWorkspaceJoinResponses,
+	PublishLearningDraftData,
+	PublishLearningDraftErrors,
+	PublishLearningDraftResponses,
 	PublishPracticeVersionsData,
 	PublishPracticeVersionsErrors,
 	PublishPracticeVersionsResponses,
@@ -1439,6 +1505,9 @@ import type {
 	ResetGroupToCatalogData,
 	ResetGroupToCatalogErrors,
 	ResetGroupToCatalogResponses,
+	ResetLearningCatalogEntryData,
+	ResetLearningCatalogEntryErrors,
+	ResetLearningCatalogEntryResponses,
 	ResetPersonRoleData,
 	ResetPersonRoleErrors,
 	ResetPersonRoleResponses,
@@ -1478,6 +1547,12 @@ import type {
 	SaveFeedbackPreferenceData,
 	SaveFeedbackPreferenceErrors,
 	SaveFeedbackPreferenceResponses,
+	SaveLearningCatalogEntryData,
+	SaveLearningCatalogEntryErrors,
+	SaveLearningCatalogEntryResponses,
+	SaveLearningDraftData,
+	SaveLearningDraftErrors,
+	SaveLearningDraftResponses,
 	SaveLearningGoalData,
 	SaveLearningGoalErrors,
 	SaveLearningGoalResponses,
@@ -1499,6 +1574,9 @@ import type {
 	SaveTestCaseData,
 	SaveTestCaseErrors,
 	SaveTestCaseResponses,
+	SaveWorkspaceGoalData,
+	SaveWorkspaceGoalErrors,
+	SaveWorkspaceGoalResponses,
 	ScheduleErasureData,
 	ScheduleErasureErrors,
 	ScheduleErasureResponses,
@@ -1514,6 +1592,12 @@ import type {
 	SetCatalogPracticeStatusData,
 	SetCatalogPracticeStatusErrors,
 	SetCatalogPracticeStatusResponses,
+	SetCompetencyMaterialData,
+	SetCompetencyMaterialErrors,
+	SetCompetencyMaterialResponses,
+	SetCompetencyOrderData,
+	SetCompetencyOrderErrors,
+	SetCompetencyOrderResponses,
 	SetConnectionReviewsData,
 	SetConnectionReviewsErrors,
 	SetConnectionReviewsResponses,
@@ -1523,6 +1607,18 @@ import type {
 	SetGroupFeedbackModeData,
 	SetGroupFeedbackModeErrors,
 	SetGroupFeedbackModeResponses,
+	SetLearningCatalogOfferedData,
+	SetLearningCatalogOfferedErrors,
+	SetLearningCatalogOfferedResponses,
+	SetLearningCatalogOrderData,
+	SetLearningCatalogOrderErrors,
+	SetLearningCatalogOrderResponses,
+	SetLearningEntryStateData,
+	SetLearningEntryStateErrors,
+	SetLearningEntryStateResponses,
+	SetMaterialCompetenciesData,
+	SetMaterialCompetenciesErrors,
+	SetMaterialCompetenciesResponses,
 	SetMentoringPlanAudienceData,
 	SetMentoringPlanAudienceErrors,
 	SetMentoringPlanAudienceResponses,
@@ -1589,6 +1685,12 @@ import type {
 	SubmitWorkspaceProductFeedbackData,
 	SubmitWorkspaceProductFeedbackErrors,
 	SubmitWorkspaceProductFeedbackResponses,
+	TakeFromLearningCatalogData,
+	TakeFromLearningCatalogErrors,
+	TakeFromLearningCatalogResponses,
+	TakeLearningReleaseData,
+	TakeLearningReleaseErrors,
+	TakeLearningReleaseResponses,
 	TriggerSyncJobData,
 	TriggerSyncJobErrors,
 	TriggerSyncJobResponses,
@@ -1610,6 +1712,9 @@ import type {
 	UpdateCatalogPracticeData,
 	UpdateCatalogPracticeErrors,
 	UpdateCatalogPracticeResponses,
+	UpdateCompetencyLookData,
+	UpdateCompetencyLookErrors,
+	UpdateCompetencyLookResponses,
 	UpdateConnectionChannelData,
 	UpdateConnectionChannelErrors,
 	UpdateConnectionChannelResponses,
@@ -1718,6 +1823,9 @@ import type {
 	UpdateWorkspaceSupportResourcesData,
 	UpdateWorkspaceSupportResourcesErrors,
 	UpdateWorkspaceSupportResourcesResponses,
+	UseLearningVersionData,
+	UseLearningVersionErrors,
+	UseLearningVersionResponses,
 	ValidateGitLabTokenData,
 	ValidateGitLabTokenErrors,
 	ValidateGitLabTokenResponses,
@@ -1730,6 +1838,9 @@ import type {
 	WithdrawPersonalAiScopeData,
 	WithdrawPersonalAiScopeErrors,
 	WithdrawPersonalAiScopeResponses,
+	WithdrawReviewDisputeData,
+	WithdrawReviewDisputeErrors,
+	WithdrawReviewDisputeResponses,
 	WorkflowConversationData,
 	WorkflowConversationErrors,
 	WorkflowConversationResponses,
@@ -2270,6 +2381,188 @@ export const updateOrganizationApp = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/admin/integration-apps/{id}",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * List the catalog: the competencies in their order, then the material by its name
+ */
+export const listLearningCatalog = <ThrowOnError extends boolean = false>(
+	options?: Options<ListLearningCatalogData, ThrowOnError>,
+): RequestResult<ListLearningCatalogResponses, ListLearningCatalogErrors, ThrowOnError> =>
+	(options?.client ?? client).get<
+		ListLearningCatalogResponses,
+		ListLearningCatalogErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/learning-catalog/entries",
+		...options,
+	});
+
+/**
+ * Go back to the released text, or delete an entry that was added here
+ */
+export const resetLearningCatalogEntry = <ThrowOnError extends boolean = false>(
+	options: Options<ResetLearningCatalogEntryData, ThrowOnError>,
+): RequestResult<
+	ResetLearningCatalogEntryResponses,
+	ResetLearningCatalogEntryErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).delete<
+		ResetLearningCatalogEntryResponses,
+		ResetLearningCatalogEntryErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/learning-catalog/entries/{key}",
+		...options,
+	});
+
+/**
+ * Read an entry of the catalog
+ */
+export const getLearningCatalogEntry = <ThrowOnError extends boolean = false>(
+	options: Options<GetLearningCatalogEntryData, ThrowOnError>,
+): RequestResult<GetLearningCatalogEntryResponses, GetLearningCatalogEntryErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetLearningCatalogEntryResponses,
+		GetLearningCatalogEntryErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/learning-catalog/entries/{key}",
+		...options,
+	});
+
+/**
+ * Add an entry or change it
+ *
+ * A workspace that has the entry keeps its copy until its admin takes the new text.
+ */
+export const saveLearningCatalogEntry = <ThrowOnError extends boolean = false>(
+	options: Options<SaveLearningCatalogEntryData, ThrowOnError>,
+): RequestResult<SaveLearningCatalogEntryResponses, SaveLearningCatalogEntryErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		SaveLearningCatalogEntryResponses,
+		SaveLearningCatalogEntryErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/learning-catalog/entries/{key}",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Say whether workspaces can take an entry
+ *
+ * Workspaces that have it keep it.
+ */
+export const setLearningCatalogOffered = <ThrowOnError extends boolean = false>(
+	options: Options<SetLearningCatalogOfferedData, ThrowOnError>,
+): RequestResult<
+	SetLearningCatalogOfferedResponses,
+	SetLearningCatalogOfferedErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).patch<
+		SetLearningCatalogOfferedResponses,
+		SetLearningCatalogOfferedErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/learning-catalog/entries/{key}/offered",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Keep the text of this instance although the release brings a newer one
+ */
+export const keepLearningCatalogText = <ThrowOnError extends boolean = false>(
+	options: Options<KeepLearningCatalogTextData, ThrowOnError>,
+): RequestResult<KeepLearningCatalogTextResponses, KeepLearningCatalogTextErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		KeepLearningCatalogTextResponses,
+		KeepLearningCatalogTextErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/learning-catalog/entries/{key}/own-text",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Put the competencies of the catalog in a new order
+ */
+export const setLearningCatalogOrder = <ThrowOnError extends boolean = false>(
+	options: Options<SetLearningCatalogOrderData, ThrowOnError>,
+): RequestResult<SetLearningCatalogOrderResponses, SetLearningCatalogOrderErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		SetLearningCatalogOrderResponses,
+		SetLearningCatalogOrderErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/learning-catalog/order",
 		...options,
 		headers: {
 			"Content-Type": "application/json",
@@ -6572,7 +6865,7 @@ export const getProfile = <ThrowOnError extends boolean = false>(
 /**
  * Add a learning goal
  *
- * The same words again add no second active goal.
+ * The same words again add no second active goal. A goal with a competency starts in its workspace.
  */
 export const addLearningGoal = <ThrowOnError extends boolean = false>(
 	options: Options<AddLearningGoalData, ThrowOnError>,
@@ -10100,6 +10393,544 @@ export const updateWorkspaceApp = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * List what the catalog of the instance offers
+ */
+export const listOfferedLearning = <ThrowOnError extends boolean = false>(
+	options: Options<ListOfferedLearningData, ThrowOnError>,
+): RequestResult<ListOfferedLearningResponses, ListOfferedLearningErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListOfferedLearningResponses,
+		ListOfferedLearningErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/learning/catalog",
+		...options,
+	});
+
+/**
+ * Read the text of a catalog entry before you take it
+ *
+ * People read an entry as soon as the workspace takes it.
+ */
+export const getOfferedLearning = <ThrowOnError extends boolean = false>(
+	options: Options<GetOfferedLearningData, ThrowOnError>,
+): RequestResult<GetOfferedLearningResponses, GetOfferedLearningErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetOfferedLearningResponses,
+		GetOfferedLearningErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/learning/catalog/{key}",
+		...options,
+	});
+
+/**
+ * Take an entry of the catalog
+ *
+ * A competency brings its material that the workspace does not have yet.
+ */
+export const takeFromLearningCatalog = <ThrowOnError extends boolean = false>(
+	options: Options<TakeFromLearningCatalogData, ThrowOnError>,
+): RequestResult<TakeFromLearningCatalogResponses, TakeFromLearningCatalogErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		TakeFromLearningCatalogResponses,
+		TakeFromLearningCatalogErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/learning/catalog/{key}",
+		...options,
+	});
+
+/**
+ * List the competencies in use with their material, in the order of the workspace
+ */
+export const listCompetencies = <ThrowOnError extends boolean = false>(
+	options: Options<ListCompetenciesData, ThrowOnError>,
+): RequestResult<ListCompetenciesResponses, ListCompetenciesErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListCompetenciesResponses, ListCompetenciesErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/learning/competencies",
+		...options,
+	});
+
+/**
+ * Put the competencies in a new order
+ */
+export const setCompetencyOrder = <ThrowOnError extends boolean = false>(
+	options: Options<SetCompetencyOrderData, ThrowOnError>,
+): RequestResult<SetCompetencyOrderResponses, SetCompetencyOrderErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		SetCompetencyOrderResponses,
+		SetCompetencyOrderErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/learning/competencies/order",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * List every competency and material in every state
+ */
+export const listManagedEntries = <ThrowOnError extends boolean = false>(
+	options: Options<ListManagedEntriesData, ThrowOnError>,
+): RequestResult<ListManagedEntriesResponses, ListManagedEntriesErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListManagedEntriesResponses,
+		ListManagedEntriesErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/learning/entries",
+		...options,
+	});
+
+/**
+ * Start a competency or a material as a draft
+ */
+export const createLearningEntry = <ThrowOnError extends boolean = false>(
+	options: Options<CreateLearningEntryData, ThrowOnError>,
+): RequestResult<CreateLearningEntryResponses, CreateLearningEntryErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		CreateLearningEntryResponses,
+		CreateLearningEntryErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/learning/entries",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Delete an entry that nothing names
+ */
+export const deleteLearningEntry = <ThrowOnError extends boolean = false>(
+	options: Options<DeleteLearningEntryData, ThrowOnError>,
+): RequestResult<DeleteLearningEntryResponses, DeleteLearningEntryErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		DeleteLearningEntryResponses,
+		DeleteLearningEntryErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/learning/entries/{key}",
+		...options,
+	});
+
+/**
+ * Read a competency or a material
+ *
+ * An archived entry opens too. An entry that was never published is not found.
+ */
+export const getLearningEntry = <ThrowOnError extends boolean = false>(
+	options: Options<GetLearningEntryData, ThrowOnError>,
+): RequestResult<GetLearningEntryResponses, GetLearningEntryErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetLearningEntryResponses, GetLearningEntryErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/learning/entries/{key}",
+		...options,
+	});
+
+/**
+ * Change the icon and the color of a competency
+ */
+export const updateCompetencyLook = <ThrowOnError extends boolean = false>(
+	options: Options<UpdateCompetencyLookData, ThrowOnError>,
+): RequestResult<UpdateCompetencyLookResponses, UpdateCompetencyLookErrors, ThrowOnError> =>
+	(options.client ?? client).patch<
+		UpdateCompetencyLookResponses,
+		UpdateCompetencyLookErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/learning/entries/{key}",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Say which competencies a material explains
+ */
+export const setMaterialCompetencies = <ThrowOnError extends boolean = false>(
+	options: Options<SetMaterialCompetenciesData, ThrowOnError>,
+): RequestResult<SetMaterialCompetenciesResponses, SetMaterialCompetenciesErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		SetMaterialCompetenciesResponses,
+		SetMaterialCompetenciesErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/learning/entries/{key}/competencies",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Throw the draft of a published entry away
+ */
+export const discardLearningDraft = <ThrowOnError extends boolean = false>(
+	options: Options<DiscardLearningDraftData, ThrowOnError>,
+): RequestResult<DiscardLearningDraftResponses, DiscardLearningDraftErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		DiscardLearningDraftResponses,
+		DiscardLearningDraftErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/learning/entries/{key}/draft",
+		...options,
+	});
+
+/**
+ * Read the draft of an entry
+ */
+export const getLearningDraft = <ThrowOnError extends boolean = false>(
+	options: Options<GetLearningDraftData, ThrowOnError>,
+): RequestResult<GetLearningDraftResponses, GetLearningDraftErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetLearningDraftResponses, GetLearningDraftErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/learning/entries/{key}/draft",
+		...options,
+	});
+
+/**
+ * Save the draft of an entry, or start one
+ */
+export const saveLearningDraft = <ThrowOnError extends boolean = false>(
+	options: Options<SaveLearningDraftData, ThrowOnError>,
+): RequestResult<SaveLearningDraftResponses, SaveLearningDraftErrors, ThrowOnError> =>
+	(options.client ?? client).put<SaveLearningDraftResponses, SaveLearningDraftErrors, ThrowOnError>(
+		{
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
+			url: "/workspaces/{workspaceSlug}/learning/entries/{key}/draft",
+			...options,
+			headers: {
+				"Content-Type": "application/json",
+				...options.headers,
+			},
+		},
+	);
+
+/**
+ * Publish the draft
+ *
+ * People read its words from now on. A new entry comes into use. The earlier version stays.
+ */
+export const publishLearningDraft = <ThrowOnError extends boolean = false>(
+	options: Options<PublishLearningDraftData, ThrowOnError>,
+): RequestResult<PublishLearningDraftResponses, PublishLearningDraftErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		PublishLearningDraftResponses,
+		PublishLearningDraftErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/learning/entries/{key}/draft/publish",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Say what explains a competency, in its order
+ */
+export const setCompetencyMaterial = <ThrowOnError extends boolean = false>(
+	options: Options<SetCompetencyMaterialData, ThrowOnError>,
+): RequestResult<SetCompetencyMaterialResponses, SetCompetencyMaterialErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		SetCompetencyMaterialResponses,
+		SetCompetencyMaterialErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/learning/entries/{key}/material",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Archive an entry or bring it back
+ */
+export const setLearningEntryState = <ThrowOnError extends boolean = false>(
+	options: Options<SetLearningEntryStateData, ThrowOnError>,
+): RequestResult<SetLearningEntryStateResponses, SetLearningEntryStateErrors, ThrowOnError> =>
+	(options.client ?? client).patch<
+		SetLearningEntryStateResponses,
+		SetLearningEntryStateErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/learning/entries/{key}/state",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * List the published versions, newest first
+ */
+export const listLearningVersions = <ThrowOnError extends boolean = false>(
+	options: Options<ListLearningVersionsData, ThrowOnError>,
+): RequestResult<ListLearningVersionsResponses, ListLearningVersionsErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListLearningVersionsResponses,
+		ListLearningVersionsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/learning/entries/{key}/versions",
+		...options,
+	});
+
+/**
+ * Put an older or a newer version in use
+ */
+export const useLearningVersion = <ThrowOnError extends boolean = false>(
+	options: Options<UseLearningVersionData, ThrowOnError>,
+): RequestResult<UseLearningVersionResponses, UseLearningVersionErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		UseLearningVersionResponses,
+		UseLearningVersionErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/learning/entries/{key}/versions/{number}/use",
+		...options,
+	});
+
+/**
+ * List the material in use, by its name
+ */
+export const listMaterial = <ThrowOnError extends boolean = false>(
+	options: Options<ListMaterialData, ThrowOnError>,
+): RequestResult<ListMaterialResponses, ListMaterialErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListMaterialResponses, ListMaterialErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/learning/material",
+		...options,
+	});
+
+/**
+ * List the newer texts of the catalog that wait for a decision
+ */
+export const listLearningReleases = <ThrowOnError extends boolean = false>(
+	options: Options<ListLearningReleasesData, ThrowOnError>,
+): RequestResult<ListLearningReleasesResponses, ListLearningReleasesErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListLearningReleasesResponses,
+		ListLearningReleasesErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/learning/releases",
+		...options,
+	});
+
+/**
+ * Keep the text in use although the catalog has a newer one
+ */
+export const keepOwnLearningText = <ThrowOnError extends boolean = false>(
+	options: Options<KeepOwnLearningTextData, ThrowOnError>,
+): RequestResult<KeepOwnLearningTextResponses, KeepOwnLearningTextErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		KeepOwnLearningTextResponses,
+		KeepOwnLearningTextErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/learning/releases/{key}/keep-own",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Put the text of the catalog in use
+ *
+ * The earlier text stays as a version. A draft stays as it is.
+ */
+export const takeLearningRelease = <ThrowOnError extends boolean = false>(
+	options: Options<TakeLearningReleaseData, ThrowOnError>,
+): RequestResult<TakeLearningReleaseResponses, TakeLearningReleaseErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		TakeLearningReleaseResponses,
+		TakeLearningReleaseErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/learning/releases/{key}/take",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
  * List models this workspace can bind a Task to (shared + your own)
  */
 export const workspaceListAvailableLlmModels = <ThrowOnError extends boolean = false>(
@@ -13112,6 +13943,84 @@ export const getLastChangeReview = <ThrowOnError extends boolean = false>(
 		...options,
 	});
 
+/**
+ * Disagree with an answer or a finding
+ */
+export const disputeReviewAnswer = <ThrowOnError extends boolean = false>(
+	options: Options<DisputeReviewAnswerData, ThrowOnError>,
+): RequestResult<DisputeReviewAnswerResponses, DisputeReviewAnswerErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		DisputeReviewAnswerResponses,
+		DisputeReviewAnswerErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/reviews/disputes",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Take back a disagreement
+ *
+ * Only the person who wrote it can take it back, until an admin has decided.
+ */
+export const withdrawReviewDispute = <ThrowOnError extends boolean = false>(
+	options: Options<WithdrawReviewDisputeData, ThrowOnError>,
+): RequestResult<WithdrawReviewDisputeResponses, WithdrawReviewDisputeErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		WithdrawReviewDisputeResponses,
+		WithdrawReviewDisputeErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/reviews/disputes/{disputeId}",
+		...options,
+	});
+
+/**
+ * Decide about a disagreement
+ *
+ * A correction takes the place of the answer until the work changes.
+ */
+export const decideReviewDispute = <ThrowOnError extends boolean = false>(
+	options: Options<DecideReviewDisputeData, ThrowOnError>,
+): RequestResult<DecideReviewDisputeResponses, DecideReviewDisputeErrors, ThrowOnError> =>
+	(options.client ?? client).patch<
+		DecideReviewDisputeResponses,
+		DecideReviewDisputeErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/reviews/disputes/{disputeId}",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
 export const listReviewFeedback = <ThrowOnError extends boolean = false>(
 	options: Options<ListReviewFeedbackData, ThrowOnError>,
 ): RequestResult<ListReviewFeedbackResponses, ListReviewFeedbackErrors, ThrowOnError> =>
@@ -13371,6 +14280,26 @@ export const getReview = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}",
+		...options,
+	});
+
+/**
+ * Read the answers of a review
+ *
+ * Each question with its answers and with the work that has none, the findings, and what people said against them. Who can open the work can read them. A quote from work that the reader cannot open has no words.
+ */
+export const getReviewAnswers = <ThrowOnError extends boolean = false>(
+	options: Options<GetReviewAnswersData, ThrowOnError>,
+): RequestResult<GetReviewAnswersResponses, GetReviewAnswersErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetReviewAnswersResponses, GetReviewAnswersErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/answers",
 		...options,
 	});
 
@@ -13860,6 +14789,80 @@ export const submitWorkspaceProductFeedback = <ThrowOnError extends boolean = fa
 			...options.headers,
 		},
 	});
+
+/**
+ * List what you work on in this workspace
+ *
+ * Your goals with a competency of this workspace, and your goals without a competency.
+ */
+export const listWorkspaceGoals = <ThrowOnError extends boolean = false>(
+	options: Options<ListWorkspaceGoalsData, ThrowOnError>,
+): RequestResult<ListWorkspaceGoalsResponses, ListWorkspaceGoalsErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListWorkspaceGoalsResponses,
+		ListWorkspaceGoalsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/profile/goals",
+		...options,
+	});
+
+/**
+ * Put a competency or a goal in focus
+ *
+ * The same goal again adds no second active one. A competency has one active goal.
+ */
+export const addWorkspaceGoal = <ThrowOnError extends boolean = false>(
+	options: Options<AddWorkspaceGoalData, ThrowOnError>,
+): RequestResult<AddWorkspaceGoalResponses, AddWorkspaceGoalErrors, ThrowOnError> =>
+	(options.client ?? client).post<AddWorkspaceGoalResponses, AddWorkspaceGoalErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/profile/goals",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Save what you work on
+ *
+ * A change of the state alone keeps the words and the competency.
+ */
+export const saveWorkspaceGoal = <ThrowOnError extends boolean = false>(
+	options: Options<SaveWorkspaceGoalData, ThrowOnError>,
+): RequestResult<SaveWorkspaceGoalResponses, SaveWorkspaceGoalErrors, ThrowOnError> =>
+	(options.client ?? client).put<SaveWorkspaceGoalResponses, SaveWorkspaceGoalErrors, ThrowOnError>(
+		{
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
+			url: "/workspaces/{workspaceSlug}/profile/goals/{id}",
+			...options,
+			headers: {
+				"Content-Type": "application/json",
+				...options.headers,
+			},
+		},
+	);
 
 /**
  * List workflow runs and session activity

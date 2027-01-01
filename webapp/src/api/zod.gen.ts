@@ -27,8 +27,12 @@ export const zAccountStatus = z.string();
  */
 export const zActiveSyncStatus = z.string();
 
+/**
+ * At least one of the two.
+ */
 export const zAddLearningGoal = z.object({
-	words: z.string().min(1),
+	competency: z.string().min(0).max(64).optional(),
+	words: z.string().optional(),
 });
 
 export const zAddOwnNote = z.object({
@@ -124,6 +128,12 @@ export const zAiRefusalReason = z.enum([
 export const zAllowPublic = z.object({
 	allowPublic: z.boolean(),
 });
+
+export const zAnswerEnd = z.enum(["REPLACED", "CORRECTED", "SUBJECT_CHANGED", "NO_LONGER_ASKED"]);
+
+export const zAnswerForm = z.enum(["DECISION", "RUBRIC", "CATEGORY", "MEASUREMENT"]);
+
+export const zAnswerStatus = z.enum(["ANSWERED", "NOT_APPLICABLE", "INCONCLUSIVE"]);
 
 export const zAppConnection = z.object({
 	connectionId: z.int(),
@@ -440,6 +450,33 @@ export const zCatalogGroupUpdate = z.object({
 		.nullable(),
 });
 
+export const zCatalogTagRequest = z.object({
+	tag: z.string().min(0).max(64),
+});
+
+export const zChangeKeysRequest = z.object({
+	from: z
+		.array(
+			z
+				.string()
+				.min(3)
+				.max(64)
+				.regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
+		)
+		.min(0)
+		.max(1000),
+	to: z
+		.array(
+			z
+				.string()
+				.min(3)
+				.max(64)
+				.regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
+		)
+		.min(0)
+		.max(1000),
+});
+
 export const zChangeReviewReason = z.enum([
 	"REVIEWS_OFF",
 	"NO_MATCHING_PRACTICE",
@@ -592,6 +629,14 @@ export const zCompleteLlmModelPriceRequest = z.object({
 	per1mCacheWriteUsd: z.number().gte(0).optional(),
 });
 
+export const zConcernedPerson = z.object({
+	avatarUrl: z.string().optional(),
+	id: z.int().optional(),
+	login: z.string().optional(),
+	name: z.string().optional(),
+	url: z.string().optional(),
+});
+
 export const zConfigAuditAction = z.enum(["CREATED", "UPDATED", "DELETED"]);
 
 export const zConfigAuditActorKind = z.enum(["USER", "SYSTEM", "IMPERSONATED"]);
@@ -630,6 +675,8 @@ export const zConfigAuditEntityType = z.enum([
 	"PRACTICE_USAGE",
 	"PRACTICE_DEFINITION",
 	"PRACTICE_GROUP",
+	"LEARNING_ENTRY",
+	"LEARNING_CATALOG_ENTRY",
 	"CATALOG_PRACTICE",
 	"CATALOG_GROUP",
 	"WORKSPACE_INSTANCE_LLM_BUDGET",
@@ -1017,6 +1064,16 @@ export const zCopyCapability = z.enum(["SUMMARY", "LINE_NOTE", "CONVERSATION", "
 
 export const zCopyEditState = z.enum(["RUNNING", "PARTIAL"]);
 
+/**
+ * Exactly one of option and value when it is answered, and neither otherwise.
+ */
+export const zCorrectAnswer = z.object({
+	optionKey: z.string().optional(),
+	status: zAnswerStatus,
+	total: z.number().optional(),
+	value: z.number().optional(),
+});
+
 export const zCreateCheckMarkRequest = z.object({
 	kind: zCheckMarkKind,
 	reason: z.string(),
@@ -1132,6 +1189,50 @@ export const zDismissRestoreNoticeRequest = z.object({
 	restoredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 });
 
+export const zDisputeAbout = z.enum([
+	"ANSWER",
+	"CRITERION",
+	"COVERAGE",
+	"PERSON",
+	"CLAIM",
+	"EVIDENCE",
+]);
+
+export const zDisputeDecision = z.enum(["CORRECTED", "STANDS", "CRITERION_UNCLEAR", "WITHDRAWN"]);
+
+export const zDispute = z.object({
+	about: zDisputeAbout,
+	author: z.string().optional(),
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	decidedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	decision: zDisputeDecision.optional(),
+	decisionReason: z.string().optional(),
+	id: z.uuid(),
+	own: z.boolean(),
+	reason: z.string().optional(),
+});
+
+/**
+ * The decision about what a reader said. CORRECTED needs what is right instead, and nothing else has it.
+ */
+export const zDisputeDecisionRequest = z.object({
+	answer: zCorrectAnswer.optional(),
+	decision: zDisputeDecision,
+	people: z.array(z.int()).min(0).max(100).optional(),
+	reason: z.string().min(0).max(4000),
+	statement: z.string().min(0).max(255).optional(),
+	withdrawnFindings: z.array(z.uuid()).min(0).max(100).optional(),
+});
+
+/**
+ * What a reader says against one answer or against one version of a finding.
+ */
+export const zDisputeRequest = z.object({
+	about: zDisputeAbout,
+	reason: z.string().min(0).max(4000),
+	target: z.uuid(),
+});
+
 export const zDutyBasis = zClaimBasis.and(
 	z.object({
 		criterionQuote: z.string().optional(),
@@ -1144,6 +1245,14 @@ export const zDutyBasis = zClaimBasis.and(
 		type: z.literal("duty"),
 	}),
 );
+
+export const zEarlierAnswer = z.object({
+	endReason: zAnswerEnd.optional(),
+	optionKey: z.string().optional(),
+	status: zAnswerStatus,
+	total: z.number().optional(),
+	value: z.number().optional(),
+});
 
 export const zEdit = z.object({
 	draftRevision: z.int(),
@@ -1232,6 +1341,8 @@ export const zErasureRequest = z.object({
 	externalCopiesRemoved: z.boolean(),
 	externalCopiesUnconfirmed: z.boolean().optional(),
 });
+
+export const zEvidenceForm = z.enum(["LOCATION", "SEARCH"]);
 
 export const zEvidenceLine = z.object({
 	newLine: z
@@ -1820,7 +1931,13 @@ export const zFigmaReturn = z.object({
 });
 
 export const zFigmaSelection = z.object({
+	files: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
 	id: z.uuid(),
+	name: z.string(),
 	scope: z.string(),
 	workspaceVisible: z.boolean().optional(),
 });
@@ -1869,6 +1986,12 @@ export const zFilingRepositoryCheck = z.enum([
 	"NOT_PUBLIC",
 	"DIFFERENT_OWNER",
 ]);
+
+export const zFindingKind = z.enum(["POSITIVE", "NEGATIVE"]);
+
+export const zFindingSeverity = z.enum(["CRITICAL", "MAJOR", "MINOR"]);
+
+export const zFindingState = z.enum(["ACTIVE", "RESOLVED", "WITHDRAWN"]);
 
 export const zFirstAdminCandidate = z.object({
 	avatarUrl: z.string().optional(),
@@ -2468,6 +2591,13 @@ export const zIncludedRepositories = z.object({
 	results: z.array(zIncludedRepository),
 });
 
+export const zInconclusiveReason = z.enum([
+	"NOT_ENOUGH_EVIDENCE",
+	"EVALUATORS_DISAGREE",
+	"BELOW_THRESHOLD",
+	"REFUSED",
+]);
+
 export const zInstallationApp = z.object({
 	allowed: z.boolean(),
 	clientId: z.string(),
@@ -2583,6 +2713,15 @@ export const zIntegrationNextAction = z.string();
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export const zIntegrationNoActionReason = z.string();
+
+export const zInterpretation = z.enum(["MET", "PARTLY_MET", "NOT_MET"]);
+
+export const zAnswerOption = z.object({
+	description: z.string(),
+	interpretation: zInterpretation.optional(),
+	key: z.string(),
+	label: z.string(),
+});
 
 export const zIntroducedBasis = zClaimBasis.and(
 	z.object({
@@ -2772,16 +2911,217 @@ export const zLatestRelease = z.object({
 	version: z.string(),
 });
 
+export const zLearningCatalogState = z.enum([
+	"RELEASED",
+	"CHANGED_HERE",
+	"RELEASE_WAITING",
+	"OWN",
+	"NO_LONGER_RELEASED",
+]);
+
+/**
+ * The competency that a goal is about
+ */
+export const zLearningGoalCompetency = z.object({
+	key: z.string(),
+	name: z.string(),
+	workspaceSlug: z.string(),
+});
+
 export const zLearningGoalStartedBy = z.enum(["PERSON", "HEPHAESTUS"]);
 
 export const zLearningGoalState = z.enum(["ACTIVE", "REACHED", "ENDED"]);
 
 export const zLearningGoal = z.object({
+	competency: zLearningGoalCompetency.optional(),
 	id: z.uuid(),
 	revision: z.int(),
 	startedBy: zLearningGoalStartedBy,
 	state: zLearningGoalState,
-	words: z.string(),
+	words: z.string().optional(),
+});
+
+export const zLearningKind = z.enum(["COMPETENCY", "PRACTICE"]);
+
+/**
+ * An entry of the catalog as a workspace sees it.
+ */
+export const zCatalogRef = z.object({
+	key: z.string().optional(),
+	keyInUse: z.boolean().optional(),
+	kind: zLearningKind.optional(),
+	name: z.string().optional(),
+	taken: z.boolean().optional(),
+});
+
+/**
+ * An entry of the catalog with what it is about.
+ */
+export const zCatalogItem = z.object({
+	color: z.string().nullable(),
+	icon: z.string().nullable(),
+	key: z.string(),
+	keyInUse: z.boolean(),
+	kind: zLearningKind,
+	material: z.array(zCatalogRef),
+	name: z.string(),
+	summary: z.string(),
+	taken: z.boolean(),
+});
+
+/**
+ * One entry in the list of the instance admins.
+ */
+export const zLearningCatalogItem = z.object({
+	color: z.string().nullable(),
+	icon: z.string().nullable(),
+	key: z.string(),
+	kind: zLearningKind,
+	material: z.array(z.string()),
+	name: z.string(),
+	offered: z.boolean(),
+	state: zLearningCatalogState,
+	summary: z.string(),
+	tag: z.string(),
+});
+
+/**
+ * A drawing of a page. The page shows it with ![description](file-name.svg).
+ */
+export const zLearningPicture = z.object({
+	fileName: z
+		.string()
+		.min(0)
+		.max(128)
+		.regex(/^[a-z0-9-]+\.svg$/),
+	svg: z.string().min(0).max(65536),
+});
+
+/**
+ * The words of an entry. A draft can lack a summary and a page; a published material has both.
+ */
+export const zLearningContent = z.object({
+	name: z.string().min(0).max(128),
+	page: z.string().min(0).max(12000).nullable(),
+	pictures: z.array(zLearningPicture).min(0).max(4),
+	summary: z.string().min(0).max(300),
+});
+
+/**
+ * What the catalog says about one competency or one material.
+ */
+export const zCatalogContent = z.object({
+	color: z.string().min(1).max(32).nullable(),
+	icon: z.string().min(1).max(64).nullable(),
+	material: z
+		.array(
+			z
+				.string()
+				.min(3)
+				.max(64)
+				.regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
+		)
+		.min(0)
+		.max(200),
+	text: zLearningContent,
+});
+
+export const zCreateLearningEntryRequest = z.object({
+	color: z.string().min(1).max(32).nullable(),
+	competencies: z
+		.array(
+			z
+				.string()
+				.min(3)
+				.max(64)
+				.regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
+		)
+		.min(0)
+		.max(200),
+	content: zLearningContent,
+	icon: z.string().min(1).max(64).nullable(),
+	key: z
+		.string()
+		.min(3)
+		.max(64)
+		.regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
+	kind: zLearningKind,
+});
+
+/**
+ * One entry of the catalog with its whole text, and what this release brings.
+ */
+export const zLearningCatalogEntry = z.object({
+	base: zCatalogContent.nullable(),
+	content: zCatalogContent,
+	key: z.string(),
+	kind: zLearningKind,
+	offered: z.boolean(),
+	released: zCatalogContent.nullable(),
+	state: zLearningCatalogState,
+	tag: z.string(),
+});
+
+/**
+ * The two texts that the admin compared.
+ */
+export const zLearningReleaseDecision = z.object({
+	currentVersion: z
+		.int()
+		.gt(0)
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	offeredTag: z.string().min(0).max(64),
+});
+
+export const zLearningState = z.enum(["DRAFT", "ACTIVE", "ARCHIVED"]);
+
+/**
+ * An entry of Learning in the words of its current version, or of its draft if it was never published.
+ */
+export const zLearningRef = z.object({
+	key: z.string().optional(),
+	kind: zLearningKind.optional(),
+	name: z.string().optional(),
+	state: zLearningState.optional(),
+});
+
+export const zCompetency = z.object({
+	color: z.string().nullable(),
+	icon: z.string().nullable(),
+	key: z.string(),
+	material: z.array(zLearningRef),
+	name: z.string(),
+	summary: z.string(),
+});
+
+/**
+ * One entry as people read it: the words of its current version, and the entries that belong to it.
+ */
+export const zLearningEntry = z.object({
+	color: z.string().nullable(),
+	competencies: z.array(zLearningRef),
+	icon: z.string().nullable(),
+	key: z.string(),
+	kind: zLearningKind,
+	material: z.array(zLearningRef),
+	name: z.string(),
+	page: z.string().nullable(),
+	pictures: z.array(zLearningPicture),
+	publishedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	state: zLearningState,
+	summary: z.string(),
+	version: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+export const zLearningMaterial = z.object({
+	competencies: z.array(zLearningRef).optional(),
+	key: z.string().optional(),
+	kind: zLearningKind.optional(),
+	name: z.string().optional(),
+	summary: z.string().optional(),
 });
 
 /**
@@ -3158,6 +3498,8 @@ export const zLoginProviderView = z.object({
 	use: zIdentityProviderUse,
 });
 
+export const zManagedLearningEntryOrigin = z.enum(["OWN", "CATALOG", "CHANGED_HERE"]);
+
 export const zMarkedCommentState = z.enum(["ON_WORK", "TAKEN_BACK"]);
 
 /**
@@ -3317,12 +3659,39 @@ export const zMovePracticeRequest = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
+export const zNamedPractice = z.object({
+	name: z.string(),
+	slug: z.string(),
+});
+
 /**
  * The shared-model budget that a new workspace starts with. It applies only to workspaces created after it is set; each existing workspace keeps its own budget.
  */
 export const zNewWorkspaceBudget = z.object({
 	choice: zLlmBudgetChoice,
 	monthlyBudgetUsd: z.number().optional(),
+});
+
+export const zNotCheckedReason = z.enum([
+	"NOT_SELECTED",
+	"TOO_LARGE",
+	"UNREADABLE",
+	"NO_ACCESS",
+	"LIMIT",
+	"FAILED",
+	"CORRECTION_STANDS",
+	"NOT_REVIEWED",
+]);
+
+/**
+ * How many subjects have no answer, by reason. A reason that would tell something about a person is NOT_REVIEWED.
+ */
+export const zNotChecked = z.object({
+	count: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	reason: zNotCheckedReason,
 });
 
 export const zNotificationPreferences = z.object({
@@ -4674,6 +5043,13 @@ export const zPublicUsage = z.object({
  */
 export const zPublicUsagePolicy = z.object({
 	allowed: z.boolean(),
+});
+
+export const zPublishLearningDraftRequest = z.object({
+	expectedRevision: z
+		.int()
+		.gt(0)
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
 /**
@@ -6244,10 +6620,26 @@ export const zSaveFeedbackPreference = z.object({
 	words: z.string().min(1),
 });
 
+export const zSaveLearningCatalogEntryRequest = z.object({
+	content: zCatalogContent,
+	kind: zLearningKind,
+	tag: z.string().min(1).max(64).nullable(),
+});
+
+export const zSaveLearningDraftRequest = z.object({
+	content: zLearningContent,
+	expectedRevision: z
+		.int()
+		.gt(0)
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
+});
+
 export const zSaveLearningGoal = z.object({
+	competency: z.string().min(0).max(64).optional(),
 	revision: z.int(),
 	state: zLearningGoalState,
-	words: z.string().min(1),
+	words: z.string().optional(),
 });
 
 export const zSaveOwnNote = z.object({
@@ -6300,6 +6692,11 @@ export const zSessionView = z.object({
 	userAgent: z.string().optional(),
 });
 
+export const zSetCatalogOfferedRequest = z.object({
+	offered: z.boolean(),
+	tag: z.string().min(0).max(64),
+});
+
 export const zSetCatalogStatusRequest = z.object({
 	excluded: z.boolean(),
 });
@@ -6307,6 +6704,10 @@ export const zSetCatalogStatusRequest = z.object({
 export const zSetFeedbackModeRequest = z.object({
 	feedbackMode: zFeedbackMode.nullable(),
 	workCopyEnabled: z.boolean().nullish(),
+});
+
+export const zSetLearningStateRequest = z.object({
+	state: zLearningState,
 });
 
 export const zSetMentoringPlanAudienceRequest = z.object({
@@ -6394,6 +6795,58 @@ export const zSharedWorkflowTarget = z.object({
 		.regex(
 			/^(?!(?:checks|definition-options|feedback|feedback-modes|items|practice-script-needs|releases|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\s\S])/,
 		),
+});
+
+/**
+ * A drawing of a text that an admin reads before a decision.
+ */
+export const zShownPicture = z.object({
+	digest: z.string().optional(),
+	fileName: z.string().optional(),
+	svg: z.string().optional(),
+});
+
+/**
+ * The whole text of an entry, as an admin reads it before people do.
+ */
+export const zShownText = z.object({
+	name: z.string(),
+	page: z.string().nullable(),
+	pictures: z.array(zShownPicture),
+	summary: z.string(),
+});
+
+/**
+ * The catalog has other words for an entry than those that the workspace last took or declined.
+ */
+export const zLearningRelease = z.object({
+	base: zShownText.optional(),
+	changedHere: z.boolean().optional(),
+	current: zShownText.optional(),
+	currentVersion: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	hasDraft: z.boolean().optional(),
+	key: z.string().optional(),
+	kind: zLearningKind.optional(),
+	offered: zShownText.optional(),
+	offeredTag: z.string().optional(),
+});
+
+/**
+ * An entry of the catalog with its whole text. An admin reads it before people do.
+ */
+export const zOfferedLearning = z.object({
+	color: z.string().nullable(),
+	icon: z.string().nullable(),
+	key: z.string(),
+	keyInUse: z.boolean(),
+	kind: zLearningKind,
+	material: z.array(zCatalogRef),
+	taken: z.boolean(),
+	text: zShownText,
 });
 
 /**
@@ -6801,12 +7254,19 @@ export const zSyncResourceCount = z.object({
 		"commits",
 		"messages",
 		"documents",
+		"files",
 	]),
 	label: z.string(),
 	lastSyncedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 });
 
-export const zSyncResourceStateType = z.enum(["REPOSITORY", "CHANNEL", "COLLECTION"]);
+export const zSyncResourceStateType = z.enum([
+	"REPOSITORY",
+	"CHANNEL",
+	"COLLECTION",
+	"FILE",
+	"FOLDER",
+]);
 
 export const zTarget = z.object({
 	id: z.int(),
@@ -7292,6 +7752,11 @@ export const zUpdateApp = z.object({
 	enabled: z.boolean().optional(),
 	optionalScopes: z.array(z.string().min(0).max(128)).min(0).max(12).optional(),
 	version: z.int(),
+});
+
+export const zUpdateCompetencyLookRequest = z.object({
+	color: z.string().min(1).max(32).nullable(),
+	icon: z.string().min(1).max(64).nullable(),
 });
 
 /**
@@ -8643,6 +9108,69 @@ export const zFeedbackDecision = z.object({
 	reasonCode: zFeedbackDecisionReason.nullable(),
 });
 
+export const zLearningDraft = z.object({
+	name: z.string(),
+	page: z.string().nullable(),
+	pictures: z.array(zLearningPicture),
+	revision: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	summary: z.string(),
+	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	updatedBy: zAccountRef.nullable(),
+});
+
+export const zLearningDraftInfo = z.object({
+	revision: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	updatedBy: zAccountRef.nullable(),
+});
+
+/**
+ * A published version. It stays as it is, also after a newer one.
+ */
+export const zLearningVersion = z.object({
+	createdBy: zAccountRef.nullable(),
+	current: z.boolean(),
+	fromCatalog: z.boolean(),
+	name: z.string(),
+	number: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	page: z.string().nullable(),
+	pictures: z.array(zLearningPicture),
+	publishedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	sourceCommit: z.string().nullable(),
+	summary: z.string(),
+});
+
+/**
+ * One entry in any state, as an admin works on it.
+ */
+export const zManagedLearningEntry = z.object({
+	color: z.string().nullable(),
+	competencies: z.array(zLearningRef),
+	draft: zLearningDraftInfo.nullable(),
+	icon: z.string().nullable(),
+	key: z.string(),
+	kind: zLearningKind,
+	material: z.array(zLearningRef),
+	name: z.string(),
+	origin: zManagedLearningEntryOrigin,
+	position: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
+	releaseOffered: z.boolean(),
+	state: zLearningState,
+});
+
 /**
  * One active MCP client grant of a workspace, as its admins see it (ADR 0110).
  */
@@ -9551,7 +10079,7 @@ export const zStagedCard = z.object({
 });
 
 /**
- * One synced resource (repository / channel / collection) — unified read-model row
+ * One synced resource (repository / channel / collection / file / folder) — unified read-model row
  */
 export const zSyncResourceState = z.object({
 	backfillCompletedThrough: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
@@ -9563,7 +10091,7 @@ export const zSyncResourceState = z.object({
 	counts: z.array(zSyncResourceCount),
 	externalId: z.string(),
 	freshness: zSyncFreshness,
-	id: z.int(),
+	id: z.string(),
 	itemCount: z.int().optional(),
 	lastError: z.string().optional(),
 	lastSyncedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
@@ -10018,6 +10546,104 @@ export const zWorkEvent = z.object({
 	label: z.string(),
 	practiceEvent: z.string().optional(),
 	versionScheme: zItemVersionScheme,
+});
+
+/**
+ * A place without its words is in work that the reader cannot open now, or its words were erased.
+ */
+export const zWorkEvidence = z.object({
+	endLine: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	kind: zEvidenceForm,
+	open: z.boolean(),
+	partKey: z.string().optional(),
+	partType: z.string().optional(),
+	quote: z.string().optional(),
+	searchedCount: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	searchedFor: z.string().optional(),
+	startLine: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	url: z.string().optional(),
+});
+
+/**
+ * One answer about one piece of work. Exactly one of option and value is set when it is answered.
+ */
+export const zRecordedCheck = z.object({
+	before: zEarlierAnswer.optional(),
+	disputes: z.array(zDispute),
+	endReason: zAnswerEnd.optional(),
+	endedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	evidence: z.array(zWorkEvidence),
+	explanation: z.string().optional(),
+	fromPerson: z.boolean(),
+	id: z.uuid(),
+	inconclusiveReason: zInconclusiveReason.optional(),
+	optionKey: z.string().optional(),
+	partKey: z.string().optional(),
+	partType: z.string().optional(),
+	people: z.array(zConcernedPerson),
+	recordedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	requirement: z.string().optional(),
+	status: zAnswerStatus,
+	total: z.number().optional(),
+	value: z.number().optional(),
+});
+
+/**
+ * One question of the workflow version that the review used, with its words at that time.
+ */
+export const zAskedCriterion = z.object({
+	appliesWhen: z.string().optional(),
+	checks: z.array(zRecordedCheck),
+	complete: z.boolean(),
+	expectation: z.string().optional(),
+	form: zAnswerForm,
+	key: z.string(),
+	notChecked: z.array(zNotChecked),
+	options: z.array(zAnswerOption),
+	question: z.string(),
+	responsibleRole: z.string().optional(),
+	subjectType: z.string().optional(),
+	unit: z.string().optional(),
+});
+
+/**
+ * A conclusion about the work. It can explain answers of this review, and it can stand alone.
+ */
+export const zWorkFinding = z.object({
+	basis: z.array(zNamedPractice),
+	disputes: z.array(zDispute),
+	evidence: z.array(zWorkEvidence),
+	explains: z.array(z.uuid()),
+	explanation: z.string().optional(),
+	id: z.uuid(),
+	kind: zFindingKind,
+	learning: z.array(zNamedPractice),
+	partKey: z.string().optional(),
+	partType: z.string().optional(),
+	severity: zFindingSeverity.optional(),
+	state: zFindingState,
+	statement: z.string(),
+	versionId: z.uuid(),
+});
+
+/**
+ * The questions of a review with their answers, and the findings of the review
+ */
+export const zReviewAnswers = z.object({
+	criteria: z.array(zAskedCriterion),
+	findings: z.array(zWorkFinding),
 });
 
 /**

@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.learning.catalog;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.learning.catalog.dto.AcceptCatalogPracticeReleaseRequestDTO;
 import de.tum.cit.aet.hephaestus.learning.catalog.dto.CatalogGroupInputDTO;
 import de.tum.cit.aet.hephaestus.learning.catalog.dto.CatalogGroupUpdateDTO;
@@ -558,7 +558,7 @@ class CatalogAdminControllerIntegrationTest extends AbstractWorkspaceIntegration
     void shouldDeriveStableCodesForAuthoredReasonsAndLimitsWithoutChangingRecordedCodes() {
         persistUser("admin");
         String slug = "limit-" + UUID.randomUUID();
-        var body = (ObjectNode) mapper.valueToTree(new CatalogPracticeInputDTO(
+        ObjectNode body = mapper.valueToTree(new CatalogPracticeInputDTO(
                 slug,
                 new CatalogPracticeUpdateDTO(
                         "change", null, DefinitionTestFixtures.authoring(DefinitionTestFixtures.definition()), 0)));

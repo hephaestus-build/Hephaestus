@@ -17,9 +17,9 @@ import org.springframework.transaction.annotation.Transactional;
 interface SessionRecordRepository extends JpaRepository<SessionRecord, String> {
     /** The items of both times together. An empty {@code items} names every item, as null does in the row. */
     String ITEMS = """
-            CASE WHEN copies_gone_from IS NULL THEN NULLIF(CAST(:items AS bigint[]), '{}')
-                WHEN copies_gone_items IS NULL OR cardinality(CAST(:items AS bigint[])) = 0 THEN NULL
-                ELSE ARRAY(SELECT DISTINCT unnest(copies_gone_items || CAST(:items AS bigint[])) ORDER BY 1) END
+            CASE WHEN copies_gone_from IS NULL THEN NULLIF(CAST(:items AS text[]), '{}')
+                WHEN copies_gone_items IS NULL OR cardinality(CAST(:items AS text[])) = 0 THEN NULL
+                ELSE ARRAY(SELECT DISTINCT unnest(copies_gone_items || CAST(:items AS text[])) ORDER BY 1) END
             """;
 
     /** Records the session before its first event leaves. A repetition changes nothing. */
@@ -115,7 +115,7 @@ interface SessionRecordRepository extends JpaRepository<SessionRecord, String> {
             @Param("addresses") String[] addresses,
             @Param("from") Instant from,
             @Param("to") Instant to,
-            @Param("items") Long[] items);
+            @Param("items") String[] items);
 
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
@@ -130,7 +130,7 @@ interface SessionRecordRepository extends JpaRepository<SessionRecord, String> {
             @Param("address") String address,
             @Param("from") Instant from,
             @Param("to") Instant to,
-            @Param("items") Long[] items);
+            @Param("items") String[] items);
 
     /** The session has ended what it copied in this time. A longer time that came meanwhile stays. */
     @Transactional(propagation = Propagation.MANDATORY)
@@ -138,14 +138,14 @@ interface SessionRecordRepository extends JpaRepository<SessionRecord, String> {
     @Query(value = """
             UPDATE session SET copies_gone_from = NULL, copies_gone_to = NULL, copies_gone_items = NULL
             WHERE workspace_id = :workspaceId AND address = :address AND copies_gone_from = :from AND copies_gone_to = :to
-                AND copies_gone_items IS NOT DISTINCT FROM NULLIF(CAST(:items AS bigint[]), '{}')
+                AND copies_gone_items IS NOT DISTINCT FROM NULLIF(CAST(:items AS text[]), '{}')
             """, nativeQuery = true)
     void confirmCopies(
             @Param("workspaceId") long workspaceId,
             @Param("address") String address,
             @Param("from") Instant from,
             @Param("to") Instant to,
-            @Param("items") Long[] items);
+            @Param("items") String[] items);
 
     /** What the sessions of this person must still end, as one text. It is another text after each change. */
     @WorkspaceAgnostic("The owner row policy scopes the sessions to their person, in every workspace")

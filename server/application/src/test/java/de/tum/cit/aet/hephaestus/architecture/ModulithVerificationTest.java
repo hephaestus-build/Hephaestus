@@ -14,6 +14,9 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackCal
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.connection.SlackBotTokenRevocationService;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.connection.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.credential.SlackGrants;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -32,6 +35,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.modulith.ApplicationModule;
 import org.springframework.modulith.core.ApplicationModuleDependency;
 import org.springframework.modulith.core.ApplicationModules;
+import org.springframework.modulith.docs.Documenter;
 
 @Tag("architecture")
 class ModulithVerificationTest {
@@ -62,6 +66,23 @@ class ModulithVerificationTest {
     @Test
     void modulesAreCycleFreeAndRespectNamedInterfaces() {
         verify();
+        new Documenter(MODULES, Documenter.Options.defaults().withOutputFolder("build/spring-modulith-docs"))
+                .writeDocumentation();
+    }
+
+    @Test
+    void shouldDescribeEveryModuleInTheContextMapTable() throws IOException {
+        var documented = Files.readAllLines(Path.of("../../docs/contributor/system-design.mdx")).stream()
+                .dropWhile(line -> !line.equals("### Context map"))
+                .dropWhile(line -> !line.startsWith("| Module |"))
+                .skip(2)
+                .takeWhile(line -> line.startsWith("|"))
+                .map(line -> line.split("\\|", 3)[1].strip())
+                .toList();
+        var modules = MODULES.stream()
+                .map(module -> "`" + module.getIdentifier() + "`")
+                .toList();
+        assertThat(documented).doesNotHaveDuplicates().containsExactlyInAnyOrderElementsOf(modules);
     }
 
     @Test
@@ -129,11 +150,13 @@ class ModulithVerificationTest {
 
     /**
      * Verification refuses a code dependency that a module does not declare. This rule refuses the declaration itself
-     * when it points up the layers of the mentoring modules.
+     * when the server module order forbids it.
      */
     @Test
-    void shouldDeclareNoDependencyUpTheMentoringLayers() {
-        assertThat(layerViolations(declaredDependencies())).isEmpty();
+    void shouldDeclareOnlyDependenciesAllowedByTheModuleOrder() throws IOException {
+        var declared = declaredDependencies();
+        assertThat(ServerParts.read().allowed().keySet()).containsExactlyInAnyOrderElementsOf(declared.keySet());
+        assertThat(layerViolations(declared)).isEmpty();
     }
 
     /**
@@ -171,7 +194,6 @@ class ModulithVerificationTest {
     void shouldNameOnlyModulesThatExistAsMentoringLayers() {
         var modules = declaredDependencies().keySet();
         assertThat(missing(MentoringModules.LAYERS, modules)).isEmpty();
-        assertThat(missing(List.of(MentoringModules.INSTANCE), modules)).isEmpty();
         assertThat(missing(List.of("operations"), Set.of("mentoring")))
                 .as("a renamed module is reported")
                 .containsExactly("operations");
@@ -182,33 +204,35 @@ class ModulithVerificationTest {
     }
 
     @Test
-    void shouldRefuseADependencyOfAnOwnerBelowTheMentorOnIt() {
+    void shouldRefuseADependencyOfAnOwnerBelowTheMentorOnIt() throws IOException {
         assertThat(layerViolations(Map.of(
-                        "connections",
+                        "accounts",
                         List.of("mentoring::spi"),
-                        "work",
+                        "context",
                         List.of("mentoring::spi"),
                         "mentoring",
-                        List.of("work"))))
-                .containsExactlyInAnyOrder("connections -> mentoring::spi", "work -> mentoring::spi");
+                        List.of("context"))))
+                .containsExactlyInAnyOrder("accounts -> mentoring::spi", "context -> mentoring::spi");
     }
 
     @Test
-    void shouldRefuseADependencyOfPracticesOnMentoring() {
-        assertThat(layerViolations(Map.of("practices", List.of("platform", "mentoring::spi"))))
-                .containsExactly("practices -> mentoring::spi");
+    void shouldRefuseADependencyOfLearningOnMentoring() throws IOException {
+        assertThat(layerViolations(Map.of("learning", List.of("platform", "mentoring::spi"))))
+                .containsExactly("learning -> mentoring::spi");
         assertThat(layerViolations(Map.of("mentoring", List.of("ai::spi", "reviews::spi"))))
                 .isEmpty();
     }
 
     @Test
-    void shouldLetInstanceDependOnTheMentorAndRefuseTheReverse() {
+    void shouldLetOperationsAndEvaluationDependOnTheMentorAndRefuseTheReverse() throws IOException {
         assertThat(layerViolations(Map.of(
                         "mentoring",
-                        List.of("platform", "operations::spi"),
+                        List.of("platform", "operations::spi", "evaluation::release"),
+                        "evaluation",
+                        List.of("mentoring::contract"),
                         "operations",
                         List.of("mentoring::contract"))))
-                .containsExactly("mentoring -> operations::spi");
+                .containsExactlyInAnyOrder("mentoring -> operations::spi", "mentoring -> evaluation::release");
         assertThat(layerViolations(Map.of("mentoring", List.of("ai::spi"), "ai", List.of("mentoring::spi"))))
                 .containsExactly("ai -> mentoring::spi");
     }
@@ -246,10 +270,11 @@ class ModulithVerificationTest {
         return named < 0 ? dependency : dependency.substring(0, named);
     }
 
-    private static List<String> layerViolations(Map<String, List<String>> declared) {
+    private static List<String> layerViolations(Map<String, List<String>> declared) throws IOException {
+        var allowed = ServerParts.read().allowed();
         var violations = new ArrayList<String>();
         declared.forEach((module, dependencies) -> dependencies.stream()
-                .filter(dependency -> !MentoringModules.mayDependOn(module, moduleOf(dependency)))
+                .filter(dependency -> !allowed.getOrDefault(module, Set.of()).contains(moduleOf(dependency)))
                 .forEach(dependency -> violations.add(module + " -> " + dependency)));
         return violations;
     }

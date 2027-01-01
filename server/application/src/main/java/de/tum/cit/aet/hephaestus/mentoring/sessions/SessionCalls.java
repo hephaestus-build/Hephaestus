@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.sessions;
 
-import de.tum.cit.aet.hephaestus.ai.run.model.ModelRoute;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ItemParts.Told;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkReads;
 import de.tum.cit.aet.hephaestus.context.evidence.WorkTools;

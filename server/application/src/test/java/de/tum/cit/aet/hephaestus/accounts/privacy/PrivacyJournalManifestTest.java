@@ -265,6 +265,48 @@ class PrivacyJournalManifestTest {
     }
 
     @Test
+    void shouldAcceptOnlyDistinctCopyDigestsWithAnAdministratorDecision() {
+        String digest = "a".repeat(64);
+        Map<String, Object> refs = Map.of(
+                "identities",
+                List.of(),
+                "accountId",
+                7L,
+                "externalCopiesRemoved",
+                false,
+                "externalCopiesUnconfirmed",
+                true,
+                "copyDigests",
+                List.of(digest));
+        assertThat(readBack(PrivacyJournalKind.PERSON_ERASED, refs)).isEqualTo(refs);
+        for (var digests : List.of(List.of(), List.of("locator"), List.of(digest, digest)))
+            assertThatThrownBy(() -> PrivacyJournalReferences.validate(
+                            PrivacyJournalKind.PERSON_ERASED,
+                            Map.of(
+                                    "identities",
+                                    List.of(),
+                                    "accountId",
+                                    7L,
+                                    "externalCopiesRemoved",
+                                    true,
+                                    "copyDigests",
+                                    digests)))
+                    .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> PrivacyJournalReferences.validate(
+                        PrivacyJournalKind.PERSON_ERASED,
+                        Map.of(
+                                "identities",
+                                List.of(),
+                                "accountId",
+                                7L,
+                                "externalCopiesRemoved",
+                                false,
+                                "copyDigests",
+                                List.of(digest))))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void shouldRefuseAnErasureWithNoAccountOrNativeIdentity() {
         assertThatThrownBy(() -> PrivacyJournalReferences.validate(
                         PrivacyJournalKind.PERSON_ERASED,

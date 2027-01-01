@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain;
 
-import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
+import de.tum.cit.aet.hephaestus.platform.telemetry.logging.StructuredLogKeys;
 import java.time.Duration;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;

@@ -443,6 +443,7 @@ Hephaestus keeps these records where they apply.
 - The minimal identity keys that stop it from processing those identities again.
 - Your login, if it names a workspace on your own GitHub or GitLab account. Nobody else can then take that name.
 - The Outline documents that you wrote or edited with your team. They are your team’s work. Hephaestus removes you as their author, editor and collaborator. The text stays as your team wrote it.
+- What other people wrote in their own conversations with Hephaestus. It can stay until they delete it, even if it names or quotes you. Hephaestus also deletes its own answers there that may have used your work. An answer that rests only on their message can stay too.
 
 ### What happens to copies on other services?
 
@@ -452,7 +453,10 @@ Hephaestus tries to delete its answers in your Slack direct messages.
 It also tries to delete answers it can identify that showed feedback about you to someone else.
 An operator follows up by hand if Slack refuses deletion or Hephaestus cannot confirm every copy.
 
-Removal of feedback that Hephaestus posted on GitHub or GitLab is a separate operator step, with no guarantee of success.
+Hephaestus also tries to delete comments that it posted on someone else's shared work. It does this when a comment shows your words or may have used your work.
+An operator follows up by hand if the tool refuses or Hephaestus cannot confirm the removal.
+
+Removal of feedback about you that Hephaestus posted on GitHub or GitLab is a separate operator step, with no guarantee of success.
 Sometimes Hephaestus cannot check whether a comment was posted, for example after the app was removed.
 The operator can then finish the erasure, and that comment can still be on the work.
 

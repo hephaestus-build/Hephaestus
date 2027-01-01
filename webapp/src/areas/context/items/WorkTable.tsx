@@ -6,7 +6,7 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from "@/components/ui/collapsible";
 import { InlineLink } from "@/components/ui/inline-link";
-import { SegmentedLink, SegmentedLinks } from "@/components/ui/segmented-control";
+import { SegmentedLink, SegmentedLinks } from "@/components/ui/segmented-links";
 import {
 	Table,
 	TableHeader,

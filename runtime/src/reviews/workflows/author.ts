@@ -11,15 +11,18 @@ import {
 	parseAnswer,
 	quote,
 	pinnedRead,
+	questions,
 } from "#src/platform/runtime/schema.ts";
 import { design } from "#src/reviews/runs/design.ts";
 import type { Kit, ReadName, Branch, Reason } from "#src/reviews/workflows/contract/kit.ts";
+import { checksOf, refs } from "./author-checks.ts";
 import workflow from "./workflow.js";
 
 const fallback = (value: unknown) => reason.safeParse(value).data ?? "WORKFLOW_FAILED";
 
 const payload = z.strictObject({
 	targets: z.array(targetSchema),
+	questions: questions.optional(),
 	pin,
 	cause,
 	question: question.optional(),
@@ -178,10 +181,7 @@ export class Author extends WorkerEntrypoint {
 							prompt,
 							schema: schema.jsonSchema,
 							target: target?.id,
-							evidence: (evidence ?? []).map((r) => ({
-								receipt: r.receipt.id,
-								pages: r.pages.map(({ id, from, to }) => ({ id, from, to })),
-							})),
+							evidence: refs(evidence),
 							focus,
 							tools,
 							continues,
@@ -214,8 +214,17 @@ export class Author extends WorkerEntrypoint {
 			waitFor: async (name, event) =>
 				named(name, async () => signal.parse(await call("wait", { event }))),
 		};
+		const checks = checksOf({
+			criteria: context.questions?.criteria ?? [],
+			reads: context.questions?.reads ?? [],
+			names: context.questions?.names ?? {},
+			earlier: context.questions?.earlier ?? [],
+			item: context.pin.work,
+			call,
+			named,
+		});
 		try {
-			const result = await workflow(kit, context.input);
+			const result = await workflow({ ...kit, ...checks }, context.input);
 			await Promise.all(logs);
 			return { output: JSON.stringify(result) };
 		} catch (error) {

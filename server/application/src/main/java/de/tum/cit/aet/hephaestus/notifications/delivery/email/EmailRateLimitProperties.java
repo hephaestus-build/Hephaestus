@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.notifications.delivery.email;
 
-import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketLimit;
+import de.tum.cit.aet.hephaestus.platform.web.ratelimit.BucketLimit;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;

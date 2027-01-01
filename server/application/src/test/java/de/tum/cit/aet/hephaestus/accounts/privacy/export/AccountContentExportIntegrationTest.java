@@ -99,6 +99,18 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
                 INSERT INTO learning_goal(id,account_id,words,started_by,state,revision,created_at)
                 VALUES (?,?,'Write tests first','PERSON','ACTIVE',1,now())
                 """, UUID.randomUUID(), account);
+        owner.update("""
+                WITH entry AS (
+                    INSERT INTO learning_entry(workspace_id,kind,key,state,current_version_id)
+                    VALUES (?,'COMPETENCY','testing','ACTIVE',
+                            nextval(pg_get_serial_sequence('learning_entry_version','id')))
+                    RETURNING id,workspace_id,current_version_id),
+                version AS (
+                    INSERT INTO learning_entry_version(id,workspace_id,learning_entry_id,number,name,summary,published_at)
+                    SELECT current_version_id,workspace_id,id,1,'Testing','What people learn.',now() FROM entry)
+                INSERT INTO learning_goal(id,account_id,workspace_id,competency_id,started_by,state,created_at)
+                SELECT ?,?,workspace_id,id,'PERSON','REACHED',now()+interval '1 second' FROM entry
+                """, workspace, UUID.randomUUID(), account);
         WorkspaceTestFixtures.inWorkspace(
                 jdbcTemplate,
                 workspace,
@@ -139,8 +151,12 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
                 connection);
         var file = export(account);
         assertThat(file.path("profile").path("goals"))
-                .singleElement()
-                .satisfies(goal -> assertThat(goal.path("words").asString()).isEqualTo("Write tests first"));
+                .satisfiesExactly(
+                        goal -> assertThat(goal.path("words").asString()).isEqualTo("Write tests first"), goal -> {
+                            assertThat(goal.path("state").asString()).isEqualTo("REACHED");
+                            assertThat(goal.path("competency").path("name").asString())
+                                    .isEqualTo("Testing");
+                        });
         assertThat(file.path("slackDirectMessages")).singleElement().satisfies(grant -> {
             assertThat(grant.has("grantedAt")).isTrue();
             assertThat(grant.has("revokedAt")).isFalse();

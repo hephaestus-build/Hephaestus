@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.notifications.delivery.email;
 
-import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketLimit;
-import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketResolver;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.ratelimit.BucketLimit;
+import de.tum.cit.aet.hephaestus.platform.web.ratelimit.BucketResolver;
 import java.time.Duration;
 import java.util.Optional;
 import org.slf4j.Logger;

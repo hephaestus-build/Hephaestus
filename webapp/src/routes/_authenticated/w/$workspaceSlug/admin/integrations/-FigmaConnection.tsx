@@ -12,6 +12,7 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type { IntegrationCatalogEntry, SelectFigmaFiles } from "@/api/types.gen";
 import { connectionName } from "@/areas/context/connections/admin/integrations/connection-name";
+import type { IncludeFilesDialogProps } from "@/areas/context/connections/admin/integrations/figma/IncludeFilesDialog";
 import {
 	FIGMA_HEADING_ID,
 	type WorkspaceFigmaAccessProps,
@@ -23,7 +24,6 @@ import {
 import { disconnectTargetOf } from "@/areas/context/connections/lib/disconnect-target";
 import { selectedConnection } from "@/areas/context/connections/lib/live-connection";
 import { toolSource } from "@/domain/integrations/tools";
-import type { SelectionCheck } from "@/integrations/figma/components/FileSelection";
 import { problemDetailOf, stepUpChallengeOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 import {
@@ -91,7 +91,7 @@ function useFigmaFiles(
 		onError: (error) =>
 			toast.error("Couldn’t remove the selection", { description: problemDetailOf(error) }),
 	});
-	function checked(): SelectionCheck {
+	function checked(): IncludeFilesDialogProps["check"] {
 		if (check.isFetching) {
 			return { status: "checking" };
 		}

@@ -5,14 +5,14 @@ import static de.tum.cit.aet.hephaestus.accounts.sessions.clientsession.ClientSi
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.AccountPurger;
-import de.tum.cit.aet.hephaestus.accounts.auth.AccountService;
-import de.tum.cit.aet.hephaestus.accounts.auth.AuthSessionService;
-import de.tum.cit.aet.hephaestus.accounts.auth.SessionRevocation;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountFeature;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountFeatureRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.account.auth.AccountService;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountFeature;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountFeatureRepository;
+import de.tum.cit.aet.hephaestus.accounts.account.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.auth.AccountPurger;
+import de.tum.cit.aet.hephaestus.accounts.sessions.auth.AuthSessionService;
+import de.tum.cit.aet.hephaestus.accounts.sessions.auth.SessionRevocation;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.TokenConstraints;

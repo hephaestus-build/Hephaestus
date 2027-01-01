@@ -12,6 +12,10 @@ public interface PersonDataCatalog {
         List<ProviderTable> providerTables();
     }
 
+    interface StudyStores extends PersonDataCatalog {
+        void eraseAccount(long accountId);
+    }
+
     interface ConnectionStores extends PersonDataCatalog {}
 
     interface WorkStores extends PersonDataCatalog {}

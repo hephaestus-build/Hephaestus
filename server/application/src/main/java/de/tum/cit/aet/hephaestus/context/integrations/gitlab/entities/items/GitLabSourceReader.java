@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations.Access;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations.Entry;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceOperations.Section;
 import de.tum.cit.aet.hephaestus.context.entities.items.integrations.scm.ChangeSections;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.capture.PullRequestContentSource;
@@ -12,9 +15,6 @@ import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceOperationManifest;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceOperationManifest.Proof;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.SourceOperationManifest.Standing;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceOperations.Access;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceOperations.Entry;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceOperations.Section;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.ArrayList;
 import java.util.List;

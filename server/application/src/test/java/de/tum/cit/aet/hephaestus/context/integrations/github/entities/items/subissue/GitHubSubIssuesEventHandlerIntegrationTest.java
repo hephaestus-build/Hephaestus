@@ -197,7 +197,11 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
         GitHubSubIssuesEventDTO event = loadPayload("sub_issues.sub_issue_removed");
         var summary = required(event.parentIssue().subIssuesSummary());
         var workspace = monitoredWorkspace();
-        handleIn(workspaceId, handler, event);
+        ObjectNode earlier = (ObjectNode) objectMapper.readTree(json("sub_issues.sub_issue_removed"));
+        ((ObjectNode) earlier.required("parent_issue").required("sub_issues_summary"))
+                .put("total", summary.total() + 3)
+                .put("completed", summary.completed() + 1);
+        handleIn(workspaceId, handler, objectMapper.treeToValue(earlier, GitHubSubIssuesEventDTO.class));
         var parent = issueRepository
                 .findByRepositoryIdAndNumber(
                         testRepository.getId(), event.parentIssue().number())
@@ -207,9 +211,8 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
                         testRepository.getId(), event.subIssue().number())
                 .orElseThrow();
         assertThat(StoredWorkFixtures.parentId(workspaceId, child.getId())).isEmpty();
-        parent.setSubIssuesTotal(summary.total() + 3);
-        parent.setSubIssuesCompleted(summary.completed() + 1);
-        issueRepository.saveAndFlush(parent);
+        assertThat(parent.getSubIssuesTotal()).isEqualTo(summary.total() + 3);
+        assertThat(parent.getSubIssuesCompleted()).isEqualTo(summary.completed() + 1);
         var initial = parentOccasions(workspace, parent);
 
         handleIn(workspaceId, handler, event);

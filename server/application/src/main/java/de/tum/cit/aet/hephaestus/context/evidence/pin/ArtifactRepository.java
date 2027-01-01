@@ -52,6 +52,12 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
         String getRequestKey();
     }
 
+    interface WorkRow {
+        long getItemId();
+
+        Instant getSince();
+    }
+
     interface SourceRow {
         UUID getArtifactId();
 
@@ -76,21 +82,27 @@ interface ArtifactRepository extends Repository<Artifact, Artifact.Key> {
 
     /** What {@link RecordedScmWork} does not know. No look at a document was before Hephaestus stored it. */
     @NativeQuery("""
-            SELECT min(first) FROM (
-                SELECT min(i.created_at) AS first FROM item i
+            SELECT work.item AS itemId, min(work.first) AS since FROM (
+                SELECT i.id AS item, i.created_at AS first FROM item i
                 WHERE i.workspace_id=:workspaceId AND i.id=ANY(CAST(:documents AS bigint[]))
-                UNION ALL SELECT min(e.recorded_at) FROM item_event e
+                UNION ALL SELECT e.item_id, e.recorded_at FROM item_event e
                 WHERE e.workspace_id=:workspaceId AND e.actor_user_id=ANY(CAST(:users AS bigint[]))
-                UNION ALL SELECT min(v.captured_at) FROM captured_version v
+                UNION ALL SELECT i.id, v.captured_at FROM captured_version v
+                    JOIN item i ON i.workspace_id=v.workspace_id AND i.submission_id=v.work_id
                 WHERE v.workspace_id=:workspaceId AND v.account_id=:account
-                UNION ALL SELECT min(a.created_at) FROM artifact a
-                WHERE a.workspace_id=:workspaceId AND EXISTS (SELECT 1 FROM artifact_dependency d
+                UNION ALL SELECT shown.item, a.created_at FROM artifact a
+                    CROSS JOIN LATERAL (
+                        SELECT r.item_id AS item FROM review r WHERE r.workspace_id=a.workspace_id AND r.id=a.review_id
+                        UNION SELECT CAST(f.address->'address'->>'item' AS bigint) FROM artifact_reference f
+                        WHERE f.workspace_id=a.workspace_id AND f.artifact_id=a.id
+                          AND jsonb_typeof(f.address->'address')='object') shown
+                WHERE a.workspace_id=:workspaceId AND shown.item IS NOT NULL
+                  AND EXISTS (SELECT 1 FROM artifact_dependency d
                     WHERE d.workspace_id=a.workspace_id AND d.artifact_id=a.id
                       AND (d.account_id=:account OR d.source_key=ANY(CAST(:writers AS text[]))))
-            ) work
+            ) work GROUP BY work.item
             """)
-    Optional<Instant> firstWork(
-            long workspaceId, @Nullable Long account, Long[] users, Long[] documents, String[] writers);
+    List<WorkRow> work(long workspaceId, @Nullable Long account, Long[] users, Long[] documents, String[] writers);
 
     String FIELDS = """
             SELECT a.id,a.request_key AS requestKey,a.expires_at AS expiresAt,a.state,a.object_version AS objectVersion,

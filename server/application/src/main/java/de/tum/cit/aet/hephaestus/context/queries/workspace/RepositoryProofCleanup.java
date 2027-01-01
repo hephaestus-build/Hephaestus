@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.context.queries.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.access.spi.ToolRepositoryAccess;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionAccessRestoredEvent;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionProblemChangedEvent;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ToolRepositoryAccess;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;

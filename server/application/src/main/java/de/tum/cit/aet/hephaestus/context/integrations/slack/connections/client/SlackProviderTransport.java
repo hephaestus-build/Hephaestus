@@ -19,8 +19,8 @@ import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackCal
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackRequests;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackRequests.Result;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.SlackRequests.Write;
-import de.tum.cit.aet.hephaestus.platform.provider.EgressExempt;
-import de.tum.cit.aet.hephaestus.platform.provider.EgressExemption;
+import de.tum.cit.aet.hephaestus.platform.egress.provider.EgressExempt;
+import de.tum.cit.aet.hephaestus.platform.egress.provider.EgressExemption;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.io.IOException;
 import java.net.URI;

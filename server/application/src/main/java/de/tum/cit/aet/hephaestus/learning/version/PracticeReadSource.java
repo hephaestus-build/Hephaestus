@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.learning.version;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.learning.contract.ReadNeed;
 import java.util.Objects;
 import org.springframework.modulith.NamedInterface;

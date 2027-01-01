@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.context.connections.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.context.connections.connection.oauth.OAuthStateService;
 import de.tum.cit.aet.hephaestus.context.connections.connection.oauth.StartedSetupDTO;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;

@@ -14,3 +14,8 @@ export type SavedText = {
 export function wordsOf(text: ProfileText) {
 	return (text.kind === "note" ? text.saved?.text : text.saved?.words) ?? "";
 }
+
+/** What a saved text is called where the person reads it. A goal can name only a competency. */
+export function labelOf(text: ProfileText) {
+	return wordsOf(text) || (text.kind === "goal" ? (text.saved?.competency?.name ?? "") : "");
+}

@@ -158,6 +158,7 @@ export const reviewIds: Readonly<Record<string, string>> = {
 	ShareRing: "PT-97",
 	ViewManageSwitch: "PT-98",
 	"loading-region": "UI-70",
+	"segmented-links": "UI-71",
 	Foundations: "DS-01",
 	Library: "DS-02",
 	Workflows: "DS-03",

@@ -40,6 +40,9 @@ class SessionAndProfileMergeDatabaseTest {
     private static final UUID BO_WISH = UUID.fromString("00000000-0000-0000-0000-00000000b002");
     private static final UUID BO_GOAL = UUID.fromString("00000000-0000-0000-0000-00000000b003");
 
+    private static final UUID ADA_FOCUS = UUID.fromString("00000000-0000-0000-0000-00000000a004");
+    private static final UUID BO_FOCUS = UUID.fromString("00000000-0000-0000-0000-00000000b004");
+
     private static final TestDatabase SEEDED = seed();
 
     private static TestDatabase seed() {
@@ -65,6 +68,10 @@ class SessionAndProfileMergeDatabaseTest {
                            ('00000000-0000-0000-0000-00000000b002', 12, 'Long');
                     INSERT INTO learning_goal (id, account_id, words, started_by, state)
                     VALUES ('00000000-0000-0000-0000-00000000b003', 12, 'Review faster', 'PERSON', 'ACTIVE');
+                    INSERT INTO learning_entry (id, workspace_id, kind, key) VALUES (21, 2, 'COMPETENCY', 'testing');
+                    INSERT INTO learning_goal (id, account_id, words, workspace_id, competency_id, started_by, state)
+                    VALUES ('00000000-0000-0000-0000-00000000a004', 11, NULL, 2, 21, 'PERSON', 'ACTIVE'),
+                           ('00000000-0000-0000-0000-00000000b004', 12, 'Small tests', 2, 21, 'PERSON', 'ACTIVE');
                     """);
             for (long account : List.of(11L, 12L)) {
                 owner.queryForObject(
@@ -111,7 +118,10 @@ class SessionAndProfileMergeDatabaseTest {
             assertThat(owner.queryForList("SELECT unnest(joined_ids) FROM feedback_preference", UUID.class))
                     .containsExactly(BO_WISH);
             assertThat(owner.queryForList("SELECT id FROM learning_goal WHERE account_id = 11", UUID.class))
-                    .containsExactly(BO_GOAL);
+                    .containsExactlyInAnyOrder(BO_GOAL, ADA_FOCUS, BO_FOCUS);
+            assertThat(owner.queryForList("SELECT id FROM learning_goal WHERE state = 'ENDED'", UUID.class))
+                    .as("one goal for a competency stays active, and the words of the other one stay too")
+                    .containsExactly(BO_FOCUS);
             assertThat(owner.queryForList("SELECT status FROM account_export", String.class))
                     .as("the ready exports of both accounts end, because the rows of both changed")
                     .containsExactly("EXPIRED", "EXPIRED");
@@ -278,7 +288,7 @@ class SessionAndProfileMergeDatabaseTest {
                     .containsExactly("personal:2/11");
             assertThat(app.queryForList("SELECT id FROM own_note", UUID.class)).containsExactly(ADA_NOTE);
             assertThat(app.queryForList("SELECT id FROM learning_goal", UUID.class))
-                    .isEmpty();
+                    .containsExactly(ADA_FOCUS);
             connection.rollback();
         }
     }

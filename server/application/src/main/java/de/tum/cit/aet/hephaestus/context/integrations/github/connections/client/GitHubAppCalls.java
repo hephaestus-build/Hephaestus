@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.connections.client;
 
-import de.tum.cit.aet.hephaestus.platform.provider.EgressExempt;
-import de.tum.cit.aet.hephaestus.platform.provider.EgressExemption;
+import de.tum.cit.aet.hephaestus.platform.egress.provider.EgressExempt;
+import de.tum.cit.aet.hephaestus.platform.egress.provider.EgressExemption;
 import java.time.Duration;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;

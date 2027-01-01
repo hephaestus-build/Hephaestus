@@ -188,6 +188,59 @@ function say(
 	};
 }
 
+/** What the recorded reviewer meant. Every other text in the discussion asks for nothing. */
+const verdicts = [
+	{ text: "Raise it to 100.", clarity: "clear", tone: "about_the_code" },
+	{ text: "Fix this.", clarity: "unclear", tone: "order" },
+];
+
+/** Answers each question of a request with criteria from the words of its comment. */
+function answers(prompt: string) {
+	const about = prompt
+		.split(/^### Subject (?=\d+: )/mu)
+		.slice(1)
+		.map((text) => {
+			const subject = Number(/^\d+/u.exec(text)?.[0]);
+			const pages = [...text.matchAll(/^\[page (?<n>\d+)\] .*\n(?<words>.*)$/gmu)];
+			const own = pages.find(({ groups }) =>
+				verdicts.some((one) => groups?.words?.includes(one.text) === true),
+			)?.groups;
+			const words = own?.words ?? "";
+			const questions = /^Questions: (?<keys>.*)$/mu.exec(text)?.groups?.keys?.split(", ") ?? [];
+			const verdict = verdicts.find((one) => words.includes(one.text));
+			const quotes = [{ page: Number(own?.n), quote: words }];
+			return { subject, questions, verdict, quotes };
+		});
+	assert.ok(about.length > 0);
+	return {
+		answers: about.flatMap(({ subject, questions, verdict, quotes }) =>
+			questions.map((question) => {
+				if (!verdict) {
+					return { subject, question, applies: false, because: "It asks for nothing." };
+				}
+				const option = question === "comment-clarity" ? verdict.clarity : verdict.tone;
+				const findings = option === "unclear" ? [subject] : [];
+				return { subject, question, applies: true, option, quotes, findings };
+			}),
+		),
+		findings: about.flatMap(({ subject, verdict, quotes }) =>
+			verdict?.clarity === "unclear"
+				? [
+						{
+							n: subject,
+							kind: "NEGATIVE",
+							subject,
+							statement: "The comment does not name the change that it asks for.",
+							why: "The author has to ask before they can do anything.",
+							severity: "MINOR",
+							quotes,
+						},
+					]
+				: [],
+		),
+	};
+}
+
 /** Answer only the model requests. The session must see the plan and the actual comment that Java offers to edit. */
 export class CourseModel {
 	private readonly example: CourseExample;
@@ -225,18 +278,18 @@ export class CourseModel {
 	private judge(inputs: string[], pixels: string[]) {
 		const [first, second] = inputs;
 		assert.ok(first !== undefined);
-		if (this.stage === "review" && this.example.context !== undefined) {
+		if (this.reviewStage === "review" && this.example.context !== undefined) {
 			assert.ok(first.includes(this.example.context));
 		}
-		if (this.stage === "review" && this.example.frameImage !== undefined) {
+		if (this.reviewStage === "review" && this.example.frameImage !== undefined) {
 			const { evidence: reads } = recheckInput.parse(JSON.parse(first));
 			const item = reads[0]?.receipt.pin.work;
 			assert.ok(item !== undefined && item.length > 0 && first.includes(this.example.place));
 			this.reviewStage = "image";
 			return { name: "open", args: { item, part: "image", member: this.example.place } };
 		}
-		if (this.stage === "review" || this.stage === "image") {
-			if (this.stage === "image") {
+		if (this.reviewStage === "review" || this.reviewStage === "image") {
+			if (this.reviewStage === "image") {
 				assert.ok(this.example.frameImage !== undefined);
 				assert.deepEqual(pixels, [`data:image/png;base64,${this.example.frameImage}`]);
 			}
@@ -248,11 +301,11 @@ export class CourseModel {
 		const member = /Read reply (?<member>\S+) in thread /u.exec(instruction)?.groups?.member;
 		const item = reads[0]?.receipt.pin.work;
 		assert.ok(member !== undefined && item !== undefined);
-		if (this.stage === "recheck") {
+		if (this.reviewStage === "recheck") {
 			this.reviewStage = "objection";
 			return { name: "open", args: { item, part: this.example.discussion, member } };
 		}
-		assert.ok(this.stage === "objection" && second !== undefined);
+		assert.ok(this.reviewStage === "objection" && second !== undefined);
 		const { result } = reply.parse(JSON.parse(second));
 		assert.equal(result.receipt.query.member, member);
 		assert.equal(result.receipt.query.part, this.example.discussion);
@@ -287,14 +340,18 @@ export class CourseModel {
 			}
 		}
 		const entry = /^- (?<entry>\S+\|work): for .* on the work, planned/mu.exec(now)?.groups?.entry;
-		if (this.stage === "comment" && entry !== undefined && now.includes("Explain the fallback")) {
+		if (
+			this.reviewStage === "comment" &&
+			entry !== undefined &&
+			now.includes("Explain the fallback")
+		) {
 			this.entry = entry;
 			this.reviewStage = "recheck";
 			return say(this.example.place, entry, this.example.comment);
 		}
 		const previous = this.entry;
 		if (
-			this.stage === "edit" &&
+			this.reviewStage === "edit" &&
 			previous !== undefined &&
 			now
 				.split("\n")
@@ -342,6 +399,10 @@ export class CourseModel {
 				? content.flatMap((part) => (part.image_url ? [part.image_url.url] : []))
 				: [],
 		);
+		const [first = ""] = inputs;
+		if (first.includes("# Questions\n")) {
+			return completion(stream, tools, { name: "respond", args: answers(first) });
+		}
 		return completion(stream, tools, stream ? this.session(prompt) : this.judge(inputs, pixels));
 	}
 }

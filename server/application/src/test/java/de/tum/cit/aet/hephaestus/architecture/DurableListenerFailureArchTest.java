@@ -12,8 +12,8 @@ import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.domain.TryCatchBlock;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.TransientFailures;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -65,7 +65,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
      */
     private static final Map<String, Escape> ESCAPES = Map.ofEntries(
             Map.entry(
-                    "ai.productfeedback.ReportDraftRuns.start(ai.productfeedback.ReportDraftRuns$Start)",
+                    "ai.usage.productfeedback.ReportDraftRuns.start(ai.usage.productfeedback.ReportDraftRuns$Start)",
                     new Escape(
                             Set.of("operations.productfeedback.FilingLifecycle$IllegalTransition"),
                             "DraftingService.ended locks the report and ends only one that still waits for a draft, and"
@@ -76,7 +76,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                     new Escape(
                             Set.of(
                                     "context.integrations.github.connections.InstallationNotFoundException",
-                                    "platform.errors.EntityNotFoundException"),
+                                    "platform.web.errors.EntityNotFoundException"),
                             "The walk sees only catches in this class. GitHubInstallationRecheck settles an"
                                     + " installation that GitHub no longer knows: it ends the connection. A connection"
                                     + " or workspace deleted between two reads is absent in the next attempt, which"
@@ -109,11 +109,21 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     + " follows, and a comment never asks for those. Not settled yet:"
                                     + " GitOperationException, when the server cannot read its local mirror")),
             Map.entry(
+                    "reviews.runs.MissedCorrections.on(reviews.runs.MissedCorrections$Missed)",
+                    new Escape(
+                            Set.of(
+                                    "context.entities.items.spi.ItemCaptureException",
+                                    "reviews.review.ReviewRequestRefused",
+                                    "reviews.review.ReviewRequestRejected",
+                                    "reviews.review.SessionReviews$QuestionEnded"),
+                            "The walk sees only catches in this class. SessionReviews turns each of these into an"
+                                    + " answer, and the listener ends with it")),
+            Map.entry(
                     "mentoring.integrations.slack.events.SlackPersonErasureService.onOptOutCheckErasure(mentoring.integrations.slack.events.SlackPersonErasureService$OptOutCheckErasure)",
                     new Escape(
                             Set.of(
                                     "platform.privacy.spi.PersonDataCopyUnresolved",
-                                    "platform.errors.InvalidInputException",
+                                    "platform.web.errors.InvalidInputException",
                                     "context.entities.items.spi.ItemCaptureException"),
                             "#5196: kept on purpose. A copy of feedback on the person's results has a provider"
                                     + " write or an answer that nothing settled yet. The erasure must not delete the"
@@ -126,8 +136,8 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                     new Escape(
                             Set.of(
                                     "mentoring.conversations.turn.exception.ConversationRefusedException",
-                                    "platform.errors.EntityNotFoundException",
-                                    "platform.errors.JournalPendingException",
+                                    "platform.web.errors.EntityNotFoundException",
+                                    "platform.web.errors.JournalPendingException",
                                     "context.commands.egress.OutboundEgressSuppressedException",
                                     "context.commands.spi.FeedbackDeliveryException"),
                             "#5196: kept on purpose. JournalPendingException says that the copy of the"

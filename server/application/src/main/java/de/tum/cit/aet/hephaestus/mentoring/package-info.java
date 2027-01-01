@@ -70,6 +70,8 @@
             "platform::tenancy",
             "platform::web",
             "profile",
+            "profile::preferences",
+            "profile::privacy",
             "reviews::check",
             "reviews::contract",
             "reviews::events",

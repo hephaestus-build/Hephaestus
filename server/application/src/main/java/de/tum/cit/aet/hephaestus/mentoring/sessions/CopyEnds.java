@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.sessions;
 
+import de.tum.cit.aet.hephaestus.context.evidence.Looked;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ExportSources;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -48,9 +49,10 @@ class CopyEnds {
      * session or of an export. So the mark has transactions of its own and leaves out a locked row. {@link #end} reaches
      * that one.
      *
-     * @param items the items that the looks showed, or null for every look. A look that names no item always counts
+     * @param items the {@link Looked names} of what the looks showed, or null for every look. A look that names nothing always
+     *     counts
      */
-    void mark(long workspace, Instant from, @Nullable Set<Long> items) {
+    void mark(long workspace, Instant from, @Nullable Set<String> items) {
         alone().executeWithoutResult(status -> {
             owners.ofWorkspaceJob(workspace);
             sessions.markCopies(
@@ -88,7 +90,7 @@ class CopyEnds {
      * Tells the session. An export that was being built at the mark can have read the session before it, so the exports of
      * its person end first, also while the runtime is away. A later export reads the mark.
      */
-    void end(long workspace, String address, Instant from, Instant to, @Nullable Set<Long> items) {
+    void end(long workspace, String address, Instant from, Instant to, @Nullable Set<String> items) {
         Optional<SessionRecord> marked = Objects.requireNonNull(transactions.execute(status -> {
             owners.ofWorkspaceJob(workspace);
             sessions.markCopiesOf(workspace, address, micros(from), micros(to), array(items));
@@ -136,14 +138,14 @@ class CopyEnds {
     }
 
     /** The items in the row, or none for every look. */
-    private static Long[] items(SessionRecord session) {
+    private static String[] items(SessionRecord session) {
         var items = session.getCopiesGoneItems();
-        return items == null ? new Long[0] : Arrays.stream(items).boxed().toArray(Long[]::new);
+        return items == null ? new String[0] : items;
     }
 
-    private static Long[] array(@Nullable Set<Long> items) {
+    private static String[] array(@Nullable Set<String> items) {
         if (items != null && items.isEmpty()) throw new IllegalArgumentException("No item to end");
-        return items == null ? new Long[0] : items.stream().sorted().toArray(Long[]::new);
+        return items == null ? new String[0] : items.stream().sorted().toArray(String[]::new);
     }
 
     /** What the database keeps of a time. */

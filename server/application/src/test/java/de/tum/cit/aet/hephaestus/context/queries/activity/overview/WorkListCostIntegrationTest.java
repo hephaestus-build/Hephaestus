@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.context.queries.activity.overview;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.item.ScmItemQueryRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.RepositoryReaders.ReaderListing;
 import de.tum.cit.aet.hephaestus.context.queries.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
@@ -21,7 +22,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** A page of the list must not read all work of the workspace, whatever the number of its items. */
+/** Looking up work by row or by page must not read the entire workspace. */
 class WorkListCostIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final int REPOSITORIES = 60;
     private static final int ISSUES = 1_200;
@@ -35,6 +36,9 @@ class WorkListCostIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private WorkItemRowRepository rows;
 
     @Autowired
+    private ScmItemQueryRepository items;
+
+    @Autowired
     private SyncTargetProvider syncTargets;
 
     @Autowired
@@ -45,7 +49,7 @@ class WorkListCostIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Test
-    void shouldReadABoundedNumberOfBlocksForEachPageOfALargeWorkspace() {
+    void shouldBoundReadsForPagesAndWorkLookupsInALargeWorkspace() {
         var provider = ensureGitHubProvider();
         var reader = userRepository.save(TestUserFactory.createUser(610_000L, "page-reader", provider));
         var workspace = createWorkspace("large-list", "Large list", "large-list", AccountType.ORG, reader);
@@ -82,6 +86,19 @@ class WorkListCostIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .execute("ANALYZE item,item_connection,github.issue,github.repository,connection,workspace");
 
         OrganizationJobs.workspace(space).run(() -> {
+            var ids = jdbc.query(
+                    "SELECT id FROM github.issue WHERE native_id BETWEEN 630000001 AND 630000010 ORDER BY id",
+                    (row, index) -> row.getLong(1));
+            assertThat(ids).hasSize(10);
+            transactions.executeWithoutResult(status -> {
+                long before = fetched();
+                var nodes = items.ofWork(space, ids.toArray(Long[]::new));
+                long blocks = fetched() - before;
+                assertThat(nodes)
+                        .extracting(ScmItemQueryRepository.Node::getRowId)
+                        .containsExactlyInAnyOrderElementsOf(ids);
+                assertThat(blocks).as("lookup by stored row").isBetween(1L, MOST_BLOCKS);
+            });
             for (boolean oldestFirst : new boolean[] {false, true}) {
                 var first = blocks(() -> rows.page(space, account, ALL, oldestFirst, null, 30));
                 assertThat(first.page().content()).hasSize(30);

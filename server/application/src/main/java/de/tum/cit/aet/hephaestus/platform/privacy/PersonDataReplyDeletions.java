@@ -69,15 +69,10 @@ public class PersonDataReplyDeletions implements ErasureReplyRecord {
         NEEDS_ADMINISTRATOR
     }
 
-    /**
-     * What a recovery run's replayed facts say about the person's frozen replies. A resolution covers a reply whose delete
-     * failed: the restored rows show that failure, so a later Resume listed it. A reply with no outcome had no delete in
-     * the restored timeline, so only a settled fact that names its {@link #digest} covers it (#5979).
-     *
-     * @param settledReplies the digests of every reply that a replayed settled fact names
-     */
-    public record Evidence(boolean resolution, Set<String> settledReplies) {
+    /** Manual decisions and automatic settlements are separate. A failed delete needs its own proof. */
+    public record Evidence(Set<String> reviewedCopies, Set<String> settledReplies) {
         public Evidence {
+            reviewedCopies = Set.copyOf(reviewedCopies);
             settledReplies = Set.copyOf(settledReplies);
         }
     }
@@ -180,7 +175,7 @@ public class PersonDataReplyDeletions implements ErasureReplyRecord {
     public Gate gate(UUID request, PersonDataSelection frozen, @Nullable Evidence recovery) {
         recordFrozen(request, frozen);
         if (recovery != null) {
-            if (recovery.resolution()) resolveFailedDeletes(request);
+            resolveFailedDeletes(request, recovery.reviewedCopies());
             // Only the replies that a settled fact names: the restore can hold a reply that the original erasure never
             // froze, for example one whose rows retention removed before it ran.
             if (!recovery.settledReplies().isEmpty())
@@ -275,6 +270,11 @@ public class PersonDataReplyDeletions implements ErasureReplyRecord {
             refs.put("replyDigests", digests.subList(from, Math.min(from + DIGESTS_PER_FACT, digests.size())));
             journal.record(PrivacyJournalKind.SLACK_REPLIES_SETTLED, refs);
         }
+    }
+
+    /** A reply locator includes the question and message timestamp, or the DM, first question and answer count. */
+    public static String reviewedReply(long workspaceId, String locator) {
+        return digest(workspaceId, "reviewed-reply-v1\n" + locator);
     }
 
     /**
@@ -392,15 +392,21 @@ public class PersonDataReplyDeletions implements ErasureReplyRecord {
 
     /** Resolves every reply that Hephaestus could not delete and that the administrator was shown. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void resolve(UUID request) {
-        resolveFailedDeletes(request);
+    public void resolve(UUID request, Set<String> reviewed) {
+        resolveFailedDeletes(request, reviewed);
     }
 
-    private void resolveFailedDeletes(UUID request) {
-        jdbc.update(
-                "UPDATE person_data_reply_deletion SET resolved_at=clock_timestamp() WHERE request_id=?"
-                        + " AND resolved_at IS NULL AND outcome IS NOT NULL AND outcome NOT IN ('DELETED','ALREADY_GONE')",
-                request);
+    private void resolveFailedDeletes(UUID request, Set<String> reviewed) {
+        if (reviewed.isEmpty()) return;
+        for (var reply : recorded(request).values()) {
+            if (reply.needsAdministrator() && reviewed.contains(reviewedReply(reply.workspaceId(), reply.locator())))
+                jdbc.update(
+                        "UPDATE person_data_reply_deletion SET resolved_at=clock_timestamp()"
+                                + " WHERE request_id=? AND workspace_id=? AND locator=? AND resolved_at IS NULL",
+                        request,
+                        reply.workspaceId(),
+                        reply.locator());
+        }
     }
 
     /** Drops the record with the request's completion; the receipt keeps no locator. */

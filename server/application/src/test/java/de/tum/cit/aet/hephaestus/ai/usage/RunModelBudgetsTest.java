@@ -3,9 +3,14 @@ package de.tum.cit.aet.hephaestus.ai.usage;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.ai.run.model.ModelRoute;
-import de.tum.cit.aet.hephaestus.ai.run.model.ModelTarget;
-import de.tum.cit.aet.hephaestus.ai.run.model.RunModelBudgets;
+import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudget;
+import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetBlockReason;
+import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetRepository;
+import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetService;
+import de.tum.cit.aet.hephaestus.ai.budgets.WorkspaceBudgets;
+import de.tum.cit.aet.hephaestus.ai.budgets.run.model.RunModelBudgets;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.ModelRoute;
+import de.tum.cit.aet.hephaestus.ai.models.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.math.BigDecimal;

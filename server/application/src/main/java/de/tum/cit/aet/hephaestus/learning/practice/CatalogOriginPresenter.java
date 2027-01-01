@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.learning.practice;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.AccountReferenceService;
-import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
+import de.tum.cit.aet.hephaestus.accounts.account.auth.AccountReferenceService;
+import de.tum.cit.aet.hephaestus.accounts.account.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.learning.catalog.CatalogEntryState;
 import de.tum.cit.aet.hephaestus.learning.catalog.CatalogOffer;
 import de.tum.cit.aet.hephaestus.learning.catalog.CatalogService;

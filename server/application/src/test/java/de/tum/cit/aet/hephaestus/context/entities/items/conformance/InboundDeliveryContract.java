@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
+import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -44,6 +45,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -186,6 +188,11 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
         return null;
     }
 
+    /** The only statements that may run before the check, for a tool whose signing key is in the database. */
+    Set<String> keyReads() {
+        return Set.of();
+    }
+
     @Test
     void shouldStoreOneEventWhenTheSameDeliveryArrivesTwice() {
         var connection = connect(ConnectionState.ACTIVE);
@@ -250,7 +257,10 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
         var answers = new HashSet<String>();
         for (var delivery : refused) {
             var measured = trace.measure(http, client -> answer(client, delivery));
-            assertThat(measured.sent()).as(delivery.path()).isEmpty();
+            assertThat(measured.sent())
+                    .as(delivery.path())
+                    .extracting(SqlStatementCounter.Sent::sql)
+                    .allMatch(sql -> keyReads().stream().anyMatch(sql::contains));
             answers.add(measured.value()
                     .replace(delivery.path(), "<address>")
                     .replaceAll(",\"" + RequestReference.PROPERTY + "\":\"[0-9a-f]{32}\"", ""));

@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.operator.OperatorStatementDTO;
+import de.tum.cit.aet.hephaestus.accounts.account.operator.OperatorStatementDTO;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackConversationInputGuard.Action;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackConversationInputGuard.Verdict;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;

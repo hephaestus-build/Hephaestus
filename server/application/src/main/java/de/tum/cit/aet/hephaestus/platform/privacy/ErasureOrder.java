@@ -57,6 +57,12 @@ final class ErasureOrder {
             new Step(MENTORING, "check_mark_created_actor"),
             new Step(MENTORING, "check_mark_removed_actor"),
             new Step(REVIEWS, "evidence_author"),
+            // The first two find an identity by its key, so they go before the step that empties the identity.
+            new Step(REVIEWS, "evidence_person"),
+            new Step(REVIEWS, "check_person"),
+            new Step(REVIEWS, "dispute_created_actor"),
+            new Step(REVIEWS, "dispute_decided_actor"),
+            new Step(REVIEWS, "evaluator_output_actor"),
             new Step(MENTORING, "review"),
             new Step(MENTORING, "review_batch"),
             new Step(MENTORING, "review_schedule"),
@@ -186,6 +192,7 @@ final class ErasureOrder {
             // A publication changes its version before it writes its own row. Keep that lock order.
             new Step(PRACTICES, "practice_version_publication"),
             new Step(PRACTICES, "workflow_decision"),
+            new Step(PRACTICES, "learning_entry_version"),
             new Step(WORKSPACES, "membership"),
             new Step(WORK, "provider_user"),
             new Step(ACCOUNTS, "privacy_journal"),
@@ -209,6 +216,8 @@ final class ErasureOrder {
             new Step(ACCOUNTS, "passkey_recovery_code"),
             new Step(ACCOUNTS, "person_data_request_administration"),
             new Step(ACCOUNTS, "person_data_store_administration"),
+            // The step waits until each tool has answered about its comments. So what needs no tool goes first.
+            new Step(MENTORING, "resting_comment"),
             // After every step whose rows these copies find.
             // After every store whose rows can be in the personal space, and before the account.
             new Step(WORKSPACES, "workspace"),

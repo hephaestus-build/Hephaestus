@@ -53,6 +53,9 @@ for (const scenario of [
 await test("text run", () => {
 	execFileSync(execPath, ["test/text.ts"], { cwd });
 });
+await test("a run that answers criteria", () => {
+	execFileSync(execPath, ["test/criteria.ts"], { cwd });
+});
 await test("workflow conversation", () => {
 	execFileSync(execPath, ["test/calibration-session.ts"], { cwd });
 });

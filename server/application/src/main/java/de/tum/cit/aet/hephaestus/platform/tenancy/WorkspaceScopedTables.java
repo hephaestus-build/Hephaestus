@@ -142,6 +142,7 @@ public class WorkspaceScopedTables {
             "personal_model_assignment",
             // Instance-wide practice catalog overrides; no workspace owner
             "catalog_entry",
+            "learning_catalog_entry",
             // ECB daily reference rates for display-only currency conversion; not a
             // tenant's property
             "fx_rate",

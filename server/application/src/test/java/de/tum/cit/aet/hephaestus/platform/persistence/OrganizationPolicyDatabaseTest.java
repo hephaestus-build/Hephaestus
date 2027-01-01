@@ -30,6 +30,7 @@ class OrganizationPolicyDatabaseTest {
             entry("organization", "Host lookup precedes the selection of an organization."),
             entry("auth_rate_limit_bucket", "The installation limits requests before authentication."),
             entry("catalog_entry", "The installation supplies the practice catalogue."),
+            entry("learning_catalog_entry", "The installation offers one catalog to every organization."),
             entry("connection_public_address", "The installation publishes one callback address."),
             entry("database_restore", "A restore applies to the whole database."),
             entry("emergency_stop", "The operator can stop the installation."),

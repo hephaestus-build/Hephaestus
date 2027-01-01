@@ -592,8 +592,20 @@ await test("a source that is gone takes the words of a call without an answer wi
 		[{ key: "left", request: {}, result: "Removed. Its answer is not known." }],
 	);
 });
-const answerStays = (looked: (conversations: Conversations, position: number) => void) => {
-	const conversations = new Conversations(store(), "personal:1/7", standing);
+// A private conversation and the session of a thread follow one rule.
+const answerStaysAfter: typeof answerIn = (looked, items) => {
+	const [inPrivate = false, inThread] = (["personal:1/7", "shared:pr1"] as const).map((address) =>
+		answerIn(looked, items, address),
+	);
+	assert.equal(inThread, inPrivate);
+	return inPrivate;
+};
+const answerIn = (
+	looked: (conversations: Conversations, position: number) => void,
+	items: readonly string[],
+	address: "personal:1/7" | "shared:pr1" = "personal:1/7",
+) => {
+	const conversations = new Conversations(store(), address, standing);
 	const at = new Date().toISOString();
 	const message = {
 		conversation: "main",
@@ -619,7 +631,7 @@ const answerStays = (looked: (conversations: Conversations, position: number) =>
 		kind: "uncopy",
 		from: "2026-01-01T00:00:00Z",
 		to: new Date().toISOString(),
-		items: ["pr1"],
+		items: [...items],
 	} as const;
 	conversations.apply({ at, cause, body }, "gone");
 	const stays = conversations.messages("main").some((one) => one.text === "The answer");
@@ -630,6 +642,8 @@ const answerStays = (looked: (conversations: Conversations, position: number) =>
 	assert.deepEqual(entries, stays ? [{ text: "The answer" }] : []);
 	return stays;
 };
+const answerStays = (looked: (conversations: Conversations, position: number) => void) =>
+	answerStaysAfter(looked, ["pr1"]);
 const showing = (items?: string[]) => (conversations: Conversations, position: number) => {
 	conversations.looks(position, "one");
 	conversations.looked(position, "one", items);
@@ -646,6 +660,21 @@ await test("the end of an item keeps what rests only on other items", () => {
 	assert.equal(answerStays(showing(["pr2", "pr1"])), false);
 	assert.equal(answerStays(showing()), false);
 	assert.equal(answerStays(partlyNamed), false);
+});
+// A name for the code or history of a repository is never the same as the name of a change or an item in it.
+await test("reading the code of a repository ends separately from reading one of its items", () => {
+	assert.equal(answerStaysAfter(showing(["code:r1"]), ["code:r1"]), false, "its code ended");
+	assert.equal(answerStaysAfter(showing(["code:r1"]), ["pr1"]), true, "another item in it ended");
+	assert.equal(
+		answerStaysAfter(showing(["pr1"]), ["code:r1"]),
+		true,
+		"only facts of the item were read",
+	);
+	assert.equal(
+		answerStaysAfter(showing(["code:r1", "pr1"]), ["code:r2"]),
+		true,
+		"another repository ended",
+	);
 });
 await test("a session that shows nothing of what ends keeps its open turns and its transcripts", () => {
 	const kv = store();

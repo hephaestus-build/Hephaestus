@@ -6,8 +6,8 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.restore.RestoreHold;
-import de.tum.cit.aet.hephaestus.accounts.restore.RestoreHolds;
+import de.tum.cit.aet.hephaestus.accounts.account.restore.RestoreHold;
+import de.tum.cit.aet.hephaestus.accounts.account.restore.RestoreHolds;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.context.commands.action.RestoreBarrier;

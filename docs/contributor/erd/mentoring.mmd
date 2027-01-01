@@ -256,6 +256,9 @@ erDiagram
         TEXT receipt
         BIGINT settled_by FK
         TIMESTAMPTZ settled_at
+        ARRAY writer_keys "NOT NULL"
+        ARRAY writer_account_ids "NOT NULL"
+        ARRAY looked "NOT NULL"
     }
 
     SendPass {

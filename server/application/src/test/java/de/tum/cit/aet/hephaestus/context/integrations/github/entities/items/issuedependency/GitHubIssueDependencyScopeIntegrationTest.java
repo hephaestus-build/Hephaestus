@@ -297,21 +297,19 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest impl
         String siblingPath = owner + "/sibling";
         monitor(targetPath, nativeId + 1);
         monitor(siblingPath, nativeId + 2);
-        var foreignRepository = repository(
-                collisionProvider == IdentityProviderType.GITHUB ? github : gitlab, nativeId, owner + "/foreign");
+        var foreign = foreignEdge(collisionProvider);
         var targetRepository = repository(github, nativeId + 1, targetPath);
         var siblingRepository = repository(github, nativeId + 2, siblingPath);
-        var foreign = issue(foreignRepository, nativeId + 20, 1);
-        long incomingNativeId = foreign.getId();
+        long incomingNativeId = foreign.issue();
         var correct = issue(targetRepository, incomingNativeId, 7);
-        var foreignMarker = issue(foreignRepository, nativeId + 21, 2);
         var correctMarker = issue(targetRepository, nativeId + 22, 8);
         var sibling = issue(siblingRepository, nativeId + 23, 7);
         var siblingMarker = issue(siblingRepository, nativeId + 24, 8);
-        StoredWorkFixtures.blocks(workspace.getId(), foreignMarker.getId(), foreign.getId());
+        StoredWorkFixtures.blocks(foreign.workspace(), foreign.marker(), foreign.issue());
         StoredWorkFixtures.blocks(workspace.getId(), correctMarker.getId(), correct.getId());
         StoredWorkFixtures.blocks(workspace.getId(), siblingMarker.getId(), sibling.getId());
-        assertThat(blockerIssueIds(foreign)).containsExactly(foreignMarker.getId());
+        assertThat(StoredWorkFixtures.blockers(foreign.workspace(), foreign.issue()))
+                .containsExactly(foreign.marker());
         assertThat(blockerIssueIds(correct)).containsExactly(correctMarker.getId());
         assertThat(blockerIssueIds(sibling)).containsExactly(siblingMarker.getId());
         assertThat(issues.findById(Objects.requireNonNull(sibling.getNativeId())))
@@ -324,14 +322,14 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest impl
                                 node(siblingPath, Objects.requireNonNull(sibling.getNativeId()), 7, List.of()))));
 
         service.syncDependenciesForScope(workspace.getId());
-        var foreignBlockers = blockerIssueIds(foreign);
+        var foreignBlockers = StoredWorkFixtures.blockers(foreign.workspace(), foreign.issue());
         var correctBlockers = blockerIssueIds(correct);
         var siblingBlockers = blockerIssueIds(sibling);
 
         assertSoftly(softly -> {
             softly.assertThat(foreignBlockers)
                     .as("GitHub native ID collision must preserve unrelated foreign edges")
-                    .containsExactly(foreignMarker.getId());
+                    .containsExactly(foreign.marker());
             softly.assertThat(correctBlockers)
                     .as("GitHub page clears the correct stored issue's blockers")
                     .isEmpty();
@@ -401,6 +399,32 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest impl
             softly.assertThat(linked)
                     .as("ordinary GitHub sibling blocker remains linked")
                     .contains(sibling.getId());
+        });
+    }
+
+    private record Edge(long workspace, long issue, long marker) {}
+
+    private Edge foreignEdge(IdentityProviderType type) {
+        String path = owner + "/foreign";
+        if (type == IdentityProviderType.GITHUB) {
+            var repository = repository(github, nativeId, path);
+            return new Edge(
+                    workspace.getId(),
+                    issue(repository, nativeId + 20, 1).getId(),
+                    issue(repository, nativeId + 21, 2).getId());
+        }
+        return fixtureSql.anotherCaller(() -> {
+            var other = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("foreign-" + UUID.randomUUID()));
+            WorkspaceTestFixtures.connectGitLab(connections, other, gitlab.getServerUrl());
+            return fixtureSql.read(jdbc -> {
+                var place = StoredWorkFixtures.place(jdbc, gitlab, path, nativeId, "PUBLIC");
+                return new Edge(
+                        other.getId(),
+                        StoredWorkFixtures.work(jdbc, place, false, 1, "Foreign issue", null)
+                                .id(),
+                        StoredWorkFixtures.work(jdbc, place, false, 2, "Foreign blocker", null)
+                                .id());
+            });
         });
     }
 

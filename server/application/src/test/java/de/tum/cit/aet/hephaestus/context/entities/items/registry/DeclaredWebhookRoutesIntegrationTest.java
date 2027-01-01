@@ -26,6 +26,21 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
  */
 @TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
 class DeclaredWebhookRoutesIntegrationTest extends BaseIntegrationTest {
+    private static final String FIGMA =
+            "/webhooks/figma/abcdefghijklmnop/00000000-0000-4000-8000-000000000001/00000000-0000-4000-8000-000000000002";
+
+    @Test
+    void shouldRefuseAnUnsignedFigmaDelivery() {
+        webTestClient
+                .post()
+                .uri(ApiWebTestClient.root(context, FIGMA))
+                .bodyValue("{}")
+                .exchange()
+                .expectStatus()
+                .isUnauthorized()
+                .expectBody(Void.class);
+    }
+
     /** A click on a button that Hephaestus sent. */
     private static final String SLACK_BUTTONS = "/webhooks/slack/{app}/interactivity";
 
@@ -64,30 +79,30 @@ class DeclaredWebhookRoutesIntegrationTest extends BaseIntegrationTest {
                         .results()
                         .map(MatchResult::group))
                 .containsExactlyInAnyOrder(
+                        "/webhooks/figma/**",
                         "/webhooks/github",
                         "/webhooks/gitlab/connections/**",
                         "/webhooks/slack/{app}",
                         SLACK_BUTTONS,
-                        "/webhooks/outline/**",
-                        "/webhooks/figma/**");
+                        "/webhooks/outline/**");
         assertThat(verifiers)
                 .allSatisfy(verifier -> assertThat(matcher)
                         .as("SecurityConfig lets a delivery of %s through", verifier.kind())
                         .contains("/webhooks/" + verifier.kind().path()));
         for (String address : List.of(
+                FIGMA,
                 "/webhooks/github",
                 "/webhooks/gitlab/connections/1/key/route",
                 "/webhooks/slack/{app}",
                 SLACK_BUTTONS,
-                "/webhooks/outline/key/route",
-                "/webhooks/figma/key/registration")) {
+                "/webhooks/outline/key/route")) {
             assertThat(ingress.matches(new MockHttpServletRequest("POST", address)))
                     .as(address)
                     .isTrue();
         }
         for (String address : List.of(
                 "/webhooks",
-                "/webhooks/quillroom",
+                "/webhooks/unknown",
                 "/webhooks/gitlab",
                 "/webhooks/gitlab/other",
                 "/webhooks/github/other",
@@ -102,7 +117,7 @@ class DeclaredWebhookRoutesIntegrationTest extends BaseIntegrationTest {
     /** The mapping also serves this address. A post without a session already ends at the check for a forged request. */
     @Test
     void shouldAnswerNothingWithoutASignInAtAnAddressThatNoToolDeclares() {
-        String address = ApiWebTestClient.root(context, "/webhooks/quillroom");
+        String address = ApiWebTestClient.root(context, "/webhooks/unknown");
 
         webTestClient
                 .get()

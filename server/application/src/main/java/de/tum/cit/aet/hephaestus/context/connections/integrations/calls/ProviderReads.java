@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.context.connections.integrations.calls;
 
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ProviderReply;
-import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
+import de.tum.cit.aet.hephaestus.platform.web.errors.TransientFailures;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;

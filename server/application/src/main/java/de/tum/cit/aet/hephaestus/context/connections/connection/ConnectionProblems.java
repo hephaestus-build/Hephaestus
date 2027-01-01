@@ -11,7 +11,7 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /** Decides what is wrong with a connection from the records that it keeps. No reader decides it again. */
-final class ConnectionProblems {
+public final class ConnectionProblems {
     private ConnectionProblems() {}
 
     /**
@@ -23,14 +23,14 @@ final class ConnectionProblems {
      *     after a disconnect, when it is no problem of the connection.
      * @param reported what the provider or a check reported, at most once for each type
      */
-    record Facts(
+    public record Facts(
             ConnectionState state,
             CredentialUse credential,
             @Nullable Instant unreadableSince,
             Map<ConnectionProblemType, ReportedProblem> reported) {}
 
     /** Everything that is wrong with the connection, in the order of {@link ConnectionProblemType}. */
-    static List<ConnectionProblem> of(Facts facts) {
+    public static List<ConnectionProblem> of(Facts facts) {
         // Nothing runs on the connection, and a server refuses a new token for it. The state says what to do first.
         if (facts.state() != ConnectionState.ACTIVE) return List.of();
         var problems = new ArrayList<ConnectionProblem>();

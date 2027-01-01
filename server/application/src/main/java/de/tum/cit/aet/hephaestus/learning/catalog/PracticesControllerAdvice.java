@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.learning.catalog;
 
+import de.tum.cit.aet.hephaestus.learning.material.StaleDraftException;
 import de.tum.cit.aet.hephaestus.learning.practice.PracticeChangeRefusedException;
 import de.tum.cit.aet.hephaestus.learning.practice.PracticeGroupSlugConflictException;
 import de.tum.cit.aet.hephaestus.learning.practice.PracticeSlugConflictException;
@@ -9,9 +10,9 @@ import de.tum.cit.aet.hephaestus.learning.version.PracticeFiles;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeTooLargeException;
 import de.tum.cit.aet.hephaestus.learning.version.StalePracticeVersionException;
 import de.tum.cit.aet.hephaestus.learning.version.WorkflowFileProblem;
-import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
-import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
+import de.tum.cit.aet.hephaestus.platform.telemetry.logging.LoggingUtils;
 import de.tum.cit.aet.hephaestus.platform.web.LabelDTO;
+import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -35,6 +36,16 @@ public class PracticesControllerAdvice {
         if (exception.getMostSpecificCause() instanceof ClosedPracticeInput.UnknownField unknown)
             return problem(HttpStatus.BAD_REQUEST, "Invalid request", unknown.getMessage());
         return problem(HttpStatus.BAD_REQUEST, "Bad Request", "Failed to read request");
+    }
+
+    @ExceptionHandler(StaleDraftException.class)
+    ProblemDetail handleStaleDraft(StaleDraftException exception) {
+        var detail =
+                ProblemType.CHANGED_SINCE_SHOWN.problem(HttpStatus.CONFLICT, "Draft changed", exception.getMessage());
+        detail.setProperty("reason", exception.reason());
+        detail.setProperty("updatedBy", exception.updatedBy());
+        detail.setProperty("updatedAt", exception.updatedAt());
+        return detail;
     }
 
     @ExceptionHandler(StalePracticeVersionException.class)

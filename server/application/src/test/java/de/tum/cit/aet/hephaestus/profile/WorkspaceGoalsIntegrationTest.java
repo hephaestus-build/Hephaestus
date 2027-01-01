@@ -1,0 +1,256 @@
+package de.tum.cit.aet.hephaestus.profile;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
+
+import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceLifecycleService;
+import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.profile.ProfileChanges.AddLearningGoalDTO;
+import de.tum.cit.aet.hephaestus.profile.ProfileChanges.SaveLearningGoalDTO;
+import de.tum.cit.aet.hephaestus.profile.ProfileDTO.LearningGoalDTO;
+import de.tum.cit.aet.hephaestus.profile.goals.LearningGoal;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionOperations;
+
+/** What a member has in focus in a workspace. */
+@OwnerScope.StoredOwnerOperation
+class WorkspaceGoalsIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    private static final String TESTING = "testing";
+
+    private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
+
+    @Autowired
+    WebTestClient client;
+
+    @Autowired
+    WorkspaceLifecycleService lifecycle;
+
+    @Autowired
+    OwnerScope owners;
+
+    @Autowired
+    TransactionOperations transactions;
+
+    @Test
+    @WithMentorUser
+    void shouldShowOnlyTheGoalsOfThisWorkspaceAndThoseWithoutACompetency() {
+        var one = joined("goals-one");
+        var two = joined("goals-two");
+        competency(one, TESTING, "Testing in one");
+        competency(two, TESTING, "Testing in two");
+        competency(two, "reviews", "Reviews");
+        add(one, new AddLearningGoalDTO(null, TESTING));
+        add(two, new AddLearningGoalDTO(null, TESTING));
+        var inOne = add(one, new AddLearningGoalDTO("Ask sooner", null));
+
+        assertThat(inOne)
+                .extracting(LearningGoalDTO::words, WorkspaceGoalsIntegrationTest::nameOf)
+                .containsExactly(tuple(null, "Testing in one"), tuple("Ask sooner", null));
+        assertThat(goals(two))
+                .extracting(WorkspaceGoalsIntegrationTest::nameOf)
+                .containsExactly("Testing in two", null);
+
+        // Neither the competency nor the goal of the other workspace can be used from here.
+        send(HttpMethod.POST, one, "", new AddLearningGoalDTO(null, "reviews"), HttpStatus.NOT_FOUND);
+        var ofTwo = goals(two).getFirst();
+        send(HttpMethod.PUT, one, "/" + ofTwo.id(), state(ofTwo, LearningGoal.State.ENDED), HttpStatus.CONFLICT);
+        assertThat(goals(two).getFirst()).isEqualTo(ofTwo);
+    }
+
+    @Test
+    @WithMentorUser
+    void shouldKeepOneActiveGoalForACompetency() {
+        var workspace = joined("goals-single");
+        competency(workspace, TESTING, "Testing");
+        add(workspace, new AddLearningGoalDTO(null, TESTING));
+        // The answer got lost, and the browser sends the same again.
+        var goal = assertThat(add(workspace, new AddLearningGoalDTO(null, TESTING)))
+                .singleElement()
+                .actual();
+
+        send(HttpMethod.POST, workspace, "", new AddLearningGoalDTO("Small tests", TESTING), HttpStatus.CONFLICT);
+
+        save(workspace, goal, state(goal, LearningGoal.State.REACHED));
+        add(workspace, new AddLearningGoalDTO("Small tests", TESTING));
+        var reached = goals(workspace).getFirst();
+        assertThat(reached.state()).isEqualTo(LearningGoal.State.REACHED);
+        assertThat(nameOf(reached)).isEqualTo("Testing");
+        send(
+                HttpMethod.PUT,
+                workspace,
+                "/" + reached.id(),
+                state(reached, LearningGoal.State.ACTIVE),
+                HttpStatus.CONFLICT);
+    }
+
+    @Test
+    @WithMentorUser
+    void shouldRefuseWhoIsNoMemberAndAnEmptyGoal() {
+        var member = joined("goals-member");
+        var foreign = workspace("goals-foreign");
+
+        send(HttpMethod.GET, foreign, "", null, HttpStatus.FORBIDDEN);
+        send(HttpMethod.POST, foreign, "", new AddLearningGoalDTO("Mine", null), HttpStatus.FORBIDDEN);
+        send(HttpMethod.POST, member, "", new AddLearningGoalDTO(" ", null), HttpStatus.BAD_REQUEST);
+        assertThat(goals(member)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @WithMentorUser
+    void shouldKeepOnlyTheWordsWhenTheCompetencyOrItsWorkspaceIsDeleted(boolean wholeWorkspace) {
+        var home = joined("goals-home");
+        var workspace = joined("goals-deleted");
+        long testing = competency(workspace, TESTING, "Testing");
+        long reviews = competency(workspace, "reviews", "Reviews");
+        add(workspace, new AddLearningGoalDTO("Small tests", TESTING));
+        add(workspace, new AddLearningGoalDTO(null, "reviews"));
+
+        if (wholeWorkspace)
+            transactions.executeWithoutResult(status -> {
+                owners.ofWorkspaceJob(id(workspace));
+                lifecycle.purgeWorkspace(workspace.getWorkspaceSlug());
+            });
+        else owner.update("DELETE FROM learning_entry WHERE id IN (?, ?)", testing, reviews);
+
+        assertThat(goals(home)).singleElement().satisfies(goal -> {
+            assertThat(goal.words()).isEqualTo("Small tests");
+            assertThat(goal.competency()).isNull();
+        });
+        assertThat(owner.queryForObject("SELECT count(*) FROM learning_goal", Long.class))
+                .isOne();
+    }
+
+    /** What the routes never send, the database refuses too. */
+    @Test
+    @WithMentorUser
+    void shouldRefuseARowThatBreaksARuleOfAGoal() {
+        var workspace = joined("goals-rows");
+        var other = workspace("goals-rows-other");
+        long testing = competency(workspace, TESTING, "Testing");
+        long practice = entry(workspace, "PRACTICE", "small-tests", "Small tests");
+        add(workspace, new AddLearningGoalDTO(null, TESTING));
+        long account = Objects.requireNonNull(owner.queryForObject("SELECT account_id FROM learning_goal", Long.class));
+
+        refused("ck_learning_goal_named", account, null, null, null);
+        refused("ck_learning_goal_competency", account, "Words", id(workspace), null);
+        refused("sfk_learning_goal_competency", account, null, id(workspace), practice);
+        refused("sfk_learning_goal_competency", account, null, id(other), testing);
+        refused("uk_learning_goal_active", account, "Words", id(workspace), testing);
+        assertThatThrownBy(() -> owner.update("UPDATE learning_goal SET competency_kind = 'PRACTICE'"))
+                .hasMessageContaining("ck_learning_goal_kind");
+    }
+
+    private void refused(
+            String rule, long account, @Nullable String words, @Nullable Long workspace, @Nullable Long competency) {
+        assertThatThrownBy(() -> owner.update("""
+                        INSERT INTO learning_goal (id, account_id, words, workspace_id, competency_id, started_by, state)
+                        VALUES (?, ?, ?, ?, ?, 'PERSON', 'ACTIVE')
+                        """, UUID.randomUUID(), account, words, workspace, competency))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining(rule);
+    }
+
+    private static @Nullable String nameOf(LearningGoalDTO goal) {
+        var competency = goal.competency();
+        return competency == null ? null : competency.name();
+    }
+
+    private static SaveLearningGoalDTO state(LearningGoalDTO goal, LearningGoal.State state) {
+        return new SaveLearningGoalDTO(goal.revision(), state, null, null);
+    }
+
+    private static long id(Workspace workspace) {
+        return Objects.requireNonNull(workspace.getId());
+    }
+
+    private Workspace workspace(String slug) {
+        return createWorkspace(slug, slug, slug + "-org", AccountType.ORG, persistUser(slug + "-owner"));
+    }
+
+    private Workspace joined(String slug) {
+        var workspace = workspace(slug);
+        ensureMembership(
+                workspace,
+                userRepository.findByLogin("mentor").orElseGet(() -> persistUser("mentor")),
+                Membership.WorkspaceRole.MEMBER);
+        return workspace;
+    }
+
+    private long competency(Workspace workspace, String key, String name) {
+        return entry(workspace, "COMPETENCY", key, name);
+    }
+
+    private long entry(Workspace workspace, String kind, String key, String name) {
+        return Objects.requireNonNull(owner.queryForObject("""
+                WITH entry AS (
+                    INSERT INTO learning_entry (workspace_id, kind, key, state, current_version_id)
+                    VALUES (?, ?, ?, 'ACTIVE', nextval(pg_get_serial_sequence('learning_entry_version', 'id')))
+                    RETURNING id, workspace_id, current_version_id),
+                version AS (
+                    INSERT INTO learning_entry_version
+                        (id, workspace_id, learning_entry_id, number, name, summary, published_at)
+                    SELECT current_version_id, workspace_id, id, 1, ?, 'What people learn.', now() FROM entry)
+                SELECT id FROM entry
+                """, Long.class, id(workspace), kind, key, name));
+    }
+
+    private List<LearningGoalDTO> goals(Workspace workspace) {
+        return read(HttpMethod.GET, workspace, "", null);
+    }
+
+    private List<LearningGoalDTO> add(Workspace workspace, AddLearningGoalDTO goal) {
+        return read(HttpMethod.POST, workspace, "", goal);
+    }
+
+    private void save(Workspace workspace, LearningGoalDTO goal, SaveLearningGoalDTO change) {
+        read(HttpMethod.PUT, workspace, "/" + goal.id(), change);
+    }
+
+    private List<LearningGoalDTO> read(HttpMethod method, Workspace workspace, String goal, @Nullable Object body) {
+        return List.of(Objects.requireNonNull(exchange(method, workspace, goal, body)
+                .expectStatus()
+                .isOk()
+                .expectBody(LearningGoalDTO[].class)
+                .returnResult()
+                .getResponseBody()));
+    }
+
+    private void send(HttpMethod method, Workspace workspace, String goal, @Nullable Object body, HttpStatus expected) {
+        exchange(method, workspace, goal, body)
+                .expectStatus()
+                .isEqualTo(expected)
+                .expectBody()
+                .returnResult();
+    }
+
+    private WebTestClient.ResponseSpec exchange(
+            HttpMethod method, Workspace workspace, String goal, @Nullable Object body) {
+        var request = client.method(method)
+                .uri("/workspaces/" + workspace.getWorkspaceSlug() + "/profile/goals" + goal)
+                .headers(TestAuthUtils.withCurrentUser());
+        if (body != null) request.contentType(MediaType.APPLICATION_JSON).bodyValue(body);
+        return request.exchange();
+    }
+}

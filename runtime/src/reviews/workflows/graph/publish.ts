@@ -3,12 +3,19 @@ import { z } from "zod";
 import { readSchemas, type ReadName } from "#src/reviews/workflows/contract/work.ts";
 import type { Declarations } from "./draft.ts";
 
+import type { WorkflowData } from "#src/reviews/workflows/contract/checks.ts";
 import type { Graph, Node, Operation } from "#src/reviews/workflows/contract/graph.ts";
 import type { Meta } from "#src/reviews/workflows/contract/kit.ts";
+
+import { itemKinds } from "#src/reviews/workflows/contract/items.ts";
 
 import { readNames } from "#src/context/queries/reads.ts";
 
 const reads = new Set<string>(readNames);
+// Ordinary names of variables and methods too, so these count only as `kit.check(...)`.
+const ofKit = new Set<string>(["sources", "subjects", "check", "finding"]);
+const onKit = (node: ts.Node) =>
+	ts.isPropertyAccessExpression(node) && nameOf(node.expression) === "kit";
 const operations = new Set<string>([
 	"step",
 	...readNames,
@@ -19,6 +26,10 @@ const operations = new Set<string>([
 	"child",
 	"log",
 	"waitFor",
+	"sources",
+	"subjects",
+	"check",
+	"finding",
 ] satisfies Operation[]);
 
 function isOperation(name: string): name is Operation {
@@ -234,6 +245,14 @@ function checkCall(node: ts.Node, fail: Reject) {
 		return;
 	}
 	const { parent } = node;
+	if (ofKit.has(node.text)) {
+		if (ts.isBindingElement(parent)) {
+			fail(node, `Write kit.${node.text}.`);
+		}
+		if (!onKit(parent)) {
+			return;
+		}
+	}
 	if (
 		reads.has(node.text) &&
 		ts.isPropertyAccessExpression(parent) &&
@@ -251,21 +270,25 @@ function checkCall(node: ts.Node, fail: Reject) {
 	}
 }
 
+function property(options: ts.Node | undefined, key: string) {
+	if (!options || !ts.isObjectLiteralExpression(options)) {
+		return;
+	}
+	for (const prop of options.properties) {
+		if (ts.isPropertyAssignment(prop) && nameOf(prop.name) === key) {
+			return unwrap(prop.initializer);
+		}
+		if (ts.isShorthandPropertyAssignment(prop) && prop.name.text === key) {
+			return prop.name;
+		}
+	}
+}
 function optionsFor(node: ts.CallExpression, kind: Operation, roles: Meta["roles"], fail: Reject) {
 	if (kind !== "step" && kind !== "agent") {
 		return {};
 	}
 	const options = node.arguments[kind === "agent" ? 2 : 1];
-	function option(key: string) {
-		if (!options || !ts.isObjectLiteralExpression(options)) {
-			return;
-		}
-		for (const prop of options.properties) {
-			if (ts.isPropertyAssignment(prop) && nameOf(prop.name) === key) {
-				return literal(prop.initializer);
-			}
-		}
-	}
+	const option = (key: string) => literal(property(options, key));
 	const role = option("role");
 	if (
 		(kind === "agent" && role === undefined) ||
@@ -274,6 +297,118 @@ function optionsFor(node: ts.CallExpression, kind: Operation, roles: Meta["roles
 		fail(node, "Use a literal role declared in meta.roles.");
 	}
 	return { label: option("label"), role };
+}
+
+const evaluators = { model: "MODEL", rule: "RULE", tool: "TOOL" } as const;
+/** The kind of the subjects that a step names, when the source shows where they come from. */
+function kindOf(file: ts.SourceFile, subjects: ts.Expression | undefined) {
+	let found: string | undefined;
+	function visit(node: ts.Node, from?: string) {
+		if (ts.isVariableDeclaration(node) && from !== undefined && nameOf(node.name) === from) {
+			ts.forEachChild(node, (child) => {
+				visit(child);
+			});
+			return;
+		}
+		if (from === undefined && ts.isCallExpression(node) && nameOf(node.expression) === "subjects") {
+			found ??= literal(node.arguments[0]);
+		}
+		ts.forEachChild(node, (child) => {
+			visit(child, from);
+		});
+	}
+	if (subjects) {
+		if (ts.isIdentifier(subjects)) {
+			visit(file, subjects.text);
+		} else {
+			visit(subjects);
+		}
+	}
+	return found;
+}
+/** Why a step cannot ask the criterion in this way. */
+function misuseOf(
+	criterion: WorkflowData["criteria"][number],
+	step: {
+		name: keyof typeof evaluators;
+		combine: string | undefined;
+		chosen: { kind: string | undefined } | undefined;
+	},
+) {
+	const { subject } = criterion;
+	if (criterion.form === "MEASUREMENT" && step.name === "model") {
+		return "is a measurement. Use kit.rule or kit.tool.";
+	}
+	if (step.chosen && step.chosen.kind !== subject) {
+		return `is about ${subject === undefined ? "the whole item" : `a ${subject}`}, not about a ${step.chosen.kind ?? "chosen part"}.`;
+	}
+	const ranked = "expectation" in criterion && criterion.requirement === undefined;
+	if (step.combine === "WEAKEST" && !ranked) {
+		return "has no weakest answer, because it has no expectation or asks about requirements. Use LAST_STEP.";
+	}
+}
+/** Who answers in a step. */
+function evaluatorOf(
+	node: ts.CallExpression,
+	options: ts.Expression | undefined,
+	combine: string | undefined,
+	fail: Reject,
+): { name: keyof typeof evaluators; role?: string; secondLook: boolean } {
+	const by = property(options, "by");
+	const name = by && ts.isCallExpression(by) ? nameOf(by.expression) : undefined;
+	if (!by || !ts.isCallExpression(by) || (name !== "model" && name !== "rule" && name !== "tool")) {
+		return fail(by ?? node, "Say who answers: kit.model, kit.rule or kit.tool.");
+	}
+	if (name !== "model") {
+		return { name, secondLook: false };
+	}
+	const role = literal(by.arguments[0]);
+	if (role === undefined) {
+		return fail(by, "Name the model role as a literal.");
+	}
+	const secondLook = property(by.arguments[1], "secondLook")?.kind === ts.SyntaxKind.TrueKeyword;
+	if (secondLook && combine === "WEAKEST") {
+		return fail(by, "A second look needs one answer to doubt. Use LAST_STEP.");
+	}
+	return { name, role, secondLook };
+}
+function checkStep(
+	file: ts.SourceFile,
+	node: ts.CallExpression,
+	{ criteria }: WorkflowData,
+	fail: Reject,
+) {
+	const [list, options] = node.arguments;
+	const label = literal(property(options, "label"));
+	if (!list || !ts.isArrayLiteralExpression(list) || list.elements.length === 0) {
+		return fail(node, "Name the criteria of a check as literals.");
+	}
+	if (label === undefined || label.trim() === "") {
+		return fail(node, "Give the check a literal label.");
+	}
+	const subjects = property(options, "subjects");
+	const chosen = subjects && { kind: kindOf(file, subjects) };
+	const combine = literal(property(options, "combine"));
+	const { name, role, secondLook } = evaluatorOf(node, options, combine, fail);
+	const keys = list.elements.map((element) => {
+		const key = literal(element);
+		const criterion = criteria.find((one) => one.key === key);
+		if (key === undefined || !criterion) {
+			return fail(element, `The Workflow declares no criterion "${key ?? element.getText(file)}".`);
+		}
+		const misuse = misuseOf(criterion, { name, combine, chosen });
+		return misuse === undefined ? key : fail(element, `"${key}" ${misuse}`);
+	});
+	if (new Set(keys).size < keys.length) {
+		return fail(list, "Name each criterion once.");
+	}
+	return {
+		label,
+		criteria: keys,
+		by: evaluators[name],
+		...(role === undefined ? {} : { role }),
+		secondLook,
+	};
 }
 
 function isDefaultFunction(node: ts.Node) {
@@ -288,6 +423,7 @@ function describe(
 	filename: string,
 	sites: Map<ts.CallExpression, string>,
 	declarations?: Declarations,
+	data?: WorkflowData,
 ) {
 	function line(node: ts.Node) {
 		return file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1;
@@ -295,7 +431,22 @@ function describe(
 	function fail(node: ts.Node, reason: string): never {
 		throw new SyntaxError(`${filename}:${line(node)}: ${reason}`);
 	}
-	const meta = metadata(file, fail, declarations);
+	const meta: Meta = data
+		? {
+				name: data.name,
+				inputs: data.reads.map((source) =>
+					"partType" in source ? source.partType : source.relation,
+				),
+				roles: {},
+			}
+		: metadata(file, fail, declarations);
+	const answered = new Set<string>();
+	// A Workflow with criteria names its roles where it uses them.
+	function use(role: string | undefined) {
+		if (data && role !== undefined) {
+			meta.roles[role] = { kind: "language", required: true };
+		}
+	}
 	const entries = file.statements.filter(
 		(s) => isDefaultFunction(s) || (ts.isExportAssignment(s) && s.isExportEquals !== true),
 	);
@@ -310,7 +461,43 @@ function describe(
 		});
 		return result;
 	}
-	function effect(node: ts.CallExpression, kind: Operation): Node {
+	function distinct(name: string) {
+		let id = name;
+		for (let n = 2; ids.has(id); n += 1) {
+			id = `${name}-${n}`;
+		}
+		ids.add(id);
+		return id;
+	}
+	function checking(
+		node: ts.CallExpression,
+		kind: "sources" | "subjects" | "check" | "finding",
+	): Node {
+		if (!data) {
+			return fail(node, "Declare the criteria of the Workflow first.");
+		}
+		const at = { line: line(node), body: children(node) };
+		let result: Node;
+		if (kind === "check") {
+			const step = checkStep(file, node, data, fail);
+			use(step.role);
+			for (const key of step.criteria) {
+				answered.add(key);
+			}
+			result = { ...at, ...step, kind, id: distinct(`check-${step.criteria[0] ?? ""}`) };
+		} else {
+			const of = kind === "subjects" ? literal(node.arguments[0]) : undefined;
+			const parts: readonly string[] = itemKinds[data.on.item].parts;
+			if (kind === "subjects" && (of === undefined || !parts.includes(of))) {
+				return fail(node, `Name one of these parts as a literal: ${parts.join(", ")}.`);
+			}
+			const name = of === undefined ? kind : `${kind}-${of}`;
+			result = { ...at, kind, id: distinct(name), label: of ?? kind };
+		}
+		sites.set(node, result.id);
+		return result;
+	}
+	function effect(node: ts.CallExpression, kind: Exclude<Operation, "check">): Node {
 		const reading = readNames.find((name) => name === kind);
 		if (reading !== undefined) {
 			checkRead(node, reading, fail, declarations);
@@ -326,6 +513,9 @@ function describe(
 		ids.add(id);
 		if (reading !== undefined) {
 			sites.set(node, id);
+		}
+		if (data && kind === "agent") {
+			use(literal(property(node.arguments[2], "role")));
 		}
 		const { label, role } = optionsFor(node, kind, meta.roles, fail);
 		return {
@@ -362,12 +552,14 @@ function describe(
 			const kind = nameOf(node.expression) ?? "";
 			if (
 				isOperation(kind) &&
-				(!reads.has(kind) ||
-					ts.isIdentifier(node.expression) ||
-					(ts.isPropertyAccessExpression(node.expression) &&
-						nameOf(node.expression.expression) === "kit"))
+				(onKit(node.expression) ||
+					(!ofKit.has(kind) && (!reads.has(kind) || ts.isIdentifier(node.expression))))
 			) {
-				return [effect(node, kind)];
+				return [
+					kind === "sources" || kind === "subjects" || kind === "check" || kind === "finding"
+						? checking(node, kind)
+						: effect(node, kind),
+				];
 			}
 		}
 		if (ts.isIfStatement(node) || ts.isConditionalExpression(node)) {
@@ -386,11 +578,20 @@ function describe(
 		return body;
 	}
 	const graph: Omit<Graph, "version"> = { ...meta, sequence: visit(file) };
+	const forgotten = data?.criteria.find(({ key }) => !answered.has(key));
+	if (forgotten) {
+		fail(file, `No step answers the criterion "${forgotten.key}".`);
+	}
 	return { graph, nodes: [...ids], roles: Object.keys(meta.roles) };
 }
 
 /** Read the same syntax tree that emits the executable. Never import an author's module here. */
-export function publish(filename: string, source: string, declarations?: Declarations) {
+export function publish(
+	filename: string,
+	source: string,
+	declarations?: Declarations,
+	data?: WorkflowData,
+) {
 	let description: ReturnType<typeof describe> | undefined;
 	const output = ts.transpileModule(source, {
 		fileName: filename,
@@ -404,7 +605,7 @@ export function publish(filename: string, source: string, declarations?: Declara
 			before: [
 				(context) => (file) => {
 					const sites = new Map<ts.CallExpression, string>();
-					description = describe(file, filename, sites, declarations);
+					description = describe(file, filename, sites, declarations, data);
 					const visit: ts.Visitor = (node) => {
 						if (ts.isCallExpression(node)) {
 							const site = sites.get(node);

@@ -423,7 +423,9 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
                     && (!search.root().item().equals(item.item())
                             || !search.root().kind().equals(item.kind())
                             || !search.root().part().equals(item.part())
+                            // A member has a version of its own. The source compared the version of the whole part.
                             || (search.root().version().isPresent()
+                                    && search.root().member().equals(item.member())
                                     && !search.root().version().equals(item.version())))) return gap(Gap.UNAVAILABLE);
             if (visibility(item).isEmpty()) return gap(Gap.REFUSED);
         }

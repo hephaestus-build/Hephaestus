@@ -183,7 +183,16 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
     @NativeQuery(NODES + " WHERE i.workspace_id=:workspaceId AND i.id IN (:ids)" + SELECTED)
     List<Node> nodes(long workspaceId, List<Long> ids);
 
-    @NativeQuery(NODES + " WHERE i.workspace_id=:workspaceId AND w.id=ANY(CAST(:ids AS bigint[]))" + SELECTED)
+    // Bound the parent walk to candidates. A native ID can also name a stale copy after a repository rename,
+    // so WORK_ROW must still match the requested row in the repository reached through this connection.
+    @NativeQuery(NODES + """
+            WHERE i.workspace_id=:workspaceId AND i.id=ANY(ARRAY(
+                SELECT candidate.id FROM\s""" + WORK + """
+                 wanted JOIN item candidate ON candidate.kind=wanted.kind AND candidate.server_id=wanted.server_id
+                    AND candidate.native_number=wanted.native_id
+                WHERE candidate.workspace_id=:workspaceId AND wanted.id=ANY(CAST(:ids AS bigint[]))))
+              AND w.id=ANY(CAST(:ids AS bigint[]))
+            """ + SELECTED)
     List<Node> ofWork(long workspaceId, Long[] ids);
 
     String WORK_ITEMS = IMPORTS + " JOIN " + WORK_ROW;

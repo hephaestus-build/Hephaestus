@@ -13,8 +13,6 @@ import { OutboundMark } from "@/components/ui/inline-link";
 import { projectHost } from "@/domain/integrations/tool-navigation";
 import { AccountRef } from "@/domain/items/AccountRef";
 import { avatarOfSize } from "@/domain/people/picture-size";
-
-import { Mark as GitHubMark } from "@/integrations/github/components/Mark";
 import { getInitials } from "@/lib/initials";
 import type { LoadState } from "@/lib/panel-state";
 
@@ -74,7 +72,7 @@ function Lead({ member }: { member: TeamMember }) {
 				<h3 className="font-semibold">{name}</h3>
 				<p className="text-sm text-muted-foreground">{role}</p>
 				<p className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-					<ProfileLink href={htmlUrl} icon={<GitHubMark aria-hidden size={14} />}>
+					<ProfileLink href={htmlUrl} icon={<projectHost.mark aria-hidden size={14} />}>
 						@{login}
 					</ProfileLink>
 					<ProfileLink href={websiteUrl} icon={<GlobeIcon className="size-3.5" />}>

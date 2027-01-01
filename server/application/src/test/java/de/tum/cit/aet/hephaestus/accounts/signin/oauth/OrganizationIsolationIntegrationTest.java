@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.accounts.signin.oauth;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.AccountService;
-import de.tum.cit.aet.hephaestus.accounts.auth.web.AccountAdminController;
+import de.tum.cit.aet.hephaestus.accounts.account.auth.AccountService;
+import de.tum.cit.aet.hephaestus.accounts.account.web.AccountAdminController;
 import de.tum.cit.aet.hephaestus.accounts.privacy.consent.ConsentService;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.sessions.jwt.TokenConstraints;

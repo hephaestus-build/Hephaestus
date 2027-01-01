@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.context.integrations.github.connections;
 
-import de.tum.cit.aet.hephaestus.platform.provider.SourceControlContract;
+import de.tum.cit.aet.hephaestus.platform.egress.provider.SourceControlContract;
 
 /** This server's GitHub App. Its tokens stay in Connections: {@link GitHubCalls#ofInstallation} asks with one. */
 @SourceControlContract

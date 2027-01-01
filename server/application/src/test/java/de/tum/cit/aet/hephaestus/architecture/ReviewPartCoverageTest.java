@@ -6,9 +6,9 @@ import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.I
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
+import de.tum.cit.aet.hephaestus.context.entities.items.ReviewPart;
+import de.tum.cit.aet.hephaestus.context.entities.items.SourceKind;
 import de.tum.cit.aet.hephaestus.context.evidence.ReviewDescriptors;
-import de.tum.cit.aet.hephaestus.context.evidence.ReviewPart;
-import de.tum.cit.aet.hephaestus.context.evidence.SourceKind;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;

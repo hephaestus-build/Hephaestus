@@ -6,8 +6,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.architecture.Borders.Use;
-import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemReadRule;
+import de.tum.cit.aet.hephaestus.context.access.spi.ItemReadRule;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -39,6 +41,58 @@ class ModuleBordersArchTest extends HephaestusArchitectureTest {
             "practices.Client\tPractices\tpublished",
             "practices.old\tReviews",
             "practices.old.Told\tMentoring"));
+
+    @Test
+    void shouldOnlyUseLowerServerParts() throws IOException {
+        var parts = ServerParts.read();
+        var found = uses(classes.stream()).stream()
+                .filter(parts::refuses)
+                .map(ServerParts::line)
+                .collect(Collectors.toCollection(TreeSet::new));
+        found.addAll(parts.misplaced());
+        Files.createDirectories(Path.of("build/architecture"));
+        Files.write(Path.of("build/architecture/server-parts.txt"), found);
+        LegacyBoundaryBaseline.assertMatches("server-parts", found);
+    }
+
+    @Test
+    void shouldRefuseHigherPartsPeersAndOtherTools() throws IOException {
+        var parts = ServerParts.read();
+        assertThat(parts.refuses(use("reviews.checks.A", "reviews.runs.B"))).isTrue();
+        assertThat(parts.refuses(use("reviews.runs.A", "reviews.checks.B"))).isFalse();
+        assertThat(parts.refuses(use("operations.releases.A", "operations.health.B")))
+                .isFalse();
+        assertThat(parts.refuses(use("operations.productfeedback.A", "operations.installation.B")))
+                .isTrue();
+        assertThat(parts.refuses(use("operations.health.A", "operations.releases.B")))
+                .isTrue();
+        assertThat(parts.refuses(use("profile.goals.A", "profile.preferences.B")))
+                .isTrue();
+        assertThat(parts.refuses(use("context.queries.A", "mentoring.sessions.B")))
+                .isTrue();
+        assertThat(parts.refuses(use("context.queries.A", "context.integrations.slack.queries.B")))
+                .isTrue();
+        assertThat(parts.refuses(use("context.integrations.github.sync.A", "context.integrations.git.queries.B")))
+                .isFalse();
+        assertThat(parts.refuses(use("context.integrations.git.sync.A", "context.integrations.github.queries.B")))
+                .isTrue();
+        assertThat(parts.refuses(use("context.integrations.slack.entities.A", "context.integrations.slack.access.B")))
+                .isTrue();
+    }
+
+    @Test
+    void shouldRequirePartsAndNamedModuleEntries() {
+        var parts =
+                ServerParts.parse(List.of("# server\tprofile\tgoals preferences\t-", "# entry\tprofile/Profiles.java"));
+        var entry = Path.of("profile/Profiles.java");
+        assertThat(parts.misplaced(List.of(entry, Path.of("profile/goals/Goal.java"))))
+                .isEmpty();
+        assertThat(parts.misplaced(List.of(entry, Path.of("profile/adapter/a/Writer.java"))))
+                .containsExactly("folder profile/adapter");
+        assertThatThrownBy(() -> parts.misplaced(List.of(entry, Path.of("profile/Other.java"))))
+                .hasMessageContaining("Class at module root");
+        assertThatThrownBy(() -> parts.misplaced(List.of())).hasMessageContaining("Remove missing module entries");
+    }
 
     @Test
     void shouldAddNoUseAcrossABorder() throws IOException {

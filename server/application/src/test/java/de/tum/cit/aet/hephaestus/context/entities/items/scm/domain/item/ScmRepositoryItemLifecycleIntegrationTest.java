@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.context.access.scm.ScmRepositoryAccess;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
@@ -45,6 +46,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -85,6 +87,9 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ScmRepositoryItemLifecycle lifecycle;
+
+    @Autowired
+    private ScmItemQueryRepository items;
 
     @Autowired
     private ScmWorkspaceContentEraser eraser;
@@ -880,6 +885,48 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         second.get(20, TimeUnit.SECONDS);
 
         assertThat(named(fixture, item)).isNull();
+    }
+
+    @Test
+    void shouldMatchTheRepositoryOfTheSelectedPullRequestAndItsReviewsAfterARename() {
+        var fixture = fixture(IdentityProviderType.GITHUB);
+        long space = fixture.workspace().getId();
+        var current = fixture.repository();
+        var previous = repository(providers.findById(current.serverId()).orElseThrow(), current.path() + "-before");
+        var monitor = monitor(fixture.workspace(), current);
+        var root = StoredWorkFixtures.selectPlace(space, monitor.connectionId(), current.id());
+        var change = work(fixtureRows, current, true, 1, "After", null);
+        var stale = work(fixtureRows, previous, true, 1, "Before", null);
+        fixtureRows.update("UPDATE github.pull_request SET native_id=? WHERE id=?", change.nativeId(), stale.id());
+        var selected = StoredWorkFixtures.selectWork(space, root.itemId(), change.id());
+        long review = reviewOf(current.serverId(), change.id());
+        long oldReview = reviewOf(previous.serverId(), stale.id());
+        StoredWorkFixtures.selectReview(space, selected.itemId(), review);
+        StoredWorkFixtures.selectReview(space, selected.itemId(), oldReview);
+
+        OrganizationJobs.workspace(space).run(() -> {
+            assertThat(items.ofWork(space, new Long[] {stale.id(), oldReview})).isEmpty();
+            var nodes = items.ofWork(space, new Long[] {change.id(), stale.id(), review, oldReview});
+            assertThat(nodes)
+                    .extracting(ScmItemQueryRepository.Node::getRowId)
+                    .containsExactlyInAnyOrder(change.id(), review);
+            assertThat(nodes)
+                    .allSatisfy(node -> assertThat(node.getRepositoryId()).isEqualTo(current.id()));
+            assertThat(nodes)
+                    .filteredOn(node -> node.getRowId() == review)
+                    .singleElement()
+                    .satisfies(node -> {
+                        assertThat(node.getHolderRowId()).isEqualTo(change.id());
+                        assertThat(node.getParentId()).isEqualTo(selected.itemId());
+                    });
+        });
+    }
+
+    private long reviewOf(long server, long change) {
+        return Objects.requireNonNull(fixtureRows.queryForObject("""
+                INSERT INTO github.review(server_id,native_id,pull_request_id,is_dismissed)
+                VALUES (?,?,?,false) RETURNING id
+                """, Long.class, server, randomId(), change));
     }
 
     /** Neither writer sees the other one: no item exists yet when the issue moves, and the sync still reads its old place. */

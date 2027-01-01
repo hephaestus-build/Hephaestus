@@ -5,11 +5,12 @@ import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.object;
 import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.require;
 import static de.tum.cit.aet.hephaestus.reviews.runs.RuntimeProtocol.text;
 
-import de.tum.cit.aet.hephaestus.ai.runtime.RuntimePayments;
+import de.tum.cit.aet.hephaestus.ai.usage.runtime.RuntimePayments;
 import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
-import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.telemetry.logging.StructuredLogKeys;
+import de.tum.cit.aet.hephaestus.reviews.checks.CriterionChecks;
 import de.tum.cit.aet.hephaestus.reviews.contract.ChecksAdmitted;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewClosure;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
@@ -28,6 +29,7 @@ import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -60,6 +62,7 @@ class RunOutcomes {
     private final RuntimeControls controls;
     private final RuntimePayments payments;
     private final RunAdmission checks;
+    private final CriterionChecks answers;
     private final EmergencyStop stop;
 
     @PersistenceContext
@@ -148,6 +151,35 @@ class RunOutcomes {
         require(check != null || !"check".equals(text(body, "kind")), "gone");
         if (check != null) returned.put("id", check.toString());
         return object().put("kind", "official").set("closure", returned);
+    }
+
+    /** Closes what an answer to criteria leaves open: each target carries only the access and consent of the run. */
+    void answered(RunAuthority.Locked locked, String digest, Function<ReviewTarget, @Nullable String> gap) {
+        var review = locked.review();
+        for (var target : locked.targets()) {
+            var reason = gap.apply(target);
+            var body =
+                    object().put("kind", "result").put("target", target.getId().toString());
+            target.close(digest, body, null, reason, clock.instant());
+            tellWithoutCheck(review, target);
+            if (reason != null) unchecked(target, reason);
+            items.lockAssignment(review.getWorkspaceId(), review.getId(), target.getPracticeId(), target.getItemId())
+                    .ifPresent(item -> {
+                        ended(item);
+                        if (reason == null && item.getState() == ReviewItemState.LISTED) item.judge();
+                    });
+        }
+        events.publishEvent(
+                new RunUpdates.Change(review.getWorkspaceId(), locked.run().getRunId()));
+    }
+
+    /** The run missed a correction of work that changed too, so the next review answers with both. */
+    void askAgain(Review review) {
+        events.publishEvent(new MissedCorrections.Missed(
+                review.getWorkspaceId(),
+                review.getItemId(),
+                review.getId(),
+                review.cause().first()));
     }
 
     @EventListener
@@ -301,7 +333,7 @@ class RunOutcomes {
                         .distinct()
                         .toList();
                 String reason = switch (reasons.size()) {
-                    case 0 -> "NO_CHECK";
+                    case 0 -> "NO_RESULT";
                     case 1 -> Objects.requireNonNullElse(reasons.getFirst(), "CHECKED");
                     default -> "INCOMPLETE";
                 };
@@ -313,7 +345,12 @@ class RunOutcomes {
         boolean stopped = partial && startedBeforeStop(review);
         var status = stopped ? ReviewStatus.CANCELLED : partial ? ReviewStatus.PARTIAL : ReviewStatus.COMPLETE;
         var reason = stopped ? ReviewStopReason.EMERGENCY_STOP : partial ? ReviewStopReason.EXECUTION_INCOMPLETE : null;
-        closure.close(review, status, reason, clock.instant(), all.stream().anyMatch(t -> t.getCheckId() != null));
+        closure.close(
+                review,
+                status,
+                reason,
+                clock.instant(),
+                all.stream().anyMatch(t -> t.getCheckId() != null) || answers.any(ws, id));
         var account = review.getRequestedById();
         if (review.isSavedTrial() && account != null && review.getChecks().has("experiment"))
             events.publishEvent(new TrialFinished(

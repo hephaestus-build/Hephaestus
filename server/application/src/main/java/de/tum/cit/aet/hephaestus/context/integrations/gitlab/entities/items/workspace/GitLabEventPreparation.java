@@ -16,7 +16,7 @@ import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.grou
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.Project;
 import de.tum.cit.aet.hephaestus.context.integrations.gitlab.entities.items.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.context.sync.WorkReadTarget;
-import de.tum.cit.aet.hephaestus.platform.provider.ParsedPayload;
+import de.tum.cit.aet.hephaestus.platform.egress.provider.ParsedPayload;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;

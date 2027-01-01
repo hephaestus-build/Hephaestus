@@ -20,6 +20,9 @@ accounts.identities.spi.IntegrationFamily	Workspaces
 accounts.identities.spi.IntegrationKind	Workspaces
 ai	AI
 context.connections	Connections
+context.access.ConnectionReaders	Connections
+context.privacy.connections	Connections
+context.privacy.sync.ProviderEventPersonDataCatalog	Connections
 context.sync.inbox	Connections
 context.sync.webhook	Connections
 context.connections.connection.ActiveConnection	Connections	published
@@ -71,6 +74,7 @@ context.integrations.gitlab.connections.GitLabGraphQlModel	Connections	published
 context.integrations.gitlab.connections.GitLabGroupProjects	Connections	published
 context.integrations.slack.connections.SlackCalls	Connections	published
 context.commands	Actions
+context.privacy.commands	Actions
 notifications	Actions
 context.commands.scm.feedback	Actions
 context.commands.spi.FeedbackCopyKind	Mentoring
@@ -93,10 +97,12 @@ mentoring.integrations.slack.thread	Work
 operations	Operations
 platform	platform
 learning	Practices
+learning.material	Practices
 learning.version.RuntimePackages	Practices	published
 learning.version.WorkflowDrafts	Practices	published
 reviews	Reviews
 evaluation	Reviews
+evaluation.studies	Operations
 reviews.adapter.ConversationFeedbackErasureAdapter	Mentoring
 reviews.events	Mentoring
 reviews.feedback	Mentoring
@@ -137,3 +143,21 @@ organizations.workspaces.spi.ReviewCadence	Reviews
 # web	platform	audit	navigation
 # web	profile	overview goals reflections preferences	-
 # web	reviews	runs checks findings disputes workflows	reviews
+
+# Server modules and their parts. A comma separates peers. A plus sign permits one peer. The last column lists allowed modules.
+# server	platform	tenancy web runtime security telemetry audit persistence storage jobs testmode backup egress privacy	-
+# server	accounts	account identities sessions signin clients privacy	platform
+# server	organizations	organization workspaces membership privacy	platform accounts
+# server	ai	providers models usage budgets privacy	platform accounts organizations
+# server	context	connections entities sync,access evidence queries commands integrations privacy	platform accounts organizations
+# server	notifications	subscriptions delivery privacy	platform accounts organizations context
+# server	learning	competencies material catalog privacy	platform accounts organizations context
+# server	reviews	workflows checks findings disputes runs triggers privacy	platform accounts organizations ai context learning
+# server	profile	goals,preferences,reflections insights privacy	platform accounts organizations learning
+# server	mentoring	conversations sessions plans privacy	platform accounts organizations ai context learning reviews profile
+# server	evaluation	traces,cases configurations runs judgments studies privacy	platform accounts organizations ai context learning reviews mentoring
+# server	operations	installation,health,recovery,contributors,releases+health,productfeedback+health privacy	platform accounts organizations ai context notifications learning reviews profile mentoring evaluation
+# entry	profile/ProfileChanges.java
+# entry	profile/ProfileController.java
+# entry	profile/ProfileDTO.java
+# entry	profile/Profiles.java

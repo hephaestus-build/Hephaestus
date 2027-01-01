@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.organizations.workspaces.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRoleHold;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRoleHold.HeldRole;
+import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountRoleHold;
+import de.tum.cit.aet.hephaestus.accounts.account.spi.AccountRoleHold.HeldRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceElevationContext;

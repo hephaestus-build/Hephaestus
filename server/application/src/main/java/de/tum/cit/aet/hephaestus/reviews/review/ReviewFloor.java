@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.platform.counts.SmallCounts;
+import de.tum.cit.aet.hephaestus.platform.privacy.counts.SmallCounts;
 import org.jspecify.annotations.Nullable;
 
 /**

@@ -7,8 +7,14 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.ai.budgets.BudgetChoiceRequiredException;
+import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetChoice;
+import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetRepository;
+import de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetService;
+import de.tum.cit.aet.hephaestus.ai.budgets.UpdateLlmBudgetRequestDTO;
+import de.tum.cit.aet.hephaestus.ai.budgets.WorkspaceBudgets;
 import de.tum.cit.aet.hephaestus.ai.models.InstanceLlmSettingsService;
-import de.tum.cit.aet.hephaestus.ai.runtime.SessionWaits;
+import de.tum.cit.aet.hephaestus.ai.providers.runtime.SessionWaits;
 import de.tum.cit.aet.hephaestus.ai.usage.fx.FxRateLookup;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.contract.Workspaces;

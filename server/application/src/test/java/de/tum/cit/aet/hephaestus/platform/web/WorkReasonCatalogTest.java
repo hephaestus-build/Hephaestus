@@ -5,8 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
-import de.tum.cit.aet.hephaestus.platform.metrics.WorkReason;
-import de.tum.cit.aet.hephaestus.platform.metrics.WorkReason.Conclusion;
+import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.WorkReason;
+import de.tum.cit.aet.hephaestus.platform.telemetry.metrics.WorkReason.Conclusion;
 import de.tum.cit.aet.hephaestus.reviews.runs.job.ReviewJobCancellationReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;

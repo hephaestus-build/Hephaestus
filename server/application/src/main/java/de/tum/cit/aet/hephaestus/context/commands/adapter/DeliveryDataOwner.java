@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.commands.adapter;
 
 import de.tum.cit.aet.hephaestus.context.commands.spi.DeliveryPersonData;
+import de.tum.cit.aet.hephaestus.context.privacy.commands.ActionPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonDataRows;

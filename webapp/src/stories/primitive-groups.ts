@@ -53,6 +53,7 @@ export const groups = [
 			"Sidebar",
 			"Breadcrumb",
 			"Current List",
+			"Segmented Links",
 			"Inline Link",
 			"Section Index",
 			"Pagination",

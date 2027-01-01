@@ -1,7 +1,7 @@
 import type { Tool } from "@/domain/integrations/contract/define-integration";
 import { ITEM_KIND } from "@/domain/items/item-kinds";
 import { Mark } from "@/integrations/gitlab/components/Mark";
-import { group, mergeRequest, project } from "./vocabulary";
+import { group, mergeRequest, project } from "./declaration/vocabulary";
 
 export const tool = {
 	provider: "GITLAB",

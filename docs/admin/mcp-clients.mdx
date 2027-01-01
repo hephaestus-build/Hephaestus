@@ -47,6 +47,9 @@ These are separate decisions. The permission also applies to each tool that make
 This includes an update, adoption or reset that changes the version in use.
 The grant applies only to the workspace. It gives no access to instance administration.
 Model calls during a review use your AI budget.
+The client can also write what people read about a competency or a practice.
+`save_learning_draft` saves a draft that only admins see. `publish_learning_draft` shows it to people and needs `practices:publish`.
+To go back, use `use_learning_version`.
 To stop a practice, use `set_practice_state` with `STOPPED`.
 The practice keeps its version and results.
 The same tool with `ACTIVE` resumes it. A review that was queued before the stop leaves the practice out, and feedback that waited stays unsent.

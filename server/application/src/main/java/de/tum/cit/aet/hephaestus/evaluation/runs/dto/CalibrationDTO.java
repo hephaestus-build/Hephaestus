@@ -48,7 +48,7 @@ public final class CalibrationDTO {
             @NotNull @Pattern(regexp = "write|replace|restore")
             String op,
 
-            @Nullable @Size(max = 1) Map<String, String> files,
+            @Nullable @Size(max = 2) Map<String, String> files,
             @Nullable @Size(max = 256) String path,
             @Nullable @Size(max = 65536) String find,
             @Nullable @Size(max = 262144) String replacement,

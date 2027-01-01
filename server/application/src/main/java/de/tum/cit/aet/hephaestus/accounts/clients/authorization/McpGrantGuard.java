@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.accounts.clients.authorization;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.McpWorkspaceDirectory;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.McpWriteAccess;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpRequestGuard;
 import de.tum.cit.aet.hephaestus.accounts.clients.mcp.McpScope;
+import de.tum.cit.aet.hephaestus.accounts.clients.spi.McpWorkspaceDirectory;
+import de.tum.cit.aet.hephaestus.accounts.clients.spi.McpWriteAccess;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;

@@ -16,10 +16,10 @@ export const workflows = [
 				"Secure an account",
 				[
 					["Passkeys", "accounts-account-settings-passkeysection--enrolled"],
-					["Active sessions", "accounts-account-settings-sessionssection--default"],
+					["Active sessions", "accounts-sessions-sessionssection--default"],
 					[
 						"Sign out another device",
-						"accounts-account-settings-sessionssection--sign-out-one-by-keyboard",
+						"accounts-sessions-sessionssection--sign-out-one-by-keyboard",
 					],
 				],
 			],
@@ -116,7 +116,7 @@ export const recipes = [
 			{ label: "Confirm dialog", href: patternDocs("forms", "ConfirmDialog") },
 			{
 				label: "Active sessions",
-				href: "./?path=/docs/areas-accounts-account-settings-sessionssection--docs",
+				href: "./?path=/docs/areas-accounts-sessions-sessionssection--docs",
 			},
 		],
 	},

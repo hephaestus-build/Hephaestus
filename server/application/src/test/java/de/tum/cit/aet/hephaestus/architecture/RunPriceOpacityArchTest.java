@@ -19,7 +19,7 @@ class RunPriceOpacityArchTest extends HephaestusArchitectureTest {
     void shouldKeepTheFrozenPriceOpaqueToRunsAndTurns() {
         noClasses()
                 .that()
-                .resideInAPackage("de.tum.cit.aet.hephaestus.ai.run.model..")
+                .resideInAPackage("de.tum.cit.aet.hephaestus.ai.models.run.model..")
                 .or()
                 .belongToAnyOf(ConversationAdmission.class, ConversationLlmConfig.class)
                 .should()

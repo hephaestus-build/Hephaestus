@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.sessions.clientsession;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.accounts.signin.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.LinkedHashMap;
 import java.util.List;

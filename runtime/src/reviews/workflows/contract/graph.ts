@@ -10,9 +10,23 @@ export type Operation =
 	| "pipeline"
 	| "child"
 	| "log"
-	| "waitFor";
+	| "waitFor"
+	| "sources"
+	| "subjects"
+	| "check"
+	| "finding";
 export type Node = { line: number; body: readonly Node[] } & (
-	| { kind: Operation; id: string; label: string; role?: string }
+	| { kind: Exclude<Operation, "check">; id: string; label: string; role?: string }
+	| {
+			kind: "check";
+			id: string;
+			label: string;
+			role?: string;
+			criteria: readonly string[];
+			by: "MODEL" | "RULE" | "TOOL";
+			/** One more call tries to refute every answer. */
+			secondLook: boolean;
+	  }
 	| { kind: "branch" | "loop" | "helper"; label: string; otherwise?: readonly Node[] }
 );
 export interface Graph {

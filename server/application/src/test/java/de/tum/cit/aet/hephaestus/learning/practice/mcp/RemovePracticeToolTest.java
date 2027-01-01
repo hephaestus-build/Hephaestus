@@ -10,7 +10,7 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.learning.practice.PracticeRemoval;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.context.WorkspaceContextHolder;
-import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.AfterEach;

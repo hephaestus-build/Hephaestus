@@ -66,6 +66,9 @@ const NAMES: Readonly<Record<string, string>> = {
 	"accept_practice_release expectedVersionId": "adoptedVersion",
 	"decline_practice_release slug": "adoptedPractice",
 	"decline_practice_release expectedVersionId": "adoptedVersion",
+	key: "learningEntry",
+	"set_competency_look key": "competency",
+	"set_competency_material key": "competency",
 };
 
 const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
@@ -84,6 +87,10 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"get_review cursor",
 		"get_review_feedback cursor",
 		"get_review_result cursor",
+		"get_learning_draft cursor",
+		"get_learning_entry cursor",
+		"get_learning_release cursor",
+		"get_offered_learning cursor",
 		"get_run_evidence cursor",
 		"get_run_step cursor",
 		"list_run_events after",
@@ -91,6 +98,7 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 	],
 	"The version of what the tool names, or of the settings of the client's own workspace.": [
 		"etag",
+		"offeredTag",
 		"previewEtag",
 		"resetEtag",
 	],
@@ -104,6 +112,15 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"kind",
 		"check_practice_files slug",
 		"create_practice slug",
+		"create_learning_entry key",
+		"color",
+		"fileName",
+		"icon",
+		"name",
+		"page",
+		"picture",
+		"summary",
+		"svg",
 		"reason",
 		"save_practice_case note",
 		"set_expected_answer why",
@@ -120,6 +137,8 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"adopt_catalog_practice slug",
 		"preview_catalog_group slug",
 		"preview_catalog_practice slug",
+		"get_offered_learning key",
+		"take_from_learning_catalog key",
 	],
 };
 
@@ -142,6 +161,15 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 		"caseId",
 	],
 	"This suite does not open a workflow conversation.": ["conversationId"],
+	"The server refuses a list with a key that the workspace lacks like every other wrong list.": [
+		"create_learning_entry competencies",
+		"set_competency_material from",
+		"set_competency_material to",
+		"set_competency_order from",
+		"set_competency_order to",
+		"set_material_competencies from",
+		"set_material_competencies to",
+	],
 	"Only a contribution that a test judged has an expected answer of its own.": ["account", "role"],
 };
 
@@ -150,6 +178,8 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
  * case has an expected answer, and a workflow refuses such a case as it refuses one that nobody saved.
  */
 const NO_CONTROL = [
+	// The entry of this suite did not come from the catalog, so no newer text waits for it.
+	"get_learning_release key",
 	"get_run_evidence id",
 	"get_run_step path",
 	"list_run_events run",
@@ -173,7 +203,8 @@ const READ_OF_ETAG: Readonly<Record<string, string>> = {
 };
 
 const isRemoval = ({ name }: Operation) =>
-	name.startsWith("remove_") || name === "delete_practice_case" || name === "delete_test_case";
+	name.startsWith("remove_") ||
+	["delete_learning_entry", "delete_practice_case", "delete_test_case"].includes(name);
 
 /** Only who saved a case or started a trial has it, and an admin outside the team does not read the calls or runs of its review. */
 const isForOnePerson = ({ name }: Operation) =>

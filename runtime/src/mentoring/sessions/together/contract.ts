@@ -141,6 +141,11 @@ export interface Together {
 			 * that tell it, by the key of the entry.
 			 */
 			words?: Record<string, string>;
+			/**
+			 * What the session had looked at when it wrote the text: the id of an item, or `code:<repository>`. Without
+			 * it, nobody can say that. An erasure finds the text by it.
+			 */
+			looked?: readonly Id[];
 			/** The inputs by the names that the integration declares. */
 			action: { name: string; input: Record<string, string> };
 		},

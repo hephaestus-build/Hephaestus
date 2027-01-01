@@ -136,6 +136,8 @@ erDiagram
         BIGINT connection_id FK,UK "NOT NULL"
         VARCHAR(255) scope UK "NOT NULL"
         BOOLEAN workspace_visible "NOT NULL"
+        TEXT name "NOT NULL"
+        TIMESTAMPTZ synced_at "NOT NULL"
     }
 
     GithubComment {
@@ -338,7 +340,10 @@ erDiagram
         VARCHAR(40) checks_sha
         VARCHAR(16) checks_state
         TIMESTAMPTZ checks_observed_at
-        JSONB checks_runs
+        VARCHAR(40) rollup_sha
+        BOOLEAN rollup_complete
+        TIMESTAMPTZ rollup_observed_at
+        BOOLEAN rollup_awaiting_approval
         TIMESTAMPTZ reviewers_observed_at
         TIMESTAMPTZ discussions_observed_at
         BOOLEAN discussion_read_whole
@@ -478,6 +483,25 @@ erDiagram
         VARCHAR(64) commit_sha
         TIMESTAMPTZ resolved_at
         TIMESTAMPTZ resolution_changed_at
+    }
+
+    GithubStatusCheckRollupContext {
+        BIGINT pull_request_id PK,FK,UK
+        INTEGER position PK
+        VARCHAR(16) kind "NOT NULL"
+        VARCHAR(256) node_id UK "NOT NULL"
+        VARCHAR(200) name
+        VARCHAR(40) status
+        VARCHAR(40) conclusion
+        BIGINT app_id
+        VARCHAR(200) app_name
+        VARCHAR(200) details_url
+        TIMESTAMPTZ started_at
+        TIMESTAMPTZ completed_at
+        VARCHAR(200) context
+        VARCHAR(40) state
+        VARCHAR(200) target_url
+        TIMESTAMPTZ created_at
     }
 
     GithubTeam {
@@ -715,7 +739,14 @@ erDiagram
         INTEGER user_notes_count
         VARCHAR(64) head_pipeline_sha
         VARCHAR(32) head_pipeline_status
-        JSONB head_pipeline
+        VARCHAR(512) head_pipeline_path
+        BOOLEAN head_pipeline_complete
+        INTEGER tests_total
+        INTEGER tests_passed
+        INTEGER tests_failed
+        INTEGER tests_skipped
+        INTEGER tests_errors
+        BOOLEAN tests_partial
         TIMESTAMPTZ head_pipeline_observed_at
         TIMESTAMPTZ reviewers_observed_at
         TIMESTAMPTZ discussions_observed_at
@@ -784,10 +815,33 @@ erDiagram
         TEXT new_path
         INTEGER old_line
         INTEGER new_line
-        JSONB line_range
+        INTEGER start_old_line
+        INTEGER start_new_line
         BOOLEAN authored_text_erased "NOT NULL"
         TIMESTAMPTZ created_at
         TIMESTAMPTZ updated_at
+    }
+
+    GitlabPipelineJob {
+        BIGINT merge_request_id PK,FK,UK
+        INTEGER position PK
+        BIGINT native_id UK "NOT NULL"
+        TEXT name "NOT NULL"
+        TEXT stage
+        VARCHAR(255) status "NOT NULL"
+        TIMESTAMPTZ started_at
+        TIMESTAMPTZ finished_at
+    }
+
+    GitlabPipelineTestSuite {
+        BIGINT merge_request_id PK,FK
+        INTEGER position PK
+        TEXT name "NOT NULL"
+        INTEGER total "NOT NULL"
+        INTEGER passed "NOT NULL"
+        INTEGER failed "NOT NULL"
+        INTEGER skipped "NOT NULL"
+        INTEGER errors "NOT NULL"
     }
 
     GitlabProject {
@@ -937,7 +991,7 @@ erDiagram
     IntegrationApp["IntegrationApp · Accounts"]
     IntegrationServer["IntegrationServer · Accounts"]
     ItemConnection["ItemConnection · Context entities"]
-    User["User · Context entities"]
+    ProviderUser["ProviderUser · Context entities"]
     Workspace["Workspace · Organizations"]
 
     %% Relationships
@@ -949,13 +1003,13 @@ erDiagram
 
     %% One-to-Many relationships
     GitCommit ||--o{ CommitContributor : has
-    User ||--o{ CommitContributor : has
+    ProviderUser ||--o{ CommitContributor : has
     GitCommit ||--o{ CommitFileChange : has
     GitCommit ||--o{ CommitIdentityResolution : has
     CommitContributor ||--o{ CommitIdentityResolution : has
     GitRepository ||--o{ CommitIdentityResolution : has
-    User ||--o{ GitCommit : authored_by
-    User ||--o{ GitCommit : references
+    ProviderUser ||--o{ GitCommit : authored_by
+    ProviderUser ||--o{ GitCommit : references
     GitRepository ||--o{ GitCommit : has
     FigmaSelection ||--o{ FigmaFile : references
     Identity ||--o{ FigmaFileAccess : has
@@ -965,7 +1019,7 @@ erDiagram
     Identity ||--o{ FigmaMemberGrant : belongs_to
     Connection ||--o{ FigmaMemberGrant : belongs_to
     Connection ||--o{ FigmaSelection : references
-    User ||--o{ GithubComment : commented_on
+    ProviderUser ||--o{ GithubComment : commented_on
     GithubIssue ||--o{ GithubComment : commented_on
     GithubPullRequest ||--o{ GithubComment : commented_on
     IntegrationServer ||--o{ GithubComment : commented_on
@@ -973,8 +1027,8 @@ erDiagram
     IntegrationServer ||--o{ GithubConnectedRepository : has
     Workspace ||--o{ GithubConnectedRepository : has
     GithubRepository ||--o{ GithubDeletedItem : has
-    User ||--o{ GithubIssue : authored_by
-    User ||--o{ GithubIssue : references
+    ProviderUser ||--o{ GithubIssue : authored_by
+    ProviderUser ||--o{ GithubIssue : references
     GithubIssueType ||--o{ GithubIssue : has
     GithubMilestone ||--o{ GithubIssue : has
     GithubRepository ||--o{ GithubIssue : has
@@ -982,13 +1036,13 @@ erDiagram
     GithubOrganization ||--o{ GithubIssueType : has
     GithubRepository ||--o{ GithubLabel : labeled
     IntegrationServer ||--o{ GithubLabel : labeled
-    User ||--o{ GithubMilestone : created_by
+    ProviderUser ||--o{ GithubMilestone : created_by
     GithubRepository ||--o{ GithubMilestone : has
     IntegrationServer ||--o{ GithubMilestone : has
     IntegrationServer ||--o{ GithubOrganization : has
-    User ||--o{ GithubPullRequest : authored_by
-    User ||--o{ GithubPullRequest : references
-    User ||--o{ GithubPullRequest : merged_by
+    ProviderUser ||--o{ GithubPullRequest : authored_by
+    ProviderUser ||--o{ GithubPullRequest : references
+    ProviderUser ||--o{ GithubPullRequest : merged_by
     GithubMilestone ||--o{ GithubPullRequest : has
     GithubRepository ||--o{ GithubPullRequest : has
     IntegrationServer ||--o{ GithubPullRequest : has
@@ -996,37 +1050,38 @@ erDiagram
     IntegrationServer ||--o{ GithubRepository : has
     GithubConnectedRepository ||--o{ GithubRepositoryAccess : has
     IntegrationServer ||--o{ GithubRepositoryAccess : has
-    User ||--o{ GithubReview : reviewed
+    ProviderUser ||--o{ GithubReview : reviewed
     GithubPullRequest ||--o{ GithubReview : reviewed
     IntegrationServer ||--o{ GithubReview : reviewed
-    User ||--o{ GithubReviewComment : commented_on
+    ProviderUser ||--o{ GithubReviewComment : commented_on
     GithubReviewComment ||--o{ GithubReviewComment : commented_on
     GithubPullRequest ||--o{ GithubReviewComment : commented_on
     GithubReview ||--o{ GithubReviewComment : commented_on
     GithubReviewThread ||--o{ GithubReviewComment : commented_on
     IntegrationServer ||--o{ GithubReviewComment : commented_on
     GithubPullRequest ||--o{ GithubReviewThread : reviewed
-    User ||--o{ GithubReviewThread : reviewed
+    ProviderUser ||--o{ GithubReviewThread : reviewed
     IntegrationServer ||--o{ GithubReviewThread : reviewed
+    GithubPullRequest ||--o{ GithubStatusCheckRollupContext : has
     GithubOrganization ||--o{ GithubTeam : has
     IntegrationServer ||--o{ GithubTeam : has
     GitlabMergeRequest ||--o{ GitlabApproval : has
-    User ||--o{ GitlabApproval : has
+    ProviderUser ||--o{ GitlabApproval : has
     Connection ||--o{ GitlabConnectedProject : has
     IntegrationServer ||--o{ GitlabConnectedProject : has
     Workspace ||--o{ GitlabConnectedProject : has
     GitlabProject ||--o{ GitlabDeletedItem : has
     GitlabIssue ||--o{ GitlabDiscussion : has
     GitlabMergeRequest ||--o{ GitlabDiscussion : has
-    User ||--o{ GitlabDiscussion : references
+    ProviderUser ||--o{ GitlabDiscussion : references
     IntegrationServer ||--o{ GitlabDiscussion : has
     Connection ||--o{ GitlabGroup : has
     GitlabGroup ||--o{ GitlabGroup : references
     IntegrationServer ||--o{ GitlabGroup : has
     GitlabGroup ||--o{ GitlabGroupMember : belongs_to
-    User ||--o{ GitlabGroupMember : belongs_to
-    User ||--o{ GitlabIssue : authored_by
-    User ||--o{ GitlabIssue : references
+    ProviderUser ||--o{ GitlabGroupMember : belongs_to
+    ProviderUser ||--o{ GitlabIssue : authored_by
+    ProviderUser ||--o{ GitlabIssue : references
     GitlabMilestone ||--o{ GitlabIssue : has
     GitlabProject ||--o{ GitlabIssue : has
     IntegrationServer ||--o{ GitlabIssue : has
@@ -1034,28 +1089,30 @@ erDiagram
     GitlabGroup ||--o{ GitlabLabel : labeled
     GitlabProject ||--o{ GitlabLabel : labeled
     IntegrationServer ||--o{ GitlabLabel : labeled
-    User ||--o{ GitlabMergeRequest : authored_by
-    User ||--o{ GitlabMergeRequest : references
-    User ||--o{ GitlabMergeRequest : has
+    ProviderUser ||--o{ GitlabMergeRequest : authored_by
+    ProviderUser ||--o{ GitlabMergeRequest : closed_by_id
+    ProviderUser ||--o{ GitlabMergeRequest : merge_user_id
     GitlabMilestone ||--o{ GitlabMergeRequest : has
     GitlabProject ||--o{ GitlabMergeRequest : has
     IntegrationServer ||--o{ GitlabMergeRequest : has
-    User ||--o{ GitlabMilestone : created_by
+    ProviderUser ||--o{ GitlabMilestone : created_by
     GitlabGroup ||--o{ GitlabMilestone : has
     GitlabProject ||--o{ GitlabMilestone : has
     IntegrationServer ||--o{ GitlabMilestone : has
-    User ||--o{ GitlabNote : authored_by
+    ProviderUser ||--o{ GitlabNote : authored_by
     GitlabDiscussion ||--o{ GitlabNote : has
     GitlabIssue ||--o{ GitlabNote : has
     GitlabMergeRequest ||--o{ GitlabNote : has
     IntegrationServer ||--o{ GitlabNote : has
+    GitlabMergeRequest ||--o{ GitlabPipelineJob : has
+    GitlabMergeRequest ||--o{ GitlabPipelineTestSuite : has
     GitlabGroup ||--o{ GitlabProject : has
     IntegrationServer ||--o{ GitlabProject : has
     GitlabProject ||--o{ GitlabProjectMember : belongs_to
-    User ||--o{ GitlabProjectMember : belongs_to
+    ProviderUser ||--o{ GitlabProjectMember : belongs_to
     GitlabMergeRequest ||--o{ GitlabReviewer : reviewed
-    User ||--o{ GitlabReviewer : requested_by_id
-    User ||--o{ GitlabReviewer : user_id
+    ProviderUser ||--o{ GitlabReviewer : requested_by_id
+    ProviderUser ||--o{ GitlabReviewer : user_id
     Connection ||--o{ GitlabStoppedProject : has
     IntegrationServer ||--o{ GitlabStoppedProject : has
     Workspace ||--o{ GitlabStoppedProject : has
@@ -1070,36 +1127,36 @@ erDiagram
     Connection }o--o{ ProviderCredentialPause : has
     Workspace }o--o{ ProviderCredentialPause : has
     GithubIssue }o--o{ GithubIssueAssignee : assigned_to
-    User }o--o{ GithubIssueAssignee : assigned_to
+    ProviderUser }o--o{ GithubIssueAssignee : assigned_to
     GithubIssue }o--o{ GithubIssueLabel : labeled
     GithubLabel }o--o{ GithubIssueLabel : labeled
     GithubOrganization }o--o{ GithubOrganizationMember : belongs_to
-    User }o--o{ GithubOrganizationMember : belongs_to
+    ProviderUser }o--o{ GithubOrganizationMember : belongs_to
     GithubPullRequest }o--o{ GithubPullRequestAssignee : assigned_to
-    User }o--o{ GithubPullRequestAssignee : assigned_to
+    ProviderUser }o--o{ GithubPullRequestAssignee : assigned_to
     GithubLabel }o--o{ GithubPullRequestLabel : labeled
     GithubPullRequest }o--o{ GithubPullRequestLabel : labeled
     GithubRepository }o--o{ GithubRepositoryCollaborator : has
-    User }o--o{ GithubRepositoryCollaborator : has
+    ProviderUser }o--o{ GithubRepositoryCollaborator : has
     GithubPullRequest }o--o{ GithubRequestedReviewer : reviewed
-    User }o--o{ GithubRequestedReviewer : requested_by_id
-    User }o--o{ GithubRequestedReviewer : user_id
+    ProviderUser }o--o{ GithubRequestedReviewer : requested_by_id
+    ProviderUser }o--o{ GithubRequestedReviewer : user_id
     GithubPullRequest }o--o{ GithubRequestedTeam : has
-    User }o--o{ GithubRequestedTeam : references
+    ProviderUser }o--o{ GithubRequestedTeam : references
     GithubTeam }o--o{ GithubRequestedTeam : has
     GithubTeam }o--o{ GithubTeamMember : belongs_to
-    User }o--o{ GithubTeamMember : belongs_to
+    ProviderUser }o--o{ GithubTeamMember : belongs_to
     GithubRepository }o--o{ GithubTeamRepository : has
     GithubTeam }o--o{ GithubTeamRepository : has
     Connection }o--o{ GithubWorkspaceOrganization : has
     GithubOrganization }o--o{ GithubWorkspaceOrganization : has
     Workspace }o--o{ GithubWorkspaceOrganization : has
     GitlabIssue }o--o{ GitlabIssueAssignee : assigned_to
-    User }o--o{ GitlabIssueAssignee : assigned_to
+    ProviderUser }o--o{ GitlabIssueAssignee : assigned_to
     GitlabIssue }o--o{ GitlabIssueLabel : labeled
     GitlabLabel }o--o{ GitlabIssueLabel : labeled
     GitlabMergeRequest }o--o{ GitlabMergeRequestAssignee : assigned_to
-    User }o--o{ GitlabMergeRequestAssignee : assigned_to
+    ProviderUser }o--o{ GitlabMergeRequestAssignee : assigned_to
     GitCommit }o--o{ GitlabMergeRequestCommit : has
     GitlabMergeRequest }o--o{ GitlabMergeRequestCommit : has
     GitlabLabel }o--o{ GitlabMergeRequestLabel : labeled
@@ -1124,7 +1181,7 @@ erDiagram
     class IntegrationApp referenceEntity
     class IntegrationServer referenceEntity
     class ItemConnection referenceEntity
-    class User referenceEntity
+    class ProviderUser referenceEntity
     class Workspace referenceEntity
     class GithubConnectedRepository metadataEntity
     class GithubIssue primaryEntity

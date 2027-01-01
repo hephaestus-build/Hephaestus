@@ -17,8 +17,8 @@ import de.tum.cit.aet.hephaestus.learning.version.PracticeFiles;
 import de.tum.cit.aet.hephaestus.learning.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.learning.version.WorkflowPin;
 import de.tum.cit.aet.hephaestus.learning.version.WorkflowVersionService;
-import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.platform.web.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
@@ -75,7 +75,7 @@ class PracticeWorkflowRoutesIntegrationTest extends BaseIntegrationTest {
         first = id(slug);
         doReturn(JsonMapper.shared().readTree("{\"graph\":{\"name\":\"Hand-off\",\"roles\":{}},\"dependencies\":[]}"))
                 .when(runtimeClient)
-                .compile(anyLong(), anyLong(), anyString(), anyString(), any());
+                .compile(anyLong(), anyLong(), anyString(), anyString(), any(), any());
     }
 
     @Test

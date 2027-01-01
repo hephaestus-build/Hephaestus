@@ -10,7 +10,7 @@ public interface StoredTokenCheck {
     IntegrationKind kind();
 
     /**
-     * @throws de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException if the workspace has no active
+     * @throws de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException if the workspace has no active
      *     connection of this tool with the ID, or the connection has no token
      */
     Answer check(long workspaceId, long connectionId);

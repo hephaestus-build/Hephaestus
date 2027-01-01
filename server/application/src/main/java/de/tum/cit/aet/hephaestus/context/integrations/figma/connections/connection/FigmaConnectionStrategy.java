@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.context.integrations.figma.connections.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceApps;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceApps.Registration;
+import de.tum.cit.aet.hephaestus.accounts.clients.spi.WorkspaceApps;
+import de.tum.cit.aet.hephaestus.accounts.clients.spi.WorkspaceApps.Registration;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.oauth.OAuthStates;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.ConnectFailure;
@@ -14,10 +14,10 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.RedirectConnec
 import de.tum.cit.aet.hephaestus.context.connections.integrations.TokenRenewal;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.FigmaApi;
 import de.tum.cit.aet.hephaestus.context.integrations.figma.connections.client.FigmaOAuth;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
-import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.platform.web.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.web.errors.PublicAddressNotConfirmedException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;

@@ -11,11 +11,11 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identities.IdentityProviderRepository;
-import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.accounts.identities.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.identities.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.ai.models.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.context.entities.items.item.ItemRepository;
@@ -35,13 +35,13 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackChanne
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackRetentionPurger;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.RoleHolder;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.RestoredCollectionErasures;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
+import de.tum.cit.aet.hephaestus.platform.web.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.checks.CheckMarkService;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.AbstractCheckAdmissionIntegrationTest;
@@ -435,25 +435,27 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
         ConversationErasureInterleavings.inBothOrders(
                 jdbc,
                 ROUNDS,
-                hold -> transactions.executeWithoutResult(status -> {
-                    assertThat(collections.eraseAgain(
-                                    workspace,
-                                    connection.getId(),
-                                    marked.get().document().getCollectionId()))
-                            .isTrue();
-                    hold.run();
-                }),
+                hold -> OrganizationJobs.workspace(workspace)
+                        .run(() -> transactions.executeWithoutResult(status -> {
+                            assertThat(collections.eraseAgain(
+                                            workspace,
+                                            connection.getId(),
+                                            marked.get().document().getCollectionId()))
+                                    .isTrue();
+                            hold.run();
+                        })),
                 hold -> {
                     try {
-                        transactions.executeWithoutResult(status -> {
-                            marks.create(
-                                    workspace,
-                                    marked.get().check().getId(),
-                                    CheckMarkKind.INCORRECT,
-                                    reader,
-                                    "The document says otherwise.");
-                            hold.run();
-                        });
+                        OrganizationJobs.workspace(workspace)
+                                .run(() -> transactions.executeWithoutResult(status -> {
+                                    marks.create(
+                                            workspace,
+                                            marked.get().check().getId(),
+                                            CheckMarkKind.INCORRECT,
+                                            reader,
+                                            "The document says otherwise.");
+                                    hold.run();
+                                }));
                     } catch (EntityNotFoundException gone) {
                         refused.set(gone);
                     }
@@ -467,7 +469,9 @@ class RunningReviewErasureIntegrationTest extends AbstractCheckAdmissionIntegrat
                                     .single())
                             .as("marks, %s", order)
                             .isZero();
-                    assertThat(documents.existsById(round.document().getId()))
+                    assertThat(OrganizationJobs.workspace(workspace)
+                                    .call(() -> documents.existsById(
+                                            round.document().getId())))
                             .as("document, %s", order)
                             .isFalse();
                     if (order == Order.ERASER_FIRST)

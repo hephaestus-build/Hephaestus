@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.context.connections.integrations.MessageId;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Observation.Cause;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Principal;
-import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
+import de.tum.cit.aet.hephaestus.platform.persistence.events.ContentFree;
 import de.tum.cit.aet.hephaestus.platform.privacy.spi.PersonIdentity;
 import java.time.Instant;
 import java.util.List;
@@ -179,6 +179,22 @@ public interface IntegrationActions {
             @Nullable Long account,
             @Nullable PersonIdentity recipient,
             Instant expiresAt);
+
+    /**
+     * Takes back one message of a session, also when its item has another version or other readers now.
+     *
+     * @param nativeId the id of the message in the tool
+     * @param decision the saved removal, which hears how it ends
+     */
+    TakeBack takeBack(long workspaceId, String item, String nativeId, String decision, Instant now);
+
+    enum TakeBack {
+        QUEUED,
+        /** An earlier removal is confirmed. */
+        GONE,
+        /** The tool has no way to remove it, or an earlier removal did not end well. */
+        IMPOSSIBLE
+    }
 
     void startMessage(long workspace, long account, UUID receipt, String text, Instant at);
 

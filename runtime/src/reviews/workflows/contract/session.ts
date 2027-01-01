@@ -13,7 +13,7 @@ export interface Owner {
 export type Sender = string;
 // The time of the first and of the last text of other work that a transcript had taken up. Nothing says which
 // of its texts a sentence rests on. So the end of a source ends everything written after a look in its time.
-// `items` names all the work that these looks showed. Without it, nobody can say what they showed. The end of
+// `items` names all the work that these looks showed: the id of an item, or `code:<repository>` for its code and history. Without it, nobody can say what they showed. The end of
 // an item then ends this too.
 export interface Copied {
 	from: string;

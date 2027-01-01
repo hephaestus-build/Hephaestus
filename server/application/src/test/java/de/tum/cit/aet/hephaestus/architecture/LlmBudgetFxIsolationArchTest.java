@@ -32,10 +32,10 @@ class LlmBudgetFxIsolationArchTest extends HephaestusArchitectureTest {
     private static final String FX_PACKAGE = "de.tum.cit.aet.hephaestus.ai.usage.fx";
 
     private static final Set<String> ENFORCEMENT_CLASSES = Set.of(
-            "de.tum.cit.aet.hephaestus.ai.usage.LlmBudgetService",
-            "de.tum.cit.aet.hephaestus.ai.usage.LlmBudgetHeadroom",
-            "de.tum.cit.aet.hephaestus.ai.usage.LlmAdmissionService",
-            "de.tum.cit.aet.hephaestus.ai.runtime.RuntimePayments",
+            "de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetService",
+            "de.tum.cit.aet.hephaestus.ai.budgets.LlmBudgetHeadroom",
+            "de.tum.cit.aet.hephaestus.ai.budgets.LlmAdmissionService",
+            "de.tum.cit.aet.hephaestus.ai.usage.runtime.RuntimePayments",
             "de.tum.cit.aet.hephaestus.ai.usage.LlmUsageRecorder");
 
     @Test

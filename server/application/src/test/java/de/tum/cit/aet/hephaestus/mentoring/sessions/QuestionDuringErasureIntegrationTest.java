@@ -9,8 +9,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.ai.runtime.SessionCallbacks.Binding;
-import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.ai.models.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.ai.providers.runtime.SessionCallbacks.Binding;
 import de.tum.cit.aet.hephaestus.context.evidence.ItemsErased;
 import de.tum.cit.aet.hephaestus.context.evidence.PersonWorkErased;
 import de.tum.cit.aet.hephaestus.mentoring.sessions.ToolDisconnects.ForgetLooks;
@@ -207,7 +207,9 @@ class QuestionDuringErasureIntegrationTest extends AbstractCheckAdmissionIntegra
         ToolDisconnects listeners = AopTestUtils.getTargetObject(disconnects);
         var since = Instant.now().minus(Duration.ofDays(1));
         switch (erasure) {
-            case PERSON -> listeners.forget(new PersonWorkErased(UUID.randomUUID(), workspace, since));
+            case PERSON ->
+                listeners.forget(
+                        new PersonWorkErased(UUID.randomUUID(), workspace, since, Set.of(Long.toString(item))));
             case DELETED_SOURCE ->
                 listeners.forget(new ItemsErased(UUID.randomUUID(), workspace, Set.of(item + 1), since, null));
             case SOURCE_OF_A_LOOK -> listeners.forget(new ForgetLooks(UUID.randomUUID(), workspace, since, null, null));

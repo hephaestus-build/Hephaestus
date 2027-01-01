@@ -338,9 +338,9 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-review-detail.tsx",
-			"growthBytes": 175197,
+			"growthBytes": 217300,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "The page of a review shows its run while it runs: results, workflow runs on one time axis, evidence and the comments on the work."
+			"reason": "The page of a review shows its run while it runs: results, workflow runs on one time axis, evidence and the comments on the work. It also shows the answer to each question of the review, with its evidence, disputes and decisions."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-ThreadsWork.tsx",
@@ -482,9 +482,9 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/runs.$reviewId.$run.tsx?tsr-split=component",
-			"growthBytes": 88557,
+			"growthBytes": 131990,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "New page: one workflow run with its steps and evidence, for an admin."
+			"reason": "New page: one workflow run with its steps and evidence, for an admin. It also names the first failure and the longest wait of a review. It also shows the answer to each question of the review, with its evidence, disputes and decisions."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/runs.index.tsx?tsr-split=component",
@@ -530,9 +530,9 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/my-reviews_.$review.runs.$run.tsx?tsr-split=component",
-			"growthBytes": 88457,
+			"growthBytes": 131891,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "New page: one workflow run with its steps and evidence, for the person that the review is about."
+			"reason": "New page: one workflow run with its steps and evidence, for the person that the review is about. It also names the first failure and the longest wait of a review. It also shows the answer to each question of the review, with its evidence, disputes and decisions."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/my-reviews.tsx?tsr-split=component",
@@ -572,9 +572,9 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/reviews.$reviewId.tsx?tsr-split=component",
-			"growthBytes": 178868,
+			"growthBytes": 220971,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "The page of a review shows its run while it runs. It shares this code with the page of a person's own review."
+			"reason": "The page of a review shows its run while it runs. It shares this code with the page of a person's own review. It also shows the answer to each question of the review, with its evidence, disputes and decisions."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/route.tsx?tsr-split=component",
@@ -647,6 +647,18 @@
 			"growthBytes": 14210,
 			"acceptedBy": "COORD for #8396 (rename)",
 			"reason": "Moved from src/areas/reviews/admin/practice-reviews/ReviewCallList.tsx. The call list still loads with the review details."
+		},
+		{
+			"load": "entry",
+			"growthBytes": 1419,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "People has the View | Manage switch in the page header, and the header loads with every page. The switch is two links; it brings no radio control."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.users.tsx?tsr-split=component",
+			"growthBytes": 1057,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "The Users page names organization admins and lets an instance admin grant or revoke that role."
 		}
 	]
 }

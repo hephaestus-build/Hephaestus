@@ -6,11 +6,13 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
@@ -107,7 +109,17 @@ final class PlanJson {
                 request.required("seen").asLong(),
                 request.required("text").asString(),
                 notes,
-                words);
+                words,
+                looked(request));
+    }
+
+    /** Without this field the sender cannot say what it had looked at. */
+    private static @Nullable Set<String> looked(JsonNode request) {
+        JsonNode names = request.get("looked");
+        if (names == null) return null;
+        Set<String> looked = new HashSet<>();
+        names.forEach(name -> looked.add(name.asString()));
+        return Set.copyOf(looked);
     }
 
     private static @Nullable Integer number(JsonNode at, String field) {

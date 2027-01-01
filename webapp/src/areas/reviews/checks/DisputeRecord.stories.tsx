@@ -1,0 +1,143 @@
+import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
+
+import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
+import { FeedbackResponseForm } from "@/domain/feedback/FeedbackResponseForm";
+import { daysBefore } from "@/stories/story-clock";
+
+import { DisputeRecord } from "./DisputeRecord";
+
+const NOTE = "The description does link the issue, in the last line: “Closes #1402”.";
+
+const meta = preview.meta({
+	component: DisputeRecord,
+	parameters: { layout: "padded" },
+	args: { onDispute: fn() },
+});
+
+export const NotYet = meta.story({
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Dispute" }));
+		await expect(args.onDispute).toHaveBeenCalledOnce();
+	},
+});
+
+export const Writing = meta.story({
+	args: {
+		children: (
+			<FeedbackResponseForm
+				name="Dispute this Check"
+				label="What is not right?"
+				placeholder="Say what the Check missed or got wrong"
+				submitLabel="Send"
+				adminsCanRead={false}
+				onSave={fn()}
+				onCancel={fn()}
+			/>
+		),
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("form", { name: "Dispute this Check" })).toBeVisible();
+		await expect(canvas.getByText(/Everyone who can read this Review can see this/u)).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: "Dispute" })).not.toBeInTheDocument();
+	},
+});
+
+export const Open = meta.story({
+	args: {
+		state: "OPEN",
+		note: NOTE,
+		time: <ReviewDayTime at={daysBefore(1)} />,
+		onWithdraw: fn(),
+	},
+	play: async ({ args, canvas, userEvent }) => {
+		await expect(canvas.getByText("Open")).toBeVisible();
+		await expect(canvas.getByText(/Until then, the record counts as before/u)).toBeVisible();
+		await expect(canvas.getByText("You wrote:")).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: "Dispute" })).not.toBeInTheDocument();
+		await userEvent.click(canvas.getByRole("button", { name: "Take back" }));
+		await expect(args.onWithdraw).toHaveBeenCalledOnce();
+	},
+});
+
+/** "That was not my task": the person says that the Check names the wrong person. */
+export const AboutThePerson = meta.story({
+	args: {
+		state: "OPEN",
+		about: "PERSON",
+		note: "I only rebased this pull request. The change is Ada’s.",
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("You disputed who is named:")).toBeVisible();
+	},
+});
+
+export const ByAnotherPerson = meta.story({
+	args: { state: "OPEN", author: "Ada Lovelace", note: NOTE, onDispute: undefined },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Ada Lovelace wrote:")).toBeVisible();
+	},
+});
+
+/** A person can dispute without a reason. */
+export const WithoutReason = meta.story({
+	args: { state: "OPEN", author: "Ada Lovelace", about: "ANSWER", onDispute: undefined },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Ada Lovelace disputed the answer.")).toBeVisible();
+		await expect(canvas.queryByRole("button")).not.toBeInTheDocument();
+	},
+});
+
+export const Corrected = meta.story({
+	args: {
+		state: "CORRECTED",
+		note: NOTE,
+		decision: "The link was in the last line. The answer is now Met.",
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Corrected")).toBeVisible();
+		await expect(canvas.getByText(/The answer is now Met/u)).toBeVisible();
+	},
+});
+
+export const Withdrawn = meta.story({
+	args: { state: "WITHDRAWN", note: NOTE },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Withdrawn")).toBeVisible();
+	},
+});
+
+export const Stands = meta.story({
+	args: {
+		state: "STANDS",
+		note: NOTE,
+		decision:
+			"“Closes #1402” is in a comment, not in the description. The practice asks for it there.",
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Stands")).toBeVisible();
+	},
+});
+
+export const QuestionWasUnclear = meta.story({
+	args: {
+		state: "CRITERION_UNCLEAR",
+		note: NOTE,
+		decision: "The practice does not say whether a comment counts as the description.",
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Question was unclear")).toBeVisible();
+	},
+});
+
+export const LongNoteOnPhone = meta.story({
+	globals: { viewport: { value: "reflow" } },
+	args: {
+		state: "OPEN",
+		note: `${NOTE} I added it after the first review and before the second one, so the second review should have seen it. The first review was right at its time.`,
+		time: <ReviewDayTime at={daysBefore(1)} />,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/The first review was right at its time/u)).toBeVisible();
+	},
+});

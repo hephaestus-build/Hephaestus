@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events;
 
-import de.tum.cit.aet.hephaestus.accounts.operator.OperatorStatementQuery;
+import de.tum.cit.aet.hephaestus.accounts.account.operator.OperatorStatementQuery;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackConversationPosts;
 import java.util.List;
 import java.util.Locale;

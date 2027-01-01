@@ -12,16 +12,16 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
-import de.tum.cit.aet.hephaestus.ai.runtime.RuntimePayments;
+import de.tum.cit.aet.hephaestus.accounts.identities.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.ai.usage.runtime.RuntimePayments;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.context.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.context.evidence.ReadVersions;
 import de.tum.cit.aet.hephaestus.context.evidence.StepDetails;
 import de.tum.cit.aet.hephaestus.learning.version.RuntimePackages;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.spi.ReviewAudience;
-import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.platform.telemetry.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.runs.job.ReviewMemberAiPolicy;
@@ -59,6 +59,7 @@ class ReviewOperationsTest {
             evidence,
             details,
             outcomes,
+            mock(RunResults.class),
             mock(RuntimePayments.class),
             mock(ReviewMemberAiPolicy.class),
             mock(ReviewMethodVerifier.class),
@@ -87,7 +88,7 @@ class ReviewOperationsTest {
 
     @Test
     void onlyATrialReadsWithTheRequestersAccessInAnOperationalReview() {
-        var locked = new RunAuthority.Locked(review, run, List.of(), Map.of(), Set.of(), Set.of());
+        var locked = new RunAuthority.Locked(review, run, List.of(), Map.of(), Set.of(), _ -> false);
         assertThat(locked.access().accountId()).isEqualTo(8);
         review.setKind(ReviewKind.ITEM);
         review.setOrigin(ReviewOrigin.REQUEST);
@@ -108,8 +109,8 @@ class ReviewOperationsTest {
         var assignment = mock(ReviewAssignmentSnapshot.class);
         when(assignment.version()).thenReturn(version);
         var assignments = Map.of(3L, assignment);
-        var withheld = new RunAuthority.Locked(review, run, List.of(target), assignments, Set.of(), Set.of(8L));
-        var admitted = new RunAuthority.Locked(review, run, List.of(target), assignments, Set.of(), Set.of());
+        var withheld = new RunAuthority.Locked(review, run, List.of(target), assignments, Set.of(), item -> item == 8L);
+        var admitted = new RunAuthority.Locked(review, run, List.of(target), assignments, Set.of(), _ -> false);
         var locks = List.of(withheld, admitted, admitted, admitted).iterator();
         when(authority.held(eq(5L), eq(run.getRunId()), any()))
                 .thenAnswer(i ->
@@ -155,7 +156,7 @@ class ReviewOperationsTest {
     }
 
     private JsonNode invoke(boolean permitted, String op, JsonNode body) {
-        var locked = new RunAuthority.Locked(review, run, List.of(), Map.of(), Set.of(), Set.of());
+        var locked = new RunAuthority.Locked(review, run, List.of(), Map.of(), Set.of(), _ -> false);
         when(authority.held(eq(5L), eq(run.getRunId()), any()))
                 .thenAnswer(i ->
                         i.<Function<RunAuthority.Locked, Object>>getArgument(2).apply(locked));
@@ -320,7 +321,7 @@ class ReviewOperationsTest {
     @Test
     void shouldEndTheRunAsWithheldWhenThePermissionOfItsSourceEndsWhileTheAnswerIsChecked() {
         var target = new ReviewTarget(run, 3, 4, 6, null, null);
-        var locked = new RunAuthority.Locked(review, run, List.of(target), Map.of(), Set.of(), Set.of());
+        var locked = new RunAuthority.Locked(review, run, List.of(target), Map.of(), Set.of(), _ -> false);
         when(authority.held(eq(5L), eq(run.getRunId()), any()))
                 .thenAnswer(i ->
                         i.<Function<RunAuthority.Locked, Object>>getArgument(2).apply(locked));

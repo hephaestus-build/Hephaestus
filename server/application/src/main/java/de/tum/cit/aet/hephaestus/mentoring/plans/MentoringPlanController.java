@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.plans;
 
-import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
+import de.tum.cit.aet.hephaestus.accounts.signin.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.mentoring.plans.MentoringPlanRequests.CreateMentoringPlanRequestDTO;
 import de.tum.cit.aet.hephaestus.mentoring.plans.MentoringPlanRequests.SaveMentoringPlanDraftRequestDTO;
 import de.tum.cit.aet.hephaestus.mentoring.plans.MentoringPlanRequests.SetMentoringPlanAudienceRequestDTO;

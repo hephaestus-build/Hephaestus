@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { id } from "#src/platform/runtime/schema.ts";
+import { id, workflowData } from "#src/platform/runtime/schema.ts";
 
 // Java resolves the practice, kind and event before it asks for a binding check.
 const names = z.array(id);
@@ -11,8 +11,14 @@ const declarations = z.strictObject({
 	relations: names,
 });
 export type Declarations = z.infer<typeof declarations>;
-export const draft = z.strictObject({
-	workflow: id,
-	source: z.string().min(1).max(262_144),
-	declarations: declarations.optional(),
-});
+const source = z.string().min(1).max(262_144);
+export const draft = z.union([
+	z.strictObject({ workflow: id, source, declarations: declarations.optional() }),
+	// Without a source, the Workflow uses the standard method.
+	z.strictObject({
+		workflow: id,
+		source: source.optional(),
+		data: workflowData,
+		declarations: declarations.optional(),
+	}),
+]);
