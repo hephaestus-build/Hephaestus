@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
+
 import static de.tum.cit.aet.hephaestus.work.spi.EvidenceReader.plain;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -58,7 +60,7 @@ public class ScmWorkDetail {
             .thenComparing(reviewer -> reviewer.user().login(), NAMES);
 
     private final ScmItemReferences items;
-    private final de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess selections;
+    private final ScmItemAccess selections;
     private final ScmReferences references;
     private final List<ToolWorkRows> tools;
     private final WorkspaceRoots.Organizations organizations;

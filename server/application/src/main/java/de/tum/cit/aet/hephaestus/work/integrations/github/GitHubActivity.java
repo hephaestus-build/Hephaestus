@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github;
 
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
@@ -192,7 +194,7 @@ public class GitHubActivity {
             if (details.said() != null) writers.addAll(details.said().writers());
             detail = new Tracked(ticket(issue), details);
         } else {
-            if (item.kind().value().equals(de.tum.cit.aet.hephaestus.work.spi.ItemKind.GITHUB_PULL_REQUEST_REVIEW)) {
+            if (item.kind().value().equals(ItemKind.GITHUB_PULL_REQUEST_REVIEW)) {
                 if (!catalog.isSourceUsePermitted(ReviewThreadContentSource.KIND, purpose)) return Optional.empty();
                 var review = stored.review(id).orElse(null);
                 if (review == null) return Optional.empty();

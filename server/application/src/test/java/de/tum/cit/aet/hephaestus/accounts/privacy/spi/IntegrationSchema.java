@@ -124,6 +124,8 @@ public record IntegrationSchema(JdbcTemplate jdbc) {
                                regexp_replace(pg_get_expr(p.polwithcheck, c.oid), '\\s+', ' ', 'g') AS check_expression
                         FROM pg_class c JOIN pg_policy p ON p.polrelid = c.oid
                         WHERE c.oid = to_regclass(?)
+                          -- OrganizationPolicyDatabaseTest checks the additional organization boundary.
+                          AND NOT (p.polname = 'organization_scope' AND NOT p.polpermissive)
                         """,
                         (row, number) -> new Policy(
                                 Objects.requireNonNull(row.getString("command")),

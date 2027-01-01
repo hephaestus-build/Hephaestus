@@ -44,10 +44,12 @@ class AuthEventPartitionMaintenanceDatabaseTest {
         try (Connection owner = connect(PostgreSQLTestContainer.asOwner(database), "Europe/Berlin");
                 Connection server = connect(PostgreSQLTestContainer.asApplication(database), "UTC")) {
             List<@Nullable String> installed = months(owner);
+            assertPartitionAccess(server);
             dropNewestMonth(owner);
 
             maintain(server);
 
+            assertPartitionAccess(server);
             assertThat(months(owner)).containsAll(installed);
             assertMonthsFollowEachOtherAtMidnight(owner);
         }
@@ -121,6 +123,18 @@ class AuthEventPartitionMaintenanceDatabaseTest {
             assertThat(partitionsOfEvents(owner)).containsExactly(wrong.getFirst(), wrong.getFirst());
             maintain(server);
         }
+    }
+
+    private static void assertPartitionAccess(Connection server) {
+        assertThat(jdbc(server).queryForList("""
+                SELECT child.oid::regclass::text FROM pg_class child
+                JOIN pg_inherits i ON i.inhrelid=child.oid JOIN pg_class parent ON i.inhparent=parent.oid
+                WHERE child.relispartition AND parent.relrowsecurity
+                  AND (has_table_privilege(child.oid, 'SELECT,INSERT,UPDATE,DELETE')
+                       OR has_any_column_privilege(child.oid, 'SELECT,INSERT,UPDATE'))
+                """, String.class))
+                .as("Direct access to a partition bypasses the policy of its parent")
+                .isEmpty();
     }
 
     private static void maintain(Connection server) {

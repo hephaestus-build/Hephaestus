@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm;
 
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
+
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnection;
@@ -38,7 +40,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class ScmPersonSourceIdentityContributor implements SourcePeople {
     private final JdbcTemplate jdbc;
-    private final de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository selections;
+    private final ScmItemQueryRepository selections;
     private final RecordedConnections connections;
     private final WorkPeople work;
     private final RepositoryMonitors monitors;

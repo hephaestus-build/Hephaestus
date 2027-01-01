@@ -240,15 +240,13 @@ public class DisconnectErasureCheck {
     }
 
     /**
-     * What this session deleted, cascades and the rows that row-level security hides included. The notes in
-     * {@code item_stale} are no stored data: a trigger writes them and deletes them again in the same transaction.
+     * What this session deleted, cascades and the rows that row-level security hides included.
      */
     private Map<String, Long> deletedRows() {
         var deleted = new HashMap<String, Long>();
         jdbc.query("""
                 SELECT COALESCE(pg_partition_root(relid), relid::regclass)::text AS name, sum(n_tup_del) AS deleted
                 FROM pg_stat_xact_user_tables WHERE schemaname::regnamespace::oid IN""" + OwnSchemas.OIDS + """
-                  AND relid <> 'item_stale'::regclass
                 GROUP BY 1
                 """, row -> {
             deleted.put(row.getString("name"), row.getLong("deleted"));

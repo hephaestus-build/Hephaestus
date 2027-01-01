@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
+
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.TimeIdCursor;
@@ -848,7 +850,7 @@ class WorkItemRowRepository {
         boolean offered(Session session) {
             var ofTool = new StringBuilder();
             own(ToolWork::places, ofTool);
-            var sql = "SELECT count(*) " + de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.ROOTS
+            var sql = "SELECT count(*) " + ScmItemQueryRepository.ROOTS
                     + " JOIN " + ReadableItems.READABLE + " ON readable.connection_id=c.connection_id"
                     + " AND readable.repository_id=place.id AND root.workspace_id=:workspaceId AND root.removed_at IS NULL"
                     + " JOIN LATERAL (VALUES (CASE root.kind WHEN 'github.repository' THEN 'github.issue' ELSE 'gitlab.work_item' END,readable.issues),"
