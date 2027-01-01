@@ -84,7 +84,18 @@ class PinnedReadTest {
             assertThat(verify(work, closure, incomplete)).isFalse();
         }
         var continued = PartReceipt.answer(work, PartReceipt.query("search", input.put("cursor", "1")), absent);
-        assertThat(continued.at("/receipt/status").asString()).isEqualTo("partial");
+        assertThat(continued.at("/receipt/status").asString()).isEqualTo("complete");
+        var first = absent.deepCopy().put("cursor", "1").put("gap", "incomplete");
+        first.remove("completeAt");
+        first.withArray("items").addObject().put("item", "found");
+        var start = PartReceipt.answer(work, query, first).required("receipt");
+        step.putArray("receipts").add(start).add(continued.required("receipt"));
+        step.set("omitted", start.required("omitted"));
+        claim.set("search", continued.required("receipt"));
+        var replay = new EvidenceCoverage(
+                work,
+                q -> new WorkTools.Answer(PartReceipt.answer(work, q, q.has("cursor") ? absent : first), List.of()));
+        assertThat(replay.verifies(closure)).isFalse();
     }
 
     private static boolean verify(PinnedRead work, JsonNode closure, JsonNode result) {

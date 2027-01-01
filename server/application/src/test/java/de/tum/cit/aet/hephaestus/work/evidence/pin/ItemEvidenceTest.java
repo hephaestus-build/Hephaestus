@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TextErasure;
 import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
@@ -47,6 +48,8 @@ import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Read;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Reference;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Unread;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkTools;
+import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -170,6 +173,50 @@ class ItemEvidenceTest {
                         .toList());
     }
 
+    @Test
+    void attributesOnlyTheCurrentWorkspaceMemberAtTheExactPlace() throws IOException {
+        var address = new Address("note", "3", "body", Optional.of("message"), Optional.of("v1"));
+        var writer = new PersonIdentity(5, "native", "team");
+        var byline = new ItemContent.Byline(writer, "Robin", Instant.EPOCH, "edit");
+        var message = new ItemContent.Part("first", ItemContent.Kind.TEXT, "Question", List.of(), byline);
+        var other = new ItemContent.Part("second", ItemContent.Kind.TEXT, "Unknown", List.of());
+        doReturn(Optional.of("visible")).when(provider).visibility(any(), eq(address));
+        doReturn(new ItemParts.Content(new ItemContent("3", "v1", List.of(message, other)), Set.of(), Optional.empty()))
+                .when(provider)
+                .open(any(), eq(address));
+        var items = mock(WorkItems.class);
+        when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "note"));
+        var people = mock(PersonIdentityResolver.class);
+        var members = mock(WorkspaceMemberships.class);
+        when(people.accountFor(writer)).thenReturn(Optional.of(17L));
+        when(members.activeRole(1, 17))
+                .thenReturn(Optional.of(WorkspaceRole.MEMBER))
+                .thenReturn(Optional.empty());
+        var tools = new WorkTools(evidence, items, bindings, mock(), people, members);
+        var input = EvidenceService.JSON
+                .createObjectNode()
+                .put("item", "item:3")
+                .put("part", "body")
+                .put("member", "message");
+        var review = read(0, "review");
+        var pin = new PinnedRead(input, "review", mock());
+        var query = PartReceipt.query("open", input);
+        var result = tools.invoke(review, List.of(address), "open", input);
+        var proof = PartReceipt.answer(pin, query, result);
+        assertThat(proof.at("/pages/0/author").asString()).isEqualTo("17");
+        assertThat(proof.at("/pages/0/byline/subject").asString()).isEqualTo("native");
+        assertThat(proof.at("/pages/0/byline/teamId").asString()).isEqualTo("team");
+        assertThat(proof.at("/pages/0/byline/name").asString()).isEqualTo("Robin");
+        assertThat(proof.at("/pages/0/byline/version").asString()).isEqualTo("edit");
+        assertThat(proof.at("/pages/0/byline/time").asString()).isEqualTo(Instant.EPOCH.toString());
+        assertThat(proof.at("/pages/1").has("author")).isFalse();
+        var again = tools.invoke(review, List.of(address), "open", input);
+        var revised = PartReceipt.answer(pin, query, again);
+        assertThat(revised.at("/pages/0").has("author")).isFalse();
+        assertThat(revised.at("/pages/0/byline").has("accountId")).isFalse();
+        assertThat(revised.at("/receipt/id")).isNotEqualTo(proof.at("/receipt/id"));
+    }
+
     private Address image() {
         var address = new Address("note", "3", "body", Optional.of("frame"), Optional.of("v1"));
         var image = new ItemContent.Part("frame", ItemContent.Kind.IMAGE, "Caption", List.of());
@@ -192,7 +239,7 @@ class ItemEvidenceTest {
         assertThat(review.verifies("frame", "Caption")).isTrue();
         var items = mock(WorkItems.class);
         when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "note"));
-        var tools = new WorkTools(evidence, items, bindings, mock());
+        var tools = new WorkTools(evidence, items, bindings, mock(), mock(), mock());
         var input = EvidenceService.JSON
                 .createObjectNode()
                 .put("item", "item:3")
@@ -447,7 +494,7 @@ class ItemEvidenceTest {
     void theFourOperationsUseTheDeclarationAndRejectUnknownNamesAndBindings() throws IOException {
         var items = mock(WorkItems.class);
         when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "note"));
-        var tools = new WorkTools(evidence, items, bindings, mock());
+        var tools = new WorkTools(evidence, items, bindings, mock(), mock(), mock());
         var input =
                 EvidenceService.JSON.createObjectNode().put("kind", "missing").put("filter", "");
         var read = read(3, "PERSONAL");
@@ -473,6 +520,25 @@ class ItemEvidenceTest {
         var follow = open.deepCopy().put("relation", "unknown");
         assertThat(tools.invoke(read, fixed, "follow", follow).path("valid").toString())
                 .isEqualTo("[\"links\",\"mentions\"]");
+        var target = ADDRESS.at("v1");
+        doReturn(new Candidates(
+                        List.of(target),
+                        Optional.empty(),
+                        Optional.empty(),
+                        target.version(),
+                        Map.of(target, List.of("first", "second"))))
+                .when(provider)
+                .query(any(), eq(new Follow(target, "mentions", false, new Page(0, 25))));
+        var found = tools.invoke(read, fixed, "follow", follow.put("relation", "mentions"));
+        assertThat(found.at("/items/0/sourcePlaces/1").asString()).isEqualTo("second");
+        assertThat(found.at("/items/0").has("place")).isFalse();
+        assertThatThrownBy(() -> new Candidates(
+                        List.of(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        target.version(),
+                        Map.of(target, List.of("not returned"))))
+                .isInstanceOf(IllegalArgumentException.class);
         var absent = open.deepCopy().put("text", "absent");
         assertThat(tools.invoke(read, fixed, "search", absent)
                         .path("completeAt")
@@ -496,7 +562,7 @@ class ItemEvidenceTest {
         var read = read(3, "REVIEW");
         when(bindings.bind(1, 2, 3, ItemReaders.Purpose.REVIEW)).thenReturn(read.reader());
         var access = new PinnedSources.Access(1, 3, "run", UUID.randomUUID().toString(), 1, "PERSONAL");
-        var tools = new WorkTools(evidence, items, bindings, mock());
+        var tools = new WorkTools(evidence, items, bindings, mock(), mock(), mock());
         var text = "a".repeat(32767) + "🔎" + "tail";
         provider.stored().put("3", new Note("3", "book", "author", text, Instant.EPOCH, "v1", true));
         var input = EvidenceService.JSON.createObjectNode().put("item", "3").put("part", "body");
@@ -549,7 +615,7 @@ class ItemEvidenceTest {
         var read = read(3, "REVIEW");
         when(bindings.bind(1, 2, 3, ItemReaders.Purpose.REVIEW)).thenReturn(read.reader());
         var access = new PinnedSources.Access(1, 3, "run", UUID.randomUUID().toString(), 1, "PERSONAL");
-        var tools = new WorkTools(evidence, items, bindings, mock());
+        var tools = new WorkTools(evidence, items, bindings, mock(), mock(), mock());
         var input = EvidenceService.JSON.createObjectNode().put("item", "3").put("part", "book");
         var first = tools.pinned(access, read.cause(), 3, "document-revision", "open", input)
                 .result();
@@ -662,7 +728,7 @@ class ItemEvidenceTest {
         var root = ((PartReads<?>) shared.reader()).destination("note", "3");
         assertThat(root).isEqualTo(ADDRESS.at("v1"));
         when(bindings.shared(1, 2, "note", "3")).thenReturn(new ItemReaders.Destination(shared.reader(), root));
-        var tools = new WorkTools(evidence, items, bindings, mock());
+        var tools = new WorkTools(evidence, items, bindings, mock(), mock(), mock());
         var find = EvidenceService.JSON.createObjectNode().put("kind", "note").put("filter", "");
         var token = tools.personal(1, 3, personal.cause(), "find", find)
                 .at("/items/0/item")
@@ -702,7 +768,7 @@ class ItemEvidenceTest {
     void allAudiencesDiscoverSearchAndReadAnAdditionalPartWithoutANewTool() throws IOException {
         var items = mock(WorkItems.class);
         when(items.kinds(1, Set.of(3L))).thenReturn(Map.of(3L, "note"));
-        var tools = new WorkTools(evidence, items, bindings, mock());
+        var tools = new WorkTools(evidence, items, bindings, mock(), mock(), mock());
         var find = EvidenceService.JSON.createObjectNode().put("kind", "note").put("filter", "");
         for (var reader : List.of(read(0, "REVIEW"), read(0, "SHARED"), read(3, "PERSONAL"))) {
             var first = tools.invoke(reader, List.of(), "find", find).at("/items/0");

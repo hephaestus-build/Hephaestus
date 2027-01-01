@@ -2,7 +2,9 @@ package de.tum.cit.aet.hephaestus.work.evidence;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent.Byline;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Authorized;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Candidates;
@@ -20,6 +22,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Opened;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Read;
 import de.tum.cit.aet.hephaestus.work.evidence.WorkReads.Unread;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -53,8 +56,19 @@ public class WorkTools {
     private final ItemReaders readers;
     private final ItemDescriptorRegistry descriptors;
 
-    public WorkTools(WorkReads work, WorkItems items, ItemReaders readers, ItemDescriptorRegistry descriptors)
+    private final PersonIdentityResolver people;
+    private final WorkspaceMemberships members;
+
+    public WorkTools(
+            WorkReads work,
+            WorkItems items,
+            ItemReaders readers,
+            ItemDescriptorRegistry descriptors,
+            PersonIdentityResolver people,
+            WorkspaceMemberships members)
             throws IOException {
+        this.people = people;
+        this.members = members;
         this.descriptors = descriptors;
         this.work = work;
         this.items = items;
@@ -324,10 +338,12 @@ public class WorkTools {
                     if (content.size() == 25 || end - start > remaining) {
                         return answer.put("cursor", Integer.toString(position)).put("gap", "incomplete");
                     }
-                    content.addObject()
+                    var entry = content.addObject()
                             .put("place", part.place())
                             .put("kind", lower(part.kind()))
                             .put("content", text.substring(start, end));
+                    var byline = part.byline();
+                    if (byline != null) byline(reader.workspaceId(), byline, entry.putObject("byline"));
                     remaining -= end - start;
                 }
                 start = end;
@@ -345,10 +361,27 @@ public class WorkTools {
         return answer;
     }
 
+    private void byline(long workspace, Byline byline, ObjectNode entry) {
+        var writer = byline.writer();
+        entry.put("providerId", Long.toString(writer.providerId()))
+                .put("subject", writer.subject())
+                .put("time", byline.time().toString())
+                .put("version", byline.version());
+        if (writer.teamId() != null) entry.put("teamId", writer.teamId());
+        if (byline.name() != null) entry.put("name", byline.name());
+        people.accountFor(writer)
+                .filter(account -> members.activeRole(workspace, account).isPresent())
+                .ifPresent(account -> entry.put("accountId", account.toString()));
+    }
+
     private static Matches local(Authorized reader, Candidates candidates) {
         return new Matches(
                 candidates.items().stream()
-                        .map(item -> new Located(reader.connectionId(), item, Optional.empty()))
+                        .map(item -> new Located(
+                                reader.connectionId(),
+                                item,
+                                Optional.empty(),
+                                candidates.sourcePlaces().getOrDefault(item, List.of())))
                         .toList(),
                 candidates.gap(),
                 candidates.next(),
@@ -366,6 +399,7 @@ public class WorkTools {
             if (source == null) return gap(Gap.REFUSED);
             var item = describe(source, match.address());
             match.place().ifPresent(place -> item.put("place", place));
+            if (!match.sourcePlaces().isEmpty()) item.set("sourcePlaces", JSON.valueToTree(match.sourcePlaces()));
             items.add(item);
         }
         matches.next().ifPresent(page -> result.put("cursor", Integer.toString(page.offset())));

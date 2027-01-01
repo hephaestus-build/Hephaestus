@@ -49,7 +49,7 @@ final class PartReceipt {
                 String text = section.required("content").asString();
                 if (text.isEmpty()) continue;
                 String page = id + "." + pages.size();
-                pages.addObject()
+                var place = pages.addObject()
                         .put("id", page)
                         .put("receipt", id)
                         .put("path", section.required("place").asString())
@@ -59,6 +59,11 @@ final class PartReceipt {
                         .put("plain", HiddenCharacters.mark(text))
                         .put("from", 1)
                         .put("to", 1 + (int) text.chars().filter(c -> c == '\n').count());
+                var byline = section.path("byline");
+                if (byline.isObject()) {
+                    place.set("byline", byline);
+                    if (byline.hasNonNull("accountId")) place.set("author", byline.required("accountId"));
+                }
             }
         }
         int count = candidates ? result.required("items").size() : pages.size();
@@ -66,7 +71,7 @@ final class PartReceipt {
         receipt.put("scanned", count).put("matches", count);
         boolean complete = !result.has("cursor")
                 && !result.has("gap")
-                && (opened || (candidates && !query.has("cursor") && result.hasNonNull("completeAt")));
+                && (opened || (candidates && result.hasNonNull("completeAt")));
         if (complete) receipt.put("status", "complete").put("total", count);
         else {
             var status = opened || candidates
