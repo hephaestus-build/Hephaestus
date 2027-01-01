@@ -71,7 +71,8 @@ public interface ItemParts<A extends AccessParameters> {
         /**
          * What the part shows now.
          *
-         * @throws AwayException to a session while the tool gives no answer. Others get {@link Gap#UNAVAILABLE}
+         * @throws AwayException to a session, for the part with what people wrote, while the tool gives no answer. Everybody
+         *     else gets {@link Gap#UNAVAILABLE}
          */
         Answer open(Address address);
 

@@ -38,6 +38,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -299,6 +300,16 @@ class GitHubReadTest extends BaseUnitTest {
         assertThat(provider.discussion(access, reviewComments).orElseThrow().messages())
                 .extracting(ItemParts.Posted::id)
                 .doesNotContain("review:10");
+        // Another comment arrives during the read. The first one is still there.
+        when(transport.read(GitHubWorkRequests.REVISION, PULL))
+                .thenReturn(revision("node", "head"), revision("node", "next"), revision("node", "next"));
+        assertThat(provider.open(access, member)).isInstanceOf(ItemParts.Content.class);
+        var heads = new AtomicInteger();
+        when(transport.read(GitHubWorkRequests.REVISION, PULL))
+                .thenAnswer(_ -> revision("node", "head" + heads.incrementAndGet()));
+        assertThatThrownBy(() -> provider.open(access, member)).isInstanceOf(ItemParts.AwayException.class);
+        assertThatThrownBy(() -> provider.discussion(access, discussion)).isInstanceOf(ItemParts.AwayException.class);
+        when(transport.read(GitHubWorkRequests.REVISION, PULL)).thenReturn(revision("node", "head"));
         // A limit of GitHub is no answer about the comments.
         var limit = Instant.parse("2026-04-04T12:00:00Z");
         when(transport.read(GitHubRequests.MESSAGES, PULL)).thenThrow(new ProviderReply.ThrottleException(limit));

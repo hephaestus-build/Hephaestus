@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -139,6 +140,10 @@ class GitLabReadTest extends BaseUnitTest {
         assertThat(diff.tooLarge()).isFalse();
     }
 
+    private static Revision revision(long id, String head) {
+        return new Revision(id, 33, 12, "opened", head, false, false, false, Instant.EPOCH, "1", null);
+    }
+
     private static Revision revision(long id, boolean hidden) {
         return new Revision(id, 33, 12, "opened", "head", false, hidden, false, Instant.EPOCH, "1", null);
     }
@@ -242,6 +247,15 @@ class GitLabReadTest extends BaseUnitTest {
         var partial = (ItemParts.Content) provider.open(access, root);
         assertThat(partial.gap()).contains(ItemParts.Gap.INCOMPLETE);
         assertThat(partial.value().parts()).isEqualTo(whole.value().parts());
+        // Another note arrives during the read. The first one is still there.
+        when(transport.read(GitLabWorkRequests.REVISION, WORK.subject()))
+                .thenReturn(revision(44, "head"), revision(44, "next"), revision(44, "next"));
+        assertThat(provider.open(access, member)).isInstanceOf(ItemParts.Content.class);
+        var heads = new AtomicInteger();
+        when(transport.read(GitLabWorkRequests.REVISION, WORK.subject()))
+                .thenAnswer(_ -> revision(44, "head" + heads.incrementAndGet()));
+        assertThatThrownBy(() -> provider.open(access, member)).isInstanceOf(ItemParts.AwayException.class);
+        when(transport.read(GitLabWorkRequests.REVISION, WORK.subject())).thenReturn(revision(44, false));
         when(removals.isRemoved(3, "8", null)).thenReturn(true);
         assertThat(discussions.pin(WORK, 3, thread, reply)).isEmpty();
         assertThat(provider.open(access, member)).isEqualTo(ItemParts.Gap.UNAVAILABLE);

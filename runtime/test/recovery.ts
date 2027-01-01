@@ -650,6 +650,20 @@ for (const kind of ["told", "news", "provider", "reply"] as const) {
 await tool("works");
 assert.equal(fromStart(await answerTo("beside")), false, "the earlier words stay for the next one");
 
+// The workspace is closed for longer than a question waits for a tool, and somebody edits an earlier message meanwhile.
+// The tool works. So the question starts without the old words, and the person gets the answer.
+const beforePause = state.parse(await request());
+const paused = await ask("paused-read");
+await wait("question", beforePause.question.length + 1);
+await edit("review:11");
+await delay(11_000);
+assert.equal(state.parse(await request()).done.length, beforePause.done.length);
+await control("resume");
+const afterPause = await wait("done", beforePause.done.length + 1);
+assert.equal(afterPause.done.at(-1)?.key, paused);
+assert.equal(afterPause.reply.length, beforePause.reply.length + 1);
+assert.ok(fromStart(afterPause), "the old words are gone");
+
 // The question can be read, and the earlier words cannot be compared. It waits, no old word is used, and nothing asks
 // the tool before its time.
 await tool("stored");

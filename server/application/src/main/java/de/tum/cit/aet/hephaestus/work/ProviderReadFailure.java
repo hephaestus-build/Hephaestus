@@ -4,12 +4,17 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.AwayExceptio
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.platform.errors.DeferredUntilException;
-import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
-import java.io.IOException;
 import java.time.Instant;
 
 public final class ProviderReadFailure {
+    /** So often a discussion is read at once while the work changes under the read. */
+    public static final int READS_OF_CHANGING_WORK = 3;
+
     private ProviderReadFailure() {}
+
+    public static AwayException keptChanging() {
+        return new AwayException(null, new IllegalStateException("The selected work changed during each read"));
+    }
 
     public static Gap gap(Throwable failure) {
         if (ProviderReply.causeOf(failure, SecurityException.class) != null) return Gap.REFUSED;
@@ -21,16 +26,24 @@ public final class ProviderReadFailure {
                 : Gap.UNAVAILABLE;
     }
 
-    /** Throws when the tool limits requests or gives no answer. Any other failure says something about this read. */
+    /**
+     * Throws unless the tool, or our own access check, says something about what was asked for. A limit, an outage, a
+     * refused credential or an answer that nobody can use leaves open whether it is still there.
+     */
     public static void throwIfAway(RuntimeException failure) {
+        if (failure instanceof AwayException away) throw away;
+        if (ProviderReply.causeOf(failure, SecurityException.class) != null) return;
         var deferred = ProviderReply.causeOf(failure, DeferredUntilException.class);
         if (deferred != null) throw new AwayException(deferred.until(), failure);
         var refusal = ProviderReply.refusalOf(failure);
-        if (refusal != null
-                && ProviderReply.classify(ProviderReply.signalOf(refusal), Instant.now())
-                        instanceof ProviderReply.Throttled limited) throw new AwayException(limited.until(), failure);
-        // A connection that breaks inside the body arrives as a plain IOException.
-        if (TransientFailures.isTransient(failure) || ProviderReply.causeOf(failure, IOException.class) != null)
-            throw new AwayException(null, failure);
+        if (refusal == null) throw new AwayException(null, failure);
+        switch (ProviderReply.classify(ProviderReply.signalOf(refusal), Instant.now())) {
+            case ProviderReply.Throttled limited -> throw new AwayException(limited.until(), failure);
+            case ProviderReply.NotFound _, ProviderReply.Forbidden _ -> {}
+            // A status such as 410 is an answer about the work.
+            case ProviderReply.Failed failed when failed.kind() == ProviderReply.FailureKind.CLIENT -> {}
+            case ProviderReply.AuthLost _, ProviderReply.Failed _, ProviderReply.Ok _ ->
+                throw new AwayException(null, failure);
+        }
     }
 }

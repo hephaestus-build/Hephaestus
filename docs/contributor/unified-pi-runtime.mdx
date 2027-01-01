@@ -215,8 +215,11 @@ What Hephaestus said stays. The model is told that the source can be gone.
 **When nobody can read the question.** A question comes as an address, and the session reads its words from the server first. The server can need the tool for that.
 GitHub, GitLab and Figma then give one of two results:
 
-- The words are gone: somebody deleted or changed the comment, or Hephaestus lost its access. The question ends.
+- The words are gone: somebody deleted or changed this comment, or Hephaestus cannot open it any more. The tool or the access check says so. The question ends.
 - The tool gives no answer now (`away` in the result of `open`). The question waits, and the session keeps its transcripts. The pauses grow to five minutes. After 24 hours the question ends without an answer. The person gets no message about it, because the message would come too late to help.
+
+The 24 hours start at the first read that fails, and a read that works ends them. Time in which the session is paused does not count, for example without a budget or in a closed workspace (`readAgain`).
+If the work changes while the server reads its comments, the list can miss a comment. The server then reads again, three times at most. After that, the tool counts as one that gives no answer.
 
 **People without a name.** GitHub and GitLab give the server an ID and no name for the writer of a comment.
 The session gives such a person a number, such as "Person 2" (`Conversations.named`).

@@ -25,7 +25,7 @@ import type { Envelope, PlaceNews } from "#src/contract/session.ts";
 import { readText } from "#src/reads.ts";
 import { cause as source } from "#src/schema.ts";
 import { preferencesText } from "#src/together/render.ts";
-import { AwayError, waits } from "./away.ts";
+import { AwayError, readAgain, type Unread, waits } from "./away.ts";
 import type { Conversations } from "./conversations.ts";
 import { cx } from "./index.ts";
 import { news, offers, type Java } from "./java.ts";
@@ -72,8 +72,6 @@ interface Question {
 	thread: string;
 	version: string;
 	seen: number;
-	// When it reached this session.
-	arrived: number;
 	// A comment on the item itself. All of these are one conversation.
 	onItem?: true;
 	stopped?: true;
@@ -95,7 +93,6 @@ const asking = z.object({
 	thread: z.string(),
 	version: z.string(),
 	seen: z.number(),
-	arrived: z.number(),
 	onItem: z.literal(true).optional(),
 	stopped: z.literal(true).optional(),
 	again: z.literal(true).optional(),
@@ -238,7 +235,7 @@ type Refused = Pick<z.infer<typeof told>, "fromTop" | "spoke"> & { why: string }
 // Unread: nobody could read the question in time, because its tool gave no answer.
 type Outcome = "admitted" | "refused" | "unanswered" | "unread";
 type Phase =
-	| { phase: "submit"; refused?: Refused; tries?: number }
+	| { phase: "submit"; refused?: Refused; tries?: number; unread?: Unread }
 	| { phase: "confirm"; outcome: Outcome }
 	| { phase: "settle"; action: string; signal: "end" | "repair" }
 	| { phase: "reply"; action: string; answer: EntryId; question: EntryId; repair: boolean };
@@ -294,6 +291,7 @@ export function questions(
 				const since = before?.rooms[key]?.read;
 				let opened: Awaited<ReturnType<typeof question>>;
 				let heard: PlaceNews | undefined;
+				const words = { read: false };
 				try {
 					if (task.input.again === true) {
 						const sent = await own.call("receipt", { key: `reply:${cause.id}` }, receipt);
@@ -313,6 +311,7 @@ export function questions(
 						key,
 						async () => {
 							const found = await question(own, task.input);
+							words.read = true;
 							// A repair goes on in the conversation that has heard it.
 							if (!found || repair) {
 								return found;
@@ -335,21 +334,25 @@ export function questions(
 					);
 				} catch (error) {
 					if (!(error instanceof RefusedError || error instanceof z.ZodError)) {
-						const last = task.input.arrived + wordsLimit;
-						if (runtime.now() >= last) {
+						const { tries = 0, unread: failed } = task.state.checkpoint;
+						const waiting = refused === undefined ? {} : { refused };
+						if (words.read) {
+							const next = error instanceof AwayError ? error.until : runtime.now() + waits(tries);
+							return runtime.sleepUntil(
+								next,
+								{ phase: "submit", ...waiting, tries: tries + 1 },
+								ctx,
+							);
+						}
+						const unread = readAgain(failed, runtime.now(), wordsLimit);
+						if (unread === undefined) {
 							const outcome = repair ? "refused" : "unread";
 							return runtime.commit(
 								() => ({ status: "running", checkpoint: { phase: "confirm", outcome } }),
 								ctx,
 							);
 						}
-						const tries = task.state.checkpoint.tries ?? 0;
-						const next = error instanceof AwayError ? error.until : runtime.now() + waits(tries);
-						return runtime.sleepUntil(
-							Math.min(next, last),
-							{ ...task.state.checkpoint, tries: tries + 1 },
-							ctx,
-						);
+						return runtime.sleepUntil(unread.due, { phase: "submit", ...waiting, unread }, ctx);
 					}
 				}
 				if (opened === undefined) {
@@ -821,7 +824,6 @@ export function questions(
 				thread,
 				version,
 				seen,
-				arrived: Date.now(),
 				...(body.onItem === true ? { onItem: true } : {}),
 			};
 			return enter(session, { index, digest, input });

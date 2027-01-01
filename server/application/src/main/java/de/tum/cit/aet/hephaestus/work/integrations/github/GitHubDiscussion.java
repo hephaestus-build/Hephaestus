@@ -47,7 +47,16 @@ public class GitHubDiscussion {
         this.removals = removals;
     }
 
+    /** A comment or a push during the read changes the work. Then the list can miss a message that is still there. */
     private ItemMembers read(Work work, Address address, @Nullable String submission) {
+        for (int attempt = 0; attempt < ProviderReadFailure.READS_OF_CHANGING_WORK; attempt++) {
+            var read = readOnce(work, address, submission);
+            if (read.isPresent()) return read.orElseThrow();
+        }
+        throw ProviderReadFailure.keptChanging();
+    }
+
+    private Optional<ItemMembers> readOnce(Work work, Address address, @Nullable String submission) {
         var times = selection.times(work);
         var client = clients.open(work.receiver());
         boolean pull = ItemKind.GITHUB_PULL_REQUEST.equals(work.kind());
@@ -88,9 +97,8 @@ public class GitHubDiscussion {
                 result.add(member(work, server, at, message, author, member, times.get(member)));
             }
         }
-        if (!before.equals(client.send(GitHubWorkRequests.REVISION, subject)))
-            throw new IllegalStateException("The selected work changed");
-        return new ItemMembers(result, incomplete ? Optional.of(Gap.INCOMPLETE) : Optional.empty());
+        if (!before.equals(client.send(GitHubWorkRequests.REVISION, subject))) return Optional.empty();
+        return Optional.of(new ItemMembers(result, incomplete ? Optional.of(Gap.INCOMPLETE) : Optional.empty()));
     }
 
     private static Member member(
