@@ -142,6 +142,12 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         }
 
         @Override
+        public @Nullable ActionStopReason switchedOff(
+                @Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
+            return null;
+        }
+
+        @Override
         public InactiveWorkspace whileInactive(String idempotencyKey, JsonNode payload) {
             return InactiveWorkspace.ADAPTER_DECIDES;
         }
@@ -781,6 +787,12 @@ class RestoreReconcileTest extends BaseIntegrationTest {
             @Override
             public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
                 return true;
+            }
+
+            @Override
+            public @Nullable ActionStopReason switchedOff(
+                    @Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
+                return null;
             }
 
             @Override

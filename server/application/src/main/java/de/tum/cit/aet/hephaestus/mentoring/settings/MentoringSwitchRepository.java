@@ -25,17 +25,15 @@ class MentoringSwitchRepository {
     /** Empty when the workspace is gone or belongs to another organization. */
     @Transactional(readOnly = true)
     public Optional<MentoringSwitches> read(long workspaceId, @Nullable Long connectionId) {
-        return jdbc.sql("SELECT * FROM public.mentoring_switches(:workspace, :connection::bigint)")
+        return jdbc.sql("""
+                        SELECT organization_on AS organization, workspace_shared, workspace_private, connection_shared,
+                            connection_private, shared_off_count AS shared_times_off,
+                            private_off_count AS private_times_off
+                        FROM public.mentoring_switches(:workspace, :connection::bigint)
+                        """)
                 .param("workspace", workspaceId)
                 .param("connection", connectionId)
-                .query((row, _) -> new MentoringSwitches(
-                        row.getBoolean("organization_on"),
-                        row.getBoolean("workspace_shared"),
-                        row.getBoolean("workspace_private"),
-                        row.getObject("connection_shared", Boolean.class),
-                        row.getObject("connection_private", Boolean.class),
-                        row.getLong("shared_off_count"),
-                        row.getLong("private_off_count")))
+                .query(MentoringSwitches.class)
                 .optional();
     }
 

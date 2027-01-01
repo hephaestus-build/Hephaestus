@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.context.commands.action.ActionEnded;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionKind;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionRef;
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionResult;
+import de.tum.cit.aet.hephaestus.context.commands.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.context.commands.action.CheckResult;
 import de.tum.cit.aet.hephaestus.context.commands.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.context.commands.action.RestoreFollowUp;
@@ -53,6 +54,12 @@ public record FeedbackSendAdapter(
     @Override
     public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
         return true;
+    }
+
+    /** Each send reads the switches itself before the fence, and a removal obeys none. */
+    @Override
+    public @Nullable ActionStopReason switchedOff(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
+        return null;
     }
 
     /**

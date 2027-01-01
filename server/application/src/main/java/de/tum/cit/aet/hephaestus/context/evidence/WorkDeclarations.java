@@ -17,13 +17,15 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /** Use a connection's own reader and destinations together. Neither grants permission to read an item. */
 @Component
 @RequiredArgsConstructor
 public class WorkDeclarations {
-    private final List<Integration<?, ?, ?, ?>> integrations;
+    // Read on use: an integration can need an owner that reads these declarations.
+    private final ObjectProvider<Integration<?, ?, ?, ?>> integrations;
     private final IntegrationManifestRegistry manifests;
     private final ItemDescriptorRegistry descriptors;
     private final ItemReaders connections;

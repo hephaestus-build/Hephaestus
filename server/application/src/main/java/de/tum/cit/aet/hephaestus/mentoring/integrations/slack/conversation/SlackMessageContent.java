@@ -107,7 +107,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
         var permit = notice.permit();
         if (permit == null) return ActionStopReason.OFF_MEANWHILE;
         var now = permission.hold(new SendPermission.Message(workspaceId, permit.connectionId(), true, false));
-        if (now.off() != null) return now.off();
+        if (now.off() != null) return now.off().reason();
         return Objects.equals(permit.timesOff(), now.timesOff()) ? null : ActionStopReason.OFF_MEANWHILE;
     }
 

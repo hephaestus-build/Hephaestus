@@ -373,6 +373,12 @@ public final class ActionTestSupport {
             }
 
             @Override
+            public @Nullable ActionStopReason switchedOff(
+                    @Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
+                return null;
+            }
+
+            @Override
             public InactiveWorkspace whileInactive(String idempotencyKey, JsonNode payload) {
                 return InactiveWorkspace.ADAPTER_DECIDES;
             }

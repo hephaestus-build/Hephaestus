@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.context.commands.spi.SendPermission;
 import java.time.Instant;
 import java.util.Optional;
@@ -24,14 +23,14 @@ public class ReviewPermission implements SendPermission {
     private final ReviewSwitchRepository switches;
 
     public boolean enabled() {
-        return switches.readOrganization();
+        return switches.read().enabled();
     }
 
     /** The same, and the switch does not change until the running transaction ends. */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean hold() {
         switches.hold();
-        return switches.readOrganization();
+        return switches.read().enabled();
     }
 
     /** When Reviews were last turned off, also after they are on again. A Review that started before this time ends. */
@@ -44,7 +43,7 @@ public class ReviewPermission implements SendPermission {
     public Answer ask(Message message) {
         if (!message.findings()) return Answer.FREE;
         var read = switches.read();
-        return new Answer(read.enabled() ? null : ActionStopReason.REVIEWS_OFF, read.timesOff());
+        return new Answer(read.enabled() ? null : Off.REVIEWS, read.timesOff());
     }
 
     @Override

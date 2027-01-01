@@ -24,7 +24,7 @@ public class ReviewsOrganizationService {
 
     @Transactional(readOnly = true)
     public boolean enabled() {
-        return switches.readOrganization();
+        return switches.read().enabled();
     }
 
     /** Hephaestus acts again in every workspace, so a stale session cannot do it. */
@@ -46,7 +46,7 @@ public class ReviewsOrganizationService {
         if (!accounts.holdActiveAccount(actor))
             throw new AccessDeniedException("The acting account is no longer active");
         switches.lock();
-        if (switches.readOrganization() == enabled) return;
+        if (switches.read().enabled() == enabled) return;
         switches.changeOrganization(enabled);
         // A change that cannot be audited does not commit.
         if (!audit.adminAction(new AdminAction.ReviewsChanged(actor, enabled)))

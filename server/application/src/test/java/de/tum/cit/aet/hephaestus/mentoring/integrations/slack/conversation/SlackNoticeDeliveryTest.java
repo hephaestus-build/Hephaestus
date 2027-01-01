@@ -143,7 +143,7 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
         var notice = new SlackNotice(CHANNEL, null, "100.1", "Not available", false);
         when(permission.hold(new SendPermission.Message(WORKSPACE, 5L, true, false)))
                 .thenReturn(new SendPermission.Answer(null, 2))
-                .thenReturn(new SendPermission.Answer(ActionStopReason.OFF_FOR_CONNECTION, 2))
+                .thenReturn(new SendPermission.Answer(SendPermission.Off.CONNECTION, 2))
                 .thenReturn(new SendPermission.Answer(null, 3))
                 .thenReturn(new SendPermission.Answer(null, 3));
 
@@ -158,7 +158,7 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
 
     @Test
     void shouldSendTheReplyThatPointsToHumanHelpWhateverTheSwitchesSay() {
-        when(permission.hold(any())).thenReturn(new SendPermission.Answer(ActionStopReason.OFF_FOR_ORGANIZATION, 1));
+        when(permission.hold(any())).thenReturn(new SendPermission.Answer(SendPermission.Off.ORGANIZATION, 1));
 
         assertThat(off(new SlackNotice(CHANNEL, null, "100.1", "Help", false).sentAlways()))
                 .isNull();

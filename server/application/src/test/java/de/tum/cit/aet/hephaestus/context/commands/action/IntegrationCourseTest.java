@@ -532,7 +532,7 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
                 .contains(new IntegrationActions.Offered(
                         "comment", Integration.Operation.COMMENT, "Comment on one paragraph.", true));
         assertThat(actions.reaction(OWNER)).isPresent();
-        shared = new SendPermission.Answer(ActionStopReason.OFF_FOR_CONNECTION, 1);
+        shared = new SendPermission.Answer(SendPermission.Off.CONNECTION, 1);
         assertThat(actions.available(client()))
                 .as("it can still correct what it wrote")
                 .extracting(IntegrationActions.Offered::operation)
@@ -561,7 +561,7 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
         var comment = decided(source("comment", false));
         assertThat(actions.switchedOff(1L, comment, false)).isNull();
 
-        shared = new SendPermission.Answer(ActionStopReason.OFF_FOR_WORKSPACE, 1);
+        shared = new SendPermission.Answer(SendPermission.Off.WORKSPACE, 1);
         assertThat(actions.switchedOff(1L, comment, false)).isEqualTo(ActionStopReason.OFF_FOR_WORKSPACE);
         var whileOff = decided(source("comment", false));
 
@@ -576,8 +576,8 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
     @Test
     void shouldCorrectAndRemoveWhatHephaestusWroteWhileEverySwitchIsOff() {
         open();
-        shared = new SendPermission.Answer(ActionStopReason.OFF_FOR_ORGANIZATION, 1);
-        reviews = new SendPermission.Answer(ActionStopReason.REVIEWS_OFF, 1);
+        shared = new SendPermission.Answer(SendPermission.Off.ORGANIZATION, 1);
+        reviews = new SendPermission.Answer(SendPermission.Off.REVIEWS, 1);
         assertThat(actions.switchedOff(1L, decided(source("comment", false)), false))
                 .as("the first level that is off gives the reason")
                 .isEqualTo(ActionStopReason.OFF_FOR_ORGANIZATION);

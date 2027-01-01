@@ -40,10 +40,11 @@ public interface ActionAdapter {
      * Why an admin's switch stops the write that starts now, or null when none does. The executor asks it directly after
      * {@link #sourceIsCurrent} returned true, in the same transaction, and ends the action with the reason. The switch
      * does not change until that transaction ends.
+     *
+     * <p>There is no default: an adapter whose actions obey no switch says so.
      */
-    default @Nullable ActionStopReason switchedOff(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
-        return null;
-    }
+    @Nullable
+    ActionStopReason switchedOff(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted);
 
     /**
      * Reads back the effect of a {@link RestoreTreatment#CHECK} action. It runs with no transaction active,

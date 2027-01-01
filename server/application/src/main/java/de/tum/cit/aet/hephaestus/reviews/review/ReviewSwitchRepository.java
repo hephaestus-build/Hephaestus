@@ -32,11 +32,6 @@ class ReviewSwitchRepository {
                 .orElse(new Switch(true, 0));
     }
 
-    @Transactional(readOnly = true)
-    public boolean readOrganization() {
-        return read().enabled();
-    }
-
     /** When Reviews were last turned off, by the clock of the database. Empty when they never were. */
     @Transactional(readOnly = true)
     public Optional<Instant> lastOff() {

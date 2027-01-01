@@ -23,7 +23,9 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 
 class WorkDeclarationTest extends BaseUnitTest {
     @Test
@@ -37,8 +39,10 @@ class WorkDeclarationTest extends BaseUnitTest {
         var items = mock(WorkItems.class);
         var descriptors = new ItemDescriptorRegistry(List.of(
                 new PullRequestItemDescriptor(), new PullRequestReviewItemDescriptor(), new IssueItemDescriptor()));
+        ObjectProvider<Integration<?, ?, ?, ?>> integrations = mock();
+        when(integrations.stream()).thenAnswer(_ -> Stream.of(integration));
         var declarations = new WorkDeclarations(
-                List.of(integration),
+                integrations,
                 new IntegrationManifestRegistry(List.of(new GitHubManifest())),
                 descriptors,
                 connections,

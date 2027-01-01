@@ -142,6 +142,12 @@ class FileIssueAdapter implements ActionAdapter, RestoreFollowUp {
         return !(wish(payload) instanceof File file) || filing.mayFile(file.feedbackId(), file.generation());
     }
 
+    /** Product feedback goes to the team that makes Hephaestus. */
+    @Override
+    public @Nullable ActionStopReason switchedOff(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
+        return null;
+    }
+
     /** Product feedback belongs to the instance, not to a workspace. */
     @Override
     public InactiveWorkspace whileInactive(String idempotencyKey, JsonNode payload) {

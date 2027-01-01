@@ -36,7 +36,7 @@ public class MentoringPermission implements SendPermission, FeedbackSending {
         var read = read(message.workspaceId(), message.connectionId());
         // A connection that the workspace does not have allows nothing.
         var off = read.connection(which) == null ? Optional.of(SwitchLevel.CONNECTION) : read.off(which);
-        return new Answer(off.map(SwitchLevel::stopReason).orElse(null), read.timesOff(which));
+        return new Answer(off.map(SwitchLevel::off).orElse(null), read.timesOff(which));
     }
 
     @Override

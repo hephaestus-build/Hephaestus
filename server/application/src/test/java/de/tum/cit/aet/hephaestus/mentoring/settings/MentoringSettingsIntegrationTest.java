@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.mentoring.settings;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-import de.tum.cit.aet.hephaestus.context.commands.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.context.commands.spi.SendPermission;
+import de.tum.cit.aet.hephaestus.context.commands.spi.SendPermission.Off;
 import de.tum.cit.aet.hephaestus.context.entities.items.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -78,7 +78,7 @@ class MentoringSettingsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldTalkOnlyWhereEachLevelIsOnAndNameTheFirstThatIsOff() {
-        assertThat(off(slack, false)).as("a new connection").isEqualTo(ActionStopReason.OFF_FOR_CONNECTION);
+        assertThat(off(slack, false)).as("a new connection").isEqualTo(Off.CONNECTION);
         assertThat(off(slack, true)).isNull();
 
         patch(admin, connection(slack), Map.of("sharedConversations", true))
@@ -92,7 +92,7 @@ class MentoringSettingsIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.privateConversations.enabled")
                 .isEqualTo(true);
         assertThat(off(slack, false)).isNull();
-        assertThat(off(github, false)).as("another connection").isEqualTo(ActionStopReason.OFF_FOR_CONNECTION);
+        assertThat(off(github, false)).as("another connection").isEqualTo(Off.CONNECTION);
 
         patch(admin, WORKSPACE, Map.of("sharedConversations", false))
                 .expectStatus()
@@ -100,7 +100,7 @@ class MentoringSettingsIntegrationTest extends BaseIntegrationTest {
                 .expectBody()
                 .jsonPath("$.privateConversations")
                 .isEqualTo(true);
-        assertThat(off(slack, false)).isEqualTo(ActionStopReason.OFF_FOR_WORKSPACE);
+        assertThat(off(slack, false)).isEqualTo(Off.WORKSPACE);
         assertThat(off(slack, true)).isNull();
         get(admin, connection(slack))
                 .expectStatus()
@@ -112,8 +112,8 @@ class MentoringSettingsIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("WORKSPACE");
 
         organization(false).expectStatus().isOk().expectBody(Void.class);
-        assertThat(off(slack, false)).isEqualTo(ActionStopReason.OFF_FOR_ORGANIZATION);
-        assertThat(off(slack, true)).isEqualTo(ActionStopReason.OFF_FOR_ORGANIZATION);
+        assertThat(off(slack, false)).isEqualTo(Off.ORGANIZATION);
+        assertThat(off(slack, true)).isEqualTo(Off.ORGANIZATION);
         get(admin, WORKSPACE)
                 .expectStatus()
                 .isOk()
@@ -167,7 +167,7 @@ class MentoringSettingsIntegrationTest extends BaseIntegrationTest {
         });
 
         Objects.requireNonNull(change).join().expectStatus().isOk().expectBody(Void.class);
-        assertThat(permission.ask(message).off()).isEqualTo(ActionStopReason.OFF_FOR_WORKSPACE);
+        assertThat(permission.ask(message).off()).isEqualTo(Off.WORKSPACE);
     }
 
     @Test
@@ -213,7 +213,7 @@ class MentoringSettingsIntegrationTest extends BaseIntegrationTest {
                         .ask(new SendPermission.Message(workspaceId, foreign, true, false))
                         .off())
                 .as("a connection that the workspace does not have")
-                .isEqualTo(ActionStopReason.OFF_FOR_CONNECTION);
+                .isEqualTo(Off.CONNECTION);
     }
 
     @ParameterizedTest
@@ -232,8 +232,7 @@ class MentoringSettingsIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.type")
                 .isEqualTo(ProblemType.STEP_UP_REQUIRED.uri().toString());
         assertThat(ask(slack, true, what.equals("reviews")).off())
-                .isEqualTo(
-                        what.equals("reviews") ? ActionStopReason.REVIEWS_OFF : ActionStopReason.OFF_FOR_ORGANIZATION);
+                .isEqualTo(what.equals("reviews") ? Off.REVIEWS : Off.ORGANIZATION);
         put(fresh, what, true).expectStatus().isOk().expectBody(Void.class);
         put(fresh, what, true).expectStatus().isOk().expectBody(Void.class);
 
@@ -268,7 +267,7 @@ class MentoringSettingsIntegrationTest extends BaseIntegrationTest {
         return permission.ask(message).and(reviews.ask(message));
     }
 
-    private @Nullable ActionStopReason off(long connection, boolean direct) {
+    private @Nullable Off off(long connection, boolean direct) {
         return ask(connection, direct).off();
     }
 

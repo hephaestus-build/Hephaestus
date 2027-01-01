@@ -433,7 +433,7 @@ class IntegrationOutbox implements ActionAdapter, IntegrationActions {
         var now = permissions.stream()
                 .map(permission -> permission.hold(message))
                 .reduce(SendPermission.Answer.FREE, SendPermission.Answer::and);
-        if (now.off() != null) return now.off();
+        if (now.off() != null) return now.off().reason();
         return Objects.equals(payload.timesOff(), now.timesOff()) ? null : ActionStopReason.OFF_MEANWHILE;
     }
 

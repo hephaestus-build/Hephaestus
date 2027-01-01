@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.context.commands.spi;
 
 import de.tum.cit.aet.hephaestus.context.commands.action.ActionStopReason;
 import java.util.Optional;
+import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -10,6 +11,22 @@ import org.jspecify.annotations.Nullable;
  * starts its write.
  */
 public interface SendPermission {
+    /** The switches that can keep a message back. */
+    @RequiredArgsConstructor
+    enum Off {
+        ORGANIZATION(ActionStopReason.OFF_FOR_ORGANIZATION),
+        WORKSPACE(ActionStopReason.OFF_FOR_WORKSPACE),
+        CONNECTION(ActionStopReason.OFF_FOR_CONNECTION),
+        REVIEWS(ActionStopReason.REVIEWS_OFF);
+
+        private final ActionStopReason reason;
+
+        /** Why the action then ends. */
+        public ActionStopReason reason() {
+            return reason;
+        }
+    }
+
     /**
      * @param direct whether only one person can read the message
      * @param findings whether the message carries a Finding of a Review
@@ -17,11 +34,11 @@ public interface SendPermission {
     record Message(long workspaceId, long connectionId, boolean direct, boolean findings) {}
 
     /**
-     * @param off why the message may not leave now, or null when it may
+     * @param off which switch keeps the message back now, or null when it may
      * @param timesOff how often a switch that the message obeys was turned off. A message leaves only while the number
      *     is the one of its decision, so turning a switch on again releases nothing from before
      */
-    record Answer(@Nullable ActionStopReason off, long timesOff) {
+    record Answer(@Nullable Off off, long timesOff) {
         public static final Answer FREE = new Answer(null, 0);
 
         /** The first reason counts. */
@@ -30,7 +47,7 @@ public interface SendPermission {
         }
 
         public Optional<ActionStopReason> refusal() {
-            return Optional.ofNullable(off);
+            return Optional.ofNullable(off).map(Off::reason);
         }
     }
 
