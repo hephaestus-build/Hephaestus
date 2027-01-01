@@ -280,7 +280,8 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         memberId =
                 SlackThreadTestSupport.accountWithIdentity(accounts, identities, provider, 300L, "slack-erase-member");
         memberships.createMembership(workspace, memberId, Membership.WorkspaceRole.ADMIN);
-        Connection slack = ConnectionFixtures.slack(workspace.getId(), new SlackConfig(TEAM, null, null));
+        Connection slack =
+                ConnectionFixtures.slack(workspace.getId(), new SlackConfig(TEAM, "UBOT", null, "Slack", null));
         app = WorkFixtures.slackApp(workspace.getId());
         app.signWith(signingKeys, signingSecret);
         ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
@@ -569,12 +570,12 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
         postSignedRemoval("EvSigned");
 
-        assertThat(eventState("slack-EvSigned")).isEqualTo("QUEUED");
+        assertThat(eventState(app.id() + ":slack-EvSigned")).isEqualTo("QUEUED");
         assertThat(consumer.claimAndHandle()).isTrue();
         assertThat(consumer.claimAndHandle())
                 .as("the pause holds every other event")
                 .isFalse();
-        assertThat(eventState("slack-EvSigned")).isEqualTo("DONE");
+        assertThat(eventState(app.id() + ":slack-EvSigned")).isEqualTo("DONE");
         assertThat(fixtureRows.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, waiting))
                 .isEqualTo("QUEUED");
         assertRemovedWithItsData(conversation);
