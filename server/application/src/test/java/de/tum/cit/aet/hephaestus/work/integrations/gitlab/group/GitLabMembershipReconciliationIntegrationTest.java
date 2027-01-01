@@ -55,6 +55,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
+import de.tum.cit.aet.hephaestus.testconfig.ServiceWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
@@ -123,6 +124,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -139,7 +141,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** Who is in the connected group, in the groups below it and in the workspace, after a sync or an event of GitLab. */
-class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest {
+class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest implements ServiceWorkspace {
     private static final String GITLAB_URL = GitLabGroupAnswers.URL;
     private static final String COURSE = "course/intro";
     private static final String TEAM_1_PATH = COURSE + "/team-1";
@@ -309,6 +311,17 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     private Group course;
     private long serverId;
     private User owner;
+
+    @Override
+    public long serviceWorkspaceId() {
+        return workspace.getId();
+    }
+
+    /** Work for another workspace has a caller of its own, outside the workspace of this test. */
+    private void asAnotherCaller(Runnable work) {
+        CompletableFuture.runAsync(() -> fixtureSql.first().bind().run(work), Thread::startVirtualThread)
+                .join();
+    }
 
     @BeforeEach
     void setUp() {
@@ -480,6 +493,10 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     @ParameterizedTest(name = "still in the group as a developer: {0}")
     @ValueSource(booleans = {false, true})
     void shouldLowerAMaintainerInEachWorkspaceThatConnectsTheSameGroup(boolean stillDeveloper) {
+        asAnotherCaller(() -> lowerInEachWorkspace(stillDeveloper));
+    }
+
+    private void lowerInEachWorkspace(boolean stillDeveloper) {
         var created = WorkspaceTestFixtures.persistGitLabWorkspace(
                 workspaces,
                 connections,
@@ -862,7 +879,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     private <T> T whileDeletingHeld(String delete, long holderId, Supplier<T> sync) throws Exception {
         long tutor = userId(TUTOR);
         var deletion = HeldTransaction.holdIn(transactionTemplate, jdbc, () -> jdbc.update(delete, holderId, tutor));
-        var running = CompletableFuture.supplyAsync(sync);
+        var running = CompletableFuture.supplyAsync(OrganizationJobs.captureSupplier(sync));
         deletion.commitAfter(
                 running,
                 () -> assertThat(running)
@@ -1266,11 +1283,15 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         connect(nested, 7102L);
         gitLab.members(COURSE, member(ASSISTANT, "assistant", 40), member(ANCESTOR, "ancestor", 50));
         sync();
-        Workspace other = WorkspaceTestFixtures.persistGitLabWorkspace(
-                workspaces, connections, WorkspaceTestFixtures.gitLabPatWorkspace("course/other"), GITLAB_URL);
-        WorkspaceTestFixtures.insertSettings(jdbc, other.getId());
         long ancestorAccount = ensureAccount(users.findById(userId(ANCESTOR)).orElseThrow());
-        membershipService.createMembership(other, ancestorAccount, WorkspaceRole.MEMBER);
+        var otherId = new AtomicLong();
+        asAnotherCaller(() -> {
+            Workspace other = WorkspaceTestFixtures.persistGitLabWorkspace(
+                    workspaces, connections, WorkspaceTestFixtures.gitLabPatWorkspace("course/other"), GITLAB_URL);
+            WorkspaceTestFixtures.insertSettings(jdbc, other.getId());
+            membershipService.createMembership(other, ancestorAccount, WorkspaceRole.MEMBER);
+            otherId.set(other.getId());
+        });
 
         gitLab.once(
                 "GetProjectMembers " + project,
@@ -1313,7 +1334,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         assertThat(user(GUEST)).as("a guest reads no code").isEmpty();
         assertThat(workspaceRoleOf(owner)).contains(WorkspaceRole.OWNER);
         assertThat(memberships
-                        .findByWorkspace_IdAndId_AccountId(other.getId(), ancestorAccount)
+                        .findByWorkspace_IdAndId_AccountId(otherId.get(), ancestorAccount)
                         .map(member -> member.getLeftAt() == null))
                 .as("another workspace's members")
                 .contains(true);

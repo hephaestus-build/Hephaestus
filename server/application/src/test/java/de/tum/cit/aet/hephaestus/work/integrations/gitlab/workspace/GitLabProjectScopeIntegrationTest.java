@@ -101,6 +101,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -256,7 +257,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
         Project stopped = repository(source, NATIVE_ID, NAME);
         Project sibling = repository(source, NATIVE_ID + 1, "shared-org/healthy-sibling");
         monitor(other, NATIVE_ID);
-        gitLabMonitors.monitorAllowed(own, connection.getId(), List.of(stopped, sibling));
+        monitorAllowed(own, connection.getId(), List.of(stopped, sibling));
         long oldMonitorId = connected
                 .findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), NAME)
@@ -270,14 +271,19 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
                         requested, held, source.getServerUrl(), issueResponse(source.getServerUrl(), sibling, 99002)));
         var scopeSync = scopeSyncWithIssuesOnly(stopped, sibling);
         try (var executor = Executors.newSingleThreadExecutor()) {
-            var result = executor.submit(OrganizationJobs.captureCall(
-                    () -> scopeSync.afterDiscovery(own.getId(), mock(SyncExecutionHandle.class))));
+            var result = executor.submit(
+                    job(own, () -> scopeSync.afterDiscovery(own.getId(), mock(SyncExecutionHandle.class))));
             try {
                 assertThat(requested.await(10, TimeUnit.SECONDS))
                         .as("provider read began before Stop")
                         .isTrue();
-                monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
-                if (reinclude) monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
+                fixtureSql
+                        .asWorkspaceCaller(monitorService)
+                        .removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
+                if (reinclude)
+                    fixtureSql
+                            .asWorkspaceCaller(monitorService)
+                            .addRepositoryToMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
                 held.complete(issueResponse(source.getServerUrl(), stopped, 99001));
 
                 assertThat(result.get(30, TimeUnit.SECONDS))
@@ -351,7 +357,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
         Project stopped = repository(source, NATIVE_ID, NAME);
         Project sibling = repository(source, NATIVE_ID + 1, "shared-org/healthy-sibling");
         monitor(other, NATIVE_ID);
-        gitLabMonitors.monitorAllowed(own, connection.getId(), List.of(stopped, sibling));
+        monitorAllowed(own, connection.getId(), List.of(stopped, sibling));
         var original = connected.findAllByWorkspaceId(own.getId());
         for (var target : original) syncTargets.updateSyncTimestamp(target.getId(), SyncType.ISSUES, Instant.EPOCH);
         long oldMonitorId = connected
@@ -367,12 +373,15 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
                         requested, held, source.getServerUrl(), issueResponse(source.getServerUrl(), sibling, 99002)));
         var backfill = backfillWithIssuesOnly();
         try (var executor = Executors.newSingleThreadExecutor()) {
-            var result =
-                    executor.submit(OrganizationJobs.captureCall(() -> backfill.runBackfillPass(own.getId(), null)));
+            var result = executor.submit(job(own, () -> backfill.runBackfillPass(own.getId(), null)));
             try {
                 assertThat(requested.await(10, TimeUnit.SECONDS)).isTrue();
-                monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
-                monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
+                fixtureSql
+                        .asWorkspaceCaller(monitorService)
+                        .removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
+                fixtureSql
+                        .asWorkspaceCaller(monitorService)
+                        .addRepositoryToMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
                 held.complete(issueResponse(source.getServerUrl(), stopped, 99001));
 
                 assertThat(result.get(30, TimeUnit.SECONDS)).isEqualTo(1);
@@ -407,24 +416,29 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
         Connection connection = connect(own, source);
         WorkspaceTestFixtures.selectRepositories(own, RepositorySelection.ALL);
         monitor(own, NATIVE_ID);
-        monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
+        fixtureSql
+                .asWorkspaceCaller(monitorService)
+                .removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
         assertThat(projects.findByServerIdAndPathWithNamespace(sourceServerId, NAME))
                 .isEmpty();
         var answers =
                 new ArrayDeque<>(List.of(projectResponse(origin, NATIVE_ID), projectResponse(origin, NATIVE_ID + 1)));
         when(clients.forScope(eq(own.getId()), any())).thenReturn(projectClient(origin, answers));
 
-        assertThat(projectSync.syncProject(own.getId(), origin, NAME)).isEmpty();
+        assertThat(fixtureSql.asWorkspaceCaller(projectSync).syncProject(own.getId(), origin, NAME))
+                .isEmpty();
         assertThat(projects.findByServerIdAndPathWithNamespace(sourceServerId, NAME))
                 .isEmpty();
         assertThat(stoppedIds(own)).containsExactly(NATIVE_ID);
 
-        var reused = projectSync.syncProject(own.getId(), origin, NAME).orElseThrow();
+        var reused = fixtureSql
+                .asWorkspaceCaller(projectSync)
+                .syncProject(own.getId(), origin, NAME)
+                .orElseThrow();
         assertThat(reused.getNativeId()).isEqualTo(NATIVE_ID + 1);
         assertThat(projects.findByServerIdAndNativeId(sourceServerId, NATIVE_ID))
                 .isEmpty();
-        assertThat(gitLabMonitors.monitorAllowed(
-                        workspaces.findById(own.getId()).orElseThrow(), connection.getId(), List.of(reused)))
+        assertThat(monitorAllowed(workspaces.findById(own.getId()).orElseThrow(), connection.getId(), List.of(reused)))
                 .isEqualTo(1);
         assertThat(connected
                         .findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
@@ -461,7 +475,10 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
             stored.add(WorkReadTarget.withConnection(
                     own.getId(),
                     Objects.requireNonNull(connection.getId()),
-                    () -> projectSync.syncProject(own.getId(), origin, NAME).orElseThrow()));
+                    () -> fixtureSql
+                            .asWorkspaceCaller(projectSync)
+                            .syncProject(own.getId(), origin, NAME)
+                            .orElseThrow()));
             assertThat(stored.getLast().getWebUrl()).startsWith(origin + "/");
         }
 
@@ -480,7 +497,9 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
         long serverId = Objects.requireNonNull(source.getId());
         Connection connection = connect(own, source);
         monitor(own, NATIVE_ID);
-        monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
+        fixtureSql
+                .asWorkspaceCaller(monitorService)
+                .removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
         String addedPath = "shared-org/new-project";
         // GitLab confirms the added project to this workspace's credential once, then cannot be asked again.
         var answers = new ArrayDeque<>(List.of("""
@@ -491,15 +510,18 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .thenReturn(projectClient(origin, answers))
                 .thenThrow(new IllegalStateException("Canonical lookup unavailable"));
 
-        monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), connection.getId(), addedPath);
+        fixtureSql
+                .asWorkspaceCaller(monitorService)
+                .addRepositoryToMonitor(own.getWorkspaceSlug(), connection.getId(), addedPath);
 
         assertThat(connected.findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), addedPath))
                 .hasValueSatisfying(added -> assertThat(added.getNativeId()).isEqualTo(NATIVE_ID + 5));
         assertThat(projects.findByServerIdAndPathWithNamespace(serverId, addedPath))
                 .isEmpty();
-        assertThatThrownBy(
-                        () -> monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), connection.getId(), NAME))
+        assertThatThrownBy(() -> fixtureSql
+                        .asWorkspaceCaller(monitorService)
+                        .addRepositoryToMonitor(own.getWorkspaceSlug(), connection.getId(), NAME))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Canonical lookup unavailable");
         assertThat(stoppedIds(own)).containsExactly(NATIVE_ID);
@@ -518,12 +540,16 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
         Connection connection = connect(own, source);
         Project stopped = repository(source, NATIVE_ID, NAME);
         monitor(own, NATIVE_ID);
-        monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
+        fixtureSql
+                .asWorkspaceCaller(monitorService)
+                .removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
         assertThat(projects.findById(stopped.getId())).isEmpty();
         var answers = new ArrayDeque<>(List.of(projectResponse(origin, NATIVE_ID), projectResponse(origin, NATIVE_ID)));
         when(clients.forScope(eq(own.getId()), any())).thenReturn(projectClient(origin, answers));
 
-        monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
+        fixtureSql
+                .asWorkspaceCaller(monitorService)
+                .addRepositoryToMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
 
         var current = connected
                 .findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
@@ -531,7 +557,10 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .orElseThrow();
         assertThat(current.getNativeId()).isEqualTo(NATIVE_ID);
         assertThat(stoppedIds(own)).isEmpty();
-        Project recreated = projectSync.syncProject(own.getId(), origin, NAME).orElseThrow();
+        Project recreated = fixtureSql
+                .asWorkspaceCaller(projectSync)
+                .syncProject(own.getId(), origin, NAME)
+                .orElseThrow();
         assertThat(recreated.getId()).isNotEqualTo(stopped.getId());
         assertThat(recreated.getNativeId()).isEqualTo(NATIVE_ID);
         assertThat(followed(own)).extracting(Project::getId).containsExactly(recreated.getId());
@@ -554,20 +583,29 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
                         new ItemKind(ItemKind.GITLAB_PROJECT),
                         Long.toString(NATIVE_ID))
                 .orElseThrow();
-        monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
+        fixtureSql
+                .asWorkspaceCaller(monitorService)
+                .removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
         assertThat(projects.findById(stopped.getId())).isPresent();
-        var kept = stoppedProjects.getStoppedProjects(own.getId(), connection.getId());
+        var kept = fixtureSql.asWorkspaceCaller(stoppedProjects).getStoppedProjects(own.getId(), connection.getId());
         assertThat(kept)
                 .singleElement()
                 .satisfies(project -> assertThat(project.itemId()).isEqualTo(root));
 
-        stoppedProjects.removeStoppedProject(
-                own.getId(), connection.getId(), NATIVE_ID, kept.getFirst().receipt());
+        fixtureSql
+                .asWorkspaceCaller(stoppedProjects)
+                .removeStoppedProject(
+                        own.getId(),
+                        connection.getId(),
+                        NATIVE_ID,
+                        kept.getFirst().receipt());
         assertThat(projects.findById(stopped.getId())).isEmpty();
         var answers = new ArrayDeque<>(List.of(projectResponse(origin, NATIVE_ID), projectResponse(origin, NATIVE_ID)));
         when(clients.forScope(eq(own.getId()), any())).thenReturn(projectClient(origin, answers));
 
-        monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
+        fixtureSql
+                .asWorkspaceCaller(monitorService)
+                .addRepositoryToMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
 
         assertThat(connected
                         .findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
@@ -576,7 +614,10 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
                         .getNativeId())
                 .isEqualTo(NATIVE_ID);
         assertThat(stoppedIds(own)).isEmpty();
-        Project recreated = projectSync.syncProject(own.getId(), origin, NAME).orElseThrow();
+        Project recreated = fixtureSql
+                .asWorkspaceCaller(projectSync)
+                .syncProject(own.getId(), origin, NAME)
+                .orElseThrow();
         assertThat(recreated.getId()).isNotEqualTo(stopped.getId());
         assertThat(recreated.getNativeId()).isEqualTo(NATIVE_ID);
         // The removed item names the deleted source row, so the new row never reactivates it.
@@ -584,7 +625,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
                         .orElseThrow()
                         .getRemovedAt())
                 .isNotNull();
-        assertThat(stoppedProjects.getStoppedProjects(own.getId(), connection.getId()))
+        assertThat(fixtureSql.asWorkspaceCaller(stoppedProjects).getStoppedProjects(own.getId(), connection.getId()))
                 .isEmpty();
     }
 
@@ -602,23 +643,29 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
         CountDownLatch loaded = new CountDownLatch(1);
         CompletableFuture<Boolean> resume = new CompletableFuture<>();
         try (var executor = Executors.newSingleThreadExecutor()) {
-            var writer = executor.submit(OrganizationJobs.captureCall(() -> transactions.execute(status -> {
-                var cached = connections
-                        .findByIdAndWorkspaceId(connection.getId(), own.getId())
-                        .orElseThrow();
-                assertThat(((GitLabConfig) cached.getConfig()).tokenMetadata()).isNull();
-                assertThat(stoppedIds(own)).isEmpty();
-                loaded.countDown();
-                resume.join();
-                return connectionSettings.update(
-                        own.getId(),
-                        IntegrationKind.GITLAB,
-                        config -> ((GitLabConfig) config)
-                                .withTokenMetadata(new ConnectionConfig.TokenMetadata(null, Instant.EPOCH, null)));
-            })));
+            var writer = executor.submit(job(
+                    own,
+                    () -> transactions.execute(status -> {
+                        var cached = connections
+                                .findByIdAndWorkspaceId(connection.getId(), own.getId())
+                                .orElseThrow();
+                        assertThat(((GitLabConfig) cached.getConfig()).tokenMetadata())
+                                .isNull();
+                        assertThat(stoppedIds(own)).isEmpty();
+                        loaded.countDown();
+                        resume.join();
+                        return connectionSettings.update(
+                                own.getId(),
+                                IntegrationKind.GITLAB,
+                                config -> ((GitLabConfig) config)
+                                        .withTokenMetadata(
+                                                new ConnectionConfig.TokenMetadata(null, Instant.EPOCH, null)));
+                    })));
             try {
                 assertThat(loaded.await(10, TimeUnit.SECONDS)).isTrue();
-                monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
+                fixtureSql
+                        .asWorkspaceCaller(monitorService)
+                        .removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
                 resume.complete(true);
                 assertThat(writer.get(20, TimeUnit.SECONDS)).isPresent();
                 var saved = (GitLabConfig)
@@ -687,16 +734,21 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
                         source.getServerUrl(),
                         inventoryResponse(NATIVE_ID + 1, SyncType.LABELS, 2, "Allowed label", false)));
         try (var executor = Executors.newSingleThreadExecutor()) {
-            var result =
-                    executor.submit(OrganizationJobs.captureCall(() -> labelSync.syncLabels(own.getId(), stopped)));
+            var result = executor.submit(
+                    job(own, () -> fixtureSql.asWorkspaceCaller(labelSync).syncLabels(own.getId(), stopped)));
             try {
                 assertThat(requested.await(10, TimeUnit.SECONDS)).isTrue();
-                monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
-                monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
+                fixtureSql
+                        .asWorkspaceCaller(monitorService)
+                        .removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
+                fixtureSql
+                        .asWorkspaceCaller(monitorService)
+                        .addRepositoryToMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
                 held.complete(inventoryResponse(NATIVE_ID, SyncType.LABELS, 1, "Late label", false));
                 assertThat(result.get(30, TimeUnit.SECONDS)).isEqualTo(SyncResult.completed(0));
                 assertThat(labelNames(stopped)).isEmpty();
-                assertThat(labelSync.syncLabels(own.getId(), sibling)).isEqualTo(SyncResult.completed(1));
+                assertThat(fixtureSql.asWorkspaceCaller(labelSync).syncLabels(own.getId(), sibling))
+                        .isEqualTo(SyncResult.completed(1));
                 assertThat(labelNames(sibling)).containsExactly("Allowed label");
             } finally {
                 held.complete(inventoryResponse(NATIVE_ID, SyncType.LABELS, 1, "Late label", false));
@@ -768,8 +820,8 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .build();
         when(clients.forScope(eq(own.getId()), any())).thenReturn(transport);
         SyncResult result = phase == SyncType.LABELS
-                ? labelSync.syncLabels(own.getId(), repository)
-                : milestoneSync.syncMilestones(own.getId(), repository);
+                ? fixtureSql.asWorkspaceCaller(labelSync).syncLabels(own.getId(), repository)
+                : fixtureSql.asWorkspaceCaller(milestoneSync).syncMilestones(own.getId(), repository);
         // The sync of the repository drops a result whose connection ended, so its status says nothing.
         if (renewed) assertThat(result).isEqualTo(SyncResult.completed(1));
         else assertThat(result.count()).isZero();
@@ -835,15 +887,20 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
         var event = new Event("gitlab", "project", own.getId(), Instant.now(), content, reference, connection.getId());
         try (var executor = Executors.newSingleThreadExecutor()) {
             var handled = new AtomicBoolean();
-            var result = executor.submit(
-                    OrganizationJobs.captureCall(() -> preparation.prepare(event, EventSteps.untracked(), () -> {
+            var result = executor.submit(job(
+                    own,
+                    () -> preparation.prepare(event, EventSteps.untracked(), () -> {
                         handled.set(true);
                         return new Answer.Done();
                     })));
             try {
                 assertThat(requested.await(10, TimeUnit.SECONDS)).isTrue();
-                monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
-                monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
+                fixtureSql
+                        .asWorkspaceCaller(monitorService)
+                        .removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
+                fixtureSql
+                        .asWorkspaceCaller(monitorService)
+                        .addRepositoryToMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
                 long replacement = connected
                         .findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                                 own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), NAME)
@@ -982,10 +1039,12 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
         Project sibling = repository(source, NATIVE_ID + 1, "shared-org/allowed-sibling");
         monitor(shared, NATIVE_ID);
         assertThat(WorkspaceTestFixtures.selectionOf(own.getId())).isEqualTo(RepositorySelection.ALL);
-        assertThat(gitLabMonitors.monitorAllowed(own, connection.getId(), List.of(excluded, sibling)))
+        assertThat(monitorAllowed(own, connection.getId(), List.of(excluded, sibling)))
                 .isEqualTo(2);
 
-        monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
+        fixtureSql
+                .asWorkspaceCaller(monitorService)
+                .removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
 
         assertThat(connected.findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), NAME))
@@ -997,7 +1056,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
         Workspace current = workspaces.findById(own.getId()).orElseThrow();
         var reported = projects.findAllById(List.of(excluded.getId(), sibling.getId(), newlyDiscovered.getId()));
 
-        int created = gitLabMonitors.monitorAllowed(current, connection.getId(), reported);
+        int created = monitorAllowed(current, connection.getId(), reported);
 
         assertSoftly(softly -> {
             softly.assertThat(connected.findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
@@ -1034,7 +1093,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
         Project included = repository(source, NATIVE_ID, NAME);
         Project sibling = repository(source, NATIVE_ID + 1, "shared-org/allowed-sibling");
         monitor(shared, NATIVE_ID);
-        assertThat(gitLabMonitors.monitorAllowed(own, connection.getId(), List.of(included, sibling)))
+        assertThat(monitorAllowed(own, connection.getId(), List.of(included, sibling)))
                 .isEqualTo(2);
         long siblingMonitorId = connected
                 .findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
@@ -1042,7 +1101,9 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .orElseThrow()
                 .getId();
 
-        monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
+        fixtureSql
+                .asWorkspaceCaller(monitorService)
+                .removeRepositoryFromMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
         assertThat(connected.findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), NAME))
                 .isEmpty();
@@ -1051,7 +1112,9 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
                         source.getServerUrl(),
                         new ArrayDeque<>(List.of(projectResponse(source.getServerUrl(), NATIVE_ID)))));
 
-        monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
+        fixtureSql
+                .asWorkspaceCaller(monitorService)
+                .addRepositoryToMonitor(own.getWorkspaceSlug(), connection.getId(), NAME);
 
         assertThat(connected.findByWorkspaceIdAndConnectionIdAndPathWithNamespaceIgnoreCase(
                         own.getId(), WorkspaceTestFixtures.sourceId(own.getId()), NAME))
@@ -1241,7 +1304,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertNoWorkFacts(item(workspace, issue(oldRepository), previousMonitor.getConnectionId()));
 
         Connection active = ConnectionFixtures.connect(connectionLifecycle, pending);
-        eraser.eraseWorkspaceScmMirror(workspace.getId());
+        fixtureSql.asWorkspaceCaller(eraser).eraseWorkspaceScmMirror(workspace.getId());
         ConnectionFixtures.end(connectionLifecycle, active);
         connect(workspace, current);
         var currentMonitor = monitor(workspace, NATIVE_ID);
@@ -1266,11 +1329,11 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
         monitor(shared, NATIVE_ID);
         ConnectedProject foreignMonitor = monitor(foreign, NATIVE_ID);
 
-        eraser.eraseWorkspaceScmMirror(first.getId());
+        fixtureSql.asWorkspaceCaller(eraser).eraseWorkspaceScmMirror(first.getId());
         assertThat(projects.findById(ownRepository.getId())).isPresent();
         assertThat(projects.findById(foreignRepository.getId())).isPresent();
 
-        eraser.eraseWorkspaceScmMirror(shared.getId());
+        fixtureSql.asWorkspaceCaller(eraser).eraseWorkspaceScmMirror(shared.getId());
         assertThat(projects.findById(ownRepository.getId())).isEmpty();
         assertThat(projects.findById(foreignRepository.getId())).isPresent();
         assertThat(connected.findById(foreignMonitor.getId()).orElseThrow().getPathWithNamespace())
@@ -1285,7 +1348,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
         var ended = connect(unknown, provider("https://unknown-erase-c.example.test"));
         ConnectedProject monitor = monitor(unknown, NATIVE_ID);
         ConnectionFixtures.end(connectionLifecycle, ended);
-        eraser.eraseWorkspaceScmMirror(unknown.getId());
+        fixtureSql.asWorkspaceCaller(eraser).eraseWorkspaceScmMirror(unknown.getId());
         assertThat(connected.findById(monitor.getId())).isEmpty();
         assertThat(projects.findById(first.getId())).isPresent();
         assertThat(projects.findById(second.getId())).isPresent();
@@ -1522,8 +1585,19 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
         return createWorkspace(slug, slug, "shared-org", AccountType.ORG, owner);
     }
 
+    private int monitorAllowed(Workspace workspace, long connectionId, List<Project> reported) {
+        return OrganizationJobs.workspace(workspace.getId())
+                .call(() -> gitLabMonitors.monitorAllowed(workspace, connectionId, reported));
+    }
+
+    /** A job of this workspace on another thread. */
+    private static <T> Callable<T> job(Workspace workspace, Callable<T> task) {
+        return OrganizationJobs.captureCall(
+                () -> OrganizationJobs.workspace(workspace.getId()).call(task::call));
+    }
+
     private List<Long> stoppedIds(Workspace workspace) {
-        return stops.find(workspace.getId()).orElseThrow().stops().stream()
+        return fixtureSql.asWorkspaceCaller(stops).find(workspace.getId()).orElseThrow().stops().stream()
                 .map(ActiveGitLabStops.Stop::nativeId)
                 .toList();
     }
