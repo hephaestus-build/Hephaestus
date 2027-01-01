@@ -141,7 +141,7 @@ public interface DataOwner {
         PASSKEYS,
         FEEDBACK_RECEIVED,
         FEEDBACK_RESPONSES,
-        MENTOR_PROFILE,
+        PROFILE,
         MENTOR_HISTORY,
         SLACK_PERSONAL_CONTEXT,
         CAPTURED_WORK,

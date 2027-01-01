@@ -67,7 +67,7 @@ class ExportRunnerTest extends BaseUnitTest {
                         "passkeys",
                         "feedbackReceived",
                         "feedbackResponses",
-                        "mentorProfile",
+                        "profile",
                         "mentorHistory",
                         "slackPersonalContext",
                         "capturedWork",

@@ -277,7 +277,7 @@ class CascadeTableTest extends BaseUnitTest {
      * keyed by the row's name, with the dependent kinds each holds.
      */
     static final Map<String, Set<CascadeDependent>> OUTSIDE_ROWS = Map.ofEntries(
-            Map.entry("PostgreSQL Mentor profile", EnumSet.noneOf(CascadeDependent.class)),
+            Map.entry("PostgreSQL Profile", EnumSet.noneOf(CascadeDependent.class)),
             // One column of the workspace row, which the inventory already decides for: no copy lives elsewhere.
             Map.entry("PostgreSQL workspace support resources", EnumSet.noneOf(CascadeDependent.class)),
             // A restore check records a provider target and times. It carries no words or account.

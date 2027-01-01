@@ -41,7 +41,7 @@ class PrivacyJournalWithoutBucketIntegrationTest extends AbstractWorkspaceIntegr
                 persistAccount("Journal without a bucket").getId());
         String token = "mock-jwt-member-" + account;
         client.post()
-                .uri("/user/mentor-profile/goals")
+                .uri("/user/profile/goals")
                 .headers(headers -> headers.setBearerAuth(token))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("""
@@ -57,7 +57,7 @@ class PrivacyJournalWithoutBucketIntegrationTest extends AbstractWorkspaceIntegr
         var request = requests.measure(
                 client,
                 http -> http.delete()
-                        .uri("/user/mentor-profile/goals/{id}?revision=1", goal)
+                        .uri("/user/profile/goals/{id}?revision=1", goal)
                         .headers(headers -> headers.setBearerAuth(token))
                         .exchange()
                         .expectStatus()

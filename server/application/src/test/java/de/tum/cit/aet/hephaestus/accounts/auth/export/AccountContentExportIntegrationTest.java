@@ -111,7 +111,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
                 """, account, plan, workspace);
 
         var file = export(account);
-        assertThat(file.path("mentorProfile").path("goals"))
+        assertThat(file.path("profile").path("goals"))
                 .singleElement()
                 .satisfies(goal -> assertThat(goal.path("words").asString()).isEqualTo("Write tests first"));
         assertThat(file.path("slackPersonalContext")).singleElement().satisfies(grant -> {
@@ -159,7 +159,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
         response(delivered, workspace, "DISAGREE", "The tests already say it.");
 
         var file = export(account);
-        assertThat(file.has("mentorProfile")).isFalse();
+        assertThat(file.has("profile")).isFalse();
         assertThat(file.path("slackPersonalContext")).isEmpty();
         assertThat(file.path("mentoringPlanMilestones")).isEmpty();
         var bundle = mapper.treeToValue(file, Contents.class);
@@ -272,7 +272,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
                 file,
                 "schemaVersion generatedAt account identities workspaceMemberships featureFlags preferences authEvents"
                         + " aiChoice? notificationPreferences passkeys feedbackReceived feedbackResponses"
-                        + " mentorProfile? mentorHistory? slackPersonalContext capturedWork boardReviewObservations mentoringPlanMilestones");
+                        + " profile? mentorHistory? slackPersonalContext capturedWork boardReviewObservations mentoringPlanMilestones");
         fields(
                 file.path("account"),
                 "id displayName primaryEmail? timeZone? status createdAt passkeyProtectionEnabled");

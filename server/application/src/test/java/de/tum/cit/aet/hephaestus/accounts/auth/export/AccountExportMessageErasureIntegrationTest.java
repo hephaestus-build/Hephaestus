@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackOutcomes;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
-import de.tum.cit.aet.hephaestus.mentoring.memory.MentorProfileRemovalAdapter;
+import de.tum.cit.aet.hephaestus.mentoring.memory.ProfileRemovalAdapter;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -99,7 +99,7 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest imp
     private WorkspaceLifecycleService lifecycle;
 
     @Autowired
-    private MentorProfileRemovalAdapter removals;
+    private ProfileRemovalAdapter removals;
 
     @BeforeEach
     void clean() {
