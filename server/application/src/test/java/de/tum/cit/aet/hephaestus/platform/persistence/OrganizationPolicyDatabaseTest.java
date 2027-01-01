@@ -216,7 +216,9 @@ class OrganizationPolicyDatabaseTest {
         return owner.queryForList("""
                 SELECT policyname FROM pg_policies
                 WHERE cmd='ALL' AND qual IS DISTINCT FROM with_check
-                """, String.class).stream().map(Objects::requireNonNull).toList();
+                """, String.class).stream()
+                .map(Objects::requireNonNull)
+                .toList();
     }
 
     private static List<String> unprotected(JdbcTemplate owner) {

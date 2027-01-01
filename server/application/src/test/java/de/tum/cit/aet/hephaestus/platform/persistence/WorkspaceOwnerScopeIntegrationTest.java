@@ -162,7 +162,8 @@ class WorkspaceOwnerScopeIntegrationTest extends BaseIntegrationTest {
                                 "UPDATE workspace_policy_fixture.notes SET detail = 'changed' WHERE workspace_id = 12"))
                         .isZero();
             });
-            assertThatThrownBy(() -> jdbc.queryForList(read, String.class)).hasStackTraceContaining("no workspace is bound");
+            assertThatThrownBy(() -> jdbc.queryForList(read, String.class))
+                    .hasStackTraceContaining("no workspace is bound");
             assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
                         scope.ofWorkspaceJob(12);
                         jdbc.update("INSERT INTO workspace_policy_fixture.notes VALUES (11, 'foreign')");
@@ -170,7 +171,8 @@ class WorkspaceOwnerScopeIntegrationTest extends BaseIntegrationTest {
                     .isInstanceOf(DataAccessException.class)
                     .rootCause()
                     .hasMessageContaining("row-level security");
-            assertThatThrownBy(() -> jdbc.queryForList(read, String.class)).hasStackTraceContaining("no workspace is bound");
+            assertThatThrownBy(() -> jdbc.queryForList(read, String.class))
+                    .hasStackTraceContaining("no workspace is bound");
             transaction.executeWithoutResult(status -> {
                 scope.ofWorkspaceJob(12);
                 assertThat(jdbc.queryForList(read, String.class)).containsExactly("second");

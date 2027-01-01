@@ -91,7 +91,8 @@ class OrganizationBindingDatabaseTest {
                 HOST.bind().run(() -> {
                     OrganizationJobs.workspace(90)
                             .run(() -> transactions.executeWithoutResult(status -> {
-                                assertThat(jdbc.queryForObject("SELECT collection_id FROM outline.collection", String.class))
+                                assertThat(jdbc.queryForObject(
+                                                "SELECT collection_id FROM outline.collection", String.class))
                                         .isEqualTo("visible");
                                 for (String table : tables) {
                                     jdbc.execute("SELECT 1 FROM " + table + " LIMIT 1");
@@ -119,12 +120,15 @@ class OrganizationBindingDatabaseTest {
                         """, String.class);
                 assertThat(reads).anyMatch(read -> read.contains("outline.collection"));
                 HOST.bind().run(() -> {
-                    assertThatThrownBy(() -> transactions.executeWithoutResult(status ->
-                            jdbc.execute("SELECT collection_id FROM outline.collection")))
-                            .rootCause().hasMessageContaining("no workspace is bound");
+                    assertThatThrownBy(() -> transactions.executeWithoutResult(
+                                    status -> jdbc.execute("SELECT collection_id FROM outline.collection")))
+                            .rootCause()
+                            .hasMessageContaining("no workspace is bound");
                     for (String read : reads) {
                         assertThatThrownBy(() -> transactions.executeWithoutResult(status -> jdbc.execute(read)))
-                                .as(read).rootCause().hasMessageContaining("no workspace is bound");
+                                .as(read)
+                                .rootCause()
+                                .hasMessageContaining("no workspace is bound");
                     }
                 });
                 refused(jdbc, "EXECUTE visible");

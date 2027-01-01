@@ -107,8 +107,14 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                                 List.of(
                                         new Policy("*", WORKSPACE_POLICY, WORKSPACE_POLICY),
                                         new Policy("*", "(workspace_id IS NULL)", "(workspace_id IS NULL)"),
-                                        new Policy("restrictive a", null, "((organization_id IS NOT NULL) OR first_host())"),
-                                        new Policy("restrictive w", "true", "((organization_id IS NOT NULL) OR first_host())"),
+                                        new Policy(
+                                                "restrictive a",
+                                                null,
+                                                "((organization_id IS NOT NULL) OR first_host())"),
+                                        new Policy(
+                                                "restrictive w",
+                                                "true",
+                                                "((organization_id IS NOT NULL) OR first_host())"),
                                         new Policy("restrictive d", "(organization_id IS NOT NULL)", null)));
                         assertInvokerViews(table);
                     }
