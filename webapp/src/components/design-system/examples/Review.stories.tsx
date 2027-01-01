@@ -14,6 +14,8 @@ interface ReviewIndex {
 }
 
 declare const __REVIEW_INDEX__: ReviewIndex;
+// The build writes the whole index in place of each use of this name, so the file uses it once.
+const REVIEW_INDEX = __REVIEW_INDEX__;
 
 const story = (id: string) => `./?path=/story/${id}`;
 const docs = (id: string) => `./?path=/docs/${id}`;
@@ -116,7 +118,7 @@ interface ReviewGuideProps {
  * The order of the pages is in `review-pages.ts`. Everything else comes from the story files.
  * A page that has no place in the order yet shows under "Not placed yet", so no page is hidden.
  */
-function ReviewGuide({ index = __REVIEW_INDEX__ }: ReviewGuideProps) {
+function ReviewGuide({ index = REVIEW_INDEX }: ReviewGuideProps) {
 	const byFile = new Map(index.pages.map((entry) => [entry.file, entry]));
 	let count = 0;
 	const readers = reviewPages.map(({ reader, hint, pages }) => {
@@ -198,7 +200,7 @@ const meta = preview.meta({
 export const Review = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByRole("heading", { name: `Pages (${__REVIEW_INDEX__.pages.length})` }),
+			canvas.getByRole("heading", { name: `Pages (${REVIEW_INDEX.pages.length})` }),
 		).toBeVisible();
 		const member = within(canvas.getByRole("list", { name: "A member" }));
 		await expect(member.getByRole("link", { name: "Work Page" })).toHaveAttribute(
@@ -217,7 +219,7 @@ export const Review = meta.story({
 		const rows = canvas
 			.getAllByRole("list")
 			.flatMap((list) => within(list).getAllByRole("listitem"));
-		await expect(rows).toHaveLength(__REVIEW_INDEX__.pages.length + __REVIEW_INDEX__.levels.length);
+		await expect(rows).toHaveLength(REVIEW_INDEX.pages.length + REVIEW_INDEX.levels.length);
 	},
 });
 
@@ -232,7 +234,7 @@ const NEW_PAGE = {
 
 /** A page with the tag and without a place still shows, after the placed pages. */
 export const PageWithoutAPlace = meta.story({
-	args: { index: { ...__REVIEW_INDEX__, pages: [...__REVIEW_INDEX__.pages, NEW_PAGE] } },
+	args: { index: { ...REVIEW_INDEX, pages: [...REVIEW_INDEX.pages, NEW_PAGE] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Not placed yet" })).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "New Page" })).toHaveAttribute(
