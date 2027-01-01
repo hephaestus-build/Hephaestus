@@ -2,10 +2,9 @@ import { formatUtcShortDay } from "@/lib/dates";
 import { useNow } from "@/lib/hooks/use-now";
 import { capitalise } from "@/lib/text";
 
-import type { TimeBucketSize } from "@/api/types.gen";
 import { PlotInView } from "./PlotInView";
 import { countPlot } from "./plots";
-import { type DateSpan, utcBucketLabel, utcStartLabel } from "./time-buckets";
+import { type BucketSize, type DateSpan, utcBucketLabel, utcStartLabel } from "./time-buckets";
 
 export interface BucketBarsProps {
 	/**
@@ -13,7 +12,7 @@ export interface BucketBarsProps {
 	 * count the server withholds.
 	 */
 	rows: readonly { start: number; count: number | null }[];
-	bucket: TimeBucketSize;
+	bucket: BucketSize;
 	/** What a withheld bucket reads as, in its tooltip and under the chart. */
 	withheldLabel?: string;
 	/** The span the counts were read for, which the tooltip clips a partial bucket to. */
