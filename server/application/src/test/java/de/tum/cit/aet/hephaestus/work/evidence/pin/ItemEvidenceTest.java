@@ -806,7 +806,11 @@ class ItemEvidenceTest {
             assertThat(rows).isEmpty();
             var delivery = new Observation.Observed(source, Optional.of("3"), event);
             when(index.version(eq(1L), anyString())).thenAnswer(call -> rows.values().stream()
-                    .filter(row -> row.metadata().pin().path("identity").asString().equals(call.getArgument(1)))
+                    .filter(row -> Objects.requireNonNull(row.metadata())
+                            .pin()
+                            .path("identity")
+                            .asString()
+                            .equals(call.getArgument(1)))
                     .map(ArtifactIndex.Stored::id)
                     .findFirst());
             context.publishEvent(delivery);
