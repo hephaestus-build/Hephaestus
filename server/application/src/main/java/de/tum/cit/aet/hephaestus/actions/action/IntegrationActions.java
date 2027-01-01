@@ -80,7 +80,12 @@ public class IntegrationActions implements ActionAdapter {
                     || owner.connection() != cause.receiver().connectionId()
                     || cause.run().isPresent())
                 throw new IllegalArgumentException("Only a live decision of this connection can write");
-            if (decision.isBlank() || key.isBlank() || item.isBlank() || findings.isEmpty())
+            long work = Long.parseLong(item);
+            if (decision.isBlank()
+                    || key.isBlank()
+                    || work <= 0
+                    || !Long.toString(work).equals(item)
+                    || findings.isEmpty())
                 throw new IllegalArgumentException("A delivery needs a decision, an item and at least one part");
         }
 

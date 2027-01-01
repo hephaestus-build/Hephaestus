@@ -174,7 +174,7 @@ public record NotebookProvider(Map<String, Note> stored, NotebookTables tables)
         if (!opened && !verified.equals("objection")) throw new IllegalArgumentException("Unknown notebook event");
         return List.of(new Observation(
                 opened ? Observation.Kind.OPENED : Observation.Kind.MESSAGE_ADDED,
-                "n",
+                "7",
                 "open",
                 Optional.of("v1"),
                 Optional.empty(),

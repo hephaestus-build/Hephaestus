@@ -140,7 +140,7 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
                 new Cause(RECEIVER, Optional.empty(), event, AT), Optional.of(event), observation);
         var findings = observation
                 .parent()
-                .map(parent -> actions.findings(1, 2, "n", parent))
+                .map(parent -> actions.findings(1, 2, "7", parent))
                 .orElse(Set.of());
         return EventRouter.decide(
                         observed,
@@ -155,7 +155,7 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
                 new Cause(RECEIVER, Optional.empty(), action.equals("comment") ? "opened" : "objection", AT),
                 name(),
                 "turn1",
-                "n",
+                "7",
                 Optional.empty(),
                 SEEN,
                 action,
@@ -169,7 +169,7 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
                 source,
                 started,
                 new Message(
-                        "n",
+                        "7",
                         Optional.empty(),
                         "comment",
                         COMMENT,
@@ -181,7 +181,7 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
         var source = source("comment", false);
         for (var wrong : List.of(
                 new Message("other", Optional.empty(), "comment", COMMENT, "text"),
-                new Message("n", Optional.of("another-thread"), "comment", COMMENT, "text"))) {
+                new Message("7", Optional.of("another-thread"), "comment", COMMENT, "text"))) {
             assertThatThrownBy(() -> actions.enqueue(
                             source,
                             new ActionInput.Comment(
@@ -216,7 +216,7 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
     }
 
     private void open() {
-        provider.stored().put("n", new Note("n", "book", "author", "words", AT, "v1", true));
+        provider.stored().put("7", new Note("7", "book", "author", "words", AT, "v1", true));
         when(egress.deliveryAllowed("integration")).thenReturn(true);
         for (var act : provider.integration().actions()) {
             when(permissions.permits(OWNER, act.operation(), false)).thenReturn(true);
@@ -238,16 +238,16 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
         var request = new AccessRule.Request("read", Set.of("body"));
         var reads = new ItemReads<>(this, provider, provider);
         var links = new ItemLinks(NotebookProvider.ORIGIN, provider, reads);
-        var target = new ItemContent.Target("n", Optional.of("v1"), Optional.of("paragraph"));
+        var target = new ItemContent.Target("7", Optional.of("v1"), Optional.of("paragraph"));
         var url = links.link(request, target).orElseThrow();
         assertThat(links.resolve(request, url)).contains(target);
-        assertThat(links.resolve(request, URI.create("https://elsewhere.example/n?v1#paragraph")))
+        assertThat(links.resolve(request, URI.create("https://elsewhere.example/7?v1#paragraph")))
                 .isEmpty();
-        assertThat(links.resolve(request, URI.create("https://notes.example/n?v1#gone")))
+        assertThat(links.resolve(request, URI.create("https://notes.example/7?v1#gone")))
                 .isEmpty();
         assertThat(route("opened").effect()).isEqualTo(EventRouter.Effect.REVIEW);
         String comment = confirmed("comment");
-        when(rows.placements(1, 2, "n", "comment")).thenReturn(List.of(comment));
+        when(rows.placements(1, 2, "7", "comment")).thenReturn(List.of(comment));
         var objection = route("objection");
         assertThat(objection.finding()).contains(FINDING);
         assertThat(objection.effect()).isEqualTo(EventRouter.Effect.RECHECK);
@@ -290,7 +290,7 @@ class IntegrationCourseTest implements Requests.Transport, IntegrationActions.Au
         var source = source("react", false);
         actions.acknowledge(
                 source,
-                new ActionInput.React(new ActionInput.Address("n", Optional.empty()), COMMENT, "👀"),
+                new ActionInput.React(new ActionInput.Address("7", Optional.empty()), COMMENT, "👀"),
                 4L,
                 null,
                 expires);

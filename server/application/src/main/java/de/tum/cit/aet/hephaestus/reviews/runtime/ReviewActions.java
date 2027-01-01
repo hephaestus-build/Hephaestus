@@ -72,6 +72,6 @@ class ReviewActions implements IntegrationActions.Authority {
                         || review.getStatus() == ReviewStatus.COMPLETE
                         || review.getStatus() == ReviewStatus.PARTIAL)
                 && source.seen().version().equals(review.getItemVersion())
-                && items.hold(source.owner(), review.getItemId()).isPresent();
+                && items.holdForAction(source.owner(), review.getItemId());
     }
 }
