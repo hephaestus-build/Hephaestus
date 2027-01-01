@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationOwned;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
@@ -39,14 +40,11 @@ import tools.jackson.databind.JsonNode;
         })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class ProviderEventRow {
+public class ProviderEventRow extends OrganizationOwned {
 
     @Id
     @Column(name = "id", nullable = false)
     private Long id;
-
-    @Column(name = "organization_id", insertable = false, updatable = false)
-    private @Nullable Long organizationId;
 
     /** Null for an installation event, which arrives before any workspace exists. */
     @Column(name = "workspace_id")
