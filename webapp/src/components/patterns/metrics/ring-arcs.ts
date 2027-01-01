@@ -22,13 +22,27 @@ export function ringArcs(parts: readonly RingPart[]) {
 	const shown = parts.filter((part) => part.value > 0);
 	const gap = shown.length > 1 ? GAP : 0;
 	const room = RING_CIRCUMFERENCE - gap * shown.length;
-	const total = shown.reduce((sum, part) => sum + part.value, 0);
-	const atLeast = shown.filter((part) => (part.value / total) * room < LEAST_ARC);
-	const roomOfOthers = room - atLeast.length * LEAST_ARC;
-	const totalOfOthers = total - atLeast.reduce((sum, part) => sum + part.value, 0);
+	const atLeast = new Set<RingPart>();
+	const share = (part: RingPart) => {
+		const totalOfOthers = shown
+			.filter((other) => !atLeast.has(other))
+			.reduce((sum, other) => sum + other.value, 0);
+		return (part.value / totalOfOthers) * (room - atLeast.size * LEAST_ARC);
+	};
+	// A part with the least arc takes room from the others. That can push another part below the
+	// least arc, so the check repeats until no part falls below it.
+	for (
+		let short = shown.filter((part) => share(part) < LEAST_ARC);
+		short.length > 0;
+		short = shown.filter((part) => !atLeast.has(part) && share(part) < LEAST_ARC)
+	) {
+		for (const part of short) {
+			atLeast.add(part);
+		}
+	}
 	let start = gap / 2;
 	return shown.map((part) => {
-		const length = atLeast.includes(part) ? LEAST_ARC : (part.value / totalOfOthers) * roomOfOthers;
+		const length = atLeast.has(part) ? LEAST_ARC : share(part);
 		const arc = { key: part.key, colorClass: part.colorClass, length, offset: start };
 		start += length + gap;
 		return arc;

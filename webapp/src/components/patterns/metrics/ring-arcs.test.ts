@@ -39,6 +39,14 @@ describe("ringArcs", () => {
 		]);
 	});
 
+	it("never draws a larger part shorter than a smaller one", () => {
+		// The least arc for 1 takes room from the others, and the share of 2 then falls below it too.
+		// The lengths are not rounded here: 1.49 and 1.5 round to the same number.
+		expect(
+			ringArcs([part("one", 1), part("two", 2), part("rest", 118)]).map(({ length }) => length),
+		).toStrictEqual([1.5, 1.5, 88]);
+	});
+
 	it("draws no arc for a part without a value", () => {
 		expect(ringArcs([part("none", 0), part("all", 4)]).map(({ key }) => key)).toStrictEqual([
 			"all",
