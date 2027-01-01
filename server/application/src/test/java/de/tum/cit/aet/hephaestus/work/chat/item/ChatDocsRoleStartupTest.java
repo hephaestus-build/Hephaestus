@@ -30,7 +30,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.OutlinePersonSourceIdentityContributor;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineDocumentPermission;
-import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineDocumentProjector;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.identity.OutlinePersonSubjects;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.item.DocumentItemSource;
@@ -105,7 +104,6 @@ class ChatDocsRoleStartupTest extends BaseUnitTest {
                 .withBean(TransactionOperations.class, TransactionOperations::withoutTransaction)
                 .withBean(OwnerScope.class, () -> mock(OwnerScope.class))
                 .withBean(OutlineDocumentRepository.class, () -> mock(OutlineDocumentRepository.class))
-                .withBean(OutlineDocumentProjector.class, () -> mock(OutlineDocumentProjector.class))
                 .withBean(AgentActions.class, () -> mock(AgentActions.class))
                 .withBean(Outline.class, () -> mock(Outline.class))
                 .withBean(EntityManagerFactory.class, () -> mock(EntityManagerFactory.class))

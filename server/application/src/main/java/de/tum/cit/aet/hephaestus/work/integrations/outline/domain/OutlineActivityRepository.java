@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Rev
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection.Selection;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
@@ -13,7 +14,7 @@ import java.util.Optional;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
@@ -25,7 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(propagation = Propagation.MANDATORY)
 public class OutlineActivityRepository {
     private final OutlineActivityQueries queries;
-    private final JdbcTemplate jdbc;
+    private final JdbcClient jdbc;
 
     public void replace(
             Access grant,
@@ -42,18 +43,18 @@ public class OutlineActivityRepository {
         // An erasure can commit between the remote read and this lock. The author of a native id never changes.
         // Only a new resolution can replace an erased resolver.
         comments.ifPresent(page -> {
-            jdbc.update(
-                    """
+            jdbc.sql("""
                 DELETE FROM outline.comment
                 WHERE workspace_id=? AND connection_id=? AND document_id=? AND NOT (comment_id=ANY(?))
-                """,
-                    workspaceId,
-                    connection,
-                    doc.id(),
-                    new SqlArrayValue("varchar", page.stream().map(Comment::id).toArray()));
-            if (!page.isEmpty())
-                jdbc.batchUpdate(
-                        """
+                """)
+                    .params(
+                            workspaceId,
+                            connection,
+                            doc.id(),
+                            new SqlArrayValue(
+                                    "varchar", page.stream().map(Comment::id).toArray()))
+                    .update();
+            var batch = jdbc.sql("""
                 INSERT INTO outline.comment AS previous (workspace_id,connection_id,document_id,comment_id,parent_comment_id,
                     author_subject,created_at,updated_at,body,anchor_text,resolved_at,resolver_subject,
                     reader_registration,reader_generation,document_revision)
@@ -64,42 +65,41 @@ public class OutlineActivityRepository {
                     anchor_text=CASE WHEN previous.author_subject IS NOT NULL THEN excluded.anchor_text END, resolved_at=excluded.resolved_at,
                     resolver_subject=CASE WHEN previous.resolved_at IS NOT DISTINCT FROM excluded.resolved_at THEN previous.resolver_subject ELSE excluded.resolver_subject END, reader_registration=excluded.reader_registration,
                     reader_generation=excluded.reader_generation, document_revision=excluded.document_revision
-                """,
-                        page.stream()
-                                .map(c -> new Object[] {
-                                    workspaceId,
-                                    connection,
-                                    doc.id(),
-                                    c.id(),
-                                    c.parent(),
-                                    c.author(),
-                                    Timestamp.from(c.createdAt()),
-                                    Timestamp.from(c.updatedAt()),
-                                    c.body(),
-                                    OutlinePassage.locate(body.get(), c.anchor())
-                                            .map(OutlinePassage::text)
-                                            .orElse(null),
-                                    c.resolvedAt() == null ? null : Timestamp.from(c.resolvedAt()),
-                                    c.resolver(),
-                                    selection.registrationId(),
-                                    selection.generation(),
-                                    doc.outlineRevision()
-                                })
-                                .toList());
+                """).batch();
+            for (var c : page)
+                batch.entry(Arrays.asList(
+                        workspaceId,
+                        connection,
+                        doc.id(),
+                        c.id(),
+                        c.parent(),
+                        c.author(),
+                        Timestamp.from(c.createdAt()),
+                        Timestamp.from(c.updatedAt()),
+                        c.body(),
+                        OutlinePassage.locate(body.get(), c.anchor())
+                                .map(OutlinePassage::text)
+                                .orElse(null),
+                        c.resolvedAt() == null ? null : Timestamp.from(c.resolvedAt()),
+                        c.resolver(),
+                        selection.registrationId(),
+                        selection.generation(),
+                        doc.outlineRevision()));
+            batch.update();
         });
         revisions.ifPresent(page -> {
-            jdbc.update(
-                    """
+            jdbc.sql("""
                 DELETE FROM outline.revision
                 WHERE workspace_id=? AND connection_id=? AND document_id=? AND NOT (revision_id=ANY(?))
-                """,
-                    workspaceId,
-                    connection,
-                    doc.id(),
-                    new SqlArrayValue("varchar", page.stream().map(Revision::id).toArray()));
-            if (!page.isEmpty())
-                jdbc.batchUpdate(
-                        """
+                """)
+                    .params(
+                            workspaceId,
+                            connection,
+                            doc.id(),
+                            new SqlArrayValue(
+                                    "varchar", page.stream().map(Revision::id).toArray()))
+                    .update();
+            var batch = jdbc.sql("""
                 INSERT INTO outline.revision (workspace_id,connection_id,document_id,revision_id,
                     author_subject,created_at,reader_registration,reader_generation,document_revision)
                 VALUES (?,?,?,?,?,?,?,?,?)
@@ -107,20 +107,19 @@ public class OutlineActivityRepository {
                     created_at=excluded.created_at,
                     reader_registration=excluded.reader_registration, reader_generation=excluded.reader_generation,
                     document_revision=excluded.document_revision
-                """,
-                        page.stream()
-                                .map(r -> new Object[] {
-                                    workspaceId,
-                                    connection,
-                                    doc.id(),
-                                    r.id(),
-                                    r.author(),
-                                    Timestamp.from(r.createdAt()),
-                                    selection.registrationId(),
-                                    selection.generation(),
-                                    doc.outlineRevision()
-                                })
-                                .toList());
+                """).batch();
+            for (var r : page)
+                batch.entry(Arrays.asList(
+                        workspaceId,
+                        connection,
+                        doc.id(),
+                        r.id(),
+                        r.author(),
+                        Timestamp.from(r.createdAt()),
+                        selection.registrationId(),
+                        selection.generation(),
+                        doc.outlineRevision()));
+            batch.update();
         });
         queries.advance(workspaceId, connection, doc.id(), expectedVersion);
     }
@@ -151,19 +150,27 @@ public class OutlineActivityRepository {
 
     public void withdraw(long workspaceId, long connection, Collection<Long> ids) {
         if (ids.isEmpty()) return;
-        jdbc.update("""
+        jdbc.sql("""
             DELETE FROM outline.document_collaborator
             WHERE workspace_id=? AND connection_id=? AND document_id=ANY(?)
-            """, workspaceId, connection, new SqlArrayValue("bigint", ids.toArray()));
-        jdbc.update("""
+            """)
+                .params(workspaceId, connection, new SqlArrayValue("bigint", ids.toArray()))
+                .update();
+        jdbc.sql("""
             DELETE FROM outline.document_user
             WHERE workspace_id=? AND connection_id=? AND document_id=ANY(?)
-            """, workspaceId, connection, new SqlArrayValue("bigint", ids.toArray()));
-        jdbc.update("""
+            """)
+                .params(workspaceId, connection, new SqlArrayValue("bigint", ids.toArray()))
+                .update();
+        jdbc.sql("""
             DELETE FROM outline.comment WHERE workspace_id=? AND connection_id=? AND document_id=ANY(?)
-            """, workspaceId, connection, new SqlArrayValue("bigint", ids.toArray()));
-        jdbc.update("""
+            """)
+                .params(workspaceId, connection, new SqlArrayValue("bigint", ids.toArray()))
+                .update();
+        jdbc.sql("""
             DELETE FROM outline.revision WHERE workspace_id=? AND connection_id=? AND document_id=ANY(?)
-            """, workspaceId, connection, new SqlArrayValue("bigint", ids.toArray()));
+            """)
+                .params(workspaceId, connection, new SqlArrayValue("bigint", ids.toArray()))
+                .update();
     }
 }

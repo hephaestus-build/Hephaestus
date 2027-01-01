@@ -18,7 +18,7 @@ This table lists where Hephaestus reads work, and the Chrome extension.
 | [GitHub](./workspace#create-a-workspace) | Reviews of pull requests, issues and code | Today, if your instance operator set up a GitHub App |
 | [GitLab](./workspace#create-a-workspace) | Reviews of merge requests, issues and code | Today, if your instance operator turned it on |
 | [Slack](#connect-slack) | Personal conversations in direct messages and shared answers in monitored channels | Today, if your instance operator turned it on |
-| [Outline](#connect-outline) | Reading of selected collections | Today, if your instance operator turned it on |
+| [Outline](#connect-outline) | Documents and reviews in selected collections | Today, if your instance operator turned it on |
 | [Figma and FigJam](#connect-figma) | Open designs, boards, comments and versions in Work | When your administrator sets up a Figma app |
 | [Chrome extension](./browser-extension) | Review requests and links to comments for you on GitHub and GitLab | Today, if your instance allows it |
 
@@ -58,9 +58,9 @@ Where the answer is no, the table says why.
 | --- | --- | --- | --- | --- | --- |
 | Hear about changes as they happen | Yes | Yes | Yes | Yes | Yes |
 | Renew its own access | Yes | Yes | No. The Slack app uses a token that does not expire. | No. Hephaestus cannot renew an Outline API key. A workspace admin replaces it. | Yes |
-| Post a review summary on the work | Yes | Yes | No. Hephaestus posts no feedback in a thread that it reviewed. | No. Hephaestus only reads Outline documents. | No. Hephaestus can comment on a frame when an admin allows comments. |
-| Post feedback on a line | Yes | Yes | No. A Slack message has no lines to comment on. | No. Hephaestus only reads Outline documents. | No. Comments can point to a frame. |
-| Write messages | No. Hephaestus answers in comments and sends no other messages on GitHub. | No. Hephaestus answers in comments and sends no other messages on GitLab. | Yes | No. Outline has no conversations. | No. Hephaestus can reply to a comment and react to it. |
+| Post a review summary on the work | Yes | Yes | No. Hephaestus posts no feedback in a thread that it reviewed. | No. Hephaestus can comment on a passage when an admin allows comments. | No. Hephaestus can comment on a frame when an admin allows comments. |
+| Post feedback on a line | Yes | Yes | No. A Slack message has no lines to comment on. | No. Comments can point to a passage. | No. Comments can point to a frame. |
+| Write messages | No. Hephaestus answers in comments and sends no other messages on GitHub. | No. Hephaestus answers in comments and sends no other messages on GitLab. | Yes | No. Hephaestus can reply to a comment and react to it. | No. Hephaestus can reply to a comment and react to it. |
 
 The Figma app renews its access and receives changes to connected files.
 The FigJam plugin sends a copy only when you ask.
@@ -116,19 +116,16 @@ Hephaestus stores no channel message until you activate the channel.
 Each member decides if Hephaestus uses their messages in monitored channels, as [Slack messages](./user-settings#slack) describes.
 The workspace connection does not change the AI choice of a member.
 
-An Outline connection mirrors the collections that you choose.
-Hephaestus reads them and posts no feedback in Outline.
-Hephaestus uses a document in an answer only if it can confirm that the member's linked Outline account can read the collection.
-A review of a pull request, a merge request or an issue does not read Outline documents.
+An Outline connection syncs the collections that you choose.
+A collection groups documents, such as your team’s design notes.
+Each document has a revision history. A revision is a saved version of the document.
+A comment can start a discussion about a passage.
 
-Hephaestus writes to Outline only to manage its own webhook subscription.
-It tries to add the subscription when you connect, and it can replace it while the connection is active.
-When you disconnect, it asks Outline to remove the subscription.
-
-A review of a document records its Checks on the author's Practices page.
-Hephaestus writes no feedback about a document.
-Members connect their Outline account in [their settings](./user-settings#connected-accounts).
-Without it, a member finds no Outline documents under **Work**, and Hephaestus does not know which documents they wrote.
+Members [link their own Outline account](./user-settings#connected-accounts).
+Hephaestus checks which documents that account can read before it shows them in [Work](./activity#outline-documents) or uses them in an answer.
+Someone can share a document with you directly or through a group.
+That gives you no access to the rest of the collection.
+A public link alone does not give you access in Hephaestus.
 
 ## Connect Slack
 
@@ -211,40 +208,49 @@ Ask your instance operator to update the Slack app, then select **Reconnect Slac
 
 ## Connect Outline
 
-1. In Outline, create an API key for a dedicated bot user under **Settings → API keys**.
+1. In Outline, create an API key for a dedicated account under **Settings → API keys**.
+   Check the [permissions for the API key](/admin/connect-outline#check-the-api-key-permissions).
 2. In Hephaestus, under **Admin**, open **Integrations**. Under **Outline**, select **Connect**.
 3. Enter the address of your Outline in **Server URL**.
 4. Enter the key in **API key**.
 5. Select **Connect Outline**.
    If Hephaestus asks you to confirm access, sign in again and repeat steps 4 and 5.
-6. Select **Add collections**.
-7. Select the collections to sync, then select the **Add** button, for example **Add 2 collections**.
+6. Select **Check connection**. Hephaestus checks the account and team without changing anything in Outline.
+   An accepted key can still lack access to a collection.
+7. Select **Add collections**.
+8. Select the collections to sync, then select the **Add** button, for example **Add 2 collections**.
    If Hephaestus cannot add a collection, the collection stays selected and the page says why.
 
-The documents of each collection appear after its first sync.
+After the first sync, members can [open documents in Work](./activity#outline-documents).
+If a sync fails, check whether the account that owns the key can still read the collection and its members.
 **Pause** and **Resume** stop and start the sync of a collection.
 **Remove…** shows what Hephaestus erases and what stays. Then select **Remove**.
-A result about other work that quotes a document stays.
-A collection that Outline no longer shows to the API key stays in the list as **Not found**, until you remove it.
+
+### Choose where authors receive feedback
+
+Under **Reviews**, select **No, keep feedback private** to keep feedback on each author’s private page.
+Select **Yes, allow comments** to let Hephaestus comment on a passage in Outline.
+It can also reply, react, edit its own comments, and resolve or reopen threads it started.
+
+Both choices turn on Reviews for the workspace.
+The permission to comment applies to all selected collections on this connection.
+You can change it under **Reviews**.
+
+### Manage Outline connections
 
 A workspace can hold several Outline connections, one for each Outline workspace.
 Each connection has its own key and its own collections.
-If you connect an Outline workspace again at the same address, Hephaestus keeps the connection and stores the new key.
-A disconnect erases the mirrored documents of that connection only.
-It also erases the practice results and feedback that came from them, and the answers from Hephaestus that used them.
+When you connect, Hephaestus asks Outline to send changes between syncs.
+When you disconnect, Hephaestus asks Outline to remove the webhook subscription.
+[Disconnecting](#disconnect-an-integration) erases the documents that Hephaestus stored for that connection.
 
-If your Outline has a new address, ask your instance operator to approve it and to keep the old one approved.
-Hephaestus refuses the new address while the old one is connected, because the same documents would appear twice.
-Disconnect the old connection first.
-You can connect there after Hephaestus has tried to remove its webhook from the old address. This can take up to an hour.
-
-Your instance operator approves each Outline address.
-If Hephaestus does not accept your address, ask your instance operator to approve it.
+If your Outline server moves, ask your instance operator to [approve the new address](/admin/connect-outline#undo) and keep the old one approved during the move.
 
 ### Replace the Outline API key
 
 Outline API keys do not renew.
-The page of the connection shows when the key expires, and says so when Outline no longer accepts it.
+The connection shows the expiry date if Outline provides it.
+Select **Check connection** to see whether Outline still accepts the key.
 Replace the key on the connection you have. Do not use **Disconnect Outline**, which erases the mirror.
 
 1. In Outline, create an API key in the same Outline workspace under **Settings → API keys**.
@@ -255,7 +261,6 @@ Replace the key on the connection you have. Do not use **Disconnect Outline**, w
 5. Revoke the old key in Outline.
 
 The connection, its collections and its mirrored documents stay.
-If Outline no longer accepted the old key, Hephaestus starts a sync by itself.
 Hephaestus refuses a key of another Outline workspace.
 **Replace API key** shows only while the connection is active.
 
@@ -277,8 +282,6 @@ If someone suspends the GitHub App, only the work with GitHub waits: [see what w
 | New work shows only after a sync, or new work in some projects does | For GitLab, [give the token more access](#gitlab-shows-new-work-shows-only-after-a-sync). For Outline, check that the owner of the API key can manage webhooks. If they can, ask your instance operator to check the server log. |
 | New work shows only after a sync, because the webhook uses another address | Ask your instance operator which address is right. |
 | GitLab reported a failed webhook delivery | Ask your instance operator to fix it, then test the webhook again in GitLab. |
-
-Hephaestus finds a refused Outline key at the next sync.
 
 ## Disconnect an integration
 

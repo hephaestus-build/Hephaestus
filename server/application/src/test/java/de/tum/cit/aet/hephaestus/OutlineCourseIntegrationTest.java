@@ -58,6 +58,10 @@ class OutlineCourseIntegrationTest {
         COURSE.assertCourseCompletes(server, directory, Map.of());
         var jdbc = COURSE.database();
         Awaitility.await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+            assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM item_connection
+                    WHERE words @@ plainto_tsquery('simple', 'capacity rehearsal')
+                    """, Long.class)).isZero();
             assertThat(jdbc.queryForList("""
                     SELECT name FROM item_event WHERE name LIKE 'outline.document.%'
                     ORDER BY occurred_at, recorded_at

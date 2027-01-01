@@ -201,15 +201,12 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
     }
 
     @Test
-    void refusesTheActualUnapprovedConnectionEvenIfAnotherWorkspaceConnectionIsApproved() {
+    void refusesTheUnapprovedConnectionBeforeLookingUpPeople() {
         when(documents.findAccess(WORKSPACE_ID, DOCUMENT_ID))
                 .thenReturn(Optional.of(new OutlineDocumentAccess(
                         WORKSPACE_ID, DOCUMENT_ID, CONNECTION_ID, null, null, new String[0], null)));
         when(connections.recorded(WORKSPACE_ID, CONNECTION_ID))
                 .thenReturn(Optional.of(connection("https://unapproved.example.com")));
-        when(connections.active(WORKSPACE_ID))
-                .thenReturn(List.of(connection(SERVER_URL), connection("https://unapproved.example.com")));
-        assertThat(permission.workspaceReadable(WORKSPACE_ID)).isTrue();
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isFalse();
         verifyNoInteractions(identities, accounts);
     }

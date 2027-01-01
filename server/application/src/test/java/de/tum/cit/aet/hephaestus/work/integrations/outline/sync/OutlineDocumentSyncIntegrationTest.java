@@ -65,7 +65,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.OutlineApiClient.OutlineIdentity;
-import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.OutlineClientModels;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.model.OutlineNavigationNode;
@@ -690,7 +689,11 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
         saveBody(other, COLLECTION_ID, "keep this body");
         long edit = received("documents.update", DOC_ONE, COLLECTION_ID, T1);
         long editAtOther = received("documents.update", DOC_ONE, COLLECTION_ID, T1);
-        eventJdbc.update("UPDATE provider_event SET connection_id = ? WHERE id = ?", other, editAtOther);
+        eventJdbc.update(
+                "UPDATE provider_event SET connection_id = ? WHERE workspace_id = ? AND id = ?",
+                other,
+                workspaceId,
+                editAtOther);
         String before = stateAndSize(editAtOther);
 
         handle(received("documents.delete", DOC_ONE, COLLECTION_ID, T2));
@@ -754,7 +757,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
                 connectionId,
                 ConnectionWebhookFixtures.subscription("sub", "key/route"));
         OutlineDocument stored = reconcileDocOne(T2, V2_BODY);
-        assertThat(searchAlpha()).extracting(OutlineDocument::getId).containsExactly(stored.getId());
+        assertThat(stored.getBodyMarkdown()).isEqualTo(V2_BODY);
         when(outlineApiClient.text(any(), eq(Part.READABLE_DOCUMENT), eq(DOC_ONE), any()))
                 .thenReturn(OutlineClientModels.info(
                         OutlineClientModels.document(DOC_ONE, leavesItsCollection ? null : COLLECTION_ID, null, null)));
@@ -766,12 +769,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
         assertThat(removed.getBodyMarkdown()).isNull();
         assertThat(removed.getContentHash()).isNull();
         assertThat(removed.getCollaboratorSubjects()).isEmpty();
-        assertThat(searchAlpha()).isEmpty();
-    }
-
-    private List<OutlineDocument> searchAlpha() {
-        var server = OutlineClientFixture.server(connectionId, workspaceId, true, SERVER_URL, SERVER_URL, "team-1");
-        return documentRepository.searchByRelevance(workspaceId, server, "Alpha", 10);
+        assertThat(removed.getTitle()).isNull();
     }
 
     /** Stores a delivery as the receiver does, and returns the event. Each document has private words. */
@@ -812,19 +810,23 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
                         Map.of(),
                         connectionId),
                 content)));
-        return Objects.requireNonNull(
-                eventJdbc.queryForObject("SELECT id FROM provider_event WHERE delivery_key = ?", Long.class, key));
+        return Objects.requireNonNull(eventJdbc.queryForObject(
+                "SELECT id FROM provider_event WHERE workspace_id = ? AND delivery_key = ?",
+                Long.class,
+                workspaceId,
+                key));
     }
 
     /** Claims the event, handles it and ends it, if it still waits. */
     private void handle(long event) {
         int claimed = eventJdbc.update(
                 "UPDATE provider_event SET state = 'LEASED', lease_epoch = 1,"
-                        + " leased_until = clock_timestamp() + interval '5 minutes' WHERE id = ? AND state = 'QUEUED'",
+                        + " leased_until = clock_timestamp() + interval '5 minutes' WHERE workspace_id = ? AND id = ? AND state = 'QUEUED'",
+                workspaceId,
                 event);
         if (claimed == 0) return;
         var stored = eventJdbc.queryForObject(
-                "SELECT subject, payload FROM provider_event WHERE id = ?",
+                "SELECT subject, payload FROM provider_event WHERE workspace_id = ? AND id = ?",
                 (row, line) -> OutlineDeliveryFixture.claimed(
                         event,
                         workspaceId,
@@ -832,17 +834,21 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
                         row.getString("subject"),
                         row.getBytes("payload"),
                         RECEIVED_AT),
+                workspaceId,
                 event);
         dispatchWebhook(Objects.requireNonNull(stored), applicationHandler);
         eventJdbc.update(
-                "UPDATE provider_event SET state = 'DONE', leased_until = NULL, ended_at = clock_timestamp() WHERE id"
-                        + " = ?",
+                "UPDATE provider_event SET state = 'DONE', leased_until = NULL, ended_at = clock_timestamp() WHERE workspace_id = ? AND id = ?",
+                workspaceId,
                 event);
     }
 
     private String stateAndSize(long event) {
         return Objects.requireNonNull(eventJdbc.queryForObject(
-                "SELECT state || ' ' || octet_length(payload) FROM provider_event WHERE id = ?", String.class, event));
+                "SELECT state || ' ' || octet_length(payload) FROM provider_event WHERE workspace_id = ? AND id = ?",
+                String.class,
+                workspaceId,
+                event));
     }
 
     @ParameterizedTest
@@ -932,15 +938,12 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
         edited.setCollaboratorSubjects(List.of("user-1", "user-2"));
         edited.setOutlineUpdatedAt(T3);
         databaseTestUtils.saveInWorkspace(workspaceId, documentRepository, edited);
-        long other = documentRepository
-                .saveAndFlush(document("doc-3", "col-2", "Alpha three"))
-                .getId();
-        assertThat(searchAlpha()).hasSize(3);
+        documentRepository.saveAndFlush(document("doc-3", "col-2", "Alpha three"));
 
         mirrorWriter.markCollectionDeleted(new Cleanup(grant(), onlyCollection()), EventSteps.untracked());
 
         assertThat(onlyCollection().getState()).isEqualTo(MirrorState.DELETED);
-        assertThat(searchAlpha()).extracting(OutlineDocument::getId).containsExactly(other);
+        assertThat(documentById("doc-3").getBodyMarkdown()).isEqualTo("Alpha three");
         assertThat(documentById(DOC_ONE).isDeleted()).isTrue();
         assertThat(documentById(DOC_ONE).getBodyMarkdown()).isNull();
         OutlineDocument cleared = documentById(DOC_TWO);
@@ -1355,7 +1358,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest implements 
         StoredEventHandling.dispatch(inbox, first, 1, RECEIVED_AT, refresh);
         // One scope holds one leased event at a time, so end the first as the consumer does.
         eventJdbc.update(
-                "UPDATE provider_event SET state='DONE', leased_until=NULL, ended_at=clock_timestamp() WHERE id=?",
+                "UPDATE provider_event SET state='DONE', leased_until=NULL, ended_at=clock_timestamp() WHERE workspace_id=? AND id=?",
+                workspaceId,
                 first);
         OutlineDocument updated = documentById(DOC_ONE);
         assertThat(observeUpdate(grant(), OutlineDocumentSnapshot.of(updated))).isTrue();

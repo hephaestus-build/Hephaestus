@@ -47,7 +47,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -430,22 +429,9 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
         long workspace = document.getWorkspaceId();
         long id = Objects.requireNonNull(document.getId());
         return OrganizationJobs.workspace(workspace)
-                .call(() -> inTransaction(() -> {
-                    boolean read = documents
-                            .findByWorkspaceIdAndIdForProjection(workspace, source, id)
-                            .isPresent();
-                    assertThat(documents
-                                    .searchByRelevance(workspace, source, "needle", 10)
-                                    .isEmpty())
-                            .as("the search answers as the read by ID")
-                            .isEqualTo(!read);
-                    assertThat(documents
-                                    .findForProjection(workspace, source, Pageable.unpaged())
-                                    .isEmpty())
-                            .as("the list answers as the read by ID")
-                            .isEqualTo(!read);
-                    return read;
-                }));
+                .call(() -> inTransaction(() -> documents
+                        .findByWorkspaceIdAndIdForProjection(workspace, source, id)
+                        .isPresent()));
     }
 
     private boolean admits(PersonIdentity identity) {

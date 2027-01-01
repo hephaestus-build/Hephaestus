@@ -167,13 +167,15 @@ public class OutlineMirrorTransactions {
         var item = saved.getItemId();
         var slug = saved.getSlug();
         var revision = saved.getOutlineRevision();
-        if (item != null && slug != null && revision != null && !saved.isDeleted() && slug.matches("[a-zA-Z0-9_~-]+")) {
-            var self = URI.create(grant.serverUrl()).resolve("/doc/" + slug);
+        if (item != null && revision != null && !saved.isDeleted()) {
+            List<URI> links = slug != null && slug.matches("[a-zA-Z0-9_~-]+")
+                    ? List.of(URI.create(grant.serverUrl()).resolve("/doc/" + slug))
+                    : List.of();
             itemText.stored(
                     new ItemRef(workspaceId, item, DocumentEvents.DOCUMENT, connectionId),
                     "body",
                     revision.toString(),
-                    List.of(self),
+                    links,
                     Map.of(
                             "title",
                             Objects.requireNonNullElse(saved.getTitle(), ""),

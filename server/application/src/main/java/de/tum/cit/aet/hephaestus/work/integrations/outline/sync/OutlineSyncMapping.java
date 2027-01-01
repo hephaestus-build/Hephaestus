@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.outline.sync;
 
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Document;
-import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Entry;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.MirrorRead.Node;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
@@ -16,11 +15,6 @@ import org.jspecify.annotations.Nullable;
 final class OutlineSyncMapping {
 
     private OutlineSyncMapping() {}
-
-    static @Nullable String teamPermission(@Nullable Entry collection) {
-        if (collection == null || collection.deletedAt() != null || collection.archivedAt() != null) return null;
-        return collection.permission();
-    }
 
     /** One document flattened out of the collection tree, with its parent id resolved from the nesting. */
     record FlatNode(

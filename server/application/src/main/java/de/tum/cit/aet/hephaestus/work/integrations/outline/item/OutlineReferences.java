@@ -109,10 +109,7 @@ public class OutlineReferences implements ItemReferenceSource.Local {
             for (var row : rows) {
                 Long id = ids.get(row.getId());
                 if (id == null || !permitted.contains(row.getId())) continue;
-                String slug = row.getSlug();
-                String address = slug != null && slug.matches("[\\p{L}\\p{N}_-]{1,512}") && source.serverUrl() != null
-                        ? source.serverUrl().replaceAll("/+$", "") + "/doc/" + slug
-                        : null;
+                String address = OutlineLinks.document(source.serverUrl(), row.getSlug());
                 var state = row.getArchived() == null
                         ? new ProviderReference.State("ACTIVE", "Active", row.getUpdated())
                         : new ProviderReference.State("ARCHIVED", "Archived", row.getArchived());

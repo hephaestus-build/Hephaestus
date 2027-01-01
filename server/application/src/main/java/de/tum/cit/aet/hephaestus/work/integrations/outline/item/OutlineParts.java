@@ -14,6 +14,8 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.Outline
 import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineReaders;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository.Entry;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository.Hit;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository.Selection;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineAccess.Access;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineIntegration.Scope;
 import java.net.URI;
@@ -49,7 +51,7 @@ class OutlineParts implements ItemParts<Scope> {
             new Kind(
                     "document",
                     "An Outline collection contains documents. Read the current text and check the discussion before answering. A revision records a saved change.",
-                    "Filter by words in the title or collection name. Leave the filter empty to list documents.",
+                    "Find words in the title or text, or part of a collection name you can see. Leave the filter empty to list documents.",
                     Map.of(
                             "body",
                             "Read the title and Markdown text at this revision.",
@@ -245,26 +247,49 @@ class OutlineParts implements ItemParts<Scope> {
     }
 
     public List<ItemContent> list(ItemAccess<Scope> access, int offset, int limit) {
-        return matches(access, "")
-                .skip(offset)
-                .limit(limit)
-                .flatMap(row -> document(access, row.address().item()).stream())
+        return listing(access, "").stream()
+                .flatMap(query -> query.page(offset, limit).stream())
+                .flatMap(hit -> document(access, Long.toString(hit.item())).stream())
                 .toList();
     }
 
     public long count(ItemAccess<Scope> access) {
-        return matches(access, "").count();
+        return listing(access, "").map(Listing::count).orElse(0L);
     }
 
-    private Stream<Located> matches(ItemAccess<Scope> access, String filter) {
-        var text = filter.toLowerCase(Locale.ROOT);
-        return grant(access).stream()
-                .flatMap(g -> entries(access, g, 0, null).stream())
-                .filter(e -> contains(e.title(), text) || contains(e.collection(), text))
-                .map(e -> new Located(
-                        access.parameters().connectionId(),
-                        body(e.item()).at(Long.toString(e.revision())),
-                        Optional.empty()));
+    private Optional<Listing> listing(ItemAccess<Scope> access, String filter) {
+        return grant(access).map(grant -> new Listing(grant, new Selection(access.permitted()), filter));
+    }
+
+    private final class Listing {
+        private final Access grant;
+        private final Selection selection;
+        private final String filter;
+        private final String[] allowed;
+
+        Listing(Access grant, Selection selection, String filter) {
+            this.grant = grant;
+            this.selection = selection;
+            this.filter = filter;
+            var server = grant.server();
+            var subjects = filter.isBlank()
+                    ? documents.subjects(server.workspaceId(), server, grant.reader(), 0)
+                    : documents.matchingWriters(server.workspaceId(), server, grant.reader(), selection, filter);
+            allowed = viewers.permittedSubjects(server, subjects).toArray(String[]::new);
+        }
+
+        List<Hit> page(int offset, int limit) {
+            var server = grant.server();
+            return filter.isBlank()
+                    ? documents.browse(server.workspaceId(), server, grant.reader(), selection, allowed, offset, limit)
+                    : documents.search(
+                            server.workspaceId(), server, grant.reader(), selection, allowed, filter, offset, limit);
+        }
+
+        long count() {
+            var server = grant.server();
+            return documents.countVisible(server.workspaceId(), server, grant.reader(), selection, allowed);
+        }
     }
 
     private static boolean contains(@Nullable String value, String text) {
@@ -274,15 +299,38 @@ class OutlineParts implements ItemParts<Scope> {
 
     @Override
     public Matches find(List<ItemAccess<Scope>> imports, Find find) {
-        var items = new LinkedHashMap<String, Located>();
-        imports.stream()
-                .sorted(Comparator.comparingLong(a -> a.parameters().connectionId()))
-                .flatMap(a -> matches(a, find.filter()))
-                .forEach(located -> items.putIfAbsent(located.address().item(), located));
         var page = find.page();
-        var rows =
-                items.values().stream().skip(page.offset()).limit(page.limit()).toList();
-        return new Matches(rows, Optional.of(Gap.INCOMPLETE), next(items.size(), page), Optional.empty());
+        var items = new LinkedHashMap<Long, Located>();
+        // One connection can skip directly. Across connections the same item counts only once.
+        int skip = imports.size() == 1 ? 0 : page.offset();
+        int size = page.limit() + 1;
+        var ordered = imports.stream()
+                .sorted(Comparator.comparingLong(a -> a.parameters().connectionId()))
+                .toList();
+        for (var access : ordered) {
+            var query = listing(access, find.filter()).orElse(null);
+            if (query == null) continue;
+            int start = imports.size() == 1 ? page.offset() : 0;
+            while (items.size() - skip < size) {
+                var batch = query.page(start, size);
+                for (var hit : batch) {
+                    items.putIfAbsent(
+                            hit.item(),
+                            new Located(
+                                    access.parameters().connectionId(),
+                                    body(hit.item()).at(Long.toString(hit.revision())),
+                                    Optional.empty()));
+                }
+                if (batch.size() < size) break;
+                start += size;
+            }
+            if (items.size() - skip >= size) break;
+        }
+        var rows = items.values().stream().skip(skip).limit(page.limit()).toList();
+        var more = items.size() - skip > page.limit()
+                ? Optional.of(new Page(page.offset() + page.limit(), page.limit()))
+                : Optional.<Page>empty();
+        return new Matches(rows, Optional.of(Gap.INCOMPLETE), more, Optional.empty());
     }
 
     private static Optional<Page> next(int size, Page page) {

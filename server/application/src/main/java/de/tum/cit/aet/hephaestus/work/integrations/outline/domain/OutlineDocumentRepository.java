@@ -9,7 +9,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -19,11 +18,6 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Repository for the mirrored {@link OutlineDocument} rows — the only place the agent read path resolves
- * Outline content from; nothing here reaches the Outline API. Every finder carries the {@code workspace_id}
- * predicate the tenancy {@code StatementInspector} requires.
- */
 @Transactional(readOnly = true)
 public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument, Long> {
     record Parent(long child, long revision, @Nullable Long parent) {}
@@ -180,10 +174,11 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             @Param("connectionId") long connectionId,
             @Param("collectionId") String collectionId);
 
+    /** Access checks have no upper bound: a sync can commit a newer check after the reader took its time. */
     String DOCUMENT_USER = """
         FROM outline.document_user u JOIN public.identity link ON link.id=u.identity_id
         WHERE u.workspace_id=d.workspace_id AND u.connection_id=d.connection_id AND u.document_id=d.id
-          AND u.revision=d.outline_revision AND u.checked_at > :#{#reader.since()} AND u.checked_at <= :#{#reader.now()}
+          AND u.revision=d.outline_revision AND u.checked_at > :#{#reader.since()}
           AND link.disabled_at IS NULL AND link.id IN (:#{#reader.links()})
           AND link.provider_id=:#{#source.serverId()} AND link.provider_team_id=:#{#source.providerTeamId()}
           AND link.provider_user_key IN (:#{#reader.subjects()})
@@ -198,7 +193,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
               AND c.collection_id=d.collection_id AND c.state='ENABLED'
               AND c.id=d.reader_registration AND c.proof_generation=d.reader_generation
               AND c.archived_at IS NULL
-              AND c.readers_synced_at > :#{#reader.since()} AND c.readers_synced_at <= :#{#reader.now()}
+              AND c.readers_synced_at > :#{#reader.since()}
               AND c.reader_lifecycle=:#{#reader.lifecycle()} AND c.reader_credential=:#{#reader.credential()})
         """;
 
@@ -210,7 +205,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
           AND EXISTS (SELECT 1
         """ + DOCUMENT_USER + """
             AND ((place.permission IS NOT NULL AND NOT u.guest)
-              OR (place.memberships_synced_at > :#{#reader.since()} AND place.memberships_synced_at <= :#{#reader.now()}
+              OR (place.memberships_synced_at > :#{#reader.since()}
               AND (EXISTS (SELECT 1 FROM outline.collection_membership cm
                 WHERE cm.workspace_id=place.workspace_id AND cm.connection_id=place.connection_id
                   AND cm.collection_id=place.id AND cm.identity_id=u.identity_id)
@@ -365,14 +360,6 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             @Param("reader") Reader reader,
             @Param("id") long id);
 
-    @NativeQuery("SELECT d.* FROM outline.document d WHERE d.workspace_id=:workspaceId " + SELECTED
-            + "ORDER BY d.outline_updated_at DESC NULLS LAST, d.id ASC")
-    List<OutlineDocument> recentForReader(
-            @Param("workspaceId") long workspaceId,
-            @Param("source") Server source,
-            @Param("reader") Reader reader,
-            Pageable pageable);
-
     /** Locks the connection's mirrored rows, in id order, and returns their ids. */
     @Query(
             value =
@@ -431,13 +418,6 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
     Optional<OutlineDocumentSnapshot> snapshot(
             @Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId, @Param("id") long id);
 
-    /** A bounded page of the workspace's mirrored documents: live rows first, most-recently-updated first within each group. */
-    @NativeQuery("SELECT d.* FROM outline.document d WHERE d.workspace_id = :workspaceId "
-            + PERSON_PROJECTION_GUARD
-            + "ORDER BY d.deleted_at ASC NULLS FIRST, d.outline_updated_at DESC NULLS LAST, d.id ASC")
-    List<OutlineDocument> findForProjection(
-            @Param("workspaceId") long workspaceId, @Param("source") Server source, Pageable pageable);
-
     @NativeQuery("SELECT d.* FROM outline.document d WHERE d.workspace_id=:workspaceId AND d.id=:documentId "
             + PERSON_PROJECTION_GUARD)
     Optional<OutlineDocument> findByWorkspaceIdAndIdForProjection(
@@ -464,47 +444,6 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             @Param("ids") Collection<Long> ids);
 
     /**
-     * The character bound the searchable tsvector is built over. Postgres refuses a tsvector over 1 MB and
-     * {@code body_markdown} is unbounded, so without this truncation one oversized document makes the query ERROR
-     * and permanently breaks retrieval for the whole workspace.
-     *
-     * <p>Documentation only — the value is inlined in {@link #searchByRelevance}'s SQL, which must stay
-     * byte-for-byte equivalent to the {@code ix_outline_document_fts} index expression or the index is silently
-     * dropped.
-     */
-    int FTS_BODY_CHAR_LIMIT = 900_000;
-
-    /**
-     * Live documents ranked by full-text relevance to {@code query} (websearch syntax) — the retrieval path
-     * behind {@code OutlineDocumentSelector}. The {@code simple} FTS config keeps matching language-neutral
-     * (no stemming, no stopword list) for mixed-language wikis. Rows without a body are excluded:
-     * there is no body to rank against.
-     *
-     * <p>The {@code to_tsvector(...)} expression is repeated verbatim in the WHERE clause, in {@code ts_rank},
-     * and in the {@code ix_outline_document_fts} GIN index — all three must match exactly or Postgres falls
-     * back to rebuilding a tsvector per row per call. See {@link #FTS_BODY_CHAR_LIMIT} for why the
-     * {@code left(...)} bound is a correctness guard and not an optimisation.
-     */
-    String RANKED =
-            "AND deleted_at IS NULL AND body_markdown IS NOT NULL AND to_tsvector('simple', coalesce(title, '') || ' ' || left(coalesce(body_markdown, ''), 900000)) @@ websearch_to_tsquery('simple', :query) ORDER BY ts_rank(to_tsvector('simple', coalesce(title, '') || ' ' || left(coalesce(body_markdown, ''), 900000)), websearch_to_tsquery('simple', :query)) DESC, outline_updated_at DESC NULLS LAST, id ASC LIMIT :limit";
-
-    @NativeQuery("SELECT d.* FROM outline.document d WHERE d.workspace_id = :workspaceId " + SELECTED + RANKED)
-    List<OutlineDocument> searchForReader(
-            @Param("workspaceId") long workspaceId,
-            @Param("source") Server source,
-            @Param("reader") Reader reader,
-            @Param("query") String query,
-            @Param("limit") int limit);
-
-    @NativeQuery("SELECT d.* FROM outline.document d WHERE d.workspace_id = :workspaceId " + PERSON_PROJECTION_GUARD
-            + RANKED)
-    List<OutlineDocument> searchByRelevance(
-            @Param("workspaceId") long workspaceId,
-            @Param("source") Server source,
-            @Param("query") String query,
-            @Param("limit") int limit);
-
-    /**
      * Staleness drop: delete every tombstoned row whose {@code deleted_at} is older than {@code cutoff} for
      * one workspace — the hard ceiling on how long a vanished document lingers as a marker. Idempotent.
      */
@@ -517,7 +456,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
      * a collection whose name was never captured leaves it null.
      */
     @Query(
-            "SELECT d.id AS id, d.connectionId AS connectionId, d.title AS title, col.name AS collectionName FROM OutlineDocument d LEFT JOIN OutlineCollection col ON col.workspaceId = d.workspaceId AND col.connectionId = d.connectionId AND col.collectionId = d.collectionId WHERE d.workspaceId = :workspaceId AND d.id IN (:ids)")
+            "SELECT d.id AS id, d.connectionId AS connectionId, d.title AS title, d.slug AS slug, col.name AS collectionName FROM OutlineDocument d LEFT JOIN OutlineCollection col ON col.workspaceId = d.workspaceId AND col.connectionId = d.connectionId AND col.collectionId = d.collectionId WHERE d.workspaceId = :workspaceId AND d.id IN (:ids)")
     List<DocumentLabel> findLabels(@Param("workspaceId") long workspaceId, @Param("ids") Collection<Long> ids);
 
     interface DocumentLabel {
@@ -527,6 +466,9 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
 
         @Nullable
         String getTitle();
+
+        @Nullable
+        String getSlug();
 
         @Nullable
         String getCollectionName();

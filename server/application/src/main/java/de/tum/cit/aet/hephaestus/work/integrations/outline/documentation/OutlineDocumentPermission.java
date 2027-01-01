@@ -86,11 +86,6 @@ public class OutlineDocumentPermission {
                 .orElse(Identity.MISSING_ACCOUNT);
     }
 
-    public boolean workspaceReadable(long workspaceId) {
-        return connections.active(workspaceId).stream()
-                .anyMatch(config -> config.serverUrl() != null && origins.allows(config.serverUrl()));
-    }
-
     /** Identity attribution stays available when current permission is withdrawn. */
     public List<PersonIdentity> identities(long workspaceId, long documentId) {
         return context(workspaceId, documentId).map(Context::people).orElse(List.of());
