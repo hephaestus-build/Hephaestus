@@ -378,3 +378,11 @@ This update states the rules, and changes decision 6 for the goal.
 - **No personal goal and no check-in.** The tables `personal_goal` and `mentor_check_in` end with their routes and their export fields. The upgrade copies the words of a goal to the profile. It deletes the saved check-ins.
 - **No profile in Slack.** An answer in a Slack direct message still gets none of it. `runtime/test/session-door.ts` covers this.
 - **A question names work, not a page.** It carries the address of the item and of the part, and no name of a page. **What Hephaestus used** therefore has no line about the page. The question shows the work that it is about.
+
+## Update — 2027-01-01: A feedback preference also shapes what Hephaestus writes on shared work
+
+A person says in private how they want feedback. A comment on their work follows it too.
+
+- **Who.** The shared session of an item gets the preferences of the author, of each person whom its feedback plan names, and of each person who wrote to Hephaestus there. The person must be a current member with a linked account of the tool. The AI choice of the person must allow the model of the session. `feedback_preferences_on_item` and `SessionProfile.java` check this.
+- **What.** It gets the words of the preference, and the practice that they are about. It gets no goal, no note and nothing of a private conversation. The preference changes how Hephaestus says something, never whether.
+- **No copy.** Java gives the words for each request to the model. The session does not write them to its transcript, so a change or a deletion counts from the next request. The instructions of the session forbid it to mention a preference. `runtime/test/session-preferences.ts` covers this.

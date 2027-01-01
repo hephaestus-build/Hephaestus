@@ -104,7 +104,7 @@ export function ProfileSettings({ state, onWrite, onRemove, onGoalState }: Profi
 			/>
 			<TextGroup
 				title="How you want feedback"
-				description="Hephaestus follows this when it talks with you. It still tells you about a serious problem."
+				description="Hephaestus follows this when it writes to you, also in comments that your team reads. Your team does not see these words. It still tells you about a serious problem."
 				empty="You have not said how you want feedback."
 				add={
 					profile &&
