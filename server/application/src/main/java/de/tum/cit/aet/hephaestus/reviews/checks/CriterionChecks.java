@@ -432,13 +432,13 @@ public class CriterionChecks {
                 SELECT :workspace,r.id,b.ordinal-1,p.current_version_id
                 FROM jsonb_to_recordset(cast(:rows AS jsonb)) AS r(id uuid,claim jsonb)
                 CROSS JOIN LATERAL jsonb_array_elements_text(r.claim->'basis') WITH ORDINALITY AS b(slug,ordinal)
-                JOIN public.practice p ON p.workspace_id=:workspace AND p.slug=b.slug
+                JOIN practice p ON p.workspace_id=:workspace AND p.slug=b.slug AND p.state <> 'DRAFT'
                 """, versions);
         write(by, """
                 INSERT INTO reviews.finding_learning(workspace_id,finding_version_id,learning_entry_id)
                 SELECT DISTINCT :workspace,r.id,p.id FROM jsonb_to_recordset(cast(:rows AS jsonb)) AS r(id uuid,claim jsonb)
-                CROSS JOIN LATERAL jsonb_array_elements_text(r.claim->'learning') AS slug
-                JOIN public.practice p ON p.workspace_id=:workspace AND p.slug=slug
+                CROSS JOIN LATERAL jsonb_array_elements_text(r.claim->'learning') AS named(slug)
+                JOIN practice p ON p.workspace_id=:workspace AND p.slug=named.slug AND p.state <> 'DRAFT'
                 """, versions);
         write(by, """
                 INSERT INTO reviews.check_finding(workspace_id,check_id,finding_version_id)
@@ -466,16 +466,18 @@ public class CriterionChecks {
         return named.later() ? null : named;
     }
 
-    /** Those of the named practices that the workspace has. */
+    /** Those of the named practices that the workspace has in use or stopped. Nobody but an admin knows a draft. */
     private Set<String> practices(long workspace, List<Claim> claims) {
         var slugs = claims.stream().flatMap(one -> one.basis().stream()).collect(Collectors.toSet());
         if (slugs.isEmpty()) return slugs;
-        return Set.copyOf(
-                jdbc.sql("SELECT slug FROM public.practice WHERE workspace_id=:workspace AND slug IN (:slugs)")
-                        .param("workspace", workspace)
-                        .param("slugs", slugs)
-                        .query((row, _) -> row.getString("slug"))
-                        .list());
+        return Set.copyOf(jdbc.sql("""
+                        SELECT slug FROM practice WHERE workspace_id=:workspace AND slug IN (:slugs)
+                          AND state <> 'DRAFT'
+                        """)
+                .param("workspace", workspace)
+                .param("slugs", slugs)
+                .query((row, _) -> row.getString("slug"))
+                .list());
     }
 
     /** Whether a later Review of the same Workflow already judged the item. */

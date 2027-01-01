@@ -65,7 +65,7 @@ final class ReviewRunFixture {
             assertThat(found.state()).isEqualTo("available");
             if (outcome.checkId() != null) {
                 assertThat(outcome.verdict()).isEqualTo("MET");
-                assertThat(found.value()).contains("A test covers a read");
+                assertThat(found.value()).contains("\"part\": \"description\"");
             }
             evidence.put(outcome.target(), found);
         }

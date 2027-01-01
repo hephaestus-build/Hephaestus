@@ -24,8 +24,11 @@ import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Left;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Output;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Place;
 import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Proof;
+import de.tum.cit.aet.hephaestus.reviews.checks.RunAnswers.Requirement;
 import de.tum.cit.aet.hephaestus.reviews.checks.dto.ReviewAnswersDTO;
 import de.tum.cit.aet.hephaestus.reviews.checks.dto.ReviewAnswersDTO.DisputeDTO;
+import de.tum.cit.aet.hephaestus.reviews.checks.dto.ReviewAnswersDTO.RecordedCheckDTO;
+import de.tum.cit.aet.hephaestus.reviews.checks.dto.ReviewAnswersDTO.WorkEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
@@ -856,6 +859,62 @@ class CriterionChecksIntegrationTest extends BaseIntegrationTest {
                 .checks();
         assertThat(checks.getFirst().disputes()).hasSize(1);
         return checks.getFirst().disputes().getFirst();
+    }
+
+    @Test
+    void shouldShowNoKeyAndNoRequirementOfWorkThatTheReaderCannotOpen(
+            @Autowired MonitoredPullRequestData monitored, @Autowired WebTestClient http) {
+        long elsewhere = data.onOtherWork(scenario).item().getId();
+        scenario = monitored.of(scenario);
+        String words = "Use glpat-" + "a1B2c3D4e5F6g7H8i9J0 here.";
+        text.put(FIRST, words);
+        var review = transaction(() -> review(1));
+        var given = answer("clear", ada);
+        var open = given.answers().getFirst();
+        admit(
+                review,
+                new RunAnswers(
+                        given.coverage(),
+                        List.of(
+                                measured(open, scenario.item().getId(), words),
+                                measured(open, elsewhere, "It retries.")),
+                        List.of(),
+                        given.digests()));
+        openToMembers();
+        String member = "mock-jwt-member-" + data.member(workspace).getId();
+
+        var shown = read(http, member, review.getId() + "/answers", ReviewAnswersDTO.class);
+
+        var checks = shown.criteria().getFirst().checks();
+        assertThat(checks)
+                .extracting(RecordedCheckDTO::requirement)
+                .containsExactlyInAnyOrder("Use glpat-*** here.", null);
+        assertThat(checks)
+                .flatExtracting(RecordedCheckDTO::evidence)
+                .extracting(WorkEvidenceDTO::quote)
+                .containsOnly("Use glpat-*** here.");
+    }
+
+    /** The same answer, measured against a sentence of this item. */
+    private static Answer measured(Answer answer, long item, String sentence) {
+        return new Answer(
+                UUID.randomUUID(),
+                answer.criterionId(),
+                answer.criterionVersionId(),
+                answer.answerForm(),
+                answer.place(),
+                new Requirement(item, "v1", CanonicalDigest.sha256Hex(sentence), sentence),
+                answer.status(),
+                null,
+                answer.optionKey(),
+                null,
+                null,
+                null,
+                answer.occurredAt(),
+                answer.people(),
+                answer.outputs(),
+                answer.evidence(),
+                answer.claims());
     }
 
     @ParameterizedTest

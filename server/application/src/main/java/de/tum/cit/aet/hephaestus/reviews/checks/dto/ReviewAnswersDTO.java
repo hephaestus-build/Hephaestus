@@ -144,7 +144,10 @@ public record ReviewAnswersDTO(
             @Nullable String partType,
             @Nullable String partKey,
 
-            @Schema(description = "The words that the answer is measured against") @Nullable
+            @Schema(
+                    description =
+                            "The words that the answer is measured against. Absent when the reader cannot open their source")
+            @Nullable
             String requirement,
 
             @NonNull AnswerStatus status,

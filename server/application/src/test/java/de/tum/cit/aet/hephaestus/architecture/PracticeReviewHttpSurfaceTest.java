@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.tngtech.archunit.core.domain.JavaMethod;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireWorkspaceAdminMembership;
+import de.tum.cit.aet.hephaestus.reviews.checks.ReviewAnswersController;
 import io.swagger.v3.oas.annotations.Operation;
 import java.util.Arrays;
 import java.util.Objects;
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 
@@ -24,6 +26,7 @@ class PracticeReviewHttpSurfaceTest extends HephaestusArchitectureTest {
                 .filter(type -> Arrays.stream(
                                 type.getAnnotationOfType(RequestMapping.class).value())
                         .anyMatch(path -> path.startsWith("/practices/reviews")))
+                .filter(type -> !type.isEquivalentTo(ReviewAnswersController.class))
                 .toList();
         assertThat(controllers).isNotEmpty();
         assertThat(controllers)
@@ -46,6 +49,15 @@ class PracticeReviewHttpSurfaceTest extends HephaestusArchitectureTest {
                 .sorted()
                 .toList();
         assertThat(unsupported).isEmpty();
+    }
+
+    /** Who can open the work reads the answers about it and can disagree. Only an admin decides who is right. */
+    @Test
+    void shouldLetOnlyAdminsDecideADisagreement() {
+        var decide = classes.get(ReviewAnswersController.class).getMethods().stream()
+                .filter(method -> method.isAnnotatedWith(PatchMapping.class))
+                .toList();
+        assertThat(decide).hasSize(1).allMatch(method -> method.isAnnotatedWith(RequireAtLeastWorkspaceAdmin.class));
     }
 
     /** A person changes feedback only through its answer: the card and the decisions are read, never written. */

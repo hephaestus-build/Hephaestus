@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.checks;
 
+import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
 import de.tum.cit.aet.hephaestus.reviews.checks.dto.ReviewAnswersDTO;
 import de.tum.cit.aet.hephaestus.reviews.checks.dto.ReviewAnswersDTO.AnswerEnd;
 import de.tum.cit.aet.hephaestus.reviews.checks.dto.ReviewAnswersDTO.AnswerForm;
@@ -166,7 +167,7 @@ class ReviewAnswersRepository {
     public ReviewAnswersDTO answers(long workspace, UUID review, long reader, QuoteAccess access) {
         var evidence = evidence(workspace, review, access);
         var disputes = disputes(workspace, review, reader);
-        var checks = checks(workspace, review, evidence, disputes);
+        var checks = checks(workspace, review, access, evidence, disputes);
         var options = options(workspace, review);
         var open = notChecked(workspace, review);
         var criteria = read(workspace, review, """
@@ -229,10 +230,11 @@ class ReviewAnswersRepository {
     private Map<Long, List<RecordedCheckDTO>> checks(
             long workspace,
             UUID review,
+            QuoteAccess access,
             Map<UUID, List<WorkEvidenceDTO>> evidence,
             Map<UUID, List<DisputeDTO>> disputes) {
         return grouped(workspace, review, """
-                SELECT c.criterion_id,c.id,c.part_type,c.part_key,c.requirement_quote,c.status,c.inconclusive_reason,c.option_key,c.value,c.total,
+                SELECT c.criterion_id,c.id,c.part_type,c.part_key,c.requirement_item_id,c.requirement_quote,c.status,c.inconclusive_reason,c.option_key,c.value,c.total,
                     c.explanation,c.recorded_at,c.ended_at,c.end_reason,
                     EXISTS (SELECT FROM reviews.evaluator_output o WHERE o.check_id=c.id AND o.workspace_id=c.workspace_id
                       AND o.evaluator='PERSON') AS person,
@@ -255,7 +257,7 @@ class ReviewAnswersRepository {
                     id,
                     row.getString("part_type"),
                     row.getString("part_key"),
-                    row.getString("requirement_quote"),
+                    words(row, "requirement_quote", access.mayOpen(row.getObject("requirement_item_id", Long.class))),
                     AnswerStatus.valueOf(row.getString("status")),
                     reason == null ? null : InconclusiveReason.valueOf(reason),
                     row.getString("option_key"),
@@ -310,6 +312,12 @@ class ReviewAnswersRepository {
         return stored == null ? null : AnswerEnd.valueOf(stored);
     }
 
+    /** Words of the work for a reader who can open it. A key that somebody committed shows only its form. */
+    private static @Nullable String words(ResultSet row, String column, boolean open) throws SQLException {
+        var words = open ? row.getString(column) : null;
+        return words == null ? null : CredentialForm.withoutValues(words);
+    }
+
     private static @Nullable Instant instant(ResultSet row, String column) throws SQLException {
         Timestamp at = row.getTimestamp(column);
         return at == null ? null : at.toInstant();
@@ -325,11 +333,13 @@ class ReviewAnswersRepository {
                     (SELECT jsonb_agg(jsonb_build_object('slug',p.slug,'name',n.name) ORDER BY b.ordinal)
                       FROM reviews.finding_basis b
                       JOIN public.practice_version n ON n.id=b.learning_entry_version_id AND n.workspace_id=b.workspace_id
-                      JOIN public.practice p ON p.id=n.practice_id AND p.workspace_id=n.workspace_id
+                      JOIN practice p ON p.id=n.practice_id AND p.workspace_id=n.workspace_id
+                        AND p.state <> 'DRAFT'
                       WHERE b.finding_version_id=v.id AND b.workspace_id=v.workspace_id) AS basis,
                     (SELECT jsonb_agg(jsonb_build_object('slug',p.slug,'name',n.name) ORDER BY n.name)
                       FROM reviews.finding_learning b
-                      JOIN public.practice p ON p.id=b.learning_entry_id AND p.workspace_id=b.workspace_id
+                      JOIN practice p ON p.id=b.learning_entry_id AND p.workspace_id=b.workspace_id
+                        AND p.state <> 'DRAFT'
                       JOIN public.practice_version n ON n.id=p.current_version_id AND n.workspace_id=p.workspace_id
                       WHERE b.finding_version_id=v.id AND b.workspace_id=v.workspace_id) AS learning,
                     place.part_type,place.part_key,
@@ -393,10 +403,10 @@ class ReviewAnswersRepository {
                     row.getString("part_key"),
                     row.getObject("start_line", Integer.class),
                     row.getObject("end_line", Integer.class),
-                    open ? row.getString("quote") : null,
+                    words(row, "quote", open),
                     open,
                     access.link(item),
-                    open ? (relation == null ? row.getString("search_text") : relation) : null,
+                    open && relation != null ? relation : words(row, "search_text", open),
                     row.getObject("searched_count", Integer.class));
         });
     }

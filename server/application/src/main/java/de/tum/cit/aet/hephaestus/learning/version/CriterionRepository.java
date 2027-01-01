@@ -108,12 +108,12 @@ class CriterionRepository {
                 .list();
     }
 
-    /** Each practice with its current version, by its slug. */
+    /** Each practice with its current version, by its slug. Also a draft, because a trial of it needs its workflow. */
     public Map<String, Practice> practices(long workspace, Collection<String> slugs) {
         if (slugs.isEmpty()) return Map.of();
         return jdbc
                 .sql("""
-                SELECT slug,id,current_version_id FROM public.practice WHERE workspace_id=:workspace AND slug IN (:slugs)
+                SELECT slug,id,current_version_id FROM practice WHERE workspace_id=:workspace AND slug IN (:slugs)
                 """)
                 .param("workspace", workspace)
                 .param("slugs", slugs)

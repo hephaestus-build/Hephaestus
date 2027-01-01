@@ -109,6 +109,16 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     + " follows, and a comment never asks for those. Not settled yet:"
                                     + " GitOperationException, when the server cannot read its local mirror")),
             Map.entry(
+                    "reviews.runs.MissedCorrections.on(reviews.runs.MissedCorrections$Missed)",
+                    new Escape(
+                            Set.of(
+                                    "context.entities.items.spi.ItemCaptureException",
+                                    "reviews.review.ReviewRequestRefused",
+                                    "reviews.review.ReviewRequestRejected",
+                                    "reviews.review.SessionReviews$QuestionEnded"),
+                            "The walk sees only catches in this class. SessionReviews turns each of these into an"
+                                    + " answer, and the listener ends with it")),
+            Map.entry(
                     "mentoring.integrations.slack.events.SlackPersonErasureService.onOptOutCheckErasure(mentoring.integrations.slack.events.SlackPersonErasureService$OptOutCheckErasure)",
                     new Escape(
                             Set.of(

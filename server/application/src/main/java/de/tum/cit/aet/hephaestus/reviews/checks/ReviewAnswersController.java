@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.checks;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
+import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
@@ -82,6 +83,7 @@ public class ReviewAnswersController {
     @DeleteMapping("/disputes/{disputeId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @AuditExempt(reason = "A person takes back their own words")
+    @RecentSignInExempt(reason = "The person can write the same disagreement again")
     @Operation(
             operationId = "withdrawReviewDispute",
             summary = "Take back a disagreement",
