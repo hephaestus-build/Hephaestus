@@ -48,7 +48,6 @@ FeedbackCopyRows#threadsOfCopies ALL_ROWS NEVER_SERVED erasure locks the threads
 FeedbackCopyRows#withRemovableCopy CHECKED_IN_JAVA The caller passes the developer’s own feedback; ids of these cards and of their work only
 FeedbackCopyRows#writeFencedFeedbackIds ALL_ROWS NEVER_SERVED the gate and the purge ask which pieces have a copy being written; ids only
 FeedbackDecisionRepository#findCurrentVisibilityForFeedbackIds CHECKED_IN_JAVA callers pass pieces from guarded list reads and only drop withdrawn ones or name who withdrew; decisions, never text
-FeedbackExportRepository#findPostedPieces ALL_ROWS OWN_EXPORT_E2 the person's own export: the pieces of feedback addressed to the account (decision E2)
 FeedbackExportRepository#findReceived ALL_ROWS OWN_EXPORT_E2 the person's own export: feedback addressed to the account, from every audience (decision E2)
 FeedbackExportRepository#findResponses ALL_ROWS OWN_EXPORT_E2 the person's own export: the account's own responses (decision E2)
 FeedbackPersonDataStore#lineagesOf ALL_ROWS NEVER_SERVED erasure selects every version of edited feedback by id

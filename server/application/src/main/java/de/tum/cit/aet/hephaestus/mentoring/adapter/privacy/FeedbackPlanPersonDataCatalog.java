@@ -70,7 +70,7 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.Conversa
                 new Rows(
                         "feedback_plan",
                         "item_id,problem_id,person,place",
-                        "item_id,workspace_id,problem_id,person,place,state,receipt,owes,took_back,unsure,elsewhere,"
+                        "item_id,workspace_id,problem_id,finding_id,person,place,state,receipt,delivered_at,owes,took_back,unsure,elsewhere,"
                                 + "reason,because"),
                 new Sends(),
                 new Rows("item_news", "item_id,n", "item_id,workspace_id,n,what"),

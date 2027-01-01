@@ -6,24 +6,15 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentoring.export.ConversationContent;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackExportRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
-/**
- * Feedback delivered to the account, in the states its developer may learn of, with what was posted of it. Withdrawn
- * feedback leaves the app as text, so it leaves the export as text too: its dates stay.
- *
- * <p>Feedback that another person's active erasure froze keeps its dates and the account's responses, and leaves out its
- * text and pieces (#5622). The erasure found that the text derives from the erased person's data and deletes it, and the
- * practice page no longer shows it. The account's own responses stay its data until the erasure deletes them.
- */
+/** The receipt belongs to the recipient. The text belongs to the conversation or the work where it appeared. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -39,48 +30,12 @@ public class FeedbackExportAdapter implements ConversationContent {
     }
 
     public List<Received> received(long accountId) {
-        var received = feedback.findReceived(
-                accountId,
-                FeedbackState.VISIBLE_TO_DEVELOPER.stream().map(Enum::name).toList());
-        var frozen = removals.heldInSnapshot(
-                Removals.Held.FEEDBACK,
-                received.stream()
-                        .map(FeedbackExportRepository.Received::getFeedbackId)
-                        .toList());
-        var shown = received.stream()
-                .filter(row -> row.getWithdrawnAt() == null && !frozen.contains(row.getFeedbackId()))
-                .map(FeedbackExportRepository.Received::getFeedbackId)
-                .toList();
-        var posted = shown.isEmpty()
-                ? List.<FeedbackExportRepository.Piece>of()
-                : feedback.findPostedPieces(accountId, shown);
-        var pieces = posted.stream()
-                .collect(Collectors.groupingBy(
-                        FeedbackExportRepository.Piece::getFeedbackId,
-                        Collectors.mapping(
-                                p -> new Piece(
-                                        p.getKind(),
-                                        p.getPath(),
-                                        p.getStartLine(),
-                                        p.getEndLine(),
-                                        p.getBody(),
-                                        p.getPostedAt()),
-                                Collectors.toList())));
+        var received = feedback.findReceived(accountId);
+        var frozen = removals.heldInSnapshot(Removals.Held.CHECK,
+                received.stream().map(FeedbackExportRepository.Received::getCheckId).distinct().toList());
         return received.stream()
-                .map(row -> {
-                    boolean pending = frozen.contains(row.getFeedbackId());
-                    boolean hidden = pending || row.getWithdrawnAt() != null;
-                    return new Received(
-                            row.getWorkspace(),
-                            row.getFeedbackId(),
-                            row.getDestination(),
-                            hidden ? null : row.getBody(),
-                            pieces.getOrDefault(row.getFeedbackId(), List.of()),
-                            row.getCreatedAt(),
-                            row.getDeliveredAt(),
-                            row.getWithdrawnAt(),
-                            pending);
-                })
+                .map(row -> new Received(row.getWorkspace(), row.getFindingId(), row.getPlace(), row.getDeliveredAt(),
+                        row.getWithdrawn(), frozen.contains(row.getCheckId())))
                 .toList();
     }
 
@@ -88,7 +43,7 @@ public class FeedbackExportAdapter implements ConversationContent {
         return feedback.findResponses(accountId).stream()
                 .map(r -> new Response(
                         r.getWorkspace(),
-                        r.getFeedbackId(),
+                        r.getFindingId(),
                         r.getResolution(),
                         r.getUsefulness(),
                         r.getComment(),
@@ -97,36 +52,12 @@ public class FeedbackExportAdapter implements ConversationContent {
                 .toList();
     }
 
-    /**
-     * One delivered feedback. A withdrawn feedback keeps its dates and drops its text.
-     *
-     * @param pieces what was posted on the work or in a conversation, in order
-     * @param erasurePending another person's active erasure will delete this feedback: its dates stay, its text and
-     *     pieces are left out (#5622)
-     */
-    public record Received(
-            String workspace,
-            UUID feedbackId,
-            String destination,
-            @Nullable String body,
-            List<Piece> pieces,
-            Instant createdAt,
-            Instant deliveredAt,
-            @Nullable Instant withdrawnAt,
-            boolean erasurePending) {}
+    public record Received(String workspace, UUID findingId, String place, Instant deliveredAt,
+            boolean withdrawn, boolean erasurePending) {}
 
-    public record Piece(
-            String kind,
-            @Nullable String path,
-            @Nullable Integer startLine,
-            @Nullable Integer endLine,
-            @Nullable String body,
-            Instant postedAt) {}
-
-    /** Every response the account gave, oldest first; the latest one per feedback is current. */
     public record Response(
             String workspace,
-            UUID feedbackId,
+            UUID findingId,
             @Nullable String resolution,
             @Nullable String usefulness,
             @Nullable String comment,

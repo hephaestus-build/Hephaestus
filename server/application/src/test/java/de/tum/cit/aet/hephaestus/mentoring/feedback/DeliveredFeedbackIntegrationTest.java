@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.mentoring.adapter.FeedbackExportAdapter;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckMarkService;
@@ -21,6 +23,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import java.time.Instant;
+import org.springframework.transaction.support.TransactionTemplate;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -64,6 +67,15 @@ class DeliveredFeedbackIntegrationTest extends AbstractCheckAdmissionIntegration
 
     @Autowired
     WebTestClient http;
+
+    @Autowired
+    private FeedbackExportAdapter exports;
+
+    @Autowired
+    private OwnerScope owners;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     @Test
     void shouldShowOnlyTheAuthorsConfirmedAnswerAndKeepItsResponseOnTheFinding(@Autowired CheckMarkService marks) {
@@ -168,6 +180,15 @@ class DeliveredFeedbackIntegrationTest extends AbstractCheckAdmissionIntegration
         marks.remove(ws, check, mark.getId(), author, "That test runs on a different branch.");
         page(root, token).jsonPath("$[0].response.resolution").isEqualTo("DISAGREE");
         entries.removeAll();
+        transactions.executeWithoutResult(status -> {
+            owners.ofJob(author);
+            var received = exports.received(author);
+            assertThat(received).singleElement().satisfies(row -> {
+                assertThat(row.findingId()).isEqualTo(finding.getId());
+                assertThat(row.place()).isEqualTo("PRIVATE");
+            });
+            assertThat(json.writeValueAsString(received)).doesNotContain(words);
+        });
         http.get().uri(detail).headers(h -> h.setBearerAuth(token)).exchange()
                 .expectStatus().isOk().expectBody().jsonPath("$.feedback").isEmpty();
         page(root, token).jsonPath("$").isEmpty();
