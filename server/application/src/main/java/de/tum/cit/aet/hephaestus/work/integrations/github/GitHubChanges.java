@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubWorkReque
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubWorkRequests.File;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubWorkRequests.Files;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.ProviderReadFailure;
 import java.io.Serial;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -25,7 +26,6 @@ import java.util.Optional;
 import java.util.Set;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
-import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 @Component
 @ConditionalOnServerRole
@@ -94,10 +94,7 @@ public class GitHubChanges {
 
     private static Gap failure(RuntimeException failure) {
         if (failure instanceof Unread unread) return unread.gap;
-        if (failure instanceof SecurityException
-                || failure instanceof WebClientResponseException.Forbidden
-                || failure instanceof WebClientResponseException.Unauthorized) return Gap.REFUSED;
-        return Gap.UNAVAILABLE;
+        return ProviderReadFailure.gap(failure);
     }
 
     Candidates search(Pull pull, Search search) {

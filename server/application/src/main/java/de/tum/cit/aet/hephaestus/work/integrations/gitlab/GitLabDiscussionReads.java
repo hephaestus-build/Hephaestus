@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.ItemMembers;
 import de.tum.cit.aet.hephaestus.work.ItemMembers.Member;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSelection.Work;
+import de.tum.cit.aet.hephaestus.work.ProviderReadFailure;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -24,7 +25,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
-import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 /** A GitLab note belongs to a discussion on this selected issue or merge request. */
 @Slf4j
@@ -111,8 +111,7 @@ class GitLabDiscussionReads {
 
     private static Gap gap(RuntimeException failure) {
         log.debug("Could not read the GitLab discussion: error={}", failure.getClass().getSimpleName());
-        return failure instanceof SecurityException || failure instanceof WebClientResponseException.Forbidden
-                || failure instanceof WebClientResponseException.Unauthorized ? Gap.REFUSED : Gap.UNAVAILABLE;
+        return ProviderReadFailure.gap(failure);
     }
 
     Candidates search(Work work, Search search) {

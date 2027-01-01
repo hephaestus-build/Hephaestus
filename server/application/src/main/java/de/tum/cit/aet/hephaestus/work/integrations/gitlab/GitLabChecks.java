@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.graphql.model.GLPageIn
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.graphql.model.GLPipeline;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.graphql.model.GLPipelineMergeRequestEventType;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.graphql.model.GLTestCaseStatus;
+import de.tum.cit.aet.hephaestus.work.ProviderReadFailure;
 import java.io.Serial;
 import java.net.URI;
 import java.util.ArrayList;
@@ -36,7 +37,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
-import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 /** Read the test report for the current merge request. A job name or exit code cannot identify a failing test. */
 @Slf4j
@@ -68,12 +68,8 @@ class GitLabChecks {
             log.debug("Stopped reading a GitLab test report: reason={}", stop.gap);
             return stop.gap;
         } catch (RuntimeException failure) {
-            for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
-                if (cause instanceof SecurityException || cause instanceof WebClientResponseException.Forbidden
-                        || cause instanceof WebClientResponseException.Unauthorized) return REFUSED;
-            }
             log.debug("Could not read the GitLab test report: error={}", failure.getClass().getSimpleName());
-            return UNAVAILABLE;
+            return ProviderReadFailure.gap(failure);
         }
     }
 

@@ -26,6 +26,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 class GitHubChangesTest extends BaseUnitTest {
     private static final String HEAD = "a".repeat(40);
@@ -113,6 +115,20 @@ class GitHubChangesTest extends BaseUnitTest {
                 .hasSize(2)
                 .allSatisfy(address -> assertThat(((Content) changes.open(PULL, address)).gap())
                         .contains(Gap.INCOMPLETE));
+    }
+
+    @Test
+    void distinguishesAnAccessRefusalFromAThrottleWithTheSameStatus() {
+        var client = client();
+        var headers = new HttpHeaders();
+        headers.set(HttpHeaders.RETRY_AFTER, "30");
+        when(client.send(GitHubWorkRequests.REVISION, PULL.conversation()))
+                .thenThrow(new IllegalStateException(WebClientResponseException.create(
+                        403, "Forbidden", HttpHeaders.EMPTY, new byte[0], null)))
+                .thenThrow(WebClientResponseException.create(403, "Forbidden", headers, new byte[0], null));
+        var search = new Search(ROOT, "", new Page(0, 100));
+        assertThat(changes.search(PULL, search).gap()).contains(Gap.REFUSED);
+        assertThat(changes.search(PULL, search).gap()).contains(Gap.UNAVAILABLE);
     }
 
     @Test
