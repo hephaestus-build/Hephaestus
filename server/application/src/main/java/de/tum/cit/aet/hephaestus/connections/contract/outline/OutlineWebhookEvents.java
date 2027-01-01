@@ -63,10 +63,11 @@ public final class OutlineWebhookEvents implements Integration.Listen<OutlineWeb
     public record Notice(JsonNode event) implements Payload {}
 
     /** The verified inbox keeps no author or comment body. Resolve the writer and parent on the selected document. */
-    public record Delivery(JsonNode event, long itemId, Actor actor, Optional<String> subject, Address address)
+    public record Delivery(
+            JsonNode event, long itemId, long revision, Actor actor, Optional<String> subject, Address address)
             implements Payload {
         public Delivery {
-            if (itemId < 1) throw new IllegalArgumentException("Expected a Work item");
+            if (itemId < 1 || revision < 0) throw new IllegalArgumentException("Expected a Work item");
         }
     }
 
@@ -100,16 +101,11 @@ public final class OutlineWebhookEvents implements Integration.Listen<OutlineWeb
         };
         var message = comment ? id : Optional.<String>empty();
         var parent = comment ? reference(model.path("parentCommentId")) : Optional.<String>empty();
-        var revision = model.path("revision");
-        var version =
-                !comment && revision.isIntegralNumber() && revision.canConvertToLong() && revision.longValue() >= 0
-                        ? Optional.of(revision.asString())
-                        : Optional.<String>empty();
         return List.of(new Observation(
                 kind,
                 Long.toString(delivery.itemId()),
                 event,
-                version,
+                Optional.of(Long.toString(delivery.revision())),
                 parent.or(() -> message),
                 message,
                 parent,

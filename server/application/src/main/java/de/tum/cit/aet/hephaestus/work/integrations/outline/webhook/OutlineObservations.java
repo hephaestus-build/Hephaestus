@@ -70,6 +70,7 @@ class OutlineObservations {
         return Optional.of(new OutlineWebhookEvents.Delivery(
                 root,
                 row.itemId(),
+                row.revision(),
                 subject == null ? Actor.UNKNOWN : Actor.PERSON,
                 Optional.ofNullable(subject),
                 address));
