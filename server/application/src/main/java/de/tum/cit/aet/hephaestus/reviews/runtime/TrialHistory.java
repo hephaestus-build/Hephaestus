@@ -150,7 +150,7 @@ public class TrialHistory {
                 var closure = target.getClosure();
                 var key = target.getPracticeVersionId() + "/" + target.getRole() + "/" + target.getPerson();
                 if (closure == null || !closure.at("/judgment/outcome").isString() || review.getReport() == null) {
-                    limits.add("MISSING_RESULT");
+                    limits.add("MISSING_CHECK");
                     continue;
                 }
                 if (closure.path("coverage")

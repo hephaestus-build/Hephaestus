@@ -33,7 +33,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * What Java sends to a Mentor. The Mentor is a durable session with the address
- * {@code mentor:<workspace>/<account>}; {@code runtime/src/contract/session.ts} has the wire types.
+ * {@code personal:<workspace>/<account>}; {@code runtime/src/contract/session.ts} has the wire types.
  */
 @Service
 @RequiredArgsConstructor
@@ -79,7 +79,7 @@ public class MentorOperations {
     }
 
     static String address(long workspace, long account) {
-        return "mentor:" + workspace + "/" + account;
+        return "personal:" + workspace + "/" + account;
     }
 
     /** The value of the owner header. */

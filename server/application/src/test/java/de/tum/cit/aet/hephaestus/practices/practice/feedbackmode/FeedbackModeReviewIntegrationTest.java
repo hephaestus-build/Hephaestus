@@ -14,11 +14,11 @@ import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -37,7 +37,7 @@ class FeedbackModeReviewIntegrationTest extends AbstractWorkspaceIntegrationTest
     ReviewAdmissionData admissions;
 
     @Autowired
-    ResultRepository results;
+    CheckRepository checks;
 
     @Autowired
     CatalogOriginPresenter presenter;
@@ -186,11 +186,11 @@ class FeedbackModeReviewIntegrationTest extends AbstractWorkspaceIntegrationTest
         var pending =
                 admissions.pending(scenario, Instant.now(), scenario.account().getId());
         var workspaceId = scenario.workspace().getId();
-        var stored = admissions.admit(pending, admissions.candidate(pending, ResultOutcome.NOT_MET));
+        var stored = admissions.admit(pending, admissions.candidate(pending, CheckOutcome.NOT_MET));
         var recorded =
-                results.findByIdAndWorkspaceId(stored.getFirst(), workspaceId).orElseThrow();
+                checks.findByIdAndWorkspaceId(stored.getFirst(), workspaceId).orElseThrow();
         assertThat(recorded.getPracticeId()).isEqualTo(scenario.practice().getId());
-        assertThat(recorded.getOutcome()).isEqualTo(ResultOutcome.NOT_MET);
+        assertThat(recorded.getOutcome()).isEqualTo(CheckOutcome.NOT_MET);
         assertThat(service.getPractice(ctx, scenario.practice().getSlug()).getFeedbackMode())
                 .isEqualTo(FeedbackMode.OFF);
     }

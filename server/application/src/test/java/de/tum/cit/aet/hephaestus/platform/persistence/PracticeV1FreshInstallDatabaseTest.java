@@ -26,11 +26,11 @@ class PracticeV1FreshInstallDatabaseTest {
                                 database,
                                 "SELECT count(*)::text FROM information_schema.tables WHERE table_schema='public' AND"
                                         + " table_name IN"
-                                        + " ('item','item_event','review','review_practice','review_item','result','problem','result_mark','membership','identity','identity_restriction','feedback','text_source','feedback_copy','feedback_decision','feedback_response','practice_version','catalog_entry')"))
+                                        + " ('item','item_event','review','review_practice','review_item','result','problem','check_mark','membership','identity','identity_restriction','feedback','text_source','feedback_copy','feedback_decision','feedback_response','practice_version','catalog_entry')"))
                 .containsExactly("18");
         assertThat(PracticeDatabase.column(
                         database,
-                        "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname='sfk_result_version'"))
+                        "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname='sfk_check_version'"))
                 .containsExactly(
                         "FOREIGN KEY (practice_version_id, practice_id, workspace_id) REFERENCES practice_version(id,"
                                 + " practice_id, workspace_id) ON DELETE RESTRICT");

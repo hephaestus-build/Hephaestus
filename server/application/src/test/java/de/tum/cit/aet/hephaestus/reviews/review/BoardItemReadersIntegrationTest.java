@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewBatchScopeQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewBatchService;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.work.item.Item;
@@ -87,13 +87,13 @@ class BoardItemReadersIntegrationTest extends BaseIntegrationTest {
         // The reader asked for a review of the board and reviewed their own work: each route has a review that it could
         // show.
         var at = Instant.now().minusSeconds(1800);
-        UUID review = data.result(
+        UUID review = data.check(
                         new Scenario(scm.workspace(), scm.account(), scm.practice(), boardWork),
-                        ResultOutcome.NOT_MET,
+                        CheckOutcome.NOT_MET,
                         at)
                 .getReviewId();
         new BoardReviewRows(jdbc).asBoardReview(review);
-        data.result(scm, ResultOutcome.NOT_MET, at);
+        data.check(scm, CheckOutcome.NOT_MET, at);
 
         long unknown = ThreadLocalRandom.current().nextLong(1_000_000_000L, 2_000_000_000L);
         for (var path : new String[] {
@@ -135,9 +135,9 @@ class BoardItemReadersIntegrationTest extends BaseIntegrationTest {
      * masked: its digits can also occur in the random workspace slug.
      */
     private String exchange(String path, long item) {
-        var result = get(path).expectBody(String.class).returnResult();
-        return result.getStatus() + " "
-                + Objects.requireNonNullElse(result.getResponseBody(), "")
+        var check = get(path).expectBody(String.class).returnResult();
+        return check.getStatus() + " "
+                + Objects.requireNonNullElse(check.getResponseBody(), "")
                         .replace("/items/" + item + "/", "/items/ID/")
                         .replaceAll("\"requestId\":\"[^\"]*\"", "");
     }

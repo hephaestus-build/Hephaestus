@@ -16,7 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
@@ -106,7 +106,7 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
     private Scenario scenario;
     private Workspace workspace;
     private Place project;
-    private UUID result;
+    private UUID check;
     private UUID feedback;
 
     @BeforeEach
@@ -117,9 +117,9 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
         WorkspaceTestFixtures.connectGitLab(connections, workspace, GITLAB);
         connectProject();
         scenario = importedWork(connection(IntegrationKind.GITLAB));
-        result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now().minus(Duration.ofHours(1)))
+        check = data.check(scenario, CheckOutcome.NOT_MET, Instant.now().minus(Duration.ofHours(1)))
                 .getId();
-        feedback = feedbackOn(result);
+        feedback = feedbackOn(check);
     }
 
     /** Work of its own: a workspace holds one item for one piece of work, and the scenario already has an item. */
@@ -147,7 +147,7 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
         var underRoot = data.onWorkUnder(
                 scenario, root, Objects.requireNonNull(scenario.item().getSourceId()) + 1);
         long work = Objects.requireNonNull(underRoot.item().getId());
-        var kept = data.result(underRoot, ResultOutcome.NOT_MET, Instant.now().minus(Duration.ofHours(1)))
+        var kept = data.check(underRoot, CheckOutcome.NOT_MET, Instant.now().minus(Duration.ofHours(1)))
                 .getId();
         var keptFeedback = feedbackOn(kept);
         for (long shared : new long[] {root, work})
@@ -194,10 +194,10 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
                         Long.class,
                         ws))
                 .containsExactly(work);
-        assertThat(count("SELECT count(*) FROM result WHERE id = ?", kept)).isOne();
+        assertThat(count("SELECT count(*) FROM review_check WHERE id = ?", kept)).isOne();
         assertThat(count("SELECT count(*) FROM feedback WHERE id = ?", keptFeedback))
                 .isOne();
-        assertThat(count("SELECT count(*) FROM result WHERE id = ?", result)).isZero();
+        assertThat(count("SELECT count(*) FROM review_check WHERE id = ?", check)).isZero();
         assertThat(count("SELECT count(*) FROM feedback WHERE id = ?", feedback))
                 .isZero();
     }
@@ -319,7 +319,7 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
         var race = meetings.meet(
                 Tx.stopping(
                         () -> erasures.eraseDue(workspace.getId(), ended.getId()),
-                        "DELETE FROM result WHERE workspace_id"),
+                        "DELETE FROM review_check WHERE workspace_id"),
                 Tx.running(() -> erasures.eraseDue(workspace.getId(), ended.getId())));
 
         assertThat(race.secondWaited()).isTrue();
@@ -329,7 +329,7 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private void assertOnlyReviewsErased(Connection ended) {
-        assertThat(count("SELECT count(*) FROM result WHERE id = ?", result)).isZero();
+        assertThat(count("SELECT count(*) FROM review_check WHERE id = ?", check)).isZero();
         assertThat(count("SELECT count(*) FROM feedback WHERE id = ?", feedback))
                 .isZero();
         assertThat(projects.findAllByWorkspaceId(workspace.getId())).hasSize(1);
@@ -344,7 +344,7 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(stored.getEraseAfter()).isNull();
         assertThat(projects.findAllByWorkspaceId(workspace.getId())).isEmpty();
         assertThat(storedProjects.findById(project.id())).isEmpty();
-        assertThat(count("SELECT count(*) FROM result WHERE id = ?", result)).isZero();
+        assertThat(count("SELECT count(*) FROM review_check WHERE id = ?", check)).isZero();
         assertThat(count("SELECT count(*) FROM feedback WHERE id = ?", feedback))
                 .isZero();
         assertThat(erasuresOf(ended)).isOne();
@@ -387,13 +387,13 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
         jdbc.update("""
                 INSERT INTO feedback (id, workspace_id, review_id, item_id,item_kind, person_account_id, destination, state, body,
                     created_at)
-                SELECT ?, workspace_id, review_id, item_id,(SELECT i.kind FROM item i WHERE i.id=result.item_id AND i.workspace_id=result.workspace_id), about_account_id, 'PRACTICE_PAGE', 'READY',
+                SELECT ?, workspace_id, review_id, item_id,(SELECT i.kind FROM item i WHERE i.id=check.item_id AND i.workspace_id=check.workspace_id), about_account_id, 'PRACTICE_PAGE', 'READY',
                     'Name the failing case in the test.', now()
-                FROM result WHERE id = ?
+                FROM review_check WHERE id = ?
                 """, id, basis);
         jdbc.update("""
-                INSERT INTO text_source (id, workspace_id, feedback_id, result_id, person_account_id, ordinal)
-                SELECT ?, workspace_id, ?, id, about_account_id, 0 FROM result WHERE id = ?
+                INSERT INTO text_source (id, workspace_id, feedback_id, check_id, person_account_id, ordinal)
+                SELECT ?, workspace_id, ?, id, about_account_id, 0 FROM review_check WHERE id = ?
                 """, UUID.randomUUID(), id, basis);
         return id;
     }

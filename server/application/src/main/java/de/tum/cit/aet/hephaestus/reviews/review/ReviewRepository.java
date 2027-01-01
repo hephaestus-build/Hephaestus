@@ -94,7 +94,7 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
           SELECT r.id FROM review o JOIN review r ON r.workspace_id=o.workspace_id AND r.item_id=o.item_id
           WHERE o.workspace_id=:workspaceId AND o.id=:reviewId AND r.kind='ITEM' AND r.id<>o.id
             AND r.ordered_at>o.ordered_at AND r.status IN ('COMPLETE','PARTIAL')
-            AND EXISTS(SELECT 1 FROM result first WHERE first.workspace_id=r.workspace_id AND first.review_id=r.id))
+            AND EXISTS(SELECT 1 FROM review_check first WHERE first.workspace_id=r.workspace_id AND first.review_id=r.id))
         SELECT EXISTS(SELECT 1 FROM newer) AND NOT EXISTS(
           SELECT 1 FROM review_item m WHERE m.workspace_id=:workspaceId AND m.review_id=:reviewId
             AND m.state='JUDGED' AND NOT EXISTS(
@@ -130,7 +130,7 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
 
     /**
      * The result counts of item reviews, per review and practice: the results each review recorded, of those that
-     * {@link BoardAudience#STAFF_RESULT} admits.
+     * {@link BoardAudience#STAFF_CHECK} admits.
      */
     @Query(value = """
         SELECT r.review_id AS reviewId,r.practice_id AS practiceId,
@@ -138,18 +138,18 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
           COUNT(*) FILTER(WHERE r.outcome='NOT_MET') AS notMet,
           COUNT(*) FILTER(WHERE r.outcome='DOES_NOT_APPLY') AS doesNotApply,
           COUNT(*) FILTER(WHERE r.outcome='COULD_NOT_DETERMINE') AS couldNotDetermine
-        FROM result r WHERE r.workspace_id=:ws AND r.review_id IN (:ids) AND\s""" + BoardAudience.STAFF_RESULT + """
+        FROM review_check r WHERE r.workspace_id=:ws AND r.review_id IN (:ids) AND\s""" + BoardAudience.STAFF_CHECK + """
          GROUP BY r.review_id,r.practice_id
         """, nativeQuery = true)
-    List<PracticeResultCounts> itemResultCounts(long ws, Collection<UUID> ids);
+    List<PracticeCheckCounts> itemCheckCounts(long ws, Collection<UUID> ids);
 
-    interface PracticeResultCounts extends ResultCounts {
+    interface PracticeCheckCounts extends CheckCounts {
         UUID getReviewId();
 
         long getPracticeId();
     }
 
-    interface ResultCounts {
+    interface CheckCounts {
         long getMet();
 
         long getNotMet();
@@ -183,7 +183,7 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     @WorkspaceAgnostic("Selects workspaces with expired proof; each workspace is erased in its own scoped transaction")
     @Query(value = """
         SELECT DISTINCT workspace_id
-        FROM result WHERE recorded_at<=:cutoff UNION SELECT DISTINCT workspace_id FROM review
+        FROM review_check WHERE recorded_at<=:cutoff UNION SELECT DISTINCT workspace_id FROM review
         WHERE origin='TRIAL' AND report IS NOT NULL AND completed_at<=:trialCutoff ORDER BY workspace_id
         """, nativeQuery = true)
     List<Long> workspacesWithExpiredProof(Instant cutoff, Instant trialCutoff);
@@ -410,7 +410,7 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         WHERE r.workspace_id=:workspaceId AND r.id IN (:ids)
           AND (o.id=r.id OR ((r.completed_at IS NULL OR o.created_at<=r.completed_at)
             AND (o.runtime_manifest_id IS NOT NULL OR o.checks->>'startedAt' IS NOT NULL
-              OR EXISTS(SELECT 1 FROM result x WHERE x.workspace_id=o.workspace_id AND x.review_id=o.id))))
+              OR EXISTS(SELECT 1 FROM review_check x WHERE x.workspace_id=o.workspace_id AND x.review_id=o.id))))
         """, nativeQuery = true)
     List<ReadCopy> readCopies(long workspaceId, Collection<UUID> ids);
 

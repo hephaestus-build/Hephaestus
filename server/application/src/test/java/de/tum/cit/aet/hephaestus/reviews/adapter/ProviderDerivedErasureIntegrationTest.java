@@ -17,10 +17,10 @@ import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentoring.together.PlannedWords;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentErasure;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
@@ -45,7 +45,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Each integration's erasure removes the practice results derived from its own work, and the feedback on them, and
+ * Each integration's erasure removes the practice checks derived from its own work, and the feedback on them, and
  * nothing of the other integrations (ADR 0024).
  */
 class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
@@ -81,7 +81,7 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
     private ConversationContextLocks context;
 
     @Autowired
-    private ConnectionResultErasure results;
+    private ConnectionCheckErasure checks;
 
     private Scenario scenario;
     private Connection outline;
@@ -89,12 +89,12 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
     private Connection github;
     private Map<ItemKind, Derived> derived;
 
-    private record Derived(UUID result, UUID feedback, PlannedWords plan) {}
+    private record Derived(UUID check, UUID feedback, PlannedWords plan) {}
 
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
-        // The practice reviews pull requests; a result can still name work of another kind, as erasure must see.
+        // The practice reviews pull requests; a check can still name work of another kind, as erasure must see.
         scenario = data.scenario(PULL_REQUEST, DefinitionTestFixtures.definition());
         long ws = scenario.workspace().getId();
         outline = OutlineTestFixtures.connection(connections, scenario.workspace());
@@ -114,7 +114,7 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
                     scenario.workspace().getId(), ended, new GitLabConfig("https://git.example.test", 42L, null)));
             var target = derive(data.onOtherWork(scenario, PULL_REQUEST, aSource(), gitlab.getId()));
             disconnect(gitlab);
-            assertThat(exists("result", target.result())).isFalse();
+            assertThat(exists("review_check", target.check())).isFalse();
             assertThat(exists("feedback", target.feedback())).isFalse();
         } else
             disconnect(
@@ -124,7 +124,7 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
 
         derived.forEach((kind, rows) -> {
             boolean kept = ended.equals(IntegrationKind.GITLAB) || !kind.equals(new ItemKind(erased));
-            assertThat(exists("result", rows.result())).as("result on %s", kind).isEqualTo(kept);
+            assertThat(exists("review_check", rows.check())).as("check on %s", kind).isEqualTo(kept);
             assertThat(exists("feedback", rows.feedback()))
                     .as("feedback on %s", kind)
                     .isEqualTo(kept);
@@ -140,14 +140,14 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
         var ref = new WorkspaceConnectionRef(
                 IntegrationKind.OUTLINE, scenario.workspace().getId(), "team", 1L);
 
-        assertThatThrownBy(() -> transactions.executeWithoutResult(status -> results.erase(ref)))
+        assertThatThrownBy(() -> transactions.executeWithoutResult(status -> checks.erase(ref)))
                 .isInstanceOf(IllegalStateException.class);
 
         derived.values()
-                .forEach(rows -> assertThat(exists("result", rows.result())).isTrue());
+                .forEach(rows -> assertThat(exists("review_check", rows.check())).isTrue());
     }
 
-    /** How work ends while its connection stays, and whether the results on it go. */
+    /** How work ends while its connection stays, and whether the checks on it go. */
     enum End {
         DOCUMENT_DELETED_IN_OUTLINE("docs.document", false),
         COLLECTION_REMOVED("docs.document", true),
@@ -164,7 +164,7 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * The results and the feedback of the ended work only. A document that Outline deleted keeps them, because a later
+     * The checks and the feedback of the ended work only. A document that Outline deleted keeps them, because a later
      * sync can bring it back (ADR 0094).
      */
     @ParameterizedTest
@@ -193,14 +193,14 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
             case THREAD_TOO_OLD -> eraseThreads(ws, List.of(source), ItemErasure.Reason.TOO_OLD);
         }
 
-        assertThat(exists("result", ended.result())).isEqualTo(!end.erases);
+        assertThat(exists("review_check", ended.check())).isEqualTo(!end.erases);
         assertThat(exists("feedback", ended.feedback())).isEqualTo(!end.erases);
         assertThat(ended.plan().forgotten()).isEqualTo(end.erases);
         assertThat(kept.plan().forgotten()).isFalse();
-        assertThat(exists("result", kept.result())).isTrue();
+        assertThat(exists("review_check", kept.check())).isTrue();
         assertThat(exists("feedback", kept.feedback())).isTrue();
         derived.values()
-                .forEach(rows -> assertThat(exists("result", rows.result())).isTrue());
+                .forEach(rows -> assertThat(exists("review_check", rows.check())).isTrue());
     }
 
     /** Each kind has its own source ids, so a thread can have the source id of a removed document. */
@@ -215,9 +215,9 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(collections.eraseAgain(scenario.workspace().getId(), connection.getId(), document.getCollectionId()))
                 .isTrue();
 
-        assertThat(exists("result", ended.result())).isFalse();
+        assertThat(exists("review_check", ended.check())).isFalse();
         assertThat(exists("feedback", ended.feedback())).isFalse();
-        assertThat(exists("result", kept.result())).isTrue();
+        assertThat(exists("review_check", kept.check())).isTrue();
         assertThat(exists("feedback", kept.feedback())).isTrue();
     }
 
@@ -243,9 +243,9 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
 
         eraseThreads(ws, List.of(source), ItemErasure.Reason.REMOVED_HERE);
 
-        assertThat(exists("result", ended.result())).isFalse();
+        assertThat(exists("review_check", ended.check())).isFalse();
         assertThat(exists("feedback", ended.feedback())).isFalse();
-        assertThat(exists("result", elsewhere.result())).isTrue();
+        assertThat(exists("review_check", elsewhere.check())).isTrue();
         assertThat(exists("feedback", elsewhere.feedback())).isTrue();
     }
 
@@ -255,20 +255,20 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
         eraseThreads(scenario.workspace().getId(), List.of(), ItemErasure.Reason.TOO_OLD);
 
         var thread = Objects.requireNonNull(derived.get(THREAD));
-        assertThat(exists("result", thread.result())).isTrue();
+        assertThat(exists("review_check", thread.check())).isTrue();
         assertThat(exists("feedback", thread.feedback())).isTrue();
     }
 
-    /** Reviews takes the reviews and the results, which come before the stored dependencies in the lock order. */
+    /** Reviews takes the reviews and the checks, which come before the stored dependencies in the lock order. */
     @Test
     void shouldAskReviewsBeforeTheStoredDependencies() {
         assertThat(modules)
                 .extracting(module -> AopUtils.getTargetClass(module).getSimpleName())
-                .containsExactly("ItemResultErasure", "DocumentLooksErasure", "SourceDependencyErasure");
+                .containsExactly("ItemCheckErasure", "DocumentLooksErasure", "SourceDependencyErasure");
     }
 
     /**
-     * ADR 0184 rule 6: a quiet edit goes with its original, also when it rests on a result that stays. Alone it would
+     * ADR 0184 rule 6: a quiet edit goes with its original, also when it rests on a check that stays. Alone it would
      * lose the original's withdrawal and show again (#6157).
      */
     @Test
@@ -285,7 +285,7 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
 
         assertThat(exists("feedback", original)).isFalse();
         assertThat(exists("feedback", edit.feedback())).isFalse();
-        assertThat(exists("result", edit.result())).isTrue();
+        assertThat(exists("review_check", edit.check())).isTrue();
     }
 
     /** Each erasure's production caller holds the workspace's context fence in its transaction. */
@@ -298,7 +298,7 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
 
     private void disconnect(Connection connection) {
         long ws = scenario.workspace().getId();
-        underTheFence(ws, () -> results.erase(connection.toRef()));
+        underTheFence(ws, () -> checks.erase(connection.toRef()));
     }
 
     private Connection ended(Connection connection) {
@@ -311,7 +311,7 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private Derived derive(Scenario on) {
-        Result result = data.result(on, ResultOutcome.NOT_MET, Instant.now());
+        ReviewCheck check = data.check(on, CheckOutcome.NOT_MET, Instant.now());
         long ws = on.workspace().getId();
         UUID feedback = UUID.randomUUID();
         jdbc.sql(
@@ -320,20 +320,20 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
                                 + " VALUES(:id,:ws,:review,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:developer,'ON_WORK','DELIVERED','Review this.',:at,:at)")
                 .param("id", feedback)
                 .param("ws", ws)
-                .param("review", result.getReviewId())
-                .param("item", result.getItemId())
+                .param("review", check.getReviewId())
+                .param("item", check.getItemId())
                 .param("developer", on.account().getId())
                 .param("at", Timestamp.from(Instant.now()))
                 .update();
-        jdbc.sql("INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
-                        + " VALUES(:id,:ws,:feedback,:result,:developer,0)")
-                .param("id", FeedbackIds.basis(feedback, result.getId(), null))
+        jdbc.sql("INSERT INTO text_source(id,workspace_id,feedback_id,check_id,person_account_id,ordinal)"
+                        + " VALUES(:id,:ws,:feedback,:check,:developer,0)")
+                .param("id", FeedbackIds.basis(feedback, check.getId(), null))
                 .param("ws", ws)
                 .param("feedback", feedback)
-                .param("result", result.getId())
+                .param("check", check.getId())
                 .param("developer", on.account().getId())
                 .update();
-        return new Derived(result.getId(), feedback, PlannedWords.of(result.getId()));
+        return new Derived(check.getId(), feedback, PlannedWords.of(check.getId()));
     }
 
     private boolean exists(String table, UUID id) {

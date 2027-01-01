@@ -22,7 +22,7 @@ class RuntimeProtocolTest {
 
     @Test
     void shouldDistinguishForgottenTargetsFromFailuresAndCancellations() {
-        assertThat(RuntimeProtocol.gap("finished", "")).isEqualTo("NO_RESULT");
+        assertThat(RuntimeProtocol.gap("finished", "")).isEqualTo("NO_CHECK");
         assertThat(RuntimeProtocol.gap("failed", "")).isEqualTo("WORKFLOW_FAILED");
         assertThat(RuntimeProtocol.gap("canceled", "")).isEqualTo("STOPPED");
         assertThat(RuntimeProtocol.gap("failed", "WITHHELD")).isEqualTo("WITHHELD");
@@ -31,11 +31,11 @@ class RuntimeProtocolTest {
     @Test
     void shouldRejectContradictoryOrEmptyJudgments() {
         var judgment = json.readTree("""
-            {"summary":"Claim","outcome":"MET","problems":[],"evidence":[]}
+            {"summary":"Claim","outcome":"MET","findings":[],"evidence":[]}
             """);
         assertThatThrownBy(() -> RuntimeProtocol.judgment(judgment)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> RuntimeProtocol.judgment(json.readTree("""
-            {"summary":"Claim","outcome":"NOT_MET","problems":[]}
+            {"summary":"Claim","outcome":"NOT_MET","findings":[]}
             """)))
                 .isInstanceOf(IllegalArgumentException.class);
     }
@@ -64,7 +64,7 @@ class RuntimeProtocolTest {
     @Test
     void shouldRequireTheRecordedSearchInsteadOfAnUnrelatedQuoteForAMissingReference() {
         var judgment = json.readTree("""
-            {"summary":"No reference","outcome":"NOT_MET","problems":[{"kind":"missing","statement":"No reference",
+            {"summary":"No reference","outcome":"NOT_MET","findings":[{"kind":"missing","statement":"No reference",
             "expected":"issue reference","scope":"record","quotes":[],"severity":"MINOR","search":{"status":"complete",
             "scope":"record","matches":0,"query":{"op":"search","scope":"record","mode":"issueReference","pattern":"issue reference"}}}]}
             """);

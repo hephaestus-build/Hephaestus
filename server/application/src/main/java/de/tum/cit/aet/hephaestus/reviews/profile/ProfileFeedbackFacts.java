@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.profile;
 
-import de.tum.cit.aet.hephaestus.reviews.result.ResultView;
-import de.tum.cit.aet.hephaestus.reviews.result.trend.WorkResolution;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckView;
+import de.tum.cit.aet.hephaestus.reviews.check.trend.WorkResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProfileChangeResolvedBy;
 import java.time.Instant;
 import java.util.Collection;
@@ -27,7 +27,7 @@ public interface ProfileFeedbackFacts {
     /**
      * @param recent the feedback, in the order the mentor read it
      * @param reviewedAtByRun when each review whose feedback was created inside the window created it
-     * @param evidenceByFeedback the results that each feedback card shows
+     * @param evidenceByFeedback the checks that each feedback card shows
      * @param resolutionByFeedback what the work says about each feedback at the window's end
      * @param resolutionBeforeByFeedback what the work says about each feedback at the window's start
      * @param addressed the feedback that the developer marked addressed or not applicable by the window's end
@@ -37,7 +37,7 @@ public interface ProfileFeedbackFacts {
     record Facts(
             List<RecentFeedback> recent,
             Map<UUID, Instant> reviewedAtByRun,
-            Map<UUID, List<ResultView>> evidenceByFeedback,
+            Map<UUID, List<CheckView>> evidenceByFeedback,
             Map<UUID, WorkResolution> resolutionByFeedback,
             Map<UUID, WorkResolution> resolutionBeforeByFeedback,
             Set<UUID> addressed,

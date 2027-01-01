@@ -85,7 +85,7 @@ class ReviewOperations {
                 var proof = body.path("coverage")
                                         .valueStream()
                                         .allMatch(c -> c.path("receipts").isEmpty()
-                                                && c.path("observations").isEmpty()
+                                                && c.path("checks").isEmpty()
                                                 && c.path("read").isEmpty()
                                                 && c.path("presented").isEmpty())
                                 && ("unchecked".equals(text(body, "kind")) || "partial".equals(text(body, "kind")))

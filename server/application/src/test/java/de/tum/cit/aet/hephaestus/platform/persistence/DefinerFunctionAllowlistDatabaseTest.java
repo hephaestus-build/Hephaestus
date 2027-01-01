@@ -65,6 +65,7 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.due_review_occasions(due timestamp with time zone, expired timestamp with time zone, retired timestamp with time zone, enabled boolean, max_rows integer, skip_rows integer)",
             "public.person_review_feedback()",
             "public.person_plan_rows(p_table text)",
+            "public.tool_person_rows(target regclass, role_column name, tool text)",
             "public.erase_person_plan_rows(p_table text)",
             "public.claim_person_plan_rows(p_unclaimed bigint, p_claimed bigint)",
             "public.workspaces_with_quiet_over(p_now timestamp with time zone)",

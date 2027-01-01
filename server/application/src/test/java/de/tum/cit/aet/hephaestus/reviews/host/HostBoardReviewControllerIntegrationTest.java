@@ -436,12 +436,12 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
     }
 
     @Test
-    void shouldShowTheFeedbackAndTheObservationsAndNameEachCitedElement() {
+    void shouldShowTheFeedbackAndTheChecksAndNameEachCitedElement() {
         UUID source = UUID.randomUUID();
         var stored = submitted(asker, draft(source, "Return the cup"), UUID.randomUUID(), HttpStatus.CREATED);
         UUID review = observed(stored);
         UUID result = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT id FROM result WHERE review_id = ?", UUID.class, review));
+                jdbc.queryForObject("SELECT id FROM review_check WHERE review_id = ?", UUID.class, review));
         long board = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT id FROM captured_work WHERE source_key = ?", Long.class, source));
         UUID feedback = new BoardReviewRows(JdbcClient.create(jdbc))
@@ -458,12 +458,12 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
             var text = Objects.requireNonNull(written);
             assertThat(text.feedbackId()).isEqualTo(feedback);
             assertThat(text.text()).isEqualTo("Say who returns the cups.");
-            assertThat(text.observationIds()).containsExactly(result);
+            assertThat(text.checkIds()).containsExactly(result);
         });
-        assertThat(shown.observationsText()).isNull();
-        assertThat(shown.observations())
+        assertThat(shown.checksText()).isNull();
+        assertThat(shown.checks())
                 .singleElement()
-                .satisfies(observation -> assertThat(observation.citations())
+                .satisfies(check -> assertThat(check.citations())
                         .containsExactly(new HostBoardCitationDTO(BoardStorageData.ELEMENT, "Sticky note")));
         assertThat(reviewsOfBoard(asker, source)).containsExactly(review);
 
@@ -484,7 +484,7 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
         var earlier = submitted(asker, draft(source, "First board"), UUID.randomUUID(), HttpStatus.CREATED);
         UUID earlierReview = observed(earlier);
         UUID earlierResult = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT id FROM result WHERE review_id = ?", UUID.class, earlierReview));
+                jdbc.queryForObject("SELECT id FROM review_check WHERE review_id = ?", UUID.class, earlierReview));
         var later = submitted(asker, draft(source, "Second board"), UUID.randomUUID(), HttpStatus.CREATED);
         UUID review = observed(later);
         long board = Objects.requireNonNull(
@@ -516,7 +516,7 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
         assertThat(reviewsOfBoard(asker, source)).containsExactlyInAnyOrder(ofFirst, ofSecond);
         for (UUID review : List.of(ofFirst, ofSecond))
             assertThat(read(asker, board(source, review), HostBoardReviewDTO.class)
-                            .observations())
+                            .checks())
                     .hasSize(1);
     }
 
@@ -569,9 +569,9 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
         submitted(asker, draft(otherBoard, "Another board"), UUID.randomUUID(), HttpStatus.CREATED);
         var unknownReview = stable(problem(get(asker, board(source, UUID.randomUUID())), HttpStatus.NOT_FOUND));
         var result = read(asker, board(source, review), HostBoardReviewDTO.class)
-                .observations()
+                .checks()
                 .getFirst()
-                .observationId();
+                .checkId();
         var unknownVersion = refusal(ask(asker, UUID.randomUUID(), practice));
 
         for (var role : List.of(WorkspaceRole.MEMBER, WorkspaceRole.ADMIN)) {
@@ -579,12 +579,12 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
             choose(other, "CLOUD");
             assertThat(reviewsOfBoard(other, source)).as("%s", role).containsExactly(review);
             assertThat(read(other, board(source, review), HostBoardReviewDTO.class)
-                            .observations())
+                            .checks())
                     .as("%s", role)
                     .hasSize(1);
             for (UUID wrongKey : List.of(UUID.randomUUID(), otherBoard)) {
                 assertThat(reviewsOfBoard(other, wrongKey)).as("%s", role).isEmpty();
-                get(other, board(wrongKey, review) + "/results/" + result + "/evidence/0")
+                get(other, board(wrongKey, review) + "/checks/" + result + "/evidence/0")
                         .expectStatus()
                         .isOk()
                         .expectHeader()
@@ -618,10 +618,10 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
         assertThat(read(outsider, there, JsonNode.class)).isEmpty();
         problem(get(outsider, there + "/" + review), HttpStatus.NOT_FOUND);
         var result = read(asker, board(source, review), HostBoardReviewDTO.class)
-                .observations()
+                .checks()
                 .getFirst()
-                .observationId();
-        get(outsider, there + "/" + review + "/results/" + result + "/evidence/0")
+                .checkId();
+        get(outsider, there + "/" + review + "/checks/" + result + "/evidence/0")
                 .expectStatus()
                 .isOk()
                 .expectBody()
@@ -879,7 +879,7 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
     // ------------------------------------------------------------------------------------------------------
 
     @Test
-    void shouldLeaveNoCaptureAndNoObservationOnceTheWorkspaceIsPurged() {
+    void shouldLeaveNoCaptureAndNoCheckOnceTheWorkspaceIsPurged() {
         observed(submitted(asker, draft(UUID.randomUUID(), "Return the cup"), UUID.randomUUID(), HttpStatus.CREATED));
         assertThat(rows.versions(workspace())).isEqualTo(1);
 
@@ -887,7 +887,7 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
 
         assertThat(rows.versions(workspace())).isZero();
         assertThat(rows.boards(workspace())).isZero();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM result WHERE workspace_id = ?", Long.class, workspace()))
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM review_check WHERE workspace_id = ?", Long.class, workspace()))
                 .isZero();
     }
 
@@ -953,7 +953,7 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
                         "GET",
                         board(UUID.randomUUID(), UUID.randomUUID()),
                         "GET",
-                        board(UUID.randomUUID(), UUID.randomUUID()) + "/results/" + UUID.randomUUID() + "/evidence/0",
+                        board(UUID.randomUUID(), UUID.randomUUID()) + "/checks/" + UUID.randomUUID() + "/evidence/0",
                         "GET")
                 .entrySet()) {
             http.options()
@@ -1147,14 +1147,14 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
         });
     }
 
-    /** The asker's closed review of the version, with one observation. */
+    /** The asker's closed review of the version, with one check. */
     private UUID observed(HostCapturedVersionDTO version) {
         return observed(version, "Name who returns the cups");
     }
 
     /** The same, with {@code words} as its quote and its feedback. */
     private UUID observed(HostCapturedVersionDTO version, String words) {
-        UUID result = rows.observation(
+        UUID result = rows.check(
                 scenario,
                 asker.account(),
                 rows.item(course, boardOf(version)),
@@ -1162,7 +1162,7 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
                 words,
                 Instant.now());
         return Objects.requireNonNull(
-                jdbc.queryForObject("SELECT review_id FROM result WHERE id = ?", UUID.class, result));
+                jdbc.queryForObject("SELECT review_id FROM review_check WHERE id = ?", UUID.class, result));
     }
 
     private static long boardOf(HostCapturedVersionDTO version) {

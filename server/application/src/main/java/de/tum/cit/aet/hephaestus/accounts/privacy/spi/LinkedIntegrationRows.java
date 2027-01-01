@@ -1,0 +1,40 @@
+package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
+
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.util.List;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/** AccountService holds the active links and has flushed the disabled link. A retry removes no additional rows. */
+@Component
+@ConditionalOnServerRole
+public class LinkedIntegrationRows {
+    private final JdbcTemplate jdbc;
+    private final List<String> deletes;
+
+    LinkedIntegrationRows(JdbcTemplate jdbc, List<IntegrationTables> integrations) {
+        this.jdbc = jdbc;
+        deletes = integrations.stream()
+                .flatMap(integration -> integration.tables().stream())
+                .filter(table -> table.owner() == IntegrationTable.Owner.LINK)
+                .map(IntegrationTable::table)
+                .sorted()
+                .map(table -> "DELETE FROM \"" + table.replace(".", "\".\"") + "\" WHERE identity_id=?")
+                .toList();
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void delete(long identityId) {
+        if (deletes.isEmpty()) return;
+        String link = jdbc.queryForObject("""
+            SELECT set_config('hephaestus.unlink_identity', id::text, true) FROM public.identity
+            WHERE id=? AND disabled_at IS NOT NULL AND public.current_owner_workspace() IS NULL
+                AND coalesce(public.current_owner_account(),account_id)=account_id
+            """, String.class, identityId);
+        if (link == null) throw new IllegalStateException("Unlink needs a disabled identity");
+        for (String delete : deletes) jdbc.update(delete, identityId);
+        jdbc.queryForObject("SELECT set_config('hephaestus.unlink_identity','',true)", String.class);
+    }
+}

@@ -200,12 +200,12 @@ class ProductionSchemaContractIntegrationTest {
         assertThat(foreignKeys)
                 .noneMatch(foreignKey -> Objects.requireNonNull(foreignKey).endsWith(":CASCADE"))
                 .contains(
-                        "sfk_result_workspace:workspace:RESTRICT",
-                        "sfk_result_practice:practice:RESTRICT",
-                        "sfk_result_version:practice_version:RESTRICT",
+                        "sfk_check_workspace:workspace:RESTRICT",
+                        "sfk_check_practice:practice:RESTRICT",
+                        "sfk_check_version:practice_version:RESTRICT",
                         "sfk_result_review:review:RESTRICT");
 
-        assertColumnRequired("result", "workspace_id");
+        assertColumnRequired("review_check", "workspace_id");
     }
 
     @Test

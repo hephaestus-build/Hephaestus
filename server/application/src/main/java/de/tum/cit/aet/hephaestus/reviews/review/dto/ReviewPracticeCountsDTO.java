@@ -20,7 +20,7 @@ public record ReviewPracticeCountsDTO(
         GroupRefDTO group,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        ReviewOverviewResultCountsDTO results,
+        ReviewOverviewCheckCountsDTO checks,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) @Nullable
         Integer resultsMarkedIncorrect,

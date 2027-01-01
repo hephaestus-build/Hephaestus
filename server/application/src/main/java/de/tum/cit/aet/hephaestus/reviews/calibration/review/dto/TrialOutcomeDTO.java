@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.reviews.calibration.review.dto;
 
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
-/** What a trial's practice found, as admission accepted it. No observation records it. */
+/** What a trial's practice found, as admission accepted it. No check records it. */
 public record TrialOutcomeDTO(
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ResultOutcome outcome,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) CheckOutcome outcome,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String summary,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String explanation,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<TrialProblemDTO> problems,

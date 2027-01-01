@@ -83,7 +83,7 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
     record Door(String owner, Set<String> methods, Set<String> callers) {}
 
     static final List<Door> DOORS = List.of(
-            // The feedback of a board: its work session decides, and nothing else reaches the store. So the end of a
+            // The feedback of a board: its shared session decides, and nothing else reaches the store. So the end of a
             // review alone can write none.
             new Door(BoardFeedbackDoor.class.getName(), Set.of("write", "leave"), Set.of(DELIVERY + "WorkDoor")),
             new Door(BoardFeedbackStore.class.getName(), Set.of("write"), Set.of(MENTOR + "runtime.BoardFeedbackDesk")),
@@ -105,7 +105,7 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
                     Set.of("updateSummary"),
                     Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.")),
             new Door(Messages.class.getName(), Set.of("want"), Set.of()),
-            // A work session decides, and this is its one way to the tool.
+            // A shared session decides, and this is its one way to the tool.
             new Door(DeclaredActions.class.getName(), Set.of("propose"), Set.of(DELIVERY + "WorkDoor")),
             // The one removal that no session decides: the author of the work asks for it.
             new Door(DeclaredActions.class.getName(), Set.of("takeBack"), Set.of(DELIVERY + "AuthorRemovals")),

@@ -302,7 +302,7 @@ public class CalibrationOperations {
         var regressions = new ArrayList<String>();
         var pairs = new ArrayList<CalibrationDTO.PairDTO>();
         var expected =
-                adminReport ? trials.currentExpected(ws, account, r.caseId()).orElse(null) : null;
+                adminReport ? trials.currentExpected(ws, account, r.caseId(), spec.required("practiceVersion").asString()).orElse(null) : null;
         var before = source == null ? null : history.read(ws, account, source);
         String finding = r.limits().isEmpty() ? "tested" : "incomplete";
         if (expected != null

@@ -104,7 +104,7 @@ async function call(failures: number, dispatch = "send") {
 		principal: "account:2",
 		generation: 1,
 		audience: "PERSONAL",
-		owner: "session:mentor:1/2",
+		owner: "session:personal:1/2",
 	};
 	const send = metered(env, storage, binding, "call");
 	const request = new Request("https://model.invalid", {

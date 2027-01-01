@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.auth.adapter.RowSweepAdmission;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.reviews.adapter.ResultAccountAbsorptionContributor;
+import de.tum.cit.aet.hephaestus.reviews.adapter.CheckAccountAbsorptionContributor;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -64,7 +64,7 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
     private List<McpTool> tools;
 
     @Autowired
-    private ResultAccountAbsorptionContributor absorption;
+    private CheckAccountAbsorptionContributor absorption;
 
     @Autowired
     private RowSweepAdmission admission;
@@ -159,7 +159,7 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
         var own = read(ownPath(), first);
         assertThat(own.path("live").path("practices").get(0).path("status").asString())
                 .isEqualTo("WITHHELD");
-        assertThat(own.path("results")).isEmpty();
+        assertThat(own.path("checks")).isEmpty();
     }
 
     /** One missing consent withholds every open practice of the review, also those about the other contributors. */
@@ -172,7 +172,7 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
         assertThat(reasons(readLive(staffPath(), admin))).containsExactly("CONSENT_WITHHELD", "CONSENT_WITHHELD");
 
         withholdAll("met_on_incomplete_capture");
-        assertThat(reasons(readLive(ownPath(), second))).containsExactly("RESULT_WITHHELD");
+        assertThat(reasons(readLive(ownPath(), second))).containsExactly("CHECK_WITHHELD");
     }
 
     private void withholdAll(String reason) {

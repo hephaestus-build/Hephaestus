@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckFreshness;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
@@ -23,7 +23,7 @@ public class ReviewFreshnessService implements ReviewFreshness {
     private final ReviewRepository reviews;
     private final ReviewPracticeRepository practices;
     private final JsonMapper json;
-    private final ResultFreshness freshness;
+    private final CheckFreshness freshness;
 
     @Override
     @Transactional(readOnly = true)

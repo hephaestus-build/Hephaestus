@@ -103,7 +103,7 @@ final class PersonDataSelectionRebuild {
                 union(resolved, PersonScope::scmArtifactIds),
                 union(resolved, PersonScope::derivedJobIds),
                 union(resolved, PersonScope::names),
-                union(resolved, PersonScope::derivedResultIds)));
+                union(resolved, PersonScope::derivedCheckIds)));
     }
 
     private static void keep(
@@ -125,7 +125,7 @@ final class PersonDataSelectionRebuild {
                 person.scmArtifactIds(),
                 person.derivedJobIds(),
                 person.names(),
-                person.derivedResultIds())));
+                person.derivedCheckIds())));
         request.setSelectionsJson(mapper.writeValueAsString(selections));
         request.setCountsJson(mapper.writeValueAsString(registry.counts(selections)));
         request.setCompletedJson(mapper.writeValueAsString(receipts));

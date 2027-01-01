@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPlaces;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.PreviousBoardReview;
-import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.SealedBoardResult;
+import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.SealedBoardCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
 import java.util.List;
 import java.util.Optional;
@@ -49,13 +49,13 @@ public class BoardFeedbackRead {
         var previous = reads.previousForBoard(workspace, board, review);
         var places = modes.effectivePlaces(
                 workspace,
-                Stream.concat(current.stream(), previous.stream().flatMap(earlier -> earlier.results().stream()))
-                        .map(row -> row.result().candidate().practiceId())
+                Stream.concat(current.stream(), previous.stream().flatMap(earlier -> earlier.checks().stream()))
+                        .map(row -> row.check().candidate().practiceId())
                         .distinct()
                         .toList());
         var ended = stopped.ofReview(workspace, review);
-        Predicate<SealedBoardResult> shown = row -> {
-            long practice = row.result().candidate().practiceId();
+        Predicate<SealedBoardCheck> shown = row -> {
+            long practice = row.check().candidate().practiceId();
             return !ended.contains(practice)
                     && places.getOrDefault(practice, FeedbackPlaces.of(FeedbackMode.OFF))
                             .allowsUnasked(FeedbackDestination.ON_WORK);
@@ -68,10 +68,10 @@ public class BoardFeedbackRead {
     }
 
     private static @Nullable PreviousBoardReview earlier(
-            Optional<PreviousBoardReview> previous, Predicate<SealedBoardResult> shown) {
+            Optional<PreviousBoardReview> previous, Predicate<SealedBoardCheck> shown) {
         if (previous.isEmpty()) return null;
-        List<SealedBoardResult> rows =
-                previous.get().results().stream().filter(shown).toList();
+        List<SealedBoardCheck> rows =
+                previous.get().checks().stream().filter(shown).toList();
         return new PreviousBoardReview(previous.get().reviewId(), rows);
     }
 }

@@ -1,0 +1,55 @@
+package de.tum.cit.aet.hephaestus.connections.inbox;
+
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
+import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Cause;
+import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Observed;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Function;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/** The verified inbox owns ordering, retries and the step receipt. A refused route rolls back its claim. */
+@lombok.RequiredArgsConstructor
+public abstract class IntegrationEvents<E> implements EventHandler {
+    private final Integration<?, ?, E, ?> integration;
+    private final Function<Event, E> decode;
+    private final TransactionTemplate transactions;
+    private final Routing routing;
+
+    public interface Routing {
+        EventRouter.Facts facts(Observed event);
+
+        void apply(EventRouter.Route route);
+    }
+
+    @Override
+    public final Answer handle(Event event, EventSteps steps) {
+        if (!integration.connect().provider().equals(event.tool())
+                || !eventName().equals(event.name()))
+            throw new IllegalArgumentException("Wrong event for this integration");
+        var receiver =
+                new Receiver(Objects.requireNonNull(event.workspaceId()), Objects.requireNonNull(event.connectionId()));
+        String id = Long.toString(ProviderEventDispatch.handledEvent().orElseThrow());
+        var listen = integration.listen();
+        List<Observation> observations = List.copyOf(listen.translate(decode.apply(event)));
+        if (observations.stream().anyMatch(value -> !listen.reports().contains(value.kind())))
+            throw new IllegalStateException("The integration reported an undeclared event");
+        boolean late = steps.isTooLateToRespond();
+        transactions.executeWithoutResult(ignored -> {
+            if (!steps.claimEvent()) return;
+            for (int index = 0; index < observations.size(); index++) {
+                var cause = new Cause(receiver, Optional.empty(), "inbox:" + id + ":" + index, event.receivedAt());
+                var observed = new Observed(cause, Optional.of(id), observations.get(index));
+                EventRouter.decide(observed, routing.facts(observed), late).forEach(routing::apply);
+            }
+        });
+        return new Answer.Done();
+    }
+}

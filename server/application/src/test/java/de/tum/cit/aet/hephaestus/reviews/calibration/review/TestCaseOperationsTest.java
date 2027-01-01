@@ -28,7 +28,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.CalibrationTrials;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedCases;
 import de.tum.cit.aet.hephaestus.reviews.runtime.TrialHistory;
 import de.tum.cit.aet.hephaestus.reviews.runtime.TrialHistory.Report;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -75,8 +75,8 @@ class TestCaseOperationsTest {
         when(practices.versions(WS, Set.of(51L))).thenReturn(Map.of(51L, PRACTICE));
         when(expectations.ofCases(eq(WS), any()))
                 .thenReturn(Map.of(
-                        FIRST, List.of(expected(FIRST, ResultOutcome.MET)),
-                        SECOND, List.of(expected(SECOND, ResultOutcome.MET))));
+                        FIRST, List.of(expected(FIRST, CheckOutcome.MET)),
+                        SECOND, List.of(expected(SECOND, CheckOutcome.MET))));
     }
 
     private void workflow(@Nullable String active, String version) {
@@ -96,7 +96,7 @@ class TestCaseOperationsTest {
                         List.of()));
     }
 
-    private static Expectation expected(UUID id, @Nullable ResultOutcome outcome) {
+    private static Expectation expected(UUID id, @Nullable CheckOutcome outcome) {
         return new Expectation(
                 new Expectations.Key(id, 5, null, null), 51, outcome, "why", "person", 1, ADMIN, Instant.EPOCH);
     }
@@ -236,7 +236,7 @@ class TestCaseOperationsTest {
                         WS,
                         ADMIN,
                         FIRST,
-                        new CalibrationDTO.ExpectationRequestDTO("51", null, ResultOutcome.MET, "why", 0)))
+                        new CalibrationDTO.ExpectationRequestDTO("51", null, CheckOutcome.MET, "why", 0)))
                 .isInstanceOf(EntityNotFoundException.class);
         verify(expectations, never()).write(anyLong(), anyLong(), any(), any());
     }
@@ -295,7 +295,7 @@ class TestCaseOperationsTest {
     @Test
     void shouldAnswerLikeAnUnknownVersionWhenThisWorkspaceDoesNotHaveTheVersion() {
         var save = new StartTrialRequestDTO("tests", "9", "99", null);
-        var answer = new CalibrationDTO.ExpectationRequestDTO("99", null, ResultOutcome.MET, "why", 0);
+        var answer = new CalibrationDTO.ExpectationRequestDTO("99", null, CheckOutcome.MET, "why", 0);
 
         assertThatThrownBy(() -> operations.saveTestCase(WS, ADMIN, save)).isInstanceOf(EntityNotFoundException.class);
         assertThatThrownBy(() -> operations.setExpectation(WS, ADMIN, FIRST, answer))
@@ -306,7 +306,7 @@ class TestCaseOperationsTest {
     @Test
     void shouldRefuseAnExpectedAnswerWhenNoTestOfTheCaseJudgedThatContribution() {
         var body = new CalibrationDTO.ExpectationRequestDTO(
-                "51", new CalibrationDTO.AboutDTO("99", "AUTHOR"), ResultOutcome.MET, "why", 0);
+                "51", new CalibrationDTO.AboutDTO("99", "AUTHOR"), CheckOutcome.MET, "why", 0);
         when(expectations.write(anyLong(), anyLong(), any(), any())).thenReturn(new Expectations.Written(false, null));
 
         assertThatThrownBy(() -> operations.setExpectation(WS, ADMIN, FIRST, body))
@@ -319,7 +319,7 @@ class TestCaseOperationsTest {
                         WS,
                         ADMIN,
                         new Expectations.Key(FIRST, 5, 99L, "AUTHOR"),
-                        new Expectations.Answer(51, ResultOutcome.MET, "why", 0));
+                        new Expectations.Answer(51, CheckOutcome.MET, "why", 0));
     }
 
     @Test

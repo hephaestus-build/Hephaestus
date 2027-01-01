@@ -236,7 +236,7 @@ void shouldBeLateAfterADay(Instant due, Instant now, boolean late) {
 [ADR 0138](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0138-domain-modules-own-rows-and-rules-and-agent-modules-host-runs.md) proposed three domain modules for mentoring.
 [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) replaced them with one closed module, Mentoring.
 The `mentoring` module owns the conversation, the feedback, the profile of the person and the rules for contact.
-It owns the door to the Mentor sessions on the workflow runtime (`mentoring.runtime`).
+It owns the door to the Personal sessions on the workflow runtime (`mentoring.runtime`).
 
 Only Operations may depend on Mentoring.
 `ModulithVerificationTest` checks every module's declaration.
@@ -600,7 +600,7 @@ These are the parts of the turn that the arrows alone do not explain:
 - **Out of scope.** This success path leaves out a stopped turn and a retry. [Conversation runtime](./unified-pi-runtime) owns them.
 
 The runtime stores the messages in its bucket. PostgreSQL has one `session` row for each store and the profile of each person.
-The same class runs the work session of an item, which decides what Hephaestus says on the item.
+The same class runs the shared session of an item, which decides what Hephaestus says on the item.
 
 [Conversation core](./conversation-core.mdx) gives the designed rules for who reads an answer and how a copy on the work is delivered.
 

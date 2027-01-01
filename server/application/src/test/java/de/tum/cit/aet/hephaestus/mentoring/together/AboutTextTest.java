@@ -135,7 +135,7 @@ class AboutTextTest extends BaseUnitTest {
     private boolean tells(String text, @Nullable Where anchor, Map<EntryKey, String> words, int... numbers) {
         var send = new ItemSends.Send(
                 "w1",
-                "work:1",
+                "shared:1",
                 Intent.Kind.TELL,
                 List.of(),
                 List.of(),

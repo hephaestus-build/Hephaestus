@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeStage;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewResultCountsDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCheckCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import java.util.HashMap;
@@ -71,7 +71,7 @@ class ReviewPracticeSummaries {
             return assignmentsByReview.getOrDefault(review.getId(), List.of());
         }
 
-        List<ReviewPracticeDTO> summaries(Review review, Function<Long, @Nullable ReviewResultCountsDTO> results) {
+        List<ReviewPracticeDTO> summaries(Review review, Function<Long, @Nullable ReviewCheckCountsDTO> checks) {
             var stored = counts.getOrDefault(review.getId(), Map.of());
             var refusals = candidateRefusals.getOrDefault(review.getId(), Map.of());
             return assigned(review).stream()
@@ -91,7 +91,7 @@ class ReviewPracticeSummaries {
                                 v == null ? null : v.number(),
                                 stage,
                                 reason,
-                                results.apply(a.getPracticeId()));
+                                checks.apply(a.getPracticeId()));
                     })
                     .toList();
         }

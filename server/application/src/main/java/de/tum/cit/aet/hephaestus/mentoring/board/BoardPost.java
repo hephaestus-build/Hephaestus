@@ -27,26 +27,26 @@ public record BoardPost(
         sources = List.copyOf(sources);
         require(!body.isBlank() && StorableText.isStorable(body), "feedback has text that is stored as it is");
         require(reviews.contains(reviewId), "feedback rests on its own review");
-        require(sources.stream().anyMatch(Source::cited), "feedback cites a result");
+        require(sources.stream().anyMatch(Source::cited), "feedback cites a check");
     }
 
-    /** The results that the feedback rests on. */
-    public List<UUID> results() {
+    /** The checks that the feedback rests on. */
+    public List<UUID> checks() {
         return sources.stream()
-                .filter(source -> source.kind() == Kind.RESULT)
+                .filter(source -> source.kind() == Kind.CHECK)
                 .map(Source::id)
                 .toList();
     }
 
-    /** @param cited whether the feedback cites the result, or only rests on the row */
+    /** @param cited whether the feedback cites the check, or only rests on the row */
     public record Source(Kind kind, UUID id, boolean cited) {
         public Source {
-            require(kind == Kind.RESULT || !cited, "feedback cites only results");
+            require(kind == Kind.CHECK || !cited, "feedback cites only checks");
         }
     }
 
     public enum Kind {
-        RESULT,
+        CHECK,
         /** A version of the board, as its sender stored it. */
         VERSION
     }

@@ -27,15 +27,15 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowPin;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowVersionService;
-import de.tum.cit.aet.hephaestus.reviews.contract.ResearchResults;
-import de.tum.cit.aet.hephaestus.reviews.contract.ResearchResults.ResultRow;
+import de.tum.cit.aet.hephaestus.reviews.contract.ResearchChecks;
+import de.tum.cit.aet.hephaestus.reviews.contract.ResearchChecks.CheckRow;
 import de.tum.cit.aet.hephaestus.reviews.contract.Reviews;
 import de.tum.cit.aet.hephaestus.reviews.contract.Reviews.ReviewRow;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipPageQuery;
@@ -66,7 +66,7 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * What the reader gets from the owners of the research rows, with their audience rules, from one state of the database. A research dataset holds no result, feedback or review of a team review, even for a
+ * What the reader gets from the owners of the research rows, with their audience rules, from one state of the database. A research dataset holds no check, feedback or review of a team review, even for a
  * consenting person (ADR 0167 decision 3). A review from before the audience columns stays in it.
  *
  * <p>What the dataset file says about practices is checked from the stored rows to the bytes of the file.
@@ -82,7 +82,7 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
     private ReviewIntegrationData data;
 
     @Autowired
-    private ResearchResults results;
+    private ResearchChecks checks;
 
     @Autowired
     private MentorFigures mentor;
@@ -136,7 +136,7 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
 
     /** The rows of the hour before and the ten minutes after now, for the people who take part. */
     private ResearchRows recentRows() {
-        return reader(results, mentor, workItems)
+        return reader(checks, mentor, workItems)
                 .read(workspace, Instant.now().minusSeconds(4200), Instant.now().plusSeconds(600))
                 .rows();
     }
@@ -146,15 +146,15 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
         var scm = course;
         var boardRows = new BoardReviewRows(jdbc);
         var at = Instant.now().minusSeconds(3600);
-        var shown = data.result(scm, ResultOutcome.NOT_MET, at);
-        var ofBoard = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, at);
+        var shown = data.check(scm, CheckOutcome.NOT_MET, at);
+        var ofBoard = data.check(data.onOtherWork(scm), CheckOutcome.NOT_MET, at);
         boardRows.asBoardReview(ofBoard.getReviewId());
         var shownFeedback = boardRows.feedback(shown.getReviewId(), shown, "ON_WORK", "DELIVERED", null, true);
 
         participates(scm.account());
         var rows = recentRows();
 
-        assertThat(rows.results()).extracting(ResultRow::id).containsExactly(shown.getId());
+        assertThat(rows.checks()).extracting(CheckRow::id).containsExactly(shown.getId());
         assertThat(rows.feedback()).extracting(FeedbackRow::id).containsExactly(shownFeedback);
         assertThat(rows.reviews()).extracting(ReviewRow::id).containsExactly(shown.getReviewId());
     }
@@ -163,28 +163,28 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
     void shouldReadTheRowsOfThePeopleWhoTakePartOnly() {
         long developer = Objects.requireNonNull(course.account().getId());
         var recently = Instant.now().minusSeconds(3600);
-        var own = data.result(course, ResultOutcome.NOT_MET, recently);
+        var own = data.check(course, CheckOutcome.NOT_MET, recently);
         var rows = new BoardReviewRows(jdbc);
         var ownFeedback = rows.feedback(own.getReviewId(), own, "ON_WORK", "DELIVERED", null, true);
-        var ofAnother = data.result(
+        var ofAnother = data.check(
                 new Scenario(
                         course.workspace(),
                         data.member(workspace),
                         course.practice(),
                         data.onOtherWork(course).item()),
-                ResultOutcome.NOT_MET,
+                CheckOutcome.NOT_MET,
                 recently);
         rows.feedback(ofAnother.getReviewId(), ofAnother, "ON_WORK", "DELIVERED", null, true);
 
         var nobody = recentRows();
-        assertThat(nobody.results()).isEmpty();
+        assertThat(nobody.checks()).isEmpty();
         assertThat(nobody.feedback()).isEmpty();
         assertThat(nobody.reviews()).isEmpty();
 
         participates(course.account());
         var read = recentRows();
-        assertThat(read.results())
-                .extracting(ResultRow::id, ResultRow::developerId)
+        assertThat(read.checks())
+                .extracting(CheckRow::id, CheckRow::developerId)
                 .containsExactly(tuple(own.getId(), developer));
         assertThat(read.feedback()).extracting(FeedbackRow::id).containsExactly(ownFeedback);
         assertThat(read.basis()).extracting(BasisRow::feedbackId).containsOnly(ownFeedback);
@@ -194,14 +194,14 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReadOneStateOfTheDatabaseFromAllOwners() {
         participates(course.account());
-        var result = data.result(course, ResultOutcome.NOT_MET, Instant.now().minusSeconds(3600));
+        var check = data.check(course, CheckOutcome.NOT_MET, Instant.now().minusSeconds(3600));
         var before =
-                new BoardReviewRows(jdbc).feedback(result.getReviewId(), result, "ON_WORK", "DELIVERED", null, true);
+                new BoardReviewRows(jdbc).feedback(check.getReviewId(), check, "ON_WORK", "DELIVERED", null, true);
         var another = new TransactionTemplate(transactions);
         another.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         // Between the answer of Reviews and the answer of the Mentor, somebody else commits a change.
-        ResearchResults changing = (workspaceId, accounts, from, to, limit) -> {
-            var found = results.read(workspaceId, accounts, from, to, limit);
+        ResearchChecks changing = (workspaceId, accounts, from, to, limit) -> {
+            var found = checks.read(workspaceId, accounts, from, to, limit);
             another.executeWithoutResult(status -> jdbc.sql(
                             "UPDATE feedback SET created_at = '2001-01-01' WHERE workspace_id = ? AND id = ?")
                     .params(workspace, before)
@@ -218,7 +218,7 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRefuseAWindowThatHoldsMoreThanAnExportMayHold() {
-        ResearchResults tooManyResults = (workspaceId, accounts, from, to, limit) -> {
+        ResearchChecks tooManyChecks = (workspaceId, accounts, from, to, limit) -> {
             assertThat(limit).isEqualTo(200_000);
             return Optional.empty();
         };
@@ -226,7 +226,7 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
         var tooMuchFeedback = mock(MentorFigures.class);
 
         for (var reader :
-                List.of(reader(tooManyResults, mentor, workItems), reader(results, tooMuchFeedback, workItems))) {
+                List.of(reader(tooManyChecks, mentor, workItems), reader(checks, tooMuchFeedback, workItems))) {
             assertThatThrownBy(() -> reader.read(workspace, at, at.plusSeconds(60)))
                     .isInstanceOfSatisfying(ResponseStatusException.class, refused -> {
                         assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
@@ -243,35 +243,35 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
         var shipped = shippedForThisWork();
         assertThat(shipped).hasSizeGreaterThanOrEqualTo(5);
         var expected = new Expected();
-        Result own = data.result(course, ResultOutcome.MET, at);
+        ReviewCheck own = data.check(course, CheckOutcome.MET, at);
         expected.other(course.practice());
         for (var entry : shipped.subList(0, 3)) {
             var unchanged = practice(entry.slug(), entry.definition(), entry.workflow());
-            data.result(with(unchanged), ResultOutcome.MET, at);
+            data.check(with(unchanged), CheckOutcome.MET, at);
             expected.unchanged(unchanged, entry);
         }
         var changed = practice(shipped.get(3).slug(), DefinitionTestFixtures.definition());
-        data.result(with(changed), ResultOutcome.NOT_MET, at);
+        data.check(with(changed), CheckOutcome.NOT_MET, at);
         expected.changed(changed, shipped.get(3).slug());
         var retired = practice("research-retired-slug", DefinitionTestFixtures.definition());
-        data.result(with(retired), ResultOutcome.MET, at);
+        data.check(with(retired), CheckOutcome.MET, at);
         expected.other(retired);
-        // The review names this practice, but it gave no result for it.
-        var withoutResult = practice(
+        // The review names this practice, but it gave no check for it.
+        var withoutCheck = practice(
                 shipped.get(4).slug(),
                 shipped.get(4).definition(),
                 shipped.get(4).workflow());
-        assign(own, withoutResult);
-        expected.unchanged(withoutResult, shipped.get(4));
-        // Nobody who takes part has a result or a review of these two.
+        assign(own, withoutCheck);
+        expected.unchanged(withoutCheck, shipped.get(4));
+        // Nobody who takes part has a check or a review of these two.
         practice(null, DefinitionTestFixtures.definition());
-        data.result(
+        data.check(
                 new Scenario(
                         course.workspace(),
                         data.member(workspace),
                         practice(null, DefinitionTestFixtures.definition()),
                         course.item()),
-                ResultOutcome.MET,
+                CheckOutcome.MET,
                 at);
 
         var item = new ResearchDataset.Item(
@@ -324,7 +324,7 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRefuseAnExportWhenAnItemIsMissing() {
         participates(course.account());
-        data.result(course, ResultOutcome.MET, at);
+        data.check(course, CheckOutcome.MET, at);
 
         assertThatThrownBy(() -> file(mock(WorkItems.class)))
                 .isInstanceOf(IllegalStateException.class)
@@ -332,12 +332,12 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
     }
 
     /** A reader for an instance that runs a research program, behind the transaction that the reader itself declares. */
-    private ResearchDatasetReader reader(ResearchResults results, MentorFigures mentor, WorkItems items) {
+    private ResearchDatasetReader reader(ResearchChecks checks, MentorFigures mentor, WorkItems items) {
         var proxy = new ProxyFactory(new ResearchDatasetReader(
                 datasetRows,
                 members,
                 ResearchConsentTestSupport.forOrganization(context, "AET"),
-                results,
+                checks,
                 mentor,
                 reviews,
                 practices,
@@ -350,7 +350,7 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
     private String file(WorkItems items) {
         var from = at.minus(1, ChronoUnit.DAYS);
         var to = at.plus(1, ChronoUnit.DAYS);
-        var snapshot = reader(results, mentor, items).read(workspace, from, to);
+        var snapshot = reader(checks, mentor, items).read(workspace, from, to);
         var assembled = ResearchDatasetAssembler.assemble(
                 snapshot, new UUID(0, 1), from, to, at.plus(30, ChronoUnit.DAYS), 1, SOURCE, keys);
         return new String(mapper.writeValueAsBytes(assembled.dataset()), StandardCharsets.UTF_8);
@@ -412,7 +412,7 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
         return Objects.requireNonNull(practice.getCurrentVersion().getId());
     }
 
-    private void assign(Result own, Practice practice) {
+    private void assign(ReviewCheck own, Practice practice) {
         jdbc.sql("INSERT INTO"
                         + " review_practice(review_id,workspace_id,practice_id,practice_version_id,status,capture_decision,method)"
                         + " SELECT review_id,workspace_id,?,?,status,capture_decision,method"

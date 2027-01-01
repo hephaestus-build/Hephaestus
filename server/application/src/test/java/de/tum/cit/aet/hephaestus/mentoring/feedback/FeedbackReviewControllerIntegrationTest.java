@@ -106,17 +106,17 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
     void shouldShowEachEdgeOfTheBasisInItsOrderWithARepeatedResult() {
         var parent = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
         summary(parent, FeedbackCopyState.POSTED);
-        var repeated = negativeResult();
-        var other = result();
-        var problem = sightings
+        var repeated = negativeCheck();
+        var other = check();
+        var problem = findings
                 .findSeen(workspace.getId(), List.of(repeated.getId()))
                 .getFirst()
-                .getProblemId();
+                .requireProblemId();
         edge(parent, repeated.getId(), null, 0);
         edge(parent, other.getId(), null, 1);
         edge(parent, repeated.getId(), problem, 2);
         detail(parent)
-                .jsonPath("$.resultCount")
+                .jsonPath("$.checkCount")
                 .isEqualTo(0)
                 .jsonPath("$.basis")
                 .isEmpty();
@@ -127,9 +127,9 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 repeated.getId().toString());
 
         detail(parent)
-                .jsonPath("$.resultCount")
+                .jsonPath("$.checkCount")
                 .isEqualTo(2)
-                .jsonPath("$.basis[*].resultId")
+                .jsonPath("$.basis[*].checkId")
                 .value(ids -> assertThat(ids)
                         .asInstanceOf(InstanceOfAssertFactories.LIST)
                         .containsExactlyElementsOf(order))
@@ -151,7 +151,7 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
     @Test
     @WithAdminUser
     void shouldReadTheChecksOfABoardReviewAsUnknown() {
-        result();
+        check();
         var rows = new BoardReviewRows(jdbcClient);
         rows.takesBoardReviews(workspace.getId(), true);
         rows.asBoardReview(reviewId);
@@ -223,7 +223,7 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .id(FeedbackIds.basis(parent.getId(), result, problem))
                 .workspaceId(workspace.getId())
                 .feedbackId(parent.getId())
-                .resultId(result)
+                .checkId(result)
                 .problemId(problem)
                 .developerId(developerId)
                 .ordinal(ordinal)

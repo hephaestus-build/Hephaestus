@@ -10,7 +10,7 @@ import org.jspecify.annotations.NullMarked;
 public record SealedRowsFixture(SealedReviewReads sealed) {
     public List<String> summaries(long workspace, long board, UUID review) {
         return sealed.forBoard(workspace, board, review).stream()
-                .map(row -> row.result().candidate().summary())
+                .map(row -> row.check().candidate().summary())
                 .toList();
     }
 }

@@ -1,0 +1,34 @@
+package de.tum.cit.aet.hephaestus.connections.integrations;
+
+import java.util.Set;
+
+/** Native SQL over the item row. The database binds the workspace separately. */
+@FunctionalInterface
+public interface AccessRule<P extends AccessRule.AccessParameters> {
+    record Reader(
+            long workspaceId,
+            long connectionId,
+            long accountId,
+            String origin,
+            ConnectionVersion version,
+            Set<String> subjects) {
+        public Reader {
+            subjects = Set.copyOf(subjects);
+        }
+    }
+
+    record Request(String purpose, Set<String> fields) {
+        public Request {
+            fields = Set.copyOf(fields);
+        }
+    }
+
+    /** The integration binds this record to one constant SQL condition for all native reads. */
+    interface AccessParameters {
+        long workspaceId();
+
+        long connectionId();
+    }
+
+    P decide(Reader reader, Request request);
+}

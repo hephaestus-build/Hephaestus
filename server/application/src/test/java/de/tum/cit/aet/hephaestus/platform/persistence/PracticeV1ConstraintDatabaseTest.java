@@ -22,7 +22,7 @@ class PracticeV1ConstraintDatabaseTest {
         var database = PracticeDatabase.withHistory("prod");
         assertThat(PracticeDatabase.column(database, """
                 SELECT pg_get_functiondef(tgfoid) FROM pg_trigger
-                WHERE tgrelid = 'public.result'::regclass AND tgname = 'result_insert'
+                WHERE tgrelid = 'public.review_check'::regclass AND tgname = 'result_insert'
                 """))
                 .singleElement()
                 .asString()
@@ -31,7 +31,7 @@ class PracticeV1ConstraintDatabaseTest {
 
     @Test
     void shouldRejectResultsOutsideThePinnedReview() {
-        var database = NativePracticeFixture.resultParent("prod");
+        var database = NativePracticeFixture.checkParent("prod");
         var insert = NativePracticeFixture.insertResult("MET", "'{}'");
         assertThatThrownBy(() -> PracticeDatabase.execute(
                         database, insert.replace("workspace_id,id,978004", "978002,id,978004")))
@@ -60,9 +60,9 @@ class PracticeV1ConstraintDatabaseTest {
     @ParameterizedTest
     @ValueSource(strings = {"prod", "dev"})
     void shouldAcceptANotMetResultOnlyWithItsProblemsAndRefuseEachChange(String context) throws Exception {
-        var database = NativePracticeFixture.resultParent(context);
+        var database = NativePracticeFixture.checkParent(context);
         assertRefused(database, NativePracticeFixture.insertResult("NOT_MET", "NULL"), "invalid problem count");
-        assertRefused(database, NativePracticeFixture.insertResult("MET", "'[]'"), "ck_result_facts_type");
+        assertRefused(database, NativePracticeFixture.insertResult("MET", "'[]'"), "ck_check_facts_type");
         assertRefused(
                 database,
                 NativePracticeFixture.insertResult("COULD_NOT_DETERMINE", "NULL"),
@@ -75,23 +75,24 @@ class PracticeV1ConstraintDatabaseTest {
         PracticeDatabase.execute(
                 database, "BEGIN; " + NativePracticeFixture.insertResult("NOT_MET", "NULL") + ";" + problem + "COMMIT");
 
-        assertRefused(database, "DELETE FROM sighting WHERE result_id='" + RESULT + "'", "invalid problem count");
-        assertRefused(database, "DELETE FROM evidence WHERE result_id='" + RESULT + "'", "incomplete problem proof");
-        assertRefused(database, "UPDATE result SET summary='Rewrite the claim' WHERE id='" + RESULT + "'", "immutable");
-        PracticeDatabase.execute(database, "UPDATE result SET replaced_at=recorded_at WHERE id='" + RESULT + "'");
-        assertRefused(database, "UPDATE result SET replaced_at=NULL WHERE id='" + RESULT + "'", "stays replaced");
-        assertRefused(database, "UPDATE sighting SET statement=NULL WHERE result_id='" + RESULT + "'", "immutable");
+        assertRefused(database, "DELETE FROM finding WHERE check_id='" + RESULT + "'", "invalid problem count");
+        assertRefused(database, "DELETE FROM evidence WHERE check_id='" + RESULT + "'", "incomplete problem proof");
+        assertRefused(database, "UPDATE review_check SET summary='Rewrite the claim' WHERE id='" + RESULT + "'", "immutable");
+        PracticeDatabase.execute(
+                database, "UPDATE review_check SET replaced_at=recorded_at WHERE id='" + RESULT + "'");
+        assertRefused(database, "UPDATE review_check SET replaced_at=NULL WHERE id='" + RESULT + "'", "stays replaced");
+        assertRefused(database, "UPDATE finding SET statement=NULL WHERE check_id='" + RESULT + "'", "immutable");
         assertRefused(database, "UPDATE problem SET key='other' WHERE id='" + PROBLEM + "'", "immutable");
-        assertRefused(database, "UPDATE evidence SET quote='Other' WHERE result_id='" + RESULT + "'", "immutable");
-        assertRefused(database, "UPDATE evidence SET path='a' WHERE result_id='" + RESULT + "'", "immutable");
-        PracticeDatabase.execute(database, "UPDATE evidence SET quote=NULL WHERE result_id='" + RESULT + "'");
-        assertRefused(database, "UPDATE evidence SET quote='Retry' WHERE result_id='" + RESULT + "'", "immutable");
+        assertRefused(database, "UPDATE evidence SET quote='Other' WHERE check_id='" + RESULT + "'", "immutable");
+        assertRefused(database, "UPDATE evidence SET path='a' WHERE check_id='" + RESULT + "'", "immutable");
+        PracticeDatabase.execute(database, "UPDATE evidence SET quote=NULL WHERE check_id='" + RESULT + "'");
+        assertRefused(database, "UPDATE evidence SET quote='Retry' WHERE check_id='" + RESULT + "'", "immutable");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"prod", "dev"})
     void shouldAcceptASearchOnlyForTheProblemItSupports(String context) throws Exception {
-        var database = NativePracticeFixture.resultParent(context);
+        var database = NativePracticeFixture.checkParent(context);
         var insert = "BEGIN; " + NativePracticeFixture.insertResult("NOT_MET", "NULL") + ";"
                 + NativePracticeFixture.insertProblem(PROBLEM, 0, "MINOR", """
                         {"type":"state","explanation":"No issue","search":{"lookedFor":"issue","boundary":"Title","consulted":["scm.issue.core"]}}\
@@ -112,7 +113,7 @@ class PracticeV1ConstraintDatabaseTest {
     @ParameterizedTest
     @ValueSource(strings = {"prod", "dev"})
     void shouldRejectCrossTenantParentsAndAnotherVersion(String context) throws Exception {
-        var database = NativePracticeFixture.resultParent(context);
+        var database = NativePracticeFixture.checkParent(context);
         assertThatThrownBy(() -> PracticeDatabase.execute(
                         database,
                         "INSERT INTO item(workspace_id,kind,parent_id,source_id) SELECT 978002,'scm.pull_request_review',item_id,42"
@@ -130,12 +131,12 @@ class PracticeV1ConstraintDatabaseTest {
 
     @Test
     void shouldRefuseASecondResultOfOneTarget() {
-        var database = NativePracticeFixture.resultParent("prod");
+        var database = NativePracticeFixture.checkParent("prod");
         var insert = NativePracticeFixture.insertResult("MET", "'{}'")
                 .replace("recorded_at)", "recorded_at,target_id)")
                 .replace("now() FROM", "now(),'00000000-0000-0000-0000-000000978041' FROM");
         PracticeDatabase.execute(database, insert);
-        assertRefused(database, insert.replace(RESULT, "00000000-0000-0000-0000-000000978022"), "uk_result_target");
+        assertRefused(database, insert.replace(RESULT, "00000000-0000-0000-0000-000000978022"), "uk_check_target");
     }
 
     @ParameterizedTest

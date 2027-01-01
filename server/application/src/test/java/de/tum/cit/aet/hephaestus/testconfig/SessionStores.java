@@ -50,10 +50,10 @@ public final class SessionStores {
         this.json = json;
         doAnswer(call -> forget(call.getArgument(2), call.getArgument(5)))
                 .when(runtime)
-                .post(eq("event"), anyLong(), startsWith("session:mentor:"), any(), any(), any());
+                .post(eq("event"), anyLong(), startsWith("session:personal:"), any(), any(), any());
         doAnswer(call -> page(call.getArgument(2), call.getArgument(5)))
                 .when(runtime)
-                .post(eq("control"), anyLong(), startsWith("session:mentor:"), any(), any(), any());
+                .post(eq("control"), anyLong(), startsWith("session:personal:"), any(), any(), any());
     }
 
     /** Gives the person a Mentor that looked at a source now, also when a restore brings an earlier one back. */
@@ -143,6 +143,6 @@ public final class SessionStores {
     }
 
     private static String address(long workspace, long account) {
-        return "mentor:" + workspace + "/" + account;
+        return "personal:" + workspace + "/" + account;
     }
 }

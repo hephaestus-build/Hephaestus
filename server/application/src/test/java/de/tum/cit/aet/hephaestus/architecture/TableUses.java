@@ -22,6 +22,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.springframework.modulith.core.ApplicationModules;
@@ -201,11 +202,17 @@ final class TableUses {
      * names a table counts as a write to it, because its contributor builds the SQL from an argument.
      */
     static Map<String, List<String>> statements(Iterable<JavaClass> classes) throws IOException {
+        return statements(classes, source -> true, SQL);
+    }
+
+    private static Map<String, List<String>> statements(
+            Iterable<JavaClass> classes, Predicate<Path> include, Pattern keyword) throws IOException {
         var statements = new TreeMap<String, List<String>>();
         for (Path root : PRODUCTION_SOURCES) {
             try (var paths = Files.walk(root)) {
                 for (Path source :
                         paths.filter(path -> path.toString().endsWith(".java")).toList()) {
+                    if (!include.test(root.relativize(source))) continue;
                     String type =
                             root.relativize(source).toString().replace('/', '.').replaceAll("\\.java$", "");
                     statements.put(
@@ -213,7 +220,8 @@ final class TableUses {
                             new ArrayList<>(
                                     SourceSql.statements(SourceSql.withoutQueryAnnotations(Files.readString(source)))
                                             .stream()
-                                            .filter(text -> SQL.matcher(text).find())
+                                            .filter(text ->
+                                                    keyword.matcher(text).find())
                                             .toList()));
                 }
             }
@@ -228,6 +236,28 @@ final class TableUses {
                     sql.add("DELETE FROM " + MOVED_STORE_TABLES.getOrDefault(store, store));
         }
         return statements;
+    }
+
+    /** A tool must not read or change credentials, even when the module that stores them is open. */
+    static Set<Use> toolCredentialUses(Iterable<JavaClass> classes) throws IOException {
+        var queries = statements(
+                classes,
+                path -> !ProviderAdapters.tool(path).isEmpty(),
+                Pattern.compile(SQL.pattern(), Pattern.CASE_INSENSITIVE));
+        var protectedTables =
+                Set.of("connection", "login_provider", "loginprovider", "jwt_signing_key", "jwtsigningkey");
+        var column = Pattern.compile(
+                "\\b(?:client_?secret|private_?key_?pem|token_?digest|credentials_?(?:encrypted|associated_?data|alg|key_?version))\\b",
+                Pattern.CASE_INSENSITIVE);
+        var refused = new HashSet<Use>();
+        queries.forEach((type, statements) -> {
+            for (String text : statements) {
+                for (Named table : tables(text, protectedTables)) refused.add(new Use(type, table.table()));
+                var columns = column.matcher(text);
+                while (columns.find()) refused.add(new Use(type, columns.group()));
+            }
+        });
+        return refused;
     }
 
     /** What the SQL of each class reads and writes, by kind. */

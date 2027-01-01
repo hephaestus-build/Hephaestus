@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeControls;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckErasureCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.work.evidence.ArtifactsRetiring;
 import java.time.Instant;
@@ -30,14 +30,14 @@ class RuntimeWithdrawalTest {
     private final ReviewTermination termination = mock(ReviewTermination.class);
     private final ConversationContextLocks context = mock(ConversationContextLocks.class);
     private final PracticesPrivacyRepository rows = mock(PracticesPrivacyRepository.class);
-    private final DerivedResultEraser results = mock(DerivedResultEraser.class);
+    private final DerivedCheckEraser checks = mock(DerivedCheckEraser.class);
     private final RuntimeControls controls = mock(RuntimeControls.class);
     private final RuntimeWithdrawal withdrawal =
-            new RuntimeWithdrawal(reviews, termination, context, rows, results, Optional.of(controls));
+            new RuntimeWithdrawal(reviews, termination, context, rows, checks, Optional.of(controls));
     private final UUID manifest = UUID.randomUUID();
     private final UUID first = new UUID(0, 1);
     private final UUID last = new UUID(-1, 1);
-    private final UUID result = UUID.randomUUID();
+    private final UUID check = UUID.randomUUID();
     private final Review active = review(first, manifest);
     private final Review other = review(last, UUID.randomUUID());
 
@@ -54,7 +54,7 @@ class RuntimeWithdrawalTest {
     private void retire(ArtifactsRetiring.Reason reason) {
         when(reviews.lockByIdAndWorkspaceId(first, 7)).thenReturn(Optional.of(active));
         when(reviews.lockByIdAndWorkspaceId(last, 7)).thenReturn(Optional.of(other));
-        when(rows.runtimeResults(7, List.of(first))).thenReturn(List.of(result));
+        when(rows.runtimeChecks(7, List.of(first))).thenReturn(List.of(check));
         withdrawal.retire(new ArtifactsRetiring(
                 7,
                 List.of(new ArtifactsRetiring.Link(last, manifest), new ArtifactsRetiring.Link(first, manifest)),
@@ -64,12 +64,12 @@ class RuntimeWithdrawalTest {
     @Test
     void shouldTakeFenceAndReviewLocksInDatabaseOrderBeforeDeletingOnlyTheWithdrawnManifest() {
         retire(ArtifactsRetiring.Reason.WITHDRAWN);
-        var order = inOrder(context, reviews, termination, results, rows);
+        var order = inOrder(context, reviews, termination, checks, rows);
         order.verify(context).exclude(List.of(7L));
         order.verify(reviews).lockByIdAndWorkspaceId(first, 7);
         order.verify(reviews).lockByIdAndWorkspaceId(last, 7);
         order.verify(termination).cancel(7, first);
-        order.verify(results).erase(7, List.of(result), ResultErasureCause.WITHDRAWAL);
+        order.verify(checks).erase(7, List.of(check), CheckErasureCause.WITHDRAWAL);
         order.verify(rows).clearRuntimeClosures(7, List.of(first));
         order.verify(rows).deleteRuntimeEvents(7, List.of(first));
         verify(termination, never()).cancel(7, last);
@@ -84,7 +84,7 @@ class RuntimeWithdrawalTest {
     void shouldKeepHistoricalResultsOnNormalExpiryAndIgnoreRepeatedRetirement() {
         retire(ArtifactsRetiring.Reason.EXPIRED);
         retire(ArtifactsRetiring.Reason.EXPIRED);
-        verifyNoInteractions(context, results);
+        verifyNoInteractions(context, checks);
         verify(rows).clearRuntimeClosures(7, List.of(first));
         verify(rows).deleteRuntimeEvents(7, List.of(first));
         verify(termination).cancel(7, first);
@@ -97,7 +97,7 @@ class RuntimeWithdrawalTest {
         assertThat(active.getRuntimePin()).isNull();
         assertThat(active.getRuntimeManifestId()).isEqualTo(manifest);
         retire(ArtifactsRetiring.Reason.WITHDRAWN);
-        verify(results).erase(7, List.of(result), ResultErasureCause.WITHDRAWAL);
+        verify(checks).erase(7, List.of(check), CheckErasureCause.WITHDRAWAL);
         assertThat(active.getRuntimeManifestId()).isNull();
     }
 
@@ -108,14 +108,14 @@ class RuntimeWithdrawalTest {
         active.setRuntimePin(null);
         when(reviews.lockByIdAndWorkspaceId(first, 7)).thenReturn(Optional.of(active));
         when(reviews.lockByIdAndWorkspaceId(last, 7)).thenReturn(Optional.of(other));
-        when(rows.historicalResults(7, first, manifest)).thenReturn(List.of(result));
+        when(rows.historicalChecks(7, first, manifest)).thenReturn(List.of(check));
         var old = List.of(
                 new ArtifactsRetiring.Link(first, manifest, true), new ArtifactsRetiring.Link(last, manifest, true));
         withdrawal.retire(new ArtifactsRetiring(7, old, ArtifactsRetiring.Reason.EXPIRED));
-        verifyNoInteractions(results);
+        verifyNoInteractions(checks);
         withdrawal.retire(new ArtifactsRetiring(7, old, ArtifactsRetiring.Reason.WITHDRAWN));
-        verify(results).erase(7, List.of(result), ResultErasureCause.WITHDRAWAL);
-        verify(rows, never()).historicalResults(7, last, manifest);
+        verify(checks).erase(7, List.of(check), CheckErasureCause.WITHDRAWAL);
+        verify(rows, never()).historicalChecks(7, last, manifest);
         assertThat(other.getRuntimePin()).isNotNull();
     }
 }

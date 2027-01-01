@@ -68,9 +68,9 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobInput;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMethodVerifier;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewModelBindingsAdapter;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultsNow;
-import de.tum.cit.aet.hephaestus.reviews.result.StoredResults;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.ChecksNow;
+import de.tum.cit.aet.hephaestus.reviews.check.StoredChecks;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRequestOutcomeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
@@ -79,7 +79,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCancellationRequested;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFreshness;
@@ -261,7 +261,7 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTest {
+class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
     @Autowired
     GitHubIssueCommentProcessor gitHubCommandComments;
 
@@ -382,19 +382,19 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     GitHubPullRequestProcessor pullRequestProcessor;
 
     @Autowired
-    ReviewIntegrationData resultData;
+    ReviewIntegrationData checkData;
 
     @Autowired
     ReviewAdmissionData admissions;
 
     @Autowired
-    ResultRepository resultRows;
+    CheckRepository checkRows;
 
     @Autowired
-    ResultsNow resultsNow;
+    ChecksNow resultsNow;
 
     @Autowired
-    StoredResults storedResults;
+    StoredChecks storedChecks;
 
     @Autowired
     ItemRepository itemRows;
@@ -743,18 +743,18 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         });
         var canonical = source.pin(item, null).version();
         assertThat(canonical).isNotEqualTo(prepared.version());
-        var incumbent = resultData.result(
-                scenario, ResultOutcome.MET, Instant.now().minusSeconds(60), Instant.now(), canonical.value());
+        var incumbent = checkData.check(
+                scenario, CheckOutcome.MET, Instant.now().minusSeconds(60), Instant.now(), canonical.value());
 
-        var receipt = admissions.admit(pending, admissions.candidate(pending, ResultOutcome.MET));
+        var receipt = admissions.admit(pending, admissions.candidate(pending, CheckOutcome.MET));
 
         assertThat(receipt).hasSize(1);
-        var historical = resultRows.findById(receipt.getFirst()).orElseThrow();
+        var historical = checkRows.findById(receipt.getFirst()).orElseThrow();
         assertThat(historical.getRevision()).isEqualTo(prepared.version().value());
         assertThat(lapsed(historical.getId())).isEqualTo(NoLongerHolds.WORK_CHANGED);
-        // The order of the reviews decides what replaces a result, not which of them read the newer work.
-        assertThat(lapsed(incumbent.getId())).isEqualTo(NoLongerHolds.NEWER_RESULT);
-        assertThat(resultRows.forDevelopersSince(
+        // The order of the reviews decides what replaces a check, not which of them read the newer work.
+        assertThat(lapsed(incumbent.getId())).isEqualTo(NoLongerHolds.NEWER_CHECK);
+        assertThat(checkRows.forDevelopersSince(
                         item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true))
                 .extracting(row -> row.id())
                 .doesNotContain(historical.getId());
@@ -790,17 +790,17 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 prepared.version().value());
         running(newer);
         var incumbent = admissions
-                .admit(newer, admissions.candidate(newer, ResultOutcome.MET))
+                .admit(newer, admissions.candidate(newer, CheckOutcome.MET))
                 .getFirst();
         jdbc.update("UPDATE " + table(type) + " SET base_sha=NULL WHERE id=?", pull.getId());
         assertThatThrownBy(() -> source.pin(item, null)).isInstanceOf(ItemCaptureException.class);
         running(older);
 
         var historical = admissions
-                .admit(older, admissions.candidate(older, ResultOutcome.MET))
+                .admit(older, admissions.candidate(older, CheckOutcome.MET))
                 .getFirst();
 
-        assertThat(lapsed(historical)).isEqualTo(NoLongerHolds.NEWER_RESULT);
+        assertThat(lapsed(historical)).isEqualTo(NoLongerHolds.NEWER_CHECK);
         assertThat(lapsed(incumbent)).isNull();
     }
 
@@ -836,8 +836,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 developer,
                 prepared.version().value());
         running(old);
-        var oldResult = admit(old);
-        assertThat(lapsed(oldResult)).isNull();
+        var oldCheck = admit(old);
+        assertThat(lapsed(oldCheck)).isNull();
 
         transactions.executeWithoutResult(ignored -> {
             var changed = pulls.findById(pull.getId()).orElseThrow();
@@ -861,25 +861,25 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(canonical.value()).isNotEqualTo(prepared.version().value());
         assertThat(canonical.baseVersion()).isEqualTo(prepared.version().baseVersion());
         assertThat(ScmVersion.reviewedHead(canonical)).isEqualTo(ScmVersion.reviewedHead(prepared.version()));
-        assertThat(lapsed(oldResult)).isEqualTo(NoLongerHolds.WORK_CHANGED);
+        assertThat(lapsed(oldCheck)).isEqualTo(NoLongerHolds.WORK_CHANGED);
         var newer = admissions.pending(scenario, Instant.now().minusSeconds(60), developer, canonical.value());
         running(newer);
-        var newerResult = admit(newer);
-        assertThat(lapsed(oldResult)).isEqualTo(NoLongerHolds.NEWER_RESULT);
+        var newerCheck = admit(newer);
+        assertThat(lapsed(oldCheck)).isEqualTo(NoLongerHolds.NEWER_CHECK);
         running(late);
-        var lateRow = resultRows.findById(admit(late)).orElseThrow();
+        var lateRow = checkRows.findById(admit(late)).orElseThrow();
         assertThat(lateRow.getRevision()).isEqualTo(prepared.version().value());
-        assertThat(lapsed(lateRow.getId())).isEqualTo(NoLongerHolds.NEWER_RESULT);
-        assertThat(lapsed(newerResult)).isNull();
+        assertThat(lapsed(lateRow.getId())).isEqualTo(NoLongerHolds.NEWER_CHECK);
+        assertThat(lapsed(newerCheck)).isNull();
     }
 
     private UUID admit(ReviewAdmissionData.Pending pending) {
         var id = admissions
-                .admit(pending, admissions.candidate(pending, ResultOutcome.NOT_MET))
+                .admit(pending, admissions.candidate(pending, CheckOutcome.NOT_MET))
                 .getFirst();
-        // Without a record of whose words the review copied, its result is no proof.
-        resultData.recordCustody(
-                resultRows.findById(id).orElseThrow(),
+        // Without a record of whose words the review copied, its check is no proof.
+        checkData.recordCustody(
+                checkRows.findById(id).orElseThrow(),
                 new HistoryCustody(true, false, List.of(), List.of(), List.of(pending.jobId())));
         return id;
     }
@@ -928,7 +928,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             Future<List<UUID>> admitted;
             if (admissionFirst) {
                 admitted = executor.submit(
-                        () -> admissions.admit(pending, admissions.candidate(pending, ResultOutcome.MET)));
+                        () -> admissions.admit(pending, admissions.candidate(pending, CheckOutcome.MET)));
                 awaitLatch(held);
                 sourceWrite = executor.submit(() -> changeNativeBody(prepared, type, false, held, release, changed));
                 awaitLatch(changed);
@@ -937,7 +937,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 awaitLatch(held);
                 admitted = executor.submit(() -> {
                     admissionStarted.countDown();
-                    return admissions.admit(pending, admissions.candidate(pending, ResultOutcome.MET));
+                    return admissions.admit(pending, admissions.candidate(pending, CheckOutcome.MET));
                 });
                 awaitLatch(admissionStarted);
             }
@@ -946,10 +946,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             sourceWrite.get(20, TimeUnit.SECONDS);
 
             assertThat(source.pin(item, null).version()).isNotEqualTo(prepared.version());
-            var historical = resultRows.findById(receipt.getFirst()).orElseThrow();
+            var historical = checkRows.findById(receipt.getFirst()).orElseThrow();
             assertThat(historical.getRevision()).isEqualTo(prepared.version().value());
             assertThat(lapsed(historical.getId())).isEqualTo(NoLongerHolds.WORK_CHANGED);
-            assertThat(resultRows.forDevelopersSince(
+            assertThat(checkRows.forDevelopersSince(
                             item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true))
                     .extracting(row -> row.id())
                     .doesNotContain(historical.getId());
@@ -992,7 +992,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         checkRuns.observe(repositoryId, settled(head, red, readAt.plusSeconds(120)), context, EventSteps.untracked());
         assertThat(checksCompleted(item)).containsExactly(prepared.version().value());
 
-        // A re-run that settles with other results is a new occasion at the same version. A later read of the same
+        // A re-run that settles with other checks is a new occasion at the same version. A later read of the same
         // runs,
         // a lagging read that still shows the earlier runs, and a read that lists them in another order are not.
         checkRuns.observe(repositoryId, settled(head, green, readAt.plusSeconds(180)), context, EventSteps.untracked());
@@ -1083,15 +1083,15 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         item.itemId()))
                 .isZero();
 
-        var receipt = admissions.admit(pending, admissions.candidate(pending, ResultOutcome.MET));
+        var receipt = admissions.admit(pending, admissions.candidate(pending, CheckOutcome.MET));
 
-        var result = resultRows.findById(receipt.getFirst()).orElseThrow();
-        assertThat(result.getRevision()).isEqualTo(prepared.version().value());
-        assertThat(lapsed(result.getId())).isEqualTo(NoLongerHolds.WORK_CHANGED);
-        assertThat(resultRows.forDevelopersSince(
+        var check = checkRows.findById(receipt.getFirst()).orElseThrow();
+        assertThat(check.getRevision()).isEqualTo(prepared.version().value());
+        assertThat(lapsed(check.getId())).isEqualTo(NoLongerHolds.WORK_CHANGED);
+        assertThat(checkRows.forDevelopersSince(
                         item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true))
                 .extracting(row -> row.id())
-                .doesNotContain(result.getId());
+                .doesNotContain(check.getId());
     }
 
     /** GitLab gives a review no words of its own: they are in the notes of its discussion. */
@@ -1102,8 +1102,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var item = prepared.item();
         var scenario = reviewScenario(prepared);
         var at = Instant.now().minusSeconds(30);
-        var current = resultData.result(
-                scenario, ResultOutcome.MET, at, at, prepared.version().value());
+        var current = checkData.check(
+                scenario, CheckOutcome.MET, at, at, prepared.version().value());
         recordSources(
                 item,
                 current.getReviewId(),
@@ -1135,9 +1135,9 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .isEqualTo(1L);
     }
 
-    private @Nullable NoLongerHolds lapsed(UUID resultId) {
-        var result = resultRows.findById(resultId).orElseThrow();
-        return resultsNow.lapsed(result.getWorkspaceId(), List.of(result)).get(resultId);
+    private @Nullable NoLongerHolds lapsed(UUID checkId) {
+        var check = checkRows.findById(checkId).orElseThrow();
+        return resultsNow.lapsed(check.getWorkspaceId(), List.of(check)).get(checkId);
     }
 
     private void recordSources(ItemRef item, UUID reviewId, long practiceId, Set<SourceKind> kinds) {
@@ -1523,7 +1523,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 Objects.requireNonNull(occasion.getEvidence()).path("record").deepCopy();
         assertThat(retainedRecord.isObject()).isTrue();
 
-        // Before admission the merged work is retitled and rewritten, and a later observation that a third person
+        // Before admission the merged work is retitled and rewritten, and a later check that a third person
         // reports stores another head and base. Neither the author nor this person merged it.
         var pusher = users.saveAndFlush(
                 TestUserFactory.createUser(nativeId(), merged.author().getLogin() + "-pusher", merged.provider()));
@@ -1829,7 +1829,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 pullRequestPayload(prepared, "b".repeat(40), Instant.now().plusSeconds(60)));
         var admitted = itemReviews(prepared).stream().map(Review::getId).toList();
         assertThat(admitted).hasSize(1);
-        // The earlier review saved its result of the practice and still runs.
+        // The earlier review saved its check of the practice and still runs.
         jdbc.update("UPDATE review_item SET state='JUDGED' WHERE review_id=?", admitted.getFirst());
         jdbc.update(
                 "UPDATE review SET checks = checks || jsonb_build_object('startedAt', now()) WHERE id=?",
@@ -2003,9 +2003,9 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             return pulls.saveAndFlush(pull).data();
         }));
         var version = source.pin(item, null).version();
-        // The practice that also reads the checks has a current result at the pushed version.
+        // The practice that also reads the checks has a current check at the pushed version.
         var at = Instant.now().minusSeconds(30);
-        var current = resultData.result(authorScenario(prepared), ResultOutcome.MET, at, at, version.value());
+        var current = checkData.check(authorScenario(prepared), CheckOutcome.MET, at, at, version.value());
         recordSources(
                 item, current.getReviewId(), current.getPracticeId(), Set.of(new SourceKind("scm.pull-request.core")));
         var read = blockFingerprintRead(item, kinds -> kinds.contains(PullRequestChecksRecord.KIND));
@@ -2014,9 +2014,9 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             var published = executor.submit(() -> transactions.executeWithoutResult(ignored ->
                     publisher.publishEvent(new ScmDomainEvent.PullRequestSynchronized(pushed, context(prepared)))));
             awaitLatch(read.reading());
-            // The read before did not judge this result, so it does not say that the practice is current.
-            resultData.result(
-                    authorScenario(prepared), ResultOutcome.MET, Instant.now(), Instant.now(), version.value());
+            // The read before did not judge this check, so it does not say that the practice is current.
+            checkData.check(
+                    authorScenario(prepared), CheckOutcome.MET, Instant.now(), Instant.now(), version.value());
             read.release().countDown();
             published.get(30, TimeUnit.SECONDS);
 
@@ -5216,7 +5216,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var intervening = source.pin(item, null).version();
         assertThat(intervening).isNotEqualTo(prepared.version());
         var at = Instant.now();
-        var current = resultData.result(scenario, ResultOutcome.MET, at, at, intervening.value());
+        var current = checkData.check(scenario, CheckOutcome.MET, at, at, intervening.value());
 
         // GitLab stores a force-pushed head before its readiness read pairs that head's diff base.
         synchronizeHead(prepared, "b".repeat(40), true);
@@ -5231,7 +5231,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 events.findById(pendingIds.getFirst()).map(OccasionHistory::of).orElseThrow();
         assertThat(pending.getState()).isEqualTo(ItemEventState.RECORDED);
         assertThat(lapsed(current.getId())).isNull();
-        assertThat(resultRows.forDevelopersSince(
+        assertThat(checkRows.forDevelopersSince(
                         item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true))
                 .extracting(row -> row.id())
                 .doesNotContain(current.getId());
@@ -5274,10 +5274,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         .count())
                 .isEqualTo(recorded + 1);
         assertThat(source.pin(item, null).version()).isEqualTo(prepared.version());
-        var retired = resultRows.findById(current.getId()).orElseThrow();
+        var retired = checkRows.findById(current.getId()).orElseThrow();
         assertThat(retired.getRevision()).isEqualTo(intervening.value());
         assertThat(lapsed(retired.getId())).isEqualTo(NoLongerHolds.WORK_CHANGED);
-        assertThat(resultRows.forDevelopersSince(
+        assertThat(checkRows.forDevelopersSince(
                         item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true))
                 .extracting(row -> row.id())
                 .doesNotContain(current.getId());
@@ -5700,7 +5700,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 ? "gitlab.connected_project"
                 : "github.connected_repository";
         jdbc.update(
-                "UPDATE " + connected + " SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
+                "UPDATE " + connected + " SET repository_visibility_confirmed_at=now(), public_check_at=now(), "
                         + WorkspaceTestFixtures.withCurrentAccess(connected)
                         + " WHERE workspace_id=? AND connection_id=?",
                 item.workspaceId(),
@@ -5873,7 +5873,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     "gid://gitlab/Discussion/abc123",
                     position,
                     null);
-            var result = context.getBean(GitLabNoteProcessor.class)
+            var check = context.getBean(GitLabNoteProcessor.class)
                     .storeRead(
                             note,
                             change,
@@ -5889,11 +5889,11 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                                             prepared.item().workspaceId(), change.getProject())
                                     .event(),
                             read);
-            assertThat(result.note()).isNotNull();
+            assertThat(check.note()).isNotNull();
         });
     }
 
-    /** The commands that started no review, as news for the work session. */
+    /** The commands that started no review, as news for the shared session. */
     private static int refusedCommands(Prepared prepared) {
         return Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
                 .queryForObject(
@@ -6403,14 +6403,14 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var first = reviews.findByWorkspaceIdAndEventId(
                         workspace, event(prepared).getId())
                 .orElseThrow();
-        storedResults.store(
+        storedChecks.store(
                 workspace,
                 first.getId(),
                 prepared.item().kind().value(),
                 ReviewIntegrationData.answer(
                         authorScenario(prepared),
                         prepared.version().value(),
-                        ResultOutcome.MET,
+                        CheckOutcome.MET,
                         About.WORK,
                         WorkflowFacts.empty()),
                 null,
@@ -6422,7 +6422,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(checks.getState()).isEqualTo(ItemEventState.WITHHELD);
         assertThat(checks.getReason()).isEqualTo(ReviewRequestReason.ALREADY_CURRENT);
 
-        // Ready is a milestone: it measures the practice again although its result is current.
+        // Ready is a milestone: it measures the practice again although its check is current.
         deliver(prepared, "ready_for_review", pullRequestPayload(prepared, "b".repeat(40), Instant.now()));
         var ready = occasion(prepared, ScmItemEvents.PULL_REQUEST_READY);
         assertThat(ready.getState()).isEqualTo(ItemEventState.STARTED);
@@ -7612,7 +7612,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         }
 
         @Test
-        void shouldAddNoPushWhenTheWebhooksOfTwoPushesArriveAfterASyncSawOnlyTheirResult() {
+        void shouldAddNoPushWhenTheWebhooksOfTwoPushesArriveAfterASyncSawOnlyTheirCheck() {
             var name = ScmItemEvents.PULL_REQUEST_SYNCHRONIZED;
             var known = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(name));
             var start = Found.open(ago(Duration.ofDays(90)));

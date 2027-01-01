@@ -87,7 +87,7 @@ class ReviewGateIntegrationTest extends BaseIntegrationTest {
     PracticeRepository practices;
 
     @Test
-    void storedOffModeStillAllowsAResultReview() {
+    void storedOffModeStillAllowsACheckReview() {
         scenario.practice().setFeedbackMode(FeedbackMode.OFF);
         practices.saveAndFlush(scenario.practice());
         assertThat(gate.evaluate(

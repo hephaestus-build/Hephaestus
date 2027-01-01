@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Moment } from "./moments.ts";
 import { id, pin } from "./schema.ts";
 import { type Host, policy, sha } from "./transport.ts";
 
@@ -15,7 +16,7 @@ export const selector = z.strictObject({
 		.min(1)
 		.max(30 * 24 * 60 * 60 * 1000),
 });
-export type Subscription = z.infer<typeof selector> & { until: number };
+export type Subscription = z.infer<typeof selector> & Moment;
 export type Signal = z.infer<typeof event> & { thread?: string; author?: string };
 export function matches(s: Signal, w: Subscription) {
 	if (Date.parse(s.cause.at) > w.until) {
@@ -29,34 +30,45 @@ export function matches(s: Signal, w: Subscription) {
 export async function wait(
 	host: Host,
 	path: string[],
+	cause: string,
+	at: string,
 	request: z.infer<typeof selector>,
 	record: (until: string) => Promise<void>,
 ) {
-	const type = await sha(JSON.stringify(path));
+	const type = await sha(JSON.stringify([host.binding.workspace, host.binding.run, cause, path]));
 	const until = await host.step.do(
 		`due-${type}`,
 		policy,
-		async () => Date.now() + request.withinMs,
+		async () => Date.parse(at) + request.withinMs,
 	);
 	const existing = await host.step.do(`watch-${type}`, policy, async () =>
-		event.shape.event.nullable().parse(await host.registry.watch(type, { ...request, until })),
+		event.shape.event.nullable().parse(
+			await host.registry.watch({
+				...request,
+				workspace: host.binding.workspace,
+				run: host.binding.run,
+				cause,
+				step: type,
+				until,
+			}),
+		),
 	);
-	if (existing) {
-		return existing;
-	}
+	if (existing) return existing;
 	await record(new Date(until).toISOString());
-	try {
-		const wake = await host.step.waitForEvent(`wait-${type}`, {
-			type,
-			timeout: Math.max(1, until - Date.now()),
-		});
-		await host.active();
-		return event.shape.event.parse(wake.payload);
-	} catch (error) {
-		if (error instanceof Error && error.name === "WorkflowTimeoutError") {
-			await host.registry.unwatch(type);
-			return { kind: "timeout" };
+	// Only the registry chooses the winner. Engine timeouts renew the listener after an outage.
+	for (let attempt = 0; ; attempt++) {
+		try {
+			const wake = await host.step.waitForEvent(`wait-${type}-${attempt}`, {
+				type,
+				timeout: "1 day",
+			});
+			await host.active();
+			return z
+				.union([event.shape.event, z.strictObject({ kind: z.literal("timeout") })])
+				.parse(wake.payload);
+		} catch (error) {
+			if (!(error instanceof Error && error.name === "WorkflowTimeoutError")) throw error;
+			await host.active();
 		}
-		throw error;
 	}
 }

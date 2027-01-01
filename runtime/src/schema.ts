@@ -9,16 +9,16 @@ export const id = z
 	.regex(/^[^\p{Cc}]+$/u);
 const text = z.string().min(1).max(65_536);
 // RuntimeProtocol measures Java strings in UTF-16 units. Preserve the original quotation.
-const resultText = (limit: number) =>
+const checkText = (limit: number) =>
 	z
 		.string()
 		.min(1)
 		.max(limit)
 		.refine((s) => s.trim() !== "" && !s.includes("\0") && s.isWellFormed());
-const detail = resultText(4096);
-// The summary columns of a result and of a problem hold 255 characters.
-const summary = resultText(255);
-const statement = resultText(4000);
+const detail = checkText(4096);
+// The summary columns of a check and of a finding hold 255 characters.
+const summary = checkText(255);
+const statement = checkText(4000);
 const natural = z.int().nonnegative();
 const line = z.int().positive();
 const scope = z.enum([
@@ -246,7 +246,7 @@ const severity = {
 	known: id.optional(),
 	key: id.optional(),
 };
-const problem = z.union([
+const finding = z.union([
 	observed.extend(severity),
 	missing.extend({ ...severity, quotes: z.array(quote) }),
 ]);
@@ -255,13 +255,13 @@ export const answer = z.discriminatedUnion("kind", [
 	z.object({ kind: z.literal("partial"), missing: z.tuple([omission], omission) }),
 	z.object({ kind: z.literal("checked"), reason: detail, evidence }),
 	z.object({
-		kind: z.literal("result"),
+		kind: z.literal("check"),
 		judgment: z.discriminatedUnion("outcome", [
 			z.object({ outcome: z.literal("MET"), summary, evidence, example: quote.optional() }),
 			z.object({
 				outcome: z.literal("NOT_MET"),
 				summary,
-				problems: z.tuple([problem], problem),
+				findings: z.tuple([finding], finding),
 			}),
 			z.object({ outcome: z.literal("DOES_NOT_APPLY"), summary, evidence }),
 			z.object({
@@ -319,7 +319,7 @@ function correlated(value: unknown): value is Answer {
 		return true;
 	}
 	const j = a.kind === "checked" ? a : a.judgment;
-	const claims = "problems" in j ? j.problems : j.evidence;
+	const claims = "findings" in j ? j.findings : j.evidence;
 	return claims.every((c) => c.kind === "observed" || c.scope === c.search.scope);
 }
 export function parseAnswer(value: unknown) {
@@ -375,8 +375,8 @@ function claimsOf(value: unknown) {
 		return { top: top.data, holder: top.data, key: "evidence", path: "" } as const;
 	}
 	const judgment = loose.safeParse(top.data.judgment);
-	if (top.data.kind === "result" && judgment.success) {
-		const key = judgment.data.outcome === "NOT_MET" ? "problems" : "evidence";
+	if (top.data.kind === "check" && judgment.success) {
+		const key = judgment.data.outcome === "NOT_MET" ? "findings" : "evidence";
 		return { top: top.data, holder: judgment.data, key, path: "judgment." } as const;
 	}
 }
@@ -396,7 +396,7 @@ export function assess(
 		const kept: unknown[] = [];
 		for (const [i, item] of items.entries()) {
 			const field = `${at.path}${at.key}.${i}`;
-			const parsed = (at.key === "problems" ? problem : claim).safeParse(item);
+			const parsed = (at.key === "findings" ? finding : claim).safeParse(item);
 			if (!parsed.success) {
 				faults.push(...parsed.error.issues.flatMap((issue) => faultsOf(issue, field)));
 			} else if (parsed.data.kind === "missing" && !proven(parsed.data, reads)) {
@@ -481,11 +481,11 @@ export function admission(
 			review: z.literal(review),
 			run: z.literal(run),
 			target: z.literal(targetId),
-			kind: z.enum(["checked", "partial", "result", "unchecked"]),
+			kind: z.enum(["checked", "partial", "check", "unchecked"]),
 			id: id.optional(),
 			readers: z.never().optional(),
 		})
-		.refine((value) => (value.kind === "result") === (value.id !== undefined));
+		.refine((value) => (value.kind === "check") === (value.id !== undefined));
 	return z.strictObject({ kind: z.literal("official"), closure: result });
 }
 

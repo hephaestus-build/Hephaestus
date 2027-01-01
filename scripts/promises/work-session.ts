@@ -16,7 +16,7 @@ const { HEPHAESTUS_RUNTIME_PORT: PORT = "8098", HEPHAESTUS_RUNTIME_TOKEN: TOKEN 
 /** The session of the work says `text` there. It fails when the server refuses. */
 export async function say(comment: PlannedComment, text: string): Promise<void> {
 	const { workspaceId, itemId, problemId, accountId } = comment;
-	const address = `work:${itemId}`;
+	const address = `shared:${itemId}`;
 	const entry = `${problemId}|${accountId}|work`;
 	const decided = async (): Promise<true | undefined> => {
 		// The session decides on what it read last, and the server refuses a decision on older news.

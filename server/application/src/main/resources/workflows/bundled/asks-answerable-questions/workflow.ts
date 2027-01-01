@@ -4,7 +4,7 @@ import {
 	judge,
 	parallel,
 	perPerson,
-	result,
+	reviewCheck,
 	work,
 	z,
 	type Workflow,
@@ -61,7 +61,7 @@ export default (async ({ practices }) => {
 		return agent(
 			`${judge(practice, person)}\nUse by to identify the person. Read the turns in order. When the data are excerpts, read the whole thread before you conclude that context is missing. Quote this person’s question first. If you give an example, quote this person’s own turn. Other turns can supply context.`,
 			{
-				schema: result,
+				schema: reviewCheck,
 				data: { excerpts: parts.length > 1, turns },
 				check(answer) {
 					if (answer.outcome !== "NOT_MET" && answer.outcome !== "MET") {
@@ -76,7 +76,7 @@ export default (async ({ practices }) => {
 					}
 					const first =
 						answer.outcome === "NOT_MET"
-							? answer.problems.map(({ evidence }) => evidence[0])
+							? answer.findings.map(({ evidence }) => evidence[0])
 							: [answer.evidence?.[0]];
 					return first.some((place) => !place || !own.has(place.path))
 						? "Quote the question from this person’s own turn first."

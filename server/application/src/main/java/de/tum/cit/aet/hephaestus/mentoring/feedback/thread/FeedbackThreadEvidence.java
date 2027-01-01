@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.feedback.thread;
 
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.result.ThreadEvidence;
+import de.tum.cit.aet.hephaestus.reviews.check.ThreadEvidence;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemState;
 import java.util.ArrayList;
@@ -22,15 +22,15 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 class FeedbackThreadEvidence {
     private final FeedbackReviews reviews;
-    private final ThreadEvidence results;
+    private final ThreadEvidence checks;
     private final ObjectMapper mapper;
 
-    /** Whether every cited problem is gone, and the results that decided it. */
+    /** Whether every cited problem is gone, and the checks that decided it. */
     record Standing(boolean allGone, Set<UUID> deciding) {}
 
     /**
      * The problems that the note of one copy cites, from the composition support its revision was prepared with. Empty
-     * when the support is missing or rests on a result without a problem: such a note never resolves.
+     * when the support is missing or rests on a check without a problem: such a note never resolves.
      */
     List<UUID> cited(long workspaceId, UUID reviewId, UUID feedbackId, int position) {
         var node = reviews.trace(workspaceId, reviewId)
@@ -60,12 +60,12 @@ class FeedbackThreadEvidence {
 
     Standing standing(long workspaceId, List<UUID> cited) {
         if (cited.isEmpty()) return new Standing(false, Set.of());
-        var rows = results.standing(workspaceId, cited);
+        var rows = checks.standing(workspaceId, cited);
         var deciding = new HashSet<UUID>();
         var gone = new HashSet<UUID>();
         boolean present = false;
         for (var row : rows) {
-            deciding.add(row.resultId());
+            deciding.add(row.checkId());
             if (row.state() == ProblemState.OPEN) present = true;
             else gone.add(row.problemId());
         }

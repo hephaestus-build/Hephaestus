@@ -6,13 +6,13 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewBoundFeedbackDTO;
 import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.model.Sighting;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.model.Finding;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRecords;
-import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery;
-import de.tum.cit.aet.hephaestus.reviews.result.dto.ProblemSummaryDTO;
+import de.tum.cit.aet.hephaestus.reviews.problem.FindingRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckViewQuery;
+import de.tum.cit.aet.hephaestus.reviews.check.dto.ProblemSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
@@ -48,13 +48,13 @@ public class ReviewLineageService {
     private static final int LIMIT = 100;
     private final ReviewRepository reviews;
     private final WorkReadAccess access;
-    private final ResultRepository results;
-    private final SightingRepository sightings;
+    private final CheckRepository checks;
+    private final FindingRepository findings;
     private final ProblemRecords problemRecords;
     private final ReviewLineageRepository lineage;
     private final ReviewSummaryQueryService reviewQuery;
-    private final ResultViewQuery views;
-    private final ReviewResultQueryService resultQuery;
+    private final CheckViewQuery views;
+    private final ReviewCheckQueryService checkQuery;
     private final ProductReferenceQuery references;
     private final EvidenceAuthorization authorization;
 
@@ -63,17 +63,17 @@ public class ReviewLineageService {
         var kind = filter.kind();
         var itemId = filter.itemId();
         var reviewId = filter.reviewId();
-        var resultId = filter.resultId();
+        var checkId = filter.checkId();
         var problemId = filter.problemId();
         var feedbackId = filter.feedbackId();
-        if (Stream.of(itemId, reviewId, resultId, problemId, feedbackId)
+        if (Stream.of(itemId, reviewId, checkId, problemId, feedbackId)
                         .filter(Objects::nonNull)
                         .count()
                 != 1) throw new InvalidInputException("Select exactly one lineage record.");
         Object root = switch (kind) {
             case ITEM -> itemId;
             case REVIEW -> reviewId;
-            case RESULT -> resultId;
+            case CHECK -> checkId;
             case PROBLEM -> problemId;
             case FEEDBACK -> feedbackId;
         };
@@ -81,7 +81,7 @@ public class ReviewLineageService {
         var nodes = new LinkedHashMap<String, ReviewLineageNodeDTO>();
         var edges = new ArrayList<ReviewLineageEdgeDTO>();
         var reviewIds = new LinkedHashSet<UUID>();
-        var resultIds = new LinkedHashSet<UUID>();
+        var checkIds = new LinkedHashSet<UUID>();
         var feedbackIds = new LinkedHashSet<UUID>();
         // A board review reads as unknown (ADR 0167 decision 3).
         if (kind == LineageKind.ITEM) {
@@ -99,29 +99,28 @@ public class ReviewLineageService {
         if (kind == LineageKind.REVIEW) {
             reviewIds.add(Objects.requireNonNull(reviewId));
             var review = reviewQuery.require(ws, reviewId);
-            // A trial writes no result, so only an item or a review id leads to one.
+            // A trial writes no check, so only an item or a review id leads to one.
             if (!staffLineage(review, readerAccountId))
                 throw new EntityNotFoundException("Review", reviewId.toString());
         }
         if (kind == LineageKind.PROBLEM) {
-            // A problem has one id in each result that saw it, so it leads to each of them that Practice reviews show.
-            var saw = sightings.findByWorkspaceIdAndProblemIdIn(ws, List.of(Objects.requireNonNull(problemId))).stream()
-                    .filter(Sighting::isSeen)
-                    .map(Sighting::getResultId)
+            // A problem has one id in each check that saw it, so it leads to each of them that Practice reviews show.
+            var saw = findings.findByWorkspaceIdAndProblemIdIn(ws, List.of(Objects.requireNonNull(problemId))).stream()
+                    .map(Finding::getCheckId)
                     .toArray(UUID[]::new);
-            results.findIdsForStaff(ws, saw).stream().limit(LIMIT).forEach(resultIds::add);
-            if (resultIds.isEmpty()) throw missing(root);
+            checks.findIdsForStaff(ws, saw).stream().limit(LIMIT).forEach(checkIds::add);
+            if (checkIds.isEmpty()) throw missing(root);
         }
-        if (kind == LineageKind.RESULT) resultIds.add(Objects.requireNonNull(resultId));
+        if (kind == LineageKind.CHECK) checkIds.add(Objects.requireNonNull(checkId));
         if (kind == LineageKind.FEEDBACK) {
             var id = Objects.requireNonNull(feedbackId);
             feedbackIds.add(id);
             if (lineage.findFeedback(ws, feedbackIds).isEmpty()) throw missing(id);
-            lineage.findBindings(ws, feedbackIds).forEach(row -> resultIds.add(row.getResultId()));
+            lineage.findBindings(ws, feedbackIds).forEach(row -> checkIds.add(row.getCheckId()));
         }
-        for (var id : List.copyOf(resultIds)) {
-            var result = results.findForStaff(id, ws).orElseThrow(() -> missing(root));
-            reviewIds.add(result.getReviewId());
+        for (var id : List.copyOf(checkIds)) {
+            var check = checks.findForStaff(id, ws).orElseThrow(() -> missing(root));
+            reviewIds.add(check.getReviewId());
         }
         var refs = reviewQuery.refs(
                 ws, reviewIds.stream().map(id -> reviewQuery.require(ws, id)).toList(), false);
@@ -133,37 +132,37 @@ public class ReviewLineageService {
             nodes.put(
                     reviewKey, new ReviewLineageNodeDTO(reviewKey, LineageKind.REVIEW, null, review, null, null, null));
             edges.add(new ReviewLineageEdgeDTO(itemKey, reviewKey, "REVIEWED_BY"));
-            resultIds.addAll(lineage.findResultsOfReview(ws, id, LIMIT));
+            checkIds.addAll(lineage.findResultsOfReview(ws, id, LIMIT));
             lineage.findFeedbackIdsOfReview(ws, id).stream().limit(LIMIT).forEach(feedbackIds::add);
         }
-        // The read has no order, so the graph lists the results in the order it reached them.
-        var byId = results.findByWorkspaceIdAndIdIn(ws, resultIds).stream()
-                .collect(Collectors.toMap(Result::getId, Function.identity()));
-        var rows = resultIds.stream().map(byId::get).filter(Objects::nonNull).toList();
-        var facts = rows.stream().map(Result::facts).toList();
+        // The read has no order, so the graph lists the checks in the order it reached them.
+        var byId = checks.findByWorkspaceIdAndIdIn(ws, checkIds).stream()
+                .collect(Collectors.toMap(ReviewCheck::getId, Function.identity()));
+        var rows = checkIds.stream().map(byId::get).filter(Objects::nonNull).toList();
+        var facts = rows.stream().map(ReviewCheck::facts).toList();
         var permitted = authorization.permitsAll(ws, facts, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW);
-        var severities = problemRecords.worstSeen(ws, resultIds);
-        var seen = resultIds.isEmpty()
-                ? Map.<UUID, List<Sighting>>of()
-                : sightings.findSeen(ws, resultIds).stream().collect(Collectors.groupingBy(Sighting::getResultId));
+        var severities = problemRecords.worstSeen(ws, checkIds);
+        var seen = checkIds.isEmpty()
+                ? Map.<UUID, List<Finding>>of()
+                : findings.findSeen(ws, checkIds).stream().collect(Collectors.groupingBy(Finding::getCheckId));
         for (var v : views.operatorViews(ws, facts)) {
-            var r = v.result();
-            var resultKey = key(LineageKind.RESULT, r.id());
+            var r = v.check();
+            var checkKey = key(LineageKind.CHECK, r.id());
             nodes.put(
-                    resultKey,
+                    checkKey,
                     new ReviewLineageNodeDTO(
-                            resultKey,
-                            LineageKind.RESULT,
+                            checkKey,
+                            LineageKind.CHECK,
                             null,
                             null,
-                            resultQuery.bound(v, permitted.contains(r.id()), severities.get(r.id())),
+                            checkQuery.bound(v, permitted.contains(r.id()), severities.get(r.id())),
                             null,
                             null));
-            edges.add(new ReviewLineageEdgeDTO(key(LineageKind.REVIEW, r.reviewId()), resultKey, "RECORDED"));
+            edges.add(new ReviewLineageEdgeDTO(key(LineageKind.REVIEW, r.reviewId()), checkKey, "RECORDED"));
             for (var child :
                     seen.getOrDefault(r.id(), List.of()).stream().limit(LIMIT).toList()) {
-                var childKey = key(LineageKind.PROBLEM, child.getProblemId());
-                // Each result that saw the problem leads to the same node. It shows the words of the first one reached.
+                var childKey = key(LineageKind.PROBLEM, child.requireProblemId());
+                // Each check that saw the problem leads to the same node. It shows the words of the first one reached.
                 nodes.putIfAbsent(
                         childKey,
                         new ReviewLineageNodeDTO(
@@ -173,14 +172,14 @@ public class ReviewLineageService {
                                 null,
                                 null,
                                 new ProblemSummaryDTO(
-                                        child.getProblemId(),
+                                        child.requireProblemId(),
                                         Objects.requireNonNull(child.getSeverity()),
                                         permitted.contains(r.id())
                                                 ? Objects.requireNonNullElse(
                                                         child.getStatement(), EvidenceVersion.CLEARED_SUMMARY)
                                                 : "Evidence hidden"),
                                 null));
-                edges.add(new ReviewLineageEdgeDTO(resultKey, childKey, "RECORDS"));
+                edges.add(new ReviewLineageEdgeDTO(checkKey, childKey, "RECORDS"));
             }
         }
         for (var f : lineage.findFeedback(ws, feedbackIds)) {
@@ -204,7 +203,7 @@ public class ReviewLineageService {
         if (!feedbackIds.isEmpty())
             lineage.findBindings(ws, feedbackIds).forEach(row -> {
                 var feedbackKey = key(LineageKind.FEEDBACK, row.getFeedbackId());
-                edges.add(new ReviewLineageEdgeDTO(key(LineageKind.RESULT, row.getResultId()), feedbackKey, "BASIS"));
+                edges.add(new ReviewLineageEdgeDTO(key(LineageKind.CHECK, row.getCheckId()), feedbackKey, "BASIS"));
                 var boundProblemId = row.getProblemId();
                 if (boundProblemId != null)
                     edges.add(new ReviewLineageEdgeDTO(key(LineageKind.PROBLEM, boundProblemId), feedbackKey, "BASIS"));

@@ -2,7 +2,7 @@ import {
 	agent,
 	judge,
 	perPerson,
-	result,
+	reviewCheck,
 	work,
 	type Person,
 	type Practice,
@@ -24,7 +24,7 @@ Identify each substantive reviewer request, then trace replies, thread resolutio
 		{
 			data,
 			label: person?.name,
-			schema: result,
+			schema: reviewCheck,
 		},
 	);
 }

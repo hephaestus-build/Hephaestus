@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.export.ExportGenerationWorker;
 import de.tum.cit.aet.hephaestus.accounts.privacy.ExportRunner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.HoldsWorkspaceRows;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.IntegrationTables;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
@@ -29,7 +30,8 @@ class DataOwnerArchitectureTest extends HephaestusArchitectureTest {
                         .map(Enum::name)
                         .toList());
         var catalogs = classes.stream()
-                .filter(type -> type.isAnnotatedWith(PersonDataStores.class))
+                .filter(type -> type.isAnnotatedWith(PersonDataStores.class)
+                        || (type.isAssignableTo(IntegrationTables.class) && !type.isInterface()))
                 .toList();
         assertThat(owners.stream()
                         .flatMap(type -> type.getConstructors().stream())

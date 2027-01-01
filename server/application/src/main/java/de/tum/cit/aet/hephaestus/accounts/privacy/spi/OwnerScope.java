@@ -42,6 +42,7 @@ public class OwnerScope {
     private void bindWorkspace(long workspace) {
         String scope = jdbc.queryForObject("""
             SELECT CASE WHEN public.current_owner_account() IS NULL AND public.current_owner_board() IS NULL
+                            AND NULLIF(pg_catalog.current_setting('hephaestus.owner_person', true), '') IS NULL
                             AND COALESCE(NULLIF(pg_catalog.current_setting('hephaestus.owner_slack_users', true), ''), '[]') = '[]'
                             AND COALESCE(public.current_owner_workspace(), ?) = ?
                         THEN pg_catalog.set_config('hephaestus.owner_workspace', ?::text, true) END
@@ -97,6 +98,7 @@ public class OwnerScope {
         requireTransaction();
         String scope = jdbc.queryForObject("""
             SELECT CASE WHEN public.current_owner_account() IS NULL
+                            AND NULLIF(pg_catalog.current_setting('hephaestus.owner_person', true), '') IS NULL
                             AND COALESCE(NULLIF(pg_catalog.current_setting('hephaestus.owner_slack_users', true), ''), '[]') = '[]'
                             AND COALESCE(public.current_owner_workspace(), ?) = ?
                             AND (public.current_owner_workspace() IS NULL OR public.current_owner_board() IS NOT NULL)
@@ -120,12 +122,21 @@ public class OwnerScope {
         String scope = jdbc.queryForObject(
                 """
                 SELECT CASE WHEN public.current_owner_workspace() IS NULL AND public.current_owner_board() IS NULL
-                    THEN pg_catalog.set_config('hephaestus.owner_slack_users', COALESCE((
+                    AND public.current_owner_account() IS NOT DISTINCT FROM ?::bigint
+                    THEN pg_catalog.set_config('hephaestus.owner_person', jsonb_build_object(
+                        'account', public.current_owner_account(), 'identities', COALESCE((
+                            SELECT jsonb_agg(to_jsonb(i)) FROM unnest(?::bigint[], ?::text[], ?::text[]) i(provider, subject, team)
+                        ), '[]'))::text, true)
+                    || pg_catalog.set_config('hephaestus.owner_slack_users', COALESCE((
                         SELECT jsonb_agg(DISTINCT jsonb_build_object('team', i.team, 'user', i.subject))::text
                         FROM unnest(?::text[], ?::text[]) i(subject, team)
                         WHERE i.team IS NOT NULL), '[]'), true) END
                 """,
                 String.class,
+                account,
+                identities.stream().map(PersonIdentity::providerId).toArray(Long[]::new),
+                identities.stream().map(PersonIdentity::subject).toArray(String[]::new),
+                identities.stream().map(PersonIdentity::teamId).toArray(String[]::new),
                 identities.stream().map(PersonIdentity::subject).toArray(String[]::new),
                 identities.stream().map(PersonIdentity::teamId).toArray(String[]::new));
         if (scope == null) {

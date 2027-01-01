@@ -80,7 +80,7 @@ class ResearchDisclosureRecorder {
      * write and purge locks them, so a withdrawal either committed before this read and refuses the
      * release, or waits until the receipt has committed and becomes a downstream removal. Each
      * participant's current grant must be the very decision the snapshot read, not merely another yes. Only participants
-     * with their own result or feedback enter the file.
+     * with their own check or feedback enter the file.
      *
      * <p>The participants are then counted under the same locks, so the floor (ADR 0141 decision 2) holds for the
      * dataset that is released: a withdrawal that commits first refuses the release.
@@ -118,7 +118,7 @@ class ResearchDisclosureRecorder {
                 .createdAt(now)
                 .contentSha256(release.contentSha256())
                 .participantCount(release.receiptCounts().participants())
-                .resultCount(release.receiptCounts().results())
+                .checkCount(release.receiptCounts().checks())
                 .problemCount(release.receiptCounts().problems())
                 .feedbackCount(release.receiptCounts().feedback())
                 .feedbackExcludedCount(release.receiptCounts().feedbackExcluded())

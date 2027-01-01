@@ -66,8 +66,8 @@ class FeedbackCopyCleanupCustodyTest {
         "0198c0de-0000-7000-8000-000000000002:RETRACT, UNCERTAIN",
         "0198c0de-0000-7000-8000-000000000002:READBACK, UNCERTAIN",
         "3:POST, UNCERTAIN",
-        "work:7:3:github:5:w2:POST, UNCERTAIN",
-        "work:7:3:github:5:w2:EDIT, UNCERTAIN",
+        "shared:7:3:github:5:w2:POST, UNCERTAIN",
+        "shared:7:3:github:5:w2:EDIT, UNCERTAIN",
     })
     void shouldKeepWaitingForEveryOtherSend(String key, ActionState state) {
         newest(key, state);

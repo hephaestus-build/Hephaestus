@@ -173,7 +173,7 @@ Thus, a test stays valid when a module of the server is written again.
 | `own-data.ts` | Gets what the server holds about a person, deletes their account, and waits until no table has a text. |
 | `gitlab-events.ts` | Sends events as GitLab does, to the webhook that the server registered. |
 | `state.ts`   | The only SQL. It writes what no request can prepare, such as the output of a finished review, and it searches the database for a text. A rewrite of the server replaces only this file and `work-session.ts`. |
-| `work-session.ts` | Sends the decision of a work session to say a comment, as the runtime sends it. A model takes that decision, and no model answers here. |
+| `work-session.ts` | Sends the decision of a shared session to say a comment, as the runtime sends it. A model takes that decision, and no model answers here. |
 | `restarts/`  | The one test that stops the server and restores its database. It has a server of its own. |
 
 The job **Browser tests / Extension** runs them after the extension's tests, on the same packaged server.

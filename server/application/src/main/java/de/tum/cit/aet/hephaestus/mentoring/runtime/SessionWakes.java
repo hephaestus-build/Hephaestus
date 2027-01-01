@@ -80,9 +80,9 @@ public class SessionWakes {
     }
 
     private static @Nullable Long person(long workspace, String session) {
-        String mentor = "mentor:" + workspace + "/";
+        String mentor = "personal:" + workspace + "/";
         if (session.startsWith(mentor)) return Long.valueOf(session.substring(mentor.length()));
-        if (session.startsWith("work:")) return null;
+        if (session.startsWith("shared:")) return null;
         throw new IllegalArgumentException("Not a session of this workspace");
     }
 }

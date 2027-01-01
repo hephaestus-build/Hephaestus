@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class PracticeDefinitionValidator {
-    private static final Pattern RESULT_WORD =
+    private static final Pattern CHECK_WORD =
             Pattern.compile("\\b(?:MET|NOT_MET|DOES_NOT_APPLY|COULD_NOT_DETERMINE)\\b");
     /** A stored version from before workflows may still hold a script. No new version gets one. */
     static final String SCRIPT_REFUSED =
@@ -117,7 +117,7 @@ public class PracticeDefinitionValidator {
     }
 
     private static void guidance(@Nullable String value) {
-        if (value != null && RESULT_WORD.matcher(value).find()) {
+        if (value != null && CHECK_WORD.matcher(value).find()) {
             throw new InvalidInputException("Use plain guidance without review outcome labels.");
         }
     }

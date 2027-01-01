@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.reviews.contract.Reviews;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.time.Instant;
 import java.util.Objects;
@@ -33,15 +33,15 @@ class ReviewsUsageIntegrationTest extends BaseIntegrationTest {
         Scenario scm = data.scenario();
         long ws = scm.workspace().getId();
         var rows = new BoardReviewRows(jdbc);
-        data.result(scm, ResultOutcome.NOT_MET, DURING);
+        data.check(scm, CheckOutcome.NOT_MET, DURING);
         var onlyOnBoards = data.member(ws);
-        var ofBoard = data.result(
+        var ofBoard = data.check(
                 new Scenario(
                         scm.workspace(),
                         onlyOnBoards,
                         scm.practice(),
                         data.onOtherWork(scm).item()),
-                ResultOutcome.NOT_MET,
+                CheckOutcome.NOT_MET,
                 DURING);
         var before = reviews.usage();
 
@@ -54,7 +54,7 @@ class ReviewsUsageIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldCountNothingOfATrial() {
         Scenario scm = data.scenario();
-        var tried = data.result(scm, ResultOutcome.NOT_MET, DURING);
+        var tried = data.check(scm, CheckOutcome.NOT_MET, DURING);
         var before = reviews.usage();
 
         // A review keeps the kind that it was created with, so the seeded review is rewritten.
@@ -72,8 +72,8 @@ class ReviewsUsageIntegrationTest extends BaseIntegrationTest {
     void shouldCountAPersonOfTwoWorkspacesOnce() {
         Scenario first = data.scenario();
         Scenario second = data.scenario();
-        data.result(first, ResultOutcome.MET, DURING);
-        data.result(second, ResultOutcome.MET, DURING);
+        data.check(first, CheckOutcome.MET, DURING);
+        data.check(second, CheckOutcome.MET, DURING);
         var before = reviews.usage();
         jdbc.sql("INSERT INTO membership(workspace_id,account_id,role,hidden,review_selected,joined_at)"
                         + " VALUES (?,?,'MEMBER',false,false,now())")
@@ -82,13 +82,13 @@ class ReviewsUsageIntegrationTest extends BaseIntegrationTest {
                         Objects.requireNonNull(first.account().getId()))
                 .update();
 
-        data.result(
+        data.check(
                 new Scenario(
                         second.workspace(),
                         first.account(),
                         second.practice(),
                         data.onOtherWork(second).item()),
-                ResultOutcome.MET,
+                CheckOutcome.MET,
                 DURING);
 
         assertThat(reviews.usage())

@@ -49,7 +49,7 @@ import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackInt
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.onboarding.SlackAppHomeService;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
@@ -138,7 +138,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
     private ConversationContextFence contextFence;
 
     @Autowired
-    private ResultRepository practiceResultRepository;
+    private CheckRepository practiceCheckRepository;
 
     @Autowired
     private FeedbackRepository feedbackRepository;
@@ -269,7 +269,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
 
     /**
      * The person disconnected Slack on the settings page and then turns channel messages off in the App Home. The
-     * disconnect disables the link but leaves it on the account, so the opt-out still erases the conversation results
+     * disconnect disables the link but leaves it on the account, so the opt-out still erases the conversation checks
      * about that account, and only those.
      */
     @Test
@@ -296,12 +296,12 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(participantIds(threadId)).containsExactly(otherMemberId);
         assertThat(feedbackRepository.findById(meConv.feedbackId())).isEmpty();
         assertThat(jdbcTemplate.queryForObject(
-                        "SELECT count(*) FROM result WHERE workspace_id = ? AND about_account_id = ?",
+                        "SELECT count(*) FROM review_check WHERE workspace_id = ? AND about_account_id = ?",
                         Long.class,
                         workspaceId,
                         meMemberId))
                 .isZero();
-        assertThat(practiceResultRepository.findById(otherConv.resultId())).isPresent();
+        assertThat(practiceCheckRepository.findById(otherConv.checkId())).isPresent();
         assertThat(feedbackRepository.findById(otherConv.feedbackId())).isPresent();
     }
 
@@ -313,12 +313,12 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
         insertMessage("other.1", otherMemberId, "UOTHER");
         long threadId = insertThreadWithParticipants("root.1", meMemberId, otherMemberId);
         SlackThreadTestSupport.BoundConversation meConv = seedBoundConversation(threadId, meMemberId);
-        UUID meObs = meConv.resultId();
+        UUID meObs = meConv.checkId();
         UUID meFb = meConv.feedbackId();
         SlackThreadTestSupport.BoundConversation otherConv = seedBoundConversation(threadId, otherMemberId);
-        UUID otherObs = otherConv.resultId();
+        UUID otherObs = otherConv.checkId();
         UUID otherFb = otherConv.feedbackId();
-        UUID prObs = seedResult(ScmItemEvents.PULL_REQUEST, 7777L, meMemberId);
+        UUID prObs = seedCheck(ScmItemEvents.PULL_REQUEST, 7777L, meMemberId);
 
         handleBlockActions(optOut(OPTING_OUT_SLACK_USER));
 
@@ -332,19 +332,19 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
 
         assertThat(participantIds(threadId)).containsExactly(otherMemberId);
 
-        assertThat(practiceResultRepository.findById(meObs)).isEmpty();
+        assertThat(practiceCheckRepository.findById(meObs)).isEmpty();
         assertThat(feedbackRepository.findById(meFb)).isEmpty();
-        assertThat(practiceResultRepository.findById(otherObs)).isPresent();
+        assertThat(practiceCheckRepository.findById(otherObs)).isPresent();
         assertThat(feedbackRepository.findById(otherFb)).isPresent();
 
-        assertThat(practiceResultRepository.findById(prObs)).isPresent();
+        assertThat(practiceCheckRepository.findById(prObs)).isPresent();
     }
 
     /**
      * Another eraser holds the workspace's context fence. The opt-out does not wait for it: the consent, the raw
-     * messages and the thread commit at once, with a stored publication for the person's conversation results. Its
+     * messages and the thread commit at once, with a stored publication for the person's conversation checks. Its
      * listener waits for the fence until the lock timeout, and the publication stays as failed. Once the holder
-     * commits, the redelivery erases the results.
+     * commits, the redelivery erases the checks.
      */
     @Test
     void shouldStoreTheOptOutAndEraseTheResultsLaterWhileAnotherEraserHoldsTheFence() throws Exception {
@@ -366,27 +366,27 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
             assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, "me.1"))
                     .isFalse();
             assertThat(participantIds(threadId)).containsExactly(otherMemberId);
-            assertThat(practiceResultRepository.findById(meConv.resultId())).isPresent();
-            assertThat(resultErasurePublications()).isEqualTo(1);
+            assertThat(practiceCheckRepository.findById(meConv.checkId())).isPresent();
+            assertThat(checkErasurePublications()).isEqualTo(1);
         } finally {
             release.countDown();
         }
         holder.get(10, TimeUnit.SECONDS);
 
-        redeliverResultErasure();
+        redeliverCheckErasure();
 
         await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
-            assertThat(practiceResultRepository.findById(meConv.resultId())).isEmpty();
+            assertThat(practiceCheckRepository.findById(meConv.checkId())).isEmpty();
             assertThat(feedbackRepository.findById(meConv.feedbackId())).isEmpty();
-            assertThat(resultErasurePublications()).isZero();
+            assertThat(checkErasurePublications()).isZero();
         });
     }
 
     /**
      * The opting-out Slack user belongs to an unclaimed account when the opt-out stores the publication. Before the
-     * redelivery, a sign-in absorbs that account into a claimed one and moves the results with it, and the person then
+     * redelivery, a sign-in absorbs that account into a claimed one and moves the checks with it, and the person then
      * disconnects Slack. The redelivery reads the account that holds the disabled Slack identity now and erases the
-     * moved results too.
+     * moved checks too.
      */
     @Test
     void shouldEraseTheResultsOfTheAbsorbingAccountWhenAnAbsorptionMovesThemBeforeTheRedelivery() throws Exception {
@@ -404,7 +404,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
         try {
             assertThat(held.await(10, TimeUnit.SECONDS)).isTrue();
             handleBlockActions(optOut(OPTING_OUT_SLACK_USER));
-            assertThat(resultErasurePublications()).isEqualTo(1);
+            assertThat(checkErasurePublications()).isEqualTo(1);
         } finally {
             release.countDown();
         }
@@ -412,7 +412,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
 
         people.absorbUnclaimed(verifiedClaim(meMemberId, unclaimed, slackIdentity));
         assertThat(jdbcTemplate.queryForObject(
-                        "SELECT about_account_id FROM result WHERE id = ?", Long.class, slackConv.resultId()))
+                        "SELECT about_account_id FROM review_check WHERE id = ?", Long.class, slackConv.checkId()))
                 .isEqualTo(meMemberId);
         assertThat(jdbcTemplate.update(
                         "UPDATE identity SET disabled_at = now()"
@@ -422,28 +422,28 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                         TEAM))
                 .isEqualTo(1);
 
-        redeliverResultErasure();
+        redeliverCheckErasure();
 
         await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
-            assertThat(practiceResultRepository.findById(slackConv.resultId())).isEmpty();
+            assertThat(practiceCheckRepository.findById(slackConv.checkId())).isEmpty();
             assertThat(feedbackRepository.findById(slackConv.feedbackId())).isEmpty();
             assertThat(jdbcTemplate.queryForObject(
-                            "SELECT count(*) FROM result WHERE workspace_id = ? AND about_account_id IN (?, ?)",
+                            "SELECT count(*) FROM review_check WHERE workspace_id = ? AND about_account_id IN (?, ?)",
                             Long.class,
                             workspaceId,
                             unclaimed,
                             meMemberId))
                     .isZero();
             // A completed publication is deleted; a failed one stays for the next redelivery.
-            assertThat(resultErasurePublications()).isZero();
+            assertThat(checkErasurePublications()).isZero();
         });
     }
 
     /**
      * A sign-in absorbs the opting-out person's unclaimed account and commits right after the deferred erasure reads
      * the holder of the Slack identity. The erasure of the stored account comes before that read, so it already holds
-     * the results and the absorption moves none of them. A read before that erasure would see the old holder, and the
-     * absorption would move the results away from the account that the erasure then selects.
+     * the checks and the absorption moves none of them. A read before that erasure would see the old holder, and the
+     * absorption would move the checks away from the account that the erasure then selects.
      */
     @Test
     void shouldLeaveNoResultWhenAnAbsorptionCommitsRightAfterTheErasureReadsTheLinkHolder() throws Exception {
@@ -484,8 +484,8 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                 mock(SlackLooks.class));
 
         try {
-            transactions.executeWithoutResult(status -> erasure.onOptOutResultErasure(
-                    new SlackPersonErasureService.OptOutResultErasure(workspaceId, unclaimed, slackIdentity)));
+            transactions.executeWithoutResult(status -> erasure.onOptOutCheckErasure(
+                    new SlackPersonErasureService.OptOutCheckErasure(workspaceId, unclaimed, slackIdentity)));
         } finally {
             // A failed erasure must not leave the absorption running into the next test.
             var started = absorption.get();
@@ -497,10 +497,10 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
 
         assertThat(accountIdentities.resolveHolderAccountId(slackProviderId, OPTING_OUT_SLACK_USER, TEAM))
                 .contains(meMemberId);
-        assertThat(practiceResultRepository.findById(slackConv.resultId())).isEmpty();
+        assertThat(practiceCheckRepository.findById(slackConv.checkId())).isEmpty();
         assertThat(feedbackRepository.findById(slackConv.feedbackId())).isEmpty();
         assertThat(jdbcTemplate.queryForObject(
-                        "SELECT count(*) FROM result WHERE workspace_id = ? AND about_account_id IN (?, ?)",
+                        "SELECT count(*) FROM review_check WHERE workspace_id = ? AND about_account_id IN (?, ?)",
                         Long.class,
                         workspaceId,
                         unclaimed,
@@ -529,7 +529,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The redelivery's backoff counts from the last attempt: move the attempt back instead of waiting for it. */
-    private void redeliverResultErasure() {
+    private void redeliverCheckErasure() {
         Timestamp before = Timestamp.from(Instant.parse("2001-01-01T00:00:00Z"));
         jdbcTemplate.update(
                 """
@@ -538,23 +538,23 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                 """,
                 before,
                 before,
-                SlackPersonErasureService.OptOutResultErasure.class.getName(),
+                SlackPersonErasureService.OptOutCheckErasure.class.getName(),
                 Long.toString(workspaceId));
         failedPublications.resubmit(ResubmissionOptions.defaults()
                 .withFilter(publication ->
-                        publication.getEvent() instanceof SlackPersonErasureService.OptOutResultErasure erasure
+                        publication.getEvent() instanceof SlackPersonErasureService.OptOutCheckErasure erasure
                                 && erasure.workspaceId() == workspaceId));
     }
 
-    /** The stored publications of this workspace's deferred result erasure; a completed one is deleted. */
-    private long resultErasurePublications() {
+    /** The stored publications of this workspace's deferred check erasure; a completed one is deleted. */
+    private long checkErasurePublications() {
         Long count = jdbcTemplate.queryForObject(
                 """
                 SELECT count(*) FROM event_publication
                 WHERE event_type = ? AND CAST(serialized_event AS jsonb)->>'workspaceId' = ?
                 """,
                 Long.class,
-                SlackPersonErasureService.OptOutResultErasure.class.getName(),
+                SlackPersonErasureService.OptOutCheckErasure.class.getName(),
                 Long.toString(workspaceId));
         return Objects.requireNonNull(count);
     }
@@ -767,7 +767,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                 assignments,
                 reviewItems,
                 items,
-                practiceResultRepository,
+                practiceCheckRepository,
                 feedbackRepository,
                 feedbackEvidenceRepository,
                 workspaceId,
@@ -776,13 +776,13 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                 aboutUserId);
     }
 
-    private UUID seedResult(ItemKind artifactKind, long artifactId, long aboutUserId) {
-        return SlackThreadTestSupport.seedResult(
+    private UUID seedCheck(ItemKind artifactKind, long artifactId, long aboutUserId) {
+        return SlackThreadTestSupport.seedCheck(
                 reviews,
                 assignments,
                 reviewItems,
                 jdbcTemplate,
-                practiceResultRepository,
+                practiceCheckRepository,
                 workspaceId,
                 practice,
                 artifactKind,

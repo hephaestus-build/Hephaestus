@@ -16,22 +16,22 @@ class ResearchPropertiesTest extends BaseUnitTest {
 
     @Test
     void shouldDefaultToTwentyParticipants() {
-        context.run(result ->
-                assertThat(result.getBean(ResearchProperties.class).minPeople()).isEqualTo(20));
+        context.run(check ->
+                assertThat(check.getBean(ResearchProperties.class).minPeople()).isEqualTo(20));
     }
 
     @Test
     void shouldAcceptAHigherMinimum() {
         context.withPropertyValues("hephaestus.research.min-people=25")
-                .run(result -> assertThat(
-                                result.getBean(ResearchProperties.class).minPeople())
+                .run(check -> assertThat(
+                                check.getBean(ResearchProperties.class).minPeople())
                         .isEqualTo(25));
     }
 
     @Test
     void shouldRefuseToStartBelowTwentyParticipants() {
         context.withPropertyValues("hephaestus.research.min-people=19")
-                .run(result -> assertThat(result.getStartupFailure())
+                .run(check -> assertThat(check.getStartupFailure())
                         .rootCause()
                         .message()
                         .contains("minPeople"));

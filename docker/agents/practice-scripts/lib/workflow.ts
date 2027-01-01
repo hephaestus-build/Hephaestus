@@ -1,12 +1,12 @@
 /**
  * What `@hephaestus/workflow` gives the author of a workflow. A workflow is one file: `export const meta`, a literal, and
- * a default export, an async function. What the function returns is the result of the practice.
+ * a default export, an async function. What the function returns is the check of the practice.
  */
 import type { z } from "zod";
 
 /* oxlint-disable import/no-relative-parent-imports -- The compiled toolkit keeps the same relative module layout. */
 import type { SOURCES } from "../kits/contract.gen.ts";
-import type { Result } from "./result.ts";
+import type { ReviewCheck } from "./review-check.ts";
 import type { WorkViews } from "./work.ts";
 
 export type Json =
@@ -34,7 +34,7 @@ export interface Meta {
 
 /** Somebody who took part in the work and may be reviewed. The server makes the list: membership, consent, a role here. */
 export interface Person {
-	/** What a result and the typed records of `work` name the person by. */
+	/** What a check and the typed records of `work` name the person by. */
 	readonly id: string;
 	readonly name: string;
 	readonly roles: readonly Role[];
@@ -57,15 +57,15 @@ export interface Practice {
 }
 
 /**
- * The default export of a workflow file, and of `review.ts`. One result, or several for several practices and people. A
- * result that leaves out `practice` belongs to the only one, and one that leaves out `person` to the only one of
+ * The default export of a workflow file, and of `review.ts`. One check, or several for several practices and people. A
+ * check that leaves out `practice` belongs to the only one, and one that leaves out `person` to the only one of
  * `practice.people`, or to nobody when that list is empty.
  */
 export type Workflow = (input: {
 	practices: readonly Practice[];
 	people: readonly Person[];
 	args?: Json;
-}) => Promise<Result | readonly Result[]>;
+}) => Promise<ReviewCheck | readonly ReviewCheck[]>;
 
 export interface FeedbackReader {
 	readonly id: string;
@@ -142,14 +142,14 @@ export interface Pipeline {
 
 /**
  * Runs another workflow, one level deep. Practices and people are those of the caller, unless given. It throws when the
- * workflow fails. With a schema, it gives any JSON instead of results.
+ * workflow fails. With a schema, it gives any JSON instead of checks.
  */
 export interface CallWorkflow {
 	(
 		name: string,
 		input?: WorkflowInput,
 		options?: Pick<AgentOptions, "label" | "phase">,
-	): Promise<Result[]>;
+	): Promise<ReviewCheck[]>;
 	<S extends z.ZodType>(
 		name: string,
 		input: WorkflowInput | undefined,

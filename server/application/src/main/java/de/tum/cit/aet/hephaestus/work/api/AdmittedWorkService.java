@@ -23,8 +23,8 @@ import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ThreadDiscussion;
 import de.tum.cit.aet.hephaestus.work.spi.WorkDetailReader;
 import de.tum.cit.aet.hephaestus.work.spi.WorkDetailReader.Detail;
-import de.tum.cit.aet.hephaestus.work.spi.WorkResultDTO;
-import de.tum.cit.aet.hephaestus.work.spi.WorkResults;
+import de.tum.cit.aet.hephaestus.work.spi.WorkCheckDTO;
+import de.tum.cit.aet.hephaestus.work.spi.WorkChecks;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Clock;
@@ -59,7 +59,7 @@ public class AdmittedWorkService implements OpenWork {
     private final List<WorkRelations> links;
     private final ActivityOutcomes outcomes;
     private final List<WorkDetailReader> details;
-    private final List<WorkResults> results;
+    private final List<WorkChecks> checks;
     private final List<ItemActions> actions;
     private final SystemSecrets secrets;
     private final Clock clock;
@@ -164,7 +164,7 @@ public class AdmittedWorkService implements OpenWork {
                 detail == null ? null : detail.figma(),
                 detail == null ? List.of() : detail.history(),
                 (detail != null && detail.earlier()) ? true : null,
-                work.results(),
+                work.checks(),
                 work.actions());
     }
 
@@ -225,20 +225,20 @@ public class AdmittedWorkService implements OpenWork {
         var content = read.apply(
                         new Opening(root.ref(), act.requireSelf(), root.item().reference(), root.revision()))
                 .orElseThrow(AdmittedWorkService::unavailable);
-        var review = results.size() == 1
-                ? results.getFirst().forItem(workspaceId, act.requireSelf(), id).orElse(null)
+        var review = checks.size() == 1
+                ? checks.getFirst().forItem(workspaceId, act.requireSelf(), id).orElse(null)
                 : null;
-        var outcome = results.isEmpty()
+        var outcome = checks.isEmpty()
                 ? outcomes.forReader(workspaceId, act.requireSelf(), List.of(id))
                         .get(id)
                 : review == null ? null : review.outcome();
         var admittedResults = review != null
-                        && !review.results().isEmpty()
-                        && review.results().stream()
-                                .map(WorkResultDTO::resultId)
+                        && !review.checks().isEmpty()
+                        && review.checks().stream()
+                                .map(WorkCheckDTO::checkId)
                                 .toList()
-                                .equals(review.outcome().resultIds())
-                ? review.results()
+                                .equals(review.outcome().checkIds())
+                ? review.checks()
                 : null;
         // An empty list would say that nothing can be done, and nobody here knows that without an owner.
         var possible = actions.isEmpty()

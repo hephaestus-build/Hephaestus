@@ -138,8 +138,13 @@ public class AgentAction {
     @Column(name = "write_started_at")
     private @Nullable Instant writeStartedAt;
 
+    /** Immutable source references outlive the delivery text, including for an unconfirmed action. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "action_source", columnDefinition = "jsonb")
+    private @Nullable JsonNode actionSource;
+
     /** The provider's name for the effect, such as a Message-ID or a comment id. */
-    @Column(name = "readback_ref", length = 998)
+    @Column(name = "readback_ref", columnDefinition = "text")
     private @Nullable String readbackRef;
 
     @Enumerated(EnumType.STRING)

@@ -1,5 +1,6 @@
 import type { Pin } from "#src/contract/kit.ts";
 import { Erasable } from "./erasable.ts";
+import { due, nextMoment } from "./moments.ts";
 import { start, equal, type ReviewStart, type TextStart } from "./schema.ts";
 import { matches, type Signal, type Subscription } from "./signals.ts";
 import { sha, type Env, type Binding } from "./transport.ts";
@@ -32,24 +33,48 @@ function pinOf(body: ReviewStart | TextStart): Pin | undefined {
 	return body.mode === "text" ? undefined : body.pin;
 }
 
+type Arrival = Signal & { receivedAt: number };
+
 export class Run extends Erasable<Env> {
-	async watch(type: string, w: Subscription) {
+	async watch(w: Subscription) {
 		return this.ctx.blockConcurrencyWhile(async () => {
-			if (await this.stopped()) {
+			const saved = await this.ctx.storage.get<Registration>("registration");
+			if (
+				!saved ||
+				saved.stopped ||
+				saved.terminal !== undefined ||
+				!saved.pin ||
+				saved.binding.workspace !== w.workspace ||
+				saved.binding.run !== w.run
+			) {
 				throw new Error("STOPPED");
 			}
-			const events = await this.ctx.storage.list<Signal>({ prefix: "event:" });
+			const events = await this.ctx.storage.list<Arrival>({ prefix: "event:" });
 			for (const s of events.values()) {
-				if (matches(s, w)) {
+				if (s.receivedAt <= w.until && matches(s, w)) {
 					return s.event;
 				}
 			}
-			await this.ctx.storage.put(`watch:${type}`, w);
+			await this.ctx.storage.put(`moment:${w.step}`, w);
+			await this.schedule(saved.pin);
 			return null;
 		});
 	}
-	async unwatch(type: string) {
-		await this.ctx.storage.delete(`watch:${type}`);
+	private moments() {
+		return this.ctx.storage.list<Subscription>({ prefix: "moment:" });
+	}
+	private async schedule(pin: Pin) {
+		const moments = await this.moments();
+		await this.ctx.storage.setAlarm(nextMoment(moments.values(), limitOf(pin)));
+	}
+	private async deliver(
+		instance: string,
+		w: Subscription,
+		payload: Signal["event"] | { kind: "timeout" },
+	) {
+		const handle = await this.env.FLOW.get(instance);
+		await handle.sendEvent({ type: w.step, payload });
+		await this.ctx.storage.delete(`moment:${w.step}`);
 	}
 	async signal(instance: string, auth: Binding, s: Signal) {
 		return this.ctx.blockConcurrencyWhile(async () => {
@@ -70,10 +95,13 @@ export class Run extends Erasable<Env> {
 			}
 			const identity = `cause:${await sha(JSON.stringify([s.cause.source, s.cause.id]))}`;
 			const digest = await sha(JSON.stringify(s));
-			const prior = await storage.get<{ position: number; digest: string }>(identity);
+			const prior = await storage.get<{ position: number; digest: string; receivedAt: number }>(
+				identity,
+			);
 			if (prior && prior.digest !== digest) {
 				return refused("conflict");
 			}
+			const receivedAt = prior?.receivedAt ?? Date.now();
 			const position = prior?.position ?? ((await storage.get<number>("sequence")) ?? 0) + 1;
 			if (!prior) {
 				if (saved.terminal !== undefined || position > 4096) {
@@ -81,18 +109,16 @@ export class Run extends Erasable<Env> {
 				}
 				await storage.put({
 					sequence: position,
-					[identity]: { position, digest },
-					[`event:${String(position).padStart(6, "0")}`]: s,
+					[identity]: { position, digest, receivedAt },
+					[`event:${String(position).padStart(6, "0")}`]: { ...s, receivedAt },
 				});
 			}
-			const watchers = await storage.list<Subscription>({ prefix: "watch:" });
-			for (const [key, w] of watchers) {
-				if (!matches(s, w) || Date.now() > w.until) {
+			const watchers = await this.moments();
+			for (const w of watchers.values()) {
+				if (!matches(s, w) || receivedAt > w.until) {
 					continue;
 				}
-				const handle = await this.env.FLOW.get(instance);
-				await handle.sendEvent({ type: key.slice(6), payload: s.event });
-				await storage.delete(key);
+				await this.deliver(instance, w, s.event);
 			}
 			return { ok: true, value: { position } };
 		});
@@ -158,20 +184,37 @@ export class Run extends Erasable<Env> {
 		await this.drop(instance);
 		await this.clear("erased");
 	}
-	/** The time limit. The run still answers with its end, and everything else goes, whatever Java said. */
+	/** One alarm wakes the next step or erases this execution at its retention limit. */
 	override async alarm() {
 		if (await this.erased()) {
 			return;
 		}
 		const { storage } = this.ctx;
 		const instance = this.ctx.id.name;
-		const due = await this.ctx.blockConcurrencyWhile(async () => {
+		const expired = await this.ctx.blockConcurrencyWhile(async () => {
 			const saved = await storage.get<Registration>("registration");
 			if (!saved || saved.expired === true || instance === undefined) {
 				return false;
 			}
 			// The engine gives up an alarm that fails several times.
 			await storage.setAlarm(Date.now() + 3_600_000);
+			const at = Date.now();
+			if (saved.pin && at < limitOf(saved.pin)) {
+				if (!saved.stopped && saved.terminal === undefined) {
+					const moments = await this.moments();
+					const signals = await storage.list<Arrival>({ prefix: "event:" });
+					for (const moment of due(moments.values(), at)) {
+						const signal = Array.from(signals.values()).find(
+							(candidate) => candidate.receivedAt <= moment.until && matches(candidate, moment),
+						);
+						await this.deliver(instance, moment, signal?.event ?? { kind: "timeout" });
+					}
+					await this.schedule(saved.pin);
+				} else {
+					await storage.setAlarm(limitOf(saved.pin));
+				}
+				return false;
+			}
 			const { value } = await this.current(instance, saved);
 			const terminal = ["queued", "running", "waiting"].includes(value.state)
 				? "canceled"
@@ -180,7 +223,7 @@ export class Run extends Erasable<Env> {
 			await this.clear("registration", { ...saved, stopped: true, terminal, expired: true });
 			return true;
 		});
-		if (due) {
+		if (expired) {
 			// The engine repeats an alarm that did not end. That start removes the old text from the state bucket.
 			await this.leave();
 		}

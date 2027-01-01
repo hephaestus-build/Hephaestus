@@ -16,10 +16,10 @@ import de.tum.cit.aet.hephaestus.reviews.spi.OpenQuestion;
 import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.QuoteWriters;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultExample;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckEvidence;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckExample;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.SearchWarrant;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
@@ -63,8 +63,8 @@ record RunJudgment(
         return CredentialForm.withoutValues(text(node, key).strip());
     }
 
-    ResultCandidate candidate(ReviewTarget target, ReviewAssignmentSnapshot assignment, JsonNode judgment) {
-        var outcome = ResultOutcome.valueOf(text(judgment, "outcome"));
+    CheckCandidate candidate(ReviewTarget target, ReviewAssignmentSnapshot assignment, JsonNode judgment) {
+        var outcome = CheckOutcome.valueOf(text(judgment, "outcome"));
         var summary = readerText(judgment, "summary");
         var missing = new StringJoiner(", ");
         var scopes = new StringJoiner(", ");
@@ -72,7 +72,7 @@ record RunJudgment(
         var citations = new ArrayList<EvidenceCitation>();
         var problems = new ArrayList<ProblemCandidate>();
         var explanation = new StringJoiner("\n");
-        for (var claim : judgment.path(outcome == ResultOutcome.NOT_MET ? "problems" : "evidence")) {
+        for (var claim : judgment.path(outcome == CheckOutcome.NOT_MET ? "findings" : "evidence")) {
             var quotes = claim.path("quotes").valueStream().map(this::citation).toList();
             citations.addAll(quotes);
             String statement = readerText(claim, "statement");
@@ -95,7 +95,7 @@ record RunJudgment(
                 scopes.add(boundary);
             }
             explanation.add(statement);
-            if (outcome == ResultOutcome.NOT_MET) {
+            if (outcome == CheckOutcome.NOT_MET) {
                 String why = claim.has("why") ? readerText(claim, "why") : statement;
                 problems.add(new ProblemCandidate(
                         problems.size(),
@@ -110,11 +110,11 @@ record RunJudgment(
                         claim.has("known") ? UUID.fromString(text(claim, "known")) : null));
             }
         }
-        var questions = outcome == ResultOutcome.COULD_NOT_DETERMINE
+        var questions = outcome == CheckOutcome.COULD_NOT_DETERMINE
                 ? List.of(new OpenQuestion(
                         readerText(judgment, "question"), readerText(judgment, "settledBy"), citations.getFirst()))
                 : List.<OpenQuestion>of();
-        return new ResultCandidate(
+        return new CheckCandidate(
                 target.getPracticeId(),
                 target.getPracticeVersionId(),
                 target.getItemId(),
@@ -123,18 +123,18 @@ record RunJudgment(
                 outcome,
                 summary,
                 explanation.toString(),
-                new ResultEvidence(
+                new CheckEvidence(
                         citations,
                         missing.length() == 0
                                 ? null
                                 : new SearchWarrant(
                                         List.copyOf(consulted), missing.toString(), scopes.toString(), null),
-                        outcome == ResultOutcome.DOES_NOT_APPLY
+                        outcome == CheckOutcome.DOES_NOT_APPLY
                                 ? new InapplicabilityWarrant(
                                         List.of(), "The practice applies", explanation.toString(), null)
                                 : null,
                         questions),
-                judgment.has("example") ? new ResultExample(citation(judgment.path("example")), summary) : null,
+                judgment.has("example") ? new CheckExample(citation(judgment.path("example")), summary) : null,
                 null,
                 problems);
     }

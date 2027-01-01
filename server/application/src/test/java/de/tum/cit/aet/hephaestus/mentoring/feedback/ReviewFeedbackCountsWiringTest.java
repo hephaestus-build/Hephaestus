@@ -6,7 +6,7 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewFeedbackCounts;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewFeedbackTabCount;
-import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultQueryService;
+import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewCheckQueryService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
@@ -19,11 +19,11 @@ class ReviewFeedbackCountsWiringTest extends BaseUnitTest {
 
     /**
      * The beans on the path from the review result list to the feedback reads. FeedbackBasisRead reads results through
-     * FeedbackViews, which binds them with ReviewResultQueryService, so a count port that needed FeedbackReadService
+     * FeedbackViews, which binds them with ReviewCheckQueryService, so a count port that needed FeedbackReadService
      * would close a constructor cycle. The implementation of FeedbackViews is internal to Reviews.
      */
     private static final List<Class<?>> PATH = List.of(
-            ReviewResultQueryService.class,
+            ReviewCheckQueryService.class,
             reviewsClass("result.FeedbackViewsService"),
             ReviewFeedbackCountsAdapter.class,
             ReviewFeedbackTabCountAdapter.class,

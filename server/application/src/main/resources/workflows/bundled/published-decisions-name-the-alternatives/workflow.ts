@@ -4,7 +4,7 @@ import {
 	judge,
 	parallel,
 	perPerson,
-	result,
+	reviewCheck,
 	work,
 	z,
 	type Workflow,
@@ -44,14 +44,14 @@ export default (async ({ practices }) => {
 				work: parts.length <= 1 ? parts : undefined,
 				data: parts.length <= 1 ? undefined : notes,
 				phase: "Check the alternatives",
-				schema: result,
+				schema: reviewCheck,
 				check(answer) {
 					if (answer.outcome === "MET" && answer.evidence?.some(body) !== true) {
 						return "Quote the alternative and its reason or the constraint in the document body.";
 					}
 					return answer.outcome === "NOT_MET" &&
-						answer.problems.some((problem) => !problem.evidence.some(body))
-						? "Quote the decision in the document body for each problem."
+						answer.findings.some((finding) => !finding.evidence.some(body))
+						? "Quote the decision in the document body for each finding."
 						: undefined;
 				},
 			},

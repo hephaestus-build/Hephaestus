@@ -27,7 +27,7 @@ class SessionSubjectsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"work:5", "mentor:11/7"})
+    @ValueSource(strings = {"shared:5", "personal:11/7"})
     void shouldTellTheSessionWhoWasErasedAndWhoTookOverAnAccount(String session) {
         var requests = new RuntimeRequests("{\"ok\":true,\"value\":{\"position\":1}}");
         var subjects = new SessionSubjects(requests.runtime(), Clock.systemUTC(), mock(CopyEnds.class));
@@ -60,17 +60,17 @@ class SessionSubjectsTest {
         var subjects = new SessionSubjects(
                 new RuntimeRequests("{\"ok\":false,\"reason\":\"conflict\"}").runtime(), Clock.systemUTC(), copies);
         for (var event : new SessionSubject[] {
-            SessionSubject.claimed(11, "mentor:11/7", "tool:80", "8"), SessionSubject.erased(11, "work:5", "8")
+            SessionSubject.claimed(11, "personal:11/7", "tool:80", "8"), SessionSubject.erased(11, "shared:5", "8")
         }) assertThatThrownBy(() -> subjects.change(event)).isInstanceOf(ResponseStatusException.class);
         verifyNoInteractions(copies);
-        assertThatThrownBy(() -> subjects.change(SessionSubject.erased(11, "mentor:11/7", "8")))
+        assertThatThrownBy(() -> subjects.change(SessionSubject.erased(11, "personal:11/7", "8")))
                 .isInstanceOf(ResponseStatusException.class);
         verify(copies).endExports(7);
     }
 
     @Test
     void shouldStayOpenUntilTheSessionConfirmsOrIsErased() {
-        var event = SessionSubject.erased(11, "work:5", "8");
+        var event = SessionSubject.erased(11, "shared:5", "8");
         assertThatThrownBy(() -> change("{\"ok\":false,\"reason\":\"conflict\"}", event))
                 .isInstanceOf(ResponseStatusException.class);
         assertThatCode(() -> change("{\"ok\":false,\"reason\":\"gone\"}", event))

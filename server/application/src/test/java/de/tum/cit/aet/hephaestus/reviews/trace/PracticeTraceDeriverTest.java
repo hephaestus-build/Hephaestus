@@ -4,9 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.util.List;
@@ -38,7 +38,7 @@ class PracticeTraceDeriverTest {
                 assignment,
                 null,
                 List.of()));
-        assertThat(Objects.requireNonNull(trace.results()).couldNotDetermine()).isZero();
+        assertThat(Objects.requireNonNull(trace.checks()).couldNotDetermine()).isZero();
         assertThat(trace.withheldReasons())
                 .singleElement()
                 .satisfies(r -> assertThat(r.reason()).isEqualTo("SOURCE_UNAVAILABLE"));
@@ -83,7 +83,7 @@ class PracticeTraceDeriverTest {
 
     @Test
     void feedbackModeOffDoesNotHideARecordedVerdict() {
-        var result = Result.builder().outcome(ResultOutcome.MET).build();
+        var check = ReviewCheck.builder().outcome(CheckOutcome.MET).build();
         var trace = PracticeTraceDeriver.derive(new TraceInputs(
                 "practice",
                 DefinitionTestFixtures.definition().reviewOn(),
@@ -93,8 +93,8 @@ class PracticeTraceDeriverTest {
                 null,
                 null,
                 null,
-                List.of(result)));
-        assertThat(Objects.requireNonNull(trace.results()).met()).isEqualTo(1);
+                List.of(check)));
+        assertThat(Objects.requireNonNull(trace.checks()).met()).isEqualTo(1);
         assertThat(trace.feedbackMode()).isEqualTo(FeedbackMode.OFF);
         assertThat(trace.withheldReasons()).isEmpty();
     }
@@ -112,6 +112,6 @@ class PracticeTraceDeriverTest {
                 null,
                 null));
         assertThat(trace.review()).isNull();
-        assertThat(trace.results()).isNull();
+        assertThat(trace.checks()).isNull();
     }
 }

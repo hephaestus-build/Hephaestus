@@ -87,11 +87,11 @@ class MentorOperationsTest {
 
     @Test
     void shouldTakeOnlyADeletionFromAPersonWhoLeft() {
-        when(sessions.existsByWorkspaceIdAndAddress(11, "mentor:11/7")).thenReturn(true);
+        when(sessions.existsByWorkspaceIdAndAddress(11, "personal:11/7")).thenReturn(true);
         refused(HttpStatus.FORBIDDEN, () -> edit("New words"));
         verify(runtime, never()).post(any(), anyLong(), any(), any(), any(), any());
         assertThat(edit(null).position()).isEqualTo(4);
-        verify(runtime).post(eq("event"), eq(11L), eq("session:mentor:11/7"), eq("account:7"), eq("key"), any());
+        verify(runtime).post(eq("event"), eq(11L), eq("session:personal:11/7"), eq("account:7"), eq("key"), any());
         verify(sessions, never()).record(any(), anyLong(), any(), any());
     }
 
@@ -224,7 +224,7 @@ class MentorOperationsTest {
     @Test
     void shouldMakeNoSessionForADeletionAndWaitForAnAccountClaim() {
         assertThat(edit(null).position()).isZero();
-        when(sessions.existsByWorkspaceIdAndAddress(11, "mentor:11/7")).thenReturn(true);
+        when(sessions.existsByWorkspaceIdAndAddress(11, "personal:11/7")).thenReturn(true);
         doThrow(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE))
                 .when(absorption)
                 .check(11, 7);

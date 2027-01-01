@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceService;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaces;
+import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.Set;
@@ -40,6 +41,11 @@ import org.junit.jupiter.api.Test;
 
 /** Structural fitness functions pinning the integration package layout and vendor-neutral core. */
 class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
+
+    @Test
+    void shouldKeepCredentialsOutOfToolQueries() throws IOException {
+        assertThat(TableUses.toolCredentialUses(classes)).isEmpty();
+    }
 
     @Test
     void shouldKeepEachProviderIndependentOfItsSiblings() {

@@ -13,6 +13,6 @@ public enum SourceKind {
     SCM_ITEM,
     WORK_ITEM,
     CHAT_THREAD,
-    RESULT,
+    CHECK,
     FEEDBACK
 }

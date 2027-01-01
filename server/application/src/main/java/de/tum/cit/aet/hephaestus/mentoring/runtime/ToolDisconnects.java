@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
 import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook;
-import de.tum.cit.aet.hephaestus.reviews.contract.ResultsErased;
+import de.tum.cit.aet.hephaestus.reviews.contract.ChecksErased;
 import de.tum.cit.aet.hephaestus.work.evidence.ItemsErased;
 import de.tum.cit.aet.hephaestus.work.evidence.PersonWorkErased;
 import java.time.Clock;
@@ -102,7 +102,7 @@ public class ToolDisconnects {
             events.publishEvent(new DeleteAgain(
                     UUID.randomUUID(),
                     workspaceId,
-                    Sessions.mentor(workspaceId, accountId),
+                    Sessions.personal(workspaceId, accountId),
                     conversation,
                     message,
                     through));
@@ -113,7 +113,7 @@ public class ToolDisconnects {
     public void forget(DeleteAgain event) {
         each(
                 event.workspaceId(),
-                of -> sessions.findMentors(of).stream()
+                of -> sessions.findPersonalSessions(of).stream()
                         .filter(event.mentor()::equals)
                         .toList(),
                 address -> tell(event.workspaceId(), address, event));
@@ -174,7 +174,7 @@ public class ToolDisconnects {
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void forget(ForgetTool event) {
-        each(event.workspaceId(), sessions::findMentors, address -> {
+        each(event.workspaceId(), sessions::findPersonalSessions, address -> {
             // An export that was being built at the end can hold the words. No new one is made while this is open.
             endExports(event.workspaceId(), address);
             tell(event.workspaceId(), address, event);
@@ -201,7 +201,7 @@ public class ToolDisconnects {
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void forget(ForgetMessage event) {
-        each(event.workspaceId(), sessions::findMentors, address -> {
+        each(event.workspaceId(), sessions::findPersonalSessions, address -> {
             endExports(event.workspaceId(), address);
             tell(event.workspaceId(), address, event);
         });
@@ -236,7 +236,7 @@ public class ToolDisconnects {
      * erasure is told, so a look that was open at the commit counts too.
      */
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
-    public void forget(ResultsErased event) {
+    public void forget(ChecksErased event) {
         endLooks(event.workspaceId(), event.since(), copies.until(), event.items());
     }
 

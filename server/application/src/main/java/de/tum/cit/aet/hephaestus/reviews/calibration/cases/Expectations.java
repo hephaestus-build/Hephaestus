@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
@@ -21,7 +21,7 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The expected results of the workspace's test cases. The caller has checked that the admin may open the case now.
+ * The expected checks of the workspace's test cases. The caller has checked that the admin may open the case now.
  * Two admins who write one expectation at once do not overwrite each other: the second gets the first one's row.
  */
 @Service
@@ -55,7 +55,7 @@ public class Expectations {
     public record Expectation(
             Key key,
             long decidedAtVersionId,
-            @Nullable ResultOutcome expected,
+            @Nullable CheckOutcome expected,
             String why,
             String provenBy,
             long revision,
@@ -71,7 +71,7 @@ public class Expectations {
      * @param version the practice version that the admin decided at
      * @param revision the revision that the admin read; 0 means that the admin saw none
      */
-    public record Answer(long version, @Nullable ResultOutcome expected, String why, long revision) {}
+    public record Answer(long version, @Nullable CheckOutcome expected, String why, long revision) {}
 
     /**
      * Writes the expectation if the revision of {@code answer} is the stored one. An erasure waits for the commit.

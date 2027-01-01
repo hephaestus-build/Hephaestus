@@ -10,15 +10,15 @@ import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.FeedbackCopyCountsDTO;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
-import de.tum.cit.aet.hephaestus.reviews.result.FeedbackViews;
-import de.tum.cit.aet.hephaestus.reviews.result.QuoteAccess;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
+import de.tum.cit.aet.hephaestus.reviews.check.FeedbackViews;
+import de.tum.cit.aet.hephaestus.reviews.check.QuoteAccess;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckFactsQuery;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -56,7 +56,7 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
     private FeedbackBasisRepository basisRows;
 
     @Autowired
-    private ResultFactsQuery results;
+    private CheckFactsQuery checks;
 
     @Autowired
     private FeedbackViews views;
@@ -102,8 +102,8 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
     void shouldKeepConversationAndPartlyPermittedTextHiddenAndCountCopies() {
         var scenario = data.scenario();
         authenticate(scenario);
-        var permitted = data.operationalResult(scenario, ResultOutcome.NOT_MET, AT);
-        var denied = data.result(data.onOtherWork(scenario), ResultOutcome.NOT_MET, AT.plusSeconds(1));
+        var permitted = data.operationalCheck(scenario, CheckOutcome.NOT_MET, AT);
+        var denied = data.check(data.onOtherWork(scenario), CheckOutcome.NOT_MET, AT.plusSeconds(1));
         var visibleId = feedback(permitted, FeedbackDestination.ON_WORK, "a".repeat(241));
         var hiddenId = feedback(denied, FeedbackDestination.ON_WORK, "Hidden feedback");
         var copyOnlyId = feedback(denied, FeedbackDestination.ON_WORK, null);
@@ -129,7 +129,7 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
             for (int index = 0; index < entry.getValue(); index++)
                 copy(visibleId, scenario.workspace().getId(), entry.getKey(), position++, "Copy text");
         }
-        var policy = mock(ResultVisibilityPolicy.class);
+        var policy = mock(CheckVisibilityPolicy.class);
         when(policy.permitsHistory(
                         eq(scenario.workspace().getId()),
                         anyCollection(),
@@ -153,8 +153,8 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
             assertThat(hidden.textHidden()).isTrue();
             assertThat(hidden.bodyTruncated()).isFalse();
         }
-        assertThat(Objects.requireNonNull(byId.get(mixedId)).resultCount())
-                .as("the withheld personal result hides the text and is not counted")
+        assertThat(Objects.requireNonNull(byId.get(mixedId)).checkCount())
+                .as("the withheld personal check hides the text and is not counted")
                 .isEqualTo(1);
         assertThat(Objects.requireNonNull(byId.get(copyOnlyId)).copyCounts().planned())
                 .isEqualTo(1);
@@ -166,13 +166,13 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
         var scenario = data.scenario();
         authenticate(scenario);
         long ws = scenario.workspace().getId();
-        var result = data.result(scenario, ResultOutcome.NOT_MET, AT);
-        var onWork = feedback(result, FeedbackDestination.ON_WORK, "Feedback on the work");
-        var page = feedback(result, FeedbackDestination.PRACTICE_PAGE, "Text on the practice page");
-        var conversation = feedback(result, FeedbackDestination.CONVERSATION, "Private conversation text");
-        var policy = mock(ResultVisibilityPolicy.class);
+        var check = data.check(scenario, CheckOutcome.NOT_MET, AT);
+        var onWork = feedback(check, FeedbackDestination.ON_WORK, "Feedback on the work");
+        var page = feedback(check, FeedbackDestination.PRACTICE_PAGE, "Text on the practice page");
+        var conversation = feedback(check, FeedbackDestination.CONVERSATION, "Private conversation text");
+        var policy = mock(CheckVisibilityPolicy.class);
         when(policy.permitsHistory(eq(ws), anyCollection(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
-                .thenReturn(Set.of(result.getId()));
+                .thenReturn(Set.of(check.getId()));
 
         var byId = query(policy).list(ws, ALL, PageRequest.of(0, 32), QuoteAccess.CLOSED).getContent().stream()
                 .collect(Collectors.toMap(row -> row.id(), row -> row));
@@ -192,17 +192,17 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
         authenticate(scenario);
         for (int index = 0; index < 2; index++)
             feedback(
-                    data.result(data.onOtherWork(scenario), ResultOutcome.NOT_MET, AT.plusSeconds(index)),
+                    data.check(data.onOtherWork(scenario), CheckOutcome.NOT_MET, AT.plusSeconds(index)),
                     FeedbackDestination.ON_WORK,
                     "Visible feedback");
-        var policy = mock(ResultVisibilityPolicy.class);
+        var policy = mock(CheckVisibilityPolicy.class);
         when(policy.permitsHistory(
                         eq(scenario.workspace().getId()),
                         anyCollection(),
                         eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
                 .thenAnswer(invocation -> {
-                    Collection<ResultFacts> rows = invocation.getArgument(1);
-                    return rows.stream().map(ResultFacts::id).collect(Collectors.toSet());
+                    Collection<CheckFacts> rows = invocation.getArgument(1);
+                    return rows.stream().map(CheckFacts::id).collect(Collectors.toSet());
                 });
         var query = query(policy);
         var small = reads.measure(
@@ -211,10 +211,10 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
             var work = data.onOtherWork(scenario);
             var developer = data.member(scenario.workspace().getId());
             feedback(
-                    data.result(
+                    data.check(
                             new ReviewIntegrationData.Scenario(
                                     work.workspace(), developer, work.practice(), work.item()),
-                            ResultOutcome.NOT_MET,
+                            CheckOutcome.NOT_MET,
                             AT.plusSeconds(index)),
                     FeedbackDestination.ON_WORK,
                     "Visible feedback");
@@ -227,7 +227,7 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
         assertThat(larger.value().getContent()).hasSize(8).allSatisfy(row -> {
             assertThat(row.bodyPreview()).isEqualTo("Visible feedback");
             assertThat(row.textHidden()).isFalse();
-            assertThat(row.resultCount()).as("a personal result").isZero();
+            assertThat(row.checkCount()).as("a personal check").isZero();
         });
         assertThat(larger.cost().statements())
                 .as("small=%s, larger=%s", small.cost(), larger.cost())
@@ -240,8 +240,8 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
     private FeedbackQuotes quotes;
 
     // Substitute only the policy without adding a Spring context for this visibility matrix.
-    private FeedbackListReadQuery query(ResultVisibilityPolicy policy) {
-        var snapshots = new FeedbackBasisRead(basisRows, results, policy, views);
+    private FeedbackListReadQuery query(CheckVisibilityPolicy policy) {
+        var snapshots = new FeedbackBasisRead(basisRows, checks, policy, views);
         return new FeedbackListReadQuery(queries, snapshots, references, copies, visibility, practices, mapper, quotes);
     }
 
@@ -250,35 +250,35 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
                 Objects.requireNonNull(scenario.account().getId()).toString(), new String[0], "feedback-reader-token"));
     }
 
-    private UUID feedback(Result result, FeedbackDestination destination, @Nullable String body) {
+    private UUID feedback(ReviewCheck check, FeedbackDestination destination, @Nullable String body) {
         var id = UUID.randomUUID();
         jdbc.sql("""
             INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,delivered_at)
             VALUES(:id,:ws,:review,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:developer,:destination,'DELIVERED',:body,:at,:at)
             """)
                 .param("id", id)
-                .param("ws", result.getWorkspaceId())
-                .param("review", result.getReviewId())
-                .param("item", result.getItemId())
-                .param("developer", result.getAboutAccountId())
+                .param("ws", check.getWorkspaceId())
+                .param("review", check.getReviewId())
+                .param("item", check.getItemId())
+                .param("developer", check.getAboutAccountId())
                 .param("destination", destination.name())
                 .param("body", body)
-                .param("at", Timestamp.from(result.getRecordedAt()))
+                .param("at", Timestamp.from(check.getRecordedAt()))
                 .update();
-        basis(id, result, 0);
+        basis(id, check, 0);
         return id;
     }
 
-    private void basis(UUID feedbackId, Result result, int ordinal) {
+    private void basis(UUID feedbackId, ReviewCheck check, int ordinal) {
         jdbc.sql("""
-            INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)
-            VALUES(:id,:ws,:feedback,:result,:developer,:ordinal)
+            INSERT INTO text_source(id,workspace_id,feedback_id,check_id,person_account_id,ordinal)
+            VALUES(:id,:ws,:feedback,:check,:developer,:ordinal)
             """)
                 .param("id", UUID.randomUUID())
-                .param("ws", result.getWorkspaceId())
+                .param("ws", check.getWorkspaceId())
                 .param("feedback", feedbackId)
-                .param("result", result.getId())
-                .param("developer", result.getAboutAccountId())
+                .param("check", check.getId())
+                .param("developer", check.getAboutAccountId())
                 .param("ordinal", ordinal)
                 .update();
     }

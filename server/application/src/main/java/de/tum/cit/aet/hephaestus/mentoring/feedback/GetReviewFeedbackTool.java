@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultReaders;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckReaders;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminMembership;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
@@ -26,12 +26,12 @@ import tools.jackson.databind.json.JsonMapper;
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
 class GetReviewFeedbackTool implements McpTool {
     private final FeedbackReadService service;
-    private final ResultReaders readers;
+    private final CheckReaders readers;
     private final WorkReadAccess work;
     private final JsonMapper mapper;
     private final McpSchema.Tool definition;
 
-    GetReviewFeedbackTool(FeedbackReadService service, ResultReaders readers, WorkReadAccess work, JsonMapper mapper) {
+    GetReviewFeedbackTool(FeedbackReadService service, CheckReaders readers, WorkReadAccess work, JsonMapper mapper) {
         this.service = service;
         this.readers = readers;
         this.work = work;
@@ -40,8 +40,8 @@ class GetReviewFeedbackTool implements McpTool {
                 mapper,
                 "get_review_feedback",
                 "Get review feedback",
-                "Returns feedback, the latest answer open to admins and the results behind it. Pass each"
-                        + " basis[].resultId to get_review_result and match its problemId when present. A missing"
+                "Returns feedback, the latest answer open to admins and the checks behind it. Pass each"
+                        + " basis[].checkId to get_review_check and match its problemId when present. A missing"
                         + " answer does not imply agreement."
                         + McpTools.DETAIL_PAGING
                         + McpTools.OUTSIDE_TEXT,
@@ -50,7 +50,7 @@ class GetReviewFeedbackTool implements McpTool {
                   "properties":{"feedbackId":{"type":"string","format":"uuid"},"cursor":{"type":"string","minLength":66,"maxLength":75}}}
                 """,
                 """
-                {"type":"object","description":"id, reviewId, destination, body, response and basis with resultId and optional problemId. Large answers return json and optional nextCursor."}
+                {"type":"object","description":"id, reviewId, destination, body, response and basis with checkId and optional problemId. Large answers return json and optional nextCursor."}
                 """);
     }
 
@@ -70,8 +70,8 @@ class GetReviewFeedbackTool implements McpTool {
         var items = new HashSet<WorkReadAccess.Reviewed>();
         feedback.basis()
                 .forEach(source -> items.add(new WorkReadAccess.Reviewed(
-                        source.result().reviewId(),
-                        Long.parseLong(source.result().item().id()))));
+                        source.check().reviewId(),
+                        Long.parseLong(source.check().item().id()))));
         if (feedback.item() != null) {
             long item = Long.parseLong(feedback.item().id());
             if (items.stream().noneMatch(entry -> entry.itemId() == item))
