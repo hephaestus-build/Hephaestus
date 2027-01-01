@@ -27,23 +27,11 @@ public interface GitHubInstallationRepository extends JpaRepository<GitHubInstal
             nativeQuery = true)
     long lock(@Param("installationId") long installationId);
 
-    /**
-     * Records that the workspace uses the installation. An admin's earlier adoption stays as it was. An undecided or
-     * declined installation has nothing left to decide.
-     */
-    @Modifying
+    /** A verified connection can claim just its own pending row, which the organization cannot read directly. */
     @Query(value = """
-            INSERT INTO github.installation AS r
-                (installation_id, account_id, account_type, status, received_at, workspace_id)
-            VALUES (:installationId, :accountId, :accountType, 'ADOPTED', now(), :workspaceId)
-            ON CONFLICT (installation_id) DO UPDATE
-            SET status = 'ADOPTED',
-                account_id = EXCLUDED.account_id,
-                workspace_id = EXCLUDED.workspace_id,
-                decided_at = CASE WHEN r.status = 'ADOPTED' THEN r.decided_at END,
-                decided_by_account_id = CASE WHEN r.status = 'ADOPTED' THEN r.decided_by_account_id END
+            SELECT public.bind_github_installation(:installationId, :accountId, :accountType, :workspaceId)
             """, nativeQuery = true)
-    int recordBound(
+    boolean recordBound(
             @Param("installationId") long installationId,
             @Param("accountId") long accountId,
             @Param("accountType") String accountType,
