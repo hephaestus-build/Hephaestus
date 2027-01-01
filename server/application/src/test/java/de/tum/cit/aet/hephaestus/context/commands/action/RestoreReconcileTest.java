@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.context.commands.action;
 
 import static de.tum.cit.aet.hephaestus.context.commands.action.ActionTestSupport.fixtureOperation;
 import static de.tum.cit.aet.hephaestus.context.commands.action.ActionTestSupport.fixtureScope;
+import static de.tum.cit.aet.hephaestus.context.commands.action.ActionTestSupport.undo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -1331,7 +1332,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                 workspaceId,
                 "lane:" + UUID.randomUUID(),
                 "restore:" + UUID.randomUUID() + ":KNOWN",
-                payload(n),
+                kind.equals(IntegrationOutbox.KIND) ? undo().put("n", n) : payload(n),
                 new ActionRequest.Options(null, 3, expiresAt, null, scope, operation));
     }
 

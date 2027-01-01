@@ -422,7 +422,9 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 WorkspaceTestFixtures.sourceId(removed.getId()),
                 ensureGitLabProvider().getId());
         WorkspaceTestFixtures.selectRepositories(removed, RepositorySelection.SELECTED);
-        assertThat(workspaceLifecycleService.purgeAgain(removed.getId())).isTrue();
+        assertThat(OrganizationJobs.workspace(removed.getId())
+                        .call(() -> workspaceLifecycleService.purgeAgain(removed.getId())))
+                .isTrue();
 
         assertThat(stoppedBy(owner, removed)).isEmpty();
         assertThat(stoppedBy(owner, kept)).containsExactly(7001L);

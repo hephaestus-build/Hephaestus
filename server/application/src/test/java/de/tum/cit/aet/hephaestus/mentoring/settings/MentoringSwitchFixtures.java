@@ -41,7 +41,9 @@ public final class MentoringSwitchFixtures {
     public static long sharedTimesOff(long workspaceId) {
         return Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
                 .queryForObject(
-                        "SELECT shared_off_count FROM public.mentoring_switches(?, NULL)", Long.class, workspaceId));
+                        "SELECT coalesce(max(shared_off_count), 0) FROM mentoring_settings WHERE workspace_id = ?",
+                        Long.class,
+                        workspaceId));
     }
 
     public static void turnSharedOff(long workspaceId) {
@@ -77,6 +79,8 @@ public final class MentoringSwitchFixtures {
     public static boolean shared(long workspaceId) {
         return Boolean.TRUE.equals(PostgreSQLTestContainer.ownerJdbc()
                 .queryForObject(
-                        "SELECT workspace_shared FROM public.mentoring_switches(?, NULL)", Boolean.class, workspaceId));
+                        "SELECT coalesce(bool_and(shared_enabled), true) FROM mentoring_settings WHERE workspace_id = ?",
+                        Boolean.class,
+                        workspaceId));
     }
 }

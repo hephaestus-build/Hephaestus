@@ -1663,6 +1663,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     /** An action of the kind whose first attempt lost its lease, in its own lane, with or without a started write. */
     private UUID lostLease(ActionKind kind, @Nullable Instant expires, boolean writeStarted, int maxAttempts) {
         String key = "lost:" + UUID.randomUUID();
+        if (kind.equals(IntegrationOutbox.KIND)) return lostLeaseOfAnUndo(key, expires, writeStarted, maxAttempts);
         var claim = store.start(
                         ActionRequest.keyedByIdempotency(
                                 kind,
@@ -1678,6 +1679,24 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
             assertThat(store.beginWrite(claim, MARGIN, () -> true, () -> true)).isTrue();
         expireLease(claim.id());
         return claim.id();
+    }
+
+    /** An action of an integration always waits in the outbox first. An undo needs no target. */
+    private UUID lostLeaseOfAnUndo(String key, @Nullable Instant expires, boolean writeStarted, int maxAttempts) {
+        UUID id = actions.enqueue(ActionRequest.keyedByIdempotency(
+                IntegrationOutbox.KIND,
+                workspace(),
+                key,
+                key,
+                ActionTestSupport.undo(),
+                new ActionRequest.Options(null, maxAttempts, null, null, fixtureScope(IntegrationOutbox.KIND))));
+        var claim = claimOwn(List.of(id)).getFirst();
+        if (expires != null)
+            jdbc.update("UPDATE agent_action SET expires_at = ? WHERE id = ?", Timestamp.from(expires), id);
+        if (writeStarted)
+            assertThat(store.beginWrite(claim, MARGIN, () -> true, () -> true)).isTrue();
+        expireLease(id);
+        return id;
     }
 
     /** A workspace for the kinds that belong to one. */

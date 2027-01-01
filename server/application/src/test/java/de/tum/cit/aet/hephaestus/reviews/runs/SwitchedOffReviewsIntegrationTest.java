@@ -81,7 +81,7 @@ class SwitchedOffReviewsIntegrationTest extends AbstractCheckAdmissionIntegratio
         var queued = queued();
         set(false);
 
-        switchedOff.end();
+        end();
 
         for (var review : List.of(withCheck.review().getId(), elsewhere.review().getId(), queued))
             assertThat(state(review)).isEqualTo(tuple("CANCELLED", "PRACTICES_DISABLED"));
@@ -114,11 +114,19 @@ class SwitchedOffReviewsIntegrationTest extends AbstractCheckAdmissionIntegratio
         set(true);
         var after = running(data.onOtherWork(scenario));
 
-        switchedOff.end();
-        switchedOff.end();
+        end();
+        end();
 
         assertThat(state(before.review().getId())).isEqualTo(tuple("CANCELLED", "PRACTICES_DISABLED"));
         assertThat(state(after.review().getId())).isEqualTo(tuple("RUNNING", null));
+    }
+
+    /** One run of the job, in the organization and in no workspace. */
+    private void end() {
+        fixtureSql.anotherCaller(() -> {
+            switchedOff.end();
+            return true;
+        });
     }
 
     private ReviewAdmissionData.Pending running(Scenario of) {

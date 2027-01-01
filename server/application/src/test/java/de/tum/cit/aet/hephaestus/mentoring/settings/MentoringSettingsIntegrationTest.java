@@ -219,10 +219,10 @@ class MentoringSettingsIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @CsvSource({"mentoring, MENTORING_CHANGED", "reviews, REVIEWS_CHANGED"})
     void shouldAskForARecentSignInOnlyToTurnTheOrganizationOnAndRecordEachChange(String what, String event) {
-        long instanceAdmin = Objects.requireNonNull(data.member(workspaceId).getId());
-        jdbc.update("UPDATE account SET app_role='APP_ADMIN' WHERE id=?", instanceAdmin);
-        String stale = "mock-jwt-stale-admin-" + instanceAdmin;
-        String fresh = "mock-jwt-admin-" + instanceAdmin;
+        long organizationAdmin = Objects.requireNonNull(data.member(workspaceId).getId());
+        jdbc.update("UPDATE account SET organization_admin = TRUE WHERE id=?", organizationAdmin);
+        String stale = "mock-jwt-stale-organization-admin-" + organizationAdmin;
+        String fresh = "mock-jwt-organization-admin-" + organizationAdmin;
         put(admin, what, false).expectStatus().isForbidden().expectBody(Void.class);
         put(stale, what, false).expectStatus().isOk().expectBody(Void.class);
         put(stale, what, true)
@@ -240,13 +240,14 @@ class MentoringSettingsIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForList("""
                         SELECT CAST(details AS jsonb) ->> 'enabled' FROM auth_event
                         WHERE event_type = ? AND acting_account_id = ? AND result = 'SUCCESS' ORDER BY id
-                        """, String.class, event, instanceAdmin)).containsExactly("false", "true");
+                        """, String.class, event, organizationAdmin))
+                .containsExactly("false", "true");
     }
 
     private WebTestClient.ResponseSpec organization(boolean enabled) {
-        long instanceAdmin = Objects.requireNonNull(data.member(workspaceId).getId());
-        jdbc.update("UPDATE account SET app_role='APP_ADMIN' WHERE id=?", instanceAdmin);
-        return put("mock-jwt-admin-" + instanceAdmin, "mentoring", enabled);
+        long organizationAdmin = Objects.requireNonNull(data.member(workspaceId).getId());
+        jdbc.update("UPDATE account SET organization_admin = TRUE WHERE id=?", organizationAdmin);
+        return put("mock-jwt-organization-admin-" + organizationAdmin, "mentoring", enabled);
     }
 
     private WebTestClient.ResponseSpec put(String token, String what, boolean enabled) {

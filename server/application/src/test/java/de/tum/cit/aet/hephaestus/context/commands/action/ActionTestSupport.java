@@ -24,6 +24,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.AopTestUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
 
 /** Runs the outbox in a test. */
 public final class ActionTestSupport {
@@ -81,6 +83,13 @@ public final class ActionTestSupport {
     }
 
     /** What a comment on the work does in a test that does not ask for more: it posts. */
+    /** What an integration action stores when it takes back an earlier one. */
+    static ObjectNode undo() {
+        var payload = JsonNodeFactory.instance.objectNode();
+        payload.putObject("source").put("undo", true);
+        return payload;
+    }
+
     static @Nullable FeedbackSendAction fixtureOperation(ActionKind kind) {
         return kind.equals(FeedbackSendAdapter.KIND) ? FeedbackSendAction.POST : null;
     }
