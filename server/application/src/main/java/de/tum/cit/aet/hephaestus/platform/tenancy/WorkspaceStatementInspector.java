@@ -49,11 +49,8 @@ public class WorkspaceStatementInspector {
      * Matches the {@code workspace_id} column as a word boundary. Tolerates every
      * predicate shape Hibernate emits (simple {@code col = ?}, tuple-IN
      * {@code (a, workspace_id) IN ((?, ?))}, schema-qualified
-     * {@code wm1_0.workspace_id}, etc.). Trade-off: a literal string containing the
-     * bare word would falsely pass. Acceptable because Hibernate-emitted SQL is
-     * parameterized — column names rarely appear inside string-literal values — and
-     * the alternative (tighter predicate matching) breaks legitimate composite-key
-     * queries.
+     * {@code wm1_0.workspace_id}, etc.). A string literal can contain the same word. This check
+     * cannot verify the bound value. PostgreSQL enforces the row policy (ADR 0206).
      */
     private static final Pattern WORKSPACE_ID_PATTERN = Pattern.compile("\\bworkspace_id\\b", Pattern.CASE_INSENSITIVE);
     /** {@code workspace_id = ?}, {@code = CAST(? …)}, {@code = ANY(?)} or {@code IN (?, …)}: the workspace bound to a value. */

@@ -20,7 +20,7 @@ See the [product statement](docs/contributor/practice-feedback-language.mdx#tagl
    See `docs/contributor/practice-review-pipeline.mdx`.
 2. **Workspaces cannot see each other.** Check access to the workspace and scope each query.
    `DataIsolationArchitectureTest` checks entity mappings and repository methods.
-   The Hibernate inspector checks SQL text. It cannot verify parameter values (ADR 0084).
+   The connection checks Hibernate/JDBC SQL text only. PostgreSQL row policies check values.
    Every workspace-owned table carries the workspace.
    Every workspace endpoint is a `@WorkspaceScopedController`.
    See `docs/contributor/workspace-context.mdx`.
