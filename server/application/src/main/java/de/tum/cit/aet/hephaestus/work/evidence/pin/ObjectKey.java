@@ -43,7 +43,7 @@ final class ObjectKey {
         return "[redacted]";
     }
 
-    byte[] encoded() {
+    public byte[] encoded() {
         return key.getEncoded();
     }
 

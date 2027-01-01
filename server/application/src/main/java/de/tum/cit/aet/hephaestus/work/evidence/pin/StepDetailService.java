@@ -63,7 +63,7 @@ class StepDetailService implements StepDetails {
                     var earlier = Objects.requireNonNull(text.metadata());
                     accounts.addAll(earlier.accounts());
                     dependencies.addAll(earlier.dependencies());
-                    if (text.expiresAt().isBefore(expires)) expires = text.expiresAt();
+                    if (text.expiresAt() != null && (expires == null || text.expiresAt().isBefore(expires))) expires = text.expiresAt();
                 }
                 if (access.accountId() > 0) accounts.add(access.accountId());
                 var reference = EvidenceService.JSON
@@ -118,7 +118,7 @@ class StepDetailService implements StepDetails {
         return texts.stream()
                 .map(text -> index.find(workspace, EvidenceKeys.detailKey(text.runId(), text.id(), 1))
                         .filter(row -> row.metadata() != null && row.state().equals("ready"))
-                        .filter(row -> clock.instant().isBefore(row.expiresAt()))
+                        .filter(row -> !row.expired(clock.instant()))
                         .orElseThrow(() -> new IllegalArgumentException("gone")))
                 .toList();
     }
@@ -136,7 +136,7 @@ class StepDetailService implements StepDetails {
                         .orElse(null);
                 if (row == null) return new Detail("unavailable", null);
                 if (row.state().equals("deleted")) return new Detail("deleted", null);
-                if (row.state().equals("expired") || !clock.instant().isBefore(row.expiresAt()))
+                if (row.state().equals("expired") || row.expired(clock.instant()))
                     return new Detail("expired", null);
                 var metadata = row.metadata();
                 String version = row.version();
