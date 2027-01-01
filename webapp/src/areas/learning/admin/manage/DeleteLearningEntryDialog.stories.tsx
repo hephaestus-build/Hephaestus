@@ -186,7 +186,10 @@ export const DeleteFailed = meta.story({
 	},
 });
 
-/** A competency goes without its practices, and a text of the catalog can be taken again. */
+/**
+ * A competency goes without its practices and without the goals of members, and a text of the
+ * catalog can be taken again.
+ */
 export const CompetencyFromTheCatalog = meta.story({
 	args: { entry: entryByKey("limiting-work-to-one-thing") },
 	play: async () => {
@@ -194,7 +197,7 @@ export const CompetencyFromTheCatalog = meta.story({
 			name: "Delete “Limiting work to one thing”?",
 		});
 		await expect(dialog).toHaveTextContent(
-			"Its 4 practices stay. A practice with no other competency then stands under Other. You cannot undo this, but you can take it from the catalog again.",
+			"Its 4 practices stay. A practice with no other competency then stands under Other. Members keep their goals for this competency, with the name that they chose. You cannot undo this, but you can take it from the catalog again.",
 		);
 		await expect(button("Delete competency")).toBeVisible();
 	},

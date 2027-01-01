@@ -178,6 +178,9 @@ function WhatIsDeleted({ entry }: { entry: ManagedEntry }) {
 			{entry.state === "ACTIVE" && " Members no longer see it on Learning."}
 			{entry.material.length > 0 &&
 				` Its ${countOf(entry.material.length, "practice stays", "practices stay")}. A practice with no other competency then stands under Other.`}
+			{entry.kind === "COMPETENCY" &&
+				entry.state !== "DRAFT" &&
+				" Members keep their goals for this competency, with the name that they chose."}
 			{entry.origin === "OWN"
 				? " You cannot undo this."
 				: " You cannot undo this, but you can take it from the catalog again."}
