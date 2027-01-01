@@ -264,6 +264,27 @@ assert.deepEqual(settled.settle, settled.reserve);
 for (const event of [id, ...followUps.map((q) => q.id)]) {
 	assert.equal(settled.reserve.filter((r) => r.details === event).length, 2);
 }
+{
+	const beforeStop = state.parse(await request());
+	const heldId = crypto.randomUUID();
+	await request(
+		JSON.stringify({
+			...wake,
+			cause: { ...cause, id: heldId },
+			body: { ...wake.body, messageVersion: "unbound", effect: "CLARIFY" },
+		}),
+	);
+	const parked = await wait("reserve", beforeStop.reserve.length + 1);
+	await delay(500);
+	assert.deepEqual(await control("status"), { ok: true, value: { state: "waiting" } });
+	const stopped = await fetch(`http://127.0.0.1:${host.port}/`, { method: "DELETE" });
+	assert.ok(stopped.ok);
+	await control("resume");
+	const ended = await wait("done", beforeStop.done.length + 1);
+	assert.equal(ended.done.at(-1)?.key, heldId);
+	assert.deepEqual(ended.reserve, parked.reserve);
+	assert.deepEqual(ended.reply, beforeStop.reply);
+}
 for (const version of [
 	"stopping",
 	"stop-send",
@@ -276,6 +297,8 @@ for (const version of [
 	"unbound",
 	"budget",
 	"workspacePaused",
+	"paused-read",
+	"early",
 	"image",
 	"ambiguous",
 	"misnamed",
@@ -300,6 +323,22 @@ for (const version of [
 			await wait("stopConfirm", 1);
 			await restart();
 		}
+	}
+	if (version === "early" || version === "paused-read") {
+		if (version === "paused-read") {
+			const heldQuestion = await wait("question", previous.question.length + 1);
+			await delay(1300);
+			const held = state.parse(await request());
+			assert.deepEqual(held.done, previous.done);
+			assert.deepEqual(held.question, heldQuestion.question);
+			assert.deepEqual(held.reserve, previous.reserve);
+			await control("resume");
+		}
+		const continued = await wait("done", previous.done.length + 1);
+		assert.equal(continued.done.at(-1)?.key, next);
+		assert.equal(continued.reply.length, previous.reply.length + 1);
+		assert.equal(continued.dispatch.length, previous.dispatch.length + 2);
+		continue;
 	}
 	if (["budget", "unbound", "workspacePaused"].includes(version)) {
 		const initial = await wait("reserve", previous.reserve.length + 1);

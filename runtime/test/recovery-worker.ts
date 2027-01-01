@@ -192,7 +192,15 @@ async function open(env: Env, key: string, body: z.infer<typeof call>["body"]) {
 			input.version,
 		);
 	}
-	if (["budget", "unbound", "workspacePaused"].includes(input.version)) {
+	if (input.version === "paused-read") {
+		const { id } = z.object({ id: z.uuid() }).parse(body.cause);
+		await receiver.record("denied", id, input.version);
+		const { ready } = await receiver.inspect();
+		if (ready?.some((r) => r.key === id) !== true) {
+			return Response.json({ ok: false, reason: "workspacePaused" });
+		}
+	}
+	if (["budget", "unbound", "workspacePaused", "early"].includes(input.version)) {
 		await receiver.record("denied", z.object({ id: z.uuid() }).parse(body.cause).id, input.version);
 	}
 	if (["ambiguous", "blocked", "misnamed", "revoked", "unavailable"].includes(input.version)) {
@@ -244,6 +252,11 @@ async function payment(env: Env, { op, key, body }: z.infer<typeof call>) {
 		const state = await receiver.inspect();
 		const denial = state.denied?.find((r) => r.key === id);
 		if (denial && state.ready?.some((r) => r.key === id) !== true) {
+			if (denial.details === "early") {
+				await receiver.record("ready", id, "");
+				await env.ROOM.getByName("test").control(at, "resume");
+				return Response.json({ ok: false, reason: "unbound" });
+			}
 			return Response.json({ ok: false, reason: denial.details });
 		}
 		return ok({

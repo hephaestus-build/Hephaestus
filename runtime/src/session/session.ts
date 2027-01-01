@@ -40,7 +40,7 @@ import {
 	quote,
 	refText,
 } from "#src/together/render.ts";
-import { sha, type Env } from "#src/transport.ts";
+import { javaRequest, sha, type Env } from "#src/transport.ts";
 
 import { Conversations, rejected, self, type Turn } from "./conversations.ts";
 import { conversation, cx, openSession, sessionModels } from "./index.ts";
@@ -309,11 +309,28 @@ export class Session extends Erasable<Env> {
 	private closing?: Promise<void>;
 	private sizes?: Model;
 	private merging = false;
+	// A settings change can reach the session before the refusal that registered its wait.
+	private changes = 0;
+	private java(at: Identity) {
+		return new Java(this.env, at.workspace, at.address, async (...args) => {
+			const { changes } = this;
+			const result = await javaRequest(...args);
+			if (
+				!result.ok &&
+				(result.reason === "workspacePaused" || args[2] === "model") &&
+				this.wait(new RefusedError(result.reason), changes)
+			) {
+				// Keep the task at its last checkpoint. A final refusal would acknowledge the input.
+				throw new Error("Session waiting");
+			}
+			return result;
+		});
+	}
 	private get waiting() {
 		return this.ctx.storage.kv.get<{ since: number; until?: number }>("waiting");
 	}
 	// Pi returns running tasks to pending on close, without counting a crash or settling the input.
-	private wait(error: unknown, charged: readonly Turn[] = []) {
+	private wait(error: unknown, changes: number, charged: readonly Turn[] = []) {
 		if (
 			!(error instanceof RefusedError) ||
 			!["unbound", "budget", "workspacePaused"].includes(error.reason)
@@ -329,10 +346,12 @@ export class Session extends Erasable<Env> {
 				return;
 			}
 			const now = new Date();
-			const until =
-				error.reason === "budget"
-					? Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)
-					: undefined;
+			let until: number | undefined;
+			if (changes !== this.changes) {
+				until = now.getTime();
+			} else if (error.reason === "budget") {
+				until = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1);
+			}
 			storage.kv.put("waiting", { since: now.getTime(), until });
 		});
 		if (this.session && !this.closing) {
@@ -506,7 +525,7 @@ export class Session extends Erasable<Env> {
 			}
 			await storage.setAlarm(Date.now() + 1);
 			if (personOf(at.address) === undefined) {
-				const java = new Java(this.env, at.workspace, at.address);
+				const java = this.java(at);
 				const { harness, question } = await (this.session ??= this.open(java));
 				const position = await question.admit(harness, entry, index, digest);
 				if (typeof position === "string") {
@@ -625,12 +644,17 @@ export class Session extends Erasable<Env> {
 				return refused("conflict");
 			}
 			const { conversations } = this;
-			if (op === "resume" && this.waiting) {
-				this.resume();
-				await storage.setAlarm(Date.now() + 1);
+			if (op === "resume") {
+				this.changes += 1;
+				if (this.waiting) {
+					this.resume();
+					await storage.setAlarm(Date.now() + 1);
+				}
 			}
 			if (op === "stop" || op === "close") {
-				this.resume();
+				if (personOf(at.address) !== undefined) {
+					this.resume();
+				}
 				// A closed session keeps its store for export, erasure and a later return.
 				storage.transactionSync(() => {
 					for (const turn of conversations.pending()) {
@@ -676,15 +700,21 @@ export class Session extends Erasable<Env> {
 			if (kv.get<boolean>("closed") === true) {
 				return success({ state: "canceled" });
 			}
+			if (this.waiting) {
+				return success({ state: "waiting" });
+			}
 			return success({ state: this.working ? "running" : "waiting" });
 		});
+		if (op === "status" && this.waiting) {
+			return result;
+		}
 		if (
 			result.ok &&
 			personOf(at.address) === undefined &&
-			(op === "close" || op === "stop" || op === "status")
+			["close", "stop", "status"].includes(op)
 		) {
 			// A pending read needs the input gate to finish before Pi can abort it.
-			const java = new Java(this.env, at.workspace, at.address);
+			const java = this.java(at);
 			const { harness } = await (this.session ??= this.open(java));
 			const { tasks } = await harness.inspect(cx);
 			if (tasks.some((t) => t.record.kind === "session.question")) {
@@ -693,6 +723,10 @@ export class Session extends Erasable<Env> {
 				}
 				const root = await harness.root(cx);
 				await root.abort(cx, { background: true });
+			}
+			if (this.waiting) {
+				this.resume();
+				await storage.setAlarm(Date.now() + 1);
 			}
 		}
 		return result;
@@ -963,6 +997,7 @@ export class Session extends Erasable<Env> {
 			sessionModels(
 				["session", "question"],
 				async (request, call, modelId, context) => {
+					const { changes } = this;
 					const { messages, tools } = requested.parse(context);
 					const last = messages.at(-1) ?? {};
 					if (modelId === "question") {
@@ -981,7 +1016,7 @@ export class Session extends Erasable<Env> {
 						try {
 							return await metered(this.env, storage, java.binding, call, cause, turn)(request);
 						} catch (error) {
-							this.wait(error);
+							this.wait(error, changes);
 							throw error;
 						}
 					}
@@ -1012,7 +1047,7 @@ export class Session extends Erasable<Env> {
 							turn?.id,
 						)(request);
 					} catch (error) {
-						this.wait(error, turn ? [turn] : desk.conversations.pending());
+						this.wait(error, changes, turn ? [turn] : desk.conversations.pending());
 						if (error instanceof PausedError) {
 							// A request that sums up a conversation names no turn. All of them are stopped.
 							for (const paused of turn ? [turn] : desk.conversations.pending()) {
@@ -1318,7 +1353,7 @@ export class Session extends Erasable<Env> {
 		// While work is open, the alarm returns. After a stop of the process it is the alarm
 		// that starts the session again, so an open turn waits at most this long.
 		await storage.setAlarm(Date.now() + 1000);
-		const java = new Java(this.env, identity.workspace, identity.address);
+		const java = this.java(identity);
 		const { conversations } = this;
 		await this.reset();
 		if (java.person === undefined && !this.working) {
@@ -1402,7 +1437,7 @@ export class Session extends Erasable<Env> {
 	}
 	// A transient failure leaves the recovery alarm armed. An explicit refusal ends these turns.
 	private async later(error: unknown) {
-		if (this.waiting || this.wait(error)) {
+		if (this.waiting) {
 			return;
 		}
 		const { storage } = this.ctx;
