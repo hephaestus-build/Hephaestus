@@ -716,10 +716,6 @@ describe("practice review list routes", () => {
 		await waitFor(() => expect(resultUrls.at(-1)?.searchParams.get("from")).toBeNull());
 	});
 
-	/**
-	 * The list loads the next page at its end, under the same filters: a next page that lost a filter
-	 * would append rows that do not match it. The observer never fires here, so the press is what asks.
-	 */
 	/** The kept rows stand in the order in which they were read. Another order lays them out in its own way. */
 	it("does not keep the rows of Checks when the order changes", async () => {
 		recordRequests();
@@ -755,6 +751,10 @@ describe("practice review list routes", () => {
 		await screen.findByRole("link", { name: reviewLinkName(FIRST_PAGE) }, ROUTE_RENDER_WAIT);
 	});
 
+	/**
+	 * The list loads the next page at its end, under the same filters: a next page that lost a filter
+	 * would append rows that do not match it. The observer never fires here, so the press is what asks.
+	 */
 	it("asks for the next page of reviews under the same filters, and shows each review once", async () => {
 		vi.stubGlobal("IntersectionObserver", ObserverStub);
 		const { reviewUrls } = recordRequests();
