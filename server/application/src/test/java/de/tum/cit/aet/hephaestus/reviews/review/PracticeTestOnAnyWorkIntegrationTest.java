@@ -46,14 +46,13 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
@@ -111,9 +110,6 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
 
     @Autowired
     private WebTestClient client;
-
-    @Autowired
-    private ItemIndexService items;
 
     @Autowired
     private PracticeVersionService versions;
@@ -625,13 +621,11 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
         long author = author(workspace, IdentityProviderType.SLACK, "https://slack.com", team, "U1");
         var slack = new SlackThreadTestSupport(jdbc, connection.getId());
         slack.seedChannel(id, team, "C1", "ACTIVE");
-        slack.seedThread(id, "C1", THREAD_TS, REPLY_TS, 2, "{" + author + "}");
+        var thread = slack.seedThread(id, "C1", THREAD_TS, REPLY_TS, 2, "{" + author + "}");
         slack.seedMessage(id, team, "C1", THREAD_TS, THREAD_TS, WORDS);
         slack.seedMessage(id, team, "C1", REPLY_TS, THREAD_TS, "Then we wash them.");
         jdbc.update("UPDATE slack.message SET author_account_id=? WHERE workspace_id=?", author, id);
-        long thread = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT id FROM slack.thread WHERE workspace_id=?", Long.class, id));
-        return items.importRoot(new ItemRegistration(id, Kind.THREAD.item(), thread, null), connection.getId());
+        return thread;
     }
 
     private ItemRef document(Workspace workspace) {
@@ -651,10 +645,11 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
         document.setContentHash("cups");
         document.setCreatedBySubject("creator");
         document.setCreatedByName("Creator");
-        document = documents.saveAndFlush(document);
-        return items.importRoot(
-                new ItemRegistration(workspace.getId(), Kind.DOCUMENT.item(), document.getId(), null),
-                connection.getId());
+        var item = WorkFixtures.supply(
+                workspace.getId(), connection.getId(), Kind.DOCUMENT.item(), document.getDocumentId(), null);
+        document.setItemId(item.itemId());
+        documents.saveAndFlush(document);
+        return item;
     }
 
     private void link(Account account, IdentityProvider provider, String subject, @Nullable String team) {

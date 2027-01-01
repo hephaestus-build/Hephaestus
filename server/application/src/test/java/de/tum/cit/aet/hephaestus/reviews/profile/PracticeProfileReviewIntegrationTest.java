@@ -10,8 +10,8 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
@@ -22,7 +22,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -78,9 +78,6 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
     }
 
     @Autowired
-    ItemIndexService index;
-
-    @Autowired
     ItemRepository items;
 
     @Autowired
@@ -134,7 +131,10 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 CheckOutcome.NOT_MET,
                 at.plusSeconds(5));
         data.check(data.scenario(), CheckOutcome.NOT_MET, at.plusSeconds(6));
-        items.remove(scenario.workspace().getId(), scenario.item().getId(), at.plusSeconds(7));
+        WorkFixtures.withdraw(
+                scenario.workspace().getId(),
+                Objects.requireNonNull(scenario.item().getActingConnectionId()),
+                scenario.item().getId());
 
         get("/practices/items/" + scenario.item().getId() + "/reviews")
                 .expectStatus()
@@ -181,14 +181,13 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
     }
 
     private Scenario historyItem(Account account, String kind, Item parent) {
-        var item = new Item();
-        item.setWorkspaceId(scenario.workspace().getId());
-        item.setKind(new ItemKind(kind));
-        item.setSourceTool(parent.getSourceTool());
-        item.setParentId(parent.getId());
-        item.setSourceId(UUID.randomUUID().getMostSignificantBits() & Long.MAX_VALUE);
-        item.setCreatedAt(Instant.now().minusSeconds(3600));
-        items.saveAndFlush(item);
+        var ref = WorkFixtures.supply(
+                parent.getWorkspaceId(),
+                Objects.requireNonNull(parent.getActingConnectionId()),
+                new ItemKind(kind),
+                UUID.randomUUID().toString(),
+                parent.getId());
+        var item = items.findByIdAndWorkspaceId(ref.itemId(), ref.workspaceId()).orElseThrow();
         var definition = DefinitionTestFixtures.definition(
                 item.getKind(), "Historical readback", "Check the captured work.", null);
         if (kind.equals("scm.pull_request_review")) {
