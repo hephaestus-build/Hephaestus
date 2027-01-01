@@ -30,7 +30,7 @@ public class IssueEvidenceVersion {
      * The comments an issue review reads, as stored: non-empty, not Hephaestus's own, oldest first.
      */
     public List<StoredMessage> reviewedComments(long issueId) {
-        Set<Long> deliveredIds = deliveredComments.findForIssue(issueId, ScmItemEvents.ISSUE);
+        Set<Long> deliveredIds = deliveredComments.findForIssue(issueId);
         return stored.messages(issueId).reversed().stream()
                 .filter(comment -> comment.body() != null && !comment.body().isBlank())
                 .filter(comment -> !deliveredIds.contains(comment.nativeId()))

@@ -185,13 +185,7 @@ public class GitLabNoteReconciliationService {
             if (cancellation.stopsHere()) return new Outcome(0, true, 0);
             // The direct 404 holds even if the mirror write stops. Its admission binds only one workspace.
             if (!missingNativeIds.isEmpty()) {
-                var refs = missingNativeIds.stream()
-                        .flatMap(id -> Stream.of(
-                                Long.toString(id),
-                                "gid://gitlab/Note/" + id,
-                                "gid://gitlab/DiffNote/" + id,
-                                "gid://gitlab/DiscussionNote/" + id))
-                        .toList();
+                var refs = missingNativeIds.stream().map(id -> "note:" + id).toList();
                 transactions.executeWithoutResult(status -> {
                     // A project check binds this transaction to one workspace. The same note can have receipts in
                     // several.

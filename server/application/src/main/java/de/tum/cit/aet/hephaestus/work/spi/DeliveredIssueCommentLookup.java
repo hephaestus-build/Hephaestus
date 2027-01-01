@@ -4,7 +4,7 @@ import java.util.Set;
 
 /** Provider identities recorded by feedback delivery, across workspaces monitoring the same issue. */
 public interface DeliveredIssueCommentLookup {
-    Set<Long> findForIssue(long issueId, ItemKind kind);
+    Set<Long> findForIssue(long issueId);
 
     /** The provider interprets its own action receipt handle. */
     record DeliveredComment(String externalRef) {}

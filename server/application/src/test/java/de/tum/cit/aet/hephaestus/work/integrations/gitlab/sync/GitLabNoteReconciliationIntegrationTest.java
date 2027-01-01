@@ -106,11 +106,10 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
         mr = mergeRequest(1, null);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"%d", "gid://gitlab/DiffNote/%d", "gid://gitlab/DiscussionNote/%d"})
-    void shouldKeepTheMarkWhenTheMirrorWriteIsRefused(String ref, @Autowired ApplicationContext context) {
+    @Test
+    void shouldKeepTheMarkWhenTheMirrorWriteIsRefused(@Autowired ApplicationContext context) {
         var deleted = comment(issue, 5001);
-        var shared = delivered(context, ref);
+        var shared = delivered(context);
         var service = service(request -> Mono.just(page("[]", 0, 1, "")));
         when(access.mayWrite(workspaceId, project)).thenReturn(true, false, true);
 
@@ -130,7 +129,7 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
             @Autowired ApplicationContext context) {
         var deleted = comment(issue, 5001);
         var other = comment(mr, 5002);
-        var shared = delivered(context, "gid://gitlab/Note/%d");
+        var shared = delivered(context);
         var service = service(request -> Mono.just(page("[]", 0, 1, "")));
         assertThat(service.reconcileParent(workspaceId, project, issue, null).removed())
                 .isEqualTo(1);
@@ -659,14 +658,14 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
     }
 
     /** A receipt in this workspace and in one without a connection. The first note of the issue has the reference. */
-    private ScmReviewFixtures.SharedComment delivered(ApplicationContext context, String reference) {
+    private ScmReviewFixtures.SharedComment delivered(ApplicationContext context) {
         var work = new ScmReviewFixtures.Work(
                 issue.getId(),
                 project.getId(),
                 author,
                 Objects.requireNonNull(issue.getTitle()),
                 issue.getDescription());
-        return ScmReviewFixtures.deliveredToBoth(context, workspaceId, work, reference.formatted(note(5001)));
+        return ScmReviewFixtures.deliveredToBoth(context, workspaceId, work, "note:" + note(5001));
     }
 
     /** A note on the work itself. */

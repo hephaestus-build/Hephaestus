@@ -33,12 +33,12 @@ public class DeliveredCommentLookupService implements DeliveredIssueCommentLooku
 
     @Override
     @WorkspaceAgnostic("Provider-ingest provenance for the same native issue across its monitoring workspaces")
-    public Set<Long> findForIssue(long issueId, ItemKind kind) {
+    public Set<Long> findForIssue(long issueId) {
         record Source(long workspace, String tool) {}
         var tools = new HashMap<Source, List<Long>>();
         for (var item : items.inEachWorkspace(issueId)) {
             String tool = item.getTool();
-            if (item.getKind().equals(kind.value()) && tool != null)
+            if (new ItemKind(item.getKind()).isIssue() && tool != null)
                 tools.computeIfAbsent(new Source(item.getWorkspaceId(), tool), ignored -> new ArrayList<>())
                         .add(item.getId());
         }
@@ -56,7 +56,7 @@ public class DeliveredCommentLookupService implements DeliveredIssueCommentLooku
     }
 
     @Override
-    public CommentIds findForPullRequest(long workspaceId, long pullRequestId, ItemKind kind) {
+    public CommentIds findForPullRequest(long workspaceId, long pullRequestId) {
         // The mirrored discussion contains comments posted through any import of this pull request.
         var regular = new HashSet<Long>();
         var inline = new HashSet<Long>();
@@ -64,7 +64,7 @@ public class DeliveredCommentLookupService implements DeliveredIssueCommentLooku
         var reviews = new HashSet<Long>();
         for (var item : items.inEachWorkspace(pullRequestId)) {
             String tool = item.getTool();
-            if (item.getWorkspaceId() != workspaceId || !item.getKind().equals(kind.value()) || tool == null) continue;
+            if (item.getWorkspaceId() != workspaceId || !new ItemKind(item.getKind()).isChange() || tool == null) continue;
             var ids = references(tool).ids(posted.onWork(workspaceId, List.of(item.getId())));
             var general = stored.messages(pullRequestId);
             var onLines = stored.lineComments(pullRequestId, Integer.MAX_VALUE);
