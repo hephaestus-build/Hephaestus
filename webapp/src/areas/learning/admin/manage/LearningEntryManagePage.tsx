@@ -3,6 +3,7 @@ import { Library, MoreHorizontal } from "lucide-react";
 import { type ReactElement, type ReactNode, useState } from "react";
 import { flushSync } from "react-dom";
 
+import { figureDescription } from "@/areas/learning/material/admin/practice-guidance-draft";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { focusFormError, type FormError } from "@/components/patterns/forms/form-error";
@@ -174,8 +175,8 @@ function EntryText({
 }) {
 	const [edited, setEdited] = useState<DraftContent | null>(null);
 	const [view, setView] = useState<EntryPageView>("write");
-	// Remount the summary so a second refused save announces the same problems again.
-	const [refusals, setRefusals] = useState(0);
+	// The count remounts the summary, so a second refused press announces the same problems again.
+	const [refusal, setRefusal] = useState(NO_REFUSAL);
 	const [discarding, setDiscarding] = useState(false);
 	const [choosing, setChoosing] = useState(false);
 	// A saved text comes back as `content`. From then on it is no change.
@@ -193,16 +194,19 @@ function EntryText({
 	});
 	const isCompetency = entry.kind === "COMPETENCY";
 
-	const problems = textProblems(shown, isCompetency, () => setView("write"));
-	const shownProblems = refusals > 0 ? problems : [];
+	// A draft holds unfinished work, so it needs only its name. A publication needs the whole text.
+	const toPublish = publishProblems(shown, isCompetency, () => setView("write"));
+	const toSave = toPublish.filter(({ fieldId }) => fieldId === ENTRY_TEXT_FIELD_IDS.name);
+	const problemsOf = { save: toSave, publish: toPublish };
+	const shownProblems = refusal.count > 0 ? problemsOf[refusal.write] : [];
 	const problemOf = (fieldId: string) =>
 		shownProblems.find((problem) => problem.fieldId === fieldId)?.message;
 
-	const send = (write: (content: DraftContent) => void) => {
-		const [first] = problems;
+	const send = (kind: "save" | "publish", write: (content: DraftContent) => void) => {
+		const [first] = problemsOf[kind];
 		if (first) {
 			// The summary mounts above the field, so it is in the page before the field scrolls into view.
-			flushSync(() => setRefusals((count) => count + 1));
+			flushSync(() => setRefusal(({ count }) => ({ count: count + 1, write: kind })));
 			focusFormError(first);
 			return;
 		}
@@ -259,7 +263,7 @@ function EntryText({
 				onSubmit={(event) => {
 					event.preventDefault();
 					if (conflict === null) {
-						send(onSaveDraft);
+						send("save", onSaveDraft);
 					}
 				}}
 			>
@@ -280,7 +284,7 @@ function EntryText({
 											size="sm"
 											pending={pending === "SAVE"}
 											disabled={busy}
-											onClick={() => send(onSaveOver)}
+											onClick={() => send("save", onSaveOver)}
 										>
 											{conflict.reason === "CHANGED" ? "Save mine" : "Save as a new draft"}
 										</Button>
@@ -291,7 +295,7 @@ function EntryText({
 											disabled={busy}
 											onClick={() => {
 												setEdited(null);
-												setRefusals(0);
+												setRefusal(NO_REFUSAL);
 												onLoadLatest();
 											}}
 										>
@@ -304,9 +308,17 @@ function EntryText({
 					</AlertRegion>
 					{conflict === null && (
 						<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-							<p className="min-w-0 text-sm text-pretty text-muted-foreground">
-								<DraftNote entry={entry} isDirty={isDirty} />
-							</p>
+							<div className="min-w-0 space-y-1 text-sm text-pretty text-muted-foreground">
+								<p>
+									<DraftNote entry={entry} isDirty={isDirty} />
+								</p>
+								{toPublish.length > 0 && (
+									<p>
+										To publish, it still needs{" "}
+										{andList.format([...new Set(toPublish.map(({ missing }) => missing))])}.
+									</p>
+								)}
+							</div>
 							<div className="flex shrink-0 flex-wrap gap-2">
 								{entry.state !== "DRAFT" && entry.draft !== null && (
 									<Button
@@ -332,7 +344,7 @@ function EntryText({
 									pending={pending === "PUBLISH"}
 									disabled={busy || !(isDirty || entry.draft !== null)}
 									data-agent-confirm="Publish this text. Members see it at once."
-									onClick={() => send(onPublish)}
+									onClick={() => send("publish", onPublish)}
 								>
 									Publish
 								</Button>
@@ -340,7 +352,7 @@ function EntryText({
 						</div>
 					)}
 				</StickyBar>
-				<FormErrorSummary key={refusals} errors={shownProblems} />
+				<FormErrorSummary key={refusal.count} errors={shownProblems} />
 				<fieldset disabled={pending !== null} className="contents">
 					<EntryTextEditor
 						value={shown}
@@ -349,6 +361,7 @@ function EntryText({
 						onViewChange={setView}
 						errors={{
 							name: problemOf(ENTRY_TEXT_FIELD_IDS.name),
+							summary: problemOf(ENTRY_TEXT_FIELD_IDS.summary),
 							page: problemOf(ENTRY_TEXT_FIELD_IDS.page),
 						}}
 					/>
@@ -361,7 +374,7 @@ function EntryText({
 				confirmLabel="Discard draft"
 				onConfirm={() => {
 					setEdited(null);
-					setRefusals(0);
+					setRefusal(NO_REFUSAL);
 					onDiscardDraft();
 				}}
 				onClose={() => setDiscarding(false)}
@@ -378,25 +391,48 @@ function EntryText({
 	);
 }
 
-/** Why the text cannot be saved, in the order of the fields. */
-function textProblems(
+const NO_REFUSAL: { count: number; write: "save" | "publish" } = { count: 0, write: "save" };
+
+/** A problem and, for the line beside Publish, what the text still needs. */
+type TextProblem = FormError & { missing: string };
+
+/** Why the text cannot be published, in the order of the fields. */
+function publishProblems(
 	content: DraftContent,
 	isCompetency: boolean,
 	revealPage: () => void,
-): FormError[] {
+): TextProblem[] {
 	const page = content.page ?? "";
-	const problems: (FormError | false)[] = [
-		!hasText(content.name) && { fieldId: ENTRY_TEXT_FIELD_IDS.name, message: "Enter a name." },
+	const inPage = { fieldId: ENTRY_TEXT_FIELD_IDS.page, reveal: revealPage };
+	const problems: (TextProblem | false)[] = [
+		!hasText(content.name) && {
+			fieldId: ENTRY_TEXT_FIELD_IDS.name,
+			message: "Enter a name.",
+			missing: "a name",
+		},
+		!hasText(content.summary) && {
+			fieldId: ENTRY_TEXT_FIELD_IDS.summary,
+			message: "Enter a summary.",
+			missing: "a summary",
+		},
 		!isCompetency &&
 			!hasText(page) && {
-				fieldId: ENTRY_TEXT_FIELD_IDS.page,
+				...inPage,
 				message: "Write the page. Only a competency can have none.",
-				reveal: revealPage,
+				missing: "a page",
 			},
+		...content.pictures.map(
+			({ fileName }) =>
+				figureDescription(page, fileName) === undefined && {
+					...inPage,
+					message: `Show ${fileName} in the page with a description, or remove it.`,
+					missing: `a place in the page for ${fileName}`,
+				},
+		),
 		page.includes(`![${PICTURE_PLACEHOLDER}](`) && {
-			fieldId: ENTRY_TEXT_FIELD_IDS.page,
+			...inPage,
 			message: `Replace “${PICTURE_PLACEHOLDER}” with what the picture shows.`,
-			reveal: revealPage,
+			missing: "a description of each picture",
 		},
 	];
 	return problems.filter((problem) => problem !== false);

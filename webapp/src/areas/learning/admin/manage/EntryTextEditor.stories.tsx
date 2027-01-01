@@ -157,16 +157,21 @@ export const AddSomethingElse = meta.story({
 	},
 });
 
-/** A save that the page refused: each message stands beside its field. */
+/** A publication that the page refused: each message stands beside its field. */
 export const Refused = meta.story({
 	args: {
-		value: { ...competencyText, name: "" },
-		errors: { name: "Enter a name.", page: "Write the page. Only a competency can have none." },
+		value: { ...competencyText, name: "", summary: "" },
+		errors: {
+			name: "Enter a name.",
+			summary: "Enter a summary.",
+			page: "Write the page. Only a competency can have none.",
+		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("textbox", { name: "Name" })).toHaveAccessibleDescription(
 			"Enter a name.",
 		);
+		await expect(canvas.getByRole("textbox", { name: "Summary" })).toBeInvalid();
 		await expect(canvas.getByRole("textbox", { name: "Page" })).toBeInvalid();
 	},
 });

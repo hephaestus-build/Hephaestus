@@ -130,19 +130,31 @@ export const ChangeTakenBack = meta.story({
 });
 
 /**
- * A text without a name, and a practice without a page, is not sent. The problems stand above the
- * text, each with a link to its field, and the first field has the focus.
+ * A draft holds unfinished work: without a summary and a page it is saved. The bar says what the
+ * text still needs, and Publish refuses it with a link to each field.
  */
-export const Refused = meta.story({
+export const UnfinishedDraft = meta.story({
 	play: async ({ args, canvas }) => {
-		const name = canvas.getByRole("textbox", { name: "Name" });
-		await userEvent.clear(name);
+		const summary = canvas.getByRole("textbox", { name: "Summary" });
+		await userEvent.clear(summary);
 		await userEvent.clear(canvas.getByRole("textbox", { name: "Page" }));
-		await userEvent.click(canvas.getByRole("button", { name: "Publish" }));
+		await expect(
+			canvas.getByText(
+				"To publish, it still needs a summary, a page and a place in the page for split-order.svg.",
+			),
+		).toBeVisible();
 
-		await expect(canvas.getByRole("heading", { name: "There are 2 problems" })).toBeVisible();
-		await expect(name).toHaveAccessibleDescription("Enter a name.");
-		await expect(name).toHaveFocus();
+		await userEvent.click(canvas.getByRole("button", { name: "Save draft" }));
+		await expect(args.onSaveDraft).toHaveBeenCalledWith({
+			...practiceText,
+			summary: "",
+			page: null,
+		});
+
+		await userEvent.click(canvas.getByRole("button", { name: "Publish" }));
+		await expect(canvas.getByRole("heading", { name: "There are 3 problems" })).toBeVisible();
+		await expect(summary).toHaveAccessibleDescription(expect.stringContaining("Enter a summary."));
+		await expect(summary).toHaveFocus();
 		await expect(
 			canvas.getByRole("link", { name: "Write the page. Only a competency can have none." }),
 		).toBeVisible();
@@ -150,7 +162,21 @@ export const Refused = meta.story({
 	},
 });
 
-/** A picture line that still says "Describe the picture" is not sent. */
+/** The one thing that a draft needs is its name. */
+export const DraftWithoutAName = meta.story({
+	play: async ({ args, canvas }) => {
+		const name = canvas.getByRole("textbox", { name: "Name" });
+		await userEvent.clear(name);
+		await userEvent.click(canvas.getByRole("button", { name: "Save draft" }));
+
+		await expect(canvas.getByRole("heading", { name: "There is a problem" })).toBeVisible();
+		await expect(name).toHaveAccessibleDescription("Enter a name.");
+		await expect(name).toHaveFocus();
+		await expect(args.onSaveDraft).not.toHaveBeenCalled();
+	},
+});
+
+/** A picture line that still says "Describe the picture" is not published. */
 export const PictureWithoutDescription = meta.story({
 	args: {
 		state: {
@@ -160,15 +186,17 @@ export const PictureWithoutDescription = meta.story({
 		},
 	},
 	play: async ({ args, canvas }) => {
-		await userEvent.type(canvas.getByRole("textbox", { name: "Name" }), "!");
-		await userEvent.click(canvas.getByRole("button", { name: "Save draft" }));
+		await expect(
+			canvas.getByText("To publish, it still needs a description of each picture."),
+		).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Publish" }));
 		await expect(
 			canvas.getByRole("link", {
 				name: "Replace “Describe the picture” with what the picture shows.",
 			}),
 		).toBeVisible();
 		await expect(canvas.getByRole("textbox", { name: "Page" })).toHaveFocus();
-		await expect(args.onSaveDraft).not.toHaveBeenCalled();
+		await expect(args.onPublish).not.toHaveBeenCalled();
 	},
 });
 

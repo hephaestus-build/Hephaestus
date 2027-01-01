@@ -29,7 +29,11 @@ const MAX_SUMMARY_LENGTH = 300;
 export const PICTURE_PLACEHOLDER = "Describe the picture";
 
 /** The ids of the controls, for a message that leads to its field. */
-export const ENTRY_TEXT_FIELD_IDS = { name: "learning-entry-name", page: "learning-entry-page" };
+export const ENTRY_TEXT_FIELD_IDS = {
+	name: "learning-entry-name",
+	summary: "learning-entry-summary",
+	page: "learning-entry-page",
+};
 
 export type EntryPageView = "write" | "preview";
 
@@ -44,7 +48,11 @@ export interface EntryTextEditorProps {
 	view: EntryPageView;
 	onViewChange: (view: EntryPageView) => void;
 	/** Why the text cannot be saved, beside its field. */
-	errors?: { name?: string | undefined; page?: string | undefined };
+	errors?: {
+		name?: string | undefined;
+		summary?: string | undefined;
+		page?: string | undefined;
+	};
 }
 
 /**
@@ -102,9 +110,11 @@ export function EntryTextEditor({
 				{hasText(errors?.name) && <FieldError match>{errors.name}</FieldError>}
 			</Field>
 
-			<Field>
+			<Field invalid={hasText(errors?.summary)}>
 				<FieldLabel>Summary</FieldLabel>
 				<Textarea
+					id={ENTRY_TEXT_FIELD_IDS.summary}
+					ref={(control) => control?.setCustomValidity(errors?.summary ?? "")}
 					value={value.summary}
 					onChange={(event) => onChange({ ...value, summary: event.target.value })}
 					maxLength={MAX_SUMMARY_LENGTH}
@@ -113,6 +123,7 @@ export function EntryTextEditor({
 				<FieldDescription>
 					One or two sentences. Members read them in the list of Learning.
 				</FieldDescription>
+				{hasText(errors?.summary) && <FieldError match>{errors.summary}</FieldError>}
 			</Field>
 
 			<Field invalid={hasText(errors?.page)}>
