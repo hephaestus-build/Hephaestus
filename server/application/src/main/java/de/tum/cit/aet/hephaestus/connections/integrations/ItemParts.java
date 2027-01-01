@@ -57,6 +57,8 @@ public interface ItemParts<A extends AccessParameters> {
         Optional<String> visibility(Address address);
 
         Answer open(Address address);
+
+        ImageRead image(Address address);
     }
 
     /** Independent parts, such as comments on a commit, fix their own version when first opened. */
@@ -149,7 +151,7 @@ public interface ItemParts<A extends AccessParameters> {
     record Follow(Address root, String relation, boolean incoming, Page page) implements Query {}
 
     @NamedInterface(name = "integrations", propagate = false)
-    enum Gap implements Answer {
+    enum Gap implements Answer, ImageRead {
         UNAVAILABLE,
         REFUSED,
         TOO_LARGE,
@@ -248,4 +250,27 @@ public interface ItemParts<A extends AccessParameters> {
     }
 
     Answer open(ItemAccess<A> access, Address address);
+
+    int MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+
+    @NamedInterface(name = "integrations", propagate = false)
+    sealed interface ImageRead permits Image, Gap {}
+
+    @NamedInterface(name = "integrations", propagate = false)
+    final class Image implements ImageRead {
+        private final byte[] bytes;
+
+        public Image(byte[] bytes) {
+            this.bytes = bytes.clone();
+        }
+
+        public byte[] bytes() {
+            return bytes.clone();
+        }
+    }
+
+    /** Fetch a single image at the opened version. Check hosts on redirects and bound the stream before buffering. */
+    default ImageRead image(ItemAccess<A> access, Address address) {
+        return Gap.UNSUPPORTED;
+    }
 }

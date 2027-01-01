@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Authorized;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Find;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Matches;
 import java.util.List;
+import java.util.Map;
 import org.springframework.modulith.NamedInterface;
 
 /** Supply authenticated IDs. The audience of a shared session is the work's audience, never the sender. */
@@ -20,6 +21,9 @@ public interface ItemReaders {
         CASE
     }
 
+    /** The provider of each usable connection. A declaration gives no access to the data. */
+    Map<Long, String> active(long workspaceId);
+
     Authorized bind(long workspaceId, long connectionId, long accountId, Purpose purpose);
 
     /** Bind a personal query without requiring it to name a starting item. */
@@ -27,6 +31,9 @@ public interface ItemReaders {
 
     @NamedInterface(name = "connection", propagate = false)
     record Destination(Authorized reader, Address address) {}
+
+    /** The caller authenticates the Review and supplies the selected item's pinned revision. */
+    Destination review(long workspaceId, long connectionId, String kind, String item, String revision);
 
     /** A shared session starts at the selected item's declared destination. */
     Destination shared(long workspaceId, long connectionId, String kind, String item);

@@ -87,17 +87,12 @@ class SourceContractValueTest {
                 new SourceKind("scm.example.source"),
                 "Example",
                 "An example source.",
-                "Everything in scope.",
                 Set.of("scm.pull_request"),
                 true,
                 authority,
                 new IdentityPolicy(freshness),
                 supportsComplete,
                 true,
-                PrivacyClass.INTERNAL,
-                Set.of(SourceAbsenceState.NOT_COLLECTED),
-                RetentionPolicy.AGENT_EVIDENCE_RETENTION,
-                ErasurePolicy.WORKSPACE_AND_PERSON_ERASURE,
                 List.of(SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW),
                 new CitationCapabilities(CitationRequirement.FORBIDDEN, CitationRequirement.FORBIDDEN));
     }
