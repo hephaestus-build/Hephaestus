@@ -163,8 +163,11 @@ public class ScmPersonSourceIdentityContributor implements SourcePeople.Indexed 
     public Map<String, Set<Long>> sourcesWithChangeBy(PersonScope person) {
         var pulls = work.changesWrittenBy(person.userIds());
         if (pulls.isEmpty()) return Map.of();
+        // The rows of all tools share one sequence, so an ID belongs to a change of one kind only.
         return Map.of(
                 ScmItemEvents.PULL_REQUEST.value(),
+                pulls,
+                ScmItemEvents.MERGE_REQUEST.value(),
                 pulls,
                 ScmItemEvents.PULL_REQUEST_REVIEW.value(),
                 work.reviewsOf(pulls));
