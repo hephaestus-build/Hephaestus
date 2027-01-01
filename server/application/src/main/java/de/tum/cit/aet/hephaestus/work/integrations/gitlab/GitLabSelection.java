@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Source;
+import java.net.URI;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -32,7 +33,7 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
     private final RepositoryReadAccess access;
     private final JdbcClient jdbc;
 
-    record Scope(long workspaceId, long connectionId, boolean system, Map<Source, Set<Feature>> features)
+    record Scope(long workspaceId, long connectionId, boolean system, Map<Source, Set<Feature>> features, URI origin, boolean checks)
             implements AccessRule.AccessParameters {
         SqlArrayValue repositories(Feature feature) {
             return new SqlArrayValue("bigint", features.entrySet().stream()
@@ -49,7 +50,8 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
         if (system && !Set.of("WORK", "SHARED", "REVIEW").contains(request.purpose()))
             throw new SecurityException("No GitLab reader");
         return new Scope(reader.workspaceId(), reader.connectionId(), system,
-                system ? Map.of() : access.features(reader.workspaceId(), reader.accountId()));
+                system ? Map.of() : access.features(reader.workspaceId(), reader.accountId()), URI.create(reader.origin()),
+                system && !request.purpose().equals("SHARED"));
     }
 
     record Work(Receiver receiver, String id, String kind, long nativeId, long projectId, String path, int iid, long row,
@@ -117,8 +119,11 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                 scope.repositories(files ? Feature.FILES : Feature.CHANGES));
     }
 
-    private static List<Work> rows(Scope scope, JdbcClient.StatementSpec query) {
-        var receiver = new Receiver(scope.workspaceId(), scope.connectionId());
+    private static Receiver receiver(ItemAccess<Scope> grant) {
+        return new Receiver(grant.parameters().workspaceId(), grant.parameters().connectionId());
+    }
+
+    private static List<Work> rows(Receiver receiver, JdbcClient.StatementSpec query) {
         return query.query((row, index) -> {
             String updated = row.getTimestamp("updated_at").toInstant().toString();
             String author = row.getString("author");
@@ -132,12 +137,12 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
 
     Optional<Work> one(ItemAccess<Scope> access, String id, boolean files) {
         if (!id.matches("[1-9][0-9]{0,18}")) return Optional.empty();
-        return rows(access.parameters(), visible(access, files, " AND CAST(i.id AS text)=?").param(id))
+        return rows(receiver(access), visible(access, files, " AND CAST(i.id AS text)=?").param(id))
                 .stream().findFirst();
     }
 
     Optional<Work> byNumber(ItemAccess<Scope> grant, String path, int iid, String kind) {
-        return rows(grant.parameters(), visible(grant, false, " AND r.path_with_namespace=? AND w.iid=? AND i.kind=?")
+        return rows(receiver(grant), visible(grant, false, " AND r.path_with_namespace=? AND w.iid=? AND i.kind=?")
                 .params(path, iid, kind)).stream().findFirst();
     }
 
@@ -155,13 +160,12 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
     }
 
     Optional<Work> current(Receiver receiver, long item) {
-        var scope = new Scope(receiver.workspaceId(), receiver.connectionId(), true, Map.of());
-        return rows(scope, jdbc.sql(SUBJECTS + " AND i.id=?")
-                .params(scope.workspaceId(), scope.connectionId(), item)).stream().findFirst();
+        return rows(receiver, jdbc.sql(SUBJECTS + " AND i.id=?")
+                .params(receiver.workspaceId(), receiver.connectionId(), item)).stream().findFirst();
     }
 
     List<Work> list(ItemAccess<Scope> access, int offset, int limit) {
-        return rows(access.parameters(), visible(access, false, " ORDER BY i.id LIMIT ? OFFSET ?").params(limit, offset));
+        return rows(receiver(access), visible(access, false, " ORDER BY i.id LIMIT ? OFFSET ?").params(limit, offset));
     }
 
     long count(ItemAccess<Scope> access) {
@@ -198,7 +202,7 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
         String linked = incoming
                 ? " AND i.kind='gitlab.merge_request' AND w.id IN (SELECT merge_request_id FROM gitlab.merge_request_closing_issue WHERE issue_id=?)"
                 : " AND i.kind='gitlab.work_item' AND w.id IN (SELECT issue_id FROM gitlab.merge_request_closing_issue WHERE merge_request_id=?)";
-        return rows(access.parameters(), visible(access, false, linked + " ORDER BY i.id LIMIT ? OFFSET ?")
+        return rows(receiver(access), visible(access, false, linked + " ORDER BY i.id LIMIT ? OFFSET ?")
                 .params(source.row(), limit, offset));
     }
 }

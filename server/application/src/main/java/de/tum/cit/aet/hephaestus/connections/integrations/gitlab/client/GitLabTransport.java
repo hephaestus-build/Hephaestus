@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabWorkReque
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabWorkRequests.Diff;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabWorkRequests.Diffs;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabWorkRequests.Revision;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabWorkRequests.Report;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabWorkRequests.Subject;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -71,6 +72,15 @@ class GitLabTransport implements ProviderTransport {
                 if (operation == GitLabWorkRequests.DIFFS && request instanceof Diffs page)
                     return (R) List.of(Objects.requireNonNull(access.read(TIMEOUT, Diff[].class,
                             page.subject().path() + "/diffs?per_page=100&page={page}", page.page()).getBody()));
+                if (operation == GitLabWorkRequests.TESTS && request instanceof Report report) {
+                    var query = access.graphQl(TIMEOUT)
+                            .documentName(report.build().isPresent() ? "GetMergeRequestTestCases" : "GetMergeRequestTestSuites")
+                            .variable("fullPath", report.path()).variable("iid", Integer.toString(report.iid()));
+                    report.after().ifPresent(after -> query.variable("after", after));
+                    report.build().ifPresent(build -> query.variable("buildIds", List.of(build))
+                            .variable("job", report.jobId()));
+                    return (R) Objects.requireNonNull(query.execute().block(TIMEOUT));
+                }
                 throw new SecurityException("Unknown GitLab read");
             }
 

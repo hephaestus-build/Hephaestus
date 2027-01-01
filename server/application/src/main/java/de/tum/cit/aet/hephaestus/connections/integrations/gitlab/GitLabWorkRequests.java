@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
+import org.springframework.graphql.client.ClientGraphQlResponse;
 
 public final class GitLabWorkRequests {
     private GitLabWorkRequests() {}
@@ -16,6 +17,18 @@ public final class GitLabWorkRequests {
     public static final Read<Receiver, Server> INSPECT = new Read<>("gitlab.inspect");
     public static final Read<Subject, Revision> REVISION = new Read<>("gitlab.revision");
     public static final Read<Diffs, List<Diff>> DIFFS = new Read<>("gitlab.diffs");
+
+    public static final Read<Report, ClientGraphQlResponse> TESTS = new Read<>("gitlab.tests");
+
+    /** A suite page without a build, otherwise the cases of exactly one attempt. */
+    public record Report(String path, int iid, Optional<String> build, Optional<String> after) {
+        public String jobId() {
+            String id = build.orElseThrow();
+            if (id.matches("[1-9][0-9]*")) return "gid://gitlab/CommitStatus/" + id;
+            if (id.matches("gid://gitlab/(Ci::Build|CommitStatus)/[1-9][0-9]*")) return id;
+            throw new IllegalArgumentException("Invalid GitLab test build");
+        }
+    }
 
     public record Subject(long project, int iid, boolean mergeRequest) {
         public Subject {

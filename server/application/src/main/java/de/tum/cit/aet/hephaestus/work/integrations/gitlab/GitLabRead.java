@@ -23,6 +23,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -37,12 +38,14 @@ class GitLabRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
     private static final Map<String, Kind> KINDS = Map.of(
             GITLAB_MERGE_REQUEST, new Kind("change", "Open the description or search the changed files.",
                     "Search by title, project or !number.", Map.of("description", "Title and description",
-                    "change", "File patches at a head commit"), Map.of("closes", "Issues this merge request closes")),
+                    "change", "File patches at a head commit", "checks", "The tested commit and reported test failures"),
+                    Map.of("closes", "Issues this merge request closes"), Set.of("checks")),
             GITLAB_WORK_ITEM, new Kind("issue", "Open the issue or follow its closing merge requests.",
                     "Search by title, project or #number.", Map.of("description", "Title and description"),
                     Map.of("closes", "Merge requests that close this issue")));
     private final GitLabSelection selection;
     private final GitLabDiffs changes;
+    private final GitLabChecks checks;
     private final GitLabIntegrationSyncRunner sync;
 
     @Override
@@ -73,6 +76,8 @@ class GitLabRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
     private Optional<Work> selected(ItemAccess<Scope> access, Address address) {
         var kind = KINDS.get(address.kind());
         if (kind == null || !kind.parts().containsKey(address.part())) return Optional.empty();
+        // Visibility of a pipeline can be narrower than visibility of a merge request or its files.
+        if (address.part().equals("checks") && !access.parameters().checks()) return Optional.empty();
         boolean files = address.part().equals("change");
         if (!files && address.member().isPresent()) return Optional.empty();
         return selection.one(access, address.item(), files).filter(row -> row.kind().equals(address.kind()));
@@ -81,6 +86,11 @@ class GitLabRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
     @Override
     public Optional<String> visibility(ItemAccess<Scope> access, Address address) {
         return selected(access, address).map(row -> "gitlab:" + row.repositoryId() + ":" + address.part());
+    }
+
+    @Override
+    public boolean restricted(ItemAccess<Scope> access, Address address) {
+        return address.part().equals("checks");
     }
 
     private static ItemContent description(Work row) {
@@ -93,6 +103,7 @@ class GitLabRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
     public Answer open(ItemAccess<Scope> access, Address address) {
         var row = selected(access, address).orElse(null);
         if (row == null) return Gap.REFUSED;
+        if (address.part().equals("checks")) return checks.open(row, access.parameters().origin(), address.version());
         if (address.part().equals("change"))
             return changes.open(row.merge(address.version().orElse(row.version())), address);
         if (address.version().filter(v -> !v.equals(row.updated())).isPresent()) return Gap.UNAVAILABLE;
@@ -144,6 +155,19 @@ class GitLabRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
         var root = query instanceof Search search ? search.root() : ((Follow) query).root();
         var row = selected(access, root).orElse(null);
         if (row == null) return gap(Gap.REFUSED);
+        if (root.part().equals("checks")) {
+            if (!(query instanceof Search search)) return gap(Gap.UNSUPPORTED);
+            if (search.page().offset() != 0) return gap(Gap.INCOMPLETE);
+            var result = checks.open(row, access.parameters().origin(), root.version());
+            if (result instanceof Gap missing) return gap(missing);
+            var report = (Content) result;
+            var version = report.value().version();
+            var text = search.text().toLowerCase(Locale.ROOT);
+            boolean found = report.value().parts().stream()
+                    .anyMatch(part -> part.content().toLowerCase(Locale.ROOT).contains(text));
+            return new Candidates(found ? List.of(root.at(version)) : List.of(), report.gap(),
+                    Optional.empty(), report.gap().isPresent() ? Optional.empty() : Optional.of(version));
+        }
         if (query instanceof Search search && root.part().equals("change"))
             return changes.search(row.merge(root.version().orElse(row.version())), search);
         String version = root.part().equals("change") ? row.version() : row.updated();
