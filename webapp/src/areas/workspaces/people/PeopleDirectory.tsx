@@ -14,6 +14,14 @@ import { DrawerBody, DrawerClose, DrawerHeader, DrawerTitle } from "@/components
 import { InlineLink } from "@/components/ui/inline-link";
 import { SearchInput } from "@/components/ui/input-group";
 import {
+	requireSelection,
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/components/ui/select";
+import {
 	Table,
 	TableBody,
 	TableCell,
@@ -34,6 +42,7 @@ import { WorkLevelStack } from "@/integrations/levels/WorkLevelStack";
 import { allStructures, type Structure } from "@/integrations/people/structure";
 import { structureView } from "@/integrations/people/structure-tree";
 import type { LoadState } from "@/lib/panel-state";
+import { andList } from "@/lib/text";
 import { WORKSPACE_ROLE_LABELS, type WorkspaceRole } from "@/lib/workspace-roles";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
 import { ActivityVisibility } from "./ActivityVisibility";
@@ -75,6 +84,8 @@ export interface DirectoryEntry {
 	isYou?: boolean;
 	/** Only workspace and instance admins get it. */
 	hidden?: boolean;
+	/** The connected tools in which this member has no account yet. Only they and workspace admins get it. */
+	toConnect?: { tool: LibraryAdapter; host?: string }[];
 	accounts: {
 		key: string;
 		tool: LibraryAdapter;
@@ -110,6 +121,8 @@ interface Props {
 	data: DirectoryData;
 	more?: MorePages;
 	view: DirectoryView;
+	/** The groups that a workspace admin can narrow the list to. */
+	exceptions?: readonly PeopleException[];
 	onChange: (view: DirectoryView) => void;
 	workspaceSlug: string;
 }
@@ -191,6 +204,47 @@ function ChildStructures({
 
 type PeopleEntry = ReturnType<typeof peopleStack>[number];
 
+const EVERYONE = "everyone";
+
+/** For a workspace admin: everybody, or only the people for whom one thing is not set up. */
+function ShowSelect({
+	exceptions,
+	value,
+	onChange,
+}: {
+	exceptions: readonly PeopleException[];
+	value: PeopleException | undefined;
+	onChange: (show: PeopleException | undefined) => void;
+}) {
+	const items = [
+		{ value: EVERYONE, label: "Everyone" },
+		...exceptions.map((exception) => ({
+			value: exception,
+			label: EXCEPTION_TEXT[exception].label,
+		})),
+	];
+	return (
+		<Select
+			items={items}
+			value={value ?? EVERYONE}
+			onValueChange={requireSelection((next) =>
+				onChange(exceptions.find((exception) => exception === next)),
+			)}
+		>
+			<SelectTrigger aria-label="Show">
+				<SelectValue />
+			</SelectTrigger>
+			<SelectContent aria-label="Show">
+				{items.map((item) => (
+					<SelectItem key={item.value} value={item.value} label={item.label}>
+						{item.label}
+					</SelectItem>
+				))}
+			</SelectContent>
+		</Select>
+	);
+}
+
 /** Search for a person by name or account. Filter by membership and open a row to see the person's roles. */
 export function PeopleDirectory({
 	adminControls,
@@ -203,6 +257,7 @@ export function PeopleDirectory({
 	data,
 	more,
 	view,
+	exceptions,
 	onChange,
 	workspaceSlug,
 }: Props) {
@@ -287,6 +342,7 @@ export function PeopleDirectory({
 								next={index >= 0 ? rows[index + 1] : undefined}
 								workspaceSlug={workspaceSlug}
 								query={view.q}
+								show={view.show}
 							/>
 						</Suspense>
 					);
@@ -419,6 +475,16 @@ export function PeopleDirectory({
 												onChange({ ...view, person: undefined, q: q || undefined })
 											}
 										/>
+										{/* A team or group has its own read, which cannot narrow so. */}
+										{exceptions !== undefined &&
+											exceptions.length > 0 &&
+											selected === undefined && (
+												<ShowSelect
+													exceptions={exceptions}
+													value={view.show}
+													onChange={(show) => onChange({ q: view.q, show })}
+												/>
+											)}
 									</FilterToolbar>
 									<PeopleTable
 										retryRef={retryRef}
@@ -698,6 +764,19 @@ export function PeopleTable({
 						const accounts = entry.accounts.filter(
 							(account) => !selected || account.structures.includes(selected.key),
 						);
+						// The list of members with an account to connect says which account that is.
+						const missing = exception === "members-without-account" ? (entry.toConnect ?? []) : [];
+						const toConnect =
+							missing.length === 0 ? null : (
+								<span className="block text-xs font-normal wrap-anywhere whitespace-normal text-muted-foreground">
+									Not connected:{" "}
+									{andList.format(
+										missing.map(({ tool, host }) =>
+											host === undefined ? tool.name : `${tool.name} on ${host}`,
+										),
+									)}
+								</span>
+							);
 						return (
 							<TableRow key={entry.id} variant={entry.id === current ? "highlighted" : "default"}>
 								<TableHead scope="row" variant="body" className="ps-0 pe-1">
@@ -706,9 +785,10 @@ export function PeopleTable({
 										isYou={entry.isYou}
 										link={<WorkLevelLink level={personLevel(entry.id)} />}
 										detail={
-											accounts.length > 0 && (
+											(accounts.length > 0 || toConnect !== null) && (
 												<span className={all ? "@md/people:sr-only" : undefined}>
 													<AccountLine accounts={accounts} name={entry.name} query={query} />
+													{toConnect}
 												</span>
 											)
 										}
@@ -717,6 +797,7 @@ export function PeopleTable({
 								{all && (
 									<TableCell className="hidden px-1 @md/people:table-cell">
 										<AccountLine accounts={accounts} query={query} />
+										{toConnect}
 									</TableCell>
 								)}
 								{roles && (

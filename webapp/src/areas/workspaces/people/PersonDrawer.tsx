@@ -10,7 +10,7 @@ import { PersonLevelHeader } from "@/integrations/levels/PersonLevelHeader";
 import type { Structure } from "@/integrations/people/structure";
 import { useFocusedShortcut } from "@/lib/keyboard-shortcuts";
 import type { LoadState } from "@/lib/panel-state";
-import { searchFor } from "./people-address";
+import { type PeopleException, searchFor } from "./people-address";
 import type { DirectoryEntry } from "./PeopleDirectory";
 import { PersonProfile, personIdentity, PersonState } from "./PersonPage";
 
@@ -26,6 +26,7 @@ export function PersonDrawer({
 	workLink,
 	workspaceSlug,
 	query,
+	show,
 	previous,
 	next,
 }: {
@@ -39,6 +40,8 @@ export function PersonDrawer({
 	workLink?: ReactElement;
 	workspaceSlug: string;
 	query?: string;
+	/** The group that the list is narrowed to, so that the person's page leads back to it. */
+	show?: PeopleException;
 	previous?: DirectoryEntry;
 	next?: DirectoryEntry;
 }) {
@@ -89,7 +92,7 @@ export function PersonDrawer({
 							<Link
 								to="/w/$workspaceSlug/people/$personId"
 								params={{ workspaceSlug, personId: person.id }}
-								search={{ ...searchFor(selected?.key), q: query }}
+								search={{ ...searchFor(selected?.key), q: query, show }}
 							/>
 						}
 					/>

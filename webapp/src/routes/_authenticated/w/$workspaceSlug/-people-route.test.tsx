@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { assert, beforeAll, describe, expect, it, vi } from "vitest";
 import { exampleReference } from "@/stories/integrations/test-data";
 
 import { listToolsQueryKey } from "@/api/@tanstack/react-query.gen";
@@ -126,6 +126,11 @@ function listsMembersWithoutAccount({ searchParams }: URL) {
 	return searchParams.get("size") === "40" && searchParams.get("unlinked") === "GITHUB";
 }
 
+/** The list of the page, narrowed to the accounts that no member connected. */
+function listsAccountsWithoutMember({ searchParams }: URL) {
+	return searchParams.get("size") === "40" && searchParams.get("member") === "false";
+}
+
 /** One page of the people list with these names, and more behind it if `more`. */
 function peopleNamed(names: readonly string[], more = false): CursorPageDtoPerson {
 	return {
@@ -135,13 +140,13 @@ function peopleNamed(names: readonly string[], more = false): CursorPageDtoPerso
 }
 
 /**
- * An admin of Acme, which has GitHub. The strip above the list reads three people of each group:
- * `accounts` answers for the accounts without a member, `members` for the members without an account.
+ * An admin of Acme, which has GitHub. The strip above the list reads the first three members with
+ * an account to connect, and `members` answers that read. Every other read gets `list`.
  */
-function adminWithStrip(answers: {
-	accounts: () => Response | Promise<Response>;
-	members: () => Response | Promise<Response>;
-}) {
+function adminWithStrip(
+	members: () => Response | Promise<Response>,
+	list: () => Response = () => HttpResponse.json(directory("Jane Doe")),
+) {
 	member();
 	github();
 	const requests: URL[] = [];
@@ -152,10 +157,7 @@ function adminWithStrip(answers: {
 		http.get("*/workspaces/acme/people", async ({ request }) => {
 			const url = new URL(request.url);
 			requests.push(url);
-			if (!readsForStrip(url)) {
-				return HttpResponse.json(directory("Jane Doe"));
-			}
-			return url.searchParams.has("unlinked") ? answers.members() : answers.accounts();
+			return readsForStrip(url) ? members() : list();
 		}),
 	);
 	return requests;
@@ -635,28 +637,25 @@ describe("a GitLab group", () => {
 
 describe("the strip of what is not set up", () => {
 	const STRIP = { name: "Accounts to connect" };
+	const GROUP = { level: 2, name: "Members with an account to connect" };
+	const SEARCH = { name: "Search people" };
 
-	it("names the people of each group for an admin and opens the list of one", async () => {
+	it("names the members with an account to connect for an admin and opens their list", async () => {
 		const user = userEvent.setup();
-		const requests = adminWithStrip({
-			accounts: () => HttpResponse.json(peopleNamed(["Ada Lindqvist", ""], true)),
-			members: () => HttpResponse.json(peopleNamed(["Jonas Weber"])),
-		});
+		const requests = adminWithStrip(() =>
+			HttpResponse.json(peopleNamed(["Jonas Weber", ""], true)),
+		);
 		const { router } = renderRouteAtWithRouter("/w/acme/people");
 
 		const strip = within(await screen.findByRole("region", STRIP, ROUTE_RENDER_WAIT));
-		const [accounts, members] = strip.getAllByRole("listitem");
-		expect(accounts?.textContent).toContain("Ada Lindqvist, Unnamed account and more");
-		expect(members?.textContent).toContain("Jonas Weber");
-		expect(members?.textContent).not.toContain("and more");
-		// One read for each group, whatever else the page reads again.
-		expect(stripReads(requests)).toStrictEqual([
-			{ member: "false", unlinked: [] },
-			{ member: null, unlinked: ["GITHUB"] },
-		]);
+		expect(strip.getByRole("listitem").textContent).toContain(
+			"Jonas Weber, Unnamed member and more",
+		);
+		// One read, and none for the accounts without a member: some of those are people outside.
+		expect(stripReads(requests)).toStrictEqual([{ member: null, unlinked: ["GITHUB"] }]);
 
 		await user.click(strip.getByRole("link", { name: "Show these members" }));
-		await screen.findByRole("heading", { level: 2, name: "Members without an account" });
+		await screen.findByRole("heading", GROUP);
 		// The list of the group says what the strip said, so the strip leaves.
 		expect(screen.queryByRole("region", STRIP)).toBeNull();
 		expect(router.state.location.search).toMatchObject({ show: "members-without-account" });
@@ -667,11 +666,8 @@ describe("the strip of what is not set up", () => {
 		await screen.findByRole("region", STRIP);
 	});
 
-	it("is not there when each group is empty", async () => {
-		adminWithStrip({
-			accounts: () => HttpResponse.json(peopleNamed([])),
-			members: () => HttpResponse.json(peopleNamed([])),
-		});
+	it("is not there when no member has an account to connect", async () => {
+		adminWithStrip(() => HttpResponse.json(peopleNamed([])));
 		renderRouteAtWithRouter("/w/acme/people");
 
 		await screen.findByRole("link", { name: /^Jane Doe/u }, ROUTE_RENDER_WAIT);
@@ -680,10 +676,7 @@ describe("the strip of what is not set up", () => {
 
 	it("holds the list until the strip is read, so that the strip does not push it down", async () => {
 		const answer = deferred<Response>();
-		const requests = adminWithStrip({
-			accounts: async () => answer.promise,
-			members: () => HttpResponse.json(peopleNamed([])),
-		});
+		const requests = adminWithStrip(async () => answer.promise);
 		const teams = deferred();
 		server.use(
 			http.get("*/workspaces/acme/work/github/teams", () => {
@@ -695,7 +688,7 @@ describe("the strip of what is not set up", () => {
 
 		// The filters are in, so only the strip holds the list back.
 		await teams.promise;
-		await waitFor(() => expect(stripReads(requests)).toHaveLength(2));
+		await waitFor(() => expect(stripReads(requests)).toHaveLength(1));
 		await act(async () => nextFrame());
 		expect(requests.filter(readsEverybody)).toStrictEqual([]);
 
@@ -704,17 +697,118 @@ describe("the strip of what is not set up", () => {
 		await screen.findByRole("link", { name: /^Jane Doe/u });
 	});
 
-	it("says that a group could not be read, and still shows the other", async () => {
-		adminWithStrip({
-			accounts: () => HttpResponse.json(peopleNamed(["Ada Lindqvist"])),
-			members: () => new HttpResponse(null, { status: 503 }),
-		});
+	it("keeps the list when the strip is read for the first time after the list is there", async () => {
+		const user = userEvent.setup();
+		const answer = deferred<Response>();
+		const requests = adminWithStrip(async () => answer.promise);
+		renderRouteAtWithRouter("/w/acme/people?show=members-without-account");
+
+		// The list of the group has no strip, so nothing has asked for the strip yet.
+		await screen.findByRole("heading", GROUP, ROUTE_RENDER_WAIT);
+		const search = screen.getByRole("searchbox", SEARCH);
+		expect(stripReads(requests)).toStrictEqual([]);
+
+		await user.click(screen.getByRole("button", { name: "Clear" }));
+		await waitFor(() => expect(stripReads(requests)).toHaveLength(1));
+		await act(async () => nextFrame());
+		// The same field, not a new one: the list did not leave while the strip reads.
+		expect(screen.getByRole("searchbox", SEARCH)).toBe(search);
+
+		answer.resolve(HttpResponse.json(peopleNamed(["Jonas Weber"])));
+		await screen.findByRole("region", STRIP);
+		expect(screen.getByRole("searchbox", SEARCH)).toBe(search);
+	});
+
+	it("says that the group could not be read, and keeps the list while Retry reads it again", async () => {
+		const user = userEvent.setup();
+		const again = deferred<Response>();
+		let members: Response | Promise<Response> = new HttpResponse(null, { status: 503 });
+		adminWithStrip(async () => members);
 		renderRouteAtWithRouter("/w/acme/people");
 
 		const strip = within(await screen.findByRole("region", STRIP, ROUTE_RENDER_WAIT));
 		strip.getByText("Couldn’t load the accounts to connect");
-		expect(strip.getAllByRole("listitem")).toHaveLength(1);
+		expect(strip.queryByRole("listitem")).toBeNull();
 		await screen.findByRole("link", { name: /^Jane Doe/u });
+		const search = screen.getByRole("searchbox", SEARCH);
+
+		members = again.promise;
+		await user.click(strip.getByRole("button", { name: "Retry" }));
+		await act(async () => nextFrame());
+		expect(screen.getByRole("searchbox", SEARCH)).toBe(search);
+
+		again.resolve(HttpResponse.json(peopleNamed(["Jonas Weber"])));
+		await screen.findByText("Jonas Weber");
+		expect(screen.getByRole("searchbox", SEARCH)).toBe(search);
+	});
+
+	it("lists the accounts without a member from the filter of the list, not in the strip", async () => {
+		const user = userEvent.setup();
+		const requests = adminWithStrip(() => HttpResponse.json(peopleNamed([])));
+		const { router } = renderRouteAtWithRouter("/w/acme/people");
+
+		await user.click(await screen.findByRole("combobox", { name: "Show" }, ROUTE_RENDER_WAIT));
+		await user.click(await screen.findByRole("option", { name: "Accounts without a member" }));
+		await screen.findByRole("heading", { level: 2, name: "Accounts without a member" });
+		expect(router.state.location.search).toMatchObject({ show: "accounts-without-member" });
+		await waitFor(() => expect(requests.some(listsAccountsWithoutMember)).toBe(true));
+
+		await user.click(screen.getByRole("combobox", { name: "Show" }));
+		await user.click(await screen.findByRole("option", { name: "Everyone" }));
+		await waitFor(() => expect(router.state.location.search).not.toHaveProperty("show"));
+	});
+
+	it("says which account a member has not connected, only in the list of that group", async () => {
+		const jane = directory("Jane Doe").content[0];
+		assert.isDefined(jane);
+		adminWithStrip(
+			() => HttpResponse.json(peopleNamed([])),
+			() =>
+				HttpResponse.json({
+					content: [
+						{
+							...jane,
+							links: [
+								{ tool: "GITHUB", server: "github.com", linked: true },
+								{ tool: "GITLAB", server: "gitlab.example.org", linked: false },
+							],
+						},
+					],
+				}),
+		);
+		const { router } = renderRouteAtWithRouter("/w/acme/people?show=members-without-account");
+
+		const row = within(
+			await screen.findByRole("row", { name: /Jane Doe/u }, ROUTE_RENDER_WAIT),
+		).getByRole("rowheader");
+		expect(row.textContent).toContain("Not connected: GitLab on gitlab.example.org");
+
+		await act(async () =>
+			router.navigate({ to: "/w/$workspaceSlug/people", params: { workspaceSlug: "acme" } }),
+		);
+		await waitFor(() => expect(screen.queryByRole("heading", GROUP)).toBeNull());
+		expect(screen.getByRole("row", { name: /Jane Doe/u }).textContent).not.toContain(
+			"Not connected",
+		);
+	});
+
+	it("leads back to the list of the group from the page of a person", async () => {
+		const user = userEvent.setup();
+		const jane = directory("Jane Doe").content[0];
+		adminWithStrip(() => HttpResponse.json(peopleNamed([])));
+		server.use(http.get("*/workspaces/acme/people/:personKey", () => HttpResponse.json(jane)));
+		const { router } = renderRouteAtWithRouter("/w/acme/people?show=members-without-account");
+
+		await user.click(await screen.findByRole("link", { name: /^Jane Doe/u }, ROUTE_RENDER_WAIT));
+		const panel = within(await screen.findByRole("dialog", { name: "Jane Doe" }));
+		const [page] = await panel.findAllByRole("link", { name: "Open as page" });
+		assert.isDefined(page);
+		expect(page.getAttribute("href")).toContain("show=members-without-account");
+
+		await user.click(page);
+		await user.click(await screen.findByRole("button", { name: "Back to People" }));
+		await screen.findByRole("heading", GROUP);
+		expect(router.state.location.search).toMatchObject({ show: "members-without-account" });
 	});
 
 	it("asks a member for nothing, also when the address names a group", async () => {
@@ -730,11 +824,12 @@ describe("the strip of what is not set up", () => {
 
 		await screen.findByRole("link", { name: /^Jane Doe/u }, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("region", STRIP)).toBeNull();
-		expect(screen.queryByRole("heading", { name: "Members without an account" })).toBeNull();
+		expect(screen.queryByRole("heading", GROUP)).toBeNull();
+		expect(screen.queryByRole("combobox", { name: "Show" })).toBeNull();
 		expect(requests.every(readsEverybody)).toBe(true);
 	});
 
-	it("does not ask who has no account when no tool is connected", async () => {
+	it("does not ask who has an account to connect when no tool is connected", async () => {
 		member();
 		const requests: URL[] = [];
 		server.use(
@@ -749,7 +844,7 @@ describe("the strip of what is not set up", () => {
 		const { router } = renderRouteAtWithRouter("/w/acme/people");
 
 		await screen.findByText(NONE, undefined, ROUTE_RENDER_WAIT);
-		expect(stripReads(requests)).toStrictEqual([{ member: "false", unlinked: [] }]);
+		expect(stripReads(requests)).toStrictEqual([]);
 
 		// The address of that list then opens everybody, without the name of a group above it.
 		await act(async () =>
@@ -760,7 +855,7 @@ describe("the strip of what is not set up", () => {
 			}),
 		);
 		await screen.findByText(NONE);
-		expect(screen.queryByRole("heading", { name: "Members without an account" })).toBeNull();
+		expect(screen.queryByRole("heading", GROUP)).toBeNull();
 		expect(screen.queryByText("Nothing to set up")).toBeNull();
 	});
 });

@@ -2,6 +2,7 @@ import { useState, type ComponentProps } from "react";
 import { fn, expect, within, screen, waitFor, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
 import { allStructures } from "@/integrations/people/structure";
+import { byProvider } from "@/integrations/registry";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { expectSettledVisible } from "@/stories/overlay";
 import {
@@ -15,6 +16,7 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 import { researchGroup } from "@/stories/research-group";
 import { findPerson, storyWorld } from "@/stories/world/world-api";
 import { selectPeople } from "@/stories/world/world-people-api";
+import { PEOPLE_EXCEPTIONS } from "./people-address";
 import { directoryOf } from "./people-fixtures";
 import { PeopleDirectory } from "./PeopleDirectory";
 
@@ -374,23 +376,82 @@ export const Empty = meta.story({
 		).toBeVisible();
 	},
 });
-/** The list that a group of the strip opens: its name, what is not set up, and Clear to leave it. */
+/** What an admin gets from the Show filter: the name of the group, what is not set up, and Clear to leave it. */
 export const AccountsWithoutAMember = meta.story({
-	args: { view: { show: "accounts-without-member" } },
+	args: { view: { show: "accounts-without-member" }, exceptions: PEOPLE_EXCEPTIONS },
 	play: async ({ args, canvas }) => {
 		await expect(
 			canvas.getByRole("heading", { level: 2, name: "Accounts without a member" }),
 		).toBeVisible();
 		await expect(canvas.getByText(/^No member connected these accounts\./u)).toBeVisible();
+		await expect(canvas.getByRole("combobox", { name: "Show" })).toHaveTextContent(
+			"Accounts without a member",
+		);
 		await userEvent.click(canvas.getByRole("button", { name: "Clear" }));
 		await expect(args.onChange).toHaveBeenCalledWith({});
 	},
 });
 export const AccountsWithoutAMemberOnAPhone = meta.story({
-	args: { view: { show: "accounts-without-member" } },
+	args: { view: { show: "accounts-without-member" }, exceptions: PEOPLE_EXCEPTIONS },
 	globals: { theme: "dark", viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPageOverflow();
+	},
+});
+/** The research group, in which two members have not connected an account in each tool. */
+function withAccountsToConnect() {
+	const data = researchGroup();
+	const gitlab = byProvider.get("GITLAB");
+	const slack = byProvider.get("SLACK");
+	const [first, second] = data.people;
+	if (first && second && gitlab && slack) {
+		first.toConnect = [{ tool: gitlab, host: "gitlab.example.org" }];
+		second.toConnect = [{ tool: gitlab, host: "gitlab.example.org" }, { tool: slack }];
+	}
+	return data;
+}
+/** The list that the strip opens. Each member shows which account is not connected yet. */
+export const MembersWithAnAccountToConnect = meta.story({
+	args: {
+		data: withAccountsToConnect(),
+		view: { show: "members-without-account" },
+		exceptions: PEOPLE_EXCEPTIONS,
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("heading", { level: 2, name: "Members with an account to connect" }),
+		).toBeVisible();
+		const [, first, second] = within(canvas.getByRole("table", { name: "People" })).getAllByRole(
+			"row",
+		);
+		await expect(first).toHaveTextContent("Not connected: GitLab on gitlab.example.org");
+		await expect(second).toHaveTextContent("Not connected: GitLab on gitlab.example.org and Slack");
+	},
+});
+export const MembersWithAnAccountToConnectOnAPhone = meta.story({
+	args: {
+		data: withAccountsToConnect(),
+		view: { show: "members-without-account" },
+		exceptions: PEOPLE_EXCEPTIONS,
+	},
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getAllByText(/^Not connected:/u).length).toBeGreaterThan(0);
+		await expectNoPageOverflow();
+	},
+});
+/** An admin narrows the list from the Show filter. A member has no such filter. */
+export const AdminNarrowsTheList = meta.story({
+	args: { exceptions: PEOPLE_EXCEPTIONS },
+	play: async ({ args, canvas }) => {
+		await userEvent.click(canvas.getByRole("combobox", { name: "Show" }));
+		await userEvent.click(
+			await screen.findByRole("option", { name: "Members with an account to connect" }),
+		);
+		await expect(args.onChange).toHaveBeenLastCalledWith({
+			q: undefined,
+			show: "members-without-account",
+		});
 	},
 });
 /** Each member connected their accounts: the list says that there is nobody to show. */
@@ -398,7 +459,7 @@ export const NothingToSetUp = meta.story({
 	args: { data: { structures: [], people: [] }, view: { show: "members-without-account" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Nothing to set up")).toBeVisible();
-		await expect(canvas.getByText("There is no member without an account to show.")).toBeVisible();
+		await expect(canvas.getByText("No member has an account left to connect.")).toBeVisible();
 	},
 });
 /** A team that the connection read, and in which it found nobody. */

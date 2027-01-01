@@ -6,7 +6,7 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { lazy, Suspense, use, useId } from "react";
+import { lazy, Suspense, use, useId, useState } from "react";
 import { getPersonOptions, getWorkspaceOptions } from "@/api/@tanstack/react-query.gen";
 import type { Person } from "@/api/types.gen";
 import { ActivityVisibility } from "@/areas/workspaces/people/ActivityVisibility";
@@ -18,11 +18,12 @@ import {
 import {
 	chosenIn,
 	PEOPLE_EXCEPTIONS,
+	type PeopleException,
 	peopleStack,
 	searchFor,
 	type StructureSearch,
 } from "@/areas/workspaces/people/people-address";
-import { EXCEPTION_TEXT } from "@/areas/workspaces/people/people-exceptions";
+import { EXCEPTION_TEXT, STRIP_EXCEPTIONS } from "@/areas/workspaces/people/people-exceptions";
 import {
 	PeopleDirectory,
 	PeopleTable,
@@ -220,11 +221,13 @@ function Directory({
 	workspaceSlug,
 	structures,
 	narrowed,
+	narrowable,
 	person,
 	search,
 }: ScreenProps & {
 	structures: readonly ToolStructure[];
 	narrowed?: Narrowed;
+	narrowable: readonly PeopleException[];
 	adminRole?: WorkspaceRole;
 	hasRoster?: boolean;
 	retryRef: React.Ref<HTMLButtonElement>;
@@ -305,6 +308,7 @@ function Directory({
 				data={data}
 				workspaceSlug={workspaceSlug}
 				view={{ structure: chosen, q, person, show: narrowed?.exception }}
+				exceptions={narrowable}
 				visiblePeople={data.people.filter((entry) => shown.has(entry.id))}
 				state={state}
 				more={state.status === "ready" ? state : undefined}
@@ -378,10 +382,17 @@ export function PeopleScreen(props: ScreenProps) {
 		adminRole !== undefined && show !== undefined && chosenIn(props.search) === undefined
 			? narrowedTo(show, connectedTools)
 			: undefined;
+	// What an admin can narrow the list to. Nobody else gets these lists.
+	const narrowable =
+		adminRole !== undefined && toolState.status === "ready"
+			? PEOPLE_EXCEPTIONS.filter((exception) => narrowedTo(exception, connectedTools))
+			: [];
 	// The list of one group says itself what the strip says about it, so the strip leaves.
 	const exceptions =
-		adminRole !== undefined && toolState.status === "ready" && person === undefined && !narrowed
-			? PEOPLE_EXCEPTIONS.flatMap((exception) => narrowedTo(exception, connectedTools) ?? [])
+		person === undefined && !narrowed
+			? STRIP_EXCEPTIONS.flatMap((exception) =>
+					narrowable.includes(exception) ? (narrowedTo(exception, connectedTools) ?? []) : [],
+				)
 			: [];
 	const exceptionReads = exceptions.map((each) => exceptionRead(workspaceSlug, each));
 	const exceptionAnswers = useQueries({ queries: exceptionReads });
@@ -389,8 +400,11 @@ export function PeopleScreen(props: ScreenProps) {
 		exceptionReads.map((read) => read.queryKey),
 		exceptionAnswers,
 	);
-	// The list waits for the strip above it, so that the strip does not push it down later.
+	// The list waits for the strip above it, so that the strip does not push it down later. It waits
+	// only before it shows for the first time: a strip that reads again must not take the list, its
+	// search and an open person away.
 	const exceptionsSettled = exceptionAnswers.every((answer) => !answer.isPending);
+	const [shownIn, setShownIn] = useState<string>();
 	const groups = exceptions.flatMap(({ exception }, index) => {
 		const page = exceptionAnswers[index]?.data;
 		return page === undefined || page.content.length === 0
@@ -429,6 +443,10 @@ export function PeopleScreen(props: ScreenProps) {
 	if (!allowed) {
 		return <NoWorkspaceContainer />;
 	}
+	const listShows = loaded && (exceptionsSettled || shownIn === workspaceSlug);
+	if (listShows && shownIn !== workspaceSlug) {
+		setShownIn(workspaceSlug);
+	}
 	// The tools first: without them the page does not know which lists to read again.
 	const failure =
 		state.status === "ready"
@@ -460,11 +478,11 @@ export function PeopleScreen(props: ScreenProps) {
 				</PageSectionContext>
 			)}
 			{failure && <QueryErrorAlert title="Couldn’t refresh filters" {...failure} />}
-			{(state.status === "loading" || (loaded && !exceptionsSettled)) && <PageHeaderSkeleton />}
+			{(state.status === "loading" || (loaded && !listShows)) && <PageHeaderSkeleton />}
 			{state.status === "error" && (
 				<QueryErrorAlert retryRef={retryRef} title="Couldn’t load filters" {...state} />
 			)}
-			{loaded && exceptionsSettled && (
+			{listShows && (
 				<>
 					<PeopleExceptions
 						groups={groups}
@@ -485,6 +503,7 @@ export function PeopleScreen(props: ScreenProps) {
 						key={workspaceSlug}
 						structures={structures}
 						narrowed={narrowed}
+						narrowable={narrowable}
 					/>
 				</>
 			)}

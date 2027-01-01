@@ -2,4 +2,4 @@
 "hephaestus": minor
 ---
 
-For a workspace admin, **People** now shows what is not set up between members and their accounts: the accounts that no member connected, and the members who have not connected an account in every tool. Each group names the first people, says the next step and opens its list. The groups show no number. When both are empty, nothing is shown.
+For a workspace admin, **People** now shows the members who have an account to connect: those with no account yet in at least one tool of the workspace. The strip names the first members, says the next step and opens their list, where each member shows which tool is not connected. The strip shows no number, and it is not there when nobody has an account to connect. The new **Show** filter of the list also finds the accounts that no member connected.

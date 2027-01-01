@@ -21,7 +21,7 @@ export interface ToolStructure {
 	tool: LibraryAdapter;
 	parts: readonly StructurePart[];
 }
-interface PersonRow extends Pick<Person, "key" | "name" | "avatarUrl" | "hidden"> {
+interface PersonRow extends Pick<Person, "key" | "name" | "avatarUrl" | "hidden" | "links"> {
 	/** Only workspace admins get it. */
 	membership?: { role: WorkspaceRole } | null;
 	member?: Pick<AccountRef, "id">;
@@ -57,7 +57,7 @@ export function directoryData(
 		}
 	}
 	const people: DirectoryEntry[] = [];
-	for (const { key, member, accounts, name, avatarUrl, membership, hidden } of rows) {
+	for (const { key, member, accounts, name, avatarUrl, membership, hidden, links } of rows) {
 		// A direct link reads one person without the directory filters.
 		if (!admin && accounts.some((account) => account.automated)) {
 			continue;
@@ -74,6 +74,10 @@ export function directoryData(
 			avatarUrl,
 			hidden,
 			name: firstNonBlank(name.trim()) ?? (member ? "Unnamed member" : "Unnamed account"),
+			toConnect: links?.flatMap(({ linked, tool: provider, server }) => {
+				const tool = byProvider.get(provider);
+				return linked || !tool ? [] : [{ tool, host: displayHost(provider, server) }];
+			}),
 			accounts: [],
 		};
 		for (const account of available) {
