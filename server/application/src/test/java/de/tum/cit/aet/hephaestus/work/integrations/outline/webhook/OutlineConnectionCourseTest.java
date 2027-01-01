@@ -1,11 +1,33 @@
-package de.tum.cit.aet.hephaestus.work.integrations.outline.domain;
+package de.tum.cit.aet.hephaestus.work.integrations.outline.webhook;
+
+import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verify;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineWebhookEvents.Payload;
+import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationEvents;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
+import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply.ThrottleException;
+import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineTestIntegration;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.sync.OutlineDocumentSyncService;
+import java.time.Instant;
+import org.mockito.ArgumentCaptor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineRequests;
+
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionDispatcher;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Location;
@@ -48,7 +70,7 @@ import reactor.core.publisher.Mono;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-class OutlineActionsTest extends BaseUnitTest {
+class OutlineConnectionCourseTest extends BaseUnitTest {
     private static final String SERVER = "https://wiki.example.test";
     private static final String DOCUMENT = "11111111-1111-4111-8111-111111111111";
     private static final String QUESTION = "22222222-2222-4222-8222-222222222222";
@@ -60,9 +82,12 @@ class OutlineActionsTest extends BaseUnitTest {
     private static final ActionInput.Address THREAD = new ActionInput.Address("17", Optional.of(QUESTION));
     private final ScriptedOutline wiki = new ScriptedOutline();
     private final OutlineDocumentRepository documents = mock(OutlineDocumentRepository.class);
+    private final Outline source = mock();
+    private final OutlineDocumentSyncService sync = mock();
+    private final Integration<?, ?, Payload, ?> integration = OutlineTestIntegration.declared(source,sync,documents);
     private final Map<String, ActionDispatcher.Recorded> receipts = new LinkedHashMap<>();
     private final ActionDispatcher dispatcher = new ActionDispatcher(
-            new OutlineActions(new OutlineConversation(documents)).declarations(),
+            integration.actions(),
             key -> Optional.ofNullable(receipts.get(key)));
     private ConnectionClient client;
 
@@ -79,7 +104,7 @@ class OutlineActionsTest extends BaseUnitTest {
                         new ConnectionVersion(1, 1),
                         operations,
                         Optional.of(new BearerToken("key", null))),
-                OutlineRequests.READS);
+                integration.connect().reads());
     }
 
     @BeforeEach
@@ -115,6 +140,92 @@ class OutlineActionsTest extends BaseUnitTest {
                         action.target().thread(),
                         result));
         return result;
+    }
+
+    @Test
+    void checksTheConnectionAndRechecksTheNativeAudienceAndDiscussionBeforeReplying() {
+        when(documents.matchesCurrent(1,5,DOCUMENT,"collection",3)).thenReturn(true);
+        assertThat(integration.connect().inspect(client).subject()).isEqualTo(BOT);
+        var original = integration.current(client, "17", Optional.of(QUESTION)).orElseThrow();
+        assertThat(original.version()).isEqualTo("3");
+        assertThat(original.threadState()).isEqualTo("open");
+        assertThat(wiki.writes).isEmpty();
+        send(reply());
+        var answered = integration.current(client,"17",Optional.of(QUESTION)).orElseThrow();
+        assertThat(answered.lastMessage()).isNotEqualTo(original.lastMessage());
+        assertThat(answered.audience()).isEqualTo(original.audience());
+        wiki.users = List.of();
+        assertThat(integration.current(client,"17",Optional.of(QUESTION))).isEmpty();
+        assertThat(wiki.writes).containsExactly("comments.create");
+    }
+
+    @Test
+    void aVerifiedQuestionStartsOneTurnAndAnOlderDocumentUpdateStartsNone() {
+        var proof = mock(Event.Connection.class);
+        var grant = OutlineClientFixture.access(1,"team",SERVER,new ConnectionFencingToken(5,IntegrationKind.OUTLINE,1,1));
+        when(source.delivery(proof)).thenReturn(grant);
+        when(source.accepts(grant, Outline.Check.CURRENT)).thenReturn(true);
+        when(documents.matchesCurrent(1,5,DOCUMENT,"collection",3)).thenReturn(true);
+        var clients = mock(ConnectionClients.class);
+        var receiver = new Receiver(1,5);
+        when(clients.open(receiver)).thenReturn(client);
+        var routing = mock(IntegrationEvents.Routing.class);
+        when(routing.client(receiver)).thenReturn(client);
+        when(routing.facts(any(),eq(client.principal()),any())).thenReturn(
+                new EventRouter.Facts(true,true,false,false,false,false,false,Optional.empty(),Set.of(),Set.of()));
+        var handler = new OutlineWebhookEventHandler(integration,JsonMapper.shared(),new PassThroughTransactionTemplate(),
+                routing,source,sync,mock(),new OutlineObservations(documents,clients));
+        wiki.row(QUESTION).put("data",Map.of("type","doc","content",List.of(Map.of("type","paragraph","content",
+                List.of(Map.of("type","mention","attrs",Map.of("type","user","modelId",BOT)),
+                Map.of("type","text","text","Why this lock?"))))));
+        when(documents.observed(1,5,DOCUMENT,QUESTION)).thenReturn(Optional.of(
+                new OutlineDocumentRepository.Observed(17,3,PERSON,PERSON,null,null,"Why this lock?")));
+        var steps = mock(EventSteps.class);
+        when(steps.eventId()).thenReturn(123L);
+        when(steps.claimEvent()).thenReturn(true,false);
+        var question = new Event("outline","document",1L,Instant.now(),"""
+            {"event":"comments.create","payload":{"id":"%s","model":{"documentId":"%s"}}}
+            """.formatted(QUESTION,DOCUMENT),proof,5L);
+        handler.handle(question,steps);
+        handler.handle(question,steps);
+        when(documents.observed(1,5,DOCUMENT,DOCUMENT)).thenReturn(Optional.of(
+                new OutlineDocumentRepository.Observed(17,3,PERSON,null,null,null,null)));
+        handler.handle(new Event("outline","document",1L,Instant.now(),"""
+            {"event":"documents.update","payload":{"id":"%s","model":{"revision":2}}}
+            """.formatted(DOCUMENT),proof,5L),mock(EventSteps.class));
+        var routed = ArgumentCaptor.forClass(EventRouter.Route.class);
+        verify(routing).apply(routed.capture(),eq(client.principal()),any());
+        var route = routed.getValue();
+        assertThat(route.effect()).isEqualTo(EventRouter.Effect.TURN);
+        assertThat(route.to()).isEqualTo(EventRouter.Destination.SHARED);
+        assertThat(route.source().event().thread()).contains(QUESTION);
+        assertThat(route.source().event().version()).contains("3");
+        assertThat(wiki.writes).isEmpty();
+    }
+
+    @Test
+    void aDeletedOrHiddenDocumentHasNoCurrentConversation() {
+        wiki.documentAnswer = HttpStatus.FORBIDDEN;
+        assertThat(integration.current(client,"17",Optional.of(QUESTION))).isEmpty();
+        wiki.documentAnswer = HttpStatus.NOT_FOUND;
+        assertThat(integration.current(client,"17",Optional.of(QUESTION))).isEmpty();
+        assertThat(wiki.writes).isEmpty();
+    }
+
+    @Test
+    void aRateLimitDefersTheReadWithoutSendingAnything() {
+        wiki.documentAnswer = HttpStatus.TOO_MANY_REQUESTS;
+        assertThatThrownBy(() -> integration.current(client,"17",Optional.of(QUESTION))).isInstanceOf(ThrottleException.class);
+        assertThat(wiki.writes).isEmpty();
+    }
+
+    @Test
+    void shouldCorrectItsOwnAnchoredComment() {
+        var item = new ActionInput.Address("17",Optional.empty());
+        var original = send(action("comment",KEY,new ActionInput.Comment(item, Optional.of("passage"),"Why?")));
+        var location = original.locations().getFirst();
+        assertThat(send(action("edit",LATER_KEY,new ActionInput.Edit(item,KEY,location,"The lock moved.")))).isEqualTo(original);
+        assertThat(wiki.writes).containsExactly("comments.create","comments.update");
     }
 
     @Test
@@ -222,6 +333,8 @@ class OutlineActionsTest extends BaseUnitTest {
         final Map<String, Map<String, Object>> rows = new LinkedHashMap<>();
         final List<String> writes = new ArrayList<>();
         JsonNode last = JSON.createObjectNode();
+        List<Map<String,Object>> users = List.of(Map.of("id",PERSON,"role","guest","isSuspended",false));
+        HttpStatus documentAnswer = HttpStatus.OK;
         HttpStatus writeAnswer = HttpStatus.OK;
         HttpStatus readAnswer = HttpStatus.OK;
 
@@ -245,6 +358,8 @@ class OutlineActionsTest extends BaseUnitTest {
             row.put("documentId", document);
             if (parent != null) row.put("parentCommentId", parent);
             row.put("createdById", author);
+            row.put("createdAt", "2026-12-01T00:00:00Z");
+            row.put("updatedAt", "2026-12-01T00:00:00Z");
             row.put("data", data);
             row.put("reactions", List.of());
             rows.put(id, row);
@@ -262,8 +377,13 @@ class OutlineActionsTest extends BaseUnitTest {
                         Map.of(
                                 "data",
                                 Map.of("team", Map.of("id", "team"), "user", Map.of("id", BOT, "isSuspended", false))));
-            if (method.equals("documents.info"))
-                return json(HttpStatus.OK, Map.of("data", Map.of("id", DOCUMENT, "text", "One passage. Same. Same.")));
+            if (method.equals("documents.info")) {
+                if (documentAnswer.isError()) return json(documentAnswer,Map.of("error",documentAnswer == HttpStatus.NOT_FOUND ? "not_found" : "authorization_error"));
+                return json(HttpStatus.OK, Map.of("data", Map.of("id", DOCUMENT, "text", "One passage. Same. Same.",
+                        "collectionId","collection","revision",3,"publishedAt","2026-11-30T00:00:00Z")));
+            }
+            if (method.equals("documents.users")) return page(users);
+            if (method.equals("comments.list")) return page(List.copyOf(rows.values()));
             if (method.equals("comments.info")) {
                 if (readAnswer.isError()) return json(readAnswer, Map.of("error", "authorization_error"));
                 return rows.containsKey(id)
@@ -309,8 +429,14 @@ class OutlineActionsTest extends BaseUnitTest {
             return Optional.ofNullable(rows.get(UUID.fromString(id).toString())).orElseThrow();
         }
 
+        private static Mono<ClientResponse> page(List<?> data) {
+            return json(HttpStatus.OK,Map.of("pagination",Map.of("offset",0,"limit",100,"total",data.size()),"data",data));
+        }
+
         private static Mono<ClientResponse> json(HttpStatus status, Object body) {
-            return Mono.just(ClientResponse.create(status)
+            var response = ClientResponse.create(status);
+            if (status == HttpStatus.TOO_MANY_REQUESTS) response.header("Retry-After","600");
+            return Mono.just(response
                     .header(HttpHeaders.CONTENT_TYPE, "application/json")
                     .body(JSON.writeValueAsString(body))
                     .build());
