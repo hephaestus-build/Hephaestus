@@ -130,7 +130,7 @@ public class GitHubChanges {
                         Optional.of(new Page(offset, search.page().limit())),
                         Optional.empty());
             if (batch.total() > MAX_FILES) throw new Unread(Gap.TOO_LARGE);
-            if (search.page().offset() != 0
+            if ((search.page().offset() != 0 && (root.version().isEmpty() || !text.isEmpty()))
                     || (!text.isEmpty() && batch.files().stream().anyMatch(f -> !complete(f))))
                 throw new Unread(Gap.INCOMPLETE);
             return new Candidates(result, Optional.empty(), Optional.empty(), Optional.of(pull.sha()));

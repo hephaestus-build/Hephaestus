@@ -104,7 +104,7 @@ public record ItemMembers(List<Member> members, Optional<Gap> gap) {
                         Optional.of(revision.orElseGet(() -> version(root, List.of(m)))))).toList();
         var next = items.size() <= page.limit() ? Optional.<Page>empty()
                 : Optional.of(new Page(page.offset() + page.limit(), page.limit()));
-        var missing = next.isPresent() || page.offset() > 0 ? Optional.of(Gap.INCOMPLETE) : gap;
+        var missing = next.isPresent() || (page.offset() > 0 && root.version().isEmpty()) ? Optional.of(Gap.INCOMPLETE) : gap;
         return new Candidates(items.stream().limit(page.limit()).toList(), missing, next,
                 missing.isEmpty() ? Optional.of(version) : Optional.empty());
     }

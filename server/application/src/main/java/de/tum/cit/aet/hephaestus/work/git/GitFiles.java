@@ -140,7 +140,7 @@ public class GitFiles {
         var text = search.text().toLowerCase(Locale.ROOT);
         var found = new ArrayList<Address>();
         var next = Optional.<Page>empty();
-        boolean incomplete = page.offset() != 0;
+        boolean incomplete = page.offset() != 0 && root.version().isEmpty();
         int skip = page.offset();
         int remaining = MAX_BYTES;
         try (var revisions = new RevWalk(repo); var entries = new TreeWalk(repo)) {

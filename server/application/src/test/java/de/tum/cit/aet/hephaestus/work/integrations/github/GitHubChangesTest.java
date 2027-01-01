@@ -77,6 +77,8 @@ class GitHubChangesTest extends BaseUnitTest {
                 assertThat(opened.gap()).isEmpty();
             });
             assertThat(rest.next()).isEmpty();
+            assertThat(rest.completeAt()).contains(HEAD);
+            assertThat(rest.gap()).isEmpty();
         });
         when(client.send(GitHubWorkRequests.REVISION, PULL.conversation())).thenReturn(revision("new", 101));
         assertThat(changes.search(PULL, new Search(ROOT, "", new Page(100, 100)))

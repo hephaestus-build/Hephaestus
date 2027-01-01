@@ -72,6 +72,8 @@ class GitLabDiffsTest extends BaseUnitTest {
                 assertThat(opened.gap()).isEmpty();
             });
             assertThat(rest.next()).isEmpty();
+            assertThat(rest.completeAt()).contains(HEAD);
+            assertThat(rest.gap()).isEmpty();
         });
         when(client.send(GitLabWorkRequests.REVISION, MERGE.subject())).thenReturn(revision("new", 101));
         assertThat(changes.search(MERGE, new Search(ROOT, "", new Page(100, 100))).gap()).contains(Gap.UNAVAILABLE);
