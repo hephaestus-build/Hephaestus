@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.ai.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.ai.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.reviews.context.JobFolderIndexBuilder;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
@@ -261,7 +262,7 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
         assertThat(provider.sourceKinds()).containsExactly(ReviewThreadContentSource.KIND);
 
         assertThat(reviewerPractices).hasSize(3).allSatisfy(practice -> {
-            assertThat(practice.kind()).isEqualTo(reviewItem.pinned().item().kind());
+            assertThat(practice.kind()).isEqualTo(PracticeKind.of(reviewItem.pinned().item().kind()));
             var reads = practice.definition().reads().sources();
             assertThat(reads).anySatisfy(read -> {
                 assertThat(read.source()).isEqualTo(ReviewThreadContentSource.KIND);
