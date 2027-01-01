@@ -16,6 +16,10 @@ public record ProviderOccasion(
         @Nullable Long actorUserId,
         @Nullable String sourceKey,
         @Nullable ProviderTime providerTime) {
+    public long workspaceId() {
+        return item.workspaceId();
+    }
+
     public ProviderOccasion {
         if (item.connectionId() == null || !item.kind().equals(name.kind()))
             throw new IllegalArgumentException("The occasion needs the selected provider item");
