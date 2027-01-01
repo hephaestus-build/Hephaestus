@@ -7,8 +7,13 @@ import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationEvents;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Effect;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Facts;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Route;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration.State;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Observed;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
+import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
+import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTriggers;
 import de.tum.cit.aet.hephaestus.work.api.ObservedItems;
@@ -36,14 +41,21 @@ class IntegrationRouting implements IntegrationEvents.Routing {
     private final ApplicationEventPublisher events;
 
     @Override
-    public Facts facts(Observed source) {
+    public ConnectionClient client(Receiver receiver) {
+        return clients.open(receiver);
+    }
+
+    private final SilentModeQuery silent;
+
+    @Override
+    public Facts facts(Observed source, Principal identity, Optional<State> current) {
         var receiver = source.cause().receiver();
         long workspace = receiver.workspaceId();
         var fact = source.event();
-        var identity = clients.open(receiver).principal();
+
         long item = Long.parseLong(fact.item());
         var kind = items.hold(identity, item);
-        if (kind.isEmpty() || source.cause().run().isPresent())
+        if (kind.isEmpty() || current.isEmpty() || source.cause().run().isPresent())
             return new Facts(false, false, true, false, false, false, false, Optional.empty(), Set.of(), Set.of());
         var account = fact.subject()
                 .flatMap(subject -> accounts.resolveActiveAccountId(
@@ -54,9 +66,9 @@ class IntegrationRouting implements IntegrationEvents.Routing {
                 .orElse(Set.of());
         boolean own = fact.subject().filter(identity.account()::equals).isPresent();
         return new Facts(
+                fact.version().map(current.orElseThrow().version()::equals).orElse(true),
                 true,
-                true,
-                false,
+                silent.isSilentModeEngaged(),
                 reviews.enabled(source, kind.orElseThrow()),
                 fact.thread().isPresent(),
                 own,
@@ -67,7 +79,7 @@ class IntegrationRouting implements IntegrationEvents.Routing {
     }
 
     @Override
-    public void apply(Route route) {
+    public void apply(Route route, Principal principal) {
         var source = route.source();
         var cause = source.cause();
         var receiver = cause.receiver();
@@ -80,7 +92,6 @@ class IntegrationRouting implements IntegrationEvents.Routing {
                             ws, Sessions.personal(ws, route.account().orElseThrow()), cause.id()));
             }
             case REVIEW -> {
-                var principal = clients.open(receiver).principal();
                 reviews.record(source, item, items.hold(principal, item).orElseThrow());
             }
             case AUTOMATION ->
