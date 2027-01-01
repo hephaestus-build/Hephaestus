@@ -17,9 +17,9 @@ import de.tum.cit.aet.hephaestus.work.api.ItemEventTiming;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
-import java.util.stream.IntStream;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 

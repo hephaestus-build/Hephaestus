@@ -55,8 +55,8 @@ class StoppedPracticesTest extends BaseUnitTest {
 
     private final WorkspaceRepository workspaces = mock(WorkspaceRepository.class);
     private final ReviewModelBindings models = mock(ReviewModelBindings.class);
-    private final ItemDescriptorRegistry items = new ItemDescriptorRegistry(List.of(
-            new PullRequestItemDescriptor(), new CapturedBoardDescriptor(), new FigmaFileDescriptor()));
+    private final ItemDescriptorRegistry items = new ItemDescriptorRegistry(
+            List.of(new PullRequestItemDescriptor(), new CapturedBoardDescriptor(), new FigmaFileDescriptor()));
     private final PracticeWorkflows workflows = mock(PracticeWorkflows.class);
     private final StoppedPractices stopped = new StoppedPractices(
             WorkspacePortFixtures.queries(workspaces),

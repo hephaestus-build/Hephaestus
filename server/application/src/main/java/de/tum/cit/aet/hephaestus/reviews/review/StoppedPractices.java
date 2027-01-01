@@ -85,14 +85,18 @@ class StoppedPractices {
         var descriptors = practice.kind().descriptors(items.all());
         if (descriptors.isEmpty()) return gate.refusal(practice, null);
         // A submission is an independent way to request a review. Connected providers share the event rules.
-        var connected = descriptors.stream().filter(item -> !item.kind().isCapturedWork()).toList();
-        if (!connected.isEmpty() && descriptors.stream()
-                .filter(item -> item.kind().isCapturedWork())
-                .anyMatch(item -> gate.refusal(practice, item).isEmpty())) return Optional.empty();
-        return (connected.isEmpty() ? descriptors : connected).stream()
-                .map(item -> gate.refusal(practice, item))
-                .flatMap(Optional::stream)
-                .findFirst();
+        var connected = descriptors.stream()
+                .filter(item -> !item.kind().isCapturedWork())
+                .toList();
+        if (!connected.isEmpty()
+                && descriptors.stream()
+                        .filter(item -> item.kind().isCapturedWork())
+                        .anyMatch(item -> gate.refusal(practice, item).isEmpty())) return Optional.empty();
+        return (connected.isEmpty() ? descriptors : connected)
+                .stream()
+                        .map(item -> gate.refusal(practice, item))
+                        .flatMap(Optional::stream)
+                        .findFirst();
     }
 
     private static Problem problem(Code code, Severity severity, List<String> slugs) {

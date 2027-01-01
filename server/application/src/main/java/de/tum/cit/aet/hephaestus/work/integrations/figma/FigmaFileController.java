@@ -5,8 +5,8 @@ import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.connections.connection.ItemReaders.Purpose;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Find;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Gap;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
@@ -97,10 +97,7 @@ public class FigmaFileController {
     @GetMapping
     @RateLimited(RateLimit.PROVIDER_CALL)
     @ApiResponse(responseCode = "200", description = "The files available to this member", useReturnTypeSchema = true)
-    @ApiResponse(
-            responseCode = "503",
-            description = "The list is temporarily unavailable",
-            content = @Content)
+    @ApiResponse(responseCode = "503", description = "The list is temporarily unavailable", content = @Content)
     @Operation(operationId = "listFigmaFiles", summary = "Find Figma files and FigJam boards by name")
     public ResponseEntity<CursorPageDTO<AdmittedWorkItemDTO>> list(
             WorkspaceContext workspace,
