@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.context.entities.items.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.context.queries.ItemImports;
 import de.tum.cit.aet.hephaestus.context.queries.ItemIndexService;
@@ -50,9 +49,7 @@ public class SlackThreadRemoval {
     public void remove(long workspaceId, List<Long> threadIds) {
         if (threadIds.isEmpty()) return;
         for (var thread : threads.findPlaces(workspaceId, threadIds.toArray(Long[]::new))) {
-            var source = new WorkspaceConnectionRef(
-                    IntegrationKind.SLACK, workspaceId, thread.getSlackTeamId(), thread.getConnectionId());
-            imports.withdraw(source, thread.getItemId());
+            imports.withdrawSlackThread(workspaceId, thread.getConnectionId(), thread.getItemId());
         }
     }
 
