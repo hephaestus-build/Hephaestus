@@ -119,9 +119,9 @@ export function workflowAuthorContract(files: ReadonlyMap<string, string>) {
 				for (const variant of type.getTypes()) {
 					const outcome = checker.getPropertyOfType(variant, "outcome");
 					const literal = outcome === undefined ? undefined : checker.getTypeOfSymbol(outcome);
-					if (name === "Result" && literal?.isStringLiteralType() === true) {
+					if (name === "ReviewCheck" && literal?.isStringLiteralType() === true) {
 						outcomes.push(literal.value);
-						fields(variant, `Result[${literal.value}]`, next);
+						fields(variant, `ReviewCheck[${literal.value}]`, next);
 					} else {
 						fields(variant, name, next);
 					}
@@ -175,7 +175,7 @@ export function workflowAuthorContract(files: ReadonlyMap<string, string>) {
 			}
 		}
 		if (
-			(members.has("Result") && outcomes.length === 0) ||
+			(members.has("ReviewCheck") && outcomes.length === 0) ||
 			(members.has("SEVERITIES") && severities.length === 0)
 		) {
 			throw new Error("Cannot resolve the workflow author result types.");

@@ -476,6 +476,11 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
         assertThat(holds(workspaceId, ordinary)).isFalse();
         assertThat(holds(workspaceId, former)).isFalse();
         assertThat(holds(workspaceId, blocked)).isFalse();
+        assertThat(holds(workspaceId, instanceAdmin)).isFalse();
+        jdbc.update("""
+                INSERT INTO emergency_access(workspace_id,instance_admin_id,reason,started_at,expires_at)
+                VALUES (?, ?, 'Restore access', now(), now() + interval '1 hour')
+                """, workspaceId, instanceAdmin.getId());
         assertThat(holds(workspaceId, instanceAdmin)).isTrue();
         assertThat(holds(membership(ordinary, "held-elsewhere").getWorkspace().getId(), admin))
                 .isFalse();

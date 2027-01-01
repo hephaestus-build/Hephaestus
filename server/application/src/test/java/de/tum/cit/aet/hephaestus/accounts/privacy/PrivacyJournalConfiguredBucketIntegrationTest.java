@@ -72,7 +72,7 @@ class PrivacyJournalConfiguredBucketIntegrationTest extends AbstractWorkspaceInt
                 Objects.requireNonNull(persistAccount("Journal with a bucket").getId());
         String token = "mock-jwt-member-" + account;
         client.post()
-                .uri("/user/mentor-profile/goals")
+                .uri("/user/profile/goals")
                 .headers(headers -> headers.setBearerAuth(token))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("""
@@ -86,7 +86,7 @@ class PrivacyJournalConfiguredBucketIntegrationTest extends AbstractWorkspaceInt
                 owner.queryForObject("SELECT id FROM learning_goal WHERE account_id = ?", UUID.class, account));
 
         CompletableFuture<HttpStatusCode> reply = CompletableFuture.supplyAsync(() -> client.delete()
-                .uri("/user/mentor-profile/goals/{id}?revision=1", goal)
+                .uri("/user/profile/goals/{id}?revision=1", goal)
                 .headers(headers -> headers.setBearerAuth(token))
                 .exchange()
                 .returnResult(Void.class)

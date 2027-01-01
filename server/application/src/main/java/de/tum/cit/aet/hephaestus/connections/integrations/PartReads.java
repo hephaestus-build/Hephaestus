@@ -18,20 +18,55 @@ import java.util.Optional;
 import java.util.Set;
 
 /** One instance per authenticated binding. Never take the connection or audience from a tool argument. */
-@org.springframework.modulith.NamedInterface(name = "integrations", propagate = false)
-public final class PartReads<A extends AccessParameters> {
+public final class PartReads<A extends AccessParameters> implements ItemParts.Authorized {
     private final ItemReads<ItemContent, ItemContent, A> reads;
     private final ItemParts<A> source;
     private final Map<String, Kind> kinds;
     private final String purpose;
+    private final String provider;
+    private final AccessRule.Reader binding;
 
     public PartReads(Integration<?, ?, ?, A> integration, ItemReads.Grants grants, String purpose) {
-        reads = new ItemReads<>(grants, integration.access(), integration.read());
+        provider = integration.connect().provider();
+        binding = grants.check(new Request(purpose, Set.of()));
+        reads = new ItemReads<>(new ItemReads.Grants() {
+            @Override
+            public AccessRule.Reader check(Request request) {
+                if (!binding.equals(grants.check(request))) throw new SecurityException("Reader changed");
+                return binding;
+            }
+
+            @Override
+            public Optional<Set<String>> liveRestriction(AccessRule.Reader reader, Request request) {
+                return grants.liveRestriction(reader, request);
+            }
+        }, integration.access(), integration.read());
         source = integration.read().parts();
         kinds = Map.copyOf(source.kinds());
         this.purpose = purpose;
     }
 
+    @Override
+    public long workspaceId() {
+        return binding.workspaceId();
+    }
+
+    @Override
+    public long connectionId() {
+        return binding.connectionId();
+    }
+
+    @Override
+    public long accountId() {
+        return binding.accountId();
+    }
+
+    @Override
+    public String provider() {
+        return provider;
+    }
+
+    @Override
     public Map<String, Kind> kinds() {
         return kinds;
     }
@@ -45,6 +80,7 @@ public final class PartReads<A extends AccessParameters> {
         return new Request(purpose, Set.of(address.part()));
     }
 
+    @Override
     public Optional<String> visibility(Address address) {
         if (!declared(address)) return Optional.empty();
         return reads.read(request(address), access -> {
@@ -53,6 +89,7 @@ public final class PartReads<A extends AccessParameters> {
         });
     }
 
+    @Override
     public Answer open(Address address) {
         if (!declared(address)) return Gap.UNSUPPORTED;
         var before = visibility(address);
@@ -61,22 +98,24 @@ public final class PartReads<A extends AccessParameters> {
         if (answer instanceof Content content) {
             var value = content.value();
             if (!address.item().equals(value.item())
-                    || address.version().filter(v -> !v.equals(value.version())).isPresent())
-                return Gap.UNAVAILABLE;
+                    || address.version().filter(v -> !v.equals(value.version())).isPresent()) return Gap.UNAVAILABLE;
             if (!before.equals(visibility(address.at(value.version())))) return Gap.REFUSED;
         }
         return answer;
     }
 
+    @Override
     public Candidates find(Find find) {
         if (!kinds.containsKey(find.kind())) return gap(Gap.UNSUPPORTED);
         return candidates(find, new Request(purpose, Set.of()));
     }
 
+    @Override
     public Candidates search(Search search) {
         return from(search.root(), search);
     }
 
+    @Override
     public Candidates follow(Follow follow) {
         var kind = kinds.get(follow.root().kind());
         if (kind == null || !kind.relations().contains(follow.relation())) return gap(Gap.UNSUPPORTED);
@@ -96,11 +135,12 @@ public final class PartReads<A extends AccessParameters> {
         if (page.items().size() > query.page().limit()) throw new IllegalStateException("Oversized result");
         for (var item : page.items()) {
             if (query instanceof Find find && !find.kind().equals(item.kind())) return gap(Gap.UNAVAILABLE);
-            if (query instanceof Search search && (!search.root().item().equals(item.item())
-                    || !search.root().kind().equals(item.kind())
-                    || !search.root().part().equals(item.part())
-                    || search.root().version().isPresent() && !search.root().version().equals(item.version())))
-                return gap(Gap.UNAVAILABLE);
+            if (query instanceof Search search
+                    && (!search.root().item().equals(item.item())
+                            || !search.root().kind().equals(item.kind())
+                            || !search.root().part().equals(item.part())
+                            || search.root().version().isPresent()
+                                    && !search.root().version().equals(item.version()))) return gap(Gap.UNAVAILABLE);
             if (visibility(item).isEmpty()) return gap(Gap.REFUSED);
         }
         return page;

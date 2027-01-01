@@ -266,3 +266,31 @@ void test("the list of tables without owner policies can shrink but cannot trade
 		/messages must include its owner policy/u,
 	);
 });
+
+void test("only the pre-release master permits the replacement of the starting schema", () => {
+	const before = changed(current(), master, "01bfc0ace16e12593e676e09191c309cc1360cf1");
+	const installed = changed(
+		changed(current(), directory + baseline, "installed"),
+		master,
+		"17cbc79c469bf047ea20936b82cfcea0554126f7",
+	);
+	assert.ok(violations(before, changed(installed, master, "other")).length > 0);
+	assert.deepEqual(violations(before, installed), []);
+	const withPolicies = (snapshot: ChangelogSnapshot, tables: string) => ({
+		...changed(snapshot, LEGACY_OWNER_POLICIES, tables),
+		read: () => tables,
+	});
+	const from = withPolicies(before, "slack_monitored_channel");
+	assert.deepEqual(violations(from, withPolicies(installed, "slack.channel")), []);
+	assert.match(
+		violations(from, withPolicies(installed, "slack.message")).join(" "),
+		/must include its owner policy/u,
+	);
+	assert.deepEqual(violations(installed, before), [
+		"Released migration changed: " + master,
+		"Released migration changed: " + directory + baseline,
+	]);
+	assert.deepEqual(violations(installed, changed(installed, directory + baseline)), [
+		"Released migration changed: " + directory + baseline,
+	]);
+});

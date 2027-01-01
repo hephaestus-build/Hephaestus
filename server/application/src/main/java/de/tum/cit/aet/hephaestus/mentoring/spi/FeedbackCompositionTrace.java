@@ -14,7 +14,7 @@ public record FeedbackCompositionTrace(
         List<CopySupport> copies,
         List<QuietDecision> withheld,
         @Nullable UUID replacesId,
-        @Nullable UUID primaryResultId,
+        @Nullable UUID primaryCheckId,
         @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String publicationContext) {
     public FeedbackCompositionTrace {
         copies = List.copyOf(copies);
@@ -25,11 +25,11 @@ public record FeedbackCompositionTrace(
             List<CopySupport> copies,
             List<QuietDecision> withheld,
             @Nullable UUID replacesId,
-            @Nullable UUID primaryResultId) {
-        this(copies, withheld, replacesId, primaryResultId, null);
+            @Nullable UUID primaryCheckId) {
+        this(copies, withheld, replacesId, primaryCheckId, null);
     }
 
-    public record Support(UUID resultId, @Nullable UUID problemId) {}
+    public record Support(UUID checkId, @Nullable UUID problemId) {}
 
     public record CopySupport(FeedbackCopyKind kind, int position, List<Support> basedOn) {
         public CopySupport {

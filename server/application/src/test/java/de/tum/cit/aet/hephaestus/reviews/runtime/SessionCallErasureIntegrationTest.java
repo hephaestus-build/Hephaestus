@@ -75,7 +75,7 @@ class SessionCallErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         UUID mentor = open(mentorOf(person));
         UUID calibration = open(new Binding(workspace, "calibration:" + UUID.randomUUID(), person, 1, "OPERATIONAL"));
         UUID other = open(mentorOf(colleague));
-        UUID work = open(new Binding(workspace, "session:work:5", 0, 1, "OPERATIONAL"));
+        UUID work = open(new Binding(workspace, "session:shared:5", 0, 1, "OPERATIONAL"));
         var untouched = List.of(row(other), row(work));
         var store = ledger();
         var scope = new PersonScope(person, List.of(), List.of());
@@ -157,7 +157,7 @@ class SessionCallErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     private Binding mentorOf(long account) {
-        return new Binding(workspace, "session:mentor:" + workspace + "/" + account, account, 1, "PERSONAL");
+        return new Binding(workspace, "session:personal:" + workspace + "/" + account, account, 1, "PERSONAL");
     }
 
     private RuntimePayments.Attempt attempt(Binding binding, String call) {

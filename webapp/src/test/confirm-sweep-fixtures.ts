@@ -8,7 +8,7 @@ import type {
 	ConsentStatus,
 	IdentityView,
 	MentoringPlan,
-	MentorProfile,
+	Profile,
 	HostPairingRequest,
 	NotificationPreferences,
 	PasskeyStatus,
@@ -965,8 +965,8 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/sync/jobs", () =>
 			HttpResponse.json(page([])),
 		),
-		http.get("*/workspaces/:workspaceSlug/slack/scopes", () =>
-			HttpResponse.json({ missingScopes: [] }),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/token", () =>
+			HttpResponse.json({ accepted: true, missingPermissions: [] }),
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/repositories", () =>
 			HttpResponse.json({
@@ -1211,7 +1211,7 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practices/tiles", () =>
 			HttpResponse.json(ACROSS_WORKSPACE_TILES),
 		),
-		http.get("*/user/mentor-profile", () =>
+		http.get("*/user/profile", () =>
 			HttpResponse.json({
 				goals: [
 					{
@@ -1224,7 +1224,7 @@ export function workspaceHandlers() {
 				],
 				preferences: [{ id: "preference", words: "Ask me a question first" }],
 				note: { id: "note", revision: 1, text: "I am new to this language" },
-			} satisfies MentorProfile),
+			} satisfies Profile),
 		),
 	];
 }

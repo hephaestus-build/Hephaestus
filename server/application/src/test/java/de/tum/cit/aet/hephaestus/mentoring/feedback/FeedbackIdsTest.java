@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 class FeedbackIdsTest {
 
     private static final UUID REVIEW = UUID.fromString("11111111-2222-4333-8444-555555555555");
-    private static final UUID RESULT = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee");
+    private static final UUID CHECK = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee");
 
     @Test
     void shouldKeepThePhysicalWriteIdentityWhenPreparationIsRepeated() {
@@ -24,7 +24,7 @@ class FeedbackIdsTest {
         assertThat(copy).isEqualTo(UUID.fromString("274b3fc2-4e2c-5f84-8ce3-e310ba921388"));
         assertThat(copy.version()).isEqualTo(5);
         assertThat(copy.variant()).isEqualTo(2);
-        assertThat(FeedbackIds.basis(feedback, RESULT, null))
+        assertThat(FeedbackIds.basis(feedback, CHECK, null))
                 .isEqualTo(UUID.fromString("80753e1f-1c33-56f1-998f-79dd3ce4ca8b"));
         assertThat(FeedbackIds.copy(FeedbackIds.onWork(7, REVIEW, 9), FeedbackCopyKind.SUMMARY, 0))
                 .isEqualTo(copy);
@@ -33,8 +33,8 @@ class FeedbackIdsTest {
     @Test
     void shouldPrepareOneConversationPieceWhenTheSameResultsArriveInAnotherOrder() {
         UUID other = UUID.fromString("ffffffff-ffff-4fff-8fff-ffffffffffff");
-        assertThat(FeedbackIds.conversation(7, REVIEW, 9, List.of(RESULT, other, RESULT)))
-                .isEqualTo(FeedbackIds.conversation(7, REVIEW, 9, List.of(other, RESULT)));
+        assertThat(FeedbackIds.conversation(7, REVIEW, 9, List.of(CHECK, other, CHECK)))
+                .isEqualTo(FeedbackIds.conversation(7, REVIEW, 9, List.of(other, CHECK)));
     }
 
     @Test
@@ -42,7 +42,7 @@ class FeedbackIdsTest {
         UUID feedback = FeedbackIds.onWork(7, REVIEW, 9);
         assertThat(FeedbackIds.onWork(8, REVIEW, 9)).isNotEqualTo(feedback);
         assertThat(FeedbackIds.onWork(7, REVIEW, 10)).isNotEqualTo(feedback);
-        assertThat(FeedbackIds.practicePage(7, REVIEW, 9, RESULT)).isNotEqualTo(feedback);
+        assertThat(FeedbackIds.practicePage(7, REVIEW, 9, CHECK)).isNotEqualTo(feedback);
     }
 
     @Test

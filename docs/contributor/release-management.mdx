@@ -32,7 +32,6 @@ sequenceDiagram
     M->>R: Plan vX.Y.Z and assemble its notes
     R->>R: Generate and verify digest-bound evidence
     R->>R: Create the draft vX.Y.Z release and attach its evidence
-    R->>R: Upgrade seeded data from the previous stable release
     R->>R: Qualify supported hosts
     R->>R: Publish the release
     R->>R: Promote X.Y.Z / X.Y / latest image tags
@@ -110,9 +109,6 @@ sequenceDiagram
    Thus, a green gate proves preflight success only if no run can pass without it.
 
    The preflight also requires a passing nightly Kubernetes run on `main` ([Two verification tiers](./ci-cd.mdx#two-verification-tiers)).
-   That run includes the chart upgrade drill.
-   A failed drill blocks the release.
-   The drill also proves that a release takes a review queued on the new schema ([Start of a queued review](./database-migration.mdx#start-of-a-queued-review)).
 
    Every run on that branch publishes the whole release image set on both architectures.
    An ordinary pull request builds only changed `linux/amd64` candidates and aliases the rest from `main`.
@@ -128,9 +124,7 @@ sequenceDiagram
    `release.yml` starts only after that run succeeds.
 4. **Merging the Version PR cuts the release.** The workflow resolves release image digests, then runs the evidence gate.
    Only then does it create the draft at the merge commit and attach evidence.
-   After seeded-upgrade and k3s host gates also pass, it publishes the release and verifies its immutable state.
-   After 1.0.0, the seeded-upgrade gate also runs the previous release on the new and a partial schema.
-   [Previous release on the new schema](./database-migration#previous-release-on-the-new-schema) has the checks.
+   After the k3s host gates also pass, it publishes the release and verifies its immutable state.
    Then it promotes CI-built images to `X.Y.Z`, `X.Y`, and `latest`.
    A numbered release candidate publishes only its own version alias. See [Release candidates](#release-candidates).
    Publication deploys nothing. See [Deploys](#deploys).
@@ -176,7 +170,6 @@ Its Version PR merged after six pull requests that the queue put ahead of it, an
 
 Alternatively, merge the next Version PR.
 A release follows the latest *published* release, not the version its parent commit carried.
-The upgrade seed skips unpublished intermediate versions.
 
 The release notes start from the same published release.
 They contain every `CHANGELOG.md` section above that release, newest first, as the released commit has them.
@@ -197,7 +190,7 @@ Failure, cancellation or a skipped qualification job blocks `publish-release`.
 Before it writes release evidence, a chart or a draft, `tag-images` checks that the candidate source has the captured-image verifier.
 An older candidate without it fails before those writes and needs a new qualified candidate.
 
-The resume path covers failures *after* draft creation: seeded-upgrade, k3s host, eviction, or publication failures.
+The resume path covers failures *after* draft creation: k3s host, eviction, or publication failures.
 While the release is a draft, a workflow rerun at the same commit regenerates evidence and replaces assets.
 
 A draft pins its version to its commit.
@@ -235,7 +228,6 @@ Otherwise, the restrictions remain.
 
 Every release installs its signed, immutable Helm chart on native Ubuntu 24.04 `amd64` and `arm64` runners.
 Either architecture can block publication.
-The seeded-upgrade gate separately proves the supported migration path.
 
 `release-host-smoke.yml` follows [Install on one host (k3s)](/admin/k3s).
 It verifies the signature of the signed k3s bundle and unpacks it, as the operator does. The installer verifies the release chart as [Verify the release chart](/admin/kubernetes#verify-the-release-chart) describes.
@@ -553,11 +545,8 @@ The `tag-images` job does these steps in this order:
 The `publish-release` job then runs `scripts/check-previous-verifier.ts` against the signed draft.
 It runs the verifiers of the nearest published release and the latest stable release, from a tree with no installed packages.
 Only an immutable published release counts, so a pushed tag runs no code in this job.
-For a release above the [upgrade floor](../admin/compatibility-policy#upgrade-path), only a verifier from the floor on counts.
-Before a stable release exists, the verifier of the floor then replaces the latest stable release.
-For a release at or below the floor, the older verifiers still count.
 
-A host below the upgrade floor must upgrade to the floor release first, so its tooling never verifies a later release.
+The first supported verifier is the verifier of 1.0.0. The first release has no earlier verifier to check.
 A host adopts new tooling only after it applies a release, so an older verifier decides.
 The job stops before publication if one refuses.
 
@@ -580,7 +569,7 @@ These changes still show only at publication: the asset names, the signing ident
 
 A digest or tag change in the same image set does not trip this check.
 An added, removed, or renamed chart image does not trip it either.
-Each verifier from the upgrade floor on reads the images from the signed lock.
+Each supported verifier reads the images from the signed lock.
 A change to the lock schema, the evidence manifest, the asset names, or the signing identity does, for any older verifier.
 
 To release a planned break, add entries to `security/accepted-verifier-breaks.json` in a reviewed pull request, before the Version PR:
@@ -654,8 +643,7 @@ No TTY (agents, CI)? `vp exec changeset` is interactive — write the file by ha
 `CHANGELOG.md` or `MIGRATION.md`. Versioning generates both.
 
 A fragment whose heading starts with `#### 🔴 Stop every role` waives the rule that the previous release runs on the new schema.
-The waiver covers the whole release: the changelog guard and the seeded-upgrade gate then skip that proof and write a warning to the job summary.
-[Before 1.0.0](./database-migration#before-100), every upgrade has that waiver. Add the fragment there if the previous release can fail or write wrong data on the new schema.
+The waiver covers the whole release: the changelog guard then skips that check and writes a warning to the job summary.
 From 1.0.0 on, add it only for a release that an ADR or the maintainer allows to stop every role.
 [Expand and contract](./database-migration#expand-and-contract) owns the rule.
 
@@ -685,7 +673,6 @@ Only its complete version image alias moves.
 3. Merge the Version PR. Normal main CI and `release.yml` publish the candidate with all release gates.
    Verify its signed images, chart and evidence. Promote it to staging, then production through the normal deployment approval.
 4. For a correction, add a changeset and repeat steps 2–3. Qualify each new candidate before deployment.
-   The release gate seeds from the last stable release. Also run **Release / Seeded upgrade** with the previous candidate tag when that candidate is installed.
 
 ### Feedback quality evidence
 
@@ -728,7 +715,7 @@ It verifies the candidate's signed joint lock and takes image index and platform
 It pulls and verifies the candidate chart, then packages the same source with stable release metadata.
 The templates and image pins come from that exact candidate commit.
 
-The normal policy, signatures, SBOM, provenance, seeded-upgrade and host gates run again against the same images and the promoted chart.
+The normal policy, signatures, SBOM, provenance and host gates run again against the same images and the promoted chart.
 Before signing the stable joint lock, the workflow checks that its source commit, image digests and chart repository equal the candidate's lock.
 It publishes the stable tag at the same commit and then moves the stable image aliases.
 
@@ -757,7 +744,7 @@ The [release check for 1.0](#release-check-for-10), signed in the release plan, 
 2. Enter prerelease mode as described in [Release candidates](#release-candidates).
 3. In one pull request, add the changeset `release-1-0-0` with `"hephaestus": major`.
    Its summary states what 1.0 promises.
-   Its `**Operators:**` line points to [Upgrade to 1.0](/admin/upgrade-to-1-0).
+   Its `**Operators:**` line points to [Install 1.0](/admin/upgrade-to-1-0).
 4. In the same pull request, add the migration fragment `release-1-0-0` with the `#### 🔴 …` entry that points to the same page.
 5. In the same pull request, replace each pre-1.0 statement with the 1.x statement.
    Find them with `git grep -n -i 'pre-1\.0\|before 1\.0'`.
@@ -771,10 +758,6 @@ The [release check for 1.0](#release-check-for-10), signed in the release plan, 
    Promote the last qualified candidate's exact artifacts to `1.0.0` as described above.
 8. After `v1.0.0` is published, exit prerelease mode. The 1.0 exception in `scripts/verify-changesets.ts` then no longer applies.
    Remove it and its test in the same pull request.
-9. In the same pull request, move the upgrade floor to the last candidate.
-   In `UpgradeFloor`, set the release, the file of its newest change set in `next/`, and the id of that change set.
-   Change the floor release in [Upgrade path](/admin/compatibility-policy#upgrade-path) to match.
-   The changelog compatibility guard fails if `v1.0.0` does not have that file.
 
 We version the whole app as one product. Changesets target only the root `hephaestus` package.
 We never version `webapp` and `docs` individually.
@@ -792,7 +775,7 @@ They protect the public API and the vocabulary.
 | Freeze check | Pass rule | Producer |
 | --- | --- | --- |
 | Boundaries | Plant text of one person and one workspace on the packaged candidate. No other person and no other workspace gets it. | [#7550](https://github.com/hephaestus-build/Hephaestus/issues/7550), [#7555](https://github.com/hephaestus-build/Hephaestus/issues/7555) |
-| Persistent contracts | Run the migration drill with every conversion seed from a seeded 1.0.0-rc.1 installation. Verify tenancy, retention, and a personal data map entry for every new table. | [#5023](https://github.com/hephaestus-build/Hephaestus/issues/5023) |
+| Persistent contracts | Install the candidate with an empty database and verify the schema, grants and partition maintenance. |
 | Client compatibility | Run the web app and extension compatibility tests. Check added fields, unknown values, an erased object, an expired feed, and a reconnect. | [#4969](https://github.com/hephaestus-build/Hephaestus/issues/4969) |
 | Maintainer decision | Record the 1.0 milestone and the scope of the promise to employers and operators. | [#4878](https://github.com/hephaestus-build/Hephaestus/issues/4878) |
 
@@ -810,7 +793,7 @@ If an issue is closed without its result, the entry has no proof.
 | `packaged-isolation` | Passing suites that ask the packaged candidate from outside. Workspaces cannot see each other, and private text stays out of a comment on the work ([#7550](https://github.com/hephaestus-build/Hephaestus/issues/7550)). An export is complete, and deleted data stays gone ([#7555](https://github.com/hephaestus-build/Hephaestus/issues/7555)). 1.0 does not ship without [#7550](https://github.com/hephaestus-build/Hephaestus/issues/7550). | Waits for [#7550](https://github.com/hephaestus-build/Hephaestus/issues/7550) and [#7555](https://github.com/hephaestus-build/Hephaestus/issues/7555) |
 | `release-evaluation` | The results of the [release feedback eval](./feedback-quality-evals.mdx#release-feedback-eval), run on the candidate. Record which cases you ran, the model, its settings and each result. The planned set of [release evaluation cases](./mentoring-evaluation.mdx#release-evaluation-cases) does not exist yet, and this entry does not wait for it. | By hand. A maintainer runs the cases, reads the results and signs |
 | `restore-and-recovery` | A passing [isolated restore](/admin/backup-restore#isolated-restore-drill) of the candidate that applies later removals again ([#4968](https://github.com/hephaestus-build/Hephaestus/issues/4968)). The stopped-migration drill with background provider access verification ([#5023](https://github.com/hephaestus-build/Hephaestus/issues/5023)). The external-effect restore and failover drill on the packaged candidate ([#5026](https://github.com/hephaestus-build/Hephaestus/issues/5026)). Passing tests of Slack messages that arrive twice, wait for a new token, or come back with a restore. | By hand: the three drills on the candidate. Tests `FailoverDrillIntegrationTest`, `JournalCoverageTest`, `RecoveryOrderTest`, `ErasureRecoveryRestoreIntegrationTest`, `SlackConversationServiceIntegrationTest`, `SlackRestoreCheckTest` and `SlackRestoreDrillIntegrationTest` |
-| `upgrade` | The passing cutover rehearsal from a seeded database on the [upgrade floor](/admin/compatibility-policy#upgrade-path) to the candidate. A maintainer follows the [upgrade guide](/admin/upgrade-to-1-0) step by step. Record every deviation and include the guide completeness check for all 1.0 changesets ([#5024](https://github.com/hephaestus-build/Hephaestus/issues/5024)). | By hand |
+| `installation` | Install the candidate with an empty database. Follow [Install 1.0](/admin/upgrade-to-1-0) to export a practice and publish it again. | By hand |
 | `red-team` | A red-team run on the packaged candidate by someone who did not design the boundaries. The person plants text and looks for it elsewhere. Try to read another person's data, leak private content into a comment on the work, hide a Major problem, and inject instructions through repository content. No planted text escapes. | By hand |
 | `first-week` | The manual product walk on the packaged candidate. Ask a first question ([#4912](https://github.com/hephaestus-build/Hephaestus/issues/4912)). Say yes to a plan and get a message that Hephaestus writes first ([#4938](https://github.com/hephaestus-build/Hephaestus/issues/4938)). Get an answer in one Slack direct message. Leave a workspace. | By hand. Test `SlackPersonalContextGrantIntegrationTest` for the context of a Slack answer |
 | `account-first-journey` | On staging, follow one test account through a real practice review to private guidance with citations. The same person also gets an answer in a verified Slack direct message, which uses only what the [user guide](/user/user-settings#your-personal-context-in-slack-direct-messages) allows there. One of the reviews is of a merge request in GitLab. Its comment is there, and its links work. Record the candidate build and publishable evidence of the review, the citations, the verified route, and the Slack answer ([#7488](https://github.com/hephaestus-build/Hephaestus/issues/7488), [#7489](https://github.com/hephaestus-build/Hephaestus/issues/7489)). This is the M7 path. Run the full mentor acceptance gate after it passes. | By hand |

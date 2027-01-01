@@ -287,7 +287,6 @@ export { getReviewTabCounts } from "./sdk/getReviewTabCounts.gen.js";
 export { getReviewTiming } from "./sdk/getReviewTiming.gen.js";
 export { getReviewTrace } from "./sdk/getReviewTrace.gen.js";
 export { getSlackInsights } from "./sdk/getSlackInsights.gen.js";
-export { getSlackScopes } from "./sdk/getSlackScopes.gen.js";
 export { getSlackThread } from "./sdk/getSlackThread.gen.js";
 export { getSlackUserPreferences } from "./sdk/getSlackUserPreferences.gen.js";
 export { getStep } from "./sdk/getStep.gen.js";

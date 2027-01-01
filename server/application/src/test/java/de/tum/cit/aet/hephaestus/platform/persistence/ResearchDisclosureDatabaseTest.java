@@ -18,8 +18,8 @@ class ResearchDisclosureDatabaseTest {
     @ParameterizedTest
     @ValueSource(strings = {"prod", "dev"})
     void shouldKeepDisclosureSubjectsInTheirParentsWorkspaceAndRetainTheParent(String context) {
-        var database = NativePracticeFixture.resultParent(context);
-        PracticeMigrationFixture.execute(database, disclosure(978001));
+        var database = NativePracticeFixture.checkParent(context);
+        PracticeDatabase.execute(database, disclosure(978001));
         assertForeignKey(
                 database,
                 "research_disclosure",
@@ -32,29 +32,29 @@ class ResearchDisclosureDatabaseTest {
                 "FOREIGN KEY (disclosure_id, workspace_id) REFERENCES research_disclosure(id, workspace_id)");
 
         assertViolation(database, subject(978002), "23503");
-        PracticeMigrationFixture.execute(database, subject(978001));
+        PracticeDatabase.execute(database, subject(978001));
         assertViolation(database, "DELETE FROM research_disclosure WHERE id='" + DISCLOSURE + "'", "23503");
-        assertThat(PracticeMigrationFixture.column(
+        assertThat(PracticeDatabase.column(
                         database,
                         "SELECT workspace_id::text FROM research_disclosure_subject WHERE id='" + SUBJECT + "'"))
                 .containsExactly("978001");
-        PracticeMigrationFixture.execute(
+        PracticeDatabase.execute(
                 database,
                 "DELETE FROM research_disclosure_subject WHERE id='" + SUBJECT + "';"
                         + "DELETE FROM research_disclosure WHERE id='" + DISCLOSURE + "'");
-        PracticeMigrationFixture.execute(database, disclosure(978002));
+        PracticeDatabase.execute(database, disclosure(978002));
         assertViolation(database, "DELETE FROM workspace WHERE id=978002", "23001");
-        PracticeMigrationFixture.execute(database, "DELETE FROM research_disclosure WHERE id='" + DISCLOSURE + "'");
+        PracticeDatabase.execute(database, "DELETE FROM research_disclosure WHERE id='" + DISCLOSURE + "'");
         assertViolation(database, disclosure(987654321), "23503");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"prod", "dev"})
     void shouldEnforceTheMigratedDisclosureAndRemovalStateChecks(String context) {
-        var database = NativePracticeFixture.resultParent(context);
-        PracticeMigrationFixture.execute(database, disclosure(978001));
-        PracticeMigrationFixture.execute(database, subject(978001));
-        assertThat(PracticeMigrationFixture.column(database, """
+        var database = NativePracticeFixture.checkParent(context);
+        PracticeDatabase.execute(database, disclosure(978001));
+        PracticeDatabase.execute(database, subject(978001));
+        assertThat(PracticeDatabase.column(database, """
                 SELECT conname || ':' || convalidated::text FROM pg_constraint
                 WHERE conrelid IN ('research_disclosure'::regclass,'research_disclosure_subject'::regclass)
                   AND contype='c' AND conname LIKE 'ck_research_disclosure%'
@@ -109,15 +109,15 @@ class ResearchDisclosureDatabaseTest {
                     "23514");
         }
         // Erasure retains the grant and removal key; a completed downstream removal prunes both links.
-        PracticeMigrationFixture.execute(
+        PracticeDatabase.execute(
                 database,
                 "UPDATE research_disclosure_subject SET account_id=NULL,"
                         + "removal_reason='ACCOUNT_ERASED',removal_required_at=now() WHERE id='" + SUBJECT + "'");
-        PracticeMigrationFixture.execute(
+        PracticeDatabase.execute(
                 database,
                 "UPDATE research_disclosure_subject SET grant_decision_id=NULL," + "removed_at=now() WHERE id='"
                         + SUBJECT + "'");
-        assertThat(PracticeMigrationFixture.column(
+        assertThat(PracticeDatabase.column(
                         database,
                         "SELECT (account_id IS NULL AND grant_decision_id IS NULL"
                                 + " AND removed_at IS NOT NULL)::text FROM research_disclosure_subject WHERE id='"
@@ -144,7 +144,7 @@ class ResearchDisclosureDatabaseTest {
     }
 
     private static void assertForeignKey(TestDatabase database, String table, String name, String definition) {
-        assertThat(PracticeMigrationFixture.column(
+        assertThat(PracticeDatabase.column(
                         database,
                         "SELECT convalidated::text || ':' || pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid='public."
                                 + table + "'::regclass AND contype='f' AND conname='" + name + "'"))
@@ -152,7 +152,7 @@ class ResearchDisclosureDatabaseTest {
     }
 
     private static void assertViolation(TestDatabase database, String sql, String sqlState) {
-        assertThatThrownBy(() -> PracticeMigrationFixture.execute(database, sql))
+        assertThatThrownBy(() -> PracticeDatabase.execute(database, sql))
                 .rootCause()
                 .isInstanceOfSatisfying(
                         SQLException.class,

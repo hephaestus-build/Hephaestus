@@ -10,7 +10,6 @@ import {
 	ensureGeneratedValues,
 	ensurePorts,
 	portsOf,
-	renameVariables,
 	resetLocalDatabase,
 } from "./dev-env.ts";
 import { readEnvFile } from "./lib/env.ts";
@@ -59,34 +58,6 @@ await describe("the settings file of a checkout", async () => {
 				await readFile(envFile, "utf8"),
 				"GITHUB_OAUTH_CLIENT_ID=mine\nPOSTGRES_PASSWORD=chosen\n",
 			);
-		});
-	});
-
-	await test("a variable with an old name moves to its new name as it was written, once", async () => {
-		await checkout(async ({ envFile }) => {
-			await writeFile(
-				envFile,
-				'# app\nGH_APP_ID=1\nGH_APP_ID="12 # 3"\nGITHUB_APP_ID=\nWEBHOOK_SECRET=same\nGITHUB_WEBHOOK_SECRET=same\nSLACK_CLIENT_ID=\nGH_AUTH_TOKEN=\n',
-			);
-			assert.deepEqual(await renameVariables(envFile), ["GITHUB_APP_ID"]);
-			const renamed =
-				'# app\nGITHUB_APP_ID="12 # 3"\nGITHUB_WEBHOOK_SECRET=same\nSLACK_CLIENT_ID=\n';
-			assert.equal(await readFile(envFile, "utf8"), renamed);
-			assert.deepEqual(await renameVariables(envFile), []);
-			assert.equal(await readFile(envFile, "utf8"), renamed);
-		});
-	});
-
-	await test("two different values for one variable stop the rename and show no value", async () => {
-		await checkout(async ({ envFile }) => {
-			const before = "GH_APP_ID=1\nWEBHOOK_SECRET=first\nGITHUB_WEBHOOK_SECRET=second\n";
-			await writeFile(envFile, before);
-			await assert.rejects(renameVariables(envFile), (error: Error) => {
-				assert.match(error.message, /WEBHOOK_SECRET and its new name GITHUB_WEBHOOK_SECRET/u);
-				assert.doesNotMatch(error.message, /first|second/u);
-				return true;
-			});
-			assert.equal(await readFile(envFile, "utf8"), before);
 		});
 	});
 

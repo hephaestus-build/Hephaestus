@@ -75,28 +75,28 @@ public class ReviewQueriesImpl implements ReviewQueries {
         add(where, params, "p.practice_version_id=:version", "version", version);
         switch (signal) {
             case ATTEMPT -> {}
-            case NO_RESULT ->
+            case NO_CHECK ->
                 where.append(
-                        " AND r.id IS NULL AND m.reason IS DISTINCT FROM 'EARLIER_RESULT' AND (m.state='WITHHELD' OR"
+                        " AND r.id IS NULL AND m.reason IS DISTINCT FROM 'EARLIER_CHECK' AND (m.state='WITHHELD' OR"
                                 + " p.status IN ('FAILED','WITHHELD') OR q.status IN"
                                 + " ('COMPLETE','PARTIAL','FAILED','CANCELLED'))");
             case INCORRECT ->
-                where.append(" AND EXISTS (SELECT 1 FROM result_mark mark WHERE mark.workspace_id=r.workspace_id"
-                        + " AND mark.result_id=r.id AND mark.kind='INCORRECT' AND mark.removed_at IS NULL)");
+                where.append(" AND EXISTS (SELECT 1 FROM check_mark mark WHERE mark.workspace_id=r.workspace_id"
+                        + " AND mark.check_id=r.id AND mark.kind='INCORRECT' AND mark.removed_at IS NULL)");
             case MET, NOT_MET, DOES_NOT_APPLY, COULD_NOT_DETERMINE ->
                 add(where, params, "r.outcome=:outcome", "outcome", signal.name());
             default -> where.append(" AND r.id IS NOT NULL");
         }
-        // A practice can return a result for each person on the same assignment.
+        // A practice can return a check for each person on the same assignment.
         String sql = """
                 SELECT q.id AS review_id,q.created_at,q.status,coalesce(m.item_id,q.item_id) AS item_id,p.practice_id,p.practice_version_id,
-                       p.status AS practice_status,m.state,r.id AS result_id,r.outcome
+                       p.status AS practice_status,m.state,r.id AS check_id,r.outcome
                 FROM review q
                 JOIN review_practice p ON p.workspace_id=q.workspace_id AND p.review_id=q.id
                 LEFT JOIN review_item m ON m.workspace_id=p.workspace_id AND m.review_id=p.review_id AND m.practice_id=p.practice_id
-                LEFT JOIN result r ON r.workspace_id=m.workspace_id AND r.review_id=q.id
+                LEFT JOIN review_check r ON r.workspace_id=m.workspace_id AND r.review_id=q.id
                   AND r.practice_id=p.practice_id AND r.item_id=m.item_id AND
-                """ + BoardAudience.STAFF_RESULT
+                """ + BoardAudience.STAFF_CHECK
                 + where + " AND q.audience='OPERATIONAL' AND q." + ReviewRepository.REVIEWED_WORK
                 + " ORDER BY q.created_at"
                 + (filter.sort() == ReviewListSort.OLDEST ? " ASC,q.id ASC" : " DESC,q.id DESC")
@@ -165,12 +165,12 @@ public class ReviewQueriesImpl implements ReviewQueries {
             practices.bySlug(ws, filter.practiceSlug(), filter.groupSlug(), "p.practice_id", where, params);
         } else if (filter.practiceSlug() != null || filter.groupSlug() != null) {
             var basis = new StringBuilder(
-                    "EXISTS(SELECT 1 FROM result r WHERE r.workspace_id=q.workspace_id AND r.review_id=q.id"
+                    "EXISTS(SELECT 1 FROM review_check r WHERE r.workspace_id=q.workspace_id AND r.review_id=q.id"
                             // An incorrect mark does not change the match: on a personal review the filter would
-                            // tell staff the practice whose observation is marked, which the observation's own
+                            // tell staff the practice whose check is marked, which the check's own
                             // route does not show.
                             // A practice filter must not reveal what a board review found.
-                            + " AND " + BoardAudience.RESULT);
+                            + " AND " + BoardAudience.CHECK);
             practices.bySlug(ws, filter.practiceSlug(), filter.groupSlug(), "r.practice_id", basis, params);
             where.append(" AND " + basis + ")");
         }

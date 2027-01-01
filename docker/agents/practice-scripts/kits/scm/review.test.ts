@@ -23,7 +23,7 @@ const readers = [
 		name: "linked_work_items.json",
 		read: readLinkedWorkItemCapture,
 		empty: { workItems: [], unresolvedReferences: [] },
-		result: {
+		reviewCheck: {
 			references: [],
 			items: [],
 			unresolved: [],
@@ -63,7 +63,7 @@ const readers = [
 		name: "comments.json",
 		read: readReviewComments,
 		empty: [],
-		result: [],
+		reviewCheck: [],
 		invalid: [
 			{},
 			{ comments: [] },
@@ -77,7 +77,7 @@ const readers = [
 		name: "general_comments.json",
 		read: readGeneralComments,
 		empty: { comments: [] },
-		result: [],
+		reviewCheck: [],
 		invalid: [
 			[],
 			{},
@@ -91,7 +91,7 @@ const readers = [
 		name: "review_threads.json",
 		read: readReviewThreads,
 		empty: { threads: [], reviewDecisions: [] },
-		result: {
+		reviewCheck: {
 			threads: [],
 			decisions: [],
 			reviewDecision: undefined,
@@ -149,10 +149,10 @@ void test("discussion readers preserve uncertain authorship on comments and deci
 	assert.equal(reviews?.decisions[0]?.quotesHephaestusMarker, true);
 });
 
-for (const { name, read, empty, result, invalid } of readers) {
+for (const { name, read, empty, reviewCheck, invalid } of readers) {
 	void test(`${name} distinguishes absent capture from measured empty data`, async () => {
 		assert.equal(await read({ record: async () => ({ status: "ABSENT" }) }), null);
-		assert.deepEqual(await read(evidence(empty, name)), result);
+		assert.deepEqual(await read(evidence(empty, name)), reviewCheck);
 	});
 	void test(`${name} rejects wrong envelopes and malformed entries as unavailable`, async () => {
 		for (const value of [null, true, "record", ...invalid]) {
@@ -249,7 +249,7 @@ void test("a linked issue is left out only when nothing of it but the marker is 
 	);
 });
 
-void test("the checks reader preserves unknown runs and does not turn an absent capture into an empty result", async () => {
+void test("the checks reader preserves unknown runs and does not turn an absent capture into an empty check", async () => {
 	assert.equal(await readPullRequestChecks({ record: async () => ({ status: "ABSENT" }) }), null);
 	const checks = {
 		basis: { other_fields: "CAPTURE" },

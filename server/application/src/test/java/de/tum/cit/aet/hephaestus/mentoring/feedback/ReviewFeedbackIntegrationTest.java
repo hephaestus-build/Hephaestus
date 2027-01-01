@@ -18,9 +18,9 @@ import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCheckFacts;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
-import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfChecks;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPeopleFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO.Outcome;
@@ -67,7 +67,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
     @Autowired
-    private FeedbackOfResults feedbackOfResults;
+    private FeedbackOfChecks feedbackOfChecks;
 
     @Autowired
     private JsonMapper json;
@@ -78,11 +78,11 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         var ids = List.of(reviewId);
         prepare(false);
         var waiting = Objects.requireNonNull(
-                feedbackOfResults.afterReviews(ws, ids, false).get(reviewId));
+                feedbackOfChecks.afterReviews(ws, ids, false).get(reviewId));
         assertThat(waiting.work()).isEqualTo(Outcome.NO_FEEDBACK);
         jdbc.update("UPDATE feedback SET state = 'UNCONFIRMED' WHERE workspace_id = ? AND id = ?", ws, feedbackId);
         assertThat(Objects.requireNonNull(
-                                feedbackOfResults.afterReviews(ws, ids, false).get(reviewId))
+                                feedbackOfChecks.afterReviews(ws, ids, false).get(reviewId))
                         .work())
                 .isEqualTo(Outcome.PENDING);
         jdbc.update(
@@ -90,7 +90,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 ws,
                 feedbackId);
         assertThat(Objects.requireNonNull(
-                        feedbackOfResults.afterReviews(ws, ids, false).get(reviewId)))
+                        feedbackOfChecks.afterReviews(ws, ids, false).get(reviewId)))
                 .isEqualTo(waiting);
     }
 
@@ -105,21 +105,21 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                     Long.toString(developerId), new String[0], "review-reader"));
             long ws = workspace.getId();
             var ids = List.of(reviewId);
-            var first = negativeResult();
+            var first = negativeCheck();
             historicalPrivate(first, FeedbackState.WITHHELD, FeedbackStopReason.COMPOSER_WITHHELD);
-            assertThat(Objects.requireNonNull(feedbackOfResults
+            assertThat(Objects.requireNonNull(feedbackOfChecks
                                     .afterReviews(ws, ids, true)
                                     .get(reviewId))
                             .personal())
                     .isEqualTo(Outcome.NO_FEEDBACK);
-            historicalPrivate(supportingResult, FeedbackState.WITHHELD, FeedbackStopReason.NOT_COMPOSED);
-            assertThat(Objects.requireNonNull(feedbackOfResults
+            historicalPrivate(supportingCheck, FeedbackState.WITHHELD, FeedbackStopReason.NOT_COMPOSED);
+            assertThat(Objects.requireNonNull(feedbackOfChecks
                                     .afterReviews(ws, ids, true)
                                     .get(reviewId))
                             .personal())
                     .isEqualTo(Outcome.NOT_WRITTEN);
-            historicalPrivate(supportingResult, state, null);
-            assertThat(Objects.requireNonNull(feedbackOfResults
+            historicalPrivate(supportingCheck, state, null);
+            assertThat(Objects.requireNonNull(feedbackOfChecks
                                     .afterReviews(ws, ids, true)
                                     .get(reviewId))
                             .personal())
@@ -142,11 +142,11 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
             long ws = workspace.getId();
             var ids = List.of(reviewId);
             var missing = json.writeValueAsString(
-                    feedbackOfResults.afterReviews(ws, ids, true).get(reviewId));
+                    feedbackOfChecks.afterReviews(ws, ids, true).get(reviewId));
             if (reason == null) record(reviewId, developerId, "FEEDBACK", null);
-            else historicalPrivate(supportingResult, FeedbackState.WITHHELD, reason);
+            else historicalPrivate(supportingCheck, FeedbackState.WITHHELD, reason);
             var decision = Objects.requireNonNull(
-                    feedbackOfResults.afterReviews(ws, ids, true).get(reviewId));
+                    feedbackOfChecks.afterReviews(ws, ids, true).get(reviewId));
             assertThat(json.writeValueAsString(decision)).isEqualTo(missing);
         } finally {
             SecurityContextHolder.setContext(before);
@@ -225,11 +225,11 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         assertThat(ofPerson(developerId)).containsExactly("SILENT:NO_FEEDBACK");
     }
 
-    /** Each result can have a card of its own, and the review also a comment. */
+    /** Each check can have a card of its own, and the review also a comment. */
     @Test
     void shouldKeepOneRecordForSeveralCardsOfWhichSomeWereWithheld() {
-        var other = negativeResult();
-        historicalPrivate(supportingResult, FeedbackState.READY, null);
+        var other = negativeCheck();
+        historicalPrivate(supportingCheck, FeedbackState.READY, null);
         historicalPrivate(other, FeedbackState.WITHHELD, FeedbackStopReason.COMPOSER_WITHHELD);
         prepare(false);
         assertThat(ofPerson(developerId)).containsExactly("FEEDBACK");
@@ -275,20 +275,20 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 true,
                 null));
 
-        assertThat(ofPerson(developerId)).containsExactly("SILENT:OBSERVATIONS_ONLY");
+        assertThat(ofPerson(developerId)).containsExactly("SILENT:CHECKS_ONLY");
         assertThat(ofPerson(colleague)).containsExactly("SILENT:NOTHING_TO_SAY");
         assertThat(ofWork()).containsExactly("SILENT:NO_FEEDBACK");
     }
 
     @Test
-    void shouldKeepInstanceSilencePrivateWhenASealedReviewHasMissingResults() {
+    void shouldKeepInstanceSilencePrivateWhenASealedReviewHasMissingChecks() {
         aboutTheDeveloper("LEGACY");
         EarlierFeedback.write(
                 context,
                 workspace.getId(),
                 reviewId,
                 List.of(withheld(
-                        FeedbackDestination.ON_WORK, supportingResult.getId(), FeedbackStopReason.INSTANCE_SILENCED)));
+                        FeedbackDestination.ON_WORK, supportingCheck.getId(), FeedbackStopReason.INSTANCE_SILENCED)));
         var now = Instant.now();
         inTransaction(() -> reviews.complete(
                 workspace.getId(),
@@ -316,7 +316,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                     reviewId,
                     List.of(withheld(
                             FeedbackDestination.ON_WORK,
-                            supportingResult.getId(),
+                            supportingCheck.getId(),
                             FeedbackStopReason.COMPOSER_WITHHELD)));
         } else {
             // doAnswer, since when(…) would call the stub that it replaces.
@@ -384,7 +384,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 workspace.getId(),
                 reviewId,
                 List.of(withheld(
-                        FeedbackDestination.ON_WORK, supportingResult.getId(), FeedbackStopReason.NOT_COMPOSED)));
+                        FeedbackDestination.ON_WORK, supportingCheck.getId(), FeedbackStopReason.NOT_COMPOSED)));
 
         tell(end(
                 "LEGACY",
@@ -408,7 +408,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         long erased = anotherMember("Leaving author");
         jdbc.update("UPDATE account SET status = 'DELETING' WHERE id = ?", erased);
         UUID second = anotherReview();
-        pin(second, "OBSERVATIONS");
+        pin(second, "CHECKS");
         inTransaction(() -> ended.reviewEnded(new ReviewEnded.End(
                 workspace.getId(),
                 second,
@@ -664,8 +664,8 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         inTransaction(() -> ended.reviewEnded(end));
     }
 
-    private FeedbackDraft withheld(FeedbackDestination destination, UUID result, FeedbackStopReason reason) {
-        UUID id = FeedbackIds.withheld(workspace.getId(), reviewId, developerId, destination, result);
+    private FeedbackDraft withheld(FeedbackDestination destination, UUID check, FeedbackStopReason reason) {
+        UUID id = FeedbackIds.withheld(workspace.getId(), reviewId, developerId, destination, check);
         return new FeedbackDraft(
                 id,
                 workspace.getId(),
@@ -676,14 +676,14 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 FeedbackState.WITHHELD,
                 reason,
                 null,
-                List.of(new FeedbackBasisInput(result, null, 0)),
+                List.of(new FeedbackBasisInput(check, null, 0)),
                 List.of(),
                 Map.of(),
                 null);
     }
 
     /** A private piece that a release stored before conversations stopped preparing feedback ahead of time. */
-    private void historicalPrivate(Result source, FeedbackState state, @Nullable FeedbackStopReason reason) {
+    private void historicalPrivate(ReviewCheck source, FeedbackState state, @Nullable FeedbackStopReason reason) {
         UUID id = UUID.randomUUID();
         jdbc.update(
                 """
@@ -702,7 +702,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 reason == null ? null : reason.name(),
                 state == FeedbackState.WITHHELD ? null : "Try a focused test.");
         jdbc.update("""
-                INSERT INTO text_source(id, workspace_id, feedback_id, result_id, person_account_id, ordinal)
+                INSERT INTO text_source(id, workspace_id, feedback_id, check_id, person_account_id, ordinal)
                 VALUES (?, ?, ?, ?, ?, 0)
                 """, UUID.randomUUID(), workspace.getId(), id, source.getId(), developerId);
         if (ofPerson(developerId).isEmpty()) record(reviewId, developerId, "FEEDBACK", null);

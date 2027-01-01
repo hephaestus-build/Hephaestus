@@ -19,20 +19,20 @@ public interface ActivityOutcomes {
     record ReviewedPersonDTO(@NonNull String id, @NonNull String displayName) {}
 
     /**
-     * Counts by outcome code in this review, at the time of its last result. It counts only results that this reader may
+     * Counts by outcome code in this review, at the time of its last result. It counts only checks that this reader may
      * read, so it can count fewer than the review recorded.
      *
-     * @param aboutYou those of {@code resultIds} that are about the reader; every other one is about the work
+     * @param aboutYou those of {@code checkIds} that are about the reader; every other one is about the work
      */
     record ActivityOutcomeDTO(
             @NonNull UUID reviewId,
             @NonNull Instant recordedAt,
-            @NonNull List<UUID> resultIds,
+            @NonNull List<UUID> checkIds,
             @NonNull List<UUID> aboutYou,
             @NonNull Map<String, Integer> counts,
             @Nullable ReviewedPersonDTO reviewedPerson) {
         public ActivityOutcomeDTO {
-            resultIds = List.copyOf(resultIds);
+            checkIds = List.copyOf(checkIds);
             aboutYou = List.copyOf(aboutYou);
             counts = Map.copyOf(counts);
         }

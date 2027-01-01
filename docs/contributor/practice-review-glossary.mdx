@@ -60,7 +60,7 @@ The product calls a `Result` an observation, and the `Membership` that it concer
 | **Review**              | One operation that checks practices against an item at a version and can record observations.                                                                 | review                                              |
 | **Test** | The name for a trial in Practice setup. | TRIAL |
 | **Saved work** | Work that a workspace admin saves for a test. | calibration_capture |
-| **Expected answer** | See [Product vocabulary](./practice-feedback-language.mdx). | calibration_capture.expected_outcome |
+| **Expected answer** | See [Product vocabulary](./practice-feedback-language.mdx). | case_expectation.expected |
 | **Origin**              | How a review started: an event, a request, a schedule, a backfill or a trial.                                                                                 | review.origin                                       |
 | **Cause**               | What started a review: an event, a batch, a person's request or another cause, such as a session. Its id never names a person. The root is the first cause of the chain.| `Review.cause()`                                    |
 | **Question**            | What a review is asked to look at again, in the words of the person who asks. The erasure of that person clears it.                                           | review.question                                     |
@@ -73,7 +73,7 @@ The product calls a `Result` an observation, and the `Membership` that it concer
 | **Board key** | The random key that the plugin stores on a board. It finds the board in one workspace. | captured_work.source_key |
 | **Captured work** | The technical name of the stored board. One row for each workspace and board key has no account. Each sent copy is a version that belongs to its sender. A version is immutable and goes at its expiry, or when its sender deletes it. | captured_work, captured_version |
 | **Board review** | A review of one version of a board (ADR 0165). | review.audience = BOARD |
-| **Board feedback** | The one feedback that the work session of the board writes from a board review, for everybody who opens the board. It goes when a result or a version that it rests on goes. | board_feedback, board_feedback_source |
+| **Board feedback** | The one feedback that the shared session of the board writes from a board review, for everybody who opens the board. It goes when a result or a version that it rests on goes. | board_feedback, board_feedback_source |
 | **Review audience** | Who can read the content of a review. The audience is operational (workspace admins and owners), board (members who open the board), or personal (readers of one person's work). The server sets the audience when it creates the review. | ReviewSummaryDTO.audience, ReviewAudience |
 | **Review content state** | What a shared page shows of a review's content. A board review is Hidden there from everyone, also from admins. The list shows the status and the UTC day of each time. The details give the cost and name the person who asked for the review. Lists sort and filter it by that day. Every other review is Shown. | ReviewContentState, ReviewSummaryDTO.contentState |
 | **Version kind** | The server pins a submitted board version or an item at a revision when it creates the review. Examples of such an item are a pull request, an issue, a conversation thread and a document. | ReviewSummaryDTO.versionKind, ReviewVersionKind |
@@ -96,7 +96,8 @@ The product calls a `Result` an observation, and the `Membership` that it concer
 | **Review person** | A person and role that the review includes. The server freezes this list when it plans the review. | review_person |
 | **Result facts** | What a workflow read, what capture lacked and how many agents ran or failed. These facts do not determine the outcome. | result.facts |
 | **Quiet window**        | The wait before the occasions of an item reach their readiness edge, so that newer occasions of the same item join them. The [operations guide](../admin/practice-review-operations#quiet-window) sets its length and its cap. | review_occasion.reason QUIET_WINDOW, review_occasion.retry_at |
-| **Sighting**            | What one result says about one problem of the item: seen, in the words of that review, or not seen. The [state of a problem](./practice-feedback-schema.mdx#results-and-problems) comes from its sightings. | sighting |
+| **Finding** | What a review found. A Finding has its own ID. It can name a problem that recurs across revisions. | finding |
+| **Problem absence** | A check proved that a known problem was absent. Silence leaves the [state of the problem](./practice-feedback-schema.mdx#results-and-problems) unchanged. | problem_absence |
 | **Problem key**         | What finds a problem again in the next review. It is the key that the workflow gives, or a hash of the source and quote of its first citation. It is unique for one item, practice and subject. | problem.key |
 | **Repeat**              | A text of the review on the work that cites a problem that another note already cites. That note is an earlier line note of the same draft. It can also be a note of an earlier review on the work that Hephaestus did not close, that cites the same problem. The mirror of the provider does not hold that note's thread as resolved. `check_package` lists it and does not refuse the draft. | check_package `repeats` |
 | **Thread resolution**   | Hephaestus's resolve of the thread that its note starts on the work, decided from the states of its problems. A person's change to the thread ends it for good. | feedback_thread_resolution, thread_message, WORK_THREAD |
@@ -109,7 +110,7 @@ The product calls a `Result` an observation, and the `Membership` that it concer
 
 A board review shows no content while a data restriction covers a member who sent the board.
 
-The results of item reviews record sightings, and the state of a problem resolves threads on the work ([ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md)).
+The results of item reviews record findings, and the state of a problem resolves threads on the work ([ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md)).
 
 Use Review as the short product name where the page establishes the practice context.
 Use practice review in prose that does not establish that context.
@@ -156,7 +157,7 @@ A trial has both kind and origin `TRIAL`.
 Other reviews have the kind `ITEM`.
 A backfill is not another observation outcome or another current-observation namespace.
 
-A **saved case** keeps the captured work for a practice trial. The admin who saved it can edit its note and expected answer. Both stay outside the files that the practice reads.
+A **saved case** keeps the captured work for a practice trial. The admin who saved it can edit its note. The practice cannot read the note or the expected answers.
 
 A **practice comparison** runs one or two versions of the same practice on one saved case.
 Each version runs once, as a trial. Both trials wait in the queue from the start.
@@ -448,7 +449,7 @@ The catalog grants no access to the underlying decision.
 | **Meaning key**                | What a practice version expects. Versions of one practice with the same key expect the same, so their results stay current and are compared ([catalog guide](./practice-catalog.mdx#meaning-key)). | practice_version.meaning_key |
 | **Publication of a version** | The record that an admin published a practice version: the answer about its expectation, the reason, and if the version was tested ([catalog guide](./practice-catalog.mdx#save-publish-use)). It is not the publication of feedback. | practice_version_publication |
 | **Workflow package** | The versioned files of a practice workflow and any child workflows. See the [catalog guide](./practice-catalog.mdx#workflow-packages). | `workflow_version` |
-| **Session** | A durable object of the workflow runtime with one address, a journal, notes and conversations. A Mentor is the session of one person in one workspace. A work session is the session of one item. See [Conversation runtime](./unified-pi-runtime.mdx#sessions). | session |
+| **Session** | A durable object of the workflow runtime with one address, a journal, notes and conversations. A Mentor is the session of one person in one workspace. A shared session is the session of one item. See [Conversation runtime](./unified-pi-runtime.mdx#sessions). | session |
 | **Turn** | One run of a session for one question, or for what arrived in its inbox. It ends with an answer or with a reason for no answer. | Turn in `journal.ts` |
 | **Installation budget**        | The monthly USD limit for instance model tests and product feedback drafts. It excludes workspace calls and personal conversations. | llm_budget |
 | **Call pool**                  | Provider capacity that the models in it share, whichever workspace calls them: a learned limit of calls in flight, an interactive reserve and a cooldown. Every model has one. | llm_call_pool |

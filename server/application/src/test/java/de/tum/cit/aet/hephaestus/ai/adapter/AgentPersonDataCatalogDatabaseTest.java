@@ -24,10 +24,10 @@ import de.tum.cit.aet.hephaestus.mentoring.adapter.privacy.PersonBindings;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.privacy.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyLocations;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackResultErasure;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCheckErasure;
 import de.tum.cit.aet.hephaestus.mentoring.together.ErasedPlanWords;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ReportPersonalSources;
-import de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture;
+import de.tum.cit.aet.hephaestus.platform.persistence.PracticeDatabase;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewPersonalSources;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
 import de.tum.cit.aet.hephaestus.reviews.spi.MigratedProofText;
@@ -61,7 +61,7 @@ class AgentPersonDataCatalogDatabaseTest {
 
     @Test
     void shouldFindTheReviewedSourceAndItsRemovedChildButNotASecondGeneration() throws Exception {
-        var database = PracticeMigrationFixture.migratedDatabase("prod");
+        var database = PracticeDatabase.withHistory("prod");
         var jdbc = new NamedParameterJdbcTemplate(
                 new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
         var sources = sources(jdbc);
@@ -121,15 +121,15 @@ class AgentPersonDataCatalogDatabaseTest {
     }
 
     @Test
-    void shouldExportAndEraseProductRowsAgainstTheCutoverSchema() throws Exception {
-        var database = PracticeMigrationFixture.migratedDatabase("prod");
+    void shouldExportAndEraseProductRows() throws Exception {
+        var database = PracticeDatabase.withHistory("prod");
         var jdbc = new NamedParameterJdbcTemplate(
                 new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
         var plain = jdbc.getJdbcTemplate();
         var mapper = JsonMapper.builder().findAndAddModules().build();
         var person = new PersonScope(992106L, List.of(), List.of(992103L));
 
-        var lateFeedback = mock(FeedbackResultErasure.class);
+        var lateFeedback = mock(FeedbackCheckErasure.class);
         var products = products(jdbc, mapper, lateFeedback);
         var runtime = new AgentPersonDataCatalog(
                 jdbc,
@@ -151,7 +151,7 @@ class AgentPersonDataCatalogDatabaseTest {
                         entry -> TestDataOwner.position(entry.store().store())))
                 .forEach(entry -> entry.store().erase(entry.selection(), person)));
         assertThat(plain.queryForList(
-                        "SELECT id FROM result WHERE id=?",
+                        "SELECT id FROM review_check WHERE id=?",
                         UUID.class,
                         UUID.fromString("00000000-0000-0000-0000-000000992141")))
                 .isEmpty();
@@ -165,7 +165,7 @@ class AgentPersonDataCatalogDatabaseTest {
 
     @Test
     void shouldExportAndDetachOnlyThePersonsCallsIncludingADraftOpenedAfterPreview() throws Exception {
-        var database = PracticeMigrationFixture.migratedDatabase("prod");
+        var database = PracticeDatabase.withHistory("prod");
         var jdbc = new NamedParameterJdbcTemplate(
                 new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
         var plain = jdbc.getJdbcTemplate();
@@ -257,7 +257,7 @@ class AgentPersonDataCatalogDatabaseTest {
      */
     @Test
     void shouldSelectAndDetachAMentorAttemptsCallsThroughTheReviewItAnswers() throws Exception {
-        var database = PracticeMigrationFixture.migratedDatabase("prod");
+        var database = PracticeDatabase.withHistory("prod");
         var jdbc = new NamedParameterJdbcTemplate(
                 new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
         var plain = jdbc.getJdbcTemplate();
@@ -318,7 +318,7 @@ class AgentPersonDataCatalogDatabaseTest {
     /** A review of the current engine has no job: its calls name the run as their source and the review itself. */
     @Test
     void shouldSelectAndDetachTheCallsOfAReviewWithoutAJobAndSettleTheOpenOne() throws Exception {
-        var database = PracticeMigrationFixture.migratedDatabase("prod");
+        var database = PracticeDatabase.withHistory("prod");
         var jdbc = new NamedParameterJdbcTemplate(
                 new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
         var plain = jdbc.getJdbcTemplate();
@@ -384,7 +384,7 @@ class AgentPersonDataCatalogDatabaseTest {
                 jdbc,
                 mapper,
                 new ReviewPersonalSources(jdbc, sources),
-                products(jdbc, mapper, mock(FeedbackResultErasure.class)),
+                products(jdbc, mapper, mock(FeedbackCheckErasure.class)),
                 new ReportPersonalSources(jdbc));
     }
 
@@ -395,7 +395,7 @@ class AgentPersonDataCatalogDatabaseTest {
     }
 
     private static PracticesPersonDataCatalog products(
-            NamedParameterJdbcTemplate jdbc, ObjectMapper mapper, FeedbackResultErasure lateFeedback) {
+            NamedParameterJdbcTemplate jdbc, ObjectMapper mapper, FeedbackCheckErasure lateFeedback) {
         return new PracticesPersonDataCatalog(
                 jdbc,
                 mapper,

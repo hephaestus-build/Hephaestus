@@ -56,7 +56,8 @@ public class GitLabProjectWriteAccess {
         }
         return Optional.ofNullable(source.accountPath())
                 .filter(path -> GroupFacts.groupOf(source)
-                        .flatMap(nativeId -> groups.findByProviderIdAndNativeId(providerId, nativeId))
+                        .flatMap(nativeId -> groups.findByConnectionIdAndProviderIdAndNativeId(
+                                source.connectionId(), providerId, nativeId))
                         .flatMap(group -> workspaceGroups.findByGroupId(group.getId()))
                         .isEmpty());
     }

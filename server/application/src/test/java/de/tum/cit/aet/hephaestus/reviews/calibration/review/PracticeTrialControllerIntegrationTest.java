@@ -18,7 +18,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrials.Tried;
 import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.TrialOutcomeDTO;
 import de.tum.cit.aet.hephaestus.reviews.profile.ProfileOverviewRepository;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRetentionService;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -28,7 +28,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -85,7 +85,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     ProfileOverviewRepository profiles;
 
     @Autowired
-    ResultRetentionService retention;
+    CheckRetentionService retention;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -205,10 +205,10 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         long developer = Objects.requireNonNull(scenario.account().getId());
         var trial = admissions.pending(
                 scenario, Instant.now(), developer, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
-        assertThat(profiles.withoutObservations(scenario.workspace().getId(), developer, Instant.EPOCH))
+        assertThat(profiles.withoutChecks(scenario.workspace().getId(), developer, Instant.EPOCH))
                 .isEmpty();
         var request = admissions.pending(scenario, Instant.now(), developer);
-        assertThat(profiles.withoutObservations(scenario.workspace().getId(), developer, Instant.EPOCH))
+        assertThat(profiles.withoutChecks(scenario.workspace().getId(), developer, Instant.EPOCH))
                 .hasValueSatisfying(active -> assertThat(active.getReviewId())
                         .isEqualTo(request.review().getId())
                         .isNotEqualTo(trial.review().getId()));
@@ -219,7 +219,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         var expired = endedTrial(Instant.now().minus(Duration.ofDays(31)));
         var recent = endedTrial(Instant.now().minus(Duration.ofDays(1)));
 
-        ScheduledLocks.free(jdbc, ResultRetentionService.class, "purge");
+        ScheduledLocks.free(jdbc, CheckRetentionService.class, "purge");
         retention.purge();
 
         assertThat(getTrial(expired).outcomeRemoved()).isTrue();
@@ -235,7 +235,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         long version = currentVersion();
         var trial = trialEnded("COMPLETE", "DONE", Instant.now().minus(Duration.ofDays(40)));
 
-        ScheduledLocks.free(jdbc, ResultRetentionService.class, "purge");
+        ScheduledLocks.free(jdbc, CheckRetentionService.class, "purge");
         retention.purge();
 
         assertThat(jdbc.queryForObject("SELECT report IS NULL FROM review WHERE id=?", Boolean.class, trial))
@@ -362,13 +362,13 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         return endedTrial(
                 Instant.now(),
                 trial -> mapper.writeValueAsString(
-                        TrialReport.empty().with(admissions.candidate(trial, ResultOutcome.NOT_MET))));
+                        TrialReport.empty().with(admissions.candidate(trial, CheckOutcome.NOT_MET))));
     }
 
     private static void assertOnlyTheOutcome(TrialDTO trial) {
         assertThat(trial.outcomeRemoved()).isFalse();
         assertThat(trial.outcome())
-                .isEqualTo(new TrialOutcomeDTO(ResultOutcome.NOT_MET, "", "", List.of(), List.of(), null));
+                .isEqualTo(new TrialOutcomeDTO(CheckOutcome.NOT_MET, "", "", List.of(), List.of(), null));
     }
 
     @ParameterizedTest
@@ -422,14 +422,14 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         String connected =
                 type == IdentityProviderType.GITHUB ? "github.connected_repository" : "gitlab.connected_project";
         jdbc.update(
-                "UPDATE " + connected + " SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
+                "UPDATE " + connected + " SET repository_visibility_confirmed_at=now(), public_check_at=now(), "
                         + WorkspaceTestFixtures.withCurrentAccess(connected) + " WHERE workspace_id=?",
                 workspace);
         var trial = trialWithAnAnswer();
         assertThat(Objects.requireNonNull(getTrial(trial).outcome()).summary()).isNotEmpty();
 
         jdbc.update(
-                "UPDATE " + connected + " SET repository_visibility_confirmed_at=NULL, public_observation_at=NULL"
+                "UPDATE " + connected + " SET repository_visibility_confirmed_at=NULL, public_check_at=NULL"
                         + " WHERE workspace_id=?",
                 workspace);
 
@@ -514,7 +514,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * ADR 0110, update of 2026-12-23: an admin who may read a trial reads its full result through an MCP client, whoever
+     * ADR 0110, update of 2026-12-23: an admin who may read a trial reads its full check through an MCP client, whoever
      * the work is about and whatever that person chose.
      */
     @Test
@@ -639,7 +639,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         asTheToolsCaller(Objects.requireNonNull(scenario.account().getId()));
         var started = listed(ofTheItem);
         assertThat(started).contains(trial.toString());
-        // A trial records no result, so the filter by practice does not list it, as list_reviews says.
+        // A trial records no check, so the filter by practice does not list it, as list_reviews says.
         assertThat(listed(Map.of("practiceSlug", scenario.practice().getSlug())))
                 .doesNotContain(trial.toString());
         assertThat(call("get_review", theTrial).get("id").asString()).isEqualTo(trial.toString());

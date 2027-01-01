@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLookupData;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -73,7 +73,7 @@ class DeliveredWorkFeedbackControllerIntegrationTest extends BaseIntegrationTest
     void shouldLabelEachDeliveredCopyByItsKind() {
         var item = lookup.work(scenario.workspace(), IdentityProviderType.GITHUB, true);
         var url = lookup.url(item);
-        var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var check = data.check(scenario, CheckOutcome.NOT_MET, Instant.now());
         var feedback = UUID.randomUUID();
         var copy = FeedbackIds.copy(feedback, FeedbackCopyKind.SUMMARY, 0);
         var at = Timestamp.from(Instant.now());
@@ -83,7 +83,7 @@ class DeliveredWorkFeedbackControllerIntegrationTest extends BaseIntegrationTest
                                 + " VALUES(:id,:ws,:review,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:developer,'ON_WORK','DELIVERED','Review this change.',:at,:at)")
                 .param("id", feedback)
                 .param("ws", item.workspaceId())
-                .param("review", result.getReviewId())
+                .param("review", check.getReviewId())
                 .param("item", item.itemId())
                 .param("developer", scenario.account().getId())
                 .param("at", at)

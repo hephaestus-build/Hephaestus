@@ -51,28 +51,6 @@ public final class ArchitectureTestConstants {
             BASE_PACKAGE + ".work.sync..",
             BASE_PACKAGE + ".workspaces.resource..");
 
-    /** The ports that a provider adapter implements or calls. Each owner publishes its own. */
-    static final String[] PROVIDER_PORTS = {
-        BASE_PACKAGE + ".accounts.identity.spi..",
-        BASE_PACKAGE + ".ai.spi..",
-        BASE_PACKAGE + ".connections.connection",
-        BASE_PACKAGE + ".connections.inbox",
-        BASE_PACKAGE + ".connections.integrations",
-        BASE_PACKAGE + ".actions.spi..",
-        BASE_PACKAGE + ".reviews.spi..",
-        BASE_PACKAGE + ".work.spi..",
-        BASE_PACKAGE + ".workspaces.spi.."
-    };
-
-    /** The folders whose interfaces another module implements in an adapter. */
-    static final String[] SPI_FOLDERS = {
-        BASE_PACKAGE + "..spi..",
-        BASE_PACKAGE + ".connections.connection",
-        BASE_PACKAGE + ".connections.inbox",
-        BASE_PACKAGE + ".connections.integrations",
-        BASE_PACKAGE + ".workspaces.contract"
-    };
-
     /**
      * The code that runs a job for a model, outside Reviews: the runtime, the models, and what the Mentor and Work
      * compose and handle for it. Reviews keeps this code beside its other folders.
@@ -99,50 +77,10 @@ public final class ArchitectureTestConstants {
                     BASE_PACKAGE + ".workspaces.mcp..")
             .or(belongToAnyOf(ReviewAudience.class, ReviewCadence.class));
 
-    /** Where production Java lies: the modules, and the Java migrations beside them. */
-    public static final List<Path> PRODUCTION_SOURCES =
-            List.of(Path.of("src/main/java"), Path.of("src/migrations/java"));
+    /** Where production Java lies: the production modules. */
+    public static final List<Path> PRODUCTION_SOURCES = List.of(Path.of("src/main/java"));
 
     private static String[] concat(String[] shared, String... more) {
         return Stream.concat(Stream.of(shared), Stream.of(more)).toArray(String[]::new);
     }
-
-    /** Generated code packages to exclude from most checks. */
-    public static final String GENERATED_GRAPHQL_PACKAGE = "..graphql..model..";
-
-    // SPRING ANNOTATIONS
-
-    /** Spring @Service annotation fully qualified name. */
-    public static final String SPRING_SERVICE = "org.springframework.stereotype.Service";
-
-    /** Spring @RestController annotation fully qualified name. */
-    public static final String SPRING_REST_CONTROLLER = "org.springframework.web.bind.annotation.RestController";
-
-    /** Spring @Transactional annotation fully qualified name. */
-    public static final String SPRING_TRANSACTIONAL = "org.springframework.transaction.annotation.Transactional";
-
-    /** Spring @Autowired annotation fully qualified name. */
-    public static final String SPRING_AUTOWIRED = "org.springframework.beans.factory.annotation.Autowired";
-
-    /** Spring @Configuration annotation fully qualified name. */
-    public static final String SPRING_CONFIGURATION = "org.springframework.context.annotation.Configuration";
-
-    /** Spring @Repository annotation fully qualified name. */
-    public static final String SPRING_REPOSITORY = "org.springframework.stereotype.Repository";
-
-    // SECURITY ANNOTATIONS
-
-    /** Spring Security @PreAuthorize fully qualified name. */
-    public static final String SPRING_PRE_AUTHORIZE = "org.springframework.security.access.prepost.PreAuthorize";
-
-    // TEST NAMING PATTERNS
-
-    /** Pattern for unit test class names. */
-    public static final String UNIT_TEST_SUFFIX = "Test";
-
-    /** Pattern for integration test class names. */
-    public static final String INTEGRATION_TEST_SUFFIX = "IntegrationTest";
-
-    /** Pattern for live/E2E test class names. */
-    public static final String LIVE_TEST_SUFFIX = "LiveTest";
 }

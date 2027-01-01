@@ -44,7 +44,10 @@ void test("reject ambiguous identity, mixed trials and traversal before reads", 
 	]) {
 		assert.equal(start.safeParse({ ...assignment, ...bad }).success, false);
 	}
+	assert.ok(query.safeParse({ op: "source", scope: "plan.fields" }).success);
 	for (const bad of [
+		{ op: "source", scope: " " },
+		{ op: "source", scope: "x".repeat(513) },
 		{ op: "list", root: "../x" },
 		{ op: "range", path: "a", from: 5, to: 1 },
 		{ op: "source", scope: "record", pin },
@@ -118,7 +121,7 @@ void test("a real quote on the wrong side of a revision or outside its lines is 
 void test("an admission must identify the same target without disclosing recipients", () => {
 	const value = {
 		kind: "official",
-		closure: { ...assignment, target: "a", kind: "result", id: "result" },
+		closure: { ...assignment, target: "a", kind: "check", id: "check" },
 	};
 	const schema = admission("official", "rv", "r", "a");
 	assert.equal(schema.safeParse(value).success, true);

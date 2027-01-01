@@ -32,7 +32,7 @@ import de.tum.cit.aet.hephaestus.operations.usage.PublicUsageController;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkAcrossWorkspacesController;
 import de.tum.cit.aet.hephaestus.work.host.HostCaptureDeletionController;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceJoinController;
@@ -123,7 +123,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
         @NativeQuery("SELECT id FROM practice_result WHERE workspace_id = :workspaceId")
         long nativeSql();
 
-        @Query("SELECT r.id FROM Result r")
+        @Query("SELECT r.id FROM review_check r")
         long jpql();
     }
 
@@ -133,7 +133,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
 
         assertThat(queryValue(fixture.getMethod("nativeSql")))
                 .contains("SELECT id FROM practice_result WHERE workspace_id = :workspaceId");
-        assertThat(queryValue(fixture.getMethod("jpql"))).contains("SELECT r.id FROM Result r");
+        assertThat(queryValue(fixture.getMethod("jpql"))).contains("SELECT r.id FROM review_check r");
     }
 
     interface UnscopedNativeQueryRepository {
@@ -333,10 +333,10 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
     class RepositoryWorkspaceFilteringTests {
 
         @Test
-        void practiceResultQueriesBindWorkspaceParameter() {
-            assertThat(ResultRepository.class.isAnnotationPresent(WorkspaceAgnostic.class))
+        void practiceCheckQueriesBindWorkspaceParameter() {
+            assertThat(CheckRepository.class.isAnnotationPresent(WorkspaceAgnostic.class))
                     .isFalse();
-            for (Method method : ResultRepository.class.getDeclaredMethods()) {
+            for (Method method : CheckRepository.class.getDeclaredMethods()) {
                 Query query = AnnotatedElementUtils.getMergedAnnotation(method, Query.class);
                 if (query == null) continue;
                 if (method.isAnnotationPresent(WorkspaceAgnostic.class)) continue;

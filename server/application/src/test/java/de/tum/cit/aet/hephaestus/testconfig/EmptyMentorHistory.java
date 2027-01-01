@@ -22,7 +22,7 @@ public interface EmptyMentorHistory {
                     long workspace = call.getArgument(1);
                     long account =
                             Long.parseLong(call.getArgument(3, String.class).substring("account:".length()));
-                    String address = "mentor:" + workspace + "/" + account;
+                    String address = "personal:" + workspace + "/" + account;
                     assertThat(body.at("/owner/kind").asString()).isEqualTo("session");
                     assertThat(body.at("/owner/address").asString()).isEqualTo(address);
                     assertThat(body.required("op").asString()).isEqualTo("export");
@@ -35,7 +35,7 @@ public interface EmptyMentorHistory {
                 .post(
                         eq("control"),
                         anyLong(),
-                        startsWith("session:mentor:"),
+                        startsWith("session:personal:"),
                         startsWith("account:"),
                         eq("export"),
                         any());

@@ -44,7 +44,7 @@ class LiquibaseMigrationOrderTest extends BaseUnitTest {
                     .toList();
             assertThat(identities.subList(0, 3))
                     .containsExactly(
-                            UpgradeFloor.FILE + "::" + UpgradeFloor.ID + "::hephaestus",
+                            "db/changelog/1.0.0/baseline.xml::1.0.0::hephaestus",
                             "db/changelog/1.0.0/baseline.xml::1.0.0-audit::hephaestus",
                             "db/changelog/1.0.0/baseline.xml::1.0.0-tag::hephaestus");
             assertThat(identities.subList(identities.size() - 2, identities.size()))

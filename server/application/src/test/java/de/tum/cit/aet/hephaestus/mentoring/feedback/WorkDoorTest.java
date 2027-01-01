@@ -513,7 +513,7 @@ class WorkDoorTest extends BaseUnitTest {
     }
 
     private static Picture picture() {
-        return new Picture(9, "r1", List.of(), List.of(), List.of());
+        return new Picture(9, "r1", List.of(), List.of());
     }
 
     private void onABoard() {
@@ -595,7 +595,7 @@ class WorkDoorTest extends BaseUnitTest {
     }
 
     private static Send send(Intent.Kind kind, List<EntryKey> covers, List<String> grounds) {
-        return new Send("w1", "work:" + ITEM, kind, covers, grounds, 5, "words", List.of(), Map.of());
+        return new Send("w1", "shared:" + ITEM, kind, covers, grounds, 5, "words", List.of(), Map.of());
     }
 
     private static Intent intent(Send send) {

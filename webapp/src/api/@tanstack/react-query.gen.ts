@@ -716,7 +716,6 @@ export {
 	getSlackInsightsOptions,
 	getSlackInsightsQueryKey,
 } from "./react-query/getSlackInsights.gen.js";
-export { getSlackScopesOptions, getSlackScopesQueryKey } from "./react-query/getSlackScopes.gen.js";
 export { getSlackThreadOptions, getSlackThreadQueryKey } from "./react-query/getSlackThread.gen.js";
 export {
 	getSlackUserPreferencesOptions,

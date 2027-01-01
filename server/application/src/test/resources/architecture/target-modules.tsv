@@ -46,6 +46,8 @@ connections.integrations.GitCredential	Connections	published
 connections.integrations.GitCredentialSource	Connections	published
 connections.integrations.GitRefusal	Connections	published
 connections.integrations.Integration	Connections	published
+connections.integrations.ItemContent	Connections	published
+connections.integrations.ItemParts	Connections	published
 connections.integrations.Observation	Connections	published
 connections.integrations.ProviderReply	Connections	published
 connections.integrations.Requests	Connections	published

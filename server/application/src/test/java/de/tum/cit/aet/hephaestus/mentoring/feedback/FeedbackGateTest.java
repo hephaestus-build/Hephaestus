@@ -13,8 +13,8 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckFreshness;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
@@ -101,10 +101,10 @@ class FeedbackGateTest {
                 basis,
                 work,
                 mock(FeedbackCopyRepository.class),
-                mock(ResultRepository.class),
+                mock(CheckRepository.class),
                 mock(Practices.class),
                 mock(FeedbackPractices.class),
-                mock(ResultFreshness.class),
+                mock(CheckFreshness.class),
                 reviews,
                 mock(StoppedPractices.class),
                 mock(FeedbackModeQuery.class),

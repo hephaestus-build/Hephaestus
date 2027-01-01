@@ -42,8 +42,8 @@ github.connected_repository
 research_disclosure
 research_disclosure_subject
 restore_target_read
-result
-result_mark
+review_check
+check_mark
 review
 review_batch
 review_batch_target

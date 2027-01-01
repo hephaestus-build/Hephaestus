@@ -21,15 +21,15 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.CopiedIdentityMatch;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyLocations;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService;
-import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRetentionService;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfChecks;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLookupData;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO.Outcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckErasureCause;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -91,10 +91,10 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     private PeopleRegistryService people;
 
     @Autowired
-    private ResultRetentionService retention;
+    private CheckRetentionService retention;
 
     @Autowired
-    private FeedbackOfResults feedbackOfResults;
+    private FeedbackOfChecks feedbackOfChecks;
 
     @Autowired
     private FeedbackRetentionProperties properties;
@@ -106,7 +106,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
 
     private IdentityProvider provider;
     private ReviewIntegrationData.Scenario scenario;
-    private Result result;
+    private ReviewCheck check;
     private long developer;
 
     @BeforeEach
@@ -115,22 +115,22 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
         provider = providers.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.GITLAB, "https://copied-places.example"));
         scenario = data.scenario();
-        result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
-        developer = Objects.requireNonNull(result.getAboutAccountId());
+        check = data.check(scenario, CheckOutcome.NOT_MET, Instant.now());
+        developer = Objects.requireNonNull(check.getAboutAccountId());
     }
 
     @Test
     void shouldKeepThePlaceForTheDeveloperAndForEachQuotedPersonWhenRetentionDeletesTheFeedback() {
         commented(deliveredLongAgo(QUOTED), COMMENT);
 
-        long ws = result.getWorkspaceId();
-        var review = result.getReviewId();
+        long ws = check.getWorkspaceId();
+        var review = check.getReviewId();
         owner.update(
                 "INSERT INTO review_feedback(id, workspace_id, review_id, audience, state) VALUES (?, ?, ?, 'WORK', 'FEEDBACK')",
                 UUID.randomUUID(),
                 ws,
                 review);
-        assertThat(Objects.requireNonNull(feedbackOfResults
+        assertThat(Objects.requireNonNull(feedbackOfChecks
                                 .afterReviews(ws, List.of(review), false)
                                 .get(review))
                         .work())
@@ -142,14 +142,14 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
         assertThat(owner.queryForObject(
                         "SELECT count(*) FROM comment_placement WHERE workspace_id=?",
                         Long.class,
-                        result.getWorkspaceId()))
+                        check.getWorkspaceId()))
                 .isZero();
-        assertThat(Objects.requireNonNull(feedbackOfResults
+        assertThat(Objects.requireNonNull(feedbackOfChecks
                                 .afterReviews(ws, List.of(review), false)
                                 .get(review))
                         .work())
                 .isEqualTo(Outcome.NO_FEEDBACK);
-        var place = new ExternalDelivery(result.getWorkspaceId(), COMMENT);
+        var place = new ExternalDelivery(check.getWorkspaceId(), COMMENT);
         assertThat(listed(developer())).containsExactly(place);
         assertThat(listed(quoted(QUOTED))).containsExactly(place);
         assertThat(listed(quoted(STRANGER))).isEmpty();
@@ -178,19 +178,19 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
                        state,write_started_at,readback,edited_ref,edited_url FROM sample JOIN stored USING(id)
                 """,
                         UUID.randomUUID(),
-                        result.getWorkspaceId(),
+                        check.getWorkspaceId(),
                         feedback,
                         Timestamp.from(cutoff().minus(Duration.ofDays(1))),
                         absent ? "ABSENT" : null,
                         COMMENT);
 
-        retention.purgeWorkspace(result.getWorkspaceId(), cutoff());
+        retention.purgeWorkspace(check.getWorkspaceId(), cutoff());
 
         assertThat(count("SELECT count(*) FROM feedback")).isZero();
         assertThat(owner.queryForObject(
                         "SELECT count(*) FROM comment_placement WHERE workspace_id=?",
                         Long.class,
-                        result.getWorkspaceId()))
+                        check.getWorkspaceId()))
                 .isZero();
         assertThat(places()).isEqualTo(absent ? 0 : 2);
     }
@@ -198,17 +198,17 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldEndAPlaceAfterOneMoreRetentionPeriod() {
         commented(deliveredLongAgo(QUOTED), COMMENT);
-        retention.purgeWorkspace(result.getWorkspaceId(), cutoff());
+        retention.purgeWorkspace(check.getWorkspaceId(), cutoff());
 
         recordedAt(properties.feedbackRetention().minusDays(1));
-        assertThat(lineages.workspacesWithExpired(cutoff())).doesNotContain(result.getWorkspaceId());
-        ScheduledLocks.free(jdbc, ResultRetentionService.class, "purge");
+        assertThat(lineages.workspacesWithExpired(cutoff())).doesNotContain(check.getWorkspaceId());
+        ScheduledLocks.free(jdbc, CheckRetentionService.class, "purge");
         retention.purge();
         assertThat(places()).isEqualTo(2);
 
         recordedAt(properties.feedbackRetention().plusDays(1));
-        assertThat(lineages.workspacesWithExpired(cutoff())).contains(result.getWorkspaceId());
-        ScheduledLocks.free(jdbc, ResultRetentionService.class, "purge");
+        assertThat(lineages.workspacesWithExpired(cutoff())).contains(check.getWorkspaceId());
+        ScheduledLocks.free(jdbc, CheckRetentionService.class, "purge");
         retention.purge();
         assertThat(places()).isZero();
     }
@@ -217,7 +217,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepAPlaceForFifteenDaysWhateverCutoffTheApplicationGives() {
         commented(deliveredLongAgo(QUOTED), COMMENT);
-        retention.purgeWorkspace(result.getWorkspaceId(), cutoff());
+        retention.purgeWorkspace(check.getWorkspaceId(), cutoff());
 
         recordedAt(Duration.ofHours(359));
         for (String cutoff : List.of("infinity", "now"))
@@ -240,7 +240,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
         assertThat(owner.queryForObject(
                         "SELECT count(*) FROM comment_placement WHERE workspace_id=?",
                         Long.class,
-                        result.getWorkspaceId()))
+                        check.getWorkspaceId()))
                 .isZero();
         assertThat(listed(quoted(QUOTED))).isEmpty();
         assertThat(listed(developer())).extracting(ExternalDelivery::locator).containsExactly(COMMENT);
@@ -257,9 +257,9 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
         String url = lookup.url(work);
         var pull =
                 items.findByIdAndWorkspaceId(work.itemId(), work.workspaceId()).orElseThrow();
-        result = data.result(
+        check = data.check(
                 new ReviewIntegrationData.Scenario(scenario.workspace(), scenario.account(), scenario.practice(), pull),
-                ResultOutcome.NOT_MET,
+                CheckOutcome.NOT_MET,
                 Instant.now());
         UUID feedback = deliveredLongAgo(QUOTED);
         UUID copy = writeStarted(feedback);
@@ -271,7 +271,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
         assertThat(owner.queryForObject(
                         "SELECT count(*) FROM comment_placement WHERE workspace_id=?",
                         Long.class,
-                        result.getWorkspaceId()))
+                        check.getWorkspaceId()))
                 .isZero();
         assertThat(listed(quoted(QUOTED))).isEmpty();
         assertThat(listed(developer()))
@@ -294,7 +294,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldDeleteOnlyThePlaceOfThePersonWhoseErasureEnds() {
         commented(deliveredLongAgo(QUOTED), COMMENT);
-        retention.purgeWorkspace(result.getWorkspaceId(), cutoff());
+        retention.purgeWorkspace(check.getWorkspaceId(), cutoff());
 
         assertThat(erase(quoted(QUOTED)).get("feedback_copy_location")).isOne();
 
@@ -308,7 +308,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
         var person = quoted(QUOTED);
         var admitted = asPerson(person, () -> select(person));
         commented(deliveredLongAgo(QUOTED), COMMENT);
-        retention.purgeWorkspace(result.getWorkspaceId(), cutoff());
+        retention.purgeWorkspace(check.getWorkspaceId(), cutoff());
 
         assertThatThrownBy(() -> eraseInOrder(admitted, person)).isInstanceOf(PersonDataSelectionIncomplete.class);
 
@@ -329,7 +329,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
         commented(deliveredLongAgo(QUOTED), COMMENT);
         var person = quoted(QUOTED);
         var admitted = asPerson(person, () -> select(person));
-        retention.purgeWorkspace(result.getWorkspaceId(), cutoff());
+        retention.purgeWorkspace(check.getWorkspaceId(), cutoff());
 
         assertThatThrownBy(() -> eraseInOrder(admitted, person)).isInstanceOf(PersonDataSelectionIncomplete.class);
 
@@ -342,7 +342,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldGiveThePlaceInAnExportOnlyToThePersonWhoGotTheFeedback() {
         commented(deliveredLongAgo(QUOTED), COMMENT);
-        retention.purgeWorkspace(result.getWorkspaceId(), cutoff());
+        retention.purgeWorkspace(check.getWorkspaceId(), cutoff());
         var selected = asPerson(developer(), () -> store().select(developer()));
 
         assertThat(exported(developer()))
@@ -361,7 +361,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     void shouldKeepAnswerLocationsThroughAbsorptionAndRemoveOnlyThoseOfTheBoundAccount() {
         var identity = developerIsUnclaimed();
         long claiming = anotherAccount();
-        long workspace = result.getWorkspaceId();
+        long workspace = check.getWorkspaceId();
         var question = UUID.randomUUID();
         var receipt = new ExternalDelivery(workspace, "slack:T1/D1/101.1?question=" + question);
         var possible = new ExternalDelivery(workspace, "slack:T1/D1?after=100.1&answers=1");
@@ -388,7 +388,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     void shouldKeepBothPlacesForTheQuotedPersonAfterDeletingASettledCopy() {
         var feedback = deliveredLongAgo(QUOTED);
         var copy = UUID.randomUUID();
-        long workspace = result.getWorkspaceId();
+        long workspace = check.getWorkspaceId();
         var receipt = new ExternalDelivery(workspace, "slack:T1/D1/101.1?question=" + UUID.randomUUID());
         var earlier = new ExternalDelivery(workspace, "slack:T1/D1?after=100.1&answers=1");
         owner.update("""
@@ -412,7 +412,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
         owner.update(
                 "INSERT INTO feedback_copy_location(workspace_id,copy_id,locator,recorded_at,person_account_id)"
                         + " VALUES(?,?,?,now(),?)",
-                result.getWorkspaceId(),
+                check.getWorkspaceId(),
                 UUID.randomUUID(),
                 "slack:T1/D0COLLEAGUE/1700000000.000100?question=" + UUID.randomUUID(),
                 developer);
@@ -423,31 +423,31 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
                 .satisfies(row -> assertThat(row.propertyNames()).containsExactlyInAnyOrder("id", "workspace_id"));
     }
 
-    /** A disconnect, a channel erasure and each other source withdrawal delete feedback through its results. */
+    /** A disconnect, a channel erasure and each other source withdrawal delete feedback through its checks. */
     @Test
     void shouldKeepThePlaceWhenASourceErasureDeletesTheFeedback() {
         UUID feedback = deliveredLongAgo(QUOTED);
         commented(feedback, COMMENT);
         jdbc.update(
-                "INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+                "INSERT INTO text_source(id,workspace_id,feedback_id,check_id,person_account_id,ordinal)"
                         + " VALUES(?,?,?,?,?,0)",
                 UUID.randomUUID(),
-                result.getWorkspaceId(),
+                check.getWorkspaceId(),
                 feedback,
-                result.getId(),
+                check.getId(),
                 developer);
 
         transactions.executeWithoutResult(status -> lineages.eraseBasedOn(
-                result.getWorkspaceId(),
-                List.of(result.getId()),
+                check.getWorkspaceId(),
+                List.of(check.getId()),
                 new FeedbackErasure.Sighted(List.of(), List.of()),
-                ResultErasureCause.WITHDRAWAL));
+                CheckErasureCause.WITHDRAWAL));
 
         assertThat(count("SELECT count(*) FROM feedback")).isZero();
         assertThat(owner.queryForObject(
                         "SELECT count(*) FROM comment_placement WHERE workspace_id=?",
                         Long.class,
-                        result.getWorkspaceId()))
+                        check.getWorkspaceId()))
                 .isZero();
         assertThat(listed(developer())).extracting(ExternalDelivery::locator).containsExactly(COMMENT);
         assertThat(listed(quoted(QUOTED))).extracting(ExternalDelivery::locator).containsExactly(COMMENT);
@@ -457,7 +457,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     void shouldMoveThePlacesOfAnUnclaimedAccountToThePersonWhoClaimsIt() {
         var identity = developerIsUnclaimed();
         commented(deliveredLongAgo(), COMMENT);
-        retention.purgeWorkspace(result.getWorkspaceId(), cutoff());
+        retention.purgeWorkspace(check.getWorkspaceId(), cutoff());
         long claiming = anotherAccount();
 
         people.absorbUnclaimed(verifiedClaim(claiming, developer, identity));
@@ -544,13 +544,13 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
         developer = people.ensureHuman(identity, "Unclaimed developer").requireAccountId();
         jdbc.update(
                 "INSERT INTO membership(workspace_id,account_id,role) VALUES (?,?,'MEMBER')",
-                result.getWorkspaceId(),
+                check.getWorkspaceId(),
                 developer);
         return identity;
     }
 
     private long anotherAccount() {
-        return Objects.requireNonNull(data.result(data.scenario(), ResultOutcome.NOT_MET, Instant.now())
+        return Objects.requireNonNull(data.check(data.scenario(), CheckOutcome.NOT_MET, Instant.now())
                 .getAboutAccountId());
     }
 
@@ -603,7 +603,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
         return Instant.now().minus(properties.feedbackRetention());
     }
 
-    /** Feedback for the result's developer past the retention, whose complete copy record names these people. */
+    /** Feedback for the check's developer past the retention, whose complete copy record names these people. */
     private UUID deliveredLongAgo(String... quoted) {
         UUID id = UUID.randomUUID();
         var delivered = Timestamp.from(cutoff().minus(Duration.ofDays(1)));
@@ -612,11 +612,11 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
                         + "created_at,delivered_at,copied_identities_recorded)"
                         + " VALUES(?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'ON_WORK','DELIVERED','Keep the cause.',?,?,true)",
                 id,
-                result.getWorkspaceId(),
-                result.getReviewId(),
-                result.getItemId(),
-                result.getItemId(),
-                result.getWorkspaceId(),
+                check.getWorkspaceId(),
+                check.getReviewId(),
+                check.getItemId(),
+                check.getItemId(),
+                check.getWorkspaceId(),
                 developer,
                 delivered,
                 delivered);
@@ -624,7 +624,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
             jdbc.update(
                     "INSERT INTO feedback_copied_identity(workspace_id,feedback_id,provider_type,provider_origin,subject)"
                             + " VALUES(?,?,'GITLAB',?,?)",
-                    result.getWorkspaceId(),
+                    check.getWorkspaceId(),
                     id,
                     provider.getServerUrl(),
                     subject);
@@ -644,7 +644,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
                 INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,write_started_at,posted_at,external_url)
                 SELECT id,workspace_id,feedback_id,'PRESENT','PRESENT',
                        state,write_started_at,posted_at,external_url FROM sample JOIN stored USING(id)
-                """, copy, result.getWorkspaceId(), feedback, posted, posted, url);
+                """, copy, check.getWorkspaceId(), feedback, posted, posted, url);
     }
 
     private UUID writeStarted(UUID feedback) {
@@ -663,7 +663,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
                        state,write_started_at FROM sample JOIN stored USING(id)
                 """,
                         copy,
-                        result.getWorkspaceId(),
+                        check.getWorkspaceId(),
                         feedback,
                         Timestamp.from(cutoff().minus(Duration.ofDays(1))));
         return copy;
@@ -676,14 +676,14 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
                   stop_reason, subject_account_id, attempts, max_attempts, next_attempt_at, ended_at, created_at, updated_at, wanted, seen)
                 VALUES (gen_random_uuid(), ?, 'WORK_COMMENT', 'POST', 'feedback:' || ?, 'feedback:' || ? || ':' || gen_random_uuid() || ':POST',
                   'v0:' || gen_random_uuid(), 'UNCERTAIN', 'WRITE_UNCONFIRMED', ?, 8, 8, now(), now(), now(), now(), 'PRESENT', 'UNKNOWN')
-                """, result.getWorkspaceId(), feedback.toString(), feedback.toString(), developer);
+                """, check.getWorkspaceId(), feedback.toString(), feedback.toString(), developer);
     }
 
     private long expireUntil(String cutoff) {
         return Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT public.delete_feedback_copy_locations(?, CAST(? AS timestamptz))",
                 Long.class,
-                result.getWorkspaceId(),
+                check.getWorkspaceId(),
                 cutoff));
     }
 

@@ -25,7 +25,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Tag("unit")
 class SessionEvaluationWorkTest {
-    private static final String ADDRESS = "work:42";
+    private static final String ADDRESS = "shared:42";
 
     private final JsonMapper json = new JsonMapper();
     private final RuntimeClient client = mock(RuntimeClient.class);
@@ -60,8 +60,8 @@ class SessionEvaluationWorkTest {
     void shouldBlockWhileTheSessionHasSomethingOpen() {
         answers("{\"ok\":true,\"value\":{\"state\":\"running\"}}");
         assertThat(work.items(List.of(7L))).containsExactly(blocks("running"));
-        verify(client).post("control", 7, "session:work:42", "system", "status", json.readTree("""
-                                {"owner":{"kind":"session","address":"work:42"},"op":"status","generation":1}
+        verify(client).post("control", 7, "session:shared:42", "system", "status", json.readTree("""
+                                {"owner":{"kind":"session","address":"shared:42"},"op":"status","generation":1}
                                 """));
     }
 

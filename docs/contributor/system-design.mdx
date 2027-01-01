@@ -121,22 +121,6 @@ The web app reaches the server only through its generated client.
 [Runtime roles](/admin/runtime-roles) owns role configuration, capacity, and drain behavior.
 [Set up monitoring](/admin/monitoring#scrape-metrics) owns the private management listener on port 9090.
 
-### Files, timers and threads
-
-`files-and-timers.txt` in `server/application/src/test/resources/architecture` lists the classes that use the disk, start a timer, create a thread or an executor, or give an executor to `CompletableFuture`.
-`EntryPointArchTest` refuses a use without an entry, and an entry without a use.
-The list may only shrink, so give new work of this kind to a class that the list already holds.
-When you rename or move a listed class, change its line in the same pull request.
-
-A new `@Scheduled` method needs no line there: [Several server replicas](#several-server-replicas) says what it needs. In a domain module, use an existing job instead (`domain-schedules.txt`).
-
-The test does not see these uses:
-
-- `@Async` methods, and work on a shared pool: the `*Async` methods of `CompletableFuture` without an executor, `parallelStream()` and `ForkJoinPool.commonPool()`.
-- An `*Async` call on a variable of the type `CompletionStage`, and a `schedule` or `start` call on a subclass of an executor or of `Thread`.
-- `ProcessBuilder`, and a library that gets a file name as a `String` (only `FileSystemResource` and the JDK stream and archive classes count).
-- A timer or a thread that a library starts by itself, for example a cache or an HTTP client.
-
 ### Several server replicas
 
 Only the server role runs `@Scheduled` methods (`ServerSchedulingConfig`).
@@ -228,7 +212,7 @@ A contract is an interface, a record or an enum of the package `contract` direct
 A contract has one form and no version. Change it together with its callers, in the same pull request.
 
 The decisions of a module belong in its package `rules`. A rule gets each value, also the time, from the class that calls it. It uses no framework, database, file, clock or random source.
-It uses only its own package, the records, enums and sealed interfaces of a contract, and the types of Java that `PlainCode` lists. `PlainCodeArchTest` permits the annotations of JSpecify too, and refuses every other type. An enum that a rule decides on belongs in `rules` or in a contract.
+It uses only its own package, the records, enums and sealed interfaces of a contract, the plain types of Java and the annotations of JSpecify. An enum that a rule decides on belongs in `rules` or in a contract.
 
 Thus a test can state a rule as a table of cases. For example:
 
@@ -252,7 +236,7 @@ void shouldBeLateAfterADay(Instant due, Instant now, boolean late) {
 [ADR 0138](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0138-domain-modules-own-rows-and-rules-and-agent-modules-host-runs.md) proposed three domain modules for mentoring.
 [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) replaced them with one closed module, Mentoring.
 The `mentoring` module owns the conversation, the feedback, the profile of the person and the rules for contact.
-It owns the door to the Mentor sessions on the workflow runtime (`mentoring.runtime`).
+It owns the door to the Personal sessions on the workflow runtime (`mentoring.runtime`).
 
 Only Operations may depend on Mentoring.
 `ModulithVerificationTest` checks every module's declaration.
@@ -265,20 +249,15 @@ These tests apply the module rules:
 | --- | --- |
 | A module declares no dependency against the layers. | `ModulithVerificationTest` |
 | The border lists cover classes and table access across modules. The platform uses no table of a module. Only the platform writes its own tables. | `ModuleBordersArchTest` |
-| A contract carries only plain values. A rule uses no framework, database, file or clock. | `PlainCodeArchTest` |
 | The Mentor's own code adds no SQL outside `@Query` annotations and the methods in `mentoring-direct-sql.txt`: no plain JDBC, `JdbcClient`, `JdbcOperations` or `EntityManager.createNativeQuery`. | `DeclaredSqlArchTest` |
 | A module cannot add an entity or repository of another module to the types it uses. | `RepositoryOwnershipArchTest` |
 | Every table has an owner module. A foreign key to a higher module needs a line for its target table. | `ForeignKeyDirectionDatabaseTest` |
-| The Mentor's own code uses no source-control contract and no provider adapter. | `DomainNeutralityArchTest` |
 | Each mentoring layer names a module that exists, so no rule above checks an empty set. | `ModulithVerificationTest` |
-| Code outside the provider adapters adds no `scm.*` item kind and no provider name, in a literal or an identifier. The code that GitHub and GitLab share adds no provider name. | `ProviderCouplingArchTest` |
-| No new type outside the adapters is named `*Intake`, `*Ingress`, `*Scheduler` or `*Driver`, and no new `@Scheduled` method is in a domain module. | `EntryPointArchTest` |
 | An architecture rule names only packages that exist, and no rule passes on an empty match. | `ArchitectureRuleNamesTest` |
 | Keep provider names out of `mentoring`. | `MentorCoreArchTest` |
 | No new table sets its own lease expiry. Use the outbox or `provider_event`. | `RunModelArchTest` |
 | The core cannot depend directly on a provider adapter or its SDK. | `ExternalVendorImportAllowlistTest` |
 | Each new entity table needs a constructor call, a factory call or an SQL insert in production code or a migration. | `DeadStoreArchTest` |
-| Mentoring code uses the injected `Clock`. Only classes in `mentoring-database-clock.txt` can still read the database clock. | `SystemClockArchTest` |
 
 `foreign-uses.txt` lists each module and the hidden type, entity or repository of another module that it uses.
 Remove the line when the last use goes away. After a rename, change the name in the line. The list cannot get longer.
@@ -416,7 +395,7 @@ The test fails until the table is complete.
 The architecture tier generates the context map from the verified module model. CI retains it in `server-context-map-<attempt>` for fourteen days.
 The artifact contains the overview and per-module C4 diagrams, module canvases and `all-docs.adoc`.
 
-Run `./gradlew :application:architectureTest --tests '*ContextMapCoverageTest'` from `server/` to write the same files under `application/build/spring-modulith-docs`.
+Run `./gradlew :application:architectureTest --tests '*ModulithVerificationTest'` from `server/` to write the same files under `application/build/spring-modulith-docs`.
 
 Accounts and Operations are closed modules. Import their published interfaces only.
 The sign-in lookup belongs to Accounts. The integration adapter resolves the provider and its host.
@@ -621,7 +600,7 @@ These are the parts of the turn that the arrows alone do not explain:
 - **Out of scope.** This success path leaves out a stopped turn and a retry. [Conversation runtime](./unified-pi-runtime) owns them.
 
 The runtime stores the messages in its bucket. PostgreSQL has one `session` row for each store and the profile of each person.
-The same class runs the work session of an item, which decides what Hephaestus says on the item.
+The same class runs the shared session of an item, which decides what Hephaestus says on the item.
 
 [Conversation core](./conversation-core.mdx) gives the designed rules for who reads an answer and how a copy on the work is delivered.
 

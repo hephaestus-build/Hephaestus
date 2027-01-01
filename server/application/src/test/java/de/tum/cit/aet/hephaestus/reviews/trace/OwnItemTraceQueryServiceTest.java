@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.trace;
 
-import static de.tum.cit.aet.hephaestus.reviews.result.ResultTestFixtures.facts;
+import static de.tum.cit.aet.hephaestus.reviews.check.CheckTestFixtures.facts;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -15,10 +15,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.ai.spi.ConversationContextShare;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultPresentation;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckPresentation;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckViewQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ItemEventState;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasionRepository;
@@ -61,16 +61,16 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
     private final UUID reviewId = UUID.randomUUID();
     private final ItemTraceQueryService query = mock(ItemTraceQueryService.class);
     private final ReviewSummaryQueryService reviews = mock(ReviewSummaryQueryService.class);
-    private final ResultRepository results = mock(ResultRepository.class);
-    private final ResultViewQuery views = mock(ResultViewQuery.class);
-    private final ResultPresentation presentation = mock(ResultPresentation.class);
+    private final CheckRepository checks = mock(CheckRepository.class);
+    private final CheckViewQuery views = mock(CheckViewQuery.class);
+    private final CheckPresentation presentation = mock(CheckPresentation.class);
     private final CurrentDeveloperLookup developer = mock(CurrentDeveloperLookup.class);
     private final EvidenceAuthorization authorization = mock(EvidenceAuthorization.class);
     private final RunSummaries history = mock(RunSummaries.class);
     private final OwnItemTraceQueryService service = new OwnItemTraceQueryService(
             query,
             reviews,
-            results,
+            checks,
             views,
             presentation,
             developer,
@@ -86,7 +86,7 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
 
     @Test
     void shouldCheckEvidenceBeforeShowingAnswersOfAnOpenReview() {
-        var ref = givenReview("scm.pull_request", ReviewOrigin.EVENT, DEVELOPER, List.of(result(DEVELOPER, ITEM)));
+        var ref = givenReview("scm.pull_request", ReviewOrigin.EVENT, DEVELOPER, List.of(check(DEVELOPER, ITEM)));
         when(reviews.ownRef(any(Review.class))).thenReturn(ref);
         when(live.requireOwn(WORKSPACE, ITEM, reviewId, DEVELOPER))
                 .thenReturn(new ReviewLiveQueryService.OwnState(
@@ -94,14 +94,14 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
 
         when(history.ownSummary(any(), anyLong(), any(), any()))
                 .thenReturn(new RunSummaries.Summary(List.of(), List.of()));
-        var found = result(DEVELOPER, ITEM);
-        when(results.ownItemAnswers(WORKSPACE, reviewId, ITEM, DEVELOPER, new Long[] {1L}))
+        var found = check(DEVELOPER, ITEM);
+        when(checks.ownItemAnswers(WORKSPACE, reviewId, ITEM, DEVELOPER, new Long[] {1L}))
                 .thenReturn(List.of(found));
         when(authorization.permitsAll(WORKSPACE, facts(List.of(found)), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .thenReturn(Set.of());
         var trace = service.followed(WORKSPACE, reviewId);
 
-        assertThat(trace.results()).isEmpty();
+        assertThat(trace.checks()).isEmpty();
         assertThat(trace.events()).isEmpty();
         verify(authorization).permitsAll(WORKSPACE, facts(List.of(found)), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
         verify(query, never()).events(anyLong(), anyLong(), any());
@@ -115,7 +115,7 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
     })
     void shouldSerializeTheCatalogLabelOrNeutralFallbackWithoutChangingEventFacts(
             String kind, String eventName, String expectedLabel) {
-        var own = result(DEVELOPER, ITEM);
+        var own = check(DEVELOPER, ITEM);
         var permitted = Set.of(own.getId());
         var review = givenReview(kind, ReviewOrigin.EVENT, DEVELOPER, List.of(own));
         when(authorization.permitsAll(WORKSPACE, facts(List.of(own)), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
@@ -135,12 +135,12 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
 
     @Test
     void shouldAuthorizeOnlyTheCurrentDevelopersResultsForTheRequestedItem() {
-        var own = result(DEVELOPER, ITEM);
+        var own = check(DEVELOPER, ITEM);
         givenReview(
                 "scm.pull_request",
                 ReviewOrigin.EVENT,
                 DEVELOPER,
-                List.of(own, result(DEVELOPER + 1, ITEM), result(DEVELOPER, ITEM + 1)));
+                List.of(own, check(DEVELOPER + 1, ITEM), check(DEVELOPER, ITEM + 1)));
         var permitted = Set.of(own.getId());
         when(authorization.permitsAll(WORKSPACE, facts(List.of(own)), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .thenReturn(permitted);
@@ -157,7 +157,7 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
 
     @Test
     void shouldKeepAnOwnEventReviewReadableWithoutItsResultsAndEventsWhenItsEvidenceIsNotPermitted() {
-        var own = result(DEVELOPER, ITEM);
+        var own = check(DEVELOPER, ITEM);
         var review = givenReview("scm.pull_request", ReviewOrigin.EVENT, DEVELOPER, List.of(own));
         when(authorization.permitsAll(WORKSPACE, facts(List.of(own)), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .thenReturn(Set.of());
@@ -167,13 +167,13 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
 
         assertThat(response.path("review").path("origin").asString()).isEqualTo("EVENT");
         assertThat(response.path("events").size()).isZero();
-        assertThat(response.path("results").size()).isZero();
+        assertThat(response.path("checks").size()).isZero();
         verify(query, never()).events(anyLong(), anyLong(), any());
     }
 
     @Test
     void shouldRefuseAnotherDevelopersEventReview() {
-        givenReview("scm.pull_request", ReviewOrigin.EVENT, DEVELOPER, List.of(result(DEVELOPER + 1, ITEM)));
+        givenReview("scm.pull_request", ReviewOrigin.EVENT, DEVELOPER, List.of(check(DEVELOPER + 1, ITEM)));
         when(authorization.permitsAll(WORKSPACE, List.of(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .thenReturn(Set.of());
 
@@ -182,7 +182,7 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldKeepAnOwnRequestedReviewReadableWithoutExposingEventsWhenItHasNoVisibleResult() {
+    void shouldKeepAnOwnRequestedReviewReadableWithoutExposingEventsWhenItHasNoVisibleCheck() {
         var review = givenReview("scm.pull_request", ReviewOrigin.REQUEST, DEVELOPER, List.of());
         when(authorization.permitsAll(WORKSPACE, List.of(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .thenReturn(Set.of());
@@ -192,11 +192,11 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
 
         assertThat(response.path("review").path("origin").asString()).isEqualTo("REQUEST");
         assertThat(response.path("events").size()).isZero();
-        assertThat(response.path("results").size()).isZero();
+        assertThat(response.path("checks").size()).isZero();
     }
 
     @Test
-    void shouldRefuseAnotherDevelopersRequestedReviewWithoutVisibleResults() {
+    void shouldRefuseAnotherDevelopersRequestedReviewWithoutVisibleChecks() {
         givenReview("scm.pull_request", ReviewOrigin.REQUEST, DEVELOPER + 1, List.of());
         when(authorization.permitsAll(WORKSPACE, List.of(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .thenReturn(Set.of());
@@ -205,7 +205,7 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
         verifyNoInteractions(views, presentation);
     }
 
-    private ReviewRefDTO givenReview(String kind, ReviewOrigin origin, long requester, List<Result> rows) {
+    private ReviewRefDTO givenReview(String kind, ReviewOrigin origin, long requester, List<ReviewCheck> rows) {
         var item = new ItemRefDTO(Long.toString(ITEM), kind, null, null, ProviderReference.UNAVAILABLE);
         var review = Review.builder()
                 .id(reviewId)
@@ -218,20 +218,20 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
         when(query.requireItem(WORKSPACE, ITEM)).thenReturn(item);
         when(reviews.require(WORKSPACE, reviewId)).thenReturn(review);
         when(developer.currentDeveloperIdElseThrow()).thenReturn(DEVELOPER);
-        when(results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(WORKSPACE, reviewId))
+        when(checks.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(WORKSPACE, reviewId))
                 .thenReturn(rows);
         return new ReviewRefDTO(
                 reviewId, ReviewKind.ITEM, item, null, origin, ReviewStatus.COMPLETE, OCCURRED_AT, OCCURRED_AT, null);
     }
 
-    private void givenProjection(ReviewRefDTO review, List<Result> visible, Set<UUID> permitted) {
+    private void givenProjection(ReviewRefDTO review, List<ReviewCheck> visible, Set<UUID> permitted) {
         when(reviews.ownRef(any(Review.class))).thenReturn(review);
         when(views.views(WORKSPACE, facts(visible))).thenReturn(List.of());
         when(presentation.lists(WORKSPACE, List.of(), permitted)).thenReturn(List.of());
     }
 
-    private Result result(long account, long itemId) {
-        return Result.builder()
+    private ReviewCheck check(long account, long itemId) {
+        return ReviewCheck.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(WORKSPACE)
                 .reviewId(reviewId)

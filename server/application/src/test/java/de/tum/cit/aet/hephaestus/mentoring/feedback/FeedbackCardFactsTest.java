@@ -394,7 +394,7 @@ class FeedbackCardFactsTest {
 
     /** The words show only what the work missed, so a note on an incorrect result is left out. */
     @Test
-    void shouldLeaveOutOfTheDeadlinePassedWordsANoteOnAResultMarkedIncorrect() {
+    void shouldLeaveOutOfTheDeadlinePassedWordsANoteOnACheckMarkedIncorrect() {
         var row = row(FeedbackState.WITHHELD, FeedbackStopReason.DEADLINE_PASSED);
         copy(FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.WITHHELD);
         onIncorrectResults.add(copy(FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.WITHHELD));

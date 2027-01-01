@@ -409,7 +409,7 @@ export default defineConfig({
 			]),
 			"gate:agent-tests": group(["test:agents"]),
 			"test:agents": run(
-				`node --test ${nodeTestFiles} docker/agents/practice-scripts/*.test.ts docker/agents/practice-scripts/lib/core/**/*.test.ts docker/agents/practice-scripts/kits/**/*.test.ts runtime/test/*.test.ts runtime/test/workerd.ts runtime/src/converter/*.test.ts`,
+				`node --test ${nodeTestFiles} docker/agents/practice-scripts/*.test.ts docker/agents/practice-scripts/lib/core/**/*.test.ts docker/agents/practice-scripts/kits/**/*.test.ts runtime/test/*.test.ts runtime/test/workerd.ts runtime/src/catalog/*.test.ts`,
 			),
 			// The chart suites alone, for a chart change. test:tooling already runs both in the normal
 			// graph; the render suite needs the Helm CLI that .github/actions/setup-helm pins.

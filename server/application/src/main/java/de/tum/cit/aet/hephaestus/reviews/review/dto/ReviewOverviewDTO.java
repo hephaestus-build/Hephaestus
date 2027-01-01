@@ -11,7 +11,7 @@ import org.jspecify.annotations.Nullable;
 @Schema(
         description = "Counts for one window. 0 is shown when its group is shown."
                 + " Every count in a withheld group is null, including 0. Queued and running counts are exact."
-                + " Results leave out personal reviews.")
+                + " Checks leave out personal reviews.")
 public record ReviewOverviewDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant from,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant to,
@@ -20,7 +20,7 @@ public record ReviewOverviewDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewStatusCountsDTO reviews,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        ReviewOverviewResultCountsDTO results,
+        ReviewOverviewCheckCountsDTO checks,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) @Nullable
         Integer resultsMarkedIncorrect,

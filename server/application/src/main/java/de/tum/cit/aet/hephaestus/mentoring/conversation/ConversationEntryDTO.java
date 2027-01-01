@@ -87,7 +87,7 @@ public record ConversationEntryDTO(
 
         @Schema(
                 description =
-                        "Mentor session position of the last change to this message, its turn or its thread. Zero before the first event or outside the session.",
+                        "Personal session position of the last change to this message, its turn or its thread. Zero before the first event or outside the session.",
                 requiredMode = RequiredMode.REQUIRED)
         long position) {
 

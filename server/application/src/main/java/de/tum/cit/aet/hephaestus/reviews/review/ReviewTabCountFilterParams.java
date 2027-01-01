@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.reviews.result.ResultQueryFilter;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckQueryFilter;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewProblemFilterParams;
-import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultFilterParams;
+import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewCheckFilterParams;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Positive;
 import java.time.Instant;
@@ -13,7 +13,7 @@ import org.springframework.format.annotation.DateTimeFormat;
 /** The scope carried between tabs. Each list applies the parts of it that it supports. */
 public record ReviewTabCountFilterParams(
         @Nullable UUID reviewId,
-        @Nullable UUID resultId,
+        @Nullable UUID checkId,
 
         @Positive @Schema(type = "string", pattern = "^[1-9][0-9]*$") @Nullable
         Long itemId,
@@ -33,8 +33,8 @@ public record ReviewTabCountFilterParams(
                 .validated();
     }
 
-    ResultQueryFilter results() {
-        return new ReviewResultFilterParams(
+    CheckQueryFilter checks() {
+        return new ReviewCheckFilterParams(
                         reviewId, itemId, itemKind, practiceSlug, groupSlug, null, null, null, null, null, from, to)
                 .toFilter();
     }
@@ -54,7 +54,7 @@ public record ReviewTabCountFilterParams(
                 null,
                 from,
                 to,
-                resultId,
+                checkId,
                 null,
                 false,
                 null);

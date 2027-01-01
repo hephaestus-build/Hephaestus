@@ -12,13 +12,13 @@ import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultPresentation;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultQueries;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultView;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery;
-import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultListDTO;
+import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckPresentation;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckQueries;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckView;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckViewQuery;
+import de.tum.cit.aet.hephaestus.reviews.check.dto.CheckListDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRefDTO;
@@ -26,7 +26,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.trace.OwnItemTraceQueryService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -51,14 +51,14 @@ import org.springframework.data.domain.PageRequest;
 
 class ProfileReviewPaginationTest extends BaseUnitTest {
     final CurrentDeveloperLookup developer = mock(CurrentDeveloperLookup.class);
-    final ResultRepository results = mock(ResultRepository.class);
-    final ResultViewQuery views = mock(ResultViewQuery.class);
-    final ResultPresentation presentation = mock(ResultPresentation.class);
+    final CheckRepository checks = mock(CheckRepository.class);
+    final CheckViewQuery views = mock(CheckViewQuery.class);
+    final CheckPresentation presentation = mock(CheckPresentation.class);
     final ReviewSummaryQueryService reviews = mock(ReviewSummaryQueryService.class);
     final EvidenceAuthorization authorization = mock(EvidenceAuthorization.class);
     final PracticeProfileReviewService service = new PracticeProfileReviewService(
             developer,
-            results,
+            checks,
             views,
             presentation,
             reviews,
@@ -97,15 +97,15 @@ class ProfileReviewPaginationTest extends BaseUnitTest {
         assertThat(page.getContent()).hasSize(5);
         var shownReviews = page.getContent().stream().map(p -> p.review().id()).collect(Collectors.toSet());
         // The timeframe bounds the read itself, not a filter over the whole history.
-        verify(results).forDevelopersSince(eq(1L), eq(List.of(7L)), eq(since), eq(false));
-        verify(results, never()).forDevelopersSince(anyLong(), anyCollection(), eq(Instant.EPOCH), anyBoolean());
+        verify(checks).forDevelopersSince(eq(1L), eq(List.of(7L)), eq(since), eq(false));
+        verify(checks, never()).forDevelopersSince(anyLong(), anyCollection(), eq(Instant.EPOCH), anyBoolean());
         ArgumentCaptor<Collection<UUID>> counted = ArgumentCaptor.captor();
-        verify(results).placesOnWork(eq(1L), eq(7L), counted.capture());
+        verify(checks).placesOnWork(eq(1L), eq(7L), counted.capture());
         assertThat(counted.getValue()).containsExactlyInAnyOrderElementsOf(shownReviews);
-        ArgumentCaptor<Collection<ResultFacts>> checked = ArgumentCaptor.captor();
+        ArgumentCaptor<Collection<CheckFacts>> checked = ArgumentCaptor.captor();
         verify(authorization).permitsAll(eq(1L), checked.capture(), any());
         assertThat(checked.getValue())
-                .extracting(ResultFacts::reviewId)
+                .extracting(CheckFacts::reviewId)
                 .containsExactlyInAnyOrderElementsOf(shownReviews);
     }
 
@@ -125,40 +125,40 @@ class ProfileReviewPaginationTest extends BaseUnitTest {
         return new WorkspaceContext(1L, "ws", "Workspace", AccountType.ORG, null, Set.of());
     }
 
-    /** {@code count} reviews of one result each, one work apiece, read from {@code since}. */
-    List<ResultView> stub(int count, Set<Integer> hidden, Instant now, Instant since) {
-        reset(results, views, presentation, reviews, authorization, developer);
+    /** {@code count} reviews of one check each, one work apiece, read from {@code since}. */
+    List<CheckView> stub(int count, Set<Integer> hidden, Instant now, Instant since) {
+        reset(checks, views, presentation, reviews, authorization, developer);
         var data = IntStream.range(0, count)
                 .mapToObj(i -> ReviewTestData.view(
                         i + 1,
                         UUID.randomUUID(),
                         now.minusSeconds(i),
                         new ItemKind("scm.pull_request"),
-                        ResultOutcome.MET))
+                        CheckOutcome.MET))
                 .toList();
         var visible = IntStream.range(0, count)
                 .filter(i -> !hidden.contains(i))
-                .mapToObj(i -> data.get(i).result().id())
+                .mapToObj(i -> data.get(i).check().id())
                 .collect(Collectors.toSet());
         when(developer.currentDeveloperId()).thenReturn(Optional.of(7L));
-        when(results.forDevelopersSince(eq(1L), eq(List.of(7L)), eq(since), eq(false)))
-                .thenReturn(data.stream().map(ResultView::result).toList());
-        when(results.placesOnWork(eq(1L), eq(7L), anyCollection())).thenAnswer(i -> {
+        when(checks.forDevelopersSince(eq(1L), eq(List.of(7L)), eq(since), eq(false)))
+                .thenReturn(data.stream().map(CheckView::check).toList());
+        when(checks.placesOnWork(eq(1L), eq(7L), anyCollection())).thenAnswer(i -> {
             Collection<UUID> ids = i.getArgument(2);
-            return ids.stream().collect(Collectors.toMap(id -> id, id -> new ResultQueries.PlaceOnWork(1, 1)));
+            return ids.stream().collect(Collectors.toMap(id -> id, id -> new CheckQueries.PlaceOnWork(1, 1)));
         });
         when(authorization.permitsAll(eq(1L), anyCollection(), any())).thenReturn(visible);
         when(views.viewsOnDemand(eq(1L), anyCollection())).thenAnswer(i -> {
-            Collection<ResultFacts> rows = i.getArgument(1);
-            var ids = rows.stream().map(ResultFacts::id).toList();
-            return data.stream().filter(v -> ids.contains(v.result().id())).toList();
+            Collection<CheckFacts> rows = i.getArgument(1);
+            var ids = rows.stream().map(CheckFacts::id).toList();
+            return data.stream().filter(v -> ids.contains(v.check().id())).toList();
         });
         when(presentation.lists(eq(1L), anyCollection(), any())).thenAnswer(i -> {
-            Collection<ResultView> selected = i.getArgument(1);
+            Collection<CheckView> selected = i.getArgument(1);
             return selected.stream()
                     .map(v -> {
-                        var r = v.result();
-                        return new ResultListDTO(
+                        var r = v.check();
+                        return new CheckListDTO(
                                 r.id(),
                                 r.reviewId(),
                                 v.item(),

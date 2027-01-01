@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
@@ -95,7 +95,7 @@ class PracticeProfileOverviewIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @EnumSource(ReviewStatus.class)
     void shouldReportEachPersistedStateInTheReadersOverviewListAndDetail(ReviewStatus status) {
-        var review = data.result(scenario, ResultOutcome.MET, Instant.now(), status);
+        var review = data.check(scenario, CheckOutcome.MET, Instant.now(), status);
         if (!status.isTerminal())
             data.run(
                     review.getWorkspaceId(),
@@ -135,18 +135,18 @@ class PracticeProfileOverviewIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void oneMetResultIsTheLatestReview() {
-        var result = data.result(scenario, ResultOutcome.MET, Instant.now());
+        var check = data.check(scenario, CheckOutcome.MET, Instant.now());
         get("/practice-profile/overview")
                 .expectStatus()
                 .isOk()
                 .expectBody()
                 .jsonPath("$.latestReview.reviewId")
-                .isEqualTo(result.getReviewId().toString());
+                .isEqualTo(check.getReviewId().toString());
     }
 
     @Test
     void anotherWorkspaceDoesNotPopulateProfile() {
-        data.result(data.scenario(), ResultOutcome.NOT_MET, Instant.now());
+        data.check(data.scenario(), CheckOutcome.NOT_MET, Instant.now());
         get("/practice-profile/overview")
                 .expectStatus()
                 .isOk()
@@ -157,17 +157,17 @@ class PracticeProfileOverviewIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepTheLatestReviewEvenWhenItsEvidenceIsUnavailableOrOutsideTheStandingWindow() {
-        var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now().minusSeconds(120L * 86400));
+        var check = data.check(scenario, CheckOutcome.NOT_MET, Instant.now().minusSeconds(120L * 86400));
         get("/practice-profile/overview")
                 .expectStatus()
                 .isOk()
                 .expectBody()
                 .jsonPath("$.latestReview.reviewId")
-                .isEqualTo(result.getReviewId().toString());
+                .isEqualTo(check.getReviewId().toString());
     }
 
     @Test
-    void shouldKeepTheFirstAttemptVisibleAfterPreparationFailsWithoutAnObservation() {
+    void shouldKeepTheFirstAttemptVisibleAfterPreparationFailsWithoutAnCheck() {
         var review = data.activeReview(scenario, reader, ReviewStatus.QUEUED, Instant.now(), reader);
         for (String status : new String[] {"QUEUED", "RUNNING"}) {
             jdbc.sql("UPDATE review SET status=:status WHERE workspace_id=:ws AND id=:id")
@@ -181,7 +181,7 @@ class PracticeProfileOverviewIntegrationTest extends BaseIntegrationTest {
                     .expectBody()
                     .jsonPath("$.activeReview.status")
                     .isEqualTo(status)
-                    .jsonPath("$.finishedWithoutObservations")
+                    .jsonPath("$.finishedWithoutChecks")
                     .isEmpty();
         }
         stopAttempt(review.getId());
@@ -190,11 +190,11 @@ class PracticeProfileOverviewIntegrationTest extends BaseIntegrationTest {
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.finishedWithoutObservations.reviewId")
+                .jsonPath("$.finishedWithoutChecks.reviewId")
                 .isEqualTo(review.getId().toString())
-                .jsonPath("$.finishedWithoutObservations.status")
+                .jsonPath("$.finishedWithoutChecks.status")
                 .isEqualTo("FAILED")
-                .jsonPath("$.finishedWithoutObservations.progress")
+                .jsonPath("$.finishedWithoutChecks.progress")
                 .isEmpty()
                 .jsonPath("$.activeReview")
                 .isEmpty()
@@ -216,7 +216,7 @@ class PracticeProfileOverviewIntegrationTest extends BaseIntegrationTest {
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.finishedWithoutObservations")
+                .jsonPath("$.finishedWithoutChecks")
                 .isEmpty();
     }
 
@@ -230,23 +230,23 @@ class PracticeProfileOverviewIntegrationTest extends BaseIntegrationTest {
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.finishedWithoutObservations")
+                .jsonPath("$.finishedWithoutChecks")
                 .isEmpty()
                 .jsonPath("$.latestReview")
                 .isEmpty();
     }
 
     @Test
-    void shouldRetireAStoppedAttemptWhenAReviewRecordsAnObservation() {
+    void shouldRetireAStoppedAttemptWhenAReviewRecordsAnCheck() {
         stopAttempt(data.activeReview(
                         scenario, reader, ReviewStatus.RUNNING, Instant.now().minusSeconds(120), null)
                 .getId());
-        var recorded = data.result(scenario, ResultOutcome.MET, Instant.now());
+        var recorded = data.check(scenario, CheckOutcome.MET, Instant.now());
         get("/practice-profile/overview")
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.finishedWithoutObservations")
+                .jsonPath("$.finishedWithoutChecks")
                 .isEmpty()
                 .jsonPath("$.latestReview.reviewId")
                 .isEqualTo(recorded.getReviewId().toString());
@@ -256,7 +256,7 @@ class PracticeProfileOverviewIntegrationTest extends BaseIntegrationTest {
     @ValueSource(strings = {"CHECKS_PENDING", "CONSENT_WITHHELD"})
     void shouldShowNoAttemptWhenPolicyWithholdsTheReadersPractice(String reason) {
         var review = data.activeReview(scenario, reader, ReviewStatus.QUEUED, Instant.now(), null);
-        endWithoutResult(review.getId(), reason, "PARTIAL", "READINESS_REFUSED");
+        endWithoutCheck(review.getId(), reason, "PARTIAL", "READINESS_REFUSED");
         expectNoAttempt();
     }
 
@@ -272,14 +272,14 @@ class PracticeProfileOverviewIntegrationTest extends BaseIntegrationTest {
                 new ReviewOn(List.of(new ItemEventName("scm.pull_request_review.submitted")), Map.of()));
         var practice = versions.create(
                 new PracticeVersionService.NewPractice(ws, "review-quality", kind, definition, null, 0, reader));
-        var result = data.result(
-                new Scenario(scenario.workspace(), reviewer, practice, work), ResultOutcome.MET, Instant.now());
+        var check = data.check(
+                new Scenario(scenario.workspace(), reviewer, practice, work), CheckOutcome.MET, Instant.now());
         jdbc.sql("""
             INSERT INTO review_practice(workspace_id,review_id,practice_id,practice_version_id,status,reason)
             VALUES(:ws,:review,:practice,:version,'WITHHELD','READINESS_REFUSED')
             """)
                 .param("ws", ws)
-                .param("review", result.getReviewId())
+                .param("review", check.getReviewId())
                 .param("practice", scenario.practice().getId())
                 .param("version", scenario.practice().getCurrentVersion().getId())
                 .update();
@@ -288,34 +288,34 @@ class PracticeProfileOverviewIntegrationTest extends BaseIntegrationTest {
             VALUES(:ws,:review,:practice,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:version,'WITHHELD','OUTSIDE_REVIEW_SCOPE',NULL)
             """)
                 .param("ws", ws)
-                .param("review", result.getReviewId())
+                .param("review", check.getReviewId())
                 .param("practice", scenario.practice().getId())
                 .param("item", work.getId())
-                .param("version", result.getRevision())
+                .param("version", check.getRevision())
                 .update();
-        data.freeze(ws, result.getReviewId(), reader, AboutRole.AUTHOR);
+        data.freeze(ws, check.getReviewId(), reader, AboutRole.AUTHOR);
         expectNoAttempt();
     }
 
     @ParameterizedTest
-    @CsvSource({"CANCELLED,CANCELLED_BY_ADMIN", "PARTIAL,RESULT_WITHHELD"})
-    void shouldKeepAnAttemptBesideAnEarlierObservationWhenItEndsWithoutAResult(String status, String reason) {
-        var result = data.result(scenario, ResultOutcome.MET, Instant.now().minusSeconds(120));
+    @CsvSource({"CANCELLED,CANCELLED_BY_ADMIN", "PARTIAL,CHECK_WITHHELD"})
+    void shouldKeepAnAttemptBesideAnEarlierCheckWhenItEndsWithoutACheck(String status, String reason) {
+        var check = data.check(scenario, CheckOutcome.MET, Instant.now().minusSeconds(120));
         var review = data.activeReview(
                 scenario, reader, ReviewStatus.RUNNING, Instant.now().minusSeconds(60), reader);
-        endWithoutResult(review.getId(), reason, status, reason);
+        endWithoutCheck(review.getId(), reason, status, reason);
         // Waiting for checks on newer work must not displace a real attempt.
         var waiting = data.activeReview(data.onOtherWork(scenario), reader, ReviewStatus.QUEUED, Instant.now(), null);
-        endWithoutResult(waiting.getId(), "CHECKS_PENDING", "PARTIAL", "READINESS_REFUSED");
+        endWithoutCheck(waiting.getId(), "CHECKS_PENDING", "PARTIAL", "READINESS_REFUSED");
         get("/practice-profile/overview")
                 .expectStatus()
                 .isOk()
                 .expectBody()
                 .jsonPath("$.latestReview.reviewId")
-                .isEqualTo(result.getReviewId().toString())
-                .jsonPath("$.finishedWithoutObservations.reviewId")
+                .isEqualTo(check.getReviewId().toString())
+                .jsonPath("$.finishedWithoutChecks.reviewId")
                 .isEqualTo(review.getId().toString())
-                .jsonPath("$.finishedWithoutObservations.status")
+                .jsonPath("$.finishedWithoutChecks.status")
                 .isEqualTo(status)
                 .jsonPath("$.activeReview")
                 .isEmpty();
@@ -336,17 +336,17 @@ class PracticeProfileOverviewIntegrationTest extends BaseIntegrationTest {
                 .expectBody()
                 .jsonPath("$.activeReview")
                 .isEmpty()
-                .jsonPath("$.finishedWithoutObservations")
+                .jsonPath("$.finishedWithoutChecks")
                 .isEmpty()
                 .jsonPath("$.latestReview")
                 .isEmpty();
     }
 
     private void stopAttempt(UUID id) {
-        endWithoutResult(id, "PREPARATION_FAILED", "FAILED", "PREPARATION_FAILED");
+        endWithoutCheck(id, "PREPARATION_FAILED", "FAILED", "PREPARATION_FAILED");
     }
 
-    private void endWithoutResult(UUID id, String reason, String status, String stopReason) {
+    private void endWithoutCheck(UUID id, String reason, String status, String stopReason) {
         jdbc.sql("UPDATE review_item SET state='WITHHELD', reason=:reason WHERE workspace_id=:ws AND review_id=:id")
                 .param("reason", reason)
                 .param("ws", scenario.workspace().getId())
@@ -446,7 +446,7 @@ class PracticeProfileOverviewIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldNotReportAReviewInFlightThatAlreadyRecordedAResultAboutTheReader() {
-        var recorded = data.result(scenario, ResultOutcome.MET, Instant.now(), ReviewStatus.RUNNING);
+        var recorded = data.check(scenario, CheckOutcome.MET, Instant.now(), ReviewStatus.RUNNING);
         // Another practice of the same review still waits: its listed item alone does not make the review new.
         jdbc.sql("UPDATE review_item SET state='LISTED' WHERE review_id=:id")
                 .param("id", recorded.getReviewId())

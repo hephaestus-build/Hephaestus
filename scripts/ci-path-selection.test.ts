@@ -323,10 +323,6 @@ void test("a change to runtime deployment runs the lowest minor and Calico", asy
 	assert.equal(asRecord(alertRules, "alertRules").prometheusRule, false);
 	assert.equal(asRecord(dashboards, "dashboards").namespace, "");
 	assert.equal(asRecord(stack, "stack").enabled, false);
-	const upgrade = pathsOf("chart-upgrade");
-	assert.ok(upgrade.matches(`${chart}/values.yaml`));
-	assert.ok(!upgrade.matches(`${chart}/files/hephaestus-alerts.yml`));
-	assert.ok(!upgrade.matches(`${chart}/files/hephaestus-alerts.test.yml`));
 	for (const profile of ["dev", "small"]) {
 		const values = parseDocument(await readFile(`${chart}/profiles/${profile}.yaml`, "utf8"));
 		assert.equal(values.has("observability"), false, profile);

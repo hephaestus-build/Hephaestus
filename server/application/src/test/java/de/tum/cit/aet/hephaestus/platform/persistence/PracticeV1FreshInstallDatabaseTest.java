@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.platform.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import java.nio.charset.StandardCharsets;
-import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -18,36 +16,37 @@ class PracticeV1FreshInstallDatabaseTest {
         var database = PostgreSQLTestContainer.createDatabase(
                 "practice_v1_fresh_" + UUID.randomUUID().toString().replace("-", ""));
         PostgreSQLTestContainer.migrateDatabase(database, context);
-        try (var input =
-                Objects.requireNonNull(getClass().getResourceAsStream("/db/practice-native/assert-migrated.sql"))) {
-            PracticeMigrationFixture.execute(database, new String(input.readAllBytes(), StandardCharsets.UTF_8));
-        }
         assertThat(
-                        PracticeMigrationFixture.column(
+                        PracticeDatabase.column(
+                                database,
+                                "SELECT conname FROM pg_constraint WHERE connamespace='public'::regnamespace AND NOT convalidated"))
+                .isEmpty();
+        assertThat(
+                        PracticeDatabase.column(
                                 database,
                                 "SELECT count(*)::text FROM information_schema.tables WHERE table_schema='public' AND"
                                         + " table_name IN"
-                                        + " ('item','item_event','review','review_practice','review_item','result','problem','result_mark','membership','identity','identity_restriction','feedback','text_source','feedback_copy','feedback_decision','feedback_response','practice_version','catalog_entry')"))
+                                        + " ('item','item_event','review','review_practice','review_item','result','problem','check_mark','membership','identity','identity_restriction','feedback','text_source','feedback_copy','feedback_decision','feedback_response','practice_version','catalog_entry')"))
                 .containsExactly("18");
-        assertThat(PracticeMigrationFixture.column(
+        assertThat(PracticeDatabase.column(
                         database,
-                        "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname='sfk_result_version'"))
+                        "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname='sfk_check_version'"))
                 .containsExactly(
                         "FOREIGN KEY (practice_version_id, practice_id, workspace_id) REFERENCES practice_version(id,"
                                 + " practice_id, workspace_id) ON DELETE RESTRICT");
-        assertThat(PracticeMigrationFixture.column(
+        assertThat(PracticeDatabase.column(
                         database,
                         "SELECT column_name || '|' || is_generated FROM information_schema.columns WHERE"
                                 + " table_schema='public' AND table_name='practice_version' AND column_name IN"
                                 + " ('name','review_digest') ORDER BY column_name"))
                 .containsExactly("name|ALWAYS", "review_digest|ALWAYS");
-        assertThat(PracticeMigrationFixture.column(
+        assertThat(PracticeDatabase.column(
                         database,
                         "SELECT (count(*)=1)::text FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE"
                                 + " c.relname='uk_problem_subject' AND"
                                 + " i.indnullsnotdistinct"))
                 .containsExactly("true");
-        assertThat(PracticeMigrationFixture.column(
+        assertThat(PracticeDatabase.column(
                         database,
                         "SELECT count(*)::text FROM information_schema.columns WHERE table_schema IN ('github','gitlab') AND"
                                 + " table_name IN ('repository','project','issue','review','approval') AND"

@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.mentoring.review.board;
 import de.tum.cit.aet.hephaestus.mentoring.board.BoardPost;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.PreviousBoardReview;
-import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.SealedBoardResult;
+import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.SealedBoardCheck;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -19,23 +19,23 @@ import tools.jackson.databind.node.ObjectNode;
  * everything that the model read, cited or not, so it goes when one of these rows goes.
  *
  * @param text the same rows always give the same text, so a changed text says that a row changed
- * @param citable the results that the feedback may cite
- * @param reviews this review, and the previous one if the model reads a result of it
+ * @param citable the checks that the feedback may cite
+ * @param reviews this review, and the previous one if the model reads a check of it
  */
 public record BoardFeedbackPacket(
-        String text, Set<UUID> citable, Set<UUID> reviews, Set<UUID> results, Set<UUID> versions) {
-    /** The most characters of all observations together. */
+        String text, Set<UUID> citable, Set<UUID> reviews, Set<UUID> checks, Set<UUID> versions) {
+    /** The most characters of all checks together. */
     static final int EVIDENCE = 12_288;
 
-    /** The most observations that the cause names as left out. It counts the others. */
+    /** The most checks that the cause names as left out. It counts the others. */
     static final int NOT_SHOWN = 10;
 
-    /** The most characters (code points) of a left-out observation's summary, and of its practice's name. */
+    /** The most characters (code points) of a left-out check's summary, and of its practice's name. */
     static final int NOT_SHOWN_SUMMARY = 120;
 
     static final int NOT_SHOWN_NAME = 60;
 
-    /** The most places that one problem quotes, or an observation without a problem, and the most characters of each. */
+    /** The most places that one problem quotes, or a check without a problem, and the most characters of each. */
     static final int PLACES = 3;
 
     static final int PLACE_QUOTE = 160;
@@ -43,49 +43,49 @@ public record BoardFeedbackPacket(
     public BoardFeedbackPacket {
         citable = Set.copyOf(citable);
         reviews = Set.copyOf(reviews);
-        results = Set.copyOf(results);
+        checks = Set.copyOf(checks);
         versions = Set.copyOf(versions);
     }
 
     /**
-     * Takes the observations of the review in order while they fit, and then those of the previous review.
+     * Takes the checks of the review in order while they fit, and then those of the previous review.
      *
-     * @return empty when no observation of the review fits
+     * @return empty when no check of the review fits
      */
     static Optional<BoardFeedbackPacket> of(
-            ObjectMapper json, UUID review, List<SealedBoardResult> current, @Nullable PreviousBoardReview previous) {
+            ObjectMapper json, UUID review, List<SealedBoardCheck> current, @Nullable PreviousBoardReview previous) {
         var root = json.createObjectNode();
         var cause = root.putObject("CAUSE").put("review", review.toString());
         var evidence = root.putArray("EVIDENCE");
         var citable = new LinkedHashSet<UUID>();
-        var results = new LinkedHashSet<UUID>();
+        var checks = new LinkedHashSet<UUID>();
         var versions = new LinkedHashSet<UUID>();
         var reviews = new LinkedHashSet<>(Set.of(review));
-        var left = new ArrayList<SealedBoardResult>();
+        var left = new ArrayList<SealedBoardCheck>();
         int used = 0;
         for (var row : current) {
-            var observation = observation(json, row, false);
-            int size = json.writeValueAsString(observation).length();
+            var check = check(json, row, false);
+            int size = json.writeValueAsString(check).length();
             if (used + size > EVIDENCE) left.add(row);
             else {
                 used += size;
-                evidence.add(observation);
-                citable.add(row.result().id());
+                evidence.add(check);
+                citable.add(row.check().id());
             }
-            // The cause tells of an observation that does not fit, so the feedback rests on that one too.
-            results.add(row.result().id());
+            // The cause tells of a check that does not fit, so the feedback rests on that one too.
+            checks.add(row.check().id());
             versions.add(row.versionId());
         }
         if (citable.isEmpty()) return Optional.empty();
         if (previous != null) {
-            for (var row : previous.results()) {
-                var observation = observation(json, row, true);
-                int size = json.writeValueAsString(observation).length();
+            for (var row : previous.checks()) {
+                var check = check(json, row, true);
+                int size = json.writeValueAsString(check).length();
                 if (used + size > EVIDENCE) continue;
                 used += size;
-                evidence.add(observation);
-                citable.add(row.result().id());
-                results.add(row.result().id());
+                evidence.add(check);
+                citable.add(row.check().id());
+                checks.add(row.check().id());
                 versions.add(row.versionId());
                 reviews.add(previous.reviewId());
                 cause.put("previousReview", previous.reviewId().toString());
@@ -94,26 +94,26 @@ public record BoardFeedbackPacket(
         if (!left.isEmpty()) {
             var named = cause.putArray("notShown");
             for (var row : left.subList(0, Math.min(left.size(), NOT_SHOWN))) {
-                var candidate = row.result().candidate();
+                var candidate = row.check().candidate();
                 practice(named.addObject(), row, NOT_SHOWN_NAME)
                         .put("outcome", candidate.outcome().name())
                         .put("summary", shortened(candidate.summary(), NOT_SHOWN_SUMMARY));
             }
             cause.put("moreNotShown", Math.max(0, left.size() - NOT_SHOWN));
         }
-        return Optional.of(new BoardFeedbackPacket(json.writeValueAsString(root), citable, reviews, results, versions));
+        return Optional.of(new BoardFeedbackPacket(json.writeValueAsString(root), citable, reviews, checks, versions));
     }
 
-    private static ObjectNode observation(ObjectMapper json, SealedBoardResult row, boolean earlier) {
-        var candidate = row.result().candidate();
-        var text = json.createObjectNode().put("id", row.result().id().toString());
+    private static ObjectNode check(ObjectMapper json, SealedBoardCheck row, boolean earlier) {
+        var candidate = row.check().candidate();
+        var text = json.createObjectNode().put("id", row.check().id().toString());
         practice(text, row, Integer.MAX_VALUE)
                 .put("earlierVersion", earlier)
                 .put("outcome", candidate.outcome().name())
                 .put("summary", candidate.summary())
                 .put("explanation", candidate.explanation());
         var problems = text.putArray("problems");
-        for (var problem : row.result().problems()) {
+        for (var problem : row.check().problems()) {
             var each = problems.addObject()
                     .put("summary", problem.candidate().summary())
                     .put("explanation", problem.candidate().explanation())
@@ -126,8 +126,8 @@ public record BoardFeedbackPacket(
     }
 
     /** Puts the practice's name beside its number. */
-    private static ObjectNode practice(ObjectNode text, SealedBoardResult row, int max) {
-        text.put("practice", row.result().candidate().practiceId());
+    private static ObjectNode practice(ObjectNode text, SealedBoardCheck row, int max) {
+        text.put("practice", row.check().candidate().practiceId());
         Optional.ofNullable(row.practiceName())
                 .flatMap(name -> quotable(name, max))
                 .ifPresent(name -> text.put("practiceName", name));
@@ -169,19 +169,19 @@ public record BoardFeedbackPacket(
      */
     public BoardPost post(long workspace, long board, UUID review, UUID request, BoardFeedbackReply.Accepted reply) {
         var sources = new ArrayList<BoardPost.Source>();
-        // The deletion of a version holds the version before its results, so the insert takes them in this order.
+        // The deletion of a version holds the version before its checks, so the insert takes them in this order.
         versions.stream()
                 .sorted()
                 .forEach(version -> sources.add(new BoardPost.Source(BoardPost.Kind.VERSION, version, false)));
-        results.stream()
+        checks.stream()
                 .sorted()
-                .forEach(result -> sources.add(new BoardPost.Source(
-                        BoardPost.Kind.RESULT, result, reply.citations().contains(result))));
+                .forEach(check -> sources.add(new BoardPost.Source(
+                        BoardPost.Kind.CHECK, check, reply.citations().contains(check))));
         return new BoardPost(workspace, board, review, request, reply.body(), reviews, sources);
     }
 
     @Override
     public String toString() {
-        return "BoardFeedbackPacket[results=" + results.size() + "]";
+        return "BoardFeedbackPacket[checks=" + checks.size() + "]";
     }
 }

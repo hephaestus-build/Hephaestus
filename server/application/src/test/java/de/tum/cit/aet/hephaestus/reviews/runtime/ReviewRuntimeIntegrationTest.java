@@ -20,20 +20,20 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.reviews.contract.ResultsAdmitted;
+import de.tum.cit.aet.hephaestus.reviews.contract.ChecksAdmitted;
 import de.tum.cit.aet.hephaestus.reviews.model.Evidence;
-import de.tum.cit.aet.hephaestus.reviews.result.EvidenceRepository;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
-import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
+import de.tum.cit.aet.hephaestus.reviews.check.EvidenceRepository;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.AbstractCheckAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewDetailQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
-import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultDetails;
+import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewCheckDetails;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
@@ -78,7 +78,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** Run with node test/review.ts from runtime. Its workers and this JVM share a fresh service token. */
 @EnabledIfEnvironmentVariable(named = "HEPHAESTUS_REVIEW_TEST", matches = "true")
-class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTest {
+class ReviewRuntimeIntegrationTest extends AbstractCheckAdmissionIntegrationTest {
     // A fixed answer for the public change in hephaestus-build/Hephaestus#6891. No model evaluates the diff.
     private record Change(String base, String head, String title, Map<String, String> diffs) {}
 
@@ -98,7 +98,7 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
             return {source, revision, from: start + 1, to: start + count,
               quote: lines.slice(start, start + count).join("\\n")};
           };
-          return {kind: "result", judgment: {
+          return {kind: "check", judgment: {
             outcome: "MET", summary: "The change includes a test for a late read.",
             evidence: [{kind: "observed", statement: "The test checks that a settled read still decides the story.",
               quotes: [cite("scripts/check-story-plays.ts", 355, 1),
@@ -138,7 +138,7 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
     private ReviewRepository reviews;
 
     @Autowired
-    private ResultRepository results;
+    private CheckRepository checks;
 
     @Autowired
     private EvidenceRepository evidence;
@@ -176,7 +176,7 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
     private RuntimeClient runtimeClient;
 
     @Autowired
-    private ReviewResultDetails resultDetails;
+    private ReviewCheckDetails checkDetails;
 
     @Autowired
     private RunHistory history;
@@ -253,22 +253,22 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
         var run = assignments.getFirst().getRunId();
         var permitted = supplyDiff(workspace, author, item, review, run, change, audience);
 
-        // The result was flushed by the writer. Its inserting transaction must also publish the event.
+        // The check was flushed by the writer. Its inserting transaction must also publish the event.
         var atomic = new AtomicBoolean();
         ApplicationListener<ApplicationEvent> publication = message -> {
             if (message instanceof PayloadApplicationEvent<?> payload
-                    && payload.getPayload() instanceof ResultsAdmitted event
+                    && payload.getPayload() instanceof ChecksAdmitted event
                     && event.reviewId().equals(review)
-                    && !event.results().isEmpty()) {
+                    && !event.checks().isEmpty()) {
                 atomic.set(Boolean.TRUE.equals(jdbc.queryForObject(
                         """
-                            SELECT xmin = pg_current_xact_id()::xid FROM result
+                            SELECT xmin = pg_current_xact_id()::xid FROM review_check
                             WHERE workspace_id=? AND review_id=? AND id=?
                             """,
                         Boolean.class,
                         workspace,
                         review,
-                        event.results().getFirst().resultId())));
+                        event.checks().getFirst().checkId())));
             }
         };
         multicaster.addApplicationListener(publication);
@@ -308,11 +308,11 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
                     .filter(t -> t.getPracticeId() == second.getId())
                     .findFirst()
                     .orElseThrow();
-            assertThat(failed.getResultId()).isNull();
+            assertThat(failed.getCheckId()).isNull();
             assertThat(failed.getReason()).isEqualTo("WORKFLOW_FAILED");
-            assertThat(events.of(ResultsAdmitted.class, ResultsAdmitted::reviewId, review))
-                    .flatMap(ResultsAdmitted::withoutResult)
-                    .containsExactly(new ResultsAdmitted.WithoutResult(
+            assertThat(events.of(ChecksAdmitted.class, ChecksAdmitted::reviewId, review))
+                    .flatMap(ChecksAdmitted::withoutCheck)
+                    .containsExactly(new ChecksAdmitted.WithoutCheck(
                             Objects.requireNonNull(second.getId()),
                             failed.getPracticeVersionId(),
                             failed.getPerson(),
@@ -330,16 +330,16 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
                     .findFirst()
                     .orElseThrow();
             assertThat(accepted.getReason()).isNull();
-            assertThat(results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(workspace, review))
+            assertThat(checks.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(workspace, review))
                     .singleElement()
-                    .satisfies(result -> {
-                        assertThat(result.getId()).isEqualTo(accepted.getResultId());
-                        assertThat(result.getPracticeId()).isEqualTo(first.getId());
-                        assertThat(result.getAboutAccountId()).isEqualTo(author);
-                        assertThat(result.getItemId()).isEqualTo(item);
-                        assertThat(result.getOutcome()).isEqualTo(ResultOutcome.MET);
-                        var quotes = evidence.findByWorkspaceIdAndResultIdInOrderByResultIdAscOrdinalAsc(
-                                workspace, List.of(result.getId()));
+                    .satisfies(check -> {
+                        assertThat(check.getId()).isEqualTo(accepted.getCheckId());
+                        assertThat(check.getPracticeId()).isEqualTo(first.getId());
+                        assertThat(check.getAboutAccountId()).isEqualTo(author);
+                        assertThat(check.getItemId()).isEqualTo(item);
+                        assertThat(check.getOutcome()).isEqualTo(CheckOutcome.MET);
+                        var quotes = evidence.findByWorkspaceIdAndCheckIdInOrderByCheckIdAscOrdinalAsc(
+                                workspace, List.of(check.getId()));
                         assertThat(quotes)
                                 .extracting(Evidence::getQuote)
                                 .containsExactlyInAnyOrder(
@@ -353,21 +353,21 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
                                     .as("the source that the quote was verified in")
                                     .isNotNull();
                         });
-                        assertThat(events.of(ResultsAdmitted.class, ResultsAdmitted::reviewId, review))
+                        assertThat(events.of(ChecksAdmitted.class, ChecksAdmitted::reviewId, review))
                                 .as("one notice for each closed target")
                                 .hasSize(2)
-                                .filteredOn(event -> event.withoutResult().isEmpty())
+                                .filteredOn(event -> event.withoutCheck().isEmpty())
                                 .singleElement()
                                 .satisfies(event -> {
                                     assertThat(event.runId()).isEqualTo(run);
-                                    assertThat(event.results()).singleElement().satisfies(admitted -> {
-                                        assertThat(admitted.resultId()).isEqualTo(result.getId());
+                                    assertThat(event.checks()).singleElement().satisfies(admitted -> {
+                                        assertThat(admitted.checkId()).isEqualTo(check.getId());
                                         assertThat(admitted.aboutAccountId()).isEqualTo(author);
                                     });
                                 });
                     });
             assertThat(atomic)
-                    .as("The transaction that wrote the result also published ResultsAdmitted")
+                    .as("The transaction that wrote the check also published ChecksAdmitted")
                     .isTrue();
             return true;
         });
@@ -381,7 +381,7 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
             assertThatThrownBy(() -> history.events(reader, run, null, 1)).isInstanceOf(EntityNotFoundException.class);
             jdbc.update(
                     "UPDATE github.connected_repository SET repository_visibility_confirmed_at=now(),"
-                            + " public_observation_at=now(), "
+                            + " public_check_at=now(), "
                             + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
                     workspace);
             var previous = SecurityContextHolder.getContext();
@@ -391,17 +391,17 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
                     .subject(Long.toString(author))
                     .build()));
             SecurityContextHolder.setContext(actor);
-            UUID result;
+            UUID check;
             try {
-                result = ReviewRunFixture.export(
-                        json, details, resultDetails, history, workspace, author, review, run, graph);
+                check = ReviewRunFixture.export(
+                        json, details, checkDetails, history, workspace, author, review, run, graph);
                 permitted.set(false);
-                var hidden = resultDetails.result(workspace, result, author);
+                var hidden = checkDetails.check(workspace, check, author);
                 assertThat(hidden.evidenceHidden()).isTrue();
                 assertThat(hidden.summary()).isNull();
                 assertThat(hidden.evidence()).isNull();
                 permitted.set(true);
-                assertThat(resultDetails.result(workspace, result, author).evidenceHidden())
+                assertThat(checkDetails.check(workspace, check, author).evidenceHidden())
                         .isFalse();
             } finally {
                 SecurityContextHolder.setContext(previous);
@@ -423,7 +423,7 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
                     .isEmpty();
             assertThatThrownBy(() -> history.events(reader, run, null, 1)).isInstanceOf(EntityNotFoundException.class);
             assertThat(history.step(reader, run, step)).isEqualTo(new RunDetailDTO("deleted", null));
-            assertThatThrownBy(() -> resultDetails.result(workspace, result, author))
+            assertThatThrownBy(() -> checkDetails.check(workspace, check, author))
                     .isInstanceOf(EntityNotFoundException.class);
             assertThat(history.evidence(reader, run, target)).isEqualTo(new RunDetailDTO("deleted", null));
         } else {
@@ -432,7 +432,7 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
             assertThat(detail.runs()).isEmpty();
             jdbc.update(
                     "UPDATE github.connected_repository SET repository_visibility_confirmed_at=now(),"
-                            + " public_observation_at=now(), "
+                            + " public_check_at=now(), "
                             + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
                     workspace);
             var previous = SecurityContextHolder.getContext();
@@ -447,10 +447,10 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
                 assertThat(mine.runs()).extracting(RunSummaryDTO::run).containsExactly(run);
                 assertThat(mine.outcomes())
                         .extracting(RunOutcomeDTO::state)
-                        .containsExactlyInAnyOrder("result", "unchecked");
+                        .containsExactlyInAnyOrder("check", "unchecked");
                 assertThat(mine.outcomes())
                         .allSatisfy(row -> assertThat(row.practiceName()).isNotBlank());
-                assertThat(mine.results()).hasSize(1);
+                assertThat(mine.checks()).hasSize(1);
                 var reader = RunHistory.Reader.of(workspace, PersonActFixture.self(author), review, () -> false);
                 var step = history.events(reader, run, null, 100).content().stream()
                         .map(RunEventDTO::detailId)

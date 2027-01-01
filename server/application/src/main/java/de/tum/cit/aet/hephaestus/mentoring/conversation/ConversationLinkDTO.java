@@ -63,7 +63,7 @@ public record ConversationLinkDTO(
 
     /** Which link tool showed it: {@code link_result}, {@code link_problem} or {@code show_feedback}. */
     public enum Kind {
-        RESULT,
+        CHECK,
         PROBLEM,
         FEEDBACK,
     }

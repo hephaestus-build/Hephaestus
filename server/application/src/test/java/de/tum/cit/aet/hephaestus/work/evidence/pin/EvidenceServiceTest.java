@@ -158,7 +158,7 @@ class EvidenceServiceTest {
         assertThat(read.at("/receipt/matches").asInt()).isEqualTo(1);
         // An erasure removed one of the objects.
         var last = rows.entrySet().stream()
-                .filter(row -> Objects.requireNonNull(row.getValue().metadata()).bytes() < EvidenceObjects.MAX_BYTES)
+                .filter(row -> Objects.requireNonNull(row.getValue().metadata()).bytes() < ObjectKey.CAPACITY)
                 .findFirst()
                 .orElseThrow();
         rows.remove(last.getKey());
@@ -258,7 +258,7 @@ class EvidenceServiceTest {
                 .put("review", review.toString())
                 .put("run", run.toString())
                 .put("target", "description")
-                .put("kind", "result");
+                .put("kind", "check");
         closure.putObject("version").put("id", "v1").put("workflow", "describe").put("digest", "a".repeat(64));
         closure.set("pin", pin);
         var step = closure.putArray("coverage").addObject().put("step", "inspect");
@@ -461,7 +461,7 @@ class EvidenceServiceTest {
                 .put("audience", "PERSONAL")
                 .put("work", "4")
                 .putNull("revision");
-        request.putObject("owner").put("kind", "session").put("address", "mentor:7/3");
+        request.putObject("owner").put("kind", "session").put("address", "personal:7/3");
         var entry = new SourceOperations.Entry(
                 "page",
                 "a",
@@ -534,14 +534,14 @@ class EvidenceServiceTest {
                                 List.of(new SourceOperations.Section("record", "complete", List.of(entry), List.of())),
                                 "proof"));
                 var receipt = work.read(query).path("receipt");
-                var closure = JSON.createObjectNode().put("kind", "result");
+                var closure = JSON.createObjectNode().put("kind", "check");
                 closure.set("pin", pin);
                 var step = closure.putArray("coverage").addObject().put("step", "check");
                 step.putArray("receipts").add(receipt);
                 for (String key : List.of("omitted", "read", "presented")) step.putArray(key);
                 var problem = closure.putObject("judgment")
                         .put("outcome", "NOT_MET")
-                        .putArray("problems")
+                        .putArray("findings")
                         .addObject()
                         .put("kind", "missing")
                         .put("scope", "record")

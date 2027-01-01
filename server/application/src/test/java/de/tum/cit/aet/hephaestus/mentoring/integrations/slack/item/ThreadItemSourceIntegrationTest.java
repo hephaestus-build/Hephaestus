@@ -209,7 +209,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepDetailsOutOfThePinAndRejectObservationsThatPredateFileWithdrawal() {
+    void shouldKeepDetailsOutOfThePinAndRejectChecksThatPredateFileWithdrawal() {
         var fixture = fixture();
         var item = fixture.item();
         var ws = item.workspaceId();
@@ -990,7 +990,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                             item.itemId()))
                     .isEmpty();
             assertThat(jdbc.queryForList(
-                            "SELECT id FROM result WHERE workspace_id=? AND item_id=?",
+                            "SELECT id FROM review_check WHERE workspace_id=? AND item_id=?",
                             UUID.class,
                             item.workspaceId(),
                             item.itemId()))

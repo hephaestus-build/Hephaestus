@@ -30,7 +30,7 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
     private static final String WORKSPACE_POLICY = "(workspace_id = current_owner_workspace())";
     private static final String SHARED_POLICY = "(workspace_id = COALESCE(current_owner_workspace(), workspace_id))";
     // Comment addresses can name the repository owner. A thread actor can be a personal provider account.
-    // practice_version_use has no names. evidence, problem and sighting are read with result, which has no policy.
+    // practice_version_use has no names. evidence, problem and finding are read with result, which has no policy.
     // The path of a connected project can name its owner. One answer of GitLab changes the rows of every workspace.
     // The settings of a GitLab group name no person. A member who reads groups binds no workspace.
     // tool_action has only ids of the tool. A sync and an erasure reach the people of an item in every workspace.
@@ -45,7 +45,7 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
             "item_person",
             "practice_version_use",
             "problem",
-            "sighting",
+            "finding", "problem_absence",
             "thread_message",
             "tool_action");
     private static final String SLACK_PERSON_POLICY = "(((slack_team_id)::text, (slack_user_id)::text) IN ( SELECT"

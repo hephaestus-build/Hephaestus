@@ -150,7 +150,7 @@ class DatabaseReaderDatabaseTest {
                                     "retry_at"));
             // Judged outcomes by practice: the counts that show which practices rarely apply.
             assertThat(asReader.queryForList(
-                            "SELECT practice_id FROM public.result WHERE outcome = 'DOES_NOT_APPLY'"
+                            "SELECT practice_id FROM public.review_check WHERE outcome = 'DOES_NOT_APPLY'"
                                     + " AND recorded_at > now() - interval '7 days' GROUP BY practice_id",
                             Long.class))
                     .isNotNull();
@@ -294,10 +294,10 @@ class DatabaseReaderDatabaseTest {
                 "SELECT body FROM github.pull_request",
                 "SELECT description FROM gitlab.merge_request",
                 "SELECT count(*) FROM gitlab.note",
-                "SELECT summary FROM public.result",
-                "SELECT warrants FROM public.result",
-                "SELECT about_account_id FROM public.result",
-                "SELECT count(*) FROM public.sighting",
+                "SELECT summary FROM public.review_check",
+                "SELECT warrants FROM public.review_check",
+                "SELECT about_account_id FROM public.review_check",
+                "SELECT count(*) FROM public.finding",
                 "SELECT count(*) FROM public.evidence",
                 "SELECT body FROM public.feedback",
                 "SELECT count(*) FROM public.learning_goal",
@@ -402,29 +402,6 @@ class DatabaseReaderDatabaseTest {
         }
     }
 
-    @Test
-    void shouldRemoveTheFunctionsOfAnEarlierReleaseWhenTheScriptRunsAgain() throws SQLException {
-        try (Connection connection = connect(INSTALLED)) {
-            var asSuperuser = jdbc(connection);
-            asSuperuser.execute("""
-                    CREATE FUNCTION diagnosis.numbers(value jsonb) RETURNS jsonb LANGUAGE sql AS 'SELECT value';
-                    CREATE FUNCTION diagnosis.review_job_runner_timing(since timestamptz DEFAULT now())
-                        RETURNS TABLE (job_id uuid) LANGUAGE sql SECURITY DEFINER AS 'SELECT NULL::uuid';
-                    CREATE FUNCTION diagnosis.review_job_limits(since timestamptz DEFAULT now())
-                        RETURNS TABLE (job_id uuid) LANGUAGE sql SECURITY DEFINER AS 'SELECT NULL::uuid';
-                    """);
-
-            ExecResult again = runReader(lastDay(daysOfAccess), password);
-            assertThat(again.getExitCode()).as(again.getStderr()).isZero();
-
-            assertThat(asSuperuser.queryForList("""
-                            SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-                            WHERE n.nspname = 'diagnosis'
-                              AND p.proname IN ('numbers', 'review_job_runner_timing', 'review_job_limits')
-                            """, String.class)).isEmpty();
-        }
-    }
-
     @ParameterizedTest
     @ValueSource(strings = {"missing", "yesterday", "in-40-days", "not-a-date"})
     void shouldRefuseALastDayThatIsMissingPastOrTooFarAhead(String day) {
@@ -490,11 +467,11 @@ class DatabaseReaderDatabaseTest {
         String shim = "mkdir -p " + shimDirectory + " && printf '#!/bin/sh\\nenv\\n' > " + shimDirectory
                 + "/psql && chmod +x " + shimDirectory + "/psql && PATH=" + shimDirectory + ":$PATH ";
         String secret = "reader-" + UUID.randomUUID();
-        var result = PostgreSQLTestContainer.execShell(
+        var review_check = PostgreSQLTestContainer.execShell(
                 shim + "sh /tmp/chart-files/database-reader.sh " + lastDay(7),
                 Map.of("DATABASE_READER_PASSWORD", secret));
-        assertThat(result.getExitCode()).as(result.getStderr()).isZero();
-        assertThat(result.getStdout())
+        assertThat(review_check.getExitCode()).as(review_check.getStderr()).isZero();
+        assertThat(review_check.getStdout())
                 .contains("DATABASE_READER_VERIFIER=SCRAM-SHA-256$4096:")
                 .doesNotContain("DATABASE_READER_PASSWORD=")
                 .doesNotContain(secret);

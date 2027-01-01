@@ -114,7 +114,6 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
     private LoginProvider figma() {
         seedProvider("figma", LoginProvider.ProviderType.FIGMA);
         var row = loginProviderRepository.findByRegistrationId("figma").orElseThrow();
-        row.setBaseUrl("https://www.figma.com");
         row.setScopes("current_user:read file_content:read file_versions:read");
         return loginProviderRepository.saveAndFlush(row);
     }
@@ -131,7 +130,7 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
     private Map<String, @Nullable Object> signInRows() {
         return jdbc.queryForMap("""
                 SELECT (SELECT count(*) FROM account) AS accounts, (SELECT count(*) FROM identity) AS identities,
-                       (SELECT count(*) FROM identity_provider) AS providers, (SELECT count(*) FROM auth_event) AS events,
+                       (SELECT count(*) FROM integration_server) AS providers, (SELECT count(*) FROM auth_event) AS events,
                        (SELECT count(*) FROM issued_jwt) AS sessions,
                        (SELECT count(*) FROM client_sign_in_handoff) AS handoffs,
                        (SELECT count(*) FROM client_session) AS clients
@@ -1175,7 +1174,7 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
                         exception ->
                                 assertThat(exception.getError().getErrorCode()).isEqualTo("invalid_issuer"));
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM identity_provider WHERE type='OIDC' AND server_url=?",
+                        "SELECT count(*) FROM integration_server WHERE type='OIDC' AND server_url=?",
                         Long.class,
                         "https://school-stale.example"))
                 .isZero();
@@ -1371,9 +1370,9 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
         provider.setRegistrationId(registrationId);
         provider.setType(type);
         provider.setDisplayName(registrationId);
-        // A baseUrl unique per registrationId keeps both uq_login_provider_type_base_url and the
-        // git_provider (type, server_url) key collision-free across the tests in this class.
-        provider.setBaseUrl("https://" + registrationId + ".example");
+        provider.setBaseUrl(
+                registrationId.equals("figma") ? "https://www.figma.com" : "https://" + registrationId + ".example");
+        provider.setServerId(providers.resolveProviderId(provider.getType().name(), provider.getBaseUrl()));
         provider.setClientId("test-client-id");
         provider.replaceClientSecret("test-client-secret", systemSecrets);
         provider.setScopes("read:user");

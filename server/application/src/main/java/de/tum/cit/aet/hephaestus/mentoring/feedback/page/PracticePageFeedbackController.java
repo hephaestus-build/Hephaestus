@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackQuotes;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.page.dto.PracticePageCardDTO;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.page.dto.PracticePageFeedbackDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultReaders;
+import de.tum.cit.aet.hephaestus.reviews.check.CheckReaders;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -29,7 +29,7 @@ public class PracticePageFeedbackController {
 
     private final PracticePageFeedbackService feedback;
     private final FeedbackQuotes quotes;
-    private final ResultReaders readers;
+    private final CheckReaders readers;
     private final CurrentDeveloperLookup currentDeveloper;
 
     @RateLimited(RateLimit.WORK_READ)

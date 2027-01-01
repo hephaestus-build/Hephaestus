@@ -13,6 +13,7 @@ import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.auth.metrics.AuthMetrics;
 import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketLimit;
 import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketResolver;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.platform.web.RequestRoutes;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -248,7 +249,6 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("createWorkspace", "provider-call"),
                         Map.entry("getConnectionTokenState", "provider-call"),
                         Map.entry("getProductFeedbackDestinations", "provider-call"),
-                        Map.entry("getSlackScopes", "provider-call"),
                         Map.entry("createConnection", "provider-call"),
                         Map.entry("continueStartedSetup", "provider-call"),
                         Map.entry("getConnectionMembers", "provider-call"),
@@ -300,8 +300,6 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("repeatMyCheck", "review-request"),
                         Map.entry("savePracticeCase", "start-work"),
                         Map.entry("editPracticeCaseNote", "start-work"),
-                        Map.entry("setPracticeCaseExpected", "start-work"),
-                        Map.entry("clearPracticeCaseExpected", "start-work"),
                         Map.entry("planPracticeComparison", "start-work"),
                         Map.entry("startPracticeComparison", "start-work"),
                         Map.entry("submitInstanceProductFeedback", "start-work"),
@@ -443,6 +441,23 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
 
         assertThat(response.getStatus()).isEqualTo(503);
         verify(chain, never()).doFilter(any(), any());
+    }
+
+    @Test
+    void signInBudgetsAreSeparateForTheSameNetworkOnTwoHosts() throws Exception {
+        var limited = filter(props());
+        for (long id : List.of(1L, 2L)) {
+            new OrganizationContext(id, "school" + id + ".example.test", id == 1)
+                    .bind()
+                    .call(() -> {
+                        limited.doFilter(
+                                new MockHttpServletRequest("GET", "/api/public/usage"),
+                                new MockHttpServletResponse(),
+                                mock(FilterChain.class));
+                        return null;
+                    });
+        }
+        assertThat(store).containsOnlyKeys("org:1:public-usage:ip:127.0.0.1", "org:2:public-usage:ip:127.0.0.1");
     }
 
     @Test

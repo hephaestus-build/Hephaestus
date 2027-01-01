@@ -57,8 +57,8 @@ final class ErasureOrder {
             // After feedback_copy: the step then finds the writes that still hold a lane by the feedback itself.
             new Step(MENTOR, "feedback"),
             new Step(MENTOR, "feedback_decision_actor"),
-            new Step(MENTOR, "result_mark_created_actor"),
-            new Step(MENTOR, "result_mark_removed_actor"),
+            new Step(MENTOR, "check_mark_created_actor"),
+            new Step(MENTOR, "check_mark_removed_actor"),
             new Step(REVIEWS, "evidence_author"),
             new Step(MENTOR, "review"),
             new Step(MENTOR, "review_batch"),
@@ -73,12 +73,12 @@ final class ErasureOrder {
             // Keep the people of a review until the trial report and review items that identify them are erased.
             new Step(REVIEWS, "review_person"),
             // After review_item, whose rows tell whose words a result copied.
-            new Step(MENTOR, "result"),
+            new Step(MENTOR, "review_check"),
             // After result, whose step deletes the sightings: a problem goes when it has no sighting any more.
             new Step(MENTOR, "problem"),
             // After result: a result must not stand without its mark.
-            new Step(MENTOR, "result_mark"),
-            new Step(MENTOR, "migrated_result_text"),
+            new Step(MENTOR, "check_mark"),
+            new Step(MENTOR, "migrated_check_text"),
             // After every step that deletes the person's feedback.
             new Step(MENTOR, "feedback_copy_location"),
             new Step(WORKSPACES, "host_pairing"),
@@ -155,7 +155,6 @@ final class ErasureOrder {
             new Step(MENTOR, "feedback_plan"),
             new Step(MENTOR, "send_intent"),
             new Step(MENTOR, "item_news"),
-            new Step(MENTOR, "feedback_plan_advice"),
             new Step(MENTOR, "person_quiet"),
             new Step(MENTOR, "send_pass"),
             new Step(MENTOR, "session_item_read"),

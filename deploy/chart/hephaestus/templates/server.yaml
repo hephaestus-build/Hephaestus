@@ -1,5 +1,4 @@
 {{- include "hephaestus.databaseSecretCheck" . }}
-{{- include "hephaestus.renamedKeyCheck" . }}
 {{- $name := include "hephaestus.name" (dict "root" . "component" "server") }}
 {{- $config := .Values.config }}
 {{- $journal := include "hephaestus.privacyJournal.storage" . | fromJson }}

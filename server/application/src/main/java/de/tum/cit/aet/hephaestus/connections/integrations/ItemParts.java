@@ -7,25 +7,54 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.springframework.modulith.NamedInterface;
 
 /** Native queries apply the access condition before paging. Discovery returns addresses, never snippets. */
-@org.springframework.modulith.NamedInterface(name = "integrations", propagate = false)
 public interface ItemParts<A extends AccessParameters> {
+    /** Bound by Connections. No request can choose a reader, provider or workspace. */
+    @NamedInterface(name = "integrations", propagate = false)
+    sealed interface Authorized permits PartReads {
+        long workspaceId();
+
+        long connectionId();
+
+        long accountId();
+
+        String provider();
+
+        Map<String, Kind> kinds();
+
+        Candidates find(Find find);
+
+        Candidates search(Search search);
+
+        Candidates follow(Follow follow);
+
+        Optional<String> visibility(Address address);
+
+        Answer open(Address address);
+    }
+
+    @NamedInterface(name = "integrations", propagate = false)
     record Kind(Set<String> parts, Set<String> relations) {
         public Kind {
             parts = Set.copyOf(parts);
             relations = Set.copyOf(relations);
-            if (parts.isEmpty() || parts.stream().anyMatch(String::isBlank)
+            if (parts.isEmpty()
+                    || parts.stream().anyMatch(String::isBlank)
                     || relations.stream().anyMatch(String::isBlank)) throw new IllegalArgumentException();
         }
     }
 
     /** The member names an independently readable file, thread or other native unit. */
+    @NamedInterface(name = "integrations", propagate = false)
     record Address(String kind, String item, String part, Optional<String> member, Optional<String> version) {
         public Address {
-            if (kind.isBlank() || item.isBlank() || part.isBlank()
-                    || member.filter(String::isBlank).isPresent() || version.filter(String::isBlank).isPresent())
-                throw new IllegalArgumentException();
+            if (kind.isBlank()
+                    || item.isBlank()
+                    || part.isBlank()
+                    || member.filter(String::isBlank).isPresent()
+                    || version.filter(String::isBlank).isPresent()) throw new IllegalArgumentException();
         }
 
         public Address at(String revision) {
@@ -33,6 +62,7 @@ public interface ItemParts<A extends AccessParameters> {
         }
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     record Page(int offset, int limit) {
         public Page {
             if (offset < 0 || limit < 1 || limit > 100 || offset > Integer.MAX_VALUE - limit)
@@ -40,33 +70,45 @@ public interface ItemParts<A extends AccessParameters> {
         }
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     sealed interface Query permits Find, Search, Follow {
         Page page();
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     record Find(String kind, String filter, Page page) implements Query {}
 
+    @NamedInterface(name = "integrations", propagate = false)
     record Search(Address root, String text, Page page) implements Query {
         public Search {
             if (text.isBlank() || text.length() > 1024) throw new IllegalArgumentException();
         }
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     record Follow(Address root, String relation, boolean incoming, Page page) implements Query {}
 
+    @NamedInterface(name = "integrations", propagate = false)
     enum Gap implements Answer {
-        UNAVAILABLE, REFUSED, TOO_LARGE, UNSUPPORTED, INCOMPLETE
+        UNAVAILABLE,
+        REFUSED,
+        TOO_LARGE,
+        UNSUPPORTED,
+        INCOMPLETE
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     record Candidates(List<Address> items, Optional<Gap> gap) {
         public Candidates {
             items = List.copyOf(items);
         }
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     sealed interface Answer permits Content, Gap {}
 
     /** Use a content digest for mutable data with no native version. Include all authors of the visible projection. */
+    @NamedInterface(name = "integrations", propagate = false)
     record Content(ItemContent value, Set<PersonIdentity> writers, Optional<Gap> gap) implements Answer {
         public Content {
             writers = Set.copyOf(writers);

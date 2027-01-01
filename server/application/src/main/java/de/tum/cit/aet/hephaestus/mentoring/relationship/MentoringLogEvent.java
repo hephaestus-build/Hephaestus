@@ -6,14 +6,14 @@ package de.tum.cit.aet.hephaestus.mentoring.relationship;
  */
 public enum MentoringLogEvent {
     OPERATION_FAILED("mentoring.operation.failed", "A mentoring operation failed"),
-    MENTOR_TURN_DECIDED("mentoring.mentor_turn.decided", "A turn of a Mentor ended"),
-    MENTOR_TURN_FAILED("mentoring.mentor_turn.failed", "A turn of a Mentor failed"),
-    MENTOR_TURN_LIMITED("mentoring.mentor_turn.limited", "A turn of a Mentor used all its steps"),
-    WORK_TURN_DECIDED("mentoring.work_turn.decided", "A turn of a work session ended"),
-    WORK_TURN_FAILED("mentoring.work_turn.failed", "A turn of a work session failed"),
-    WORK_TURN_LIMITED("mentoring.work_turn.limited", "A turn of a work session used all its steps"),
+    PERSONAL_TURN_DECIDED("mentoring.mentor_turn.decided", "A turn of a Mentor ended"),
+    PERSONAL_TURN_FAILED("mentoring.mentor_turn.failed", "A turn of a Mentor failed"),
+    PERSONAL_TURN_LIMITED("mentoring.mentor_turn.limited", "A turn of a Mentor used all its steps"),
+    SHARED_TURN_DECIDED("mentoring.work_turn.decided", "A turn of a shared session ended"),
+    SHARED_TURN_FAILED("mentoring.work_turn.failed", "A turn of a shared session failed"),
+    SHARED_TURN_LIMITED("mentoring.work_turn.limited", "A turn of a shared session used all its steps"),
     BOARD_FEEDBACK_OVERDUE(
-            "mentoring.board_feedback.overdue", "Board feedback ended without a decision of the work session");
+            "mentoring.board_feedback.overdue", "Board feedback ended without a decision of the shared session");
 
     private final String eventName;
     private final String message;

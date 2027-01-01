@@ -64,11 +64,11 @@ class BoardFeedbackReadsAdapter implements BoardFeedbackReads {
                                     row.getCreatedAt(),
                                     rested.stream()
                                             .filter(BoardFeedbackRepository.Rested::cited)
-                                            .map(BoardFeedbackRepository.Rested::resultId)
+                                            .map(BoardFeedbackRepository.Rested::checkId)
                                             .filter(Objects::nonNull)
                                             .toList(),
                                     rested.stream()
-                                            .map(BoardFeedbackRepository.Rested::resultId)
+                                            .map(BoardFeedbackRepository.Rested::checkId)
                                             .filter(Objects::nonNull)
                                             .toList())));
         }

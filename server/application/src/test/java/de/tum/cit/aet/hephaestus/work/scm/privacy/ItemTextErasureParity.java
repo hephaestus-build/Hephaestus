@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture;
+import de.tum.cit.aet.hephaestus.platform.persistence.PracticeDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import java.sql.Connection;
@@ -45,7 +45,7 @@ public abstract class ItemTextErasureParity {
 
     @BeforeEach
     void seedTheWorkOfOnePerson() throws Exception {
-        database = PracticeMigrationFixture.migratedDatabase("prod");
+        database = PracticeDatabase.withHistory("prod");
         try (var connection = connect()) {
             var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
             jdbc.execute("SET session_replication_role = 'replica'");

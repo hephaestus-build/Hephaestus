@@ -8,7 +8,7 @@ import {
 	fixture,
 	numbered,
 	place,
-	problem,
+	finding,
 	verdicts,
 } from "./bundled-workflow-fixture.ts";
 
@@ -28,10 +28,10 @@ const records = {
 void test("the captured file paths stay with their own commits through assessment", async () => {
 	for (const { answer, expected } of [
 		{ answer: { says: "COHESIVE", evidence: [place] }, expected: "MET" },
-		{ answer: { says: "MIXED", problem }, expected: "NOT_MET" },
+		{ answer: { says: "MIXED", finding }, expected: "NOT_MET" },
 		{ answer: { says: "UNSURE", ...doubt }, expected: "COULD_NOT_DETERMINE" },
 	] as const) {
-		const { result } = await run({
+		const { reviewCheck } = await run({
 			records,
 			reply(options) {
 				const shape = z.object({ files: z.array(z.object({ path: z.string() })) });
@@ -42,11 +42,11 @@ void test("the captured file paths stay with their own commits through assessmen
 				return verdicts(options, answer);
 			},
 		});
-		assert.equal(result.outcome, expected);
-		if (result.outcome === "NOT_MET") {
-			assert.equal(result.problems.length, 2);
+		assert.equal(reviewCheck.outcome, expected);
+		if (reviewCheck.outcome === "NOT_MET") {
+			assert.equal(reviewCheck.findings.length, 2);
 		}
 	}
 	const empty = await run({ records: { "commits.json": { commits: [] } } });
-	assert.equal(empty.result.outcome, "DOES_NOT_APPLY");
+	assert.equal(empty.reviewCheck.outcome, "DOES_NOT_APPLY");
 });

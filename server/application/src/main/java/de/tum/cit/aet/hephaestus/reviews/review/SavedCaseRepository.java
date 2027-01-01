@@ -30,9 +30,7 @@ interface SavedCaseRepository extends Repository<CalibrationCapture, UUID> {
 
     record Details(
             @Nullable String note,
-            @Nullable Instant noteEditedAt,
-            @Nullable String expectedOutcome,
-            @Nullable Instant expectedAt) {}
+            @Nullable Instant noteEditedAt) {}
 
     /** A capture with the owner's annotations. */
     record ListedRow(
@@ -46,11 +44,9 @@ interface SavedCaseRepository extends Repository<CalibrationCapture, UUID> {
             String digest,
             String dependencies,
             @Nullable String note,
-            @Nullable Instant noteEditedAt,
-            @Nullable String expectedOutcome,
-            @Nullable Instant expectedAt) {
+            @Nullable Instant noteEditedAt) {
         Details details() {
-            return new Details(note, noteEditedAt, expectedOutcome, expectedAt);
+            return new Details(note, noteEditedAt);
         }
 
         CaptureRow capture() {
@@ -86,20 +82,6 @@ interface SavedCaseRepository extends Repository<CalibrationCapture, UUID> {
             @Param("note") @Nullable String note);
 
     @Modifying
-    @NativeQuery("""
-            UPDATE calibration_capture
-            SET expected_outcome=CAST(:outcome AS varchar),
-                expected_at=CASE WHEN CAST(:outcome AS varchar) IS NOT NULL THEN clock_timestamp() END
-            WHERE workspace_id=:workspaceId AND account_id=:accountId AND id=:id
-              AND expected_outcome IS DISTINCT FROM CAST(:outcome AS varchar)
-            """)
-    int updateExpected(
-            @Param("workspaceId") long workspaceId,
-            @Param("accountId") long accountId,
-            @Param("id") UUID id,
-            @Param("outcome") @Nullable String outcome);
-
-    @Modifying
     @NativeQuery(
             "UPDATE calibration_capture SET runtime_case=CAST(:data AS jsonb) WHERE workspace_id=:workspaceId AND account_id=:accountId AND id=:id AND runtime_case IS NULL")
     int attach(long workspaceId, long accountId, UUID id, String data);
@@ -108,15 +90,7 @@ interface SavedCaseRepository extends Repository<CalibrationCapture, UUID> {
             "SELECT CAST(runtime_case AS text) FROM calibration_capture WHERE workspace_id=:workspaceId AND account_id=:accountId AND id=:id")
     Optional<String> material(long workspaceId, long accountId, UUID id);
 
-    @NativeQuery(
-            "SELECT expected_outcome FROM calibration_capture WHERE workspace_id=:workspaceId AND account_id=:accountId AND id=:id AND expected_at=:at")
-    Optional<String> expected(long workspaceId, long accountId, UUID id, Instant at);
-
-    @NativeQuery(
-            "SELECT expected_outcome FROM calibration_capture WHERE workspace_id=:workspaceId AND account_id=:accountId AND id=:id")
-    Optional<String> currentExpected(long workspaceId, long accountId, UUID id);
-
-    String DETAILS = " c.note,c.note_edited_at,c.expected_outcome,c.expected_at ";
+    String DETAILS = " c.note,c.note_edited_at ";
 
     @NativeQuery("SELECT" + DETAILS + """
             FROM calibration_capture c
@@ -201,7 +175,7 @@ interface SavedCaseRepository extends Repository<CalibrationCapture, UUID> {
     boolean existsSession(
             @Param("workspaceId") long workspaceId, @Param("accountId") long accountId, @Param("id") UUID id);
 
-    /** This projection is also the execution boundary. It never selects the note or expected answer. */
+    /** This projection is also the execution boundary. It never selects the note. */
     @NativeQuery("SELECT" + CAPTURE + """
             FROM calibration_capture c
             WHERE c.workspace_id=:workspaceId AND c.account_id=:accountId AND c.id=:id

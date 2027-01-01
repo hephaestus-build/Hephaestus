@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.evidence.pin;
 
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceSections;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -51,17 +52,6 @@ record EvidenceQuery(
                         || path.equals(file.path("oldPath").asString("")));
     }
 
-    static final Set<String> SCOPES = Set.of(
-            "record",
-            "discussion",
-            "decisions",
-            "issues",
-            "commits",
-            "change",
-            "repository",
-            "tests",
-            "document",
-            "answer");
 
     static EvidenceQuery parse(JsonNode query, String binding) {
         String op = text(query, "op");
@@ -72,7 +62,7 @@ record EvidenceQuery(
             case "list", "references", "range" -> "repository";
             default -> throw invalid();
         };
-        if (!SCOPES.contains(scope)) throw invalid();
+        if (!SourceSections.validName(scope)) throw invalid();
         var fields = switch (op) {
             case "source" -> Set.of("op", "scope", "cursor");
             case "list" -> Set.of("op", "root", "glob", "cursor");

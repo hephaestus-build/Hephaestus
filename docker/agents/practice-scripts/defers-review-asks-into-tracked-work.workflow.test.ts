@@ -29,7 +29,7 @@ const records = {
 };
 
 void test("the judgment has review requests, later decisions and linked issue context", async () => {
-	const { result } = await run({
+	const { reviewCheck } = await run({
 		diff: patch("Totals.swift", "let amount = 0"),
 		records,
 		reply(options) {
@@ -56,5 +56,5 @@ void test("the judgment has review requests, later decisions and linked issue co
 			return met;
 		},
 	});
-	assert.equal(result.outcome, "MET");
+	assert.equal(reviewCheck.outcome, "MET");
 });

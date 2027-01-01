@@ -1,3 +1,0 @@
-# debt: shrink-only
-# Mentoring classes whose SQL reads the database clock (SystemClockArchTest). Most are leases or deadlines of the
-# mentor runtime. Remove a line when its class binds the time from the Clock.

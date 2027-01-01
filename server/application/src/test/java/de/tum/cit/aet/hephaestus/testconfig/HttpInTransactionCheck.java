@@ -20,7 +20,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * answer ({@code docs/contributor/transactions.mdx}). Production counts the same requests in
  * {@code HttpRequestsInTransactions}; this check turns each one into a failure that names its caller.
  *
- * <p>It sees every client that Spring's injected builders build ({@code HttpClientConstructionArchTest}), on the thread
+ * <p>It sees every client that Spring's injected builders build ({@code OutboundEgressArchitectureTest}), on the thread
  * that starts the request. A transaction that the test itself opens with {@code @Transactional} is not the application's,
  * so a request inside it is not counted. The code it calls may still do the same in production; other tests cover it.
  * In tests, an {@code @Async} body runs on the caller's thread, inside the caller's transaction, where production runs it

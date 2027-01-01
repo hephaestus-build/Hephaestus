@@ -230,7 +230,7 @@ public class WorkspaceOrganizationMembershipAdapter implements ToolOrganizationR
     }
 
     @Override
-    public Set<Long> people(long providerId, long accountId) {
+    public Set<Long> people(long connectionId, long providerId, long accountId) {
         return organizationRepository
                 .findByNativeIdAndProviderId(accountId, providerId)
                 .map(organization -> grantedUsers(organization.getId()))

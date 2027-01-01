@@ -3,8 +3,8 @@ Connections RecordedConnections
 Mentoring FeedbackErasure
 Mentoring FeedbackState
 Mentoring OwnFeedbackRefDTO
-Mentoring ResultCommunicationRepository
-Mentoring ResultFeedback
+Mentoring CheckCommunicationRepository
+Mentoring CheckFeedback
 Mentoring ReviewBoundFeedbackDTO
 Mentoring ReviewCommand
 Mentoring ReviewFeedbackCountsDTO

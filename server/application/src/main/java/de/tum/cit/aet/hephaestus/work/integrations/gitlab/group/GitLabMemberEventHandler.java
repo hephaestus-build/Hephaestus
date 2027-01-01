@@ -109,10 +109,12 @@ public class GitLabMemberEventHandler extends GitLabEventHandling<GitLabMemberEv
             GitLabEventPreparation.ReportedMembership membership) {
         long providerId = route.providerId();
         boolean connectedGroup = membership.groupId() == route.groupId();
-        Group root = groups.find(providerId, route.groupId()).orElse(null);
+        Group root =
+                groups.find(grant.connectionId(), providerId, route.groupId()).orElse(null);
         Group group = connectedGroup
                 ? root
-                : groups.find(providerId, membership.groupId()).orElse(null);
+                : groups.find(grant.connectionId(), providerId, membership.groupId())
+                        .orElse(null);
         if (root == null || group == null) {
             log.debug("Skipped member event: reason=groupNotStored, groupId={}", membership.groupId());
             return;

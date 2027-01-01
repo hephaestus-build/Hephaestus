@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.provider;
 
-import de.tum.cit.aet.hephaestus.platform.security.SecretBinding;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationContext;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationOwned;
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -9,6 +11,10 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.PostLoad;
+import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
@@ -20,22 +26,22 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 import org.jspecify.annotations.Nullable;
 
-/** Provider rows are instance-scoped; environment values seed missing rows without overwriting administrator edits. */
+/** A sign-in method has one server in its own organization. */
 @Entity
 @Table(
         name = "login_provider",
-        // One login OAuth app per instance: a (type, baseUrl) pair identifies a single SCM
-        // instance, so two
-        // rows for e.g. https://gitlab.lrz.de would mean two login buttons → split identities for
-        // one user.
-        uniqueConstraints =
-                @UniqueConstraint(
-                        name = "uq_login_provider_type_base_url",
-                        columnNames = {"type", "base_url"}))
+        uniqueConstraints = {
+            @UniqueConstraint(
+                    name = "uq_login_provider_registration",
+                    columnNames = {"organization_id", "registration_id"}),
+            @UniqueConstraint(
+                    name = "uq_login_provider_server",
+                    columnNames = {"organization_id", "server_id"})
+        })
 @Getter
 @Setter
 @NoArgsConstructor
-public class LoginProvider {
+public class LoginProvider extends OrganizationOwned {
 
     public enum ProviderType {
         GITHUB(Link.STANDARD, false, true),
@@ -110,7 +116,10 @@ public class LoginProvider {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "registration_id", nullable = false, unique = true, length = 64, updatable = false)
+    @Column(name = "server_id", nullable = false, updatable = false)
+    private long serverId;
+
+    @Column(name = "registration_id", nullable = false, length = 64, updatable = false)
     private String registrationId;
 
     @Enumerated(EnumType.STRING)
@@ -123,18 +132,44 @@ public class LoginProvider {
     @Column(name = "base_url", nullable = false, length = 512)
     private String baseUrl;
 
-    @Column(name = "client_id", nullable = false, length = 512)
-    private String clientId;
-
-    /** Sealed by {@link SystemSecrets}, bound to the registration id, which never changes. */
-    @Column(name = "client_secret", nullable = false, columnDefinition = "TEXT")
-    @Getter(AccessLevel.NONE)
+    @ManyToOne(optional = false, cascade = CascadeType.PERSIST)
+    @JoinColumn(name = "app_id", nullable = false, updatable = false)
     @Setter(AccessLevel.NONE)
-    private String sealedClientSecret;
+    private IntegrationApp app = new IntegrationApp();
 
-    /** Space-separated OAuth scopes. */
-    @Column(name = "scopes", nullable = false, length = 512)
-    private String scopes;
+    @PrePersist
+    void registerApp() {
+        var organization = OrganizationContext.current().orElseThrow();
+        if (app.getType() == null && app.getOrganizationId() == null) app.assign(organization.id(), null, serverId);
+        requireSignInApp(organization.id());
+    }
+
+    @PostLoad
+    void verifyApp() {
+        requireSignInApp(getOrganizationId());
+    }
+
+    private void requireSignInApp(long organizationId) {
+        if (!app.permits(organizationId, null, serverId, null, type, baseUrl)) {
+            throw new IllegalStateException("The app cannot sign in to this organization");
+        }
+    }
+
+    public String getClientId() {
+        return app.getClientId();
+    }
+
+    public void setClientId(String clientId) {
+        app.setClientId(clientId);
+    }
+
+    public String getScopes() {
+        return app.getScopes();
+    }
+
+    public void setScopes(String scopes) {
+        app.setScopes(scopes);
+    }
 
     @Column(name = "identifier_claim", length = 64)
     private @Nullable String identifierClaim;
@@ -173,32 +208,22 @@ public class LoginProvider {
         return String.join(
                 "|",
                 String.valueOf(id),
+                String.valueOf(serverId),
                 String.valueOf(type),
                 baseUrl,
-                clientId,
-                scopes,
+                app.getId().toString(),
+                String.valueOf(app.getVersion()),
+                getClientId(),
+                getScopes(),
                 displayName,
                 String.valueOf(updatedAt));
     }
 
     public String clientSecret(SystemSecrets secrets) {
-        return secrets.openText(sealedClientSecret, secretBinding());
+        return app.clientSecret(secrets);
     }
 
-    /** Seals {@code value} under the active system key, bound to this row. */
     public void replaceClientSecret(String value, SystemSecrets secrets) {
-        this.sealedClientSecret = secrets.sealText(value, secretBinding());
-    }
-
-    /** Seals the stored value again under the active system key; false when it already uses that key. */
-    public boolean resealWithActiveKey(SystemSecrets secrets) {
-        String sealed = sealedClientSecret;
-        if (secrets.isSealedWithActiveKey(sealed)) return false;
-        this.sealedClientSecret = secrets.sealText(secrets.openText(sealed, secretBinding()), secretBinding());
-        return true;
-    }
-
-    private SecretBinding secretBinding() {
-        return SecretBinding.of("login_provider.client_secret", registrationId);
+        app.replaceClientSecret(value, secrets);
     }
 }

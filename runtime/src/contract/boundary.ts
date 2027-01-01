@@ -13,7 +13,7 @@ import type {
 	Read,
 	Reason,
 	Ref,
-	Result,
+	ReviewCheck,
 } from "./review.ts";
 import type {
 	Delivery,
@@ -86,7 +86,7 @@ export type TurnEnd = "decided" | "failed" | "limited";
 /** Why nothing was decided about this news. No turn reads it again by itself. */
 export interface Unfinished {
 	reason: string;
-	/** The items whose news the turn read. A work session has one item, its own. */
+	/** The items whose news the turn read. A shared session has one item, its own. */
 	items: string[];
 }
 interface Usage {
@@ -158,7 +158,7 @@ export interface Java {
 				| "earlier"
 				| "diff"
 				| "case"
-				| "result"
+				| "check"
 				| "plan"
 				| "goal";
 			id: string;
@@ -195,9 +195,9 @@ export interface Java {
 	>;
 	// What the question of a turn is about, as it is when the turn starts.
 	about: Pair<{ owner: Durable; subject: Subject }, SubjectNow>;
-	// What Hephaestus observed in the work of the Mentor's person: a list, or one observation with the quotes
+	// What Hephaestus observed in the work of the Mentor's person: a list, or one check with the quotes
 	// that the person may open now. `found` is false for an id that this person cannot read and for a request that is refused.
-	results: Pair<
+	checks: Pair<
 		{
 			owner: Durable;
 			request: { op: "list"; since?: string; limit?: number } | { op: "one"; id: string };
@@ -245,7 +245,7 @@ export interface Java {
 		},
 		Delivery
 	>;
-	// What a work session can do on its item now, as the integrations declare it. What Java fills in itself is
+	// What a shared session can do on its item now, as the integrations declare it. What Java fills in itself is
 	// not an input here. `own` names the earlier actions of Hephaestus that the action can address.
 	offers: Pair<
 		{ owner: Durable },
@@ -258,7 +258,7 @@ export interface Java {
 			}[];
 		}
 	>;
-	// The comments that asked for a review and started none, without a decision of the work session. `offered`: Hephaestus
+	// The comments that asked for a review and started none, without a decision of the shared session. `offered`: Hephaestus
 	// may comment there now, and the request is not too old. `read`: the session has read all news of the item up to this
 	// number once it decided. It is missing when anything else waits for the session, such as other news or a message.
 	asked: Pair<
@@ -268,7 +268,7 @@ export interface Java {
 	// The decision about one of them. Java holds the text, which names the reason. Without `say` the plan keeps that the
 	// comment gets no answer.
 	answer: Pair<{ owner: Durable; id: string; say: boolean }, { recorded: true }>;
-	// Another look: a review of one revision with a question. The work session never runs it.
+	// Another look: a review of one revision with a question. The shared session never runs it.
 	// A refusal carries its reason in words for the model.
 	review: Pair<
 		{
@@ -304,7 +304,7 @@ export interface Java {
 	record: Pair<RunEvent | TextEnd, { position: number }>;
 	close: Pair<
 		Closure,
-		| { kind: "official"; closure: Exclude<Closure, { kind: "result" }> | Result }
+		| { kind: "official"; closure: Exclude<Closure, { kind: "check" }> | ReviewCheck }
 		| { kind: "trial"; report: Ref }
 	>;
 	edit: Pair<{ owner: Session; edit: Edit }, Saved>;

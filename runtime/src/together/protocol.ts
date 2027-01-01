@@ -2,7 +2,7 @@
 // database transaction under the item's lock. The functions change the item in place;
 // a caller that must keep the old state clones it first.
 
-/** What a piece of news touches: `revision`, `result:<problem>`, `thread:<id>`, `briefing:<person>`, `briefing` (about the item itself), `advice:<person>`, `entry:<key>`. */
+/** What a piece of news touches: `revision`, `problem:<problem>`, `thread:<id>`, `quiet:<person>`, `entry:<key>`. */
 export type Touch = string;
 /** `always`: it makes a text wrong or not allowed. `once`: it is one more voice. `never`: it is only known. */
 export type Stops = "always" | "once" | "never";
@@ -56,7 +56,7 @@ export interface Entry {
 	unsure?: true;
 	/** Why it is closed, or why the last try did not write it. */
 	reason?: string;
-	/** The kind of the reason, for a serious finding that the work session left out. */
+	/** The kind of the reason, for a serious finding that the shared session left out. */
 	because?: Because;
 }
 export interface Intent {
@@ -73,18 +73,10 @@ export interface Intent {
 	reason?: string;
 	receipt?: string;
 }
-export interface Advice {
-	mentor: string;
-	person: string;
-	kind: "nothing" | "consider" | "wait";
-	text?: string;
-	until?: string;
-	n: number;
-}
 export interface Item {
 	n: number;
 	revision: string;
-	/** A person has one Mentor in each workspace: `mentor:<workspace>/<person>`. */
+	/** A person has one Mentor in each workspace: `personal:<workspace>/<person>`. */
 	workspace: string;
 	/** The one session that writes on the work. */
 	writer: string;
@@ -93,7 +85,6 @@ export interface Item {
 	problems: Record<string, Problem>;
 	entries: Record<string, Entry>;
 	intents: Record<string, Intent>;
-	advice: Advice[];
 	/** The number at which a sender was last refused. One reading lets it pass news that stops once. */
 	pass: Record<string, number>;
 	/** The people who want quiet, and until when. No session learns the reason. Something serious still goes out. */
@@ -107,7 +98,6 @@ export interface Refusal {
 		| "stale"
 		| "held"
 		| "notYours"
-		| "notReleased"
 		| "unknown"
 		| "told"
 		| "quiet"
@@ -125,7 +115,7 @@ type Ok<T> = { ok: true; n: number } & T;
 export const entryKey = (problem: string, person: string, place: Place) =>
 	`${problem}|${person}|${place}`;
 export const mentorOf = (item: Pick<Item, "workspace">, person: string) =>
-	`mentor:${item.workspace}/${person}`;
+	`personal:${item.workspace}/${person}`;
 /** A tool account without a person has no Mentor, so nothing is planned for it in private. */
 const hasMentor = (person: string) => !person.startsWith("tool:");
 export function newItem(workspace: string, writer: string, revision: string): Item {
@@ -139,7 +129,6 @@ export function newItem(workspace: string, writer: string, revision: string): It
 		problems: {},
 		entries: {},
 		intents: {},
-		advice: [],
 		pass: {},
 		quiet: {},
 		gone: {},
@@ -168,14 +157,13 @@ export function arrive(item: Item, news: Omit<News, "n">) {
 }
 
 const touchesOf = (item: Item, covers: readonly string[], dependsOn: readonly Touch[]) => {
-	const touches = new Set<Touch>(["revision", "briefing", ...dependsOn]);
+	const touches = new Set<Touch>(["revision", ...dependsOn]);
 	for (const key of covers) {
 		const entry = item.entries[key];
 		if (entry) {
 			touches.add(`entry:${key}`);
-			touches.add(`result:${entry.problem}`);
-			touches.add(`briefing:${entry.person}`);
-			touches.add(`advice:${entry.person}`);
+			touches.add(`problem:${entry.problem}`);
+			touches.add(`quiet:${entry.person}`);
 		}
 	}
 	return touches;
@@ -245,14 +233,14 @@ const staysOnTheWork = (item: Pick<Item, "problems">, entry: Entry) =>
 function closeElsewhere(entry: Entry) {
 	entry.state = "closed";
 	entry.elsewhere = true;
-	entry.reason = entry.place === "work" ? "told in private" : "told on the work";
+	entry.reason = "told on the work";
 }
-/** One voice for one point: who takes an entry closes the same point in the other place. */
+/** A comment makes an unsolicited private reminder unnecessary. */
 function claim(item: Item, entry: Entry) {
 	const other = otherPlace(item, entry);
 	delete entry.elsewhere;
 	delete entry.reason;
-	if (other?.state === "planned" && !staysOnTheWork(item, other)) {
+	if (other?.state === "planned" && other.place === "private") {
 		closeElsewhere(other);
 	}
 }
@@ -263,10 +251,7 @@ function reopen(item: Item, entry: Entry) {
 	if (state !== "open") {
 		entry.state = "closed";
 		entry.reason = state;
-	} else if (
-		(other?.state === "saying" || other?.state === "said") &&
-		!staysOnTheWork(item, entry)
-	) {
+	} else if ((other?.state === "saying" || other?.state === "said") && entry.place === "private") {
 		closeElsewhere(entry);
 	} else {
 		entry.state = "planned";
@@ -353,7 +338,7 @@ export function reviewCompleted(
 			known.state = result.state;
 			known.version += 1;
 			known.revision = revision;
-			touches.push(`result:${known.id}`);
+			touches.push(`problem:${known.id}`);
 			changed(item, known);
 		}
 	}
@@ -386,25 +371,11 @@ export function resultChanged(
 	const n = arrive(item, {
 		id,
 		what: `result ${outcome}`,
-		touches: [`result:${problemId}`],
+		touches: [`problem:${problemId}`],
 		stops: "always",
 	});
 	changed(item, problem);
 	return n;
-}
-
-/**
- * A briefing changed or ended, or the person said "please don't". One about a person stops
- * what is written to that person. One about the item, with no person, stops every text on it.
- */
-export function briefingChanged(item: Item, id: string, by: string, person?: string) {
-	return arrive(item, {
-		id,
-		what: "briefing",
-		touches: [person === undefined ? "briefing" : `briefing:${person}`],
-		stops: "always",
-		by,
-	});
 }
 
 /**
@@ -430,7 +401,7 @@ export function quiet(item: Item, id: string, by: string, person: string, until?
 					until === undefined
 						? `${person} wants quiet no longer`
 						: `${person} wants quiet until ${until}`,
-				touches: [`briefing:${person}`],
+				touches: [`quiet:${person}`],
 				stops: "always",
 				by,
 			})
@@ -439,36 +410,6 @@ export function quiet(item: Item, id: string, by: string, person: string, until?
 /** What waits because its person wants quiet. Something serious does not wait. */
 export const waitsForQuiet = (item: Item, entry: Entry) =>
 	item.quiet[entry.person] !== undefined && item.problems[entry.problem]?.serious !== true;
-
-/**
- * What a Mentor adds after a review. It is read by everybody who reads the work session,
- * so it needs the person's release or sources that everybody on the work may open.
- */
-export function advise(
-	item: Item,
-	id: string,
-	advice: Omit<Advice, "n">,
-	released: boolean,
-): Ok<object> | Refusal {
-	if (advice.mentor !== mentorOf(item, advice.person)) {
-		return refuse(item, "notYours");
-	}
-	if (!released && advice.kind !== "nothing") {
-		return refuse(item, "notReleased");
-	}
-	if (item.arrived[id] === undefined) {
-		const n = arrive(item, {
-			id,
-			what: `advice ${advice.kind}`,
-			touches: [`advice:${advice.person}`],
-			stops: advice.kind === "nothing" ? "never" : "once",
-			by: advice.mentor,
-		});
-		item.advice = item.advice.filter((old) => old.mentor !== advice.mentor);
-		item.advice.push({ ...advice, n });
-	}
-	return { ok: true, n: item.n };
-}
 
 /** The writer of a place decides that a problem is not told there, and says why, also for a serious one. The problem stays in the person's record. */
 export function leave(
@@ -507,7 +448,7 @@ export function leave(
 }
 
 /**
- * The serious findings that a work session neither said nor left out. When it wants to end its turn
+ * The serious findings that a shared session neither said nor left out. When it wants to end its turn
  * with one, it is reminded first. The same finding in the same version has the same `key`, so it is
  * reminded once, also after a restart.
  */
@@ -911,7 +852,7 @@ function tell(item: Item, entry: Entry, kind: Intent["kind"], native: string, de
 			(news) =>
 				news.n > decidedAt &&
 				news.stops === "always" &&
-				news.touches.includes(`result:${entry.problem}`),
+				news.touches.includes(`problem:${entry.problem}`),
 		);
 	if (kind === "takeBack") {
 		entry.tookBack = true;
@@ -1057,7 +998,6 @@ export function ended(item: Item, session: string) {
 		}
 		delete entry.owes;
 	}
-	item.advice = item.advice.filter((advice) => advice.mentor !== session);
 	return arrive(item, {
 		id: `ended:${session}`,
 		what: "session ended",
@@ -1086,6 +1026,5 @@ export function picture(item: Item) {
 		),
 		said: entries.filter((entry) => entry.state === "said"),
 		closed: entries.filter((entry) => entry.state === "closed"),
-		advice: item.advice,
 	};
 }

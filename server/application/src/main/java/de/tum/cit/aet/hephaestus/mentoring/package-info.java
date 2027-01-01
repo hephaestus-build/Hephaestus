@@ -63,7 +63,7 @@
             "reviews::model",
             "reviews::problem",
             "reviews::profile",
-            "reviews::result",
+            "reviews::check",
             "reviews::review",
             "reviews::spi",
             "work::chat-item",

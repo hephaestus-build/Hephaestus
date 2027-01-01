@@ -54,8 +54,8 @@ class ListReviewsTool implements McpTool {
     private static final String INPUT_SCHEMA = """
             {"type": "object", "additionalProperties": false,
              "properties": {
-               "signal": {"type":"string","enum":["ATTEMPT","NO_RESULT","INCORRECT","MET","NOT_MET","DOES_NOT_APPLY","COULD_NOT_DETERMINE","ANSWERED","DISAGREE","NOT_APPLICABLE","ADDRESSED","UNHELPFUL","HELPFUL"],
-                          "description":"Match assigned practices on operational reviews. NO_RESULT means a stopped attempt without a result. INCORRECT means an active mark. Answer filters match only current answers open to admins."},
+               "signal": {"type":"string","enum":["ATTEMPT","NO_CHECK","INCORRECT","MET","NOT_MET","DOES_NOT_APPLY","COULD_NOT_DETERMINE","ANSWERED","DISAGREE","NOT_APPLICABLE","ADDRESSED","UNHELPFUL","HELPFUL"],
+                          "description":"Match assigned practices on operational reviews. NO_CHECK means a stopped attempt without a result. INCORRECT means an active mark. Answer filters match only current answers open to admins."},
                "practiceVersionId":{"type":"string","pattern":"^[1-9][0-9]*$","description":"The version assigned to the attempt. Implies signal ATTEMPT."},
                "daily":{"type":"boolean","description":"Count the same matches by UTC day of review creation. Implies ATTEMPT without a signal. Only days with matches appear."},
                "reviewId":{"type":"string","format":"uuid","description":"One review. Implies signal ATTEMPT for its result IDs."},
@@ -78,7 +78,7 @@ class ListReviewsTool implements McpTool {
              "properties": {"page": {"type": "integer"}, "hasMore": {"type": "boolean"},
                "days":{"type":"array","items":{"type":"object","description":"UTC day, distinct reviews, attempts, distinct new results and distinct matching feedback for answer filters."}},
                "reviews": {"type": "array", "items": {"type": "object",
-                 "description": "With a signal, one row per matching result and feedbackId, or per assignment without a result, with reviewId, practiceSlug, practiceVersionId, status, itemState and resultId when present. Otherwise one review with the fields of the page's list. results counts its outcomes. practiceCounts says how many of its practices have each status; get_review lists each practice. contentState HIDDEN: a board review, which counts no practices"}}}}
+                 "description": "With a signal, one row per matching result and feedbackId, or per assignment without a result, with reviewId, practiceSlug, practiceVersionId, status, itemState and checkId when present. Otherwise one review with the fields of the page's list. results counts its outcomes. practiceCounts says how many of its practices have each status; get_review lists each practice. contentState HIDDEN: a board review, which counts no practices"}}}}
             """;
 
     private final ReviewSummaryQueryService reviews;
@@ -104,8 +104,8 @@ class ListReviewsTool implements McpTool {
                         + " group or time to find the reviews you need instead of paging through all of them: for"
                         + " example status FAILED for failures, or queueState WAITING for what waits now. Then call"
                         + " get_review for each practice. To investigate weak reviews, set signal to DISAGREE,"
-                        + " UNHELPFUL, INCORRECT or NO_RESULT. Open feedbackId with get_review_feedback and resultId"
-                        + " with get_review_result. Use daily=true for counts with the same filters. Signal searches"
+                        + " UNHELPFUL, INCORRECT or NO_CHECK. Open feedbackId with get_review_feedback and checkId"
+                        + " with get_review_check. Use daily=true for counts with the same filters. Signal searches"
                         + " exclude trials and personal reviews. Attempts and daily counts include only work and evidence"
                         + " you can read. Narrow large searches with from and to."
                         + McpTools.OUTSIDE_TEXT,

@@ -44,14 +44,14 @@ public class SessionRecord {
         }
     }
 
-    /** {@code mentor:<workspace>/<account>} or {@code work:<item>}. */
+    /** {@code personal:<workspace>/<account>} or {@code shared:<item>}. */
     @Id
     @Column(columnDefinition = "text")
     private String address;
 
     private long workspaceId;
 
-    /** The person of a Mentor. A work session has none. */
+    /** The person of a Mentor. A shared session has none. */
     private @Nullable Long accountId;
 
     @Enumerated(EnumType.STRING)

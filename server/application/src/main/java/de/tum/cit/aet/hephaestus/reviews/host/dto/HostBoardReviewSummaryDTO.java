@@ -23,7 +23,7 @@ public record HostBoardReviewSummaryDTO(
                         + " from it any more. A host then stops reading it again.")
         boolean closed,
 
-        @Schema(description = "Absent while there is none. A closed review without it has only its observations.")
+        @Schema(description = "Absent while there is none. A closed review without it has only its checks.")
         @Nullable
         HostBoardFeedbackDTO feedback,
 
@@ -45,8 +45,8 @@ public record HostBoardReviewSummaryDTO(
             @NonNull String text,
             @NonNull Instant writtenAt,
 
-            @Schema(description = "The observations of the review that the feedback rests on, in its order.") @NonNull
-            List<UUID> observationIds) {
+            @Schema(description = "The checks of the review that the feedback rests on, in its order.") @NonNull
+            List<UUID> checkIds) {
         static HostBoardFeedbackDTO from(Written written) {
             return new HostBoardFeedbackDTO(written.id(), written.body(), written.writtenAt(), written.cited());
         }

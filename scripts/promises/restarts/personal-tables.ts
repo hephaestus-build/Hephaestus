@@ -39,7 +39,6 @@ export const WITHOUT_A_ROW: Reasons = {
 	"The runtime writes it for a result of a review or for a session of an item, and here it has neither.":
 		[
 			"feedback_plan",
-			"feedback_plan_advice",
 			"feedback_plan_ended_session",
 			"feedback_plan_problem",
 			"person_quiet",

@@ -37,7 +37,7 @@ public record ReviewDetailDTO(
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "When the review recorded its first observation. Null while it has none.")
+                description = "When the review recorded its first check. Null while it has none.")
         @Nullable
         Instant sealedAt,
 
@@ -64,9 +64,9 @@ public record ReviewDetailDTO(
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
                 description = "The review's outcome counts; null unless contentState is SHOWN, and for a"
-                        + " personal review, whose observations are private")
+                        + " personal review, whose checks are private")
         @Nullable
-        ReviewResultCountsDTO results,
+        ReviewCheckCountsDTO checks,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewFeedbackCountsDTO feedback,
 

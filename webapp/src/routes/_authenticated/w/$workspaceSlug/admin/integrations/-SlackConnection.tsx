@@ -51,7 +51,8 @@ export function SlackConnection({
 	const appWorks =
 		app.state === "connected" &&
 		app.problem === undefined &&
-		(app.scopeCheck.status !== "ready" || app.scopeCheck.missingScopes.length === 0) &&
+		(app.scopeCheck.status !== "ready" ||
+			(app.scopeCheck.accepted && app.scopeCheck.missingScopes.length === 0)) &&
 		app.scopeCheck.status !== "error";
 	const appCard = manageable && <WorkspaceSlackConnectionSettings {...app} />;
 

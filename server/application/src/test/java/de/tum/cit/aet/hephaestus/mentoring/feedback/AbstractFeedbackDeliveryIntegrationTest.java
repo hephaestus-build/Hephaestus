@@ -64,11 +64,11 @@ import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkChanged;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkChanged;
+import de.tum.cit.aet.hephaestus.reviews.spi.CheckMarkKind;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
@@ -136,7 +136,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
     private final Map<UUID, ActionAttempt> owners = new HashMap<>();
 
     protected UUID feedbackId;
-    protected Result supportingResult;
+    protected ReviewCheck supportingCheck;
     protected CommentTarget target;
     protected Provider provider;
     protected Sender sender;
@@ -149,7 +149,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
             return new FeedbackCheck(
                     call.getArgument(1),
                     !incorrect,
-                    incorrect ? FeedbackStopReason.RESULT_MARKED_INCORRECT : null,
+                    incorrect ? FeedbackStopReason.CHECK_MARKED_INCORRECT : null,
                     Instant.now(),
                     new FeedbackCheckFacts(0, 0, true, true, true, true, incorrect, true, true, false));
         });
@@ -172,7 +172,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
     }
 
     protected final void prepareDelivery() {
-        supportingResult = negativeResult();
+        supportingCheck = negativeCheck();
         feedbackId = FeedbackIds.onWork(workspace.getId(), reviewId, developerId);
         target = new CommentTarget(
                 new CommentTarget.Item(workspace.getId(), itemId, "scm.pull_request"),
@@ -292,8 +292,8 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
             return owner.fence().beginWrite(() -> EarlierFeedback.startWrite(context, ws, id, starting));
         });
         transactions.receipt(ws, id, owner, written.receipts());
-        var result = transactions.finish(ws, id, owner);
-        if (!(result instanceof ActionResult.Abandoned)) ActionTestSupport.record(context, owner, result);
+        var check = transactions.finish(ws, id, owner);
+        if (!(check instanceof ActionResult.Abandoned)) ActionTestSupport.record(context, owner, check);
     }
 
     private static CommentBatch batch(Feedback row, List<FeedbackCopy> planned) {
@@ -364,7 +364,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                 FeedbackState.READY,
                 null,
                 "Add a focused regression test.",
-                List.of(new FeedbackBasisInput(supportingResult.getId(), null, 0)),
+                List.of(new FeedbackBasisInput(supportingCheck.getId(), null, 0)),
                 planned,
                 Map.of(),
                 null);
@@ -377,7 +377,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                 UUID.randomUUID().toString(),
                 null);
         developerId = unclaimedMember(identity);
-        supportingResult = negativeResult();
+        supportingCheck = negativeCheck();
         feedbackId = FeedbackIds.onWork(workspace.getId(), reviewId, developerId);
         prepare(false);
         return identity;
@@ -446,41 +446,41 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                 .build());
     }
 
-    protected UUID mark(UUID resultId) {
+    protected UUID mark(UUID checkId) {
         UUID id = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO"
-                        + " result_mark(id,workspace_id,result_id,kind,reason,created_by_id,created_at)"
+                        + " check_mark(id,workspace_id,check_id,kind,reason,created_by_id,created_at)"
                         + " VALUES (?,?,?,'INCORRECT','Review the basis.',?,now())",
                 id,
                 workspace.getId(),
-                resultId,
+                checkId,
                 developerId);
         feedbackMarks.marked(
-                new ResultMarkChanged(id, workspace.getId(), resultId, ResultMarkKind.INCORRECT, false, Instant.now()));
+                new CheckMarkChanged(id, workspace.getId(), checkId, CheckMarkKind.INCORRECT, false, Instant.now()));
         return id;
     }
 
     protected void remove(UUID id) {
-        UUID resultId = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT result_id FROM result_mark WHERE id=? AND workspace_id=?", UUID.class, id, workspace.getId()));
+        UUID checkId = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT check_id FROM check_mark WHERE id=? AND workspace_id=?", UUID.class, id, workspace.getId()));
         jdbc.update(
-                "UPDATE result_mark SET removed_at=now(),removed_by_id=?,removal_reason='The basis"
+                "UPDATE check_mark SET removed_at=now(),removed_by_id=?,removal_reason='The basis"
                         + " is confirmed.' WHERE id=? AND workspace_id=?",
                 developerId,
                 id,
                 workspace.getId());
         feedbackMarks.marked(
-                new ResultMarkChanged(id, workspace.getId(), resultId, ResultMarkKind.INCORRECT, true, Instant.now()));
+                new CheckMarkChanged(id, workspace.getId(), checkId, CheckMarkKind.INCORRECT, true, Instant.now()));
     }
 
-    /** The summary and the second note rest on {@code other}. The first note rests on the supporting result. */
-    protected void prepareSeparateSupport(Result other) {
-        prepare(supportOf(List.of(other), List.of(supportingResult), List.of(other)), other);
+    /** The summary and the second note rest on {@code other}. The first note rests on the supporting check. */
+    protected void prepareSeparateSupport(ReviewCheck other) {
+        prepare(supportOf(List.of(other), List.of(supportingCheck), List.of(other)), other);
     }
 
     protected static FeedbackCompositionTrace supportOf(
-            List<Result> summary, List<Result> firstNote, List<Result> secondNote) {
+            List<ReviewCheck> summary, List<ReviewCheck> firstNote, List<ReviewCheck> secondNote) {
         return new FeedbackCompositionTrace(
                 List.of(
                         copySupport(FeedbackCopyKind.SUMMARY, 0, summary),
@@ -492,16 +492,16 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
     }
 
     private static FeedbackCompositionTrace.CopySupport copySupport(
-            FeedbackCopyKind kind, int position, List<Result> support) {
+            FeedbackCopyKind kind, int position, List<ReviewCheck> support) {
         return new FeedbackCompositionTrace.CopySupport(
                 kind,
                 position,
                 support.stream()
-                        .map(result -> new FeedbackCompositionTrace.Support(result.getId(), null))
+                        .map(check -> new FeedbackCompositionTrace.Support(check.getId(), null))
                         .toList());
     }
 
-    protected void prepare(FeedbackCompositionTrace trace, Result other) {
+    protected void prepare(FeedbackCompositionTrace trace, ReviewCheck other) {
         var base = draft(true);
         UUID second = FeedbackIds.copy(feedbackId, FeedbackCopyKind.LINE_NOTE, 2);
         var copies = new ArrayList<>(base.copies());
@@ -530,7 +530,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                         base.stopReason(),
                         base.body(),
                         List.of(
-                                new FeedbackBasisInput(supportingResult.getId(), null, 0),
+                                new FeedbackBasisInput(supportingCheck.getId(), null, 0),
                                 new FeedbackBasisInput(other.getId(), null, 1)),
                         copies,
                         base.checks(),
@@ -574,7 +574,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
     }
 
     /**
-     * Settles a claimed send as its attempt would, and records the result as the executor would. An exhausted send is
+     * Settles a claimed send as its attempt would, and records the check as the executor would. An exhausted send is
      * on its last attempt.
      */
     protected void finishSend(UUID id, ActionAttempt owner, boolean exhausted) {
@@ -684,7 +684,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
      * take the developer's account row and every identity lock at once. Problems are recorded, not thrown, because a
      * send swallows an exception from the provider.
      */
-    protected final class WriteObservation {
+    protected final class WriteCheck {
         final List<String> problems = new ArrayList<>();
         int calls;
         int identities;
@@ -732,10 +732,10 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
     }
 
     /** Observes the provider's next write. */
-    protected WriteObservation observeNextWrite() {
-        var observation = new WriteObservation();
-        provider.duringWrite = observation::observe;
-        return observation;
+    protected WriteCheck observeNextWrite() {
+        var check = new WriteCheck();
+        provider.duringWrite = check::observe;
+        return check;
     }
 
     protected enum Failure {

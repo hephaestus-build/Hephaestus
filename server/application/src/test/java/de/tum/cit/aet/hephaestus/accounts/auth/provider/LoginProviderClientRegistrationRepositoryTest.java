@@ -319,6 +319,27 @@ class LoginProviderClientRegistrationRepositoryTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldUseSeparateCloudAndEnterpriseEndpoints() {
+        var repo = mock(LoginProviderRepository.class);
+        var cloud = provider("cloud", LoginProvider.ProviderType.GITHUB, "https://github.com", "read:user");
+        var enterprise = provider("campus", LoginProvider.ProviderType.GITHUB, "https://git.example.test", "read:user");
+        when(repo.findByRegistrationId("campus")).thenReturn(Optional.of(enterprise));
+        when(repo.findByRegistrationId("cloud")).thenReturn(Optional.of(cloud));
+        var registrations = registrations(repo, AUTH);
+        var campus = registrations.findByRegistrationId("campus");
+        assertNotNull(campus);
+        assertThat(campus.getProviderDetails().getAuthorizationUri())
+                .isEqualTo("https://git.example.test/login/oauth/authorize");
+        assertThat(campus.getProviderDetails().getTokenUri())
+                .isEqualTo("https://git.example.test/login/oauth/access_token");
+        assertThat(campus.getProviderDetails().getUserInfoEndpoint().getUri())
+                .isEqualTo("https://git.example.test/api/v3/user");
+        var github = registrations.findByRegistrationId("cloud");
+        assertNotNull(github);
+        assertThat(github.getProviderDetails().getUserInfoEndpoint().getUri()).isEqualTo("https://api.github.com/user");
+    }
+
+    @Test
     void outlineIsPlainOauth2KeyedOnIdWithAuthInfoUserinfo() {
         LoginProviderRepository repo = mock(LoginProviderRepository.class);
         when(repo.findByRegistrationId("outline"))

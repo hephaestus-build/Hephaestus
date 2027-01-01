@@ -18,7 +18,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.FeedbackExportAdapter;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.testconfig.EmptyMentorHistory;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -126,15 +126,15 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
         erased = new PersonIdentity(Objects.requireNonNull(provider.getId()), "5622", null);
 
         var copying = modelFixtures.work(workspace, "export-pending-practice", "scm.pull_request", 56_221L);
-        var copyingResult = modelFixtures.result(copying, teammate, "Derived result");
-        // Admission records the people that a copying result's receipt names as the result's own copied identities.
-        modelFixtures.copied(copyingResult, new PersonCopyIdentity("GITLAB", provider.getServerUrl(), "5622", null));
-        derived = delivered(copyingResult, DERIVED, AT);
+        var copyingCheck = modelFixtures.check(copying, teammate, "Derived check");
+        // Admission records the people that a copying check's receipt names as the check's own copied identities.
+        modelFixtures.copied(copyingCheck, new PersonCopyIdentity("GITLAB", provider.getServerUrl(), "5622", null));
+        derived = delivered(copyingCheck, DERIVED, AT);
         copy(derived, PIECE);
         response(derived, RESPONSE, AT.plusSeconds(20));
 
         var unrelated = modelFixtures.work(workspace, "export-pending-own", "scm.pull_request", 56_222L);
-        own = delivered(modelFixtures.result(unrelated, teammate, "Own result"), OWN, AT.plusSeconds(1));
+        own = delivered(modelFixtures.check(unrelated, teammate, "Own check"), OWN, AT.plusSeconds(1));
         copy(own, "The teammate's own piece.");
         // A later time, so the export orders the two responses the same way in every run.
         response(own, "Done.", AT.plusSeconds(21));
@@ -470,28 +470,28 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
         return personData.get(request).request();
     }
 
-    private UUID delivered(Result result, String body, Instant deliveredAt) {
+    private UUID delivered(ReviewCheck check, String body, Instant deliveredAt) {
         UUID id = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,"
                         + "created_at,delivered_at) VALUES (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'ON_WORK','DELIVERED',?,?,?)",
                 id,
-                result.getWorkspaceId(),
-                result.getReviewId(),
-                result.getItemId(),
-                result.getItemId(),
-                result.getWorkspaceId(),
+                check.getWorkspaceId(),
+                check.getReviewId(),
+                check.getItemId(),
+                check.getItemId(),
+                check.getWorkspaceId(),
                 teammate,
                 body,
                 Timestamp.from(AT),
                 Timestamp.from(deliveredAt));
         jdbc.update(
-                "INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+                "INSERT INTO text_source(id,workspace_id,feedback_id,check_id,person_account_id,ordinal)"
                         + " VALUES(?,?,?,?,?,0)",
                 UUID.randomUUID(),
-                result.getWorkspaceId(),
+                check.getWorkspaceId(),
                 id,
-                result.getId(),
+                check.getId(),
                 teammate);
         return id;
     }

@@ -7,9 +7,13 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -35,13 +39,17 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    private Workspace workspace;
     private IdentityProvider provider;
     private long providerId;
     private long person;
     private long other;
 
     @BeforeEach
-    void storeTheWorkOfTwoPeople() {
+    void storeTheWorkOfTwoPeople(
+            @Autowired WorkspaceRepository workspaces, @Autowired ConnectionRepository connections) {
+        workspace = WorkspaceTestFixtures.persistGitLabWorkspace(
+                workspaces, connections, WorkspaceTestFixtures.gitLabPatWorkspace("privacy"), SERVER);
         provider = providers
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, SERVER)
                 .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, SERVER)));
@@ -105,11 +113,13 @@ class GitLabPersonDataIntegrationTest extends BaseIntegrationTest {
         long discussion = id();
         String path = "group-" + group;
         jdbc.update(
-                "INSERT INTO gitlab.\"group\" (id, native_id, provider_id, full_path) VALUES (?, ?, ?, ?)",
+                "INSERT INTO gitlab.\"group\" (id, native_id, provider_id, full_path, workspace_id, connection_id) VALUES (?, ?, ?, ?, ?, ?)",
                 group,
                 nativeId(),
                 providerId,
-                path);
+                path,
+                workspace.getId(),
+                WorkspaceTestFixtures.connectionOf(workspace));
         jdbc.update("INSERT INTO gitlab.group_member (group_id, user_id, origin) VALUES (?, ?, 'DIRECT')", group, user);
         jdbc.update("""
                 INSERT INTO gitlab.project (id, native_id, provider_id, group_id, path_with_namespace, archived)

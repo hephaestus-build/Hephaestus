@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLivePracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeStage;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewProgressDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewResultCountsDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCheckCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewStage;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewUsageDTO;
@@ -91,16 +91,16 @@ class ReviewsContractTest {
             if (!summary.get("contentState").asString().equals("SHOWN")) {
                 // A read that does not show the content sends no practice and no count of outcomes, never zeros.
                 if (!summary.get("practices").isEmpty()
-                        || !summary.get("results").isNull())
+                        || !summary.get("checks").isNull())
                     impossible.add(review.getKey() + ": a review whose content is not shown has outcomes");
                 continue;
             }
             if (!summary.get("audience").asString().equals("PERSONAL"))
                 impossible.add(review.getKey() + ": expected a personal review");
-            if (summary.get("practices").isEmpty() || !summary.get("results").isNull())
+            if (summary.get("practices").isEmpty() || !summary.get("checks").isNull())
                 impossible.add(review.getKey() + ": a personal review keeps its practices and leaves out counts");
             for (var practice : summary.get("practices"))
-                if (!practice.get("results").isNull())
+                if (!practice.get("checks").isNull())
                     impossible.add(review.getKey() + ": a personal review leaves out practice outcomes");
         }
         assertThat(impossible).isEmpty();
@@ -155,13 +155,13 @@ class ReviewsContractTest {
                 ReviewOrigin.REQUEST,
                 status,
                 ReviewVersionKind.SUBMITTED_VERSION,
-                List.of(practice("flows-name-their-goal", new ReviewResultCountsDTO(1, 0, 0, 0))),
+                List.of(practice("flows-name-their-goal", new ReviewCheckCountsDTO(1, 0, 0, 0))),
                 ReviewAudience.BOARD);
     }
 
     /**
      * A board request that the workspace's rule did not permit: it ends cancelled with that reason, with its practice withheld,
-     * no observation and no usage.
+     * no check and no usage.
      */
     private static ReviewCase refusedReview() {
         var refused = boardReview("bbbb0000-0000-4000-8000-000000000024", ReviewStatus.CANCELLED);
@@ -173,7 +173,7 @@ class ReviewsContractTest {
                 1,
                 ReviewPracticeStage.WITHHELD,
                 ReviewStopReason.BOARD_REVIEWS_OFF.name(),
-                new ReviewResultCountsDTO(0, 0, 0, 0)));
+                new ReviewCheckCountsDTO(0, 0, 0, 0)));
         var summary = new ReviewSummaryDTO(
                 s.id(),
                 s.contentState(),
@@ -184,7 +184,7 @@ class ReviewsContractTest {
                 ReviewStatus.CANCELLED,
                 s.createdAt(),
                 s.completedAt(),
-                // No observation, so no seal.
+                // No check, so no seal.
                 null,
                 s.startedBy(),
                 s.batchId(),
@@ -309,7 +309,7 @@ class ReviewsContractTest {
                 status,
                 CREATED,
                 CREATED.plusSeconds(1_200),
-                // The first observation.
+                // The first check.
                 CREATED.plusSeconds(600),
                 null,
                 null,
@@ -348,7 +348,7 @@ class ReviewsContractTest {
                 summary.orderedAt(),
                 summary.stopReason(),
                 summary.practices(),
-                summary.results(),
+                summary.checks(),
                 summary.feedback(),
                 summary.feedbackAfterReview(),
                 summary.jobCount(),
@@ -384,24 +384,24 @@ class ReviewsContractTest {
                         .toList());
     }
 
-    private static ReviewPracticeDTO practice(String slug, @Nullable ReviewResultCountsDTO results) {
+    private static ReviewPracticeDTO practice(String slug, @Nullable ReviewCheckCountsDTO results) {
         return new ReviewPracticeDTO(slug, slug, "1", 1, ReviewPracticeStage.DONE, null, results);
     }
 
     /** The outcomes of a review, the sum of its practices' outcomes; null where a personal review leaves them out. */
-    private static @Nullable ReviewResultCountsDTO total(List<ReviewPracticeDTO> practices) {
+    private static @Nullable ReviewCheckCountsDTO total(List<ReviewPracticeDTO> practices) {
         int met = 0;
         int notMet = 0;
         int doesNotApply = 0;
         int couldNotDetermine = 0;
         for (var practice : practices) {
-            var results = practice.results();
+            var results = practice.checks();
             if (results == null) return null;
             met += results.met();
             notMet += results.notMet();
             doesNotApply += results.doesNotApply();
             couldNotDetermine += results.couldNotDetermine();
         }
-        return new ReviewResultCountsDTO(met, notMet, doesNotApply, couldNotDetermine);
+        return new ReviewCheckCountsDTO(met, notMet, doesNotApply, couldNotDetermine);
     }
 }

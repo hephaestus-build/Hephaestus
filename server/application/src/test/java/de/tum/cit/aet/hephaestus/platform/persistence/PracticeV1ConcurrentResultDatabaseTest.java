@@ -19,8 +19,8 @@ class PracticeV1ConcurrentResultDatabaseTest {
     @ParameterizedTest
     @ValueSource(ints = {Connection.TRANSACTION_READ_COMMITTED, Connection.TRANSACTION_REPEATABLE_READ})
     void shouldPreventConcurrentDeletionOfTheLastTwoProblems(int isolation) throws Exception {
-        var database = NativePracticeFixture.resultParent("prod");
-        PracticeMigrationFixture.execute(
+        var database = NativePracticeFixture.checkParent("prod");
+        PracticeDatabase.execute(
                 database,
                 "BEGIN; " + NativePracticeFixture.insertResult("NOT_MET", "NULL") + ";"
                         + NativePracticeFixture.insertProblem(
@@ -35,7 +35,7 @@ class PracticeV1ConcurrentResultDatabaseTest {
             first.setTransactionIsolation(isolation);
             try (var statement = first.createStatement()) {
                 statement.execute("SET LOCAL statement_timeout='5s'");
-                statement.execute("DELETE FROM sighting WHERE problem_id='00000000-0000-0000-0000-000000978031'");
+                statement.execute("DELETE FROM finding WHERE problem_id='00000000-0000-0000-0000-000000978031'");
             }
             var second = executor.submit(() -> {
                 try (var connection =
@@ -44,14 +44,14 @@ class PracticeV1ConcurrentResultDatabaseTest {
                     connection.setTransactionIsolation(isolation);
                     try (var statement = connection.createStatement()) {
                         statement.execute("SET LOCAL statement_timeout='5s'");
-                        try (var rows = statement.executeQuery("SELECT count(*) FROM sighting WHERE"
-                                + " result_id='00000000-0000-0000-0000-000000978021'")) {
+                        try (var rows = statement.executeQuery("SELECT count(*) FROM finding WHERE"
+                                + " check_id='00000000-0000-0000-0000-000000978021'")) {
                             assertThat(rows.next()).isTrue();
                             assertThat(rows.getInt(1)).isEqualTo(2);
                         }
                         secondSnapshot.countDown();
                         statement.execute(
-                                "DELETE FROM sighting WHERE problem_id='00000000-0000-0000-0000-000000978032'");
+                                "DELETE FROM finding WHERE problem_id='00000000-0000-0000-0000-000000978032'");
                         return commit(connection);
                     } catch (SQLException exception) {
                         connection.rollback();
@@ -65,9 +65,9 @@ class PracticeV1ConcurrentResultDatabaseTest {
             assertThat(outcomes).containsOnlyOnce("committed");
             assertThat(outcomes).containsAnyOf("23514", "40001");
         }
-        assertThat(PracticeMigrationFixture.column(
+        assertThat(PracticeDatabase.column(
                         database,
-                        "SELECT count(*)::text FROM sighting WHERE result_id='00000000-0000-0000-0000-000000978021'"))
+                        "SELECT count(*)::text FROM finding WHERE check_id='00000000-0000-0000-0000-000000978021'"))
                 .containsExactly("1");
     }
 

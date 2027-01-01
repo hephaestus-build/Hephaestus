@@ -56,7 +56,7 @@ void test("deleted means gone, and who is deleted does not come back", async (co
 	await reviewedBoard(place, editor, await boardReviews(base), board);
 	const kept = { goal: marker("goal"), question: marker("question") };
 	await colleague.json("PUT", "/user/ai-choice", { choice: "CLOUD" });
-	await colleague.json("POST", "/user/mentor-profile/goals", { words: kept.goal });
+	await colleague.json("POST", "/user/profile/goals", { words: kept.goal });
 	await colleague.json("POST", `${place}/conversation/turns`, {
 		requestId: randomUUID(),
 		text: kept.question,

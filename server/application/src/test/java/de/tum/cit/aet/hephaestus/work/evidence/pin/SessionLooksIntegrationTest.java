@@ -63,7 +63,7 @@ class SessionLooksIntegrationTest extends BaseIntegrationTest {
         for (long workspace : List.of(worked, other))
             transactions.executeWithoutResult(_ -> {
                 owners.ofWorkspaceJob(workspace);
-                jdbc.update("INSERT INTO session(address,workspace_id) VALUES (?,?)", "work:" + workspace, workspace);
+                jdbc.update("INSERT INTO session(address,workspace_id) VALUES (?,?)", "shared:" + workspace, workspace);
             });
     }
 

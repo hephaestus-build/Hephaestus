@@ -5,7 +5,7 @@ package de.tum.cit.aet.hephaestus.mentoring.spi;
  * request, {@code accountId} is the verified asker.
  *
  * <p>No local reader policy narrows an audience yet, so every {@code readerEpoch} is {@link #NO_READER_POLICY}: in the
- * app the one reader is the owner, whom the account generation covers, and in Slack a fresh provider observation proves
+ * app the one reader is the owner, whom the account generation covers, and in Slack a fresh provider check proves
  * the readers. A request that reads no grant-dependent item has {@code consentEpoch} {@link #NO_GRANT}; any other value
  * names the grant generation it was admitted under.
  */

@@ -41,7 +41,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 @Tag("unit")
 class SessionCallsTest {
-    private static final Binding WORK = new Binding(11, "session:work:5", 0, 1, "OPERATIONAL");
+    private static final Binding WORK = new Binding(11, "session:shared:5", 0, 1, "OPERATIONAL");
 
     private final JsonMapper json = new JsonMapper();
     private final TogetherCalls together = mock(TogetherCalls.class);
@@ -73,7 +73,7 @@ class SessionCallsTest {
 
     private ObjectNode call(String op) {
         return (ObjectNode) json.readTree("""
-                {"op":"%s","key":"one","request":{"session":"work:5"}}
+                {"op":"%s","key":"one","request":{"session":"shared:5"}}
                 """.formatted(op));
     }
 
@@ -81,10 +81,10 @@ class SessionCallsTest {
     void shouldActAsTheSessionThatTheDoorChecked() {
         when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Go(Set.of(DataHandlingTier.IN_HOUSE)));
         var answer = json.createObjectNode().put("ok", true);
-        when(together.call(eq(11L), eq("work:5"), eq("inbox"), eq("one"), any(), isNull()))
+        when(together.call(eq(11L), eq("shared:5"), eq("inbox"), eq("one"), any(), isNull()))
                 .thenReturn(answer);
         assertThat(work.invoke(WORK, "together", call("inbox"))).isEqualTo(answer);
-        when(together.opens(eq(11L), eq("work:5"), any(), any())).thenReturn(List.of(true, false));
+        when(together.opens(eq(11L), eq("shared:5"), any(), any())).thenReturn(List.of(true, false));
         assertThat(work.invoke(WORK, "opens", json.readTree("""
                         {"circle":{"item":"5"},"of":[{"item":"5"},{"people":["7"]}]}
                         """))
@@ -110,7 +110,7 @@ class SessionCallsTest {
     @Test
     void shouldNameTheModelOfTheSessionForATextOnly() {
         when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Go(Set.of(DataHandlingTier.IN_HOUSE)));
-        when(together.call(eq(11L), eq("work:5"), any(), eq("one"), any(), any()))
+        when(together.call(eq(11L), eq("shared:5"), any(), eq("one"), any(), any()))
                 .thenReturn(json.createObjectNode());
 
         work.invoke(WORK, "together", call("say"));
@@ -120,13 +120,13 @@ class SessionCallsTest {
         work.invoke(WORK, "together", call("say"));
         work.invoke(WORK, "together", call("inbox"));
 
-        verify(together).call(eq(11L), eq("work:5"), eq("say"), eq("one"), any(), isNull());
-        verify(together).call(eq(11L), eq("work:5"), eq("say"), eq("one"), any(), eq("writer-1"));
-        verify(together).call(eq(11L), eq("work:5"), eq("inbox"), eq("one"), any(), isNull());
+        verify(together).call(eq(11L), eq("shared:5"), eq("say"), eq("one"), any(), isNull());
+        verify(together).call(eq(11L), eq("shared:5"), eq("say"), eq("one"), any(), eq("writer-1"));
+        verify(together).call(eq(11L), eq("shared:5"), eq("inbox"), eq("one"), any(), isNull());
     }
 
     @ParameterizedTest
-    @CsvSource({"decided,WORK_TURN_DECIDED", "failed,WORK_TURN_FAILED", "limited,WORK_TURN_LIMITED"})
+    @CsvSource({"decided,SHARED_TURN_DECIDED", "failed,SHARED_TURN_FAILED", "limited,SHARED_TURN_LIMITED"})
     void shouldCountTheEndOfATurnAlsoForASessionThatMayNotGoOn(String end, String kind) {
         when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Ended(ServingAnswer.EndReason.SWITCHED_OFF));
 
@@ -148,7 +148,7 @@ class SessionCallsTest {
         work.invoke(WORK, "ended", json.readTree("""
                 {"end":"limited","unfinished":{"reason":"The turn took too long.","items":["5"]}}
                 """));
-        verify(together).unfinished(11, "work:5", "The turn took too long.", List.of("5"));
+        verify(together).unfinished(11, "shared:5", "The turn took too long.", List.of("5"));
     }
 
     @Test
@@ -202,7 +202,7 @@ class SessionCallsTest {
                 "cause":{"source":"person","id":"7","at":"2026-12-30T12:00:00Z","root":"message-1"}}
                 """);
         when(looks.request(
-                        eq(new AnotherLook.Look(11, 5, "work:5", "k", null, "Is the retry safe?", "message-1")), any()))
+                        eq(new AnotherLook.Look(11, 5, "shared:5", "k", null, "Is the retry safe?", "message-1")), any()))
                 .thenReturn(new AnotherLook.Answer.Refused("No practice reviews this item now."));
         assertThat(work.invoke(WORK, "review", look))
                 .isEqualTo(json.readTree("{\"refused\":\"No practice reviews this item now.\"}"));
@@ -219,7 +219,7 @@ class SessionCallsTest {
     @ValueSource(strings = {"read", "spoken", "removed"})
     void shouldTakeAnEndThatIsOwedAlsoWhenTheSessionMayNotGoOn(String end) {
         when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Ended(ServingAnswer.EndReason.SWITCHED_OFF));
-        when(together.call(eq(11L), eq("work:5"), eq(end), eq("one"), any(), isNull()))
+        when(together.call(eq(11L), eq("shared:5"), eq(end), eq("one"), any(), isNull()))
                 .thenReturn(json.createObjectNode());
         assertThat(work.invoke(WORK, "together", call(end)).isObject()).isTrue();
     }

@@ -1188,7 +1188,7 @@ void describe("ci-contract: release", () => {
 		assert.ok(gated !== -1, "tag-images must run the evidence verifier");
 		assert.ok(created > gated, "the draft must be created after the evidence gate");
 		assert.ok(uploaded > created, "release assets need a draft to upload to");
-		// The notes start at the release the upgrade test seeds from, in the released tree, and the
+		// The notes start at the previous version in the released tree. The
 		// signing job installs no dependency to render them.
 		const notes = job(source, "release-notes");
 		assert.match(notes, /ref: \$\{\{ needs\.release\.outputs\.sha \}\}/u);

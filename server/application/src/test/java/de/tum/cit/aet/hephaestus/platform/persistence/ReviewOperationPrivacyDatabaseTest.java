@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.mentoring.adapter.privacy.PersonBindings;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.privacy.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyLocations;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackResultErasure;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCheckErasure;
 import de.tum.cit.aet.hephaestus.mentoring.together.ErasedPlanWords;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
 import de.tum.cit.aet.hephaestus.reviews.spi.MigratedProofText;
@@ -35,7 +35,7 @@ import tools.jackson.databind.json.JsonMapper;
 class ReviewOperationPrivacyDatabaseTest {
     @Test
     void shouldExportOperationMetadataAndEraseOnlyTheSelectedActorsReferences() {
-        var database = NativePracticeFixture.resultParent("prod");
+        var database = NativePracticeFixture.checkParent("prod");
         var source = new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password());
         var jdbc = new JdbcTemplate(source);
         jdbc.execute("""
@@ -64,7 +64,7 @@ class ReviewOperationPrivacyDatabaseTest {
                         List.of(),
                         mock(BoardReviewRequesters.class),
                         mock(RecordedScmWork.class)),
-                mock(FeedbackResultErasure.class),
+                mock(FeedbackCheckErasure.class),
                 mock(MigratedProofText.class),
                 mock(RunningActions.class),
                 new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),
@@ -106,7 +106,7 @@ class ReviewOperationPrivacyDatabaseTest {
         jdbc.execute("""
             INSERT INTO review_person(workspace_id,review_id,account_id,role)
             VALUES(978001,'00000000-0000-0000-0000-000000978011',978003,'AUTHOR') ON CONFLICT DO NOTHING;
-            UPDATE review SET cause_source='SESSION',cause_id='work:5',question='Does the author handle this error?'
+            UPDATE review SET cause_source='SESSION',cause_id='shared:5',question='Does the author handle this error?'
             WHERE id='00000000-0000-0000-0000-000000978011';
             """);
         var reviews = stores.stream()

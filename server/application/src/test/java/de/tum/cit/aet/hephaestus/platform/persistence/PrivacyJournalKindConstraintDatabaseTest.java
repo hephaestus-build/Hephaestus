@@ -25,7 +25,7 @@ class PrivacyJournalKindConstraintDatabaseTest {
     void shouldAdmitExactlyTheJournalKindsOfThisRelease(String context) {
         var database = NativePracticeFixture.database(context);
 
-        String definition = Objects.requireNonNull(PracticeMigrationFixture.column(
+        String definition = Objects.requireNonNull(PracticeDatabase.column(
                         database,
                         "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'ck_privacy_journal_kind'")
                 .getFirst());
