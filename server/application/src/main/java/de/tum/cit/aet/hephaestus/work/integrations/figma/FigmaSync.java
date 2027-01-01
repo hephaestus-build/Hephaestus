@@ -18,7 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.figma.FigmaScopes;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemImports;
-import de.tum.cit.aet.hephaestus.work.api.ItemMentions;
+import de.tum.cit.aet.hephaestus.work.api.ItemText;
 import de.tum.cit.aet.hephaestus.work.integrations.figma.FigmaSelectionRepository.Selection;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Instant;
@@ -39,7 +39,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class FigmaSync implements FigmaScopes, IntegrationSync<File, List<File>> {
     private final FigmaSelectionRepository rows;
     private final ItemImports imports;
-    private final ItemMentions mentions;
+    private final ItemText itemText;
     private final FigmaRecovery recovery;
     private final TransactionTemplate transactions;
     static final String KIND = "figma.file";
@@ -133,7 +133,7 @@ class FigmaSync implements FigmaScopes, IntegrationSync<File, List<File>> {
         var result = rows.store(workspace, connection, item.itemId(), selection, file);
         if (result == Saved.STORED) {
             var self = new FigmaFileLink(file.key(), Optional.empty(), Optional.empty()).uri(file.editor());
-            mentions.stored(item, "metadata", file.version(), List.of(self), Map.of("name", file.name()));
+            itemText.stored(item, "metadata", file.version(), List.of(self), Map.of("name", file.name()));
         }
         return result;
     }

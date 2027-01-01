@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemImports;
-import de.tum.cit.aet.hephaestus.work.api.ItemMentions;
+import de.tum.cit.aet.hephaestus.work.api.ItemText;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection.MirrorState;
@@ -81,7 +81,7 @@ public class OutlineMirrorTransactions {
     private final ApplicationEventPublisher events;
     private final Outline access;
     private final ItemImports imports;
-    private final ItemMentions mentions;
+    private final ItemText itemText;
     private final ItemRelations relations;
     private final ConnectionLocks locks;
     private final SyncRunFence fence;
@@ -169,7 +169,7 @@ public class OutlineMirrorTransactions {
         var revision = saved.getOutlineRevision();
         if (item != null && slug != null && revision != null && !saved.isDeleted() && slug.matches("[a-zA-Z0-9_~-]+")) {
             var self = URI.create(grant.serverUrl()).resolve("/doc/" + slug);
-            mentions.stored(
+            itemText.stored(
                     new ItemRef(workspaceId, item, DocumentEvents.DOCUMENT, connectionId),
                     "body",
                     revision.toString(),
@@ -180,7 +180,7 @@ public class OutlineMirrorTransactions {
                             "text",
                             Objects.requireNonNullElse(saved.getBodyMarkdown(), "")));
         } else if (item != null) {
-            mentions.clear(new ItemRef(workspaceId, item, DocumentEvents.DOCUMENT, connectionId), "body");
+            itemText.clear(new ItemRef(workspaceId, item, DocumentEvents.DOCUMENT, connectionId), "body");
         }
         if (item != null) parents(workspaceId, connectionId, documentId);
         return OutlineDocumentSnapshot.of(saved);
@@ -323,7 +323,7 @@ public class OutlineMirrorTransactions {
                     if (live && written.isDeleted()) {
                         var item = written.getItemId();
                         if (item != null) {
-                            mentions.clear(
+                            itemText.clear(
                                     new ItemRef(workspaceId, item, DocumentEvents.DOCUMENT, connectionId), "body");
                             parents(workspaceId, connectionId, documentId);
                         }
