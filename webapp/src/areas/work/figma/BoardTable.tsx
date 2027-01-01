@@ -71,7 +71,7 @@ export function BoardTable({ state, itemLink, files }: BoardTableProps) {
 				</LoadingRegion>
 			)}
 			{files?.status === "error" && (
-				<QueryErrorAlert title="Couldn’t load files from Figma" {...files} />
+				<QueryErrorAlert title="Couldn’t load design files" {...files} />
 			)}
 			{files?.status === "ready" && files.refreshFailure && (
 				<QueryErrorAlert title="We could not refresh the files" {...files.refreshFailure} />
@@ -82,7 +82,7 @@ export function BoardTable({ state, itemLink, files }: BoardTableProps) {
 					title={files ? "No designs to show" : "No boards in this period"}
 					description={
 						files
-							? "Include a file in the Figma connection or send a selection from FigJam."
+							? "Include a file in the connection or send a selection from FigJam."
 							: "The boards that you submit from FigJam are here. Only you can see them."
 					}
 				/>

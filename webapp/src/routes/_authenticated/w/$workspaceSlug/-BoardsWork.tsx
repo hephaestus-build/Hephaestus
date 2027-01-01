@@ -22,13 +22,13 @@ import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/i
 import { nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
-import { FigmaAccess } from "./-FigmaAccess";
+import { byProvider } from "@/integrations/registry";
 import type { ToolWorkProps } from "./-ToolWork";
 import { useWorkConnections } from "./-use-work-connections";
 
 const SIZE = 20;
 
-export default function BoardsWork({ workspaceSlug, search, frame }: ToolWorkProps) {
+export default function BoardsWork({ tool, workspaceSlug, search, frame }: ToolWorkProps) {
 	const project = search.project?.[0];
 	const setSearch = useSearchPatch<WorkSearch>();
 	const today = new Date(useNow());
@@ -37,8 +37,10 @@ export default function BoardsWork({ workspaceSlug, search, frame }: ToolWorkPro
 	// The read takes no person, so an address that names one must not show the reader's boards as theirs.
 	const enabled = search.view === "yours" || search.person === undefined;
 
+	const provider = tool.toUpperCase();
+	const Access = byProvider.get(provider)?.memberAccess?.Panel;
 	const connections = useWorkConnections(workspaceSlug)?.filter(
-		(origin) => origin.provider === "FIGMA" && /^[1-9]\d*$/u.test(origin.sourceKey),
+		(origin) => origin.provider === provider && /^[1-9]\d*$/u.test(origin.sourceKey),
 	);
 	const [name, setName] = useState("");
 
@@ -138,8 +140,9 @@ export default function BoardsWork({ workspaceSlug, search, frame }: ToolWorkPro
 		list: (
 			<div className="space-y-4">
 				{includeFiles &&
+					Access &&
 					connections?.map((origin) => (
-						<FigmaAccess
+						<Access
 							key={origin.sourceKey}
 							workspaceSlug={workspaceSlug}
 							connectionId={Number(origin.sourceKey)}
