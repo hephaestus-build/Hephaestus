@@ -195,6 +195,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("getMyReview", "work-read"),
                         Map.entry("resolveWorkAcrossWorkspaces", "work-read"),
                         Map.entry("listReviewChecks", "work-read"),
+                        Map.entry("getLastChangeReview", "work-read"),
                         Map.entry("getReviewCheck", "work-read"),
                         Map.entry("listReviewProblems", "work-read"),
                         Map.entry("getReviewProblem", "work-read"),

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -673,10 +674,10 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         versions.create(new PracticeVersionService.NewPractice(
                 workspace,
                 slug,
-                ScmItemEvents.PULL_REQUEST,
+                PracticeKind.of(ScmItemEvents.PULL_REQUEST),
                 new PracticeDefinition(
                         original.name(),
-                        new ReviewOn(List.of(ScmItemEvents.PULL_REQUEST_OPENED), Map.of()),
+                        new ReviewOn(List.of(ScmItemEvents.PULL_REQUEST_OPENED.common()), Map.of()),
                         original.appliesWhen(),
                         role,
                         original.reads(),
@@ -2714,7 +2715,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 DefinitionTestFixtures.definition(ScmItemEvents.PULL_REQUEST, "Name the change", "Name it.", null);
         var definition = new PracticeDefinition(
                 original.name(),
-                new ReviewOn(List.of(on), Map.of()),
+                new ReviewOn(List.of(on.common()), Map.of()),
                 original.appliesWhen(),
                 null,
                 original.reads(),
@@ -2724,7 +2725,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 original.lineNotes(),
                 original.guidance());
         versions.create(new PracticeVersionService.NewPractice(
-                prepared.item().workspaceId(), "core-only", ScmItemEvents.PULL_REQUEST, definition, null, 1, null));
+                prepared.item().workspaceId(), "core-only", PracticeKind.of(ScmItemEvents.PULL_REQUEST), definition, null, 1, null));
     }
 
     /** Whether a provider read ran in a transaction, and whether the workspace row was locked at it. */
@@ -3450,7 +3451,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 ScmItemEvents.PULL_REQUEST, "Describe the work", "Explain the work.", null);
         var definition = new PracticeDefinition(
                 original.name(),
-                new ReviewOn(List.of(ScmItemEvents.PULL_REQUEST_OPENED), Map.of()),
+                new ReviewOn(List.of(ScmItemEvents.PULL_REQUEST_OPENED.common()), Map.of()),
                 original.appliesWhen(),
                 AboutRole.AUTHOR,
                 original.reads(),
@@ -3462,7 +3463,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         versions.create(new PracticeVersionService.NewPractice(
                 workspaces.findById(workspace).orElseThrow().getId(),
                 "only-when-opened",
-                ScmItemEvents.PULL_REQUEST,
+                PracticeKind.of(ScmItemEvents.PULL_REQUEST),
                 definition,
                 null,
                 0,
@@ -3480,7 +3481,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 ScmItemEvents.PULL_REQUEST, "Describe the work", "Explain the work.", null);
         var definition = new PracticeDefinition(
                 original.name(),
-                new ReviewOn(events, Map.of()),
+                new ReviewOn(events.stream().map(ItemEventName::common).toList(), Map.of()),
                 original.appliesWhen(),
                 AboutRole.AUTHOR,
                 original.reads(),
@@ -3490,7 +3491,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 original.lineNotes(),
                 original.guidance());
         versions.create(new PracticeVersionService.NewPractice(
-                workspace, slug, ScmItemEvents.PULL_REQUEST, definition, null, 0, memberAccount(workspace)));
+                workspace, slug, PracticeKind.of(ScmItemEvents.PULL_REQUEST), definition, null, 0, memberAccount(workspace)));
         var practice = practices.findByWorkspaceIdAndSlug(workspace, slug).orElseThrow();
         practice.setFeedbackMode(mode);
         return practices.saveAndFlush(practice).getId();
@@ -4046,7 +4047,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var definition = DefinitionTestFixtures.definition(
                 ScmItemEvents.PULL_REQUEST, "Describe the work " + number, "Explain the work.", null);
         versions.create(new PracticeVersionService.NewPractice(
-                workspace.getId(), "event-test-" + number, ScmItemEvents.PULL_REQUEST, definition, null, number, null));
+                workspace.getId(), "event-test-" + number, PracticeKind.of(ScmItemEvents.PULL_REQUEST), definition, null, number, null));
     }
 
     private void deliver(Prepared prepared, String action, GitHubPullRequestDTO payload) {
@@ -6211,7 +6212,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
         var original = DefinitionTestFixtures.definition(kind, "Describe the work", "Explain the work.", null);
         var definition = new PracticeDefinition(
                 original.name(),
-                new ReviewOn(Stream.concat(Stream.of(name), alsoOn.stream()).toList(), state),
+                new ReviewOn(Stream.concat(Stream.of(name), alsoOn.stream()).map(ItemEventName::common).toList(), state),
                 original.appliesWhen(),
                 reviewed ? AboutRole.REVIEWER : AboutRole.AUTHOR,
                 checks == null
@@ -6226,7 +6227,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 original.lineNotes(),
                 original.guidance());
         versions.create(new PracticeVersionService.NewPractice(
-                workspace.getId(), "event-test", kind, definition, null, 0, account));
+                workspace.getId(), "event-test", PracticeKind.of(kind), definition, null, 0, account));
         var pull = pulls.open(fixture.provider().getType(), fixture.repository(), 3, fixture.author());
         pull.setDraft(draft);
         pull = pulls.saveAndFlush(pull);
@@ -6288,7 +6289,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 ScmItemEvents.PULL_REQUEST, "Describe the work", "Explain the work.", null);
         var definition = new PracticeDefinition(
                 original.name(),
-                new ReviewOn(List.of(ScmItemEvents.PULL_REQUEST_MERGED), Map.of()),
+                new ReviewOn(List.of(ScmItemEvents.PULL_REQUEST_MERGED.common()), Map.of()),
                 original.appliesWhen(),
                 AboutRole.MERGER,
                 original.reads(),
@@ -6298,7 +6299,7 @@ class ScmEventReviewIntegrationTest extends AbstractCheckAdmissionIntegrationTes
                 original.lineNotes(),
                 original.guidance());
         versions.create(new PracticeVersionService.NewPractice(
-                workspace.getId(), "event-test", ScmItemEvents.PULL_REQUEST, definition, null, 0, authorAccount));
+                workspace.getId(), "event-test", PracticeKind.of(ScmItemEvents.PULL_REQUEST), definition, null, 0, authorAccount));
         // Whole seconds, so the stored and the captured times compare exactly.
         Instant mergedAt = Instant.now().truncatedTo(ChronoUnit.SECONDS).minusSeconds(3600);
         var pull = pulls.open(type, fixture.repository(), 3, author);

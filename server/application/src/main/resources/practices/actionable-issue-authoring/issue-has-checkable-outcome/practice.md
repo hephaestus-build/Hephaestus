@@ -1,13 +1,13 @@
 ---
 format: hephaestus.practice/1
 name: Define a checkable outcome
-kind: scm.issue
+kind: issue
 group: actionable-issue-authoring
 reviewOn:
   events:
-    - scm.issue.closed
-    - scm.issue.opened
-    - scm.issue.updated
+    - closed
+    - opened
+    - new_version
   state: {}
 about: AUTHOR
 reads:

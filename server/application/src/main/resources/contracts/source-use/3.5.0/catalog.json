@@ -15,12 +15,8 @@
 			"identity": {
 				"mode": "NOT_APPLICABLE"
 			},
-			"completeness": {
-				"supportsComplete": true,
-				"supportsPartial": true,
-				"supportsEmpty": false
-			},
-			"requiredQuality": "COMPLETE",
+			"supportsComplete": true,
+			"supportsEmpty": false,
 			"privacyClass": "PERSONAL",
 			"retentionPolicy": "AGENT_EVIDENCE_RETENTION",
 			"erasurePolicy": "WORKSPACE_AND_PERSON_ERASURE",
@@ -55,12 +51,8 @@
 			"identity": {
 				"mode": "NOT_APPLICABLE"
 			},
-			"completeness": {
-				"supportsComplete": true,
-				"supportsPartial": true,
-				"supportsEmpty": true
-			},
-			"requiredQuality": "ANY_CAPTURE",
+			"supportsComplete": true,
+			"supportsEmpty": true,
 			"privacyClass": "PERSONAL",
 			"retentionPolicy": "AGENT_EVIDENCE_RETENTION",
 			"erasurePolicy": "WORKSPACE_AND_PERSON_ERASURE",
@@ -95,12 +87,8 @@
 			"identity": {
 				"mode": "PINNED_IDENTITY"
 			},
-			"completeness": {
-				"supportsComplete": true,
-				"supportsPartial": false,
-				"supportsEmpty": true
-			},
-			"requiredQuality": "COMPLETE",
+			"supportsComplete": true,
+			"supportsEmpty": true,
 			"privacyClass": "INTERNAL",
 			"retentionPolicy": "AGENT_EVIDENCE_RETENTION",
 			"erasurePolicy": "WORKSPACE_AND_PERSON_ERASURE",
@@ -135,12 +123,8 @@
 			"identity": {
 				"mode": "NOT_APPLICABLE"
 			},
-			"completeness": {
-				"supportsComplete": true,
-				"supportsPartial": true,
-				"supportsEmpty": true
-			},
-			"requiredQuality": "ANY_CAPTURE",
+			"supportsComplete": true,
+			"supportsEmpty": true,
 			"privacyClass": "PERSONAL",
 			"retentionPolicy": "AGENT_EVIDENCE_RETENTION",
 			"erasurePolicy": "WORKSPACE_AND_PERSON_ERASURE",
@@ -177,12 +161,8 @@
 			"identity": {
 				"mode": "PINNED_IDENTITY"
 			},
-			"completeness": {
-				"supportsComplete": true,
-				"supportsPartial": true,
-				"supportsEmpty": true
-			},
-			"requiredQuality": "ANY_CAPTURE",
+			"supportsComplete": true,
+			"supportsEmpty": true,
 			"privacyClass": "INTERNAL",
 			"retentionPolicy": "AGENT_EVIDENCE_RETENTION",
 			"erasurePolicy": "WORKSPACE_AND_PERSON_ERASURE",
@@ -216,12 +196,8 @@
 			"identity": {
 				"mode": "NOT_APPLICABLE"
 			},
-			"completeness": {
-				"supportsComplete": true,
-				"supportsPartial": true,
-				"supportsEmpty": false
-			},
-			"requiredQuality": "COMPLETE",
+			"supportsComplete": true,
+			"supportsEmpty": false,
 			"privacyClass": "PERSONAL",
 			"retentionPolicy": "AGENT_EVIDENCE_RETENTION",
 			"erasurePolicy": "WORKSPACE_AND_PERSON_ERASURE",
@@ -255,12 +231,8 @@
 			"identity": {
 				"mode": "NOT_APPLICABLE"
 			},
-			"completeness": {
-				"supportsComplete": true,
-				"supportsPartial": true,
-				"supportsEmpty": true
-			},
-			"requiredQuality": "ANY_CAPTURE",
+			"supportsComplete": true,
+			"supportsEmpty": true,
 			"privacyClass": "PERSONAL",
 			"retentionPolicy": "AGENT_EVIDENCE_RETENTION",
 			"erasurePolicy": "WORKSPACE_AND_PERSON_ERASURE",
@@ -294,12 +266,8 @@
 			"identity": {
 				"mode": "NOT_APPLICABLE"
 			},
-			"completeness": {
-				"supportsComplete": true,
-				"supportsPartial": false,
-				"supportsEmpty": false
-			},
-			"requiredQuality": "COMPLETE",
+			"supportsComplete": true,
+			"supportsEmpty": false,
 			"privacyClass": "PERSONAL",
 			"retentionPolicy": "AGENT_EVIDENCE_RETENTION",
 			"erasurePolicy": "WORKSPACE_AND_PERSON_ERASURE",
@@ -333,12 +301,8 @@
 			"identity": {
 				"mode": "NOT_APPLICABLE"
 			},
-			"completeness": {
-				"supportsComplete": true,
-				"supportsPartial": true,
-				"supportsEmpty": true
-			},
-			"requiredQuality": "COMPLETE",
+			"supportsComplete": true,
+			"supportsEmpty": true,
 			"privacyClass": "SENSITIVE_PERSONAL",
 			"retentionPolicy": "AGENT_EVIDENCE_RETENTION",
 			"erasurePolicy": "WORKSPACE_AND_PERSON_ERASURE",
@@ -373,12 +337,8 @@
 			"identity": {
 				"mode": "NOT_APPLICABLE"
 			},
-			"completeness": {
-				"supportsComplete": true,
-				"supportsPartial": true,
-				"supportsEmpty": true
-			},
-			"requiredQuality": "ANY_CAPTURE",
+			"supportsComplete": true,
+			"supportsEmpty": true,
 			"privacyClass": "PERSONAL",
 			"retentionPolicy": "AGENT_EVIDENCE_RETENTION",
 			"erasurePolicy": "WORKSPACE_AND_PERSON_ERASURE",
@@ -413,12 +373,8 @@
 			"identity": {
 				"mode": "NOT_APPLICABLE"
 			},
-			"completeness": {
-				"supportsComplete": true,
-				"supportsPartial": true,
-				"supportsEmpty": true
-			},
-			"requiredQuality": "ANY_CAPTURE",
+			"supportsComplete": true,
+			"supportsEmpty": true,
 			"privacyClass": "PERSONAL",
 			"retentionPolicy": "AGENT_EVIDENCE_RETENTION",
 			"erasurePolicy": "WORKSPACE_AND_PERSON_ERASURE",
@@ -453,12 +409,8 @@
 			"identity": {
 				"mode": "NOT_APPLICABLE"
 			},
-			"completeness": {
-				"supportsComplete": true,
-				"supportsPartial": true,
-				"supportsEmpty": true
-			},
-			"requiredQuality": "ANY_CAPTURE",
+			"supportsComplete": true,
+			"supportsEmpty": true,
 			"privacyClass": "PERSONAL",
 			"retentionPolicy": "AGENT_EVIDENCE_RETENTION",
 			"erasurePolicy": "WORKSPACE_AND_PERSON_ERASURE",
@@ -492,12 +444,8 @@
 			"identity": {
 				"mode": "NOT_APPLICABLE"
 			},
-			"completeness": {
-				"supportsComplete": true,
-				"supportsPartial": true,
-				"supportsEmpty": false
-			},
-			"requiredQuality": "COMPLETE",
+			"supportsComplete": true,
+			"supportsEmpty": false,
 			"privacyClass": "PERSONAL",
 			"retentionPolicy": "AGENT_EVIDENCE_RETENTION",
 			"erasurePolicy": "WORKSPACE_AND_PERSON_ERASURE",

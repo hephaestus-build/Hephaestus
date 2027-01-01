@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
@@ -171,7 +172,7 @@ public class ReviewIntegrationData {
         memberships.saveAndFlush(membership);
         var item = select(workspace.getId(), kind, nativeId, null, null);
         var practice = versions.create(new PracticeVersionService.NewPractice(
-                workspace.getId(), practiceSlug, item.getKind(), definition, null, 0, account.getId()));
+                workspace.getId(), practiceSlug, PracticeKind.of(item.getKind()), definition, null, 0, account.getId()));
         return new Scenario(workspace, account, practice, item);
     }
 

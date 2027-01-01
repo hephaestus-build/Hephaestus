@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
@@ -159,7 +160,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
         return versions.create(new PracticeVersionService.NewPractice(
                 scenario.workspace().getId(),
                 "pinned-alongside-" + UUID.randomUUID().toString().substring(0, 8),
-                scenario.item().getKind(),
+                PracticeKind.of(scenario.item().getKind()),
                 DefinitionTestFixtures.definition(),
                 null,
                 0,

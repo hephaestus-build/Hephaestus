@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces.mcp;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -51,7 +52,6 @@ import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
@@ -953,7 +953,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private Map<String, String> folderOf(PracticeDefinition definition) {
-        return files.write(new CatalogPracticeDocument(new ItemKind("scm.pull_request"), null, definition));
+        return files.write(new CatalogPracticeDocument(new PracticeKind("change"), null, definition));
     }
 
     private Map<String, String> draftFolder(String criteria) {
@@ -963,7 +963,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     private Map<String, String> packaged(String prompt) {
         return files.write(
                 new CatalogPracticeDocument(
-                        new ItemKind("scm.pull_request"), null, DefinitionTestFixtures.definition()),
+                        new PracticeKind("change"), null, DefinitionTestFixtures.definition()),
                 new FolderWorkflow("hand-off", "names-issue", DefinitionTestFixtures.workflowFiles(prompt)));
     }
 
@@ -1107,7 +1107,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldSaveAndRemoveADraftPracticeAndRecordTheClientOnEachAuditRow() {
         Map<String, Object> folder = new LinkedHashMap<>(files.write(new CatalogPracticeDocument(
-                new ItemKind("scm.pull_request"), null, DefinitionTestFixtures.definition())));
+                new PracticeKind("change"), null, DefinitionTestFixtures.definition())));
 
         JsonNode draft =
                 structured(call(writeToken, "save_practice_draft", Map.of("slug", "mcp-draft", "files", folder)));
@@ -1156,7 +1156,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     void shouldListThisWorkspacesDraftsOnlyAndPutOneInUseWithFeedbackOff() {
         groups.createGroup(context(), "mcp-drafts", new GroupAttributes("MCP drafts", null, null, null, null), true);
         Map<String, String> folder = new LinkedHashMap<>(files.write(new CatalogPracticeDocument(
-                new ItemKind("scm.pull_request"), "mcp-drafts", DefinitionTestFixtures.definition())));
+                new PracticeKind("change"), "mcp-drafts", DefinitionTestFixtures.definition())));
         structured(call(writeToken, "save_practice_draft", Map.of("slug", "mcp-listed", "files", folder)));
         Workspace other = otherWorkspace();
         drafts.save(WorkspaceContext.fromWorkspace(other, Set.of(), null), "mcp-foreign", folder, null);
@@ -2114,7 +2114,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
 
     private Map<String, String> draftFolder() {
         return new LinkedHashMap<>(files.write(new CatalogPracticeDocument(
-                new ItemKind("scm.pull_request"), null, DefinitionTestFixtures.definition())));
+                new PracticeKind("change"), null, DefinitionTestFixtures.definition())));
     }
 
     private static List<String> slugs(JsonNode practices) {

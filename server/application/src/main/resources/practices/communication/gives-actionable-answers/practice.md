@@ -1,11 +1,11 @@
 ---
 format: hephaestus.practice/1
 name: Give answers people can act on
-kind: chat.thread
+kind: conversation
 group: communication
 reviewOn:
   events:
-    - chat.thread.settled
+    - settled
   state: {}
 about: AUTHOR
 reads:

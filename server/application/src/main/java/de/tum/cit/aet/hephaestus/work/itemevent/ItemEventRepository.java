@@ -15,10 +15,6 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
-    /** Only a kept record expires; a statement that none was kept holds no words and names no person. */
-    String RECORD_EXPIRY = "CASE WHEN CAST(:evidence AS jsonb)->'unretained' IS NULL "
-            + "THEN CAST(:evidenceExpiresAt AS timestamptz) END";
-
     Optional<ItemEvent> findByIdAndWorkspaceId(UUID id, long workspaceId);
 
     Optional<ItemEvent> findByWorkspaceIdAndItemIdAndNameAndItemVersion(
@@ -52,8 +48,7 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
     @Modifying
     @Query(
             value =
-                    "INSERT INTO item_event(id, workspace_id, item_id, name, item_version, source_key, occurred_at, found_by, actor_user_id, requested_by_id, stop_reason, evidence, evidence_expires_at) VALUES (:id, :workspaceId, :itemId, :name, :itemVersion, :sourceKey, :occurredAt, :foundBy, :actorUserId, :requestedById, :stop, CAST(:evidence AS jsonb), "
-                            + RECORD_EXPIRY + ") ON CONFLICT DO NOTHING",
+                    "INSERT INTO item_event(id, workspace_id, item_id, name, item_version, source_key, occurred_at, found_by, actor_user_id, requested_by_id, stop_reason, evidence) VALUES (:id, :workspaceId, :itemId, :name, :itemVersion, :sourceKey, :occurredAt, :foundBy, :actorUserId, :requestedById, :stop, CAST(:evidence AS jsonb)) ON CONFLICT DO NOTHING",
             nativeQuery = true)
     int insertIfAbsent(
             @Param("id") UUID id,
@@ -67,8 +62,7 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
             @Param("actorUserId") @Nullable Long actorUserId,
             @Param("requestedById") @Nullable Long requestedById,
             @Param("stop") @Nullable String stop,
-            @Param("evidence") @Nullable String evidence,
-            @Param("evidenceExpiresAt") @Nullable Instant evidenceExpiresAt);
+            @Param("evidence") @Nullable String evidence);
 
     /** An occasion that is decided in its first write, so it is never open. */
     record SettledOccasion(
@@ -95,9 +89,8 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
     @Modifying
     @Query(
             value =
-                    "INSERT INTO item_event(id, workspace_id, item_id, name, item_version, pending_fence, source_key, occurred_at, found_by, actor_user_id, stop_reason, pin_due_at, evidence, evidence_expires_at) "
-                            + "SELECT :id, :workspaceId, :itemId, :name, NULL, :fence, :sourceKey, :occurredAt, :foundBy, :actorUserId, :stop, :retryAt, CAST(:evidence AS jsonb), "
-                            + RECORD_EXPIRY + " "
+                    "INSERT INTO item_event(id, workspace_id, item_id, name, item_version, pending_fence, source_key, occurred_at, found_by, actor_user_id, stop_reason, pin_due_at, evidence) "
+                            + "SELECT :id, :workspaceId, :itemId, :name, NULL, :fence, :sourceKey, :occurredAt, :foundBy, :actorUserId, :stop, :retryAt, CAST(:evidence AS jsonb) "
                             + "WHERE NOT EXISTS (SELECT 1 FROM item_event e WHERE e.workspace_id = :workspaceId AND e.item_id = :itemId AND e.name = :name "
                             + "AND e.item_version IS NULL AND e.pending_fence = :fence) ON CONFLICT DO NOTHING",
             nativeQuery = true)
@@ -113,8 +106,7 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
             @Param("actorUserId") @Nullable Long actorUserId,
             @Param("stop") @Nullable String stop,
             @Param("retryAt") @Nullable Instant retryAt,
-            @Param("evidence") @Nullable String evidence,
-            @Param("evidenceExpiresAt") @Nullable Instant evidenceExpiresAt);
+            @Param("evidence") @Nullable String evidence);
 
     /**
      * The evidence of exactly this occasion of this item: its record, or the reason it keeps none, with its expiry.

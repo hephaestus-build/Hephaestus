@@ -32,7 +32,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
-import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -203,7 +202,7 @@ class StoppedPracticesTest extends BaseUnitTest {
 
     private static PracticeDefinition unofferedEvent() {
         return definition(
-                new ReviewOn(List.of(new ItemEventName("scm.pull_request.retired")), Map.of()),
+                new ReviewOn(List.of("retired"), Map.of()),
                 REVIEWED.reads(),
                 REVIEWED.reviewedBy());
     }

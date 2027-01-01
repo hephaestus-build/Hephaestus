@@ -43,7 +43,9 @@ class EvidenceText implements TextErasure.Store {
     }
 
     private long scan(Request request, @Nullable Consumer<String> words, @Nullable UnaryOperator<String> redact) {
-        var writers = request.person().identities().stream().map(SourceDependencies::writer).toArray(String[]::new);
+        var writers = request.person().identities().stream()
+                .map(SourceDependencies::writer)
+                .toArray(String[]::new);
         var workspace = request.workspaceId();
         long changed = 0;
         var after = new UUID(0, 0);
@@ -67,30 +69,44 @@ class EvidenceText implements TextErasure.Store {
                         }
                         var replacement = replace(body, Objects.requireNonNull(redact));
                         if (body.equals(replacement)) continue;
-                        var kept = parts.keep(workspace, identity, EvidenceService.JSON.writeValueAsString(replacement),
-                                meta.dependencies(), meta.accounts(), () -> records.hold(workspace, row.id()));
+                        var kept = parts.keep(
+                                workspace,
+                                identity,
+                                EvidenceService.JSON.writeValueAsString(replacement),
+                                meta.dependencies(),
+                                meta.accounts(),
+                                () -> records.hold(workspace, row.id()));
                         records.redact(workspace, row.id(), kept.id());
                     }
                     case ArtifactIndex.DETAIL -> {
                         if (redact == null) continue;
-                        var bytes = meta.key().get(evidence.storage(), workspace, row.id(),
-                                Objects.requireNonNull(row.version()), meta.bytes());
+                        var bytes = meta.key()
+                                .get(
+                                        evidence.storage(),
+                                        workspace,
+                                        row.id(),
+                                        Objects.requireNonNull(row.version()),
+                                        meta.bytes());
                         var text = new String(bytes, StandardCharsets.UTF_8);
                         if (text.equals(redact.apply(text))) continue;
                         records.retireDetails(workspace, List.of(Objects.requireNonNull(meta.reviewId())));
                     }
                     default -> {
                         var bytes = evidence.bytes(workspace, copy.request(), row);
-                        var snapshot = EvidenceService.JSON.readValue(bytes, EvidenceService.Manifest.class).snapshot();
+                        var snapshot = EvidenceService.JSON
+                                .readValue(bytes, EvidenceService.Manifest.class)
+                                .snapshot();
                         var entries = snapshot.sections().stream().flatMap(section -> section.entries().stream());
                         if (words != null) {
-                            entries.filter(entry -> entry.writers().stream().anyMatch(request.person().identities()::contains))
-                                    .map(SourceOperations.Entry::text).forEach(words);
+                            entries.filter(entry -> entry.writers().stream()
+                                            .anyMatch(request.person().identities()::contains))
+                                    .map(SourceOperations.Entry::text)
+                                    .forEach(words);
                             continue;
                         }
                         // A signed pin cannot be rewritten without invalidating the quotes admitted against it.
-                        if (entries.noneMatch(entry -> !entry.text().equals(Objects.requireNonNull(redact).apply(entry.text()))))
-                            continue;
+                        if (entries.noneMatch(entry -> !entry.text()
+                                .equals(Objects.requireNonNull(redact).apply(entry.text())))) continue;
                         records.redact(workspace, row.id(), null);
                     }
                 }
@@ -101,9 +117,15 @@ class EvidenceText implements TextErasure.Store {
 
     static ItemEvidence.Body replace(ItemEvidence.Body body, UnaryOperator<String> redact) {
         var old = body.content();
-        var parts = old.parts().stream().map(part -> new ItemContent.Part(part.place(), part.kind(),
-                redact.apply(part.content()), part.links().stream()
-                        .filter(link -> link.toString().equals(redact.apply(link.toString()))).toList())).toList();
-        return new ItemEvidence.Body(new ItemContent(old.item(), old.version(), parts), body.gap());
+        var parts = old.parts().stream()
+                .map(part -> new ItemContent.Part(
+                        part.place(),
+                        part.kind(),
+                        redact.apply(part.content()),
+                        part.links().stream()
+                                .filter(link -> link.toString().equals(redact.apply(link.toString())))
+                                .toList()))
+                .toList();
+        return new ItemEvidence.Body(new ItemContent(old.item(), old.version(), parts), body.gap(), body.writers());
     }
 }

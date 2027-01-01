@@ -1,12 +1,12 @@
 ---
 format: hephaestus.practice/1
 name: Respond to each review comment
-kind: scm.pull_request
+kind: change
 group: acting-on-review-feedback
 reviewOn:
   events:
-    - scm.pull_request.merged
-    - scm.pull_request.synchronized
+    - merged
+    - new_version
   state: {}
 appliesWhen:
   anyOf:

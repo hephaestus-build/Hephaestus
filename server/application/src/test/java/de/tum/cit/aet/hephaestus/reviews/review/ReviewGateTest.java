@@ -63,6 +63,27 @@ class ReviewGateTest {
     private final Workspace workspace = workspace();
 
     @ParameterizedTest
+    @ValueSource(strings = {"github.pull_request", "gitlab.merge_request"})
+    void selectsTheSamePracticeWhenAChangeBecomesReadyAndAgainOnAPush(String kind) {
+        var definition = DefinitionTestFixtures.withReviewOn(DefinitionTestFixtures.definition(),
+                new ReviewOn(List.of("opened", "ready_for_review", "new_version"), Map.of()));
+        var candidate = new ReviewGate.Candidate(practice(1, definition), definition);
+        var ws = WorkspacePortFixtures.reviewWorkspace(workspace);
+        assertThat(ReviewGate.select(ws, Map.of("draftStatus", "DRAFT"), ReviewOrigin.EVENT,
+                Set.of(new ItemEventName(kind + ".opened")), Set.of(), List.of(candidate)))
+                .isInstanceOf(GateDecision.Skip.class);
+        for (String event : List.of("ready", "synchronized")) {
+            assertThat(ReviewGate.select(ws, Map.of("draftStatus", "NOT_DRAFT"), ReviewOrigin.EVENT,
+                    Set.of(new ItemEventName(kind + "." + event)), Set.of(), List.of(candidate)))
+                    .isInstanceOfSatisfying(GateDecision.Run.class,
+                            run -> assertThat(run.matchedPractices()).containsExactly(candidate.practice()));
+        }
+        assertThat(ReviewGate.select(ws, Map.of(), ReviewOrigin.EVENT,
+                Set.of(new ItemEventName("github.issue.opened")), Set.of(), List.of(candidate)))
+                .isInstanceOf(GateDecision.Skip.class);
+    }
+
+    @ParameterizedTest
     @EnumSource(ReviewOrigin.class)
     void shouldRefuseOnlyTheDisabledWayToStartAReview(ReviewOrigin origin) {
         when(practices.inUseForKind(1L, new ItemKind("scm.pull_request")))
@@ -128,7 +149,7 @@ class ReviewGateTest {
         var original = DefinitionTestFixtures.definition();
         var onPush = new PracticeDefinition(
                 original.name(),
-                new ReviewOn(List.of(new ItemEventName("scm.pull_request.synchronized")), Map.of()),
+                new ReviewOn(List.of("new_version"), Map.of()),
                 original.appliesWhen(),
                 original.about(),
                 original.reads(),
@@ -229,12 +250,15 @@ class ReviewGateTest {
             var definition = entry.getValue().definition();
             assertThat(definition.reviewedBy().humanReason()).as(entry.getKey()).isNotNull();
             assertThat(definition.script()).as(entry.getKey()).isNull();
-            var kind = entry.getValue().kind();
+            var descriptor = entry.getValue().kind().descriptors(items.all()).getFirst();
+            var kind = descriptor.kind();
             var practice = ReviewTestData.practice(1, ++id, entry.getKey(), definition, kind);
             when(practices.inUseForKind(1L, kind)).thenReturn(List.of(practice));
             // The practice's own event and an unfiltered state: only who reviews it keeps it from running.
             assertThat(definition.reviewOn().state()).as(entry.getKey()).isEmpty();
-            var event = definition.reviewOn().events().getFirst();
+            var event = descriptor.events().stream().map(option -> option.name())
+                    .filter(name -> definition.reviewOn().events().contains(name.common()))
+                    .findFirst().orElseThrow();
             assertThat(gate.evaluate(
                             WorkspacePortFixtures.reviewWorkspace(workspace),
                             snapshot(kind, Map.of()),
@@ -354,7 +378,7 @@ class ReviewGateTest {
                 1,
                 DefinitionTestFixtures.withReviewOn(
                         DefinitionTestFixtures.definition(),
-                        new ReviewOn(List.of(new ItemEventName("scm.pull_request_review.submitted")), Map.of())));
+                        new ReviewOn(List.of("submitted"), Map.of())));
         var runnable = practice(2, DefinitionTestFixtures.definition());
         when(practices.inUseForKind(1L, new ItemKind("scm.pull_request"))).thenReturn(List.of(unrunnable, runnable));
 

@@ -110,7 +110,7 @@ const oneDescribedAndOneBare = buildFeedbackModeFixture({
 			practices: [
 				{
 					name: "Explains the trade-off it chose",
-					kind: "docs.document",
+					kind: "document",
 					whyItMatters:
 						"A decision without its alternatives reads as arbitrary six months later. Naming what you did not do is what lets the next person tell a considered choice from an accident.",
 				},

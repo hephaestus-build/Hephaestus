@@ -1,0 +1,53 @@
+package de.tum.cit.aet.hephaestus.reviews.review;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
+import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
+import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
+import java.time.Instant;
+import java.util.Objects;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.beans.factory.annotation.Autowired;
+
+class LastChangeReviewRepositoryIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    ReviewIntegrationData data;
+
+    @Autowired
+    ReviewLookupData lookup;
+
+    @Autowired
+    ItemIndexService items;
+
+    @Autowired
+    LastChangeReviewRepository changes;
+
+    @ParameterizedTest
+    @EnumSource(value = IdentityProviderType.class, names = {"GITHUB", "GITLAB"})
+    void followsOnlyProviderEventsOfTheSelectedChange(IdentityProviderType provider) {
+        databaseTestUtils.cleanDatabase();
+        var scenario = data.scenario();
+        var item = lookup.work(scenario.workspace(), provider, true);
+        long ws = item.workspaceId();
+        long connection = Objects.requireNonNull(item.connectionId());
+        var at = Instant.now();
+        assertThat(changes.last(ws, connection)).isEmpty();
+        var event = new ItemEventName(item.kind().value() + ".ready");
+        items.record(new ItemEventInput(ws, item.itemId(), event, "first", at, FoundBy.WEBHOOK, null, null));
+        var ready = changes.last(ws, connection).orElseThrow();
+        assertThat(ready.itemId()).isEqualTo(item.itemId());
+        assertThat(ready.event()).isEqualTo(event.value());
+        var pushed = new ItemEventName(item.kind().value() + ".synchronized");
+        items.record(new ItemEventInput(ws, item.itemId(), pushed, "second", at.plusSeconds(1), FoundBy.WEBHOOK, null, null));
+        assertThat(changes.last(ws, connection).orElseThrow().event()).isEqualTo(pushed.value());
+        assertThat(changes.last(data.scenario().workspace().getId(), connection)).isEmpty();
+        WorkFixtures.withdraw(ws, connection, item.itemId());
+        assertThat(changes.last(ws, connection)).isEmpty();
+    }
+}

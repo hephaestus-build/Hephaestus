@@ -20,7 +20,7 @@ export function practiceScript(): string {
 		"export default definePracticeScript({",
 		"  meta: {},",
 		"  async run(ctx) {",
-		'    const work = scm(ctx, "scm.pull_request");',
+		'    const work = scm(ctx, "change");',
 		"    const { leads } = await work.sites(OPEN_WORK, { comments: true });",
 		"    return ctx.review({ leads });",
 		"  },",
@@ -53,11 +53,11 @@ export const mockPractices: Practice[] = [
 	mockPracticeOf({
 		id: "2",
 		slug: "code-review-thoroughness",
-		kind: "scm.pull_request_review",
+		kind: "review",
 		position: 1,
 		definition: definitionOf({
 			name: "Code Review Thoroughness",
-			reviewOn: { events: ["scm.pull_request_review.submitted"], state: {} },
+			reviewOn: { events: ["submitted"], state: {} },
 			about: "REVIEWER",
 			criteria:
 				"## Code Review Thoroughness\n\nEvaluate depth and quality of code reviews. Reviewers should engage with logic and design, not just style.",
@@ -70,7 +70,7 @@ export const mockPractices: Practice[] = [
 		feedbackMode: chosenFeedbackMode("OFF"),
 		definition: definitionOf({
 			name: "Test Coverage",
-			reviewOn: { events: ["scm.pull_request.opened", "scm.pull_request.synchronized"], state: {} },
+			reviewOn: { events: ["opened", "new_version"], state: {} },
 			criteria:
 				"## Test Coverage\n\nChecks that new code includes appropriate test coverage. Critical paths and edge cases should be tested.",
 		}),
@@ -83,7 +83,7 @@ export const mockUnassignedPractice = mockPracticeOf({
 	groupSlug: null,
 	definition: definitionOf({
 		name: "Error State Handling",
-		reviewOn: { events: ["scm.pull_request.opened"], state: {} },
+		reviewOn: { events: ["opened"], state: {} },
 		criteria:
 			"## Error State Handling\n\nEvaluates whether the code properly handles and surfaces errors to the user instead of silently swallowing them.",
 	}),
@@ -172,7 +172,7 @@ export function releaseProposal(
 	overrides: Partial<PracticeReleaseProposal> = {},
 ): PracticeReleaseProposal {
 	const base = releaseBase;
-	const workflow = { kind: "STANDARD", itemKind: "scm.pull_request" } as const;
+	const workflow = { kind: "STANDARD", itemKind: "change" } as const;
 	const { practiceSlug = "explain-the-change", currentVersionId = "801" } = overrides;
 	return {
 		practiceSlug: "explain-the-change",

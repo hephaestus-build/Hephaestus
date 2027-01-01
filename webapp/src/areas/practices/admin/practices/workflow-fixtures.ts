@@ -38,7 +38,7 @@ export const workflow = {
 	practiceSlug: "explain",
 	current: {
 		title: "Version 3 · Standard 1",
-		itemKind: "scm.pull_request",
+		itemKind: "change",
 		description: "From the catalog.",
 		testState: "TESTED" as const,
 	},

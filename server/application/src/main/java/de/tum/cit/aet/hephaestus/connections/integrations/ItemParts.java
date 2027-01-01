@@ -59,19 +59,42 @@ public interface ItemParts<A extends AccessParameters> {
         Answer open(Address address);
     }
 
+    /** Independent parts, such as comments on a commit, fix their own version when first opened. */
     @NamedInterface(name = "integrations", propagate = false)
-    record Kind(String common, String instructions, String filterHelp,
-            Map<String, String> parts, Map<String, String> relations) {
+    record Kind(
+            String common,
+            String instructions,
+            String filterHelp,
+            Map<String, String> parts,
+            Map<String, String> relations,
+            Set<String> independentVersions) {
+        public Kind(
+                String common,
+                String instructions,
+                String filterHelp,
+                Map<String, String> parts,
+                Map<String, String> relations) {
+            this(common, instructions, filterHelp, parts, relations, Set.of());
+        }
+
         public Kind {
+            independentVersions = Set.copyOf(independentVersions);
+            if (!parts.keySet().containsAll(independentVersions)) throw new IllegalArgumentException("Undeclared part");
             parts = Map.copyOf(parts);
             relations = Map.copyOf(relations);
-            if (common.isBlank() || instructions.isBlank() || filterHelp.isBlank() || parts.isEmpty()
-                    || !valid(parts) || !valid(relations)) throw new IllegalArgumentException("Invalid item declaration");
+            if (common.isBlank()
+                    || instructions.isBlank()
+                    || filterHelp.isBlank()
+                    || parts.isEmpty()
+                    || !valid(parts)
+                    || !valid(relations)) throw new IllegalArgumentException("Invalid item declaration");
         }
 
         private static boolean valid(Map<String, String> entries) {
-            return entries.entrySet().stream().allMatch(entry -> !entry.getKey().isBlank()
-                    && !entry.getValue().isBlank() && entry.getValue().length() <= 1024);
+            return entries.entrySet().stream()
+                    .allMatch(entry -> !entry.getKey().isBlank()
+                            && !entry.getValue().isBlank()
+                            && entry.getValue().length() <= 1024);
         }
     }
 
@@ -116,7 +139,9 @@ public interface ItemParts<A extends AccessParameters> {
     @NamedInterface(name = "integrations", propagate = false)
     record Search(Address root, String text, Page page) implements Query {
         public Search {
-            if (text.length() > 1024 || (text.isBlank() && (!text.isEmpty() || root.version().isEmpty()))) throw new IllegalArgumentException();
+            if (text.length() > 1024
+                    || (text.isBlank() && (!text.isEmpty() || root.version().isEmpty())))
+                throw new IllegalArgumentException();
         }
     }
 
@@ -168,18 +193,25 @@ public interface ItemParts<A extends AccessParameters> {
 
     /** Only an exhaustive list at a known revision can establish absence. */
     private static void coverage(Optional<Gap> gap, Optional<Page> next, Optional<String> completeAt) {
-        if (completeAt.filter(String::isBlank).isPresent() || completeAt.isPresent() == gap.isPresent()
+        if (completeAt.filter(String::isBlank).isPresent()
+                || completeAt.isPresent() == gap.isPresent()
                 || (next.isPresent() && !gap.equals(Optional.of(Gap.INCOMPLETE))))
             throw new IllegalArgumentException("A result needs a fixed revision or a gap");
     }
 
     /** Choose one permitted import per item before filtering, sorting and paging. */
     default Matches find(List<ItemAccess<A>> imports, Find find) {
-        if (imports.size() != 1) return new Matches(List.of(), Optional.of(Gap.UNSUPPORTED), Optional.empty(), Optional.empty());
+        if (imports.size() != 1)
+            return new Matches(List.of(), Optional.of(Gap.UNSUPPORTED), Optional.empty(), Optional.empty());
         var access = imports.getFirst();
         var result = query(access, find);
-        return new Matches(result.items().stream()
-                .map(item -> new Located(access.parameters().connectionId(), item, Optional.empty())).toList(), result.gap(), result.next(), result.completeAt());
+        return new Matches(
+                result.items().stream()
+                        .map(item -> new Located(access.parameters().connectionId(), item, Optional.empty()))
+                        .toList(),
+                result.gap(),
+                result.next(),
+                result.completeAt());
     }
 
     Map<String, Kind> kinds();
@@ -188,6 +220,12 @@ public interface ItemParts<A extends AccessParameters> {
 
     /** Stable identifier of the exact permitted projection. Empty means this reader cannot open the part. */
     Optional<String> visibility(ItemAccess<A> access, Address address);
+
+    /** True for a part or member with a narrower audience than the item, such as an internal note.
+     * A collection containing such members must exclude them or mark the collection restricted too. */
+    default boolean restricted(ItemAccess<A> access, Address address) {
+        return false;
+    }
 
     /** A system or shared read must not follow a link to a narrower audience. */
     default boolean workspaceVisible(ItemAccess<A> access, Address address) {

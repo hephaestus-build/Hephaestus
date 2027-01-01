@@ -1,12 +1,12 @@
 ---
 format: hephaestus.practice/1
 name: Describe what changed and why
-kind: scm.pull_request
+kind: change
 group: review-ready-work
 reviewOn:
   events:
-    - scm.pull_request.opened
-    - scm.pull_request.ready
+    - opened
+    - ready_for_review
   state: {}
 about: AUTHOR
 reads:

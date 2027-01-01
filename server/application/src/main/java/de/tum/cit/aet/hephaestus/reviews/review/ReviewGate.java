@@ -66,7 +66,7 @@ public class ReviewGate {
     static GateDecision select(ReviewWorkspace workspace, Map<String, String> state, ReviewOrigin origin,
             Set<ItemEventName> occasions, Set<Long> carried, List<Candidate> candidates) {
         var matched = candidates.stream()
-                .filter(candidate -> runnable(candidate.definition(), state, origin, occasions,
+                .filter(candidate -> runnable(candidate, state, origin, occasions,
                         carried.contains(candidate.practice().id())))
                 .map(Candidate::practice)
                 .toList();
@@ -89,7 +89,7 @@ public class ReviewGate {
         var definition = PracticeDefinition.readable(json, version.definition());
         TrialRefusal trialRefusal;
         if (definition == null || definition.script() != null) trialRefusal = TrialRefusal.CANNOT_RUN;
-        else if (!practice.kind().equals(item.item().kind())) trialRefusal = TrialRefusal.OTHER_KIND;
+        else if (!practice.kind().matches(item.item().kind())) trialRefusal = TrialRefusal.OTHER_KIND;
         else trialRefusal = refusal(definition, items.require(item.item().kind()));
         if (trialRefusal != null) return GateDecision.Skip.trial(trialRefusal);
         return new GateDecision.Run(workspace, List.of(practice), ReviewOrigin.TRIAL);
@@ -116,13 +116,18 @@ public class ReviewGate {
     }
 
     private static boolean runnable(
-            PracticeDefinition definition,
+            Candidate candidate,
             Map<String, String> state,
             ReviewOrigin origin,
             Set<ItemEventName> occasions,
             boolean carried) {
         if (origin != ReviewOrigin.EVENT) return true;
-        return (carried || occasions.stream().anyMatch(definition.reviewOn().events()::contains))
+        var definition = candidate.definition();
+        if ("DRAFT".equals(state.get("draftStatus"))
+                && !definition.reviewOn().state().containsKey("draftStatus")) return false;
+        return (carried || occasions.stream()
+                        .filter(event -> candidate.practice().kind().matches(event.kind()))
+                        .map(ItemEventName::common).anyMatch(definition.reviewOn().events()::contains))
                 && definition.reviewOn().state().entrySet().stream()
                         .allMatch(e ->
                                 state.containsKey(e.getKey()) && e.getValue().contains(state.get(e.getKey())));

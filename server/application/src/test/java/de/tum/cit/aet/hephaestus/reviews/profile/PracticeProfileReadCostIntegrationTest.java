@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.profile;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
@@ -35,8 +36,8 @@ import de.tum.cit.aet.hephaestus.reviews.check.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.CheckSort;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
@@ -48,8 +49,6 @@ import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.work.item.Item;
-import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmSourceFingerprints;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -66,7 +65,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -134,9 +132,6 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     IdentityRepository identities;
-
-    @Autowired
-    ItemRepository items;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -819,7 +814,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
         return practiceVersions.create(new PracticeVersionService.NewPractice(
                 scenario.workspace().getId(),
                 slug,
-                scenario.item().getKind(),
+                PracticeKind.of(scenario.item().getKind()),
                 definition,
                 null,
                 1,
@@ -877,13 +872,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
     }
 
     private Scenario onNewWork() {
-        var item = new Item();
-        item.setWorkspaceId(scenario.workspace().getId());
-        item.setKind(scenario.item().getKind());
-        item.setSourceTool(scenario.item().getSourceTool());
-        item.setSourceId(ThreadLocalRandom.current().nextLong(1000000000000L, Long.MAX_VALUE));
-        item.setCreatedAt(Instant.now().minus(2, ChronoUnit.HOURS));
-        return new Scenario(scenario.workspace(), scenario.account(), scenario.practice(), items.saveAndFlush(item));
+        return data.onOtherWork(scenario);
     }
 
     private String completeCustody() {

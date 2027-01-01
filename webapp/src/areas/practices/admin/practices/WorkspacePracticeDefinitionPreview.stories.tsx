@@ -35,7 +35,7 @@ const meta = preview.meta({
 });
 
 export const Complete = meta.story({
-	args: { kind: "scm.pull_request", definition, version: 4 },
+	args: { kind: "change", definition, version: 4 },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText("Hephaestus does not run this practice")).toBeNull();
 		const settings = canvas.getByRole("region", { name: "Review settings" });
@@ -71,9 +71,9 @@ export const Complete = meta.story({
 /** A migrated practice bound to an event of another kind of work: Hephaestus never selects it. */
 export const NotRunnable = meta.story({
 	args: {
-		kind: "scm.pull_request",
+		kind: "change",
 		definition: definitionOf({
-			reviewOn: { events: ["scm.pull_request_review.submitted"], state: {} },
+			reviewOn: { events: ["submitted"], state: {} },
 		}),
 	},
 	play: async ({ canvas }) => {
@@ -86,7 +86,7 @@ export const NotRunnable = meta.story({
 
 export const StandardWorkflow = meta.story({
 	args: {
-		kind: "scm.pull_request",
+		kind: "change",
 		definition: { ...definition, script: null },
 		workflowPackage: null,
 	},
@@ -98,7 +98,7 @@ export const StandardWorkflow = meta.story({
 
 export const ReadsOnlySomeFiles = meta.story({
 	args: {
-		kind: "scm.pull_request",
+		kind: "change",
 		definition: {
 			...definition,
 			reads: { ...definition.reads, extensions: [".java", ".ts"] },
@@ -111,7 +111,7 @@ export const ReadsOnlySomeFiles = meta.story({
 
 export const ReviewedByPeople = meta.story({
 	args: {
-		kind: "scm.pull_request",
+		kind: "change",
 		definition: definitionOf({
 			reviewedBy: {
 				by: "PEOPLE",
@@ -129,7 +129,7 @@ export const ReviewedByPeople = meta.story({
 
 export const ReviewedByNobody = meta.story({
 	args: {
-		kind: "scm.pull_request",
+		kind: "change",
 		definition: definitionOf({
 			reviewedBy: { by: "NOBODY", humanReason: null, limits: [] },
 			reads: { sources: [] },
@@ -145,7 +145,7 @@ export const ReviewedByNobody = meta.story({
 
 export const ScopedMerger = meta.story({
 	args: {
-		kind: "scm.pull_request",
+		kind: "change",
 		definition: definitionOf({
 			about: "MERGER",
 			appliesWhen: {
@@ -162,7 +162,7 @@ export const ScopedMerger = meta.story({
 });
 
 export const AboutTheWork = meta.story({
-	args: { kind: "scm.pull_request", definition: definitionOf({ about: null }) },
+	args: { kind: "change", definition: definitionOf({ about: null }) },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("The work")).toBeVisible();
 	},
@@ -170,7 +170,7 @@ export const AboutTheWork = meta.story({
 
 export const LongContentInDarkMode = meta.story({
 	args: {
-		kind: "scm.pull_request",
+		kind: "change",
 		definition: {
 			...definition,
 			criteria:
@@ -194,7 +194,7 @@ export const LongContentInDarkMode = meta.story({
  */
 export const CriteriaIsMarkdown = meta.story({
 	args: {
-		kind: "scm.pull_request",
+		kind: "change",
 		definition: {
 			...definition,
 			script: null,
@@ -266,7 +266,7 @@ export const NarrowViewport = meta.story({
  */
 export const WithVisualAndGuide = meta.story({
 	args: {
-		kind: "scm.pull_request",
+		kind: "change",
 		definition: {
 			...definition,
 			guidance: {
@@ -333,7 +333,7 @@ export const WorkflowPackage = meta.story({
 });
 
 export const WorkflowNotSupplied = meta.story({
-	args: { kind: "scm.pull_request", definition: { ...definition, script: null } },
+	args: { kind: "change", definition: { ...definition, script: null } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText("Standard")).toBeNull();
 	},

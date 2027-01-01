@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CleanupRuns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
@@ -17,6 +16,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.evidence.EvidenceWriters;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
+import de.tum.cit.aet.hephaestus.work.evidence.Retention;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
@@ -212,7 +212,8 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
                         List.of(person),
                         List.of(new SourceOperations.Section("record", "complete", List.of(), List.of())),
                         "proof")));
-        var evidence = new EvidenceService(sources, records, objects, fence, Clock.systemUTC(), new Retention(24, 90));
+        var evidence = new EvidenceService(
+                sources, records, objects, fence, Clock.systemUTC(), new Retention(24, 90), org.mockito.Mockito.mock());
         var pin = evidence.pin(
                 new PinnedSources.Access(workspace, person, "review", review.toString(), 1, "PERSONAL"),
                 review,
@@ -265,7 +266,8 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
                         List.of(person),
                         List.of(new SourceOperations.Section("record", "complete", List.of(), List.of())),
                         "proof")));
-        var evidence = new EvidenceService(sources, records, objects, fence, Clock.systemUTC(), new Retention(24, 90));
+        var evidence = new EvidenceService(
+                sources, records, objects, fence, Clock.systemUTC(), new Retention(24, 90), org.mockito.Mockito.mock());
         var pin = evidence.pin(
                 new PinnedSources.Access(workspace, person, "review", review.toString(), 1, "PERSONAL"),
                 review,
@@ -321,7 +323,8 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
                         List.of(person),
                         List.of(new SourceOperations.Section("record", "complete", List.of(), List.of())),
                         "proof")));
-        var evidence = new EvidenceService(sources, records, objects, fence, Clock.systemUTC(), new Retention(24, 90));
+        var evidence = new EvidenceService(
+                sources, records, objects, fence, Clock.systemUTC(), new Retention(24, 90), org.mockito.Mockito.mock());
         var details = new StepDetailService(evidence, records, fence, Clock.systemUTC());
         String step = "b".repeat(64);
         var told = kept(evidence, details, step, List.of());
@@ -400,7 +403,8 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
         var saved = UUID.randomUUID();
         long admin = positiveId();
         var access = new PinnedSources.Access(workspace, admin, "case", saved.toString(), 1, "OPERATIONAL");
-        var evidence = new EvidenceService(sources, records, objects, fence, Clock.systemUTC(), new Retention(24, 90));
+        var evidence = new EvidenceService(
+                sources, records, objects, fence, Clock.systemUTC(), new Retention(24, 90), org.mockito.Mockito.mock());
         var copy = UUID.fromString(
                 evidence.saveCase(access, saved, 4, "a").at("/manifest/id").asString());
         erased(SourceDependencies.item(workspace, 6));

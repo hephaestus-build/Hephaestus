@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.Feedback;
@@ -122,7 +123,7 @@ public class PracticeModelTestFixtures {
                         new ReviewOn(List.of(), Map.of())),
                 false);
         var practice = versions.create(
-                new PracticeVersionService.NewPractice(workspace.getId(), slug, itemKind, definition, null, 0, null));
+                new PracticeVersionService.NewPractice(workspace.getId(), slug, PracticeKind.of(itemKind), definition, null, 0, null));
         var now = Instant.now();
         var review = Review.builder()
                 .id(UUID.randomUUID())

@@ -1,11 +1,11 @@
 ---
 format: hephaestus.practice/1
 name: Confirm the linked issue's outcome
-kind: scm.pull_request
+kind: change
 group: issue-traceability-and-lifecycle
 reviewOn:
   events:
-    - scm.pull_request.merged
+    - merged
   state: {}
 appliesWhen:
   anyOf:

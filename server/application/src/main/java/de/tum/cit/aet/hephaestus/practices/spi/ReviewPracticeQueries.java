@@ -57,7 +57,7 @@ public interface ReviewPracticeQueries {
             long workspaceId,
             long id,
             String slug,
-            ItemKind kind,
+            PracticeKind kind,
             int position,
             @Nullable PracticeGroupFacts group,
             PracticeVersionFacts current,

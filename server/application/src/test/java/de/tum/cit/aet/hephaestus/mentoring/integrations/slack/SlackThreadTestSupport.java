@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeKind;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
@@ -174,7 +175,7 @@ public final class SlackThreadTestSupport {
         return versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(),
                 slugPrefix + "-" + UUID.randomUUID(),
-                ThreadEvents.THREAD,
+                PracticeKind.of(ThreadEvents.THREAD),
                 definition,
                 null,
                 0,

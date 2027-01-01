@@ -43,11 +43,7 @@ class PracticeDefinitionOptionsServiceTest extends BaseUnitTest {
         when(sources.current()).thenReturn(catalog);
         when(catalog.sources()).thenReturn(List.of());
         when(descriptor.kind()).thenReturn(new ItemKind("scm.pull_request"));
-        when(descriptor.words())
-                .thenReturn(new ItemDescriptor.WorkWords(
-                        "Pull request",
-                        new ItemDescriptor.Words("pull request", "pull requests"),
-                        new ItemDescriptor.Words("line", "lines")));
+        when(descriptor.reviewable()).thenReturn(true);
         when(descriptor.roles()).thenReturn(Set.of(AboutRole.AUTHOR));
         when(descriptor.events()).thenReturn(List.of(event));
         when(descriptor.reviewCapabilities())
@@ -79,8 +75,8 @@ class PracticeDefinitionOptionsServiceTest extends BaseUnitTest {
                 tree.defaultRequirement(),
                 tree.authority(),
                 tree.identityPolicy(),
-                tree.completenessPolicy(),
-                tree.requiredQuality(),
+                tree.supportsComplete(),
+                tree.supportsEmpty(),
                 tree.privacyClass(),
                 tree.supportedAbsenceStates(),
                 tree.retentionPolicy(),
@@ -110,11 +106,11 @@ class PracticeDefinitionOptionsServiceTest extends BaseUnitTest {
         var result = new PracticeDefinitionOptionsService(items, registry, mock(ItemEventCoverage.class)).options(null);
         assertThat(result.itemTypes())
                 .extracting(PracticeItemTypeOptionDTO::kind, PracticeItemTypeOptionDTO::feedbackOnWork)
-                .containsExactly(
-                        tuple("scm.pull_request", true),
+                .containsExactlyInAnyOrder(
+                        tuple("change", true),
                         // A review is about its reviewer, and feedback about reviewing stays private.
-                        tuple("scm.pull_request_review", false),
-                        tuple("chat.thread", false),
-                        tuple("docs.document", false));
+                        tuple("review", false),
+                        tuple("conversation", false),
+                        tuple("document", false));
     }
 }

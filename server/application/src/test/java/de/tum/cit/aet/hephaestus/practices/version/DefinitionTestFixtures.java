@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeDefinitionInputDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.util.List;
@@ -26,7 +25,7 @@ public final class DefinitionTestFixtures {
     public static PracticeDefinition definition(String name, String criteria) {
         return new PracticeDefinition(
                 name,
-                new ReviewOn(List.of(new ItemEventName("scm.pull_request.opened")), Map.of()),
+                new ReviewOn(List.of("opened"), Map.of()),
                 null,
                 AboutRole.AUTHOR,
                 new PracticeReads(
@@ -114,7 +113,7 @@ public final class DefinitionTestFixtures {
         };
         return new PracticeDefinition(
                 name,
-                new ReviewOn(List.of(new ItemEventName(kind.value() + "." + event)), Map.of()),
+                new ReviewOn(List.of(event), Map.of()),
                 null,
                 AboutRole.AUTHOR,
                 new PracticeReads(List.of(new PracticeReadSource(new SourceKind(source), ReadNeed.REQUIRED))),

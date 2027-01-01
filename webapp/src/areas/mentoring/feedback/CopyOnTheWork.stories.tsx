@@ -317,7 +317,7 @@ export const EditPartial = meta.story({
 	},
 });
 
-/** The send ended, and nothing confirmed the copy on the work. An admin can check it again. */
+/** The send ended, and nothing confirmed the copy on the work. An admin can review it again. */
 export const NotConfirmed = meta.story({
 	args: {
 		state: {
@@ -333,7 +333,7 @@ export const NotConfirmed = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText(
-				/^Hephaestus could not confirm that the copy is on the work\. An admin can check it again\./u,
+				/^Hephaestus could not confirm that the copy is on the work\. An admin can review it again\./u,
 			),
 		).toBeVisible();
 	},
@@ -356,7 +356,7 @@ export const NotFound = meta.story({
 		await expect(
 			canvas.getByText(/^Hephaestus could not confirm that the copy is on the work\./u),
 		).toBeVisible();
-		await expect(canvas.queryByText(/check it again/u)).toBeNull();
+		await expect(canvas.queryByText(/review it again/u)).toBeNull();
 	},
 });
 

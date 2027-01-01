@@ -1,12 +1,12 @@
 ---
 format: hephaestus.practice/1
 name: Point the issue to the context it depends on
-kind: scm.issue
+kind: issue
 group: actionable-issue-authoring
 reviewOn:
   events:
-    - scm.issue.opened
-    - scm.issue.updated
+    - opened
+    - new_version
   state: {}
 about: AUTHOR
 reads:
