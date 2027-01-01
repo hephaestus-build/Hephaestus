@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -107,7 +108,7 @@ class WorkCallbacks implements SessionCallbacks {
             }));
         }
         if (op.equals("decided")) {
-            var id = java.util.UUID.fromString(body.required("id").asString());
+            var id = UUID.fromString(body.required("id").asString());
             boolean recorded = Boolean.TRUE.equals(transactions.execute(status -> {
                 hold(workspace, session);
                 return deliveries.decided(workspace, item(session), id, clock.instant());

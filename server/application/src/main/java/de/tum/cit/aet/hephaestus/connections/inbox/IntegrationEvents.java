@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Observed;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.ConnectionClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -87,7 +88,7 @@ public abstract class IntegrationEvents<E> implements EventHandler {
                         ? Optional.<State>empty()
                         : integration.current(client, Objects.requireNonNull(value.item()), value.thread()))
                 .toList();
-        var observed = new java.util.ArrayList<Observed>();
+        var observed = new ArrayList<Observed>();
         for (int i = 0; i < observations.size(); i++) {
             var fact = observations.get(i);
             var cause = new Cause(receiver, Optional.empty(), "inbox:" + id + ":" + i, event.receivedAt());
