@@ -1242,6 +1242,30 @@ BEGIN
 END
 $$;
 
+CREATE FUNCTION public.account_export_receipt_changed() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    IF OLD.account_id IS NOT NULL AND OLD.finding_id IS NOT NULL AND OLD.delivered_at IS NOT NULL THEN
+        PERFORM public.person_row_sweep('EXPORT_SOURCES_CHANGED', OLD.account_id, NULL, NULL);
+    END IF;
+    RETURN NULL;
+END
+$$;
+
+CREATE FUNCTION public.account_export_response_changed() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    PERFORM public.person_row_sweep('EXPORT_SOURCES_CHANGED', c.about_account_id, NULL, NULL)
+    FROM public.finding f JOIN public.review_check c ON c.workspace_id=f.workspace_id AND c.id=f.check_id
+    WHERE f.workspace_id=OLD.workspace_id AND f.id=OLD.feedback_id AND c.about_account_id IS NOT NULL;
+    RETURN NULL;
+END
+$$;
+
 CREATE FUNCTION public.account_export_feedback_changed() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO 'pg_catalog', 'pg_temp'
@@ -2095,19 +2119,11 @@ CREATE FUNCTION public.erasure_export_owners(selections jsonb) RETURNS SETOF big
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
-    SELECT owner.account_id FROM (
-        SELECT f.person_account_id AS account_id FROM public.feedback f
-        WHERE f.id IN (SELECT CAST(frozen.row -> 'columns' ->> 'id' AS uuid)
-                       FROM jsonb_array_elements(COALESCE(selections -> 'feedback' -> 'rows', '[]'::jsonb)) frozen(row))
-        UNION
-        -- A copy in a conversation belongs to the developer of its feedback: the write fence allowed no other reader.
-        SELECT f.person_account_id FROM public.feedback_copy fc
-        JOIN public.feedback f ON f.id = fc.feedback_id AND f.workspace_id = fc.workspace_id
-        WHERE fc.kind = 'CHAT_TURN'
-          AND fc.id IN (SELECT CAST(frozen.row -> 'columns' ->> 'id' AS uuid)
-                        FROM jsonb_array_elements(COALESCE(selections -> 'feedback_copy' -> 'rows', '[]'::jsonb)) frozen(row))
-    ) owner
-    WHERE owner.account_id IS NOT NULL
+    SELECT DISTINCT c.about_account_id FROM public.review_check c
+    WHERE c.about_account_id IS NOT NULL AND c.id IN (
+        SELECT CAST(frozen.row -> 'columns' ->> 'id' AS uuid)
+        FROM jsonb_array_elements(COALESCE(selections -> 'review_check' -> 'rows', '[]'::jsonb)) frozen(row)
+    )
     ORDER BY 1
 $$;
 
@@ -11067,7 +11083,7 @@ CREATE TRIGGER trg_feedback_deleted_exports AFTER DELETE ON public.feedback REFE
 
 CREATE TRIGGER trg_feedback_preference_export_changed AFTER INSERT OR DELETE OR UPDATE ON public.feedback_preference FOR EACH ROW EXECUTE FUNCTION public.profile_export_changed();
 
-CREATE TRIGGER trg_feedback_response_deleted_exports AFTER DELETE ON public.feedback_response REFERENCING OLD TABLE AS deleted_parts FOR EACH STATEMENT EXECUTE FUNCTION public.account_export_feedback_parts_deleted();
+CREATE TRIGGER trg_feedback_response_changed_exports AFTER DELETE OR UPDATE OF comment ON public.feedback_response FOR EACH ROW EXECUTE FUNCTION public.account_export_response_changed();
 
 CREATE TRIGGER trg_git_commit_author_marks_erased BEFORE INSERT OR UPDATE OF author_id ON public.git_commit FOR EACH ROW EXECUTE FUNCTION public.git_commit_marks_erased_actor('author');
 
@@ -14426,6 +14442,13 @@ ALTER TABLE public.feedback_plan
     ADD CONSTRAINT sfk_feedback_plan_finding FOREIGN KEY (finding_id,workspace_id)
         REFERENCES public.finding(id,workspace_id) ON DELETE SET NULL (finding_id);
 CREATE INDEX idx_feedback_plan_finding ON public.feedback_plan(finding_id,workspace_id) WHERE finding_id IS NOT NULL;
+
+CREATE TRIGGER trg_feedback_receipt_deleted_exports AFTER DELETE ON public.feedback_plan FOR EACH ROW EXECUTE FUNCTION public.account_export_receipt_changed();
+
+CREATE TRIGGER trg_feedback_receipt_changed_exports AFTER UPDATE ON public.feedback_plan FOR EACH ROW
+    WHEN ((OLD.account_id, OLD.finding_id, OLD.state, OLD.delivered_at, OLD.took_back, OLD.receipt)
+          IS DISTINCT FROM (NEW.account_id, NEW.finding_id, NEW.state, NEW.delivered_at, NEW.took_back, NEW.receipt))
+    EXECUTE FUNCTION public.account_export_receipt_changed();
 
 CREATE INDEX idx_group_connection_id_workspace_id_parent_group_id ON gitlab."group" (connection_id, workspace_id, parent_group_id);
 CREATE INDEX idx_group_provider_id ON gitlab."group" (provider_id);
