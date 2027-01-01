@@ -196,6 +196,12 @@ export const NoCheck = meta.story({
 							status: "WITHHELD",
 							reason: "ROLE_UNAVAILABLE",
 						},
+						{
+							slug: "boards",
+							name: "Readable boards",
+							status: "WITHHELD",
+							reason: "item_capability_unsupported",
+						},
 					],
 				},
 			},
@@ -205,6 +211,10 @@ export const NoCheck = meta.story({
 		await expect(
 			canvas.getByText("It was not reviewed. This says nothing about the work."),
 		).toBeVisible();
+		// Only the practice that an admin has to repair says that somebody has to act.
+		await expect(canvas.getAllByText("Withheld", { exact: true })).toHaveLength(5);
+		const act = canvas.getByText("Withheld, needs action");
+		await expect(act.closest("li")).toHaveTextContent(/Readable boards.*Ask a workspace admin/u);
 	},
 });
 export const FeedbackHeldBack = meta.story({

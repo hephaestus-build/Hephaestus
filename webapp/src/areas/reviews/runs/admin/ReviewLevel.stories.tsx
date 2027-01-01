@@ -1014,7 +1014,8 @@ export const UnsupportedEvidenceSettings = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		const list = within(panel.getByRole("table", { name: PRACTICES }));
-		await expect(list.getByText("Withheld (1)")).toBeVisible();
+		// An admin has to act, so the group says so and is apart from a practice withheld on purpose.
+		await expect(list.getByText("Withheld, needs action (1)")).toBeVisible();
 		await expect(
 			list.getByText(
 				"Hephaestus cannot use this practice’s evidence settings for this work. Ask a workspace admin to check them.",

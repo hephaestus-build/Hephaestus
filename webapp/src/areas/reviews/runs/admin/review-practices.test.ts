@@ -24,6 +24,18 @@ function planned(
 	return plannedPractice(review, { ...first, ...practice });
 }
 
+describe("a withheld practice that somebody has to act on", () => {
+	it("is marked by its reason, and only while it is withheld", () => {
+		expect(planned({ status: "WITHHELD", reason: "item_capability_unsupported" }).needsAction).toBe(
+			true,
+		);
+		expect(planned({ status: "WITHHELD", reason: "PRACTICES_DISABLED" }).needsAction).toBe(false);
+		expect(planned({ status: "FAILED", reason: "item_capability_unsupported" }).needsAction).toBe(
+			false,
+		);
+	});
+});
+
 describe("why a practice stands where it does", () => {
 	it("gives the reason of the practice, and none where the list itself says that none is given", () => {
 		expect(planned({ status: "DONE" }).reason).toBeNull();

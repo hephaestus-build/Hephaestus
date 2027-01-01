@@ -296,10 +296,11 @@ export const REVIEW_PRACTICE_STATUS_DEFS: StatusDefs<ReviewPracticeStatus> = {
 		badgeVariant: "success",
 		description: "Its review finished. Hephaestus recorded each check or refused it.",
 	},
+	// Neutral: most reasons are a decision, and nobody has to repair it. `reviewPracticeStatusDef` has the rest.
 	WITHHELD: {
 		label: "Withheld",
 		icon: EyeOffIcon,
-		badgeVariant: "warning",
+		badgeVariant: "outline",
 		description: "It was not reviewed, for the recorded reason. This is not a check.",
 	},
 	FAILED: {
@@ -309,6 +310,37 @@ export const REVIEW_PRACTICE_STATUS_DEFS: StatusDefs<ReviewPracticeStatus> = {
 		description: "Reviewing it failed. It recorded no check.",
 	},
 };
+
+/**
+ * The reasons whose sentence names somebody who has to act before Hephaestus can review the practice.
+ * A new reason belongs here only if its sentence says who.
+ */
+const WITHHELD_UNTIL_SOMEBODY_ACTS = new Set([
+	"source_contract_unsupported",
+	"item_capability_unsupported",
+	"CHECKS_AWAITING_APPROVAL",
+]);
+
+/** Whether a practice of a review stays withheld until somebody acts, by its recorded reason. */
+export function withheldNeedsAction(status: string, reason: string | null): boolean {
+	return status === "WITHHELD" && reason !== null && WITHHELD_UNTIL_SOMEBODY_ACTS.has(reason);
+}
+
+/** A withheld practice that somebody has to act on. Amber stands only for that. */
+export const WITHHELD_NEEDS_ACTION_DEF: StatusDef = {
+	label: "Withheld, needs action",
+	icon: EyeOffIcon,
+	badgeVariant: "warning",
+	description:
+		"It is not reviewed until somebody changes what the reason names. This is not a check.",
+};
+
+/** Where one practice stands inside one review, with the tone that its reason asks for. */
+export function reviewPracticeStatusDef(status: ReviewPracticeStatus, reason: string | null) {
+	return withheldNeedsAction(status, reason)
+		? WITHHELD_NEEDS_ACTION_DEF
+		: definitionFor(REVIEW_PRACTICE_STATUS_DEFS, status);
+}
 
 /**
  * A review between two attempts. On a slow AI provider a review can take many attempts, and each ends

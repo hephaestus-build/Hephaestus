@@ -6,6 +6,7 @@ import {
 	REVIEW_STATUS_DEFS,
 	feedbackPending,
 	shownReviewStatusDef,
+	reviewPracticeStatusDef,
 	reviewReasonSentence,
 } from "./review-status-defs";
 
@@ -87,6 +88,29 @@ describe("reasons for withholding a review", () => {
 		],
 	])("describes the withholding reason %s", (code, sentence) => {
 		expect(reviewReasonSentence(code)).toBe(sentence);
+	});
+});
+
+describe("the tone of a withheld practice", () => {
+	it.each(["PRACTICES_DISABLED", "PRACTICE_STOPPED", "ROLE_UNAVAILABLE", "BUDGET", null])(
+		"is neutral for %s, which nobody has to repair",
+		(reason) => {
+			const def = reviewPracticeStatusDef("WITHHELD", reason);
+			expect(def.label).toBe("Withheld");
+			expect(def.badgeVariant).toBe("outline");
+		},
+	);
+	it.each([
+		"source_contract_unsupported",
+		"item_capability_unsupported",
+		"CHECKS_AWAITING_APPROVAL",
+	])("is amber for %s, whose sentence names who has to act", (reason) => {
+		const def = reviewPracticeStatusDef("WITHHELD", reason);
+		expect(def.label).toBe("Withheld, needs action");
+		expect(def.badgeVariant).toBe("warning");
+	});
+	it("keeps the status of a practice that is not withheld, whatever its reason", () => {
+		expect(reviewPracticeStatusDef("FAILED", "CHECKS_AWAITING_APPROVAL").label).toBe("Failed");
 	});
 });
 

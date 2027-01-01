@@ -12,6 +12,7 @@ import {
 	isActiveReview,
 	REVIEW_PRACTICE_STATUS_DEFS,
 	reviewReasonSentence,
+	withheldNeedsAction,
 } from "@/domain/reviews/review-status-defs";
 import { hasText } from "@/lib/text";
 
@@ -28,6 +29,7 @@ export function plannedPractice(
 		status: practice.status,
 		checks: practice.checks,
 		reason: practiceReason(practice, isActiveReview(review.status)),
+		needsAction: withheldNeedsAction(practice.status, practice.reason),
 	};
 }
 
