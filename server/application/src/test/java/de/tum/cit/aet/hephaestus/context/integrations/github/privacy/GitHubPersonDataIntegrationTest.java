@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -115,7 +116,9 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
         var erased = Objects.requireNonNull(transactions.execute(status -> {
             assertThat(personData.named(List.of(person, other))).containsExactlyInAnyOrder(person, other);
             var selected = ProviderErasure.select(stores, person);
-            selected.erase("github.pull_request", "work-" + person, "check-" + person);
+            selected.erase(Map.of(
+                    "github.pull_request", "work-" + person,
+                    "github.status_check_rollup_context", "check-" + person));
             return selected;
         }));
         var kept = Objects.requireNonNull(transactions.execute(status -> {
@@ -145,6 +148,11 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject(
                         "SELECT head_ref_name FROM github.pull_request t WHERE t.id = ?", String.class, otherChange))
                 .isEqualTo("work-" + other);
+        assertThat(jdbc.queryForObject(
+                        "SELECT name FROM github.status_check_rollup_context WHERE pull_request_id = ?",
+                        String.class,
+                        otherChange))
+                .isEqualTo("check-" + other);
     }
 
     /** An answer that read only these facts of the repository did not use the work of the person. */
