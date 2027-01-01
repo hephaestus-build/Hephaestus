@@ -5,8 +5,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Follow;
 import de.tum.cit.aet.hephaestus.work.item.ItemRelations.Target;
 import java.util.List;
-import java.util.Set;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -25,8 +25,9 @@ class RelationRows {
     boolean replace(long workspaceId, long connectionId, Address source, String relation, List<Target> targets) {
         long item = Long.parseLong(source.item());
         if (relation.equals("parent")) {
-            if (targets.size() > 1 || !Set.of("description","body").contains(source.part()) || source.member().isPresent())
-                throw new IllegalArgumentException("Expected one issue parent");
+            if (targets.size() > 1
+                    || !Set.of("description", "body").contains(source.part())
+                    || source.member().isPresent()) throw new IllegalArgumentException("Expected one issue parent");
             if (!targets.isEmpty()) {
                 long parent = Long.parseLong(targets.getFirst().address().item());
                 if (wouldCycle(workspaceId, connectionId, item, parent)) return false;
@@ -37,13 +38,19 @@ class RelationRows {
                 SELECT c.item_id FROM item_connection c JOIN item i ON i.workspace_id=c.workspace_id AND i.id=c.item_id
                 WHERE c.workspace_id=? AND c.connection_id=? AND c.item_id=? AND i.kind=? AND i.removed_at IS NULL
                 FOR NO KEY UPDATE OF c
-                """).params(workspaceId, connectionId, item, source.kind()).query(Long.class).single();
+                """)
+                .params(workspaceId, connectionId, item, source.kind())
+                .query(Long.class)
+                .single();
         var previous = jdbc.sql("""
                 DELETE FROM item_relation WHERE workspace_id=? AND connection_id=? AND from_item_id=? AND kind=?
                     AND from_part=? AND from_member IS NOT DISTINCT FROM CAST(? AS text)
                 RETURNING coalesce(to_item_id,0)
-                """).params(workspaceId, connectionId, item, relation, source.part())
-                .param(source.member().orElse(null)).query(Long.class).set();
+                """)
+                .params(workspaceId, connectionId, item, relation, source.part())
+                .param(source.member().orElse(null))
+                .query(Long.class)
+                .set();
         if (targets.isEmpty()) return !previous.isEmpty();
         var ids = targets.stream().map(t -> Long.valueOf(t.address().item())).toList();
         int written = jdbc.sql("""
@@ -55,15 +62,22 @@ class RelationRows {
                 WHERE ?='mentions' OR EXISTS (
                     SELECT FROM item_connection c WHERE c.workspace_id=i.workspace_id AND c.item_id=i.id
                         AND c.connection_id=?)
-                """).params(connectionId, item, relation, source.part())
+                """)
+                .params(connectionId, item, relation, source.part())
                 .param(source.member().orElse(null))
-                .params(source.version().orElseThrow(),
+                .params(
+                        source.version().orElseThrow(),
                         new SqlArrayValue("bigint", ids.toArray()),
-                        text(targets, t -> t.address().kind()), text(targets, t -> t.address().part()),
+                        text(targets, t -> t.address().kind()),
+                        text(targets, t -> t.address().part()),
                         text(targets, t -> t.address().member().orElse(null)),
                         text(targets, t -> t.place().orElse(null)),
                         text(targets, t -> t.address().version().orElse(null)),
-                        text(targets, Target::sourcePlace), workspaceId, relation, connectionId).update();
+                        text(targets, Target::sourcePlace),
+                        workspaceId,
+                        relation,
+                        connectionId)
+                .update();
         if (written != targets.size()) throw new IllegalStateException("Relation target changed");
         return !previous.equals(Set.copyOf(ids));
     }
@@ -71,7 +85,9 @@ class RelationRows {
     private boolean wouldCycle(long workspace, long connection, long child, long parent) {
         // Concurrent moves of different children can together form a cycle. Check after both use the same lock.
         jdbc.sql("SELECT count(pg_advisory_xact_lock(hashtextextended('issue-parent:' || CAST(? AS text), ?)))")
-                .params(workspace, connection).query(Long.class).single();
+                .params(workspace, connection)
+                .query(Long.class)
+                .single();
         return jdbc.sql("""
                 WITH RECURSIVE ancestors(id) AS (
                     SELECT CAST(? AS bigint)
@@ -80,7 +96,10 @@ class RelationRows {
                     WHERE r.workspace_id=? AND r.connection_id=? AND r.kind='parent'
                 )
                 SELECT EXISTS(SELECT 1 FROM ancestors WHERE id=?)
-                """).params(parent, workspace, connection, child).query(Boolean.class).single();
+                """)
+                .params(parent, workspace, connection, child)
+                .query(Boolean.class)
+                .single();
     }
 
     /** A source and its target can be imported in concurrent transactions, in either order. */

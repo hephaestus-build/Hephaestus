@@ -27,7 +27,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -295,41 +294,26 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
                     result.next(),
                     result.completeAt());
         }
-        var root = query instanceof Search search ? search.root() : ((Follow) query).root();
+        if (!(query instanceof Search search)) return gap(Gap.UNSUPPORTED);
+        var root = search.root();
         var row = selected(access, root).orElse(null);
         if (row == null) return gap(Gap.REFUSED);
-        if (query instanceof Search search && root.part().equals("commits")) return commits.search(range(row), search);
-        if (query instanceof Search search && root.part().equals("repository")) return files.search(tree(row), search);
-        if (query instanceof Search search && root.part().equals("reviews"))
-            return selection.reviews(row).search(search);
-        if (query instanceof Search search && root.part().equals("discussion")) return discussion.search(row, search);
-        if (query instanceof Search search && root.part().equals("change"))
+        if (root.part().equals("commits")) return commits.search(range(row), search);
+        if (root.part().equals("repository")) return files.search(tree(row), search);
+        if (root.part().equals("reviews")) return selection.reviews(row).search(search);
+        if (root.part().equals("discussion")) return discussion.search(row, search);
+        if (root.part().equals("change"))
             return changes.search(row.pull(root.version().orElse(row.version())), search);
-        String version = root.part().equals("change") ? row.version() : row.updated();
+        String version = row.updated();
         if (root.version().filter(value -> !value.equals(version)).isPresent()) return gap(Gap.UNAVAILABLE);
         var page = query.page();
-        if (query instanceof Search search) {
-            if (page.offset() != 0) return gap(Gap.INCOMPLETE);
-            boolean found = description(row).parts().stream()
-                    .anyMatch(part -> part.content()
-                            .toLowerCase(Locale.ROOT)
-                            .contains(search.text().toLowerCase(Locale.ROOT)));
-            return new Candidates(
-                    found ? List.of(row.address()) : List.of(),
-                    Optional.empty(),
-                    Optional.empty(),
-                    Optional.of(version));
-        }
-        var follow = (Follow) query;
-        if (!follow.relation().equals("closes")
-                || follow.incoming() != row.kind().equals(GITHUB_ISSUE)) return gap(Gap.UNSUPPORTED);
-        var linked = selection.follow(access, row, page.offset(), page.limit() + 1);
-        // A missing local issue cannot disprove a link to a repository outside the selection.
-        var items = linked.stream().limit(page.limit()).map(Work::address).toList();
-        var places = new LinkedHashMap<Address, List<String>>();
-        for (var item : items)
-            places.put(item, List.of(follow.incoming() ? "closedByPullRequestsReferences" : "closingIssuesReferences"));
-        return new Candidates(items, Optional.of(Gap.INCOMPLETE), next(page, linked.size()), Optional.empty(), places);
+        if (page.offset() != 0) return gap(Gap.INCOMPLETE);
+        boolean found = description(row).parts().stream()
+                .anyMatch(part -> part.content()
+                        .toLowerCase(Locale.ROOT)
+                        .contains(search.text().toLowerCase(Locale.ROOT)));
+        return new Candidates(
+                found ? List.of(row.address()) : List.of(), Optional.empty(), Optional.empty(), Optional.of(version));
     }
 
     private static final Pattern REFERENCE = Pattern.compile(

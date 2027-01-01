@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.actions.action.ActionExecutor;
@@ -32,6 +31,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Page;
 import de.tum.cit.aet.hephaestus.connections.integrations.PartReads;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemImports;
@@ -226,34 +226,37 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         var query = new Follow(source, "mentions", false, new Page(0, 10));
         long connection = github.getId();
         var elsewhere = root(workspace());
-        var issue = open(github,new ItemKind(ItemKind.GITHUB_ISSUE),"2",repository);
-        OrganizationJobs.workspace(ws).run(()->{
+        var issue = open(github, new ItemKind(ItemKind.GITHUB_ISSUE), "2", repository);
+        OrganizationJobs.workspace(ws).run(() -> {
             transactions.executeWithoutResult(status -> rows.pending(ws, connection, source, pending));
             assertThat(rows.links(ws, connection, query)).isEmpty();
-            assertThat(rows.unresolved(ws,connection,source)).isTrue();
+            assertThat(rows.unresolved(ws, connection, source)).isTrue();
         });
-        OrganizationJobs.workspace(elsewhere.workspaceId()).run(()->transactions.executeWithoutResult(status -> rows.arrived(
-                elsewhere.workspaceId(), elsewhere.itemId(), pending.target().key())));
-        OrganizationJobs.workspace(ws).run(()->{
-        transactions.executeWithoutResult(status -> {
-            rows.lockLinks(ws);
-            assertThat(rows.lookup(ws, pending.target().key())).isEmpty();
-            rows.identify(
-                    ws, connection, issue.itemId(), List.of(pending.target().key()));
-            assertThat(rows.lookup(ws, pending.target().key())).contains(issue.itemId());
-        });
-        assertThat(rows.links(ws, connection, query)).singleElement().satisfies(edge -> {
-            assertThat(edge.target().item()).isEqualTo(Long.toString(issue.itemId()));
-            assertThat(edge.target().member()).contains("3:4");
-            assertThat(edge.sourcePlace()).isEqualTo("body");
-        });
-        transactions.executeWithoutResult(status -> {
-            rows.pending(ws, connection, source, pending);
-            rows.replace(ws, connection, source.at("v2"), "mentions", List.of());
-            rows.arrived(ws, issue.itemId(), pending.target().key());
-        });
-        assertThat(rows.links(ws, connection, query)).isEmpty();
-        assertThat(rows.unresolved(ws,connection,source)).isFalse();
+        OrganizationJobs.workspace(elsewhere.workspaceId())
+                .run(() -> transactions.executeWithoutResult(status -> rows.arrived(
+                        elsewhere.workspaceId(),
+                        elsewhere.itemId(),
+                        pending.target().key())));
+        OrganizationJobs.workspace(ws).run(() -> {
+            transactions.executeWithoutResult(status -> {
+                rows.lockLinks(ws);
+                assertThat(rows.lookup(ws, pending.target().key())).isEmpty();
+                rows.identify(
+                        ws, connection, issue.itemId(), List.of(pending.target().key()));
+                assertThat(rows.lookup(ws, pending.target().key())).contains(issue.itemId());
+            });
+            assertThat(rows.links(ws, connection, query)).singleElement().satisfies(edge -> {
+                assertThat(edge.target().item()).isEqualTo(Long.toString(issue.itemId()));
+                assertThat(edge.target().member()).contains("3:4");
+                assertThat(edge.sourcePlace()).isEqualTo("body");
+            });
+            transactions.executeWithoutResult(status -> {
+                rows.pending(ws, connection, source, pending);
+                rows.replace(ws, connection, source.at("v2"), "mentions", List.of());
+                rows.arrived(ws, issue.itemId(), pending.target().key());
+            });
+            assertThat(rows.links(ws, connection, query)).isEmpty();
+            assertThat(rows.unresolved(ws, connection, source)).isFalse();
         });
     }
 
@@ -263,9 +266,10 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         var github = connected(ws, IdentityProviderType.GITHUB, 55);
         var repository = open(github, new ItemKind(ItemKind.GITHUB_REPOSITORY), "repo", null);
         var kind = new ItemKind(ItemKind.GITHUB_ISSUE);
-        var issues = List.of("1", "2", "3").stream().map(key -> open(github, kind, key, repository))
-                .map(item -> new Address(kind.value(), Long.toString(item.itemId()), "description",
-                        Optional.empty(), Optional.of("v1")))
+        var issues = List.of("1", "2", "3").stream()
+                .map(key -> open(github, kind, key, repository))
+                .map(item -> new Address(
+                        kind.value(), Long.toString(item.itemId()), "description", Optional.empty(), Optional.of("v1")))
                 .toList();
         var first = issues.getFirst();
         var second = issues.get(1);
@@ -275,13 +279,20 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         var toThird = new ItemRelations.Target(third, Optional.empty(), "parent");
         long connection = github.getId();
         OrganizationJobs.workspace(ws).run(() -> {
-            assertThat(writer.replace(ws, connection, first, "parent", List.of(toSecond))).isTrue();
-            assertThat(writer.replace(ws, connection, second, "parent", List.of(toThird))).isTrue();
-            assertThat(writer.replace(ws, connection, third, "parent", List.of(toFirst))).isFalse();
-            assertThat(writer.replace(ws, connection, second, "parent", List.of(toSecond))).isFalse();
-            assertThat(writer.replace(ws, connection, second, "parent", List.of(toThird))).isFalse();
-            assertThat(writer.replace(ws, connection, first, "parent", List.of())).isTrue();
-            assertThat(writer.replace(ws, connection, third, "parent", List.of(toFirst))).isTrue();
+            assertThat(writer.replace(ws, connection, first, "parent", List.of(toSecond)))
+                    .isTrue();
+            assertThat(writer.replace(ws, connection, second, "parent", List.of(toThird)))
+                    .isTrue();
+            assertThat(writer.replace(ws, connection, third, "parent", List.of(toFirst)))
+                    .isFalse();
+            assertThat(writer.replace(ws, connection, second, "parent", List.of(toSecond)))
+                    .isFalse();
+            assertThat(writer.replace(ws, connection, second, "parent", List.of(toThird)))
+                    .isFalse();
+            assertThat(writer.replace(ws, connection, first, "parent", List.of()))
+                    .isTrue();
+            assertThat(writer.replace(ws, connection, third, "parent", List.of(toFirst)))
+                    .isTrue();
         });
     }
 
@@ -295,18 +306,26 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         var project = open(gitlab, new ItemKind(ItemKind.GITLAB_PROJECT), "project", null);
         var change = open(github, new ItemKind(ItemKind.GITHUB_PULL_REQUEST), "1", repository);
         var issue = open(gitlab, new ItemKind(ItemKind.GITLAB_WORK_ITEM), "2", project);
-        var source = new Address(change.kind().value(), Long.toString(change.itemId()), "description",
-                Optional.empty(), Optional.of("v1"));
-        var target = new Address(issue.kind().value(), Long.toString(issue.itemId()), "description",
-                Optional.empty(), Optional.empty());
+        var source = new Address(
+                change.kind().value(),
+                Long.toString(change.itemId()),
+                "description",
+                Optional.empty(),
+                Optional.of("v1"));
+        var target = new Address(
+                issue.kind().value(), Long.toString(issue.itemId()), "description", Optional.empty(), Optional.empty());
         var mention = new ItemRelations.Target(target, Optional.of("body"), "title");
         var second = new ItemRelations.Target(target, Optional.of("body"), "body");
         long from = github.getId();
         long to = gitlab.getId();
         var foreign = connected(workspace(), IdentityProviderType.GITLAB, 54);
         var elsewhere = open(foreign, new ItemKind(ItemKind.GITLAB_PROJECT), "project", null);
-        var outside = new Address(elsewhere.kind().value(), Long.toString(elsewhere.itemId()), "description",
-                Optional.empty(), Optional.empty());
+        var outside = new Address(
+                elsewhere.kind().value(),
+                Long.toString(elsewhere.itemId()),
+                "description",
+                Optional.empty(),
+                Optional.empty());
         OrganizationJobs.workspace(ws).run(() -> {
             writer.replace(ws, from, source, "mentions", List.of(mention, second, mention));
             var readers = mock(ItemReaders.class);
@@ -332,17 +351,23 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
                     .containsExactly(new Located(to, target, Optional.of("body"), List.of("title", "body")));
             assertThat(relations.follow(right, incoming).items()).isEmpty();
             when(left.covers(source)).thenReturn(true);
-            assertThat(relations.follow(right, incoming).items()).extracting(Located::address)
+            assertThat(relations.follow(right, incoming).items())
+                    .extracting(Located::address)
                     .containsExactly(source, source);
 
-            assertThatThrownBy(() -> writer.replace(ws, from, source, "mentions",
-                    List.of(new ItemRelations.Target(outside, Optional.empty(), "body"))))
+            assertThatThrownBy(() -> writer.replace(
+                            ws,
+                            from,
+                            source,
+                            "mentions",
+                            List.of(new ItemRelations.Target(outside, Optional.empty(), "body"))))
                     .isInstanceOf(IllegalStateException.class);
             assertThat(relations.follow(left, outgoing).items()).hasSize(1);
             writer.replace(ws, from, source.at("v2"), "mentions", List.of());
             assertThat(relations.follow(right, incoming).items()).isEmpty();
             writer.replace(ws, from, source, "mentions", List.of(mention));
-            transactions.executeWithoutResult(status -> assertThat(imports.withdraw(github.toRef(), change.itemId())).isTrue());
+            transactions.executeWithoutResult(status -> assertThat(imports.withdraw(github.toRef(), change.itemId()))
+                    .isTrue());
             assertThat(relations.follow(right, incoming).items()).isEmpty();
             when(right.visibility(target)).thenReturn(Optional.empty());
             assertThat(relations.follow(right, incoming).gap()).contains(Gap.REFUSED);

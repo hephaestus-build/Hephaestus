@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRe
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.GitHubReaderRemovals;
+import de.tum.cit.aet.hephaestus.work.item.ItemRelations;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
@@ -43,6 +44,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
@@ -63,6 +65,9 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private ItemReaders readers;
+
+    @Autowired
+    private ItemRelations relations;
 
     @Autowired
     private SyncTargetProvider syncTargets;
@@ -112,7 +117,6 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var root = StoredWorkFixtures.selectPlace(space, source, id(repository));
         var change = StoredWorkFixtures.selectWork(space, root.itemId(), pull.id());
         var linked = StoredWorkFixtures.selectWork(space, root.itemId(), issue.id());
-        StoredWorkFixtures.closes(space, pull.id(), issue.id());
         listed(workspace, repository, reader);
         var view = readers.bind(space, source, accountId(reader), ItemReaders.Purpose.VIEW);
         var page = new ItemParts.Page(0, 10);
@@ -124,15 +128,27 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(view.open(description)).isInstanceOf(ItemParts.Content.class);
         var search = new ItemParts.Search(description, "URL", page);
         assertThat(view.search(search).items()).containsExactly(description);
+        var target = new ItemParts.Address(
+                linked.kind().value(),
+                Long.toString(linked.itemId()),
+                "description",
+                Optional.empty(),
+                Optional.empty());
+        relations.replace(
+                space,
+                source,
+                description,
+                "closes",
+                List.of(new ItemRelations.Target(target, Optional.empty(), "body")));
         var follow = new ItemParts.Follow(description, "closes", false, page);
-        assertThat(view.follow(follow).items())
-                .extracting(ItemParts.Address::item)
+        assertThat(relations.follow(view, follow).items())
+                .extracting(item -> item.address().item())
                 .containsExactly(Long.toString(linked.itemId()));
         listed(workspace, repository);
         assertThat(view.find(find).items()).isEmpty();
         assertThat(view.open(description)).isEqualTo(ItemParts.Gap.REFUSED);
         assertThat(view.search(search).gap()).contains(ItemParts.Gap.REFUSED);
-        assertThat(view.follow(follow).gap()).contains(ItemParts.Gap.REFUSED);
+        assertThat(relations.follow(view, follow).gap()).contains(ItemParts.Gap.REFUSED);
     }
 
     @Test
@@ -415,7 +431,9 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         // GitHub closes what it merges: that is one event, not two.
         StoredWorkFixtures.change(
-                fixtureRows, work, Map.of("closed_at", Timestamp.from(MERGED.plusMillis(100)), "closed_by_id", id(merger)));
+                fixtureRows,
+                work,
+                Map.of("closed_at", Timestamp.from(MERGED.plusMillis(100)), "closed_by_id", id(merger)));
         assertThat(kinds(opened)).contains("PULL_REQUEST_MERGED").doesNotContain("PULL_REQUEST_CLOSED");
         fixtureRows.update(
                 "UPDATE github.pull_request SET state='CLOSED', merged=false, merged_at=NULL WHERE id=?", work.id());

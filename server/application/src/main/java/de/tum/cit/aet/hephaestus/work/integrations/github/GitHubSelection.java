@@ -235,17 +235,6 @@ class GitHubSelection implements AccessRule<GitHubSelection.Scope> {
                 .list();
     }
 
-    List<Work> follow(ItemAccess<Scope> access, Work source, int offset, int limit) {
-        boolean incoming = ItemKind.GITHUB_ISSUE.equals(source.kind());
-        String linked = incoming
-                ? " AND i.id IN (SELECT from_item_id FROM item_relation WHERE workspace_id=? AND connection_id=? AND kind='closes' AND to_item_id=?)"
-                : " AND i.id IN (SELECT to_item_id FROM item_relation WHERE workspace_id=? AND connection_id=? AND kind='closes' AND from_item_id=?)";
-        return rows(
-                access.parameters(),
-                visible(access, false, linked + " ORDER BY i.id LIMIT ? OFFSET ?")
-                        .params(access.parameters().workspaceId(), access.parameters().connectionId(), Long.parseLong(source.id()), limit, offset));
-    }
-
     ItemMembers reviews(Work work) {
         var reviews = jdbc.sql("""
                  SELECT v.native_id AS member, v.state, v.is_dismissed AS dismissed, v.submitted_at,

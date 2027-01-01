@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ScmWorkDetail;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.MemberOrigin;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
+import de.tum.cit.aet.hephaestus.work.item.ItemRelations;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadPipelineDetails;
@@ -40,6 +41,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
@@ -62,6 +64,9 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     @Autowired
     private ItemReaders readers;
+
+    @Autowired
+    private ItemRelations relations;
 
     @Autowired
     private SyncTargetProvider syncTargets;
@@ -123,7 +128,6 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         var root = StoredWorkFixtures.selectPlace(space, source, Objects.requireNonNull(project.getId()));
         var change = StoredWorkFixtures.selectWork(space, root.itemId(), pull.id());
         var linked = StoredWorkFixtures.selectWork(space, root.itemId(), issue.id());
-        StoredWorkFixtures.closes(space, pull.id(), issue.id());
         var view = readers.bind(space, source, accountId(reader), ItemReaders.Purpose.VIEW);
         var page = new ItemParts.Page(0, 10);
         var find = new ItemParts.Find(change.kind().value(), "restore", page);
@@ -134,12 +138,24 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(view.open(description)).isInstanceOf(ItemParts.Content.class);
         var search = new ItemParts.Search(description, "URL", page);
         assertThat(view.search(search).items()).containsExactly(description);
+        var target = new ItemParts.Address(
+                linked.kind().value(),
+                Long.toString(linked.itemId()),
+                "description",
+                Optional.empty(),
+                Optional.empty());
+        relations.replace(
+                space,
+                source,
+                description,
+                "closes",
+                List.of(new ItemRelations.Target(target, Optional.empty(), "body")));
         var follow = new ItemParts.Follow(description, "closes", false, page);
-        assertThat(view.follow(follow).items())
-                .extracting(ItemParts.Address::item)
+        assertThat(relations.follow(view, follow).items())
+                .extracting(item -> item.address().item())
                 .containsExactly(Long.toString(linked.itemId()));
         StoredWorkFixtures.change(fixtureRows, issue, Map.of("confidential", true));
-        assertThat(view.follow(follow).items()).isEmpty();
+        assertThat(relations.follow(view, follow).items()).isEmpty();
         assertThat(view.find(new ItemParts.Find(linked.kind().value(), "route", page))
                         .items())
                 .isEmpty();
@@ -147,7 +163,7 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(view.find(find).items()).isEmpty();
         assertThat(view.open(description)).isEqualTo(ItemParts.Gap.REFUSED);
         assertThat(view.search(search).gap()).contains(ItemParts.Gap.REFUSED);
-        assertThat(view.follow(follow).gap()).contains(ItemParts.Gap.REFUSED);
+        assertThat(relations.follow(view, follow).gap()).contains(ItemParts.Gap.REFUSED);
     }
 
     /** GitLab names a member of an invited group too, whom no stored member row names. */
