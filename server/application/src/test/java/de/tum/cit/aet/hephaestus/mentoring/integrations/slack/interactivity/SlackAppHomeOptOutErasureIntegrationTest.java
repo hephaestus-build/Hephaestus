@@ -63,6 +63,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FixtureSql;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.UnboundEntryPoint;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -170,6 +171,9 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private TransactionTemplate transactions;
+
+    @Autowired
+    private OwnerScope owners;
 
     @Autowired
     private ApplicationEventPublisher events;
@@ -462,7 +466,16 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
      * absorption would move the checks away from the account that the erasure then selects.
      */
     @Test
+    @UnboundEntryPoint
     void shouldLeaveNoResultWhenAnAbsorptionCommitsRightAfterTheErasureReadsTheLinkHolder() throws Exception {
+        // Redelivery restores the publisher's organization. The listener must bind the stored workspace.
+        fixtureSql.first().bind().call(() -> {
+            raceRedeliveryWithAbsorption();
+            return null;
+        });
+    }
+
+    private void raceRedeliveryWithAbsorption() throws Exception {
         var slackIdentity = new PersonIdentity(slackServerId, OPTING_OUT_SLACK_USER, TEAM);
         long unclaimed = people.ensureHuman(slackIdentity, "Slack author").requireAccountId();
         fixtureRows.update(
@@ -500,12 +513,11 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                 events,
                 racing,
                 mock(SlackLooks.class),
-                mock(OwnerScope.class));
+                owners);
 
         try {
-            OrganizationJobs.workspace(workspaceId)
-                    .run(() -> transactions.executeWithoutResult(status -> erasure.onOptOutCheckErasure(
-                            new SlackPersonErasureService.OptOutCheckErasure(workspaceId, unclaimed, slackIdentity))));
+            transactions.executeWithoutResult(status -> erasure.onOptOutCheckErasure(
+                    new SlackPersonErasureService.OptOutCheckErasure(workspaceId, unclaimed, slackIdentity)));
         } finally {
             // A failed erasure must not leave the absorption running into the next test.
             var started = absorption.get();
