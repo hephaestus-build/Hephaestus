@@ -96,10 +96,10 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
                     .that()
                     .resideInAPackage("..scm.domain..")
                     .should()
-                    .dependOnClassesThat(
-                            resideInAnyPackage(BASE_PACKAGE + ".context.queries.workspace..", BASE_PACKAGE + ".organizations..")
-                                    .and(not(resideInAPackage(BASE_PACKAGE + ".organizations.workspaces.event")))
-                                    .and(not(belongToAnyOf(AboutRole.class, RoleHolder.class))))
+                    .dependOnClassesThat(resideInAnyPackage(
+                                    BASE_PACKAGE + ".context.queries.workspace..", BASE_PACKAGE + ".organizations..")
+                            .and(not(resideInAPackage(BASE_PACKAGE + ".organizations.workspaces.event")))
+                            .and(not(belongToAnyOf(AboutRole.class, RoleHolder.class))))
                     .because(
                             "Vendor-neutral SCM domain must depend on SPIs and events, not workspace implementation. "
                                     + "Vendor adapters (integrations.github/integrations.gitlab) are exempt — they bridge workspace concerns.");
@@ -129,7 +129,7 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
                     .dependOnClassesThat()
                     .resideInAnyPackage(
                             "..activity..",
-                            "..conversation..",
+                            "..mentoring.conversations..",
                             "..notifications..",
                             "de.tum.cit.aet.hephaestus.accounts",
                             "..profile..",

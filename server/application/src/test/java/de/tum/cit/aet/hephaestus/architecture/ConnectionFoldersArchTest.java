@@ -88,8 +88,7 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
                         BASE_PACKAGE + ".context.queries..",
                         BASE_PACKAGE + ".context.entities..",
                         BASE_PACKAGE + ".context.evidence..",
-                        BASE_PACKAGE + ".context.sync..",
-                        BASE_PACKAGE + ".context.access..")
+                        BASE_PACKAGE + ".context.sync..")
                 .check(classes);
     }
 
