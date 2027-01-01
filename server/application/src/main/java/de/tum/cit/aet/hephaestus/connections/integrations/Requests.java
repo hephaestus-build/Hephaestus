@@ -4,12 +4,14 @@ import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
+import org.springframework.modulith.NamedInterface;
 
 /** Bind the permitted operation before dispatch. HTTP POST alone says nothing about write authority. */
-@org.springframework.modulith.NamedInterface(name = "integrations", propagate = false)
+@NamedInterface(name = "integrations", propagate = false)
 public final class Requests {
     private Requests() {}
 
+    @NamedInterface(name = "integrations", propagate = false)
     public static final class Read<Q, R> {
         private final String operation;
 
@@ -27,6 +29,7 @@ public final class Requests {
         }
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     public static final class Change<Q, R> {
         private final String operation;
 
@@ -44,11 +47,14 @@ public final class Requests {
         }
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     public record Receiver(long workspaceId, long connectionId) {}
 
+    @NamedInterface(name = "integrations", propagate = false)
     public record Principal(
             long workspace, long connection, long server, String integration, String team, String account) {}
 
+    @NamedInterface(name = "integrations", propagate = false)
     public interface Transport {
         Principal principal();
 
@@ -58,6 +64,7 @@ public final class Requests {
     }
 
     /** The transport owns the origin, authentication, rate limit, deadline and timer. */
+    @NamedInterface(name = "integrations", propagate = false)
     public abstract static sealed class ReadClient permits ConnectionClient, ActionClient {
         private final Transport bound;
         private final Set<Read<?, ?>> operations;
@@ -81,6 +88,7 @@ public final class Requests {
     }
 
     /** Sync and find receive this final type. A client with write authority cannot be passed in its place. */
+    @NamedInterface(name = "integrations", propagate = false)
     public static final class ConnectionClient extends ReadClient {
         private final Requests.Receiver receiver;
 
@@ -111,6 +119,7 @@ public final class Requests {
         }
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     public static final class ActionClient extends ReadClient {
         private final Thread owner = Thread.currentThread();
         private boolean active = true;

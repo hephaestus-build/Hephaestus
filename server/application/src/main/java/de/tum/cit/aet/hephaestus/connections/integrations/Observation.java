@@ -2,9 +2,10 @@ package de.tum.cit.aet.hephaestus.connections.integrations;
 
 import java.time.Instant;
 import java.util.Optional;
+import org.springframework.modulith.NamedInterface;
 
 /** References only. Resolve the writer and the audience again in the receiving connection. */
-@org.springframework.modulith.NamedInterface(name = "integrations", propagate = false)
+@NamedInterface(name = "integrations", propagate = false)
 public record Observation(
         Kind kind,
         String item,
@@ -17,6 +18,7 @@ public record Observation(
         Optional<String> subject,
         Optional<Instant> occurredAt,
         Address address) {
+    @NamedInterface(name = "integrations", propagate = false)
     public enum Kind {
         OPENED,
         VERSION,
@@ -34,6 +36,7 @@ public record Observation(
         APPROVAL_WITHDRAWN
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     public enum Actor {
         PERSON,
         BOT,
@@ -41,6 +44,7 @@ public record Observation(
         UNKNOWN
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     public enum Address {
         SHARED,
         MENTION,
@@ -54,6 +58,7 @@ public record Observation(
             throw new IllegalArgumentException("An event needs an item and its observed state");
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     public record Cause(Requests.Receiver receiver, Optional<String> run, String id, Instant at) {
         public Cause {
             if (id.isBlank() || run.filter(String::isBlank).isPresent())
@@ -61,5 +66,6 @@ public record Observation(
         }
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     public record Observed(Cause cause, Optional<String> delivery, Observation event) {}
 }

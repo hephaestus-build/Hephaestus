@@ -46,7 +46,7 @@ public class IntegrationActions implements ActionAdapter {
     private final OutboundEgressGuard egress;
     private final ObjectMapper mapper;
     private final ApplicationEventPublisher events;
-    private final List<Integration<?, ?, ?, ?>> providers;
+    private final List<ActionDispatcher.Provider> providers;
     private final List<Authority> authorities;
 
     /** The owner of a session or Review checks the claim, access, audience and personal consent under lock. */
@@ -113,9 +113,9 @@ public class IntegrationActions implements ActionAdapter {
 
     public record Changed(Source source, Optional<Integration.State> current) {}
 
-    private Integration<?, ?, ?, ?> provider(Source source) {
+    private ActionDispatcher.Provider provider(Source source) {
         return providers.stream()
-                .filter(p -> p.connect().provider().equals(source.owner().integration()))
+                .filter(p -> p.provider().equals(source.owner().integration()))
                 .reduce((first, second) -> {
                     throw new IllegalStateException("Duplicate integration");
                 })
@@ -279,12 +279,12 @@ public class IntegrationActions implements ActionAdapter {
         if (!egress.deliveryAllowed("integration")) return new ActionResult.Defer(RETRY);
         var integration = provider(source);
         var act = dispatcher.declaration(source.action());
-        if (!integration.connect().inspect(client).supported().contains(act.operation()))
+        if (!integration.supported(client).contains(act.operation()))
             return new ActionResult.Cancelled(ActionStopReason.NOT_CONFIGURED);
         ProviderWriteGuard guard = operation -> {
             // A handler can read while preparing the request. Recheck after its last read and before the lease fence.
             if (!source.undo()) {
-                var latest = integration.read().current(client, source.item(), source.thread());
+                var latest = integration.current(client, source.item(), source.thread());
                 if (!latest.equals(Optional.of(source.seen()))) {
                     events.publishEvent(new Changed(source, latest));
                     throw new Superseded();

@@ -7,14 +7,17 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import org.springframework.modulith.NamedInterface;
 
 /** All facts refer to the current connection. A note is a reference for a later turn. */
-@org.springframework.modulith.NamedInterface(name = "integrations", propagate = false)
+@NamedInterface(name = "integrations", propagate = false)
 public final class EventRouter {
     private EventRouter() {}
 
+    @NamedInterface(name = "integrations", propagate = false)
     public record Finding(String check, String finding, String version) {}
 
+    @NamedInterface(name = "integrations", propagate = false)
     public record Facts(
             boolean current,
             boolean readable,
@@ -32,6 +35,7 @@ public final class EventRouter {
         }
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     public enum Destination {
         SHARED,
         PERSONAL,
@@ -40,6 +44,7 @@ public final class EventRouter {
         AUTOMATION
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     public enum Effect {
         NOTE,
         TURN,
@@ -49,6 +54,7 @@ public final class EventRouter {
         WAKE
     }
 
+    @NamedInterface(name = "integrations", propagate = false)
     public record Route(
             Observed source,
             Destination to,
