@@ -1,17 +1,21 @@
 package de.tum.cit.aet.hephaestus.connections.integrations.notebook;
 
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler;
 import de.tum.cit.aet.hephaestus.connections.integrations.Events;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Act;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Read;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncRun;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 /** Registration exposes bindings. Content is queried only by Work. */
 public final class Notebook {
     private Notebook() {}
+
+    public record Address(String item, Optional<String> thread) implements ActionHandler.Target {}
 
     public record ServerInfo(String version, boolean canListNotes) {}
 

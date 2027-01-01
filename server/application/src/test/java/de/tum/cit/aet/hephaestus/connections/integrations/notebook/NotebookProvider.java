@@ -35,7 +35,8 @@ public record NotebookProvider(Map<String, Note> stored, NotebookTables tables)
                 AccessRule<Visibility> {
     public static final URI ORIGIN = URI.create("https://notes.example");
 
-    public record Message(String originalKey, Location location, String body) implements ActionHandler.EditTarget {}
+    public record Message(String item, Optional<String> thread, String originalKey, Location location, String body)
+            implements ActionHandler.EditTarget {}
 
     public record Write(String key, Message message) {}
 

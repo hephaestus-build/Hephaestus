@@ -96,7 +96,7 @@ public record Integration<T, P, E, A extends AccessParameters>(
     }
 
     @NamedInterface(name = "integrations", propagate = false)
-    public record Act<T>(
+    public record Act<T extends ActionHandler.Target>(
             Operation operation,
             ActionHandler.Binding<T> binding,
             Set<Requests.Change<?, ?>> perform,
