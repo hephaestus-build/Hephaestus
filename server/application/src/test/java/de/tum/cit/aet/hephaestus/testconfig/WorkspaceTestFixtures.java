@@ -105,6 +105,9 @@ public final class WorkspaceTestFixtures {
         }
         ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
         long connectionId = connectionRepository.save(connection).getId();
+        // Activation registers the server. Without it, no answer of the tool is stored.
+        if (!TransactionSynchronizationManager.isActualTransactionActive())
+            WorkFixtures.registerServer(workspace.getId(), connectionId);
         if (workspace.getAccountType() == AccountType.ORG) {
             workspace.setMembershipConnectionId(connectionId);
             workspace.letMembersJoinFrom(connectionId, true);
@@ -155,6 +158,9 @@ public final class WorkspaceTestFixtures {
         connection.setDisplayName(groupPath);
         ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
         long connectionId = connectionRepository.save(connection).getId();
+        // Activation registers the server. Without it, no answer of the tool is stored.
+        if (!TransactionSynchronizationManager.isActualTransactionActive())
+            WorkFixtures.registerServer(workspace.getId(), connectionId);
         if (workspace.getAccountType() == AccountType.ORG) {
             workspace.setMembershipConnectionId(connectionId);
             workspace.letMembersJoinFrom(connectionId, true);
