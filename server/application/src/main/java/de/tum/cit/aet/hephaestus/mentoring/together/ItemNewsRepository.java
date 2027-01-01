@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
@@ -52,13 +53,25 @@ interface ItemNewsRepository extends Repository<ItemNews, ItemNews.Id> {
             @Param("cause") String cause,
             @Param("id") UUID id);
 
+    record Question(String cause, @Nullable UUID firstDelivery) {}
+
     @Transactional(propagation = Propagation.MANDATORY)
     @NativeQuery("""
-            SELECT news_id FROM item_news WHERE workspace_id=:workspace AND item_id=:item AND delivery_id=:id
-            AND CAST(delivery->>'connection' AS bigint)=:connection AND delivery->>'message'=:message AND delivery->>'thread'=:thread AND delivery->>'version'=:version
-            AND delivery->>'effect' IN ('TURN','CLARIFY','RECHECK') AND decided_at IS NULL FOR UPDATE
+            SELECT n.news_id, (
+                SELECT prior.delivery_id FROM item_news prior
+                WHERE prior.workspace_id=n.workspace_id AND prior.item_id=n.item_id AND prior.n<n.n
+                    AND prior.delivery->>'connection'=n.delivery->>'connection'
+                    AND prior.delivery->>'thread'=n.delivery->>'thread'
+                    AND prior.delivery->>'message'=n.delivery->>'message'
+                    AND prior.delivery->>'effect' IN ('TURN','CLARIFY','RECHECK')
+                ORDER BY prior.n LIMIT 1
+            )
+            FROM item_news n WHERE n.workspace_id=:workspace AND n.item_id=:item AND n.delivery_id=:id
+            AND CAST(n.delivery->>'connection' AS bigint)=:connection AND n.delivery->>'message'=:message
+            AND n.delivery->>'thread'=:thread AND n.delivery->>'version'=:version
+            AND n.delivery->>'effect' IN ('TURN','CLARIFY','RECHECK') AND n.decided_at IS NULL FOR UPDATE OF n
             """)
-    Optional<String> question(
+    Optional<Question> question(
             @Param("workspace") long workspace,
             @Param("item") long item,
             @Param("id") UUID id,
