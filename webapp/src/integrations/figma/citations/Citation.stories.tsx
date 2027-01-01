@@ -1,5 +1,6 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
+import { caption } from "@/integrations/figma/foundations/caption";
 import { boardExample, snapshot, commentExample } from "@/integrations/figma/foundations/fixtures";
 import { boardLink, boardReference } from "@/integrations/figma/foundations/reference-fixtures";
 import { NativeEvidence } from "@/integrations/figma/items/board/Preview";
@@ -9,6 +10,7 @@ import type { NativeProps } from "@/integrations/native";
 const meta = preview.meta({
 	component: NativeEvidence,
 	parameters: { layout: "padded" },
+	decorators: [caption("NativeEvidence")],
 	args: { ...boardExample },
 });
 const linked = {

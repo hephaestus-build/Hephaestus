@@ -1,9 +1,11 @@
 import preview from "#.storybook/preview";
+import { caption } from "@/integrations/figma/foundations/caption";
 import { Mark } from "./Mark";
 
 const meta = preview.meta({
 	component: Mark,
 	parameters: { layout: "padded" },
+	decorators: [caption("Mark")],
 	args: { size: 32 },
 });
 export const Default = meta.story({});

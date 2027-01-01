@@ -1,10 +1,12 @@
 import preview from "#.storybook/preview";
 import { State } from "@/integrations/figma/examples/Design";
+import { caption } from "@/integrations/figma/foundations/caption";
 import { fileStates, commentStates } from "./states";
 
 const meta = preview.meta({
 	component: State,
 	parameters: { layout: "padded" },
+	decorators: [caption("State")],
 	args: { value: fileStates.TRASH },
 });
 export const Default = meta.story({});

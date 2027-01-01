@@ -1,11 +1,13 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
+import { caption } from "@/integrations/figma/foundations/caption";
 import { notes, results, prompt, voting } from "@/integrations/figma/foundations/fixtures";
 import { VotingSession } from "@/integrations/figma/items/board/FigJam";
 
 const meta = preview.meta({
 	component: VotingSession,
 	parameters: { layout: "padded" },
+	decorators: [caption("VotingSession")],
 	args: { session: results },
 });
 export const Default = meta.story({});

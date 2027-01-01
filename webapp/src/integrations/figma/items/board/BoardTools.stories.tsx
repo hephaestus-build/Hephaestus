@@ -1,9 +1,11 @@
 import preview from "#.storybook/preview";
+import { caption } from "@/integrations/figma/foundations/caption";
 import { BoardTools } from "./BoardTools";
 
 const meta = preview.meta({
 	component: BoardTools,
 	parameters: { layout: "padded" },
+	decorators: [caption("BoardTools")],
 	args: { active: "pointer" },
 });
 export const Default = meta.story({});

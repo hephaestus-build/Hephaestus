@@ -1,5 +1,6 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
+import { caption } from "@/integrations/figma/foundations/caption";
 import { snapshot, framePreview, commentExample } from "@/integrations/figma/foundations/fixtures";
 import { boardLink, boardReference } from "@/integrations/figma/foundations/reference-fixtures";
 import { ItemReference } from "@/integrations/items/ItemReference";
@@ -9,6 +10,7 @@ import { NativePreview } from "./Preview";
 const meta = preview.meta({
 	component: NativePreview,
 	parameters: { layout: "padded" },
+	decorators: [caption("NativePreview")],
 	args: { ...framePreview },
 });
 const linked = {

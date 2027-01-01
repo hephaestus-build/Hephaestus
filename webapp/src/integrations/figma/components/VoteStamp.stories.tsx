@@ -1,9 +1,11 @@
 import preview from "#.storybook/preview";
+import { caption } from "@/integrations/figma/foundations/caption";
 import { VoteStamp } from "./VoteStamp";
 
 const meta = preview.meta({
 	component: VoteStamp,
 	parameters: { layout: "padded" },
+	decorators: [caption("VoteStamp")],
 	args: { kind: "star" },
 });
 export const Default = meta.story({});

@@ -1,9 +1,11 @@
 import preview from "#.storybook/preview";
+import { caption } from "@/integrations/figma/foundations/caption";
 import { BoardEntry } from "@/integrations/figma/items/board/Preview";
 
 const meta = preview.meta({
 	component: BoardEntry,
 	parameters: { layout: "padded" },
+	decorators: [caption("BoardEntry")],
 	args: { kind: "sticky", text: "No signal after the first bend" },
 });
 export const Default = meta.story({});

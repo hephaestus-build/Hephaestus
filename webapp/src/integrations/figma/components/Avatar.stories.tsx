@@ -1,5 +1,6 @@
 import { cn } from "cn";
 import preview from "#.storybook/preview";
+import { caption } from "@/integrations/figma/foundations/caption";
 import { ren, sol, ivy, lea } from "@/integrations/figma/foundations/fixtures";
 import { Avatar } from "@/integrations/figma/items/board/Collaboration";
 import s from "@/integrations/figma/foundations/tokens.module.css";
@@ -7,6 +8,7 @@ import s from "@/integrations/figma/foundations/tokens.module.css";
 const meta = preview.meta({
 	component: Avatar,
 	parameters: { layout: "padded" },
+	decorators: [caption("Avatar")],
 	args: { person: lea },
 	render: (args) => (
 		<span className={cn(s.root, s.inline)}>

@@ -1,5 +1,9 @@
+.palette,
+.context,
 .tools,
-.zoom {
+.zoom,
+.file,
+.participants {
 	background: var(--paper);
 	box-shadow: var(--lift);
 	border-radius: var(--radius-l);
@@ -10,7 +14,99 @@
 	gap: var(--gap);
 	padding: var(--gap);
 }
-.tools [data-tool] {
+.palette,
+.context {
+	background: var(--popup);
+	color: var(--on-color);
+}
+.palette {
+	list-style: none;
+	padding: var(--gap-m);
+	margin: 0;
+	width: var(--jam-swatches);
+}
+.palette li {
+	height: var(--control);
+	width: var(--control);
+	border-radius: 50%;
+}
+.palette li[data-current="true"] {
+	outline: var(--focus) solid var(--component);
+	outline-offset: var(--focus);
+}
+
+.bounds {
+	--clearance: calc(var(--jam-port-offset) + var(--jam-port) / 2);
+	position: relative;
+	padding: var(--clearance);
+	margin-inline: auto;
+	width: fit-content;
+}
+.outline {
+	outline: var(--focus) solid var(--action);
+}
+.handles,
+.ports {
+	position: absolute;
+	pointer-events: none;
+}
+.handles {
+	inset: calc(var(--clearance) - var(--jam-handle) / 2);
+}
+.ports {
+	inset: 0;
+}
+.handles i,
+.ports i {
+	position: absolute;
+	left: 0;
+	top: 0;
+}
+.handles i {
+	width: var(--jam-handle);
+	height: var(--jam-handle);
+	background: var(--on-color);
+	border: var(--focus) solid var(--action);
+	border-radius: var(--gap-xxs);
+}
+.handles i:nth-child(even) {
+	left: auto;
+	right: 0;
+}
+.handles i:nth-child(n + 3) {
+	top: auto;
+	bottom: 0;
+}
+.ports i {
+	width: var(--jam-port);
+	height: var(--jam-port);
+	border-radius: 50%;
+	background: var(--jam-connection);
+}
+.ports i:nth-child(odd) {
+	left: calc(50% - var(--jam-port) / 2);
+}
+.ports i:nth-child(even) {
+	top: calc(50% - var(--jam-port) / 2);
+}
+.ports i:nth-child(2) {
+	left: auto;
+	right: 0;
+}
+.ports i:nth-child(3) {
+	top: auto;
+	bottom: 0;
+}
+.context {
+	width: var(--jam-context);
+	padding: var(--gap-xs) var(--gap);
+	min-height: calc(var(--tool) + var(--gap));
+	gap: var(--gap-xs);
+}
+.context > span,
+.tools [data-tool],
+.file,
+.participants {
 	max-width: 100%;
 	min-height: var(--tool);
 	min-width: var(--tool);
@@ -19,10 +115,27 @@
 	justify-content: center;
 	gap: var(--gap-s);
 }
-.tools [data-tool][data-active="true"] {
+.context > span[data-active="true"],
+.tools [data-tool][data-active="true"],
+.share {
 	border-radius: var(--radius-m);
 	color: var(--on-color);
 	background: var(--component);
+}
+.context [data-paper] {
+	width: var(--control);
+	height: var(--control);
+	border-radius: 50%;
+}
+.context > span:last-child {
+	background: var(--on-color);
+	color: var(--popup);
+	padding-inline: var(--gap-m);
+	border-radius: var(--radius-m);
+}
+.context i {
+	height: var(--control);
+	border-inline-start: var(--hairline) solid var(--graphite);
 }
 .tools {
 	container-type: inline-size;
@@ -130,7 +243,24 @@
 	box-shadow: var(--lift);
 	font-size: var(--large);
 }
+.file,
+.participants {
+	min-height: var(--toolbar);
+	padding-inline: var(--gap-m);
+}
+.share {
+	padding-inline: var(--gap-m);
+	line-height: var(--tool);
+	background: var(--author-violet);
+	font-weight: 600;
+}
 @media (forced-colors: active) {
+	.palette li {
+		forced-color-adjust: none;
+	}
+	.outline,
+	.palette,
+	.context,
 	.tools {
 		outline: var(--hairline) solid CanvasText;
 	}

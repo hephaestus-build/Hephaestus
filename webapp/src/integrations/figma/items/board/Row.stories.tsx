@@ -1,10 +1,12 @@
 import preview from "#.storybook/preview";
+import { caption } from "@/integrations/figma/foundations/caption";
 import { boardReference } from "@/integrations/figma/foundations/reference-fixtures";
 import { ItemReference } from "@/integrations/items/ItemReference";
 
 const meta = preview.meta({
 	component: ItemReference,
 	parameters: { layout: "padded" },
+	decorators: [caption("Row")],
 	render: (args) => (
 		<ul className="max-w-lg">
 			<li className="border-b py-3">

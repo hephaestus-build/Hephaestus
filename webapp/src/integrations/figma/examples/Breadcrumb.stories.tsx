@@ -1,9 +1,11 @@
 import preview from "#.storybook/preview";
+import { caption } from "@/integrations/figma/foundations/caption";
 import { FigmaPath } from "./Design";
 
 const meta = preview.meta({
 	component: FigmaPath,
 	parameters: { layout: "padded" },
+	decorators: [caption("FigmaPath")],
 	args: {
 		parts: [
 			{ icon: "page", name: "Routes" },

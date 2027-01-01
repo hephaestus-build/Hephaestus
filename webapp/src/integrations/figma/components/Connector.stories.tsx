@@ -1,9 +1,11 @@
 import preview from "#.storybook/preview";
+import { caption } from "@/integrations/figma/foundations/caption";
 import { Connector } from "@/integrations/figma/items/board/FigJam";
 
 const meta = preview.meta({
 	component: Connector,
 	parameters: { layout: "padded" },
+	decorators: [caption("Connector")],
 	args: { connection: { route: "straight", label: "Save" } },
 });
 export const Default = meta.story({});
