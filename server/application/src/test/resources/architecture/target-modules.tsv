@@ -53,7 +53,6 @@ connections.integrations.GitRefusal	Connections	published
 connections.integrations.Integration	Connections	published
 connections.integrations.IntegrationSync	Connections	published
 connections.integrations.ItemContent	Connections	published
-connections.integrations.ItemLinks	Connections	published
 connections.integrations.ItemParts	Connections	published
 connections.integrations.ItemReads	Connections	published
 connections.integrations.Observation	Connections	published
@@ -100,11 +99,6 @@ reviews	Reviews
 reviews.adapter.ConversationFeedbackErasureAdapter	Mentoring
 reviews.events	Mentoring
 reviews.feedback	Mentoring
-reviews.result.FeedbackViews	Mentoring
-reviews.result.FeedbackViewsService	Mentoring
-reviews.result.ResultCommunicationRepository	Mentoring
-reviews.result.ResultFeedback	Mentoring
-reviews.result.SealedFeedbackMode	Mentoring
 reviews.review.CompositionTrace	Mentoring
 reviews.review.DeliveryTarget	Mentoring
 reviews.review.FeedbackReviews	Mentoring

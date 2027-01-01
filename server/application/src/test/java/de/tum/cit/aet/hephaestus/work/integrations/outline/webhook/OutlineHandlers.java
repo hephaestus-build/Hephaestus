@@ -27,6 +27,7 @@ final class OutlineHandlers {
                 JsonMapper.shared(),
                 new PassThroughTransactionTemplate(),
                 mock(EventRouter.Routing.class),
+                mock(),
                 access,
                 sync,
                 retention,

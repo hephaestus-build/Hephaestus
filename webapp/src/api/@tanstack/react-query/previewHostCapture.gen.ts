@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { previewHostCapture } from "../../sdk/previewHostCapture.gen.js";
+import type { Options } from "../../sdk.gen";
+import { previewHostCapture } from "../../sdk/previewHostCapture.gen";
 import type {
 	PreviewHostCaptureData,
 	PreviewHostCaptureError,
 	PreviewHostCaptureResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Preview a board captured for a review

@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { adminDeleteLoginProvider } from "../../sdk/adminDeleteLoginProvider.gen.js";
+import type { Options } from "../../sdk.gen";
+import { adminDeleteLoginProvider } from "../../sdk/adminDeleteLoginProvider.gen";
 import type {
 	AdminDeleteLoginProviderData,
 	AdminDeleteLoginProviderError,
 	AdminDeleteLoginProviderResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Delete a login provider

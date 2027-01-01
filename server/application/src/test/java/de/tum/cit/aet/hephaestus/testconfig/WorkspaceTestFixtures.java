@@ -313,8 +313,9 @@ public final class WorkspaceTestFixtures {
     public static String withCurrentAccess(String connected) {
         return """
                 (proof_connection_id, proof_access_generation) = (
-                    SELECT source.connection_id, source.repository_access_generation FROM workspace_source_provider source
-                    WHERE source.workspace_id = %1$s.workspace_id AND source.connection_id = %1$s.connection_id)\
+                    SELECT source.connection_id, source.repository_access_generation FROM active_connection source
+                    WHERE source.kind IN ('GITHUB','GITLAB') AND source.workspace_id = %1$s.workspace_id
+                        AND source.connection_id = %1$s.connection_id)\
                 """.formatted(connected.substring(connected.indexOf('.') + 1));
     }
 

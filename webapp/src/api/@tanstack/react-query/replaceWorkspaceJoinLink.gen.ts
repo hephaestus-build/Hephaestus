@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { replaceWorkspaceJoinLink } from "../../sdk/replaceWorkspaceJoinLink.gen.js";
+import type { Options } from "../../sdk.gen";
+import { replaceWorkspaceJoinLink } from "../../sdk/replaceWorkspaceJoinLink.gen";
 import type {
 	ReplaceWorkspaceJoinLinkData,
 	ReplaceWorkspaceJoinLinkError,
 	ReplaceWorkspaceJoinLinkResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const replaceWorkspaceJoinLinkMutation = (
 	options?: Partial<Options<ReplaceWorkspaceJoinLinkData>>,

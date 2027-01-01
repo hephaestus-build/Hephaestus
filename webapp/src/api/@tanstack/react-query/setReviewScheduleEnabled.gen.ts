@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { setReviewScheduleEnabled } from "../../sdk/setReviewScheduleEnabled.gen.js";
+import type { Options } from "../../sdk.gen";
+import { setReviewScheduleEnabled } from "../../sdk/setReviewScheduleEnabled.gen";
 import type {
 	SetReviewScheduleEnabledData,
 	SetReviewScheduleEnabledError,
 	SetReviewScheduleEnabledResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Enable or disable a review schedule

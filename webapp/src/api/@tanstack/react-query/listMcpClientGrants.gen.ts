@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listMcpClientGrants } from "../../sdk/listMcpClientGrants.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listMcpClientGrants } from "../../sdk/listMcpClientGrants.gen";
 import type {
 	ListMcpClientGrantsData,
 	ListMcpClientGrantsError,
 	ListMcpClientGrantsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const listMcpClientGrantsQueryKey = (options: Options<ListMcpClientGrantsData>) =>
 	createQueryKey("listMcpClientGrants", options, false, ["mcp-client-grant"]);

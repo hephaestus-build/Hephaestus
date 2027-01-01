@@ -2,10 +2,10 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getFigmaFile } from "../../sdk/getFigmaFile.gen.js";
-import type { GetFigmaFileData, GetFigmaFileError, GetFigmaFileResponse } from "../../types.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getFigmaFile } from "../../sdk/getFigmaFile.gen";
+import type { GetFigmaFileData, GetFigmaFileError, GetFigmaFileResponse } from "../../types.gen";
 
 export const getFigmaFileQueryKey = (options: Options<GetFigmaFileData>) =>
 	createQueryKey("getFigmaFile", options, false, ["figma-file"]);

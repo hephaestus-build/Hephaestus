@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getConnectionSyncStatus } from "../../sdk/getConnectionSyncStatus.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getConnectionSyncStatus } from "../../sdk/getConnectionSyncStatus.gen";
 import type {
 	GetConnectionSyncStatusData,
 	GetConnectionSyncStatusError,
 	GetConnectionSyncStatusResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getConnectionSyncStatusQueryKey = (options: Options<GetConnectionSyncStatusData>) =>
 	createQueryKey("getConnectionSyncStatus", options, false, ["Sync"]);

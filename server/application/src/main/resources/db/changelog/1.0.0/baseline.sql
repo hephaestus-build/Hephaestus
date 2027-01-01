@@ -30,7 +30,7 @@ CREATE FUNCTION github.any_workspace_awaits_team_sync(workspaces bigint[], since
     AS $$
     SELECT EXISTS (
         SELECT FROM unnest(workspaces) AS asked(id)
-        LEFT JOIN public.workspace_source_provider src ON src.workspace_id=asked.id AND src.provider_id=provider
+        LEFT JOIN public.active_connection src ON src.workspace_id=asked.id AND src.provider_id=provider AND src.kind='GITHUB'
         LEFT JOIN github.workspace_organization link ON link.workspace_id=asked.id AND link.connection_id=src.connection_id
         LEFT JOIN github.organization org ON org.id=link.organization_id AND org.provider_id=provider
         LEFT JOIN public.workspace_sync_state s ON s.workspace_id=asked.id AND s.connection_id=src.connection_id
@@ -4121,7 +4121,6 @@ $$;
 CREATE TABLE public.connection (
     repository_selection_generation bigint NOT NULL DEFAULT 0,
     app_id uuid,
-    slack_team_members_complete boolean NOT NULL DEFAULT false,
     CONSTRAINT ck_slack_app CHECK (kind <> 'SLACK' OR state <> 'ACTIVE' OR app_id IS NOT NULL),
     CONSTRAINT uk_connection_team UNIQUE (workspace_id, id, provider_team_id),
     server_id bigint,
@@ -4846,18 +4845,24 @@ CREATE TABLE public.integration_server (
     CONSTRAINT ck_outline_identity_origin CHECK ((((type)::text <> 'OUTLINE'::text) OR (outline_origin IS NOT NULL)))
 );
 
-CREATE VIEW public.workspace_source_provider WITH (security_invoker='true') AS
+CREATE VIEW public.active_connection WITH (security_invoker='true') AS
  SELECT c.workspace_id,
     p.id AS provider_id,
     c.id AS connection_id,
+    c.kind,
+    c.app_id,
+    c.provider_team_id,
+    c.lifecycle_generation,
+    c.credentials_generation,
     c.repository_access_generation,
     c.repository_access_changed_at,
     public.repository_sync_problem((c.kind)::text, c.problems) AS sync_problem
    FROM (public.connection c
      JOIN public.integration_server p ON (p.id = c.server_id AND p.type = c.kind))
-  WHERE (((c.kind)::text = ANY ((ARRAY['GITHUB'::character varying, 'GITLAB'::character varying])::text[])) AND ((c.state)::text = 'ACTIVE'::text));
+  WHERE ((c.state)::text = 'ACTIVE'::text);
 
-COMMENT ON VIEW public.workspace_source_provider IS 'The identity provider that a workspace reads its repositories from now, and the access that it reads them with: the connection, the number and time of the last change of that access, and the problem that stops its sync. Connections owns it. Statements of other modules read it instead of the table connection. Compare the number to decide if something is still from this access. The time only orders an event that carries no number.';
+COMMENT ON VIEW public.active_connection IS 'Active connections visible to the caller. Compare generations to check access. The access time orders events that carry no generation. Only a repository sync refusal code is public to callers.';
+GRANT SELECT ON TABLE public.active_connection TO hephaestus_app;
 
 CREATE VIEW github.repository_proof WITH (security_invoker='true') AS
  SELECT m.id AS monitor_id,
@@ -4882,7 +4887,7 @@ CREATE VIEW github.repository_proof WITH (security_invoker='true') AS
             ELSE GREATEST(m.proof_changed_at, source.repository_access_changed_at)
         END AS proof_changed_at
    FROM ((((github.connected_repository m
-     LEFT JOIN public.workspace_source_provider source ON (((source.workspace_id = m.workspace_id) AND (source.connection_id = m.connection_id) AND (source.provider_id = m.provider_id))))
+     LEFT JOIN public.active_connection source ON (((source.workspace_id = m.workspace_id) AND (source.connection_id = m.connection_id) AND (source.provider_id = m.provider_id))))
      CROSS JOIN LATERAL ( SELECT COALESCE(((source.connection_id = m.proof_connection_id) AND (source.repository_access_generation = m.proof_access_generation) AND (source.sync_problem IS NULL)), false) AS is_current) k)
      CROSS JOIN LATERAL ( SELECT (k.is_current OR ((source.sync_problem IS NULL) AND (m.unavailable_since IS NULL) AND ((m.visibility_class)::text = 'UNPROVEN'::text) AND ((m.proof_reason)::text <> ALL ((ARRAY['CREDENTIAL_REVOKED'::character varying, 'PROVIDER_SUSPENDED'::character varying])::text[])))) AS as_stored) s)
      CROSS JOIN LATERAL ( SELECT
@@ -5371,7 +5376,7 @@ CREATE VIEW gitlab.project_proof WITH (security_invoker='true') AS
             ELSE GREATEST(m.proof_changed_at, source.repository_access_changed_at)
         END AS proof_changed_at
    FROM ((((gitlab.connected_project m
-     LEFT JOIN public.workspace_source_provider source ON (((source.workspace_id = m.workspace_id) AND (source.connection_id = m.connection_id) AND (source.provider_id = m.provider_id))))
+     LEFT JOIN public.active_connection source ON (((source.workspace_id = m.workspace_id) AND (source.connection_id = m.connection_id) AND (source.provider_id = m.provider_id))))
      CROSS JOIN LATERAL ( SELECT COALESCE(((source.connection_id = m.proof_connection_id) AND (source.repository_access_generation = m.proof_access_generation) AND (source.sync_problem IS NULL)), false) AS is_current) k)
      CROSS JOIN LATERAL ( SELECT (k.is_current OR ((source.sync_problem IS NULL) AND (m.unavailable_since IS NULL) AND ((m.visibility_class)::text = 'UNPROVEN'::text) AND ((m.proof_reason)::text <> ALL (ARRAY[('CREDENTIAL_REVOKED'::character varying)::text, ('PROVIDER_SUSPENDED'::character varying)::text])))) AS as_stored) s)
      CROSS JOIN LATERAL ( SELECT
@@ -8475,6 +8480,7 @@ ALTER TABLE public.workspace_sync_state ALTER COLUMN id ADD GENERATED BY DEFAULT
 );
 
 CREATE TABLE slack.channel (
+    team_members_complete boolean NOT NULL DEFAULT false,
     members_complete boolean NOT NULL DEFAULT false,
     is_public boolean NOT NULL DEFAULT false,
     id bigint CONSTRAINT slack_monitored_channel_id_not_null NOT NULL,
@@ -12655,9 +12661,9 @@ BEGIN
         WHERE workspace_id=OLD.workspace_id AND connection_id=OLD.connection_id AND slack_team_id=OLD.slack_team_id
             AND slack_channel_id=OLD.slack_channel_id AND members_complete;
     ELSE
-        UPDATE public.connection SET slack_team_members_complete=false
-        WHERE workspace_id=OLD.workspace_id AND id=OLD.connection_id AND provider_team_id=OLD.slack_team_id
-            AND slack_team_members_complete;
+        UPDATE slack.channel SET team_members_complete=false
+        WHERE workspace_id=OLD.workspace_id AND connection_id=OLD.connection_id AND slack_team_id=OLD.slack_team_id
+            AND team_members_complete;
     END IF;
     RETURN NULL;
 END $$;

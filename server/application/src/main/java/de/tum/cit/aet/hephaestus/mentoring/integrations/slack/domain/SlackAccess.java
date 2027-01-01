@@ -16,10 +16,10 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
-@Component
+@Repository
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 @RequiredArgsConstructor
@@ -53,7 +53,7 @@ public class SlackAccess {
 
     private static final String THREADS = """
         SELECT t.item_id, k.server_id, t.slack_team_id, t.slack_channel_id, t.slack_thread_ts, t.last_ts,
-               c.is_public, (c.members_complete AND k.slack_team_members_complete)
+               c.is_public, (c.members_complete AND c.team_members_complete)
         FROM slack.thread t
         JOIN item_connection i ON i.workspace_id=t.workspace_id AND i.connection_id=t.connection_id AND i.item_id=t.item_id
         JOIN connection k ON k.workspace_id=i.workspace_id AND k.id=i.connection_id AND k.server_id=i.server_id
@@ -65,7 +65,7 @@ public class SlackAccess {
           AND (:system OR EXISTS (
              SELECT 1 FROM slack.team_member tm
              WHERE tm.workspace_id=t.workspace_id AND tm.connection_id=t.connection_id AND tm.slack_team_id=t.slack_team_id
-               AND k.slack_team_members_complete AND tm.slack_user_id IN (:subjects)
+               AND c.team_members_complete AND tm.slack_user_id IN (:subjects)
                AND ((c.is_public AND NOT tm.guest) OR (c.members_complete AND EXISTS (
                  SELECT 1 FROM slack.channel_member cm
                  WHERE cm.workspace_id=tm.workspace_id AND cm.connection_id=tm.connection_id

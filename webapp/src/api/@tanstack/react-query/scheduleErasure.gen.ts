@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { scheduleErasure } from "../../sdk/scheduleErasure.gen.js";
+import type { Options } from "../../sdk.gen";
+import { scheduleErasure } from "../../sdk/scheduleErasure.gen";
 import type {
 	ScheduleErasureData,
 	ScheduleErasureError,
 	ScheduleErasureResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Set the erasure date of a closed workspace

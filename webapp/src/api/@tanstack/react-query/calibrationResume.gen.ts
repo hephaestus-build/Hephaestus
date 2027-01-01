@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { calibrationResume } from "../../sdk/calibrationResume.gen.js";
+import type { Options } from "../../sdk.gen";
+import { calibrationResume } from "../../sdk/calibrationResume.gen";
 import type {
 	CalibrationResumeData,
 	CalibrationResumeError,
 	CalibrationResumeResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Resume this session

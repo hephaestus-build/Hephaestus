@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { allowMyProductFeedbackPublic } from "../../sdk/allowMyProductFeedbackPublic.gen.js";
+import type { Options } from "../../sdk.gen";
+import { allowMyProductFeedbackPublic } from "../../sdk/allowMyProductFeedbackPublic.gen";
 import type {
 	AllowMyProductFeedbackPublicData,
 	AllowMyProductFeedbackPublicError,
 	AllowMyProductFeedbackPublicResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Let maintainers publish a private report, or take that back

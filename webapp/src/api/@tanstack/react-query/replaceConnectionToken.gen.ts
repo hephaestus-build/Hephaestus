@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { replaceConnectionToken } from "../../sdk/replaceConnectionToken.gen.js";
+import type { Options } from "../../sdk.gen";
+import { replaceConnectionToken } from "../../sdk/replaceConnectionToken.gen";
 import type {
 	ReplaceConnectionTokenData,
 	ReplaceConnectionTokenError,
 	ReplaceConnectionTokenResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Replace the token of a connection

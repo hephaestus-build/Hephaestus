@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { calibrationSession } from "../../sdk/calibrationSession.gen.js";
+import type { Options } from "../../sdk.gen";
+import { calibrationSession } from "../../sdk/calibrationSession.gen";
 import type {
 	CalibrationSessionData,
 	CalibrationSessionError,
 	CalibrationSessionResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Read your session

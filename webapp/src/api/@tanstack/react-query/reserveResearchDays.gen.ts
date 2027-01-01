@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { reserveResearchDays } from "../../sdk/reserveResearchDays.gen.js";
+import type { Options } from "../../sdk.gen";
+import { reserveResearchDays } from "../../sdk/reserveResearchDays.gen";
 import type {
 	ReserveResearchDaysData,
 	ReserveResearchDaysError,
 	ReserveResearchDaysResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Reserve days of an export that has no record here

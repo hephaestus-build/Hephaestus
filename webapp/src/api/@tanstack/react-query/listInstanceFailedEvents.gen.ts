@@ -2,14 +2,14 @@
 
 import { type InfiniteData, infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
-import { createInfiniteParams, createQueryKey, type QueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listInstanceFailedEvents } from "../../sdk/listInstanceFailedEvents.gen.js";
+import { createInfiniteParams, createQueryKey, type QueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listInstanceFailedEvents } from "../../sdk/listInstanceFailedEvents.gen";
 import type {
 	ListInstanceFailedEventsData,
 	ListInstanceFailedEventsError,
 	ListInstanceFailedEventsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const listInstanceFailedEventsQueryKey = (options?: Options<ListInstanceFailedEventsData>) =>
 	createQueryKey("listInstanceFailedEvents", options, false, ["instance-failed-event"]);

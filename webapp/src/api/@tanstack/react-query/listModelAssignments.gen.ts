@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listModelAssignments } from "../../sdk/listModelAssignments.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listModelAssignments } from "../../sdk/listModelAssignments.gen";
 import type {
 	ListModelAssignmentsData,
 	ListModelAssignmentsError,
 	ListModelAssignmentsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const listModelAssignmentsQueryKey = (options: Options<ListModelAssignmentsData>) =>
 	createQueryKey("listModelAssignments", options, false, ["Model assignments"]);

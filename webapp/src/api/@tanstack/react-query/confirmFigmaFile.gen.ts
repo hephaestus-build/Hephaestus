@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { confirmFigmaFile } from "../../sdk/confirmFigmaFile.gen.js";
+import type { Options } from "../../sdk.gen";
+import { confirmFigmaFile } from "../../sdk/confirmFigmaFile.gen";
 import type {
 	ConfirmFigmaFileData,
 	ConfirmFigmaFileError,
 	ConfirmFigmaFileResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Check your access to a selected file in Figma

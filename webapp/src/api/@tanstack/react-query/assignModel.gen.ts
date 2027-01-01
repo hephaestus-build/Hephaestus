@@ -2,9 +2,9 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { assignModel } from "../../sdk/assignModel.gen.js";
-import type { AssignModelData, AssignModelError, AssignModelResponse } from "../../types.gen.js";
+import type { Options } from "../../sdk.gen";
+import { assignModel } from "../../sdk/assignModel.gen";
+import type { AssignModelData, AssignModelError, AssignModelResponse } from "../../types.gen";
 
 /**
  * Assign a model to one purpose

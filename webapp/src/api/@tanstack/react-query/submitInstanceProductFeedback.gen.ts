@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { submitInstanceProductFeedback } from "../../sdk/submitInstanceProductFeedback.gen.js";
+import type { Options } from "../../sdk.gen";
+import { submitInstanceProductFeedback } from "../../sdk/submitInstanceProductFeedback.gen";
 import type {
 	SubmitInstanceProductFeedbackData,
 	SubmitInstanceProductFeedbackError,
 	SubmitInstanceProductFeedbackResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Send instance-scoped product feedback

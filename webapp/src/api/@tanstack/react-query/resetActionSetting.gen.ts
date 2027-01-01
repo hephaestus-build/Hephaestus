@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { resetActionSetting } from "../../sdk/resetActionSetting.gen.js";
+import type { Options } from "../../sdk.gen";
+import { resetActionSetting } from "../../sdk/resetActionSetting.gen";
 import type {
 	ResetActionSettingData,
 	ResetActionSettingError,
 	ResetActionSettingResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Remove the choice, so that the default holds again

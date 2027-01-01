@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { updateSlackUserPreferences } from "../../sdk/updateSlackUserPreferences.gen.js";
+import type { Options } from "../../sdk.gen";
+import { updateSlackUserPreferences } from "../../sdk/updateSlackUserPreferences.gen";
 import type {
 	UpdateSlackUserPreferencesData,
 	UpdateSlackUserPreferencesError,
 	UpdateSlackUserPreferencesResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Update current user's Slack workspace preferences

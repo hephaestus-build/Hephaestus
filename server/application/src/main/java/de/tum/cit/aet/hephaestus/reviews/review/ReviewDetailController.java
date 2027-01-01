@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDetailDTO;
@@ -26,6 +28,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 public class ReviewDetailController {
     private final ReviewDetailQueryService details;
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/{reviewId}")
     @Operation(operationId = "getReview", summary = "Get a review")
     public ReviewDetailDTO get(WorkspaceContext ws, @PathVariable UUID reviewId) {

@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { continueStartedSetup } from "../../sdk/continueStartedSetup.gen.js";
+import type { Options } from "../../sdk.gen";
+import { continueStartedSetup } from "../../sdk/continueStartedSetup.gen";
 import type {
 	ContinueStartedSetupData,
 	ContinueStartedSetupError,
 	ContinueStartedSetupResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Continue a started setup

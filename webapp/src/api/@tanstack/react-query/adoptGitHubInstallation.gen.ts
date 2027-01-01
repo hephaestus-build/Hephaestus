@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { adoptGitHubInstallation } from "../../sdk/adoptGitHubInstallation.gen.js";
+import type { Options } from "../../sdk.gen";
+import { adoptGitHubInstallation } from "../../sdk/adoptGitHubInstallation.gen";
 import type {
 	AdoptGitHubInstallationData,
 	AdoptGitHubInstallationError,
 	AdoptGitHubInstallationResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Give the installation its workspace: the one its GitHub account already has, or a new one that the signed-in admin owns

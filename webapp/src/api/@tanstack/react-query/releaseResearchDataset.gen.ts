@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { releaseResearchDataset } from "../../sdk/releaseResearchDataset.gen.js";
+import type { Options } from "../../sdk.gen";
+import { releaseResearchDataset } from "../../sdk/releaseResearchDataset.gen";
 import type {
 	ReleaseResearchDatasetData,
 	ReleaseResearchDatasetError,
 	ReleaseResearchDatasetResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Release and download one consented research dataset

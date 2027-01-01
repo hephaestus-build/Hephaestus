@@ -2,14 +2,10 @@
 
 import { type InfiniteData, infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
-import { createInfiniteParams, createQueryKey, type QueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listMyReviews } from "../../sdk/listMyReviews.gen.js";
-import type {
-	ListMyReviewsData,
-	ListMyReviewsError,
-	ListMyReviewsResponse,
-} from "../../types.gen.js";
+import { createInfiniteParams, createQueryKey, type QueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listMyReviews } from "../../sdk/listMyReviews.gen";
+import type { ListMyReviewsData, ListMyReviewsError, ListMyReviewsResponse } from "../../types.gen";
 
 export const listMyReviewsQueryKey = (options: Options<ListMyReviewsData>) =>
 	createQueryKey("listMyReviews", options, false, ["my-reviews"]);

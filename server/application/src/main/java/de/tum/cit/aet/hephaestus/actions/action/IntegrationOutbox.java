@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.actions.spi.IntegrationActions;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionActions;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionDispatcher;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler;
@@ -48,6 +49,7 @@ class IntegrationOutbox implements ActionAdapter, IntegrationActions {
     private static final Duration RETRY = Duration.ofMinutes(1);
     private final AgentActions actions;
     private final AgentActionRepository rows;
+    private final ConnectionClients clients;
     private final ConnectionActions permissions;
     private final OutboundEgressGuard egress;
     private final ObjectMapper mapper;
@@ -228,6 +230,12 @@ class IntegrationOutbox implements ActionAdapter, IntegrationActions {
                     throw new IllegalStateException("Duplicate action authority");
                 })
                 .orElseThrow();
+    }
+
+    private ConnectionClient client(Source source) {
+        // Reconciliation also requires exactly one registered authority for the stored source.
+        authority(source);
+        return clients.open(source.owner());
     }
 
     private ActionDispatcher dispatcher(Source source) {
@@ -443,7 +451,7 @@ class IntegrationOutbox implements ActionAdapter, IntegrationActions {
                 return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
             if (authority(source).answering(source)) return new ActionResult.Defer(Duration.ofSeconds(2));
         }
-        var client = authority(source).client(source.owner());
+        var client = client(source);
         if (attempt.writeStarted() || attempt.lookFirst()) {
             var result = dispatcher.find(action, client);
             if (result instanceof Resolution.Confirmed confirmed && !source.undo())
@@ -506,8 +514,7 @@ class IntegrationOutbox implements ActionAdapter, IntegrationActions {
         var payload = ActionCheck.decode(() -> payload(check.workspaceId(), check.payload()));
         var source = payload.source();
         var dispatcher = dispatcher(source);
-        var result =
-                dispatcher.find(action(payload, dispatcher), authority(source).client(source.owner()));
+        var result = dispatcher.find(action(payload, dispatcher), client(source));
         if (result instanceof Resolution.Confirmed confirmed)
             return source.undo()
                     ? new CheckResult.Absent()

@@ -2,14 +2,14 @@
 
 import { type InfiniteData, infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
-import { createInfiniteParams, createQueryKey, type QueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listMemberships } from "../../sdk/listMemberships.gen.js";
+import { createInfiniteParams, createQueryKey, type QueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listMemberships } from "../../sdk/listMemberships.gen";
 import type {
 	ListMembershipsData,
 	ListMembershipsError,
 	ListMembershipsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const listMembershipsQueryKey = (options: Options<ListMembershipsData>) =>
 	createQueryKey("listMemberships", options, false, ["membership"]);

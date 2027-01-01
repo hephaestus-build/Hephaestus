@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { deletePractice } from "../../sdk/deletePractice.gen.js";
+import type { Options } from "../../sdk.gen";
+import { deletePractice } from "../../sdk/deletePractice.gen";
 import type {
 	DeletePracticeData,
 	DeletePracticeError,
 	DeletePracticeResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const deletePracticeMutation = (
 	options?: Partial<Options<DeletePracticeData>>,

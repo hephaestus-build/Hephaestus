@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.outline.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
@@ -51,6 +52,7 @@ public class OutlineWebhookEventHandler implements EventHandler {
             ObjectMapper mapper,
             TransactionTemplate transactions,
             EventRouter.Routing routing,
+            ConnectionClients clients,
             Outline access,
             OutlineDocumentSyncService syncService,
             OutlineMirrorRetentionService retention,
@@ -59,7 +61,8 @@ public class OutlineWebhookEventHandler implements EventHandler {
                 integration,
                 event -> new OutlineWebhookEvents.Notice(mapper.readTree(event.content())),
                 transactions,
-                routing);
+                routing,
+                clients::open);
         this.access = access;
         this.syncService = syncService;
         this.retention = retention;

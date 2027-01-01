@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { deletePracticeCase } from "../../sdk/deletePracticeCase.gen.js";
+import type { Options } from "../../sdk.gen";
+import { deletePracticeCase } from "../../sdk/deletePracticeCase.gen";
 import type {
 	DeletePracticeCaseData,
 	DeletePracticeCaseError,
 	DeletePracticeCaseResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Delete the saved work and its note

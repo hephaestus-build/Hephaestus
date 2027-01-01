@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { revokeOtherSessions } from "../../sdk/revokeOtherSessions.gen.js";
+import type { Options } from "../../sdk.gen";
+import { revokeOtherSessions } from "../../sdk/revokeOtherSessions.gen";
 import type {
 	RevokeOtherSessionsData,
 	RevokeOtherSessionsError,
 	RevokeOtherSessionsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Revoke all sessions except the current one

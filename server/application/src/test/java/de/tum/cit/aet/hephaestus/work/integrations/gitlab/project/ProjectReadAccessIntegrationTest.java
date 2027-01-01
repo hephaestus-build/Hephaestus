@@ -601,7 +601,7 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         fixtureRows.update(
                 "UPDATE gitlab.connected_project c SET repository_visibility_confirmed_at = statement_timestamp(),"
                         + " public_observation_at = statement_timestamp(), proof_connection_id = s.connection_id,"
-                        + " proof_access_generation = s.repository_access_generation FROM workspace_source_provider s"
+                        + " proof_access_generation = s.repository_access_generation FROM active_connection s"
                         + " WHERE s.workspace_id = c.workspace_id AND s.connection_id = c.connection_id"
                         + " AND s.provider_id = c.provider_id AND c.id = ?",
                 connected(workspace, project).getId());

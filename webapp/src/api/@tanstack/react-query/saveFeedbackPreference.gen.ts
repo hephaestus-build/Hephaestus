@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { saveFeedbackPreference } from "../../sdk/saveFeedbackPreference.gen.js";
+import type { Options } from "../../sdk.gen";
+import { saveFeedbackPreference } from "../../sdk/saveFeedbackPreference.gen";
 import type {
 	SaveFeedbackPreferenceData,
 	SaveFeedbackPreferenceError,
 	SaveFeedbackPreferenceResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Save how you want feedback

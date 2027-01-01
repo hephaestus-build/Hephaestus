@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { fileSavedProductFeedback } from "../../sdk/fileSavedProductFeedback.gen.js";
+import type { Options } from "../../sdk.gen";
+import { fileSavedProductFeedback } from "../../sdk/fileSavedProductFeedback.gen";
 import type {
 	FileSavedProductFeedbackData,
 	FileSavedProductFeedbackError,
 	FileSavedProductFeedbackResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Send a report that is saved for admins to GitHub as a private issue

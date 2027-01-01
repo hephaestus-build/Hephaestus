@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { adminErasePersonData } from "../../sdk/adminErasePersonData.gen.js";
+import type { Options } from "../../sdk.gen";
+import { adminErasePersonData } from "../../sdk/adminErasePersonData.gen";
 import type {
 	AdminErasePersonDataData,
 	AdminErasePersonDataError,
 	AdminErasePersonDataResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Start or resume the preview's audited erasure job

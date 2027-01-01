@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { checkResearchRemovals } from "../../sdk/checkResearchRemovals.gen.js";
+import type { Options } from "../../sdk.gen";
+import { checkResearchRemovals } from "../../sdk/checkResearchRemovals.gen";
 import type {
 	CheckResearchRemovalsData,
 	CheckResearchRemovalsError,
 	CheckResearchRemovalsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Check and record research removal obligations

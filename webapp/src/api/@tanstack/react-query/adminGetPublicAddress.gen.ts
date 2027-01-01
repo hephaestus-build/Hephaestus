@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { adminGetPublicAddress } from "../../sdk/adminGetPublicAddress.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { adminGetPublicAddress } from "../../sdk/adminGetPublicAddress.gen";
 import type {
 	AdminGetPublicAddressData,
 	AdminGetPublicAddressError,
 	AdminGetPublicAddressResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const adminGetPublicAddressQueryKey = (options?: Options<AdminGetPublicAddressData>) =>
 	createQueryKey("adminGetPublicAddress", options, false, ["Instance Settings"]);

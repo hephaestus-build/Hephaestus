@@ -19,8 +19,8 @@ interface GitHubChangeEvidenceRepository extends Repository<PullRequest, Long> {
     String READ_NOW = """
             i.workspace_id=:workspaceId AND i.removed_at IS NULL AND EXISTS (
                 SELECT FROM item_connection reads
-                JOIN workspace_source_provider active ON active.workspace_id=reads.workspace_id
-                    AND active.connection_id=reads.connection_id AND active.provider_id=i.server_id
+                JOIN active_connection active ON active.workspace_id=reads.workspace_id
+                    AND active.connection_id=reads.connection_id AND active.provider_id=i.server_id AND active.kind='GITHUB'
                 WHERE reads.workspace_id=i.workspace_id AND reads.item_id=i.id AND reads.connection_id=:connectionId)
             """;
 

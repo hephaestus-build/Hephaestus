@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { reportBrowserFaults } from "../../sdk/reportBrowserFaults.gen.js";
+import type { Options } from "../../sdk.gen";
+import { reportBrowserFaults } from "../../sdk/reportBrowserFaults.gen";
 import type {
 	ReportBrowserFaultsData,
 	ReportBrowserFaultsError,
 	ReportBrowserFaultsResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Record the faults that one page met

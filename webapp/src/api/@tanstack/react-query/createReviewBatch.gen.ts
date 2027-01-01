@@ -2,13 +2,13 @@
 
 import type { UseMutationOptions } from "@tanstack/react-query";
 
-import type { Options } from "../../sdk.gen.js";
-import { createReviewBatch } from "../../sdk/createReviewBatch.gen.js";
+import type { Options } from "../../sdk.gen";
+import { createReviewBatch } from "../../sdk/createReviewBatch.gen";
 import type {
 	CreateReviewBatchData,
 	CreateReviewBatchError,
 	CreateReviewBatchResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 /**
  * Create a review batch

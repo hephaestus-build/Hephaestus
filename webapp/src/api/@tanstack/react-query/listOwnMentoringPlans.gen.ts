@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { listOwnMentoringPlans } from "../../sdk/listOwnMentoringPlans.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { listOwnMentoringPlans } from "../../sdk/listOwnMentoringPlans.gen";
 import type {
 	ListOwnMentoringPlansData,
 	ListOwnMentoringPlansError,
 	ListOwnMentoringPlansResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const listOwnMentoringPlansQueryKey = (options: Options<ListOwnMentoringPlansData>) =>
 	createQueryKey("listOwnMentoringPlans", options, false, ["Mentoring plans"]);

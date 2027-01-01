@@ -2,14 +2,14 @@
 
 import { queryOptions } from "@tanstack/react-query";
 
-import { createQueryKey } from "../react-query.gen.js";
-import type { Options } from "../../sdk.gen.js";
-import { getOutlineDocument } from "../../sdk/getOutlineDocument.gen.js";
+import { createQueryKey } from "../react-query.gen";
+import type { Options } from "../../sdk.gen";
+import { getOutlineDocument } from "../../sdk/getOutlineDocument.gen";
 import type {
 	GetOutlineDocumentData,
 	GetOutlineDocumentError,
 	GetOutlineDocumentResponse,
-} from "../../types.gen.js";
+} from "../../types.gen";
 
 export const getOutlineDocumentQueryKey = (options: Options<GetOutlineDocumentData>) =>
 	createQueryKey("getOutlineDocument", options, false, ["outline-document"]);
