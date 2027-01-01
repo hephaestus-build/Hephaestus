@@ -115,7 +115,9 @@ class LearningEntriesDatabaseTest {
             VALUES (979801,13,'a.svg','<svg/>');
             UPDATE learning_entry SET state='ACTIVE',current_version_id=12 WHERE id=2;
             INSERT INTO competency_material(workspace_id,competency_id,material_id,material_kind,position)
-            VALUES (979801,1,2,'PRACTICE',0)
+            VALUES (979801,1,2,'PRACTICE',0);
+            ALTER TABLE learning_entry ALTER COLUMN id RESTART WITH 1000;
+            ALTER TABLE learning_entry_version ALTER COLUMN id RESTART WITH 1000
             """);
         return owner;
     }
