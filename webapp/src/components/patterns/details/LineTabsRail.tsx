@@ -4,7 +4,6 @@ import { cn } from "cn";
 import type { ElementProps } from "@/components/ui/element-props";
 import { FOCUS_RING } from "@/components/ui/focus";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { PageId } from "@/domain/navigation/navigation-labels";
 import { useFocusOnLeave } from "@/lib/hooks/use-focus-on-leave";
 import { formatNumber } from "@/lib/numbers";
 
@@ -69,7 +68,7 @@ export function LineTabsLink({ className, render, ...props }: ElementProps<"a">)
 /**
  * A tab whose page brings its own header. The same tab in the new header takes the focus of this one.
  */
-export function PageTabLink({ page, ...props }: ElementProps<"a"> & { page: PageId }) {
+export function PageTabLink({ page, ...props }: ElementProps<"a"> & { page: string }) {
 	const id = `page-tab-${page}`;
 	return <LineTabsLink {...props} id={id} ref={useFocusOnLeave(id)} />;
 }

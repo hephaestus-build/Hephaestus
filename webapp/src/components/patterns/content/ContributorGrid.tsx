@@ -2,11 +2,18 @@ import type { ReactElement, ReactNode } from "react";
 import { LoadingRegion } from "@/components/ui/loading-region";
 
 import { cn } from "cn";
-import type { Contributor } from "@/api/types.gen";
 import { PersonAvatar } from "@/components/ui/avatar";
 import { FOCUS_RING } from "@/components/ui/focus";
 import { OutboundMark } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
+
+interface Contributor {
+	id: number;
+	login: string;
+	name: string;
+	htmlUrl: string;
+	avatarUrl: string;
+}
 
 interface ContributorGridProps {
 	contributors: readonly Contributor[];
