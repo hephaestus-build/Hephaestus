@@ -9,11 +9,9 @@ import {
 	undecided,
 	replyId,
 	type End,
-	type Turn,
 } from "#src/session/journal.ts";
 import { Memory } from "#src/session/memory.ts";
 import { opens } from "#src/session/readers.ts";
-import { interruptions } from "#src/session/timeline.ts";
 import { unsaidNow, type Desk } from "#src/session/tools.ts";
 import type { Readers } from "#src/together/forms.ts";
 
@@ -73,12 +71,7 @@ const wake = (journal: Journal) => {
 		"n",
 	);
 };
-const fail = (journal: Journal, turn: Turn) => {
-	const now = journal.turn(turn.position);
-	assert.ok(now);
-	journal.again(now, "It threw");
-};
-await test("the limits of a turn hold over its tries and over a stop of the process", () => {
+await test("the limits of a turn survive a stop of the process", () => {
 	mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-30T00:00:00Z") });
 	try {
 		const ended = (kv: SyncKvStorage) => {
@@ -101,15 +94,12 @@ await test("the limits of a turn hold over its tries and over a stop of the proc
 			for (let n = 1; n <= count; n += 1) {
 				// Each request sees a new journal over the same store, as after a stop of the process.
 				assert.equal(ended(kv), undefined, `step ${String(n)}`);
-				if (n === 3 || n === 7) {
-					fail(new Journal(kv, "shared:pr1", standing), turn);
-				}
 				mock.timers.tick(every);
 			}
 			assert.equal(ended(kv), reason);
 			assert.equal(journal.pending().length, 0);
 			assert.deepEqual(
-				journal.owed().map(({ body }) => body),
+				journal.callbacks().map(({ body }) => body),
 				[{ turn: turn.id, end: "limited", unfinished: { reason, items: [] } }],
 			);
 			assert.equal(journal.unread, false, "only new news starts another turn");
@@ -132,14 +122,10 @@ function thrower(address: "shared:pr1" | "personal:17/7", requests: number) {
 			}
 			turns += 1;
 			open().begin(turn, { items: [{ item: "pr1", n: 1 }] });
-			for (let tried = 0; tried < 3; tried += 1) {
-				for (let n = 0; n < requests && open().step(turn.position); n += 1) {
-					asked += 1;
-				}
-				if (open().turn(turn.position)) {
-					fail(open(), turn);
-				}
+			for (let n = 0; n < requests && open().step(turn.position); n += 1) {
+				asked += 1;
 			}
+			open().finish(turn, { state: "failed", reason: "It threw" });
 			mock.timers.setTime(Math.max(Date.now(), open().retryAt));
 			assert.ok(turns < 10, "it comes to an end");
 		}
@@ -150,16 +136,16 @@ await test("news whose turns all fail has one count of requests and ends", () =>
 	mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-30T00:00:00Z") });
 	try {
 		for (const { requests, asked, turns } of [
-			{ requests: 1, asked: 3 * failures, turns: failures },
+			{ requests: 1, asked: failures, turns: failures },
 			// The fifth turn would be the first over the limit of turns. The requests end before.
-			{ requests: 5, asked: steps, turns: 3 },
+			{ requests: 15, asked: steps, turns: 3 },
 		]) {
 			const { open, run } = thrower("shared:pr1", requests);
 			wake(open());
 			assert.deepEqual(run(), { asked, turns });
 			assert.equal(open().unread, false);
 			const reported = open()
-				.owed()
+				.callbacks()
 				.flatMap(({ body }) => ("end" in body && body.unfinished ? [body.unfinished] : []));
 			assert.deepEqual(reported, [
 				{
@@ -202,7 +188,7 @@ await test("a stopped or replaced turn releases its reads without reporting a fa
 		journal.begin(turn, { items: [] });
 		journal.finish(turn, { state, reason: "Interrupted" });
 		assert.deepEqual(
-			journal.owed().map(({ body }) => body),
+			journal.callbacks().map(({ body }) => body),
 			[{ turn: turn.id, end: "stopped" }],
 		);
 	}
@@ -225,12 +211,7 @@ await test("a turn that decided nothing ends its news, and an emergency stop cos
 			assert.equal(journal.wake(), undefined);
 			mock.timers.tick(300_000);
 		}
-		const { position } = start();
-		for (let n = 0; n < 3; n += 1) {
-			const turn = journal.turn(position);
-			assert.ok(turn);
-			journal.again(turn, undecided);
-		}
+		journal.finish(start(), { state: "failed", reason: undecided });
 		assert.equal(journal.unread, false);
 	} finally {
 		mock.timers.reset();
@@ -264,25 +245,6 @@ await test("a claimed account is the person, and an erasure that arrived first w
 	claim("tool:81", "8");
 	assert.deepEqual(journal.memory.current(), []);
 });
-await test("a stop of the process takes no try, and a turn that brings it down each time ends", () => {
-	const journal = new Journal(store(), "personal:17/7", standing);
-	wake(journal);
-	const { position } = journal.wake() ?? {};
-	assert.ok(position !== undefined);
-	const now = () => {
-		const turn = journal.turn(position);
-		assert.ok(turn);
-		return turn;
-	};
-	for (let n = 1; n < interruptions; n += 1) {
-		assert.equal(journal.asks(now()), false, "the model gets this try for the first time");
-		assert.equal(journal.asks(now()), true, "another process finds the try of the one before");
-		journal.again(now(), "It stopped", true);
-		assert.equal(now().try, 1);
-	}
-	journal.again(now(), "It stopped", true);
-	assert.deepEqual(journal.pending(), []);
-});
 function takenAnswer(surface: Surface, delivery: (nativeId: string) => End) {
 	const kv = store();
 	const personal = "personal:17/7";
@@ -306,7 +268,7 @@ function takenAnswer(surface: Surface, delivery: (nativeId: string) => End) {
 	journal.call(turn, "take", "second", {}, "pr2");
 	journal.finish(turn, delivery(replyId(turn)), "Try the change.");
 	const reopened = new Journal(kv, personal, standing);
-	const spoken = reopened.owed().flatMap((row) => (row.op === "spoken" ? [row.body] : []));
+	const spoken = reopened.callbacks().flatMap((row) => (row.op === "spoken" ? [row.body] : []));
 	assert.equal(spoken.length, 2);
 	return { reopened, spoken, nativeId: replyId(turn) };
 }
@@ -327,7 +289,7 @@ await test("only a confirmed app answer identifies its transcript entry on spoke
 	reopened.redact("main", nativeId);
 	assert.equal(reopened.inspect({ op: "timeline", section: "entry", id: answer.id }), null);
 	assert.deepEqual(
-		reopened.owed().flatMap((row) => (row.op === "removed" ? [row.body] : [])),
+		reopened.callbacks().flatMap((row) => (row.op === "removed" ? [row.body] : [])),
 		[{ session: "personal:17/7", conversation: "main", message: nativeId, receipt: answer.id }],
 	);
 	for (const attempt of [
@@ -344,7 +306,7 @@ await test("only a confirmed app answer identifies its transcript entry on spoke
 		}
 	}
 });
-await test("a turn that never decides ends after three tries and gives back what it holds", () => {
+await test("a failed turn gives back what it holds", () => {
 	const journal = new Journal(store(), "personal:17/7", standing);
 	wake(journal);
 	const turn = journal.wake();
@@ -353,15 +315,12 @@ await test("a turn that never decides ends after three tries and gives back what
 	const held = journal.turn(turn.position);
 	assert.ok(held);
 	journal.call(held, "take", "token", { entries: ["e"] }, "pr1");
-	fail(journal, turn);
-	fail(journal, turn);
-	assert.equal(journal.turn(turn.position)?.try, 3);
 	assert.equal(journal.unread, false, "the open turn holds the wake");
 	// The caller's copy is from before the call. The plan entry is given back anyway.
-	journal.again({ ...turn, epoch: 2 }, "It threw");
+	journal.finish(turn, { state: "failed", reason: "It threw" });
 	assert.equal(journal.pending().length, 0);
 	assert.deepEqual(
-		journal.owed().map(({ op, body }) => [op, "end" in body ? body.end : undefined]),
+		journal.callbacks().map(({ op, body }) => [op, "end" in body ? body.end : undefined]),
 		[
 			["spoken", undefined],
 			["ended", "failed"],
@@ -516,20 +475,21 @@ const point = (problem: string, blocked?: string) => ({
 await test("a finding that may not be said now gives no reminder, and one that may be said gives one", async () => {
 	const kv = store();
 	let entries = [point("old", "Silent mode held this back"), point("new")];
-	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the reminder uses only these parts
-	const desk = {
-		storage: { transactionSync: <T>(run: () => T) => run() },
-		journal: new Journal(kv, "shared:pr1", { ...standing, readers: item, members: [] }),
-		java: {
-			address: "shared:pr1",
-			together: async () => ({
-				item: {
-					entries,
-					problems: ["old", "new"].map((id) => ({ id, serious: true, version: 1 })),
-				},
-			}),
-		},
-	} as unknown as Desk;
+	const desk =
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the reminder uses only these parts
+		{
+			storage: { transactionSync: <T>(run: () => T) => run() },
+			journal: new Journal(kv, "shared:pr1", { ...standing, readers: item, members: [] }),
+			java: {
+				address: "shared:pr1",
+				together: async () => ({
+					item: {
+						entries,
+						problems: ["old", "new"].map((id) => ({ id, serious: true, version: 1 })),
+					},
+				}),
+			},
+		} as unknown as Desk;
 	assert.deepEqual(await unsaidNow(desk, "one"), ["new|7|work"]);
 	assert.deepEqual(await unsaidNow(desk, "two"), []);
 	// The reminder of the held one was not used up.
@@ -632,10 +592,10 @@ await test("a session that shows nothing of what ends keeps its open turns and i
 	};
 	end("pr2");
 	assert.equal(kv.get("reset"), undefined);
-	assert.equal(journal.turn(turn.position)?.epoch, turn.epoch);
+	assert.equal(journal.turn(turn.position)?.transcript, turn.transcript);
 	end("pr1");
 	assert.equal(kv.get("reset"), true);
-	assert.equal(journal.turn(turn.position)?.epoch, turn.epoch + 1);
+	assert.equal(journal.turn(turn.position)?.transcript, turn.transcript + 1);
 });
 await test("a look that a stop of the process left open counts for the next transcript", () => {
 	const journal = new Journal(store(), "shared:pr1", { ...standing, readers: item, members: [] });
@@ -689,7 +649,7 @@ await test("a deleted question names its answer on the way to a tool", () => {
 	assert.deepEqual(journal.pending(), []);
 	const session = "personal:1/7";
 	assert.deepEqual(
-		journal.owed().flatMap((row) => (row.op === "reply" ? [row.body] : [])),
+		journal.callbacks().flatMap((row) => (row.op === "reply" ? [row.body] : [])),
 		[
 			{
 				key: `delete:${turn.id}`,
@@ -699,7 +659,7 @@ await test("a deleted question names its answer on the way to a tool", () => {
 		],
 	);
 	assert.deepEqual(
-		journal.owed().flatMap(({ op, body }) => (op === "removed" ? [body] : [])),
+		journal.callbacks().flatMap(({ op, body }) => (op === "removed" ? [body] : [])),
 		[
 			{ session, conversation: "main", message: "asked" },
 			{ session, conversation: "main", message: turn.id, tool: true },
@@ -764,7 +724,7 @@ await test("a corrected answer can depend on a later message in the same direct 
 		["new words", ""],
 	);
 	assert.deepEqual(
-		journal.owed().flatMap((row) => (row.op === "reply" ? [row.body.message] : [])),
+		journal.callbacks().flatMap((row) => (row.op === "reply" ? [row.body.message] : [])),
 		[first, second],
 	);
 });
