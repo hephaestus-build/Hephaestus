@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.actions.spi.IntegrationActions;
 import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Location;
 import de.tum.cit.aet.hephaestus.connections.integrations.Integration;
 import de.tum.cit.aet.hephaestus.connections.integrations.Observation.Cause;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderVersion;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Principal;
 import de.tum.cit.aet.hephaestus.connections.integrations.Requests.Receiver;
 import java.time.Instant;
@@ -331,7 +332,7 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
         var cause = new Cause(new Receiver(workspaceId, connection), Optional.empty(), "opened", Instant.now());
         var id = UUID.randomUUID();
         var key = id.toString();
-        var state = new Integration.State("v1", "team", "latest", "open");
+        var state = new Integration.State(new ProviderVersion("v1"), "team", "latest", "open");
         var source = new IntegrationActions.Source(owner, cause, "session", key, Long.toString(item),
                 Optional.empty(), state, "comment", key, undo, List.of(Set.of()));
         var part = Map.of("location", new Location(reference, "body"), "findings", Set.of());
