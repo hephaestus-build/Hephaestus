@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { listPeopleInfiniteOptions } from "@/api/@tanstack/react-query.gen";
+import { listPeopleInfiniteOptions, listPeopleOptions } from "@/api/@tanstack/react-query.gen";
+import type { PeopleException } from "@/areas/workspaces/people/people-address";
 import { peopleReads } from "@/integrations/people/reads";
 import { answeringPages, parseStructureKey } from "@/integrations/people/structure";
 import { adapters } from "@/integrations/registry";
@@ -15,26 +16,69 @@ const filters = (q?: string) => ({
 	size: PEOPLE_PAGE,
 });
 
-export function peopleRead(workspaceSlug: string, q?: string) {
+/** The people for whom one thing is not set up. `tools` are the connected tools of the workspace. */
+export interface Narrowed {
+	exception: PeopleException;
+	tools: readonly string[];
+}
+
+/**
+ * The list of one exception, or none where it cannot be asked: without a connected tool no account
+ * can be missing, and a filter without a tool would list everybody under the name of the exception.
+ */
+export function narrowedTo(
+	exception: PeopleException,
+	tools: readonly string[],
+): Narrowed | undefined {
+	return exception === "accounts-without-member" || tools.length > 0
+		? { exception, tools }
+		: undefined;
+}
+
+/** What the people list takes for an exception. The server gives `unlinked` only to a member admin. */
+function exceptionFilter({ exception, tools }: Narrowed) {
+	return exception === "accounts-without-member" ? { member: false } : { unlinked: [...tools] };
+}
+
+export function peopleRead(workspaceSlug: string, q?: string, narrowed?: Narrowed) {
 	const path = { workspaceSlug };
 	return {
-		// The page has no way to show hidden people, so an admin gets the list that everybody gets.
-		...listPeopleInfiniteOptions({ path, query: { ...filters(q), hidden: false } }),
+		...listPeopleInfiniteOptions({
+			path,
+			// The page has no way to show hidden people, so an admin gets the list that everybody gets.
+			query: { ...filters(q), hidden: false, ...(narrowed && exceptionFilter(narrowed)) },
+		}),
 		initialPageParam: { path, query: { cursor: undefined } },
 		getNextPageParam: nextCursorOf,
 	};
+}
+
+/** How many names a group of the strip shows before "and more". */
+const NAMES = 3;
+
+/** The first people of one exception, for the strip above the list. */
+export function exceptionRead(workspaceSlug: string, narrowed: Narrowed) {
+	return listPeopleOptions({
+		path: { workspaceSlug },
+		query: { automated: false, hidden: false, size: NAMES, ...exceptionFilter(narrowed) },
+	});
 }
 
 /**
  * The list of the page: the members of the chosen organization, team or group, which its own tool
  * answers, or everybody. Everybody comes in the same shape, with no membership said yet.
  */
-export function listRead(workspaceSlug: string, chosen: string | undefined, q?: string) {
+export function listRead(
+	workspaceSlug: string,
+	chosen: string | undefined,
+	q?: string,
+	narrowed?: Narrowed,
+) {
 	return (
 		(chosen === undefined
 			? undefined
 			: readsOf(chosen)?.members(workspaceSlug, chosen, filters(q))) ??
-		answeringPages(peopleRead(workspaceSlug, q), ({ content }) => ({
+		answeringPages(peopleRead(workspaceSlug, q, narrowed), ({ content }) => ({
 			content: content.map((person) => ({ person, memberships: [] })),
 		}))
 	);

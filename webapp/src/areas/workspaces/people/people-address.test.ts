@@ -27,6 +27,15 @@ describe("the address of People", () => {
 		expect(chosenIn(peopleSearch.parse({ team: 42 }))).toBeUndefined();
 	});
 
+	it("opens the list of a group of the strip, and everybody for a word it does not know", () => {
+		expect(peopleSearch.parse({ show: "members-without-account" }).show).toBe(
+			"members-without-account",
+		);
+		expect(peopleSearch.parse({ show: "everything", q: "ada" })).toMatchObject({ q: "ada" });
+		expect(peopleSearch.parse({ show: "everything" }).show).toBeUndefined();
+		expect(peopleSearch.parse({ show: ["accounts-without-member"] }).show).toBeUndefined();
+	});
+
 	it("keeps the dots of an id", () => {
 		expect(parseStructureKey("gitlab.group.a.b")).toStrictEqual({
 			tool: "gitlab",

@@ -11,12 +11,17 @@ const structureId = z
 	.union([z.string().min(1).max(512), z.number()])
 	.optional()
 	.catch(undefined);
+/** What is not set up for some people. Each names a list that the address can open. */
+export const PEOPLE_EXCEPTIONS = ["accounts-without-member", "members-without-account"] as const;
+export type PeopleException = (typeof PEOPLE_EXCEPTIONS)[number];
+
 export const peopleSearch = detailStackSchema(peopleKinds).extend({
 	tool: z.string().min(1).max(32).optional().catch(undefined),
 	organization: structureId,
 	team: structureId,
 	group: structureId,
 	q: z.string().max(200).optional().catch(undefined),
+	show: z.enum(PEOPLE_EXCEPTIONS).optional().catch(undefined),
 });
 type PeopleSearch = z.infer<typeof peopleSearch>;
 

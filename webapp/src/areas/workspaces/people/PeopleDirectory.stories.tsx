@@ -374,6 +374,33 @@ export const Empty = meta.story({
 		).toBeVisible();
 	},
 });
+/** The list that a group of the strip opens: its name, what is not set up, and Clear to leave it. */
+export const AccountsWithoutAMember = meta.story({
+	args: { view: { show: "accounts-without-member" } },
+	play: async ({ args, canvas }) => {
+		await expect(
+			canvas.getByRole("heading", { level: 2, name: "Accounts without a member" }),
+		).toBeVisible();
+		await expect(canvas.getByText(/^No member connected these accounts\./u)).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Clear" }));
+		await expect(args.onChange).toHaveBeenCalledWith({});
+	},
+});
+export const AccountsWithoutAMemberOnAPhone = meta.story({
+	args: { view: { show: "accounts-without-member" } },
+	globals: { theme: "dark", viewport: { value: "reflow" } },
+	play: async () => {
+		await expectNoPageOverflow();
+	},
+});
+/** Each member connected their accounts: the list says that there is nobody to show. */
+export const NothingToSetUp = meta.story({
+	args: { data: { structures: [], people: [] }, view: { show: "members-without-account" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Nothing to set up")).toBeVisible();
+		await expect(canvas.getByText("There is no member without an account to show.")).toBeVisible();
+	},
+});
 /** A team that the connection read, and in which it found nobody. */
 export const EmptyStructure = meta.story({
 	args: {

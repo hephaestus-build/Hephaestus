@@ -9,7 +9,7 @@ import type { CursorPageDtoPerson, GitHubTeam, Tool, WorkspaceGitLabGroup } from
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
-import { deferred } from "@/test/async";
+import { deferred, nextFrame } from "@/test/async";
 import { ObserverStub } from "@/test/observers";
 import { testReadRetry } from "@/test/read-retry";
 import {
@@ -94,6 +94,71 @@ function member() {
 		),
 	);
 	vi.stubGlobal("IntersectionObserver", ObserverStub);
+}
+
+/** A read of everybody. The strip of an admin reads the same list, always narrowed to one group. */
+function readsEverybody({ searchParams }: URL) {
+	return !searchParams.has("member") && !searchParams.has("unlinked");
+}
+
+/** A read of the strip: the first three people of one group. */
+function readsForStrip({ searchParams }: URL) {
+	return searchParams.get("size") === "3";
+}
+
+/** What the strip asked for, each group once, in the order of the strip. */
+function stripReads(requests: readonly URL[]) {
+	const asked = new Map(
+		requests
+			.filter(readsForStrip)
+			.map(({ search, searchParams }) => [
+				search,
+				{ member: searchParams.get("member"), unlinked: searchParams.getAll("unlinked") },
+			]),
+	);
+	return [...asked.values()].sort(
+		(first, second) => first.unlinked.length - second.unlinked.length,
+	);
+}
+
+/** The list of the page, narrowed to the members without an account in GitHub. */
+function listsMembersWithoutAccount({ searchParams }: URL) {
+	return searchParams.get("size") === "40" && searchParams.get("unlinked") === "GITHUB";
+}
+
+/** One page of the people list with these names, and more behind it if `more`. */
+function peopleNamed(names: readonly string[], more = false): CursorPageDtoPerson {
+	return {
+		content: names.map((name, index) => ({ key: `account:17:${index}`, name, accounts: [] })),
+		nextCursor: more ? "next" : undefined,
+	};
+}
+
+/**
+ * An admin of Acme, which has GitHub. The strip above the list reads three people of each group:
+ * `accounts` answers for the accounts without a member, `members` for the members without an account.
+ */
+function adminWithStrip(answers: {
+	accounts: () => Response | Promise<Response>;
+	members: () => Response | Promise<Response>;
+}) {
+	member();
+	github();
+	const requests: URL[] = [];
+	server.use(
+		http.get("*/workspaces/:workspaceSlug/members/me", () =>
+			HttpResponse.json(ownMembership("ADMIN")),
+		),
+		http.get("*/workspaces/acme/people", async ({ request }) => {
+			const url = new URL(request.url);
+			requests.push(url);
+			if (!readsForStrip(url)) {
+				return HttpResponse.json(directory("Jane Doe"));
+			}
+			return url.searchParams.has("unlinked") ? answers.members() : answers.accounts();
+		}),
+	);
+	return requests;
 }
 
 testReadRetry({
@@ -252,20 +317,22 @@ describe("the people page", () => {
 
 	it("asks an admin's list without hidden people too", async () => {
 		member();
-		const hidden: (string | null)[] = [];
+		const requests: URL[] = [];
 		server.use(
 			http.get("*/workspaces/:workspaceSlug/members/me", () =>
 				HttpResponse.json(ownMembership("ADMIN")),
 			),
 			http.get("*/workspaces/:workspaceSlug/people", ({ request }) => {
-				hidden.push(new URL(request.url).searchParams.get("hidden"));
+				requests.push(new URL(request.url));
 				return HttpResponse.json(directory("Jane Doe"));
 			}),
 		);
 		renderRouteAtWithRouter("/w/acme/people");
 
 		await screen.findByRole("link", { name: /^Jane Doe/u }, ROUTE_RENDER_WAIT);
-		expect(hidden).toStrictEqual(["false"]);
+		expect(
+			requests.filter(readsEverybody).map((url) => url.searchParams.get("hidden")),
+		).toStrictEqual(["false"]);
 	});
 
 	it("shows neither the last workspace's people nor none when the next workspace's read fails", async () => {
@@ -516,7 +583,7 @@ describe("a GitLab group", () => {
 		member();
 		let hidden = false;
 		const writes: unknown[] = [];
-		const everybody = vi.fn(() => HttpResponse.json({ content: [] }));
+		const everybody = vi.fn((_: { request: Request }) => HttpResponse.json({ content: [] }));
 		const [jane] = directory("Jane Doe").content;
 		const acme = "*/workspaces/acme";
 		server.use(
@@ -560,6 +627,140 @@ describe("a GitLab group", () => {
 		await panel.findByRole("button", { name: "Show Compute in workspace activity" });
 		expect(writes).toStrictEqual([{ hidden: true }]);
 		// The members of the group are the list: the page does not read everybody beside them.
-		expect(everybody).not.toHaveBeenCalled();
+		expect(
+			everybody.mock.calls.filter(([{ request }]) => readsEverybody(new URL(request.url))),
+		).toStrictEqual([]);
+	});
+});
+
+describe("the strip of what is not set up", () => {
+	const STRIP = { name: "Accounts to connect" };
+
+	it("names the people of each group for an admin and opens the list of one", async () => {
+		const user = userEvent.setup();
+		const requests = adminWithStrip({
+			accounts: () => HttpResponse.json(peopleNamed(["Ada Lindqvist", ""], true)),
+			members: () => HttpResponse.json(peopleNamed(["Jonas Weber"])),
+		});
+		const { router } = renderRouteAtWithRouter("/w/acme/people");
+
+		const strip = within(await screen.findByRole("region", STRIP, ROUTE_RENDER_WAIT));
+		const [accounts, members] = strip.getAllByRole("listitem");
+		expect(accounts?.textContent).toContain("Ada Lindqvist, Unnamed account and more");
+		expect(members?.textContent).toContain("Jonas Weber");
+		expect(members?.textContent).not.toContain("and more");
+		// One read for each group, whatever else the page reads again.
+		expect(stripReads(requests)).toStrictEqual([
+			{ member: "false", unlinked: [] },
+			{ member: null, unlinked: ["GITHUB"] },
+		]);
+
+		await user.click(strip.getByRole("link", { name: "Show these members" }));
+		await screen.findByRole("heading", { level: 2, name: "Members without an account" });
+		// The list of the group says what the strip said, so the strip leaves.
+		expect(screen.queryByRole("region", STRIP)).toBeNull();
+		expect(router.state.location.search).toMatchObject({ show: "members-without-account" });
+		await waitFor(() => expect(requests.some(listsMembersWithoutAccount)).toBe(true));
+
+		await user.click(screen.getByRole("button", { name: "Clear" }));
+		await waitFor(() => expect(router.state.location.search).not.toHaveProperty("show"));
+		await screen.findByRole("region", STRIP);
+	});
+
+	it("is not there when each group is empty", async () => {
+		adminWithStrip({
+			accounts: () => HttpResponse.json(peopleNamed([])),
+			members: () => HttpResponse.json(peopleNamed([])),
+		});
+		renderRouteAtWithRouter("/w/acme/people");
+
+		await screen.findByRole("link", { name: /^Jane Doe/u }, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("region", STRIP)).toBeNull();
+	});
+
+	it("holds the list until the strip is read, so that the strip does not push it down", async () => {
+		const answer = deferred<Response>();
+		const requests = adminWithStrip({
+			accounts: async () => answer.promise,
+			members: () => HttpResponse.json(peopleNamed([])),
+		});
+		const teams = deferred();
+		server.use(
+			http.get("*/workspaces/acme/work/github/teams", () => {
+				teams.resolve();
+				return HttpResponse.json([PLATFORM]);
+			}),
+		);
+		renderRouteAtWithRouter("/w/acme/people");
+
+		// The filters are in, so only the strip holds the list back.
+		await teams.promise;
+		await waitFor(() => expect(stripReads(requests)).toHaveLength(2));
+		await act(async () => nextFrame());
+		expect(requests.filter(readsEverybody)).toStrictEqual([]);
+
+		answer.resolve(HttpResponse.json(peopleNamed(["Ada Lindqvist"])));
+		await screen.findByRole("region", STRIP, ROUTE_RENDER_WAIT);
+		await screen.findByRole("link", { name: /^Jane Doe/u });
+	});
+
+	it("says that a group could not be read, and still shows the other", async () => {
+		adminWithStrip({
+			accounts: () => HttpResponse.json(peopleNamed(["Ada Lindqvist"])),
+			members: () => new HttpResponse(null, { status: 503 }),
+		});
+		renderRouteAtWithRouter("/w/acme/people");
+
+		const strip = within(await screen.findByRole("region", STRIP, ROUTE_RENDER_WAIT));
+		strip.getByText("Couldn’t load the accounts to connect");
+		expect(strip.getAllByRole("listitem")).toHaveLength(1);
+		await screen.findByRole("link", { name: /^Jane Doe/u });
+	});
+
+	it("asks a member for nothing, also when the address names a group", async () => {
+		member();
+		const requests: URL[] = [];
+		server.use(
+			http.get("*/workspaces/acme/people", ({ request }) => {
+				requests.push(new URL(request.url));
+				return HttpResponse.json(directory("Jane Doe"));
+			}),
+		);
+		renderRouteAtWithRouter("/w/acme/people?show=members-without-account");
+
+		await screen.findByRole("link", { name: /^Jane Doe/u }, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("region", STRIP)).toBeNull();
+		expect(screen.queryByRole("heading", { name: "Members without an account" })).toBeNull();
+		expect(requests.every(readsEverybody)).toBe(true);
+	});
+
+	it("does not ask who has no account when no tool is connected", async () => {
+		member();
+		const requests: URL[] = [];
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/members/me", () =>
+				HttpResponse.json(ownMembership("ADMIN")),
+			),
+			http.get("*/workspaces/acme/people", ({ request }) => {
+				requests.push(new URL(request.url));
+				return HttpResponse.json(peopleNamed([]));
+			}),
+		);
+		const { router } = renderRouteAtWithRouter("/w/acme/people");
+
+		await screen.findByText(NONE, undefined, ROUTE_RENDER_WAIT);
+		expect(stripReads(requests)).toStrictEqual([{ member: "false", unlinked: [] }]);
+
+		// The address of that list then opens everybody, without the name of a group above it.
+		await act(async () =>
+			router.navigate({
+				to: "/w/$workspaceSlug/people",
+				params: { workspaceSlug: "acme" },
+				search: { show: "members-without-account" },
+			}),
+		);
+		await screen.findByText(NONE);
+		expect(screen.queryByRole("heading", { name: "Members without an account" })).toBeNull();
+		expect(screen.queryByText("Nothing to set up")).toBeNull();
 	});
 });

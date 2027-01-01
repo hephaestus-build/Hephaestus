@@ -38,7 +38,8 @@ import { WORKSPACE_ROLE_LABELS, type WorkspaceRole } from "@/lib/workspace-roles
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
 import { ActivityVisibility } from "./ActivityVisibility";
 import { MembersNotVisible, membershipDetails } from "./membership-details";
-import { peopleKinds, peopleStack } from "./people-address";
+import { peopleKinds, peopleStack, type PeopleException } from "./people-address";
+import { EXCEPTION_TEXT } from "./people-exceptions";
 import { StructureFilter } from "./StructureFilter";
 
 const PersonDrawer = lazyRouteComponent(async () => import("./PersonDrawer"), "PersonDrawer");
@@ -93,6 +94,8 @@ export interface DirectoryView {
 	structure?: string;
 	person?: string;
 	q?: string;
+	/** Only the people for whom this is not set up. It leaves when a team or group is chosen. */
+	show?: PeopleException;
 }
 interface Props {
 	/** What a workspace admin can set on a person. */
@@ -207,7 +210,8 @@ export function PeopleDirectory({
 	const selected = structures.find((structure) => structure.key === view.structure);
 	const subject = data.people.find((entry) => entry.id === view.person);
 	const definition = selected && structureView(selected);
-	const choose = (structure?: string) => onChange({ ...view, structure, person: undefined });
+	const choose = (structure?: string) =>
+		onChange({ ...view, structure, person: undefined, show: undefined });
 	const back = () => onChange({ ...view, person: undefined });
 	const rows = visiblePeople ?? data.people;
 	const invalid = view.structure !== undefined && !selected;
@@ -389,8 +393,20 @@ export function PeopleDirectory({
 								<MembersNotVisible structure={selected} />
 							) : (
 								<>
+									{view.show !== undefined && (
+										<div className="space-y-1">
+											<h2 className="text-lg font-semibold">{EXCEPTION_TEXT[view.show].label}</h2>
+											<p className="text-sm text-muted-foreground">
+												{EXCEPTION_TEXT[view.show].next}
+											</p>
+										</div>
+									)}
 									<FilterToolbar
-										hasFilter={view.q !== undefined || view.structure !== undefined}
+										hasFilter={
+											view.q !== undefined ||
+											view.structure !== undefined ||
+											view.show !== undefined
+										}
 										onReset={() => onChange({})}
 									>
 										<SearchInput
@@ -408,6 +424,7 @@ export function PeopleDirectory({
 										retryRef={retryRef}
 										state={state}
 										query={view.q}
+										exception={view.show}
 										rows={rows}
 										showWorkspaceRole={adminControls !== undefined}
 										selected={selected}
@@ -521,8 +538,19 @@ function peopleColumns(
 	return { view, columns, all, roles, hasChildren, membership, widths };
 }
 
-/** An empty list says which of three reasons it has: the search, the team or group, or the workspace. */
-function NoPeople({ query, selected }: { query: string; selected?: Structure }) {
+/**
+ * An empty list says which reason it has: the search, the team or group, the thing that is set up
+ * for everybody, or the workspace.
+ */
+function NoPeople({
+	query,
+	selected,
+	exception,
+}: {
+	query: string;
+	selected?: Structure;
+	exception?: PeopleException;
+}) {
 	if (query !== "") {
 		return (
 			<EmptyState
@@ -546,6 +574,15 @@ function NoPeople({ query, selected }: { query: string; selected?: Structure }) 
 			/>
 		);
 	}
+	if (exception) {
+		return (
+			<EmptyState
+				variant="plain"
+				title="Nothing to set up"
+				description={EXCEPTION_TEXT[exception].none}
+			/>
+		);
+	}
 	return (
 		<EmptyState
 			variant="plain"
@@ -559,6 +596,7 @@ export function PeopleTable({
 	retryRef,
 	state,
 	query,
+	exception,
 	rows,
 	showWorkspaceRole = false,
 	selected,
@@ -568,6 +606,7 @@ export function PeopleTable({
 	retryRef?: Props["retryRef"];
 	state?: LoadState;
 	query?: string;
+	exception?: PeopleException;
 	rows: DirectoryEntry[];
 	showWorkspaceRole?: boolean;
 	selected?: Structure;
@@ -599,7 +638,7 @@ export function PeopleTable({
 		return (
 			<>
 				{refresh}
-				<NoPeople query={query?.trim() ?? ""} selected={selected} />
+				<NoPeople query={query?.trim() ?? ""} selected={selected} exception={exception} />
 			</>
 		);
 	}

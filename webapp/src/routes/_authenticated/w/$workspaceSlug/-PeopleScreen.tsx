@@ -17,15 +17,18 @@ import {
 } from "@/areas/workspaces/people/directory";
 import {
 	chosenIn,
+	PEOPLE_EXCEPTIONS,
 	peopleStack,
 	searchFor,
 	type StructureSearch,
 } from "@/areas/workspaces/people/people-address";
+import { EXCEPTION_TEXT } from "@/areas/workspaces/people/people-exceptions";
 import {
 	PeopleDirectory,
 	PeopleTable,
 	type DirectoryView,
 } from "@/areas/workspaces/people/PeopleDirectory";
+import { PeopleExceptions } from "@/areas/workspaces/people/PeopleExceptions";
 import { PageSectionContext } from "@/components/patterns/page/page-section";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -50,6 +53,7 @@ import {
 	type LoadState,
 } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
+import { firstNonBlank } from "@/lib/text";
 import { toast } from "@/lib/toast";
 import { hasMinimumWorkspaceRole, type WorkspaceRole } from "@/lib/workspace-roles";
 import { useWorkspaceTools } from "@/lib/workspace-tools";
@@ -63,7 +67,15 @@ import {
 	useQueriesReadRefusal,
 	useQueryReadRefusal,
 } from "@/runtime/tanstack-query/use-query-read-refusal";
-import { connectedReads, listRead, PEOPLE_PAGE, readsOf } from "./-people-read";
+import {
+	connectedReads,
+	exceptionRead,
+	listRead,
+	type Narrowed,
+	narrowedTo,
+	PEOPLE_PAGE,
+	readsOf,
+} from "./-people-read";
 
 const MemberAccess = lazy(async () => import("./-MemberAccess"));
 const PersonAdministration = lazy(async () => import("./-PersonAdministration"));
@@ -99,8 +111,9 @@ function useRows(
 	enabled: boolean,
 	extra: readonly Person[] = [],
 	admin = false,
+	narrowed?: Narrowed,
 ) {
-	const read = listRead(workspaceSlug, chosen, q);
+	const read = listRead(workspaceSlug, chosen, q, narrowed);
 	const query = useInfiniteQuery({ ...read, enabled });
 	useQueryReadRefusal(read.queryKey, query.isError, query.error);
 	const state = infiniteListState(
@@ -206,10 +219,12 @@ function Directory({
 	retryRef,
 	workspaceSlug,
 	structures,
+	narrowed,
 	person,
 	search,
 }: ScreenProps & {
 	structures: readonly ToolStructure[];
+	narrowed?: Narrowed;
 	adminRole?: WorkspaceRole;
 	hasRoster?: boolean;
 	retryRef: React.Ref<HTMLButtonElement>;
@@ -256,6 +271,7 @@ function Directory({
 		person === undefined && readable,
 		extra,
 		adminRole !== undefined,
+		narrowed,
 	);
 	return (
 		<>
@@ -288,7 +304,7 @@ function Directory({
 				retryRef={retryRef}
 				data={data}
 				workspaceSlug={workspaceSlug}
-				view={{ structure: chosen, q, person }}
+				view={{ structure: chosen, q, person, show: narrowed?.exception }}
 				visiblePeople={data.people.filter((entry) => shown.has(entry.id))}
 				state={state}
 				more={state.status === "ready" ? state : undefined}
@@ -300,7 +316,7 @@ function Directory({
 					void navigate({
 						to: "/w/$workspaceSlug/people",
 						params: { workspaceSlug },
-						search: { q: next.q, ...searchFor(next.structure) },
+						search: { q: next.q, show: next.show, ...searchFor(next.structure) },
 						replace: q !== next.q && chosen === next.structure,
 						resetScroll: false,
 					});
@@ -312,7 +328,7 @@ function Directory({
 interface ScreenProps {
 	workspaceSlug: string;
 	person?: string;
-	search: Pick<DirectoryView, "q"> & StructureSearch & { detail?: string[] };
+	search: Pick<DirectoryView, "q" | "show"> & StructureSearch & { detail?: string[] };
 }
 export function PeopleScreen(props: ScreenProps) {
 	const { workspaceSlug, person } = props;
@@ -355,6 +371,40 @@ export function PeopleScreen(props: ScreenProps) {
 		enabled: adminRole !== undefined,
 	});
 	const hasRoster = settings.isSuccess ? settings.data.hasRoster : undefined;
+	const connectedTools = tools.flatMap((tool) => (tool.connected === true ? [tool.key] : []));
+	const { show } = props.search;
+	// Only an admin gets these lists, and a team or group has its own read, which cannot narrow so.
+	const narrowed =
+		adminRole !== undefined && show !== undefined && chosenIn(props.search) === undefined
+			? narrowedTo(show, connectedTools)
+			: undefined;
+	// The list of one group says itself what the strip says about it, so the strip leaves.
+	const exceptions =
+		adminRole !== undefined && toolState.status === "ready" && person === undefined && !narrowed
+			? PEOPLE_EXCEPTIONS.flatMap((exception) => narrowedTo(exception, connectedTools) ?? [])
+			: [];
+	const exceptionReads = exceptions.map((each) => exceptionRead(workspaceSlug, each));
+	const exceptionAnswers = useQueries({ queries: exceptionReads });
+	useQueriesReadRefusal(
+		exceptionReads.map((read) => read.queryKey),
+		exceptionAnswers,
+	);
+	// The list waits for the strip above it, so that the strip does not push it down later.
+	const exceptionsSettled = exceptionAnswers.every((answer) => !answer.isPending);
+	const groups = exceptions.flatMap(({ exception }, index) => {
+		const page = exceptionAnswers[index]?.data;
+		return page === undefined || page.content.length === 0
+			? []
+			: [
+					{
+						exception,
+						names: page.content.map(
+							({ name }) => firstNonBlank(name.trim()) ?? EXCEPTION_TEXT[exception].unnamed,
+						),
+						more: page.nextCursor !== undefined,
+					},
+				];
+	});
 	if (error !== undefined) {
 		return (
 			<PageLayout>
@@ -410,19 +460,33 @@ export function PeopleScreen(props: ScreenProps) {
 				</PageSectionContext>
 			)}
 			{failure && <QueryErrorAlert title="Couldn’t refresh filters" {...failure} />}
-			{state.status === "loading" && <PageHeaderSkeleton />}
+			{(state.status === "loading" || (loaded && !exceptionsSettled)) && <PageHeaderSkeleton />}
 			{state.status === "error" && (
 				<QueryErrorAlert retryRef={retryRef} title="Couldn’t load filters" {...state} />
 			)}
-			{loaded && (
-				<Directory
-					adminRole={adminRole}
-					hasRoster={hasRoster}
-					retryRef={retryRef}
-					{...props}
-					key={workspaceSlug}
-					structures={structures}
-				/>
+			{loaded && exceptionsSettled && (
+				<>
+					<PeopleExceptions
+						groups={groups}
+						failure={combineReadFailures(exceptionAnswers)}
+						listLink={(exception) => (
+							<Link
+								to="/w/$workspaceSlug/people"
+								params={{ workspaceSlug }}
+								search={{ show: exception }}
+							/>
+						)}
+					/>
+					<Directory
+						adminRole={adminRole}
+						hasRoster={hasRoster}
+						retryRef={retryRef}
+						{...props}
+						key={workspaceSlug}
+						structures={structures}
+						narrowed={narrowed}
+					/>
+				</>
 			)}
 		</PageLayout>
 	);
