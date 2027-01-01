@@ -38,7 +38,6 @@ public class OutlineActions {
                         reply,
                         Set.of(CREATE),
                         Set.of(DELETE),
-                        false,
                         new Usage<>(
                                 "Answer under the first comment of the thread. Include a link to the document.",
                                 (input, state) -> Post.from(input))),
@@ -47,7 +46,6 @@ public class OutlineActions {
                         comment,
                         Set.of(CREATE),
                         Set.of(DELETE),
-                        false,
                         new Usage<>(
                                 "Quote a passage that occurs once in this revision to start a comment there.",
                                 (input, state) -> Post.from(input))),
@@ -56,7 +54,6 @@ public class OutlineActions {
                         new Edit<>("outline.edit", Correction.class, Absence.INCONCLUSIVE, new Corrections(), reply),
                         Set.of(UPDATE),
                         Set.of(),
-                        false,
                         new Usage<>(
                                 "Correct a reply that Hephaestus wrote. Keep the link to the document.",
                                 (input, state) -> new Correction((ActionInput.Edit) input))),
@@ -65,7 +62,6 @@ public class OutlineActions {
                         new ReversibleAction<>("outline.react", Mark.class, Absence.INCONCLUSIVE, new Reactions()),
                         Set.of(REACT),
                         Set.of(UNREACT),
-                        false,
                         new Usage<>(
                                 "React to one comment with thumbsup, thumbsdown, tada, heart, rocket or eyes.",
                                 (input, state) -> Mark.from(input))),
@@ -83,7 +79,6 @@ public class OutlineActions {
                         new Resolution(resolve)),
                 Set.of(resolve ? RESOLVE : UNRESOLVE),
                 Set.of(),
-                false,
                 new Usage<>(
                         resolve
                                 ? "Resolve the thread when the question has been answered."
