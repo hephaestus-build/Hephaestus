@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
-import java.util.LinkedHashMap;
+import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPersonDTO;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackQueryRepository.Message;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -18,6 +19,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -69,7 +71,7 @@ public class FeedbackListReadQuery {
     }
 
     public Page<ReviewFeedbackDTO> list(
-            long workspaceId, FeedbackQueryFilter filter, Pageable pageable, QuoteAccess access) {
+            long workspaceId, FeedbackQueryFilter filter, Pageable pageable) {
         owners.keepWorkspaceJob(workspaceId);
         var request = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
         var filterJson = parameter(workspaceId, filter);
@@ -78,8 +80,9 @@ public class FeedbackListReadQuery {
                 request,
                 () -> queries.countMatching(workspaceId, filterJson));
         if (page.isEmpty()) return new PageImpl<>(List.of(), page.getPageable(), page.getTotalElements());
-        var summaries = summaries(workspaceId, page.getContent(), access);
-        return page.map(row -> Objects.requireNonNull(summaries.get(row.id())).summary());
+        // The list shows receipts. Only opening a comment asks its provider for the current text.
+        var refs = references(workspaceId, page.getContent());
+        return page.map(row -> refs.summary(row, null));
     }
 
     record Detail(ReviewFeedbackDTO summary, FeedbackBasisRead.Snapshot snapshot) {}
@@ -90,18 +93,21 @@ public class FeedbackListReadQuery {
     }
 
     Detail detail(long ws, UUID id, QuoteAccess access) {
-        return Objects.requireNonNull(summaries(ws, List.of(message(ws, id)), access).get(id));
+        var rows = List.of(message(ws, id));
+        var snapshot = Objects.requireNonNull(basis.readAll(ws, rows, access).get(id));
+        return new Detail(references(ws, rows).summary(snapshot.message(), snapshot.body()), snapshot);
     }
 
-    private Map<UUID, Detail> summaries(long ws, List<Message> rows, QuoteAccess access) {
+    private References references(long ws, List<Message> rows) {
         var items = references.items(ws, rows.stream().map(Message::itemId).distinct().toList());
         var persons = references.developers(ws, rows.stream().map(Message::person)
                 .filter(Objects::nonNull).distinct().toList());
-        var summaries = new LinkedHashMap<UUID, Detail>();
-        for (var snapshot : basis.readAll(ws, rows, access).values()) {
-            var row = snapshot.message();
-            var body = snapshot.body();
-            var summary = new ReviewFeedbackDTO(
+        return new References(items, persons);
+    }
+
+    private record References(Map<Long, ItemRefDTO> items, Map<Long, ReviewPersonDTO> persons) {
+        ReviewFeedbackDTO summary(Message row, @Nullable String body) {
+            return new ReviewFeedbackDTO(
                     row.id(), row.reviewId(), items.get(row.itemId()),
                     row.person() == null ? null : persons.get(row.person()),
                     FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, null, FeedbackLocation.valueOf(row.location()),
@@ -110,8 +116,6 @@ public class FeedbackListReadQuery {
                     body != null && body.length() > PREVIEW_LENGTH, body == null && !row.withdrawn(), 1,
                     new FeedbackCopyCountsDTO(0, 0, row.withdrawn() ? 0 : 1, 0, 0, row.withdrawn() ? 1 : 0),
                     row.withdrawn());
-            summaries.put(row.id(), new Detail(summary, snapshot));
         }
-        return summaries;
     }
 }

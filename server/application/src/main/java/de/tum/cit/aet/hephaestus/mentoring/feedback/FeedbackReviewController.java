@@ -61,10 +61,7 @@ public class FeedbackReviewController {
             @Valid @ParameterObject @ModelAttribute FeedbackQueryFilter filter,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "25") @Min(1) @Max(100) int size) {
-        return OffsetPageDTO.from(readers.withQuotes(
-                workspace.id(),
-                account(),
-                access -> reader.list(workspace.id(), filter, PageRequest.of(page, size), access)));
+        return OffsetPageDTO.from(reader.list(workspace.id(), filter, PageRequest.of(page, size)));
     }
 
     @GetMapping("/feedback/locations")

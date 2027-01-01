@@ -61,7 +61,7 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
         assertThat(query.count(ws, ALL)).isZero();
         data.commentAt(shared, AT);
         var request = PageRequest.ofSize(10);
-        var row = query.list(ws, ALL, request, QuoteAccess.CLOSED).getContent().getFirst();
+        var row = query.list(ws, ALL, request).getContent().getFirst();
         assertThat(row.reviewId()).isEqualTo(shared.getReviewId());
         assertThat(row.bodyPreview()).isNull();
         assertThat(row.textHidden()).isTrue();
@@ -91,14 +91,14 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
             var check = data.operationalCheck(data.onOtherWork(scenario), CheckOutcome.NOT_MET, AT);
             data.commentAt(check, AT.plusSeconds(i));
         }
-        var small = reads.measure(() -> query.list(ws, ALL, request, QuoteAccess.CLOSED));
+        var small = reads.measure(() -> query.list(ws, ALL, request));
         for (int i = 2; i < 8; i++) {
             var work = data.onOtherWork(scenario);
             var member = new ReviewIntegrationData.Scenario(work.workspace(), data.member(ws), work.practice(), work.item());
             var check = data.operationalCheck(member, CheckOutcome.NOT_MET, AT);
             data.commentAt(check, AT.plusSeconds(i));
         }
-        var larger = reads.measure(() -> query.list(ws, ALL, request, QuoteAccess.CLOSED));
+        var larger = reads.measure(() -> query.list(ws, ALL, request));
         assertThat(small.value().getContent()).hasSize(2);
         assertThat(larger.value().getContent()).hasSize(8);
         assertThat(larger.cost().statements()).as("small=%s, larger=%s", small.cost(), larger.cost())

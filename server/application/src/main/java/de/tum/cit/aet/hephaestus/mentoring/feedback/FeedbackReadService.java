@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
+import de.tum.cit.aet.hephaestus.reviews.check.PageReadSnapshot;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.FeedbackCopyDTO;
@@ -19,6 +20,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
 
 @Service
 @ConditionalOnServerRole
@@ -29,9 +31,10 @@ public class FeedbackReadService {
     private final FeedbackListReadQuery listRead;
     private final FeedbackResponseRepository responses;
 
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
     public Page<ReviewFeedbackDTO> list(
-            long workspaceId, FeedbackQueryFilter filter, Pageable pageable, QuoteAccess access) {
-        return listRead.list(workspaceId, filter, pageable, access);
+            long workspaceId, FeedbackQueryFilter filter, Pageable pageable) {
+        return listRead.list(workspaceId, filter, pageable);
     }
 
     public long count(long workspaceId, FeedbackQueryFilter filter) {
