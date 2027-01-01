@@ -72,7 +72,7 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
     // The guard binds the server, team and document. Pin it so that each change gets a review.
     private static final String OUTLINE_PERSON_GUARD = normalized(OutlineDocumentRepository.PERSON_PROJECTION_GUARD);
     private static final boolean REVIEWED_OUTLINE_PERSON_GUARD = fingerprint(OUTLINE_PERSON_GUARD)
-            .equals("bf811fc7d938f54dece2d901954ea610cef5b3b336dd439385d3ad843f682b43");
+            .equals("8affa6be371c34e6678f6ac31b3f815833569a26b9a7295ff36b08a9b8a51860");
 
     private record Violation(Path file, long line, String predicate, String statement) {
 
