@@ -111,10 +111,7 @@ public class ItemEvent {
     @Column(name = "evidence", columnDefinition = "jsonb")
     private JsonNode evidence;
 
-    /**
-     * Fixed when the evidence is recorded; the evidence and every copy made from it are unusable after it. It names no
-     * person, so it stays after the record is removed and still bounds those copies. Null when no record was kept.
-     */
+    /** An explicit limit on an older record. New records go with their event. */
     @Nullable
     @Column(name = "evidence_expires_at")
     private Instant evidenceExpiresAt;
