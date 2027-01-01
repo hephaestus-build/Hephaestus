@@ -5,7 +5,7 @@ import { hasText } from "@/lib/text";
 export type AuditSeverity = "error" | "warning" | "info";
 
 const HIGH_RISK_EVENTS = new Set([
-	"USER_VIEW",
+	"ORGANIZATION_ROLE_CHANGED",
 	"IMPERSONATION_BEGIN",
 	"WORKSPACE_ELEVATION",
 	"APP_ROLE_CHANGED",
@@ -35,8 +35,7 @@ export type AuthEventType = NonNullable<
 >[number];
 
 export const EVENT_TYPE_LABELS: Record<AuthEventType, string> = {
-	// Only rows from before the user view was removed carry it.
-	USER_VIEW: "User view (removed)",
+	ORGANIZATION_ROLE_CHANGED: "Organization role changed",
 	PASSKEY_CHANGED: "Passkey changes",
 	PASSKEY_VERIFIED: "Passkey verification",
 	LOGIN: "Sign-in",
@@ -60,14 +59,11 @@ export const EVENT_TYPE_LABELS: Record<AuthEventType, string> = {
 	WORKSPACE_OWNER_CHANGE: "Workspace owner change",
 	WORKSPACE_DELETION: "Workspace deletion",
 	PROVIDER_RESOURCE_RELEASE: "Provider resource cleanup release",
-	PRACTICE_REPOSITORY_CHANGE: "Practice repository change",
 	WORKSPACE_LLM_CONNECTION_CHANGE: "Workspace AI provider change",
 	WORKSPACE_TOKEN_REPLACEMENT: "Workspace token replacement",
 	WORKSPACE_TOKEN_CONNECTION: "Connect with a token",
 	WORKSPACE_CREATION_WITH_TOKEN: "Create a workspace",
 	INSTANCE_EVENT_REPLAYED: "Instance event replayed",
-	// Rows from before the rename. The log is append-only.
-	INSTALLATION_EVENT_REPLAYED: "Instance event replayed (older entries)",
 	GITHUB_INSTALLATION_ADOPTED: "GitHub installation adopted",
 	GITHUB_INSTALLATION_DECLINED: "GitHub installation declined",
 	LLM_CONNECTION_CREATED: "Connection added",
@@ -89,9 +85,7 @@ export const EVENT_TYPE_LABELS: Record<AuthEventType, string> = {
 	PUBLIC_ADDRESS_CONFIRMED: "New public address confirmed",
 	PROVIDER_CHANGES_HELD: "Provider changes held",
 	OPERATOR_STATEMENT_CHANGED: "Operator statement changed",
-	PUBLIC_ACTIVITY_CHANGED: "Public activity publication changed",
 	PUBLIC_USAGE_CHANGED: "Statistics page turned on or off",
-	PUBLIC_USAGE_WITHDRAWN: "Figures withdrawn from the Statistics page",
 	PRODUCT_FEEDBACK_DESTINATIONS_CHANGED: "Product feedback destinations changed",
 	PRODUCT_FEEDBACK_CLEANUP_CONFIRMED: "Product feedback cleanup step confirmed",
 	PRODUCT_FEEDBACK_FILED_BY_ADMIN: "Saved product feedback sent into filing",

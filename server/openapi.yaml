@@ -21745,6 +21745,48 @@ paths:
       summary: Remove a check mark
       tags:
       - practice-review-output
+  /workspaces/{workspaceSlug}/practices/reviews/connections/{connectionId}/last-change:
+    get:
+      operationId: getLastChangeReview
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LastChangeReview"
+          description: The change and its review or the reason it did not start
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Show what happened to the last change on a connection
+      tags:
+      - practice-review-output
   /workspaces/{workspaceSlug}/practices/reviews/feedback:
     get:
       operationId: listReviewFeedback
@@ -30182,6 +30224,42 @@ components:
           $ref: "#/components/schemas/PracticeState"
       required:
       - state
+    ChangeReview:
+      type: object
+      properties:
+        event:
+          type: string
+        explanation:
+          $ref: "#/components/schemas/Label"
+        itemId:
+          type: integer
+          format: int64
+        reason:
+          $ref: "#/components/schemas/ChangeReviewReason"
+        reviewId:
+          type: string
+          format: uuid
+        seenAt:
+          type: string
+          format: date-time
+        status:
+          $ref: "#/components/schemas/ReviewStatus"
+        title:
+          type: string
+        url:
+          type: string
+    ChangeReviewReason:
+      type: string
+      enum:
+      - REVIEWS_OFF
+      - NO_MATCHING_PRACTICE
+      - AUTHOR_NOT_MEMBER
+      - OUT_OF_SCOPE
+      - BOT
+      - ALREADY_CURRENT
+      - WAITING
+      - UNAVAILABLE
+      - WITHHELD
     ChannelEnding:
       type: object
       description: What the end of a channel removes and keeps
@@ -38060,6 +38138,11 @@ components:
           type: string
       required:
       - type
+    LastChangeReview:
+      type: object
+      properties:
+        change:
+          $ref: "#/components/schemas/ChangeReview"
     LastEmail:
       type: object
       properties:

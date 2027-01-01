@@ -201,6 +201,7 @@ export function useConnectionProjects({
 			nativeId: project.nativeId,
 			name: project.path,
 			state: project.state,
+			acting: project.acting,
 			reason: readerNote(project),
 			updatedAt: project.updatedAt,
 			can: project.can,

@@ -35,7 +35,9 @@ import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.UpdatePro
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryListing;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
@@ -54,6 +56,7 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.ManualRepositoryMonitorServi
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryExcludedFromWorkspacesException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryIdentity;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryScopeFilter;
@@ -288,18 +291,13 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 issueId,
                 issueId,
                 repository);
-        long parent = number(
-                "SELECT id FROM item WHERE workspace_id = ? AND kind = 'scm.repository' AND source_id = ?",
-                holder.getId(),
-                repository);
-        long item = number("""
-                INSERT INTO item(workspace_id, source_tool, kind, parent_id, source_id, created_at)
-                SELECT workspace_id, source_tool, 'scm.issue', id, ?, now()
-                FROM item WHERE workspace_id = ? AND id = ? RETURNING id
-                """, issueId, holder.getId(), parent);
+        long connection = WorkFixtures.active(holder.getId(), new ItemKind(ItemKind.GITHUB_REPOSITORY));
+        var parent = StoredWorkFixtures.selectPlace(holder.getId(), connection, repository);
+        long item = StoredWorkFixtures.selectWork(holder.getId(), parent.itemId(), issueId)
+                .itemId();
         jdbc.update(
                 "INSERT INTO item_event(id, workspace_id, item_id, name, occurred_at, found_by, item_version,"
-                        + " evidence) VALUES (?, ?, ?, 'scm.issue.opened', now(), 'WEBHOOK',"
+                        + " evidence) VALUES (?, ?, ?, 'github.issue.opened', now(), 'WEBHOOK',"
                         + " 'v1', '{\"body\":\"The words\"}'::jsonb)",
                 UUID.randomUUID(),
                 holder.getId(),
@@ -643,31 +641,29 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     }
 
     @Test
-    void shouldRemoveLiveWorkBelowARemovedItem() {
+    void shouldRemoveTheWholeSelectionWhenWithdrawingItsParent() {
         long item = heldIn(workspace, PRIVATE_ID, 91L);
-        long below = number("""
-                INSERT INTO item(workspace_id, source_tool, kind, parent_id, source_id, created_at)
-                SELECT workspace_id, source_tool, 'scm.pull_request_review', id, 92, now()
-                FROM item WHERE workspace_id = ? AND id = ? RETURNING id
-                """, workspace.getId(), item);
-        jdbc.update(
-                "INSERT INTO item_event(id, workspace_id, item_id, name, occurred_at, found_by, item_version,"
-                        + " evidence) VALUES (?, ?, ?, 'scm.pull_request_review.submitted', now(), 'WEBHOOK',"
-                        + " 'v1', '{\"body\":\"The words\"}'::jsonb)",
-                UUID.randomUUID(),
+        long connection = WorkFixtures.active(workspace.getId(), new ItemKind(ItemKind.GITHUB_REPOSITORY));
+        long root = number(
+                "SELECT parent_item_id FROM item_connection WHERE workspace_id=? AND connection_id=? AND item_id=?",
                 workspace.getId(),
-                below);
-        jdbc.queryForList("SELECT item_end(?, ?, now())", workspace.getId(), item);
-        monitors.removeRepositoryMonitorsForInstallation(
-                INSTALLATION, List.of(new RepositoryRemoval(PRIVATE_ID, PRIVATE)));
+                connection,
+                item);
+        assertThat(WorkFixtures.withdraw(workspace.getId(), connection, root)).isTrue();
+        assertThat(number(
+                        "SELECT COUNT(*) FROM item_connection WHERE workspace_id=? AND connection_id=? AND item_id=?",
+                        workspace.getId(),
+                        connection,
+                        item))
+                .isZero();
 
         save(PRIVATE);
 
-        assertThat(jdbc.queryForObject("SELECT removed_at IS NOT NULL FROM item WHERE id = ?", Boolean.class, below))
+        assertThat(jdbc.queryForObject("SELECT removed_at IS NOT NULL FROM item WHERE id = ?", Boolean.class, item))
                 .isTrue();
         assertThat(number(
                         "SELECT COUNT(*) FROM item_event WHERE item_id = ? AND evidence::text LIKE '%The words%'",
-                        below))
+                        item))
                 .isZero();
     }
 
@@ -741,7 +737,10 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     void enumerationWithdrawsARenamedPrivateRepositoryWithItsHistory() {
         long item = heldIn(workspace, PRIVATE_ID, 91L);
         long repository = repositoryId(PRIVATE_ID);
-        long parent = number("SELECT parent_id FROM item WHERE id=?", item);
+        long parent = number(
+                "SELECT parent_item_id FROM item_connection WHERE workspace_id=? AND item_id=?",
+                workspace.getId(),
+                item);
         jdbc.update(
                 "UPDATE github.connected_repository SET name_with_owner = 'acme/old-reports'"
                         + " WHERE workspace_id = ? AND native_id = ?",

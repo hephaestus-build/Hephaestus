@@ -33,8 +33,8 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
     // practice_version_use has no names. evidence, problem and finding are read with result, which has no policy.
     // The path of a connected project can name its owner. One answer of GitLab changes the rows of every workspace.
     // The settings of a GitLab group name no person. A member who reads groups binds no workspace.
-    // tool_action has only ids of the tool. A sync and an erasure reach the people of an item in every workspace.
-    // item_connection names no person, and one stored source is read again for the items of every workspace.
+    // tool_action has only ids of the tool.
+    // item_connection links work to its connection and names no person.
     private static final Set<String> SHARED_WORKSPACE_TABLES = Set.of(
             "captured_work",
             "comment_placement",

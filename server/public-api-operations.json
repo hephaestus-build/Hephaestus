@@ -2442,5 +2442,9 @@
 	{
 		"operation": "PUT /workspaces/{workspaceSlug}/connections/{id}/reviews",
 		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/connections/{connectionId}/last-change",
+		"access": "internal"
 	}
 ]

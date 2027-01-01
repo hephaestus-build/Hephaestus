@@ -219,6 +219,7 @@ export { getIntegrationCatalog } from "./sdk/getIntegrationCatalog.gen.js";
 export { getItemFacts } from "./sdk/getItemFacts.gen.js";
 export { getItemTrace } from "./sdk/getItemTrace.gen.js";
 export { getJwks } from "./sdk/getJwks.gen.js";
+export { getLastChangeReview } from "./sdk/getLastChangeReview.gen.js";
 export { getLlmUsageReport } from "./sdk/getLlmUsageReport.gen.js";
 export { getMcpAuthorizationServerMetadata } from "./sdk/getMcpAuthorizationServerMetadata.gen.js";
 export { getMcpConsentRequest } from "./sdk/getMcpConsentRequest.gen.js";
