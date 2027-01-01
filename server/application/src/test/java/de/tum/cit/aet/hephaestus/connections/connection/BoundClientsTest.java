@@ -198,12 +198,14 @@ class BoundClientsTest {
         var group = new GitLabConfig("https://gitlab.example.test", 42L, null);
         when(row.getConfig()).thenReturn(group);
         var client = clients.open(receiver);
-        when(row.getConfig()).thenReturn(group.withTokenMetadata(new ConnectionConfig.TokenMetadata(null, Instant.EPOCH, true)));
+        when(row.getConfig())
+                .thenReturn(group.withTokenMetadata(new ConnectionConfig.TokenMetadata(null, Instant.EPOCH, true)));
         when(rows.shareGrant(1, 2, "NOTEBOOK", 0, 0)).thenReturn(Optional.of(8L));
         when(transport.read(NotebookProvider.FIND, "first")).thenReturn(Optional.empty());
         assertThat(client.send(NotebookProvider.FIND, "first")).isEmpty();
 
-        var actions = new ActionDispatcher(new NotebookProvider(Map.of()).integration().actions(), ignored -> Optional.empty());
+        var actions = new ActionDispatcher(
+                new NotebookProvider(Map.of()).integration().actions(), ignored -> Optional.empty());
         var message = new NotebookProvider.Message("note", Optional.empty(), "", new Location("note", "line"), "text");
         var comment = new UnconfirmedAction<>(client.principal(), "comment", "key", "marker", message);
         assertThatThrownBy(() -> actions.perform(comment, client, ignored -> {}))

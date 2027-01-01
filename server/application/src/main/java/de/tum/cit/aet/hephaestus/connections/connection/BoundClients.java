@@ -134,7 +134,9 @@ class BoundClients implements ConnectionClients {
                         && grant.origin().toString().equals(row.getOrigin())
                         && (use == Use.SYNC
                                 || (grant.operations().equals(row.getAllowedActions())
-                                        && !Objects.equals(grant.config().tokenMetadata(), row.getConfig().tokenMetadata()))))
+                                        && !Objects.equals(
+                                                grant.config().tokenMetadata(),
+                                                row.getConfig().tokenMetadata()))))
                 .isPresent();
     }
 
