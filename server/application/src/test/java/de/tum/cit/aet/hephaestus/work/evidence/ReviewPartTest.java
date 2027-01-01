@@ -25,14 +25,15 @@ class ReviewPartTest {
             assertThat(descriptors.permitsFollow("github.pull_request", "discussion", relation))
                     .isFalse();
         }
-        assertThat(descriptors.openedSource("github.pull_request", "change")).contains(diff);
-        assertThat(descriptors.openedSource("github.pull_request", "commits"))
+        assertThat(descriptors.openedSources("github.pull_request", "change")).contains(diff);
+        assertThat(descriptors.openedSources("github.pull_request", "commits"))
                 .contains(new SourceKind("scm.pull-request.core"));
-        assertThat(descriptors.openedSource("github.pull_request", "mentions")).isEmpty();
-        assertThat(descriptors.openedSource("github.pull_request", "discussion"))
-                .isEmpty();
-        assertThat(descriptors.openedSource("github.issue", "change")).isEmpty();
-        assertThat(descriptors.openedSource("github.pull_request", "closes")).isEmpty();
+        assertThat(descriptors.openedSources("github.pull_request", "mentions")).isEmpty();
+        assertThat(descriptors.openedSources("github.pull_request", "discussion"))
+                .containsExactly(
+                        new SourceKind("scm.general-review-comments"), new SourceKind("scm.pull-request.comments"));
+        assertThat(descriptors.openedSources("github.issue", "change")).isEmpty();
+        assertThat(descriptors.openedSources("github.pull_request", "closes")).isEmpty();
         assertThat(descriptors.requireSource(diff).citation().side()).isEqualTo(CitationRequirement.REQUIRED);
         assertThat(descriptors
                         .requireSource(new SourceKind("scm.repository.tree"))

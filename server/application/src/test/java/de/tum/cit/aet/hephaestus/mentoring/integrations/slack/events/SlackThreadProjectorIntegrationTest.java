@@ -276,7 +276,9 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
                             guest,
                             workspace,
                             connection));
-            assertThat(access.audience(workspace, connection, destination, "BOT").accounts().isEmpty())
+            assertThat(access.audience(workspace, connection, destination, "BOT")
+                            .accounts()
+                            .isEmpty())
                     .isEqualTo(guest);
         }
         WorkspaceTestFixtures.inWorkspace(

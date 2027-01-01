@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.SearchWarrant;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.StateBasis;
+import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -45,7 +46,7 @@ record RunJudgment(
         RunSections sections,
         CapturedTextProbe captured,
         List<Set<UUID>> findings,
-        Set<UUID> receipts) {
+        PinnedEvidence.Reads reads) {
     /**
      * The sections that the practice needs and that no step read to their end. This holds for each workflow, also one
      * written for the practice: a practice that does not need a section says so in its own definition.

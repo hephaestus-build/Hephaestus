@@ -130,8 +130,7 @@ class RunReaders {
     /** Whether this run may still use the kept work of its own review. */
     boolean permits(Review review, UUID run) {
         var pin = review.getRuntimePin();
-        return pin != null
-                && evidence.permits(RuntimeBinding.access(review, "run", run), review.getId(), run, pin);
+        return pin != null && evidence.permits(RuntimeBinding.access(review, "run", run), review.getId(), run, pin);
     }
 
     static EntityNotFoundException missing() {

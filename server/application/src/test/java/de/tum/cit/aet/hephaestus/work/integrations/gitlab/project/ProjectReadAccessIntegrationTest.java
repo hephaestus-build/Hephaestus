@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.project;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.work.api.ItemText;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
@@ -18,6 +17,7 @@ import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ScmWorkDetail;
+import de.tum.cit.aet.hephaestus.work.api.ItemText;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.MemberOrigin;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
 import de.tum.cit.aet.hephaestus.work.item.ItemRelations;
@@ -180,7 +180,11 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .containsExactly(Long.toString(linked.itemId()));
         fixtureRows.update("UPDATE workspace SET practices_enabled=true WHERE id=?", space);
         var review = readers.review(
-                space, source, description.kind(), description.item(), description.version().orElseThrow());
+                space,
+                source,
+                description.kind(),
+                description.item(),
+                description.version().orElseThrow());
         assertThat(review.reader().open(target)).isInstanceOf(ItemParts.Content.class);
         assertThat(relations.follow(review.reader(), follow).items())
                 .extracting(item -> item.address().item())
@@ -205,7 +209,10 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(fixtureRows.queryForObject(
                         "SELECT words IS NULL AND link_keys IS NULL FROM item_connection"
                                 + " WHERE workspace_id=? AND connection_id=? AND item_id=?",
-                        Boolean.class, space, source, change.itemId()))
+                        Boolean.class,
+                        space,
+                        source,
+                        change.itemId()))
                 .isTrue();
     }
 

@@ -139,11 +139,13 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
                 || !Set.of("SHARED", "REVIEW").contains(purpose)
                 || !declared(destination)
                 || !declared(target)) return false;
-        boolean sameItem = destination.kind().equals(target.kind()) && destination.item().equals(target.item());
+        boolean sameItem =
+                destination.kind().equals(target.kind()) && destination.item().equals(target.item());
         var kind = kinds.get(target.kind());
         if (kind == null
                 || destination.version().isEmpty()
-                || (sameItem && !destination.version().equals(target.version())
+                || (sameItem
+                        && !destination.version().equals(target.version())
                         && !kind.independentVersions().contains(target.part()))) return false;
         var fields = Set.copyOf(List.of(destination.part(), target.part()));
         return reads.read(
@@ -238,7 +240,8 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
                 kind.relations(),
                 independent,
                 authored,
-                kind.localRelations(), kind.notSearched()));
+                kind.localRelations(),
+                kind.notSearched()));
     }
 
     private boolean declared(Address address) {

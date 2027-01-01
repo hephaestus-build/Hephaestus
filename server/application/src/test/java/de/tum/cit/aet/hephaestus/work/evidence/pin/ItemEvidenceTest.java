@@ -673,7 +673,10 @@ class ItemEvidenceTest {
                 "Search by number.",
                 Map.of("description", "Title and body"),
                 Map.of("mentions", "References"),
-                Set.of(), Set.of(), Set.of(), List.of("File contents"));
+                Set.of(),
+                Set.of(),
+                Set.of(),
+                List.of("File contents"));
         doReturn(Map.of(name, declaration)).when(provider).kinds();
         doReturn(new Candidates(List.of(address), Optional.empty(), Optional.empty(), Optional.of("v1")))
                 .when(provider)
@@ -806,7 +809,7 @@ class ItemEvidenceTest {
         var access = new PinnedSources.Access(1, 3, "run", UUID.randomUUID().toString(), 1, "PERSONAL");
         var descriptors = mock(ItemDescriptorRegistry.class);
         var source = new SourceKind("note.body");
-        when(descriptors.openedSource("note", "body")).thenReturn(Optional.of(source));
+        when(descriptors.openedSources("note", "body")).thenReturn(List.of(source));
         var tools = new WorkTools(evidence, items, bindings, descriptors, mock(), mock(), mock());
         var other = bound(7, "3", "other connection");
         var find = EvidenceService.JSON.createObjectNode().put("kind", "note").put("filter", "");

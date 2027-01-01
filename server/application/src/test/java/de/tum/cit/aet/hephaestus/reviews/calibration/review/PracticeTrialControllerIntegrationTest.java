@@ -341,7 +341,9 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     private boolean reportCleared(UUID id) {
         return Objects.requireNonNull(fixtureRows.queryForObject(
                 "SELECT report IS NULL FROM review WHERE workspace_id=? AND id=?",
-                Boolean.class, scenario.workspace().getId(), id));
+                Boolean.class,
+                scenario.workspace().getId(),
+                id));
     }
 
     private UUID trialEnded(String status, String practiceStatus, Instant at) {

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 
-import de.tum.cit.aet.hephaestus.work.git.GitChanges;
 import static de.tum.cit.aet.hephaestus.work.spi.ItemKind.GITLAB_MERGE_REQUEST;
 import static de.tum.cit.aet.hephaestus.work.spi.ItemKind.GITLAB_WORK_ITEM;
 
@@ -19,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabWorkReque
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
+import de.tum.cit.aet.hephaestus.work.git.GitChanges;
 import de.tum.cit.aet.hephaestus.work.git.GitCommits;
 import de.tum.cit.aet.hephaestus.work.git.GitFiles;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSelection.Scope;
@@ -94,7 +94,9 @@ class GitLabRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
                                     "mentions",
                                     "Follow references in the title and description"),
                             Set.of("discussion"),
-                            Set.of("discussion"), Set.of(), List.of("Discussion")));
+                            Set.of("discussion"),
+                            Set.of(),
+                            List.of("Discussion")));
     private final GitFiles files;
     private final GitCommits commits;
     private final GitLabSelection selection;
@@ -254,8 +256,7 @@ class GitLabRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
         if (address.part().equals("discussion")) return discussion.open(row, address);
         if (address.part().equals("checks"))
             return checks.open(row, access.parameters().origin(), address.version());
-        if (address.part().equals("change"))
-            return changes.open(row.change(), address);
+        if (address.part().equals("change")) return changes.open(row.change(), address);
         if (address.version().filter(v -> !v.equals(row.updated())).isPresent()) return Gap.UNAVAILABLE;
         return new Content(description(row), row.writers(), Optional.empty());
     }
@@ -336,8 +337,7 @@ class GitLabRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
                     Optional.empty(),
                     report.gap().isPresent() ? Optional.empty() : Optional.of(version));
         }
-        if (root.part().equals("change"))
-            return changes.search(row.change(), search);
+        if (root.part().equals("change")) return changes.search(row.change(), search);
         String version = row.updated();
         if (root.version().filter(value -> !value.equals(version)).isPresent()) return gap(Gap.UNAVAILABLE);
         var page = query.page();

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.work.git.GitChanges;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.integrations.AccessRule;
 import de.tum.cit.aet.hephaestus.connections.integrations.ItemContent;
@@ -17,6 +16,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.ItemMembers;
 import de.tum.cit.aet.hephaestus.work.ItemMembers.Member;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
+import de.tum.cit.aet.hephaestus.work.git.GitChanges;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility;
@@ -116,7 +116,8 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
         }
 
         GitChanges.Change change() {
-            return new GitChanges.Change(receiver, IntegrationKind.GITLAB, repositoryId, path, iid, base, version, writers);
+            return new GitChanges.Change(
+                    receiver, IntegrationKind.GITLAB, repositoryId, path, iid, base, version, writers);
         }
 
         @Override
@@ -240,7 +241,8 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
                 AND r.feature_access_read_at BETWEEN now() - make_interval(secs => ?) AND now()
                 AND CASE WHEN i.kind='gitlab.work_item' THEN r.issues_access='ENABLED'
                          ELSE r.merge_requests_access='ENABLED' AND r.repository_access='ENABLED' END
-                """).params(Long.parseLong(target.item()), project, target.kind(), visibility.maxAgeSeconds());
+                """)
+                .params(Long.parseLong(target.item()), project, target.kind(), visibility.maxAgeSeconds());
         return !rows(receiver(grant), query).isEmpty();
     }
 
@@ -404,16 +406,14 @@ class GitLabSelection implements AccessRule<GitLabSelection.Scope> {
     record Times(@Nullable Instant createdAt, @Nullable Instant resolvedAt, boolean onCode) {}
 
     public Map<String, Times> times(Work work) {
-        var query = ItemKind.GITLAB_MERGE_REQUEST.equals(work.kind())
-                ? jdbc.sql("""
+        var query = ItemKind.GITLAB_MERGE_REQUEST.equals(work.kind()) ? jdbc.sql("""
                 SELECT 'note:' || c.native_id AS member,c.created_at,t.resolved_at,
                        c.new_path IS NOT NULL OR c.old_path IS NOT NULL AS on_code
                 FROM gitlab.note c JOIN gitlab.discussion t ON t.id=c.discussion_id
                 JOIN active_connection a ON a.provider_id=c.provider_id AND a.workspace_id=:workspace
                   AND a.connection_id=:connection AND a.kind='GITLAB'
                 WHERE c.merge_request_id=:row AND t.merge_request_id=:row
-                """)
-                : jdbc.sql("""
+                """) : jdbc.sql("""
                 SELECT 'note:' || c.native_id AS member,c.created_at,t.resolved_at,
                        c.new_path IS NOT NULL OR c.old_path IS NOT NULL AS on_code
                 FROM gitlab.note c JOIN gitlab.discussion t ON t.id=c.discussion_id

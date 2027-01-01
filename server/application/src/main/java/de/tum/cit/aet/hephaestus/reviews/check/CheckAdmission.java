@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -90,11 +91,16 @@ public class CheckAdmission {
             @Nullable Long workflowVersionId,
             @Nullable UUID copyId,
             CapturedTextProbe captured,
-            Set<UUID> receipts) {
+            PinnedEvidence.Reads reads) {
         public Closed {
-            receipts = Set.copyOf(receipts);
             if ((workflowKey == null) != (workflowVersionId == null))
                 throw new IllegalArgumentException("A workflow has a key and a version");
+        }
+
+        String[] sourceKinds() {
+            var kinds = new TreeSet<>(candidate.sourceKinds());
+            reads.opened().forEach(source -> kinds.add(source.value()));
+            return kinds.toArray(String[]::new);
         }
     }
 
@@ -195,7 +201,7 @@ public class CheckAdmission {
                 .exampleNote(rows.exampleNote())
                 .evidenceCopyId(closed.copyId())
                 .facts(answer.facts() == null ? null : json.valueToTree(answer.facts()))
-                .recordedSourceKinds(answer.sourceKinds().stream().sorted().toArray(String[]::new))
+                .recordedSourceKinds(closed.sourceKinds())
                 .recordedAt(at)
                 .build());
         if (review.getSealedAt() == null) checks.recordFirstSeal(workspaceId, review.getId(), at);
@@ -204,7 +210,8 @@ public class CheckAdmission {
         evidence.saveAllAndFlush(rows.evidence());
         var outcome = check.getOutcome();
         TransactionCallbacks.afterCommit(() -> trust.recorded(outcome));
-        if (!closed.receipts().isEmpty()) pins.keepCheck(workspaceId, review.getId(), checkId, closed.receipts());
+        var receipts = closed.reads().receipts();
+        if (!receipts.isEmpty()) pins.keepCheck(workspaceId, review.getId(), checkId, receipts);
         var validity = freshness.sourceValidity(workspaceId, List.of(check)).get(checkId);
         var lapsed = validity instanceof CheckValidity.Old old ? old.reason() : null;
         // A listener writes what follows from the check in this transaction, so its failure leaves no check behind.

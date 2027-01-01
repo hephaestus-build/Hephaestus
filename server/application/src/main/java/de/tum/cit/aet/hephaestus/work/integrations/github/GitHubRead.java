@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github;
 
-import de.tum.cit.aet.hephaestus.work.git.GitChanges;
 import static de.tum.cit.aet.hephaestus.work.spi.ItemKind.GITHUB_ISSUE;
 import static de.tum.cit.aet.hephaestus.work.spi.ItemKind.GITHUB_PULL_REQUEST;
 
@@ -20,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubWorkReque
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
+import de.tum.cit.aet.hephaestus.work.git.GitChanges;
 import de.tum.cit.aet.hephaestus.work.git.GitCommits;
 import de.tum.cit.aet.hephaestus.work.git.GitFiles;
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubSelection.Scope;
@@ -94,7 +94,9 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
                                     "mentions",
                                     "Follow references in the title and description"),
                             Set.of("discussion"),
-                            Set.of("discussion"), Set.of(), List.of("Discussion")));
+                            Set.of("discussion"),
+                            Set.of(),
+                            List.of("Discussion")));
     private final GitFiles files;
     private final GitCommits commits;
     private final GitHubSelection selection;
@@ -257,8 +259,7 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
         if (address.part().equals("repository")) return files.open(tree(row), address);
         if (address.part().equals("reviews")) return selection.reviews(row).open(address);
         if (address.part().equals("discussion")) return discussion.open(row, address);
-        if (address.part().equals("change"))
-            return changes.open(row.change(), address);
+        if (address.part().equals("change")) return changes.open(row.change(), address);
         if (address.version().filter(v -> !v.equals(row.updated())).isPresent()) return Gap.UNAVAILABLE;
         return new Content(description(row), row.writers(), Optional.empty());
     }
@@ -324,8 +325,7 @@ class GitHubRead implements Integration.Read<Void, Void, Scope>, ItemParts<Scope
         if (root.part().equals("repository")) return files.search(tree(row), search);
         if (root.part().equals("reviews")) return selection.reviews(row).search(search);
         if (root.part().equals("discussion")) return discussion.search(row, search);
-        if (root.part().equals("change"))
-            return changes.search(row.change(), search);
+        if (root.part().equals("change")) return changes.search(row.change(), search);
         String version = row.updated();
         if (root.version().filter(value -> !value.equals(version)).isPresent()) return gap(Gap.UNAVAILABLE);
         var page = query.page();

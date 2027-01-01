@@ -29,6 +29,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.IntStream;
@@ -345,7 +346,10 @@ class EvidenceServiceTest {
                         Objects.requireNonNull(row.metadata()).authority().equals("receipt"))
                 .findFirst()
                 .orElseThrow();
-        assertThat(verified.receipts()).containsExactly(receipt.id());
+        assertThat(verified.reads().receipts()).containsExactly(receipt.id());
+        assertThat(verified.cited()).isEmpty();
+        assertThat(verified.reads().opened())
+                .isEqualTo(operation.equals("open") ? Set.of(new SourceKind("scm.record")) : Set.of());
         var check = UUID.randomUUID();
         when(index.receipts(7, check)).thenReturn(List.of(receipt.id()));
         var current = ((ObjectNode) response.required("result")).deepCopy();
@@ -358,6 +362,8 @@ class EvidenceServiceTest {
         try {
             delivery.run(() -> {
                 assertThat(evidence.compare(reader, check, 4, version)).isEqualTo(ReadVersions.State.SAME);
+                assertThat(evidence.currentSources(reader, check, 4, version))
+                        .isEqualTo(verified.reads().opened());
                 assertThatThrownBy(() -> evidence.compare(owner, check, 4, version))
                         .isInstanceOf(EvidenceUnavailable.class);
                 when(index.receipts(7, check)).thenReturn(List.of());

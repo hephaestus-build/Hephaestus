@@ -90,7 +90,16 @@ public interface ItemParts<A extends AccessParameters> {
                 Map<String, String> relations,
                 Set<String> independentVersions,
                 Set<String> authoredParts) {
-            this(common, instructions, filterHelp, parts, relations, independentVersions, authoredParts, Set.of(), List.of());
+            this(
+                    common,
+                    instructions,
+                    filterHelp,
+                    parts,
+                    relations,
+                    independentVersions,
+                    authoredParts,
+                    Set.of(),
+                    List.of());
         }
 
         public Kind(

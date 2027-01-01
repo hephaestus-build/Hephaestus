@@ -15,6 +15,16 @@ public interface PinnedEvidence {
     JsonNode read(
             PinnedSources.Access access, UUID reviewId, UUID runId, String operation, JsonNode pin, JsonNode input);
 
+    /** The verified receipts of this Check, with the sources of every successful open, including uncited ones. */
+    record Reads(Set<UUID> receipts, Set<SourceKind> opened) {
+        public static final Reads NONE = new Reads(Set.of(), Set.of());
+
+        public Reads {
+            receipts = Set.copyOf(receipts);
+            opened = Set.copyOf(opened);
+        }
+    }
+
     /**
      * @param cited the sources that the closure quotes, by their source
      * @param sections the texts of the pin, also those that the closure does not quote
@@ -23,12 +33,11 @@ public interface PinnedEvidence {
             Map<String, PinnedSources.Entry> cited,
             List<SourceOperations.Section> sections,
             List<Set<UUID>> findings,
-            Set<UUID> receipts) {
+            Reads reads) {
         public Verified {
             cited = Map.copyOf(cited);
             sections = List.copyOf(sections);
             findings = List.copyOf(findings);
-            receipts = Set.copyOf(receipts);
         }
     }
 

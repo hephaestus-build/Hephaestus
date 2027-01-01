@@ -34,13 +34,13 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -315,7 +315,8 @@ public class ReviewAdmissionData {
             if (practice.getSealedFeedbackMode() == null)
                 practice.setSealedFeedbackMode(modes.effectiveModes(workspace, List.of(answer.practiceId()))
                         .getOrDefault(answer.practiceId(), FeedbackMode.OFF));
-            var closed = new CheckAdmission.Closed(answer, null, null, null, null, null, captured, Set.of());
+            var closed = new CheckAdmission.Closed(
+                    answer, null, null, null, null, null, captured, PinnedEvidence.Reads.NONE);
             admitted.add(admission.admit(workspace, review, closed, at).check().getId());
             if (item.getState() == ReviewItemState.LISTED) item.judge();
         }
