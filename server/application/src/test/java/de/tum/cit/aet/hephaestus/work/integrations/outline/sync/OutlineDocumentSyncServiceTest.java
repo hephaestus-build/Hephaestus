@@ -168,7 +168,6 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         var access = access();
         OutlineMirrorWriter mirrorWriter = mirrorWriter(access);
         OutlineMirrorRetentionService retention = new OutlineMirrorRetentionService(mirrorWriter);
-        content = Mockito.spy(OutlineClientFixture.content(access, outlineApiClient));
         lenient()
                 .doReturn(Optional.of(new OutlineContent.CollectionAccess(List.of(), List.of())))
                 .when(content)
@@ -218,6 +217,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
 
     @BeforeEach
     void setUp() {
+        content = Mockito.spy(OutlineClientFixture.content(access(), outlineApiClient));
         lenient().when(collectionRepository.databaseNow()).thenReturn(T2);
         lenient()
                 .when(locks.tryShare(WORKSPACE, ConnectionFencingToken.from(REF.grant())))
