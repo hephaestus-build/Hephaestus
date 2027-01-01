@@ -94,25 +94,30 @@ class IntegrationRouting implements IntegrationEvents.Routing {
     }
 
     @Override
-    public void apply(Route route, Principal principal) {
+    public void capture(Observed event) {
+        events.publishEvent(event);
+    }
+
+    @Override
+    public void apply(Route route, Principal principal, Optional<State> current) {
         var source = route.source();
         var cause = source.cause();
         var receiver = cause.receiver();
         long ws = receiver.workspaceId();
         switch (route.to()) {
             case DIRECT -> {
-            var session = new Observation.DirectSession(
-                    ws,
-                    receiver.connectionId(),
-                    route.account().orElseThrow(),
-                    source.event().thread().orElseThrow());
-            events.publishEvent(new Observation.DirectMessage(
-                    session, cause, source.event().message().orElseThrow(), route.effect() == Effect.TURN));
+                var session = new Observation.DirectSession(
+                        ws,
+                        receiver.connectionId(),
+                        route.account().orElseThrow(),
+                        source.event().thread().orElseThrow());
+                events.publishEvent(new Observation.DirectMessage(
+                        session, cause, source.event().message().orElseThrow(), route.effect() == Effect.TURN));
             }
             case PERSONAL -> {
                 if (route.effect() == Effect.TURN)
                     events.publishEvent(SessionWoken.from(
-                            ws, Sessions.personal(ws, route.account().orElseThrow()), cause.id()));
+                            ws, Sessions.personal(ws, route.account().orElseThrow()), cause.id(), cause.at(), false));
             }
             case REVIEW -> {
                 long item = itemId(route);
@@ -120,7 +125,9 @@ class IntegrationRouting implements IntegrationEvents.Routing {
             }
             case AUTOMATION ->
                 moments.observed(
-                        source, itemId(route), UUID.fromString(route.automation().orElseThrow()));
+                        source,
+                        itemId(route),
+                        UUID.fromString(route.automation().orElseThrow()));
             case SHARED -> {
                 long item = itemId(route);
                 var event = source.event();
@@ -130,7 +137,13 @@ class IntegrationRouting implements IntegrationEvents.Routing {
                         .orElse(event.kind().name());
                 var touches = event.thread().map(t -> List.of(Touch.thread(t))).orElse(List.of());
                 if (event.kind() == Observation.Kind.VERSION) event.version().ifPresent(step.head::revision);
-                step.arrive(cause.id(), what, touches, route.effect() == Effect.NOTE ? Stops.NEVER : Stops.ONCE, null);
+                var wake = SessionWoken.from(ws, Sessions.shared(item), cause.id(), cause.at(), true);
+                step.observed(
+                        wake,
+                        SessionDeliveries.Input.of(route),
+                        what,
+                        touches,
+                        route.effect() == Effect.NOTE ? Stops.NEVER : Stops.ONCE);
             }
         }
     }

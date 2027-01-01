@@ -78,7 +78,7 @@ class RunOutcomes {
             locked.active();
             Objects.requireNonNull(entityManager).persist(new RunEvent(ws, run.getRunId(), position, hash, body));
             if (text(body, "kind").equals("end")) {
-                end(run, position);
+                end(run, position, text(body, "state"));
                 gaps(
                         locked.review(),
                         locked.targets(),
@@ -86,7 +86,7 @@ class RunOutcomes {
                                 text(body, "state"), body.path("reason").asString("")));
                 seal(locked.review());
             } else {
-                run.record(position, false, clock.instant());
+                run.record(position, null, clock.instant());
                 events.publishEvent(new RunUpdates.Change(ws, run.getRunId()));
             }
         }
@@ -162,7 +162,7 @@ class RunOutcomes {
         owners.ofWorkspaceJob(workspace);
         if (review.getRuntimePin() != null) controls.request(review, false);
         for (var run : runs.findByWorkspaceIdAndReviewId(workspace, review.getId()))
-            if (run.getEndedAt() == null) end(run, run.getLastPosition());
+            if (run.getEndedAt() == null) end(run, run.getLastPosition(), "canceled");
         String gap = switch (reason) {
             case REPLACED, SOURCES_MOVED -> "SUPERSEDED";
             case STALE_ROLLOUT_REVISION -> "INELIGIBLE";
@@ -180,7 +180,7 @@ class RunOutcomes {
             case "queued", "running", "waiting" -> run.acknowledge(clock.instant());
             default -> {
                 String reason = "absent".equals(state) ? "UNAVAILABLE" : RuntimeProtocol.gap(state, "");
-                end(run, run.getLastPosition());
+                end(run, run.getLastPosition(), "absent".equals(state) ? "failed" : state);
                 gaps(locked.review(), locked.targets(), reason);
                 seal(locked.review());
             }
@@ -196,7 +196,7 @@ class RunOutcomes {
         if (WITHHELD.equals(reason)) {
             if (review.getRuntimePin() != null) controls.stop(review, run);
         } else if (run.getStartAckAt() != null) return;
-        end(run, run.getLastPosition());
+        end(run, run.getLastPosition(), "failed");
         gaps(
                 review,
                 targets.findByWorkspaceIdAndReviewIdOrderById(workspace, reviewId).stream()
@@ -206,8 +206,8 @@ class RunOutcomes {
         seal(review);
     }
 
-    private void end(ReviewRun run, long position) {
-        run.record(position, true, clock.instant());
+    private void end(ReviewRun run, long position, String state) {
+        run.record(position, state, clock.instant());
         events.publishEvent(new RunUpdates.Change(run.getWorkspaceId(), run.getRunId()));
         payments.stopWaiting(run.getWorkspaceId(), run.getRunId());
     }

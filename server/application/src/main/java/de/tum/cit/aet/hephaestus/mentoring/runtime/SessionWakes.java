@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentoring.runtime;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.mentoring.together.SessionDeliveries;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionWoken;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
@@ -17,7 +18,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
-import tools.jackson.databind.node.JsonNodeFactory;
 
 /** Wakes a session after something was written for it. */
 @Component
@@ -35,23 +35,25 @@ public class SessionWakes {
     private final OwnerScope owners;
     private final TransactionTemplate transactions;
     private final Clock clock;
+    private final SessionDeliveries deliveries;
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void wake(SessionWoken woken) {
         long workspace = woken.workspaceId();
         String session = woken.session();
         var person = person(workspace, session);
-        boolean there = Boolean.TRUE.equals(transactions.execute(status -> {
+        var input = transactions.execute(status -> {
             // An erasure or a purge that starts now waits, so it finds the row of a store that this wake makes.
-            if (person == null ? !workspaces.holdActive(workspace) : !admits(workspace, person)) return false;
+            if (person == null ? !workspaces.holdActive(workspace) : !admits(workspace, person)) return null;
             owners.ofWorkspaceJob(workspace);
+            var body = deliveries.load(woken);
+            if (body.isEmpty()) return null;
             sessions.record(session, workspace, person, clock.instant());
-            return true;
-        }));
+            return body.orElseThrow();
+        });
         // The workspace is closed, or the person left it. A later wake finds what still waits.
-        if (!there) return;
+        if (input == null) return;
         String id = woken.id().toString();
-        var input = JsonNodeFactory.instance.objectNode().put("kind", "wake");
         try {
             PersonalSessionOperations.value(runtime.post(
                     "event",
@@ -59,7 +61,7 @@ public class SessionWakes {
                     "session:" + session,
                     "system",
                     id,
-                    PersonalSessionOperations.envelope(session, "event", id, id, clock.instant(), input)));
+                    PersonalSessionOperations.envelope(session, "event", id, woken.cause(), woken.at(), input)));
         } catch (ResponseStatusException failure) {
             // The session is erased, so nobody waits for this.
             if (failure.getStatusCode().value() != 403) throw failure;

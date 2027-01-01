@@ -35,7 +35,9 @@ public abstract class IntegrationEvents<E> implements EventHandler {
 
         EventRouter.Facts facts(Observed event, Principal principal, Optional<State> current);
 
-        void apply(EventRouter.Route route, Principal principal);
+        void capture(Observed event);
+
+        void apply(EventRouter.Route route, Principal principal, Optional<State> current);
     }
 
     /** Apply a verified removal locally even if the workspace cannot open a client.
@@ -54,31 +56,59 @@ public abstract class IntegrationEvents<E> implements EventHandler {
             throw new IllegalArgumentException("Wrong event for this integration");
         var receiver =
                 new Receiver(Objects.requireNonNull(event.workspaceId()), Objects.requireNonNull(event.connectionId()));
-        String id = Long.toString(steps.eventId());
         var refreshed = refresh(receiver, event, decode.apply(event), steps);
         if (refreshed.isEmpty()) return new Answer.Done();
+        return deliver(integration, refreshed.orElseThrow(), event, steps, transactions, routing);
+    }
+
+    /** For a verified delivery whose native writer already claimed and committed its refresh. */
+    public static <E> Answer deliver(
+            Integration<?, ?, E, ?> integration,
+            E payload,
+            Event event,
+            EventSteps steps,
+            TransactionTemplate transactions,
+            Routing routing) {
+        if (!integration.provider().equals(event.tool())) throw new SecurityException("Wrong integration");
+        var receiver =
+                new Receiver(Objects.requireNonNull(event.workspaceId()), Objects.requireNonNull(event.connectionId()));
+        String id = Long.toString(steps.eventId());
         var listen = integration.listen();
-        List<Observation> observations = List.copyOf(listen.translate(refreshed.orElseThrow()));
+        List<Observation> observations = List.copyOf(listen.translate(payload));
         if (observations.stream().anyMatch(value -> !listen.reports().contains(value.kind())))
             throw new IllegalStateException("The integration reported an undeclared event");
         if (observations.isEmpty()) return new Answer.Done();
         var client = routing.client(receiver);
         var principal = client.principal();
-        if (!principal.integration().equals(tool()) || !client.receiver().equals(receiver))
-            throw new SecurityException("Wrong receiving connection");
+        if (!principal.integration().equals(integration.provider())
+                || !client.receiver().equals(receiver)) throw new SecurityException("Wrong receiving connection");
         var current = observations.stream()
                 .map(value -> value.address() == Observation.Address.DIRECT
                         ? Optional.<State>empty()
                         : integration.current(client, Objects.requireNonNull(value.item()), value.thread()))
                 .toList();
+        var observed = new java.util.ArrayList<Observed>();
+        for (int i = 0; i < observations.size(); i++) {
+            var fact = observations.get(i);
+            var cause = new Cause(receiver, Optional.empty(), "inbox:" + id + ":" + i, event.receivedAt());
+            var source = new Observed(cause, Optional.of(id), fact);
+            observed.add(source);
+            if ((fact.kind() == Observation.Kind.OPENED
+                            || fact.kind() == Observation.Kind.READY
+                            || fact.kind() == Observation.Kind.VERSION)
+                    && current.get(i)
+                            .map(State::version)
+                            .filter(v -> fact.version().filter(v::equals).isPresent())
+                            .isPresent()) routing.capture(source);
+        }
         boolean late = steps.isTooLateToRespond();
         transactions.executeWithoutResult(ignored -> {
             if (!steps.claimEvent()) return;
-            for (int index = 0; index < observations.size(); index++) {
-                var cause = new Cause(receiver, Optional.empty(), "inbox:" + id + ":" + index, event.receivedAt());
-                var observed = new Observed(cause, Optional.of(id), observations.get(index));
-                EventRouter.decide(observed, routing.facts(observed, principal, current.get(index)), late)
-                        .forEach(route -> routing.apply(route, principal));
+            for (int index = 0; index < observed.size(); index++) {
+                var source = observed.get(index);
+                var state = current.get(index);
+                EventRouter.decide(source, routing.facts(source, principal, state), late)
+                        .forEach(route -> routing.apply(route, principal, state));
             }
         });
         return new Answer.Done();

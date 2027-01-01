@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.UnconfirmedAction.Reso
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -79,7 +78,7 @@ public final class ActionDispatcher {
             if (!original.at(target)
                     || !original.owner().equals(action.owner())
                     || !original.deliveryId().equals(target.originalKey())
-                    || !Objects.equals(declaration(original.kind()).binding(), edit.coveredBy())
+                    || !edit.coveredBy().contains(declaration(original.kind()).binding())
                     || !original.result().locations().contains(target.location()))
                 throw new SecurityException("The edit does not name the original action and location");
         }
