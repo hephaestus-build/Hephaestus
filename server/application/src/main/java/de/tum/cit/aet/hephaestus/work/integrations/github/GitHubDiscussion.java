@@ -44,7 +44,7 @@ public class GitHubDiscussion {
         this.removals = removals;
     }
 
-    private ItemMembers read(Work work, Address address) {
+    private ItemMembers read(Work work, Address address, @Nullable String submission) {
         var times = selection.times(work);
         var client = clients.open(work.receiver());
         boolean pull = ItemKind.GITHUB_PULL_REQUEST.equals(work.kind());
@@ -56,11 +56,20 @@ public class GitHubDiscussion {
         var result = new ArrayList<Member>();
         boolean incomplete = false;
         for (boolean review : pull ? List.of(false, true) : List.of(false)) {
+            if (submission != null && !review) continue;
             var at = new Conversation(work.repository(), work.number(), review, Optional.empty());
             if (address.member().filter(m -> !m.startsWith(at.prefix())).isPresent()) continue;
             for (var message : client.send(GitHubRequests.MESSAGES, at)) {
                 String member = at.prefix() + message.id();
                 if (address.member().filter(m -> !member.equals(m)).isPresent()) continue;
+                if (submission != null) {
+                    var id = message.pullRequestReviewId();
+                    if (id == null || id <= 0) {
+                        incomplete = true;
+                        continue;
+                    }
+                    if (!submission.equals(id.toString())) continue;
+                }
                 if (message.id() <= 0
                         || message.body() == null
                         || message.user() == null
@@ -121,17 +130,17 @@ public class GitHubDiscussion {
                 : Optional.empty();
     }
 
-    Answer open(Work work, Address address) {
+    Answer open(Work work, Address address, @Nullable String submission) {
         try {
-            return read(work, address).open(address);
+            return read(work, address, submission).open(address);
         } catch (RuntimeException failure) {
             return ProviderReadFailure.gap(failure);
         }
     }
 
-    Candidates search(Work work, Search search) {
+    Candidates search(Work work, Search search, @Nullable String submission) {
         try {
-            return read(work, search.root()).search(search);
+            return read(work, search.root(), submission).search(search);
         } catch (RuntimeException failure) {
             return new Candidates(
                     List.of(), Optional.of(ProviderReadFailure.gap(failure)), Optional.empty(), Optional.empty());

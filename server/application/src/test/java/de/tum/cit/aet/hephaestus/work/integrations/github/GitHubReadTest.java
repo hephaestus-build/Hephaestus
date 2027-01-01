@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.work.ItemMembers;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
@@ -128,9 +129,9 @@ class GitHubReadTest extends BaseUnitTest {
     @Test
     void anEditChangesTheGuardEvenWhenTheCommentIdAndHeadStayTheSame() {
         when(transport.read(GitHubWorkRequests.REVISION, PULL)).thenReturn(revision("node", "same"));
-        var root = new Message(5, new Author(42), "Check the test", null, null, Instant.EPOCH);
-        var reply = new Message(6, new Author(7), "Why?", null, 5L, Instant.EPOCH);
-        var edit = new Message(6, new Author(7), "Fixed", null, 5L, Instant.EPOCH);
+        var root = new Message(5, new Author(42), "Check the test", null, null, Instant.EPOCH, null);
+        var reply = new Message(6, new Author(7), "Why?", null, 5L, Instant.EPOCH, null);
+        var edit = new Message(6, new Author(7), "Fixed", null, 5L, Instant.EPOCH, null);
         when(transport.read(GitHubRequests.MESSAGES, PULL))
                 .thenReturn(List.of(root, reply))
                 .thenReturn(List.of(root, edit))
@@ -198,9 +199,9 @@ class GitHubReadTest extends BaseUnitTest {
         var empty = (ItemParts.Content) provider.open(access, discussion);
         assertThat(empty.gap()).isEmpty();
         assertThat(empty.value().parts()).isEmpty();
-        var root = new Message(5, new Author(42), "Check the test", null, null, Instant.EPOCH);
-        var reply = new Message(6, new Author(7), "The description explains the limit.", null, 5L, Instant.EPOCH);
-        var edit = new Message(6, new Author(7), "Changed", null, 5L, Instant.EPOCH);
+        var root = new Message(5, new Author(42), "Check the test", null, null, Instant.EPOCH, null);
+        var reply = new Message(6, new Author(7), "The description explains the limit.", null, 5L, Instant.EPOCH, null);
+        var edit = new Message(6, new Author(7), "Changed", null, 5L, Instant.EPOCH, null);
         when(transport.read(GitHubRequests.MESSAGES, PULL))
                 .thenReturn(List.of(root, reply))
                 .thenReturn(List.of(root, reply))
@@ -230,11 +231,33 @@ class GitHubReadTest extends BaseUnitTest {
                 .containsExactly(pinned);
         assertThat(provider.open(access, pinned)).isEqualTo(ItemParts.Gap.UNAVAILABLE);
         when(transport.read(GitHubRequests.MESSAGES, issue))
-                .thenReturn(List.of(new Message(9, new Author(42), null, null, null, null)));
+                .thenReturn(List.of(new Message(9, new Author(42), null, null, null, null, null)));
         var partial = (ItemParts.Content) provider.open(access, discussion);
         assertThat(partial.gap()).contains(ItemParts.Gap.INCOMPLETE);
         assertThat(partial.value().parts()).extracting(part -> part.place()).contains("review:5:body");
+        var review = new GitHubSelection.Submission(2, 8, work.repository(), work.number(), "51", "44",
+                new ItemMembers.Member("17", List.of(), Set.of()));
+        when(selection.submission(access, "51")).thenReturn(Optional.of(review));
+        var reviewComments = new ItemParts.Address(
+                ItemKind.GITHUB_PULL_REQUEST_REVIEW, "51", "discussion", Optional.empty(), Optional.empty());
+        var own = new Message(10, new Author(7), "On this review", null, null, Instant.EPOCH, 17L);
+        var other = new Message(11, new Author(7), "Another review", null, null, Instant.EPOCH, 18L);
+        when(transport.read(GitHubRequests.MESSAGES, PULL)).thenReturn(List.of(own, other, reply));
+        var selected = (ItemParts.Content) provider.open(access, reviewComments);
+        assertThat(selected.value().parts()).extracting(part -> part.content())
+                .contains("On this review").doesNotContain("Another review", "The description explains the limit.");
+        assertThat(selected.gap()).contains(ItemParts.Gap.INCOMPLETE);
+        var query = new ItemParts.Search(reviewComments, "review", new ItemParts.Page(0, 10));
+        var matches = provider.query(access, query).items();
+        assertThat(matches).extracting(item -> item.member().orElseThrow()).containsExactly("review:10");
+
+        assertThat(provider.open(access, matches.getFirst())).isInstanceOf(ItemParts.Content.class);
+        var unrelated = new ItemParts.Address(
+                ItemKind.GITHUB_PULL_REQUEST_REVIEW, "51", "discussion", Optional.of("review:11"), Optional.empty());
+        assertThat(provider.open(access, unrelated)).isEqualTo(ItemParts.Gap.UNAVAILABLE);
         when(removals.isRemoved(3, "7", null)).thenReturn(true);
+        assertThat(provider.open(access, matches.getFirst())).isEqualTo(ItemParts.Gap.UNAVAILABLE);
+        when(transport.read(GitHubRequests.MESSAGES, PULL)).thenReturn(List.of(root, reply));
         assertThat(provider.open(access, member)).isEqualTo(ItemParts.Gap.UNAVAILABLE);
     }
 

@@ -89,6 +89,9 @@ public class PullRequestReviewItemDescriptor
 
     @Override
     public List<ReviewPart> reviewParts() {
-        return PullRequestItemDescriptor.changeParts();
+        return PullRequestItemDescriptor.changeParts().stream()
+                .filter(part -> part.kind().equals(PullRequestContentSource.CORE)
+                        || part.kind().equals(PullRequestContentSource.COMMENTS))
+                .toList();
     }
 }

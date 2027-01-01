@@ -66,9 +66,9 @@ class GitHubObjectionTest {
         when(client.principal()).thenReturn(owner);
         var conversation = new GitHubRequests.Conversation("org/repo", 12, true, Optional.empty());
         var reply = new GitHubRequests.Message(
-                9, new GitHubRequests.Author(11), "Is this still true?", null, 7L, Instant.EPOCH);
+                9, new GitHubRequests.Author(11), "Is this still true?", null, 7L, Instant.EPOCH, null);
         var parent =
-                new GitHubRequests.Message(7, new GitHubRequests.Author(5), "A finding", null, null, Instant.EPOCH);
+                new GitHubRequests.Message(7, new GitHubRequests.Author(5), "A finding", null, null, Instant.EPOCH, null);
         when(client.send(GitHubRequests.MESSAGES, conversation))
                 .thenReturn(List.of(parent))
                 .thenReturn(List.of(parent, reply));
