@@ -59,7 +59,8 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
 
     private static final Set<String> ADMITS_A_HUMAN = Set.of("ensureHuman", "claim");
 
-    private static final String IDENTITY_KEY_LOCK = "de.tum.cit.aet.hephaestus.accounts.identities.auth.IdentityKeyLock";
+    private static final String IDENTITY_KEY_LOCK =
+            "de.tum.cit.aet.hephaestus.accounts.identities.auth.IdentityKeyLock";
 
     private static final Set<String> HOLDS_KEYS = Set.of("holdBeforeEnsuring", "ensureHuman", "claim");
 

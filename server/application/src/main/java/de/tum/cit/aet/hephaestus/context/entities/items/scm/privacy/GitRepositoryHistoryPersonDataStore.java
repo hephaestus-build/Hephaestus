@@ -17,7 +17,8 @@ import tools.jackson.databind.node.ObjectNode;
 public final class GitRepositoryHistoryPersonDataStore extends JdbcPersonDataStore {
     private final StoredWorkReader stored;
 
-    public GitRepositoryHistoryPersonDataStore(NamedParameterJdbcTemplate jdbc, ObjectMapper mapper, StoredWorkReader stored) {
+    public GitRepositoryHistoryPersonDataStore(
+            NamedParameterJdbcTemplate jdbc, ObjectMapper mapper, StoredWorkReader stored) {
         super(jdbc, mapper, "git_repository_history", "git_repository", """
                 t.id IN (SELECT repository_id FROM git_commit
                     WHERE author_id=ANY(:users) OR committer_id=ANY(:users)

@@ -55,7 +55,8 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                     + "(?:\"?public\"?\\s*\\.\\s*)?\"?(?:account_export|AccountExport)\"?(?![\\w$])",
             Pattern.CASE_INSENSITIVE);
     private static final Path PRODUCTION_SOURCES = Path.of("src/main/java");
-    private static final String ERASURE_REPOSITORY = "de.tum.cit.aet.hephaestus.accounts.privacy.auth.AccountErasureRepository";
+    private static final String ERASURE_REPOSITORY =
+            "de.tum.cit.aet.hephaestus.accounts.privacy.auth.AccountErasureRepository";
 
     @Test
     void shouldEnforceAdmissionForEveryEnrolledAccountOwnedStore() {

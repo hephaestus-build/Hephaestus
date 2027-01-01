@@ -77,7 +77,9 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
             Map.entry(
                     "de.tum.cit.aet.hephaestus.notifications.delivery.email.EmailAdminController",
                     RuntimeRole.SERVER_PROPERTY),
-            Map.entry("de.tum.cit.aet.hephaestus.notifications.delivery.NotificationRedeliveryJob", RuntimeRole.SERVER_PROPERTY),
+            Map.entry(
+                    "de.tum.cit.aet.hephaestus.notifications.delivery.NotificationRedeliveryJob",
+                    RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.notifications.delivery.NotificationPublicationConfiguration",
                     RuntimeRole.SERVER_PROPERTY),
@@ -103,7 +105,8 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     "de.tum.cit.aet.hephaestus.notifications.delivery.ProductFeedbackEmailListener",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.notifications.delivery.WorkspaceAlertEmailListener", RuntimeRole.SERVER_PROPERTY),
+                    "de.tum.cit.aet.hephaestus.notifications.delivery.WorkspaceAlertEmailListener",
+                    RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.notifications.delivery.WorkspaceAlertEmailPreparation",
                     RuntimeRole.SERVER_PROPERTY),
@@ -428,8 +431,9 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                 .collect(Collectors.toList());
 
         assertThat(ungated)
-                .as("Every accounts.account.auth stereotype bean must carry @ConditionalOnServerRole — the auth web/auth"
-                        + " surface is server-role only")
+                .as(
+                        "Every accounts.account.auth stereotype bean must carry @ConditionalOnServerRole — the auth web/auth"
+                                + " surface is server-role only")
                 .isEmpty();
     }
 

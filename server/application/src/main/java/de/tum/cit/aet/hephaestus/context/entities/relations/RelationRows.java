@@ -254,7 +254,8 @@ public class RelationRows {
                 .single();
     }
 
-    public record Edge(long connectionId, Address source, String sourcePlace, Address target, Optional<String> targetPlace) {}
+    public record Edge(
+            long connectionId, Address source, String sourcePlace, Address target, Optional<String> targetPlace) {}
 
     @Transactional(readOnly = true)
     public List<Edge> links(long workspaceId, long connectionId, Follow query) {

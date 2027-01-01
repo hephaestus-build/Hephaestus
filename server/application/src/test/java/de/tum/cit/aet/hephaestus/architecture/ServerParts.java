@@ -37,9 +37,11 @@ record ServerParts(Map<String, Map<String, Set<String>>> parts, Map<String, Set<
                     String[] names = spec.split("\\+", -1);
                     var dependencies = new HashSet<>(lower);
                     for (int i = 1; i < names.length; i++) {
-                        if (!order.containsKey(names[i]) || !dependencies.add(names[i])) throw new IllegalStateException(line);
+                        if (!order.containsKey(names[i]) || !dependencies.add(names[i]))
+                            throw new IllegalStateException(line);
                     }
-                    if (names[0].isBlank() || order.put(names[0], dependencies) != null) throw new IllegalStateException(line);
+                    if (names[0].isBlank() || order.put(names[0], dependencies) != null)
+                        throw new IllegalStateException(line);
                 }
             }
             ranks.put(row[1], order);
@@ -51,7 +53,8 @@ record ServerParts(Map<String, Map<String, Set<String>>> parts, Map<String, Set<
     Set<String> misplaced() throws IOException {
         var root = Path.of("src/main/java", BASE_PACKAGE.replace('.', '/'));
         try (var files = Files.walk(root)) {
-            return misplaced(files.filter(Files::isRegularFile).map(root::relativize).toList());
+            return misplaced(
+                    files.filter(Files::isRegularFile).map(root::relativize).toList());
         }
     }
 
@@ -88,8 +91,7 @@ record ServerParts(Map<String, Map<String, Set<String>>> parts, Map<String, Set<
             if (user[3].equals("declaration")) return false;
             return used[3].equals("declaration") || refuses("context", user[3], used[3]);
         }
-        return user.length >= 3 && used.length >= 3 && user[0].equals(used[0])
-                && refuses(user[0], user[1], used[1]);
+        return user.length >= 3 && used.length >= 3 && user[0].equals(used[0]) && refuses(user[0], user[1], used[1]);
     }
 
     private boolean refuses(String module, String user, String used) {

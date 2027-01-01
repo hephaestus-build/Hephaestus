@@ -79,7 +79,9 @@ class ModulithVerificationTest {
                 .takeWhile(line -> line.startsWith("|"))
                 .map(line -> line.split("\\|", 3)[1].strip())
                 .toList();
-        var modules = MODULES.stream().map(module -> "`" + module.getIdentifier() + "`").toList();
+        var modules = MODULES.stream()
+                .map(module -> "`" + module.getIdentifier() + "`")
+                .toList();
         assertThat(documented).doesNotHaveDuplicates().containsExactlyInAnyOrderElementsOf(modules);
     }
 

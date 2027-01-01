@@ -60,12 +60,18 @@ class ModuleBordersArchTest extends HephaestusArchitectureTest {
         var parts = ServerParts.read();
         assertThat(parts.refuses(use("reviews.checks.A", "reviews.runs.B"))).isTrue();
         assertThat(parts.refuses(use("reviews.runs.A", "reviews.checks.B"))).isFalse();
-        assertThat(parts.refuses(use("operations.releases.A", "operations.health.B"))).isFalse();
-        assertThat(parts.refuses(use("operations.productfeedback.A", "operations.installation.B"))).isTrue();
-        assertThat(parts.refuses(use("operations.health.A", "operations.releases.B"))).isTrue();
-        assertThat(parts.refuses(use("profile.goals.A", "profile.preferences.B"))).isTrue();
-        assertThat(parts.refuses(use("context.queries.A", "mentoring.sessions.B"))).isTrue();
-        assertThat(parts.refuses(use("context.queries.A", "context.integrations.slack.queries.B"))).isTrue();
+        assertThat(parts.refuses(use("operations.releases.A", "operations.health.B")))
+                .isFalse();
+        assertThat(parts.refuses(use("operations.productfeedback.A", "operations.installation.B")))
+                .isTrue();
+        assertThat(parts.refuses(use("operations.health.A", "operations.releases.B")))
+                .isTrue();
+        assertThat(parts.refuses(use("profile.goals.A", "profile.preferences.B")))
+                .isTrue();
+        assertThat(parts.refuses(use("context.queries.A", "mentoring.sessions.B")))
+                .isTrue();
+        assertThat(parts.refuses(use("context.queries.A", "context.integrations.slack.queries.B")))
+                .isTrue();
         assertThat(parts.refuses(use("context.integrations.github.sync.A", "context.integrations.git.queries.B")))
                 .isFalse();
         assertThat(parts.refuses(use("context.integrations.git.sync.A", "context.integrations.github.queries.B")))
@@ -76,9 +82,11 @@ class ModuleBordersArchTest extends HephaestusArchitectureTest {
 
     @Test
     void shouldRequirePartsAndNamedModuleEntries() {
-        var parts = ServerParts.parse(List.of("# server\tprofile\tgoals preferences\t-", "# entry\tprofile/Profiles.java"));
+        var parts =
+                ServerParts.parse(List.of("# server\tprofile\tgoals preferences\t-", "# entry\tprofile/Profiles.java"));
         var entry = Path.of("profile/Profiles.java");
-        assertThat(parts.misplaced(List.of(entry, Path.of("profile/goals/Goal.java")))).isEmpty();
+        assertThat(parts.misplaced(List.of(entry, Path.of("profile/goals/Goal.java"))))
+                .isEmpty();
         assertThat(parts.misplaced(List.of(entry, Path.of("profile/adapter/a/Writer.java"))))
                 .containsExactly("folder profile/adapter");
         assertThatThrownBy(() -> parts.misplaced(List.of(entry, Path.of("profile/Other.java"))))
