@@ -110,7 +110,7 @@ await test("the limits of a turn hold over its tries and over a stop of the proc
 			assert.equal(journal.pending().length, 0);
 			assert.deepEqual(
 				journal.owed().map(({ body }) => body),
-				[{ end: "limited", unfinished: { reason, items: [] } }],
+				[{ turn: turn.id, end: "limited", unfinished: { reason, items: [] } }],
 			);
 			assert.equal(journal.unread, false, "only new news starts another turn");
 		}
@@ -192,6 +192,20 @@ await test("news that arrives during a turn does not start the count of that tur
 	assert.equal(journal.unread, true, "the later news is not read with it");
 	const next = journal.wake();
 	assert.ok(next && journal.step(next.position), "and it has its own count");
+});
+await test("a stopped or replaced turn releases its reads without reporting a failure", () => {
+	for (const state of ["stopped", "superseded"] as const) {
+		const journal = new Journal(store(), "shared:pr1", standing);
+		wake(journal);
+		const turn = journal.wake();
+		assert.ok(turn);
+		journal.begin(turn, { items: [] });
+		journal.finish(turn, { state, reason: "Interrupted" });
+		assert.deepEqual(
+			journal.owed().map(({ body }) => body),
+			[{ turn: turn.id, end: "stopped" }],
+		);
+	}
 });
 await test("a turn that decided nothing ends its news, and an emergency stop costs nothing", () => {
 	mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-30T00:00:00Z") });
@@ -320,7 +334,10 @@ await test("only a confirmed app answer identifies its transcript entry on spoke
 		takenAnswer(app, () => confirmed("other")),
 		takenAnswer(app, () => ({ state: "pending", reason: "waiting" })),
 		takenAnswer(app, () => ({ state: "failed", reason: "failed" })),
-		takenAnswer({ kind: "tool", connection: "T", channel: "dm" }, confirmed),
+		takenAnswer(
+			{ kind: "tool", place: crypto.randomUUID(), conversation: crypto.randomUUID() },
+			confirmed,
+		),
 	]) {
 		for (const body of attempt.spoken) {
 			assert.ok(!("receipt" in body));
@@ -356,7 +373,11 @@ await test("a turn that never decides ends after three tries and gives back what
 	assert.ok(journal.wake(journal.retryAt), "and starts when its time comes");
 });
 await test("erasing an old message takes the later answers that depend on it", () => {
-	const surface = { kind: "tool", connection: "T", channel: "D7" } as const;
+	const surface = {
+		kind: "tool",
+		place: crypto.randomUUID(),
+		conversation: crypto.randomUUID(),
+	} as const;
 	const now = "2026-01-02T00:00:00Z";
 	const owner = { source: "person", id: "7", at: now } as const;
 	const system = { source: "event", id: "e", at: now } as const;
@@ -365,7 +386,7 @@ await test("erasing an old message takes the later answers that depend on it", (
 		{ cause: owner, body: { kind: "edited", ...place, revision: "deleted", text: null } },
 		{ cause: owner, body: { kind: "mark", conversation: "main", message: "ts-1", op: "erase" } },
 		{ cause: system, body: { kind: "unsaid", ...place } },
-		{ cause: system, body: { kind: "forget", connection: "T" } },
+		{ cause: system, body: { kind: "forget", connection: surface.conversation } },
 	];
 	for (const { cause, body } of erasures) {
 		const journal = new Journal(store(), "personal:17/7", standing);
@@ -642,7 +663,11 @@ await test("the end of an item starts a turn again whose call still looks", () =
 });
 await test("a deleted question names its answer on the way to a tool", () => {
 	const journal = new Journal(store(), "personal:1/7", standing);
-	const surface = { kind: "tool", connection: "T", channel: "D7" } as const;
+	const surface = {
+		kind: "tool",
+		place: crypto.randomUUID(),
+		conversation: crypto.randomUUID(),
+	} as const;
 	const at = new Date().toISOString();
 	const cause = { source: "event", id: "e", at } as const;
 	const message = {
@@ -668,10 +693,8 @@ await test("a deleted question names its answer on the way to a tool", () => {
 		[
 			{
 				key: `delete:${turn.id}`,
-				to: surface,
+				to: { kind: "tool", place: surface.place },
 				message: turn.id,
-				answers: "asked",
-				replyTo: undefined,
 			},
 		],
 	);
@@ -689,7 +712,11 @@ await test("a corrected answer can depend on a later message in the same direct 
 	const journal = new Journal(kv, "personal:1/7", standing);
 	const at = new Date().toISOString();
 	const cause = { source: "person", id: "7", at } as const;
-	const surface = { kind: "tool", connection: "17", channel: "dm" } as const;
+	const surface = {
+		kind: "tool",
+		place: crypto.randomUUID(),
+		conversation: crypto.randomUUID(),
+	} as const;
 	const ask = (nativeId: string) => {
 		const message = {
 			conversation: "main",

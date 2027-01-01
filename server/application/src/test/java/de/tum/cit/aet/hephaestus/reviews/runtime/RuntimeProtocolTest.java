@@ -56,8 +56,12 @@ class RuntimeProtocolTest {
         assertThatThrownBy(() -> RuntimeProtocol.closure(body)).hasMessage("invalid");
         first.put("step", "root");
         for (String key : new String[] {"receipts", "read", "presented", "omitted"}) first.putArray(key);
+        first.putArray("observations");
         RuntimeProtocol.closure(body);
-        first.put("override", "complete");
+        first.put("observations", "invalid");
+        assertThatThrownBy(() -> RuntimeProtocol.closure(body)).hasMessage("invalid");
+        first.remove("observations");
+        first.putArray("checks");
         assertThatThrownBy(() -> RuntimeProtocol.closure(body)).hasMessage("invalid");
     }
 

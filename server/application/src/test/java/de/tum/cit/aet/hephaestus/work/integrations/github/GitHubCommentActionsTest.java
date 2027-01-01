@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests.Author;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubRequests.Message;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -41,7 +42,7 @@ class GitHubCommentActionsTest implements Requests.Transport {
             new Requests.ConnectionClient(new Requests.Receiver(1, 2), this, requests.reads());
     private final Integration.State current = new Integration.State("head", "readers", "review:7", "open");
     private final ActionInput.Address thread = new ActionInput.Address("4", Optional.of("7"));
-    private final List<Message> messages = new ArrayList<>(List.of(new Message(7, new Author(11), "Why?", null, null)));
+    private final List<Message> messages = new ArrayList<>(List.of(new Message(7, new Author(11), "Why?", null, null, Instant.EPOCH)));
     private final GitHubCalls.Access github = mock(GitHubCalls.Access.class, call -> {
         if (call.getMethod().getName().equals("read")) {
             assertThat(call.getArgument(2, String.class))
@@ -57,7 +58,7 @@ class GitHubCommentActionsTest implements Requests.Transport {
             return ResponseEntity.noContent().build();
         }
         String text = (String) call.getArgument(4, Map.class).get("body");
-        var result = new Message(8, new Author(5), text, null, 7L);
+        var result = new Message(8, new Author(5), text, null, 7L, Instant.EPOCH);
         if (HttpMethod.PATCH.equals(method)) messages.removeLast();
         messages.add(result);
         return ResponseEntity.ok(result);

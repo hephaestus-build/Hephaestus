@@ -3,6 +3,7 @@ import type {
 	Meta,
 	Kit,
 	Read,
+	ReadInput,
 	Workflow,
 	Page,
 	Branch,
@@ -252,6 +253,22 @@ function divide(evidence: Read[], selected: Read[], split: boolean, matches: Map
 	);
 	return { apart: [], rest: selected, searched };
 }
+async function openMember(kit: Kit, { item, part, member, version }: ReadInput<"open">) {
+	const reads: Read[] = [];
+	const seen = new Set<string>();
+	let cursor: string | undefined;
+	for (;;) {
+		const opened = await kit.open({ item, part, member, version, ...at(cursor) });
+		reads.push(opened);
+		if (opened.receipt.status === "complete") {
+			return { reads };
+		}
+		cursor = opened.receipt.cursor;
+		if (lost(opened) || ended(cursor, seen)) {
+			return { reads, missing: opened.receipt.omitted };
+		}
+	}
+}
 async function repositoryUses(kit: Kit, evidence: Read[], names: readonly string[]) {
 	const changed = new Set(
 		evidence
@@ -275,21 +292,12 @@ async function repositoryUses(kit: Kit, evidence: Read[], names: readonly string
 			evidence.push(uses);
 			const candidates = uses.result.state === "candidates" ? uses.result.items : [];
 			for (const match of candidates) {
-				const visited = new Set<string>();
-				let next: string | undefined;
-				do {
-					const opened = await kit.open({
-						item: match.item,
-						part: match.part,
-						member: match.member,
-						version: match.version,
-						...at(next),
-					});
+				const { reads } = await openMember(kit, match);
+				for (const opened of reads) {
 					const pages = opened.pages.filter((page) => !changed.has(page.path));
 					files.push(...pages);
 					evidence.push({ receipt: opened.receipt, pages });
-					next = opened.receipt.cursor;
-				} while (!ended(next, visited));
+				}
 			}
 			cursor = uses.receipt.cursor;
 			if (ended(cursor, seen)) {
@@ -504,15 +512,10 @@ async function collect(
 				if (link.version === undefined || link.version === "") {
 					return { kind: "partial", missing: [{ reason: "INCOMPLETE" }] };
 				}
-				const opened = await kit.open({
-					item: link.item,
-					part: link.part,
-					member: link.member,
-					version: link.version,
-				});
-				evidence.push(opened);
-				if (opened.receipt.status !== "complete") {
-					return { kind: "partial", missing: opened.receipt.omitted };
+				const { reads, missing } = await openMember(kit, link);
+				evidence.push(...reads);
+				if (missing) {
+					return { kind: "partial", missing };
 				}
 			}
 			if (part.receipt.status === "complete") {

@@ -17,8 +17,7 @@ await using world = new World({
 	history: {},
 });
 world.script = ({ asked }) => ({
-	name: "reply",
-	arguments: { text: `You said: ${String(asked)}` },
+	words: `You said: ${String(asked)}`,
 });
 await world.open();
 const at = "2026-01-01T00:00:00Z";
@@ -43,7 +42,9 @@ const input = async (person: string, key: string, body: object) =>
 		},
 		person,
 	);
-const surface = (channel: string) => ({ kind: "tool", connection: "T1", channel });
+const direct = { kind: "tool", place: crypto.randomUUID(), conversation: crypto.randomUUID() };
+const surface = (channel: string) =>
+	channel === "D1" ? direct : { ...direct, conversation: crypto.randomUUID() };
 const query = async (person: string, section = "page") =>
 	world.post(
 		world.personal(person),
