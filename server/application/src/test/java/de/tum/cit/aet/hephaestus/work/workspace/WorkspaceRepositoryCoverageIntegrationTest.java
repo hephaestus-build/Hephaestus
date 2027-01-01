@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBun
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.integrations.Integration.Operation;
 import de.tum.cit.aet.hephaestus.connections.integrations.SyncProgress;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubCallsFixture;
@@ -265,6 +266,28 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
 
         workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(INSTALLATION_ID, null, true);
 
+        assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
+                .extracting(ConnectedRepository::getNativeId)
+                .containsExactly(92L);
+    }
+
+    @Test
+    void enablingReviewsDuringDiscoveryKeepsTheRepositorySelection() {
+        Workspace workspace = persistWorkspace(RepositorySelection.ALL);
+        repositoryEnumerator.answers(id -> {
+            transactionTemplate.executeWithoutResult(status -> {
+                var connection = connectionRepository
+                        .findActive(workspace.getId(), IntegrationKind.GITHUB)
+                        .orElseThrow();
+                connection.allowActions(Set.of(Operation.COMMENT, Operation.REPLY));
+                connectionRepository.saveAndFlush(connection);
+            });
+            return List.of(snapshot(92L, "HephaestusTest/during-setup", "during-setup", true));
+        });
+
+        assertThat(workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(
+                        INSTALLATION_ID, null, true))
+                .isTrue();
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
                 .extracting(ConnectedRepository::getNativeId)
                 .containsExactly(92L);
