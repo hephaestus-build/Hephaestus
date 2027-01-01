@@ -314,10 +314,10 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var state = integration.current(client, frame.item(), file.thread()).orElseThrow();
         var pin = new UnconfirmedAction<>(
                 client.principal(),
-                "figma.comment",
+                "comment",
                 "comment",
                 "marker",
-                actions.declaration("figma.comment").target(comment, state));
+                actions.declaration("comment").target(comment, state));
         assertThat(actions.perform(pin, client, writes::add))
                 .isEqualTo(new ActionHandler.Performed(List.of(new ActionHandler.Location("100", "6:7"))));
         var notice =
@@ -336,10 +336,10 @@ class FigmaFileIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var current = integration.current(client, frame.item(), thread.thread()).orElseThrow();
         var answer = new UnconfirmedAction<>(
                 client.principal(),
-                "figma.reply",
+                "reply",
                 "answer",
                 "marker",
-                actions.declaration("figma.reply").target(reply, current));
+                actions.declaration("reply").target(reply, current));
         assertThat(actions.perform(answer, client, writes::add))
                 .isEqualTo(new ActionHandler.Performed(List.of(new ActionHandler.Location("102", "100"))));
         assertThat(writes).containsExactly("figma.comment", "figma.reply");

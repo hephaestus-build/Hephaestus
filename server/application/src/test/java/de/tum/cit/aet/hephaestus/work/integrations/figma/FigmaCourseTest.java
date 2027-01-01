@@ -252,7 +252,7 @@ class FigmaCourseTest {
         var post = action(
                 dispatcher,
                 client,
-                "figma.comment",
+                "comment",
                 new ActionInput.Comment(
                         new ActionInput.Address("9", Optional.empty()),
                         Optional.of("6:7"),
@@ -283,7 +283,7 @@ class FigmaCourseTest {
         var reply = action(
                 dispatcher,
                 client,
-                "figma.reply",
+                "reply",
                 new ActionInput.Reply(new ActionInput.Address("9", Optional.of("100")), "Continue."));
         answer(conversation);
         answer(QUESTION.replace("101", "102").replace("author", "writer").replace("Which button?", "Continue."));
@@ -310,7 +310,7 @@ class FigmaCourseTest {
             var post = action(
                     dispatcher,
                     client,
-                    "figma.comment",
+                    "comment",
                     new ActionInput.Comment(
                             new ActionInput.Address(id, Optional.empty()), Optional.of("6:7"), "Check this frame."));
             assertThat(dispatcher.perform(post, client, writes::add)).isEqualTo(ActionHandler.Failure.REFUSED);
@@ -330,7 +330,7 @@ class FigmaCourseTest {
         var react = action(
                 dispatcher,
                 client,
-                "figma.react",
+                "react",
                 new ActionInput.React(address, new ActionHandler.Location("101", "100"), ":+1::skin-tone-2:"));
         var writes = new ArrayList<String>();
         answer("{\"comments\":[" + ROOT + "," + QUESTION + "]}");
@@ -342,7 +342,7 @@ class FigmaCourseTest {
         receipt.set(new ActionDispatcher.Recorded(
                 client.principal(), react.kind(), react.deliveryId(), "9", address.thread(), (ActionHandler.Performed)
                         result));
-        var remove = action(dispatcher, client, "figma.react", new ActionInput.Remove(address, react.deliveryId()));
+        var remove = action(dispatcher, client, "react", new ActionInput.Remove(address, react.deliveryId()));
         answer("{}");
         assertThat(dispatcher.undo(remove, client, writes::add)).isEqualTo(ActionHandler.UndoResult.UNDONE);
         var deletion = calls.getLast();

@@ -52,7 +52,7 @@ final class FigmaActions implements ActionHandler.Reversible<FigmaActions.Destin
     }
 
     private Act<Destination> action(Change<?, ?> write, Change<?, ?> undo, String instructions) {
-        var binding = new ReversibleAction<>(write.operation(), Destination.class, Absence.INCONCLUSIVE, this);
+        var binding = new ReversibleAction<>(operation.name().toLowerCase(java.util.Locale.ROOT), Destination.class, Absence.INCONCLUSIVE, this);
         return new Act<>(operation, binding, Set.of(write), Set.of(undo), new Usage<>(instructions, this::target));
     }
 
@@ -130,6 +130,17 @@ final class FigmaActions implements ActionHandler.Reversible<FigmaActions.Destin
         } catch (FigmaApi.Failure failed) {
             return Failure.UNKNOWN;
         }
+    }
+
+    @Override
+    public Optional<String> preview(ConnectionClient client, ActionInput.Address address, Location location) {
+        if (operation != Operation.COMMENT || address.thread().isPresent()) return Optional.empty();
+        return selectedFile.apply(client.principal(), address.item())
+                .flatMap(key -> FigmaFileComments.read(client, key).get(location.object()))
+                .filter(root -> text(root, "parent_id").isEmpty() && text(root, "resolved_at").isEmpty())
+                .filter(root -> client.principal().account().equals(text(root.path("user"), "id")))
+                .filter(root -> location.place().equals(text(root.path("client_meta"), "node_id")))
+                .map(root -> required(root, "message"));
     }
 
     @Override

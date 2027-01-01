@@ -13,6 +13,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The compare-and-set statements of the outbox. Every time is the database clock, so replicas with drifting clocks
@@ -34,6 +35,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
           AND a.action_source->'source'->>'item'=:item AND a.action_source->'source'->>'undo'='false'
           AND a.action_source->'source'->>'authority'='session'
         """ + LIVE_ORIGINAL + " ORDER BY a.ended_at DESC,a.id DESC LIMIT 20", nativeQuery = true)
+    @Transactional(readOnly = true)
     List<String> own(long workspaceId, long connectionId, String item);
 
     @Query(value = """
@@ -56,6 +58,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
         SELECT a.readback_ref FROM agent_action a WHERE a.workspace_id=:workspaceId AND a.kind='INTEGRATION'
           AND a.state='DONE' AND a.idempotency_key=:key AND a.action_source->'source'->>'undo'='false'
         """ + LIVE_ORIGINAL, nativeQuery = true)
+    @Transactional(readOnly = true)
     Optional<String> liveOriginal(long workspaceId, String key);
 
     @Modifying
