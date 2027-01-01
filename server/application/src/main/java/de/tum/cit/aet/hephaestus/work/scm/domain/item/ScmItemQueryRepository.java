@@ -39,10 +39,13 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
                   (SELECT p.repository_id FROM github.pull_request p WHERE p.id=v.pull_request_id) FROM github.review v)
             """;
 
-    String ROOTS = """
+    String ROOT_ITEMS = """
             FROM item root JOIN\s""" + PLACES + """
              place ON place.server_id=root.server_id AND place.kind=root.kind
                 AND place.native_id=root.native_number
+            """;
+
+    String ROOTS = ROOT_ITEMS + """
             JOIN item_connection c ON c.workspace_id=root.workspace_id AND c.item_id=root.id
             """;
 
@@ -56,7 +59,10 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
     long lockForRemoval(long repositoryId);
 
     @WorkspaceAgnostic("An orphan can only be deleted after all workspace selections end")
-    @NativeQuery("SELECT DISTINCT root.workspace_id " + ROOTS + " WHERE place.id=ANY(CAST(:ids AS bigint[]))")
+    // A removal can see only its own connections. The last withdrawal marks the workspace's item removed.
+    @NativeQuery("SELECT DISTINCT root.workspace_id " + ROOT_ITEMS + """
+            WHERE place.id=ANY(CAST(:ids AS bigint[])) AND root.removed_at IS NULL
+            """)
     List<Long> workspaces(Long[] ids);
 
     record Selection(long workspaceId, long connectionId, long itemId, String kind) {
