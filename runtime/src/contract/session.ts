@@ -95,6 +95,8 @@ export type Input =
 	| { kind: "note"; id: Id; expectedRevision: number | null; text: string | null }
 	| {
 			kind: "wake";
+			item?: Id;
+			seen?: number;
 			cause: Id;
 			effect: "NOTE" | "TURN" | "REVIEW" | "RECHECK" | "CLARIFY" | "WAKE";
 			version?: Id;

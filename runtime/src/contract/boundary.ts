@@ -288,7 +288,7 @@ export interface Java extends WorkCalls {
 				name: string;
 				words: string;
 				inputs: readonly { name: string; words: string; required: boolean }[];
-				own: readonly { key: string; name: string; at: string }[];
+				own: readonly { key: string; name: string; at: string; thread?: string; text?: string }[];
 			}[];
 		}
 	>;

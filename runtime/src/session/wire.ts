@@ -73,18 +73,21 @@ export const envelope = z
 				expectedRevision: positive.nullable(),
 				text: text.nullable(),
 			}),
-			z
-				.strictObject({
+			z.discriminatedUnion("effect", [
+				z.strictObject({ kind: z.literal("wake"), cause: id, effect: z.literal("WAKE") }),
+				z.strictObject({
 					kind: z.literal("wake"),
 					cause: id,
-					effect: z.enum(["NOTE", "TURN", "REVIEW", "RECHECK", "CLARIFY", "WAKE"]),
+					item: id,
+					seen: positive,
+					effect: z.enum(["NOTE", "TURN", "REVIEW", "RECHECK", "CLARIFY"]),
 					version: id.optional(),
 					message: id.optional(),
 					thread: id.optional(),
 					parent: id.optional(),
-					findings: z.array(z.strictObject({ check: id, finding: id, version: id })).optional(),
-				})
-				.refine((wake) => wake.effect === "WAKE" || wake.findings !== undefined),
+					findings: z.array(z.strictObject({ check: id, finding: id, version: id })),
+				}),
+			]),
 			z.strictObject({
 				kind: z.literal("receipt"),
 				key: id,
@@ -104,8 +107,11 @@ export const envelope = z
 		]),
 	})
 	.refine(
-		({ cause: origin, body }) =>
-			body.kind !== "wake" || (body.cause === origin.root && origin.source === "event"),
+		({ to, cause: origin, body }) =>
+			body.kind !== "wake" ||
+			(body.cause === origin.root &&
+				origin.source === "event" &&
+				(body.effect === "WAKE" || to === `shared:${body.item}`)),
 	) satisfies z.ZodType<Envelope>;
 export const history = z.union([
 	z.strictObject({
