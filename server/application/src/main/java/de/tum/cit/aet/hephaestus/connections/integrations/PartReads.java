@@ -240,6 +240,17 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
     }
 
     @Override
+    public ItemParts.ImageRead image(Address address) {
+        if (!declared(address)
+                || address.version().isEmpty()
+                || address.member().isEmpty()) return Gap.UNSUPPORTED;
+        var before = visibility(address);
+        if (before.isEmpty()) return Gap.REFUSED;
+        var answer = reads.read(request(address), access -> source.image(access, address));
+        return before.equals(visibility(address)) ? answer : Gap.REFUSED;
+    }
+
+    @Override
     public Candidates find(Find find) {
         if (!kinds.containsKey(find.kind())) return gap(Gap.UNSUPPORTED);
         return candidates(find, new Request(purpose, Set.of()));
