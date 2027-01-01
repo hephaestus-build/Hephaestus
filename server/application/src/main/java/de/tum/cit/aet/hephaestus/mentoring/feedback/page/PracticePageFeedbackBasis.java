@@ -1,17 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback.page;
 
 import de.tum.cit.aet.hephaestus.mentoring.feedback.DeliveredFeedback;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackBasisRepository;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackDisplayEvidence;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.TextSource;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionAt;
-import de.tum.cit.aet.hephaestus.reviews.check.CheckFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.check.FeedbackViews;
 import de.tum.cit.aet.hephaestus.reviews.check.FeedbackViews.OpportunityRequest;
@@ -42,63 +35,10 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 public class PracticePageFeedbackBasis {
 
-    private final FeedbackBasisRepository basis;
-    private final CheckFactsQuery checks;
     private final PageChecks pageChecks;
     private final Practices practices;
-    private final FeedbackPractices feedbackPractices;
     private final CheckVisibilityPolicy visibility;
     private final FeedbackViews views;
-
-    /** The feedback mode of a practice that sets none of its own. */
-    public FeedbackMode workspaceFeedbackMode(long workspaceId) {
-        return feedbackPractices.workspaceFeedbackMode(workspaceId);
-    }
-
-    public Map<UUID, List<CheckFacts>> visibleEvidence(long workspaceId, Collection<UUID> feedbackIds) {
-        return evidence(workspaceId, feedbackIds, Map.of());
-    }
-
-    public Map<UUID, List<CheckFacts>> cardEvidence(long workspaceId, List<Feedback> cards) {
-        var byId = cards.stream().collect(Collectors.toMap(Feedback::getId, card -> card));
-        return evidence(workspaceId, byId.keySet(), byId);
-    }
-
-    private Map<UUID, List<CheckFacts>> evidence(
-            long workspaceId, Collection<UUID> feedbackIds, Map<UUID, Feedback> cardViews) {
-        if (feedbackIds.isEmpty()) {
-            return Map.of();
-        }
-        List<TextSource> edges = basis.findByWorkspaceIdAndFeedbackIdInOrderByOrdinalAsc(workspaceId, feedbackIds);
-        var rows = checks.facts(
-                workspaceId,
-                edges.stream().map(TextSource::getCheckId).distinct().toList());
-        var permitted = visibility.permitsShown(workspaceId, rows, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
-        Map<UUID, CheckFacts> byId = rows.stream().collect(Collectors.toMap(CheckFacts::id, Function.identity()));
-        Map<UUID, List<TextSource>> byFeedback =
-                edges.stream().collect(Collectors.groupingBy(TextSource::getFeedbackId));
-        Map<UUID, List<CheckFacts>> visible = new LinkedHashMap<>();
-        byFeedback.forEach((feedbackId, support) -> {
-            // Permission still covers the full basis when the card shows only some of its evidence.
-            if (support.stream().allMatch(edge -> permitted.contains(edge.getCheckId()))) {
-                var card = cardViews.get(feedbackId);
-                var shown = support.stream()
-                        .filter(edge -> card == null || !FeedbackDisplayEvidence.excludes(card, edge.getOrdinal()))
-                        .map(edge -> Objects.requireNonNull(byId.get(edge.getCheckId())))
-                        .distinct()
-                        .sorted(Comparator.comparing(CheckFacts::recordedAt).reversed())
-                        .toList();
-                if (!shown.isEmpty()) visible.put(feedbackId, shown);
-            }
-        });
-        return visible;
-    }
-
-    public Map<UUID, Long> visiblePracticeIds(long workspaceId, Collection<UUID> feedbackIds) {
-        return visibleEvidence(workspaceId, feedbackIds).entrySet().stream()
-                .collect(Collectors.toUnmodifiableMap(
-                        Map.Entry::getKey, entry -> entry.getValue().getFirst().practiceId()));
-    }
 
     /** The practices of these checks that are in use, as they are now. */
     public Map<Long, PresentPractice> practices(long workspaceId, Collection<CheckFacts> checks) {

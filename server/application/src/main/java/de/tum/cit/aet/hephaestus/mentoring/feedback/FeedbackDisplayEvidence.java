@@ -9,10 +9,4 @@ public final class FeedbackDisplayEvidence {
             "NOT COALESCE(jsonb_exists(f.composition -> '" + OMITTED + "', CAST(b.ordinal AS text)), false)";
 
     private FeedbackDisplayEvidence() {}
-
-    public static boolean excludes(Feedback feedback, int ordinal) {
-        String key = Integer.toString(ordinal);
-        for (var omitted : feedback.getComposition().path(OMITTED)) if (key.equals(omitted.asString())) return true;
-        return false;
-    }
 }

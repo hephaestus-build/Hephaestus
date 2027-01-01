@@ -113,6 +113,9 @@ class DeliveredFeedbackIntegrationTest extends AbstractCheckAdmissionIntegration
         page(root, token).jsonPath("$[0].id").isEqualTo(finding.getId().toString())
                 .jsonPath("$[0].body").isEqualTo(words)
                 .jsonPath("$[0].evidence[0].checkId").isEqualTo(check.toString());
+        card(root, token, finding.getId()).expectStatus().isOk()
+                .expectBody().jsonPath("$.copyState").isEqualTo("NONE");
+        card(root, token, UUID.randomUUID()).expectStatus().isNotFound();
         http.put().uri(root + "/" + finding.getId() + "/response")
                 .headers(h -> h.setBearerAuth(token))
                 .bodyValue(Map.of("resolution", "DISAGREE"))
@@ -120,9 +123,16 @@ class DeliveredFeedbackIntegrationTest extends AbstractCheckAdmissionIntegration
         page(root, token).jsonPath("$[0].response.resolution").isEqualTo("DISAGREE");
         entries.removeAll();
         page(root, token).jsonPath("$").isEmpty();
+        card(root, token, finding.getId()).expectStatus().isNotFound();
         http.get().uri(root + "/" + finding.getId() + "/response")
                 .headers(h -> h.setBearerAuth(token))
                 .exchange().expectStatus().isNotFound();
+    }
+
+    private WebTestClient.ResponseSpec card(String root, String token, UUID id) {
+        return http.get().uri(root + "/" + id + "/card")
+                .headers(h -> h.setBearerAuth(token))
+                .exchange();
     }
 
     private WebTestClient.BodyContentSpec page(String root, String token) {

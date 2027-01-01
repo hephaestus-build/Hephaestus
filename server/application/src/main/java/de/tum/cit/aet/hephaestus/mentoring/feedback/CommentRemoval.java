@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.mentoring.feedback;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendState;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.dto.FeedbackCardCopyState;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -14,7 +13,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -96,28 +94,6 @@ public class CommentRemoval {
                 && children.stream().allMatch(copy -> copy.getState() == FeedbackCopyState.WITHHELD)) {
             policy.withhold(row, FeedbackStopReason.REACTED_DISAGREE);
         }
-    }
-
-    /**
-     * What the person's removal left on the work. {@code null} without one, when nothing reached the work, or when
-     * another comment of the same feedback stays there.
-     */
-    static @Nullable FeedbackCardCopyState state(List<FeedbackCopy> own) {
-        var asked = own.stream()
-                .filter(copy -> copy.getRemovalAskedAt() != null
-                        && (copy.located() || FeedbackCardFacts.REACHED_WORK.contains(copy.getState())))
-                .toList();
-        if (asked.isEmpty()) return null;
-        if (asked.stream()
-                .anyMatch(copy -> !copy.deletedOnWork()
-                        && (copy.getState() != FeedbackCopyState.RETRACTED || copy.restoreUnconfirmed())))
-            return FeedbackCardCopyState.REMOVAL_ASKED;
-        return own.stream()
-                        .anyMatch(copy -> copy.getRemovalAskedAt() == null
-                                && !copy.deletedOnWork()
-                                && copy.getState() == FeedbackCopyState.POSTED)
-                ? null
-                : FeedbackCardCopyState.REMOVED;
     }
 
     private static boolean has(List<FeedbackCopy> children, Collection<UUID> asked, Set<FeedbackCopyState> states) {
