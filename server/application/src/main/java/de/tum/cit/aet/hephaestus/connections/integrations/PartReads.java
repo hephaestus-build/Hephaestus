@@ -99,9 +99,14 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
         return shared;
     }
 
-    /** The caller has matched the item and version. Check the destination and the exact projection again. */
+    /** The caller has matched the item and connection. Check the destination and the exact projection again. */
     public boolean visibleToItemReaders(Address destination, Address target, String projection) {
         if (accountId() != 0 || !purpose.equals("SHARED") || !declared(destination) || !declared(target)) return false;
+        var kind = kinds.get(target.kind());
+        if (kind == null
+                || destination.version().isEmpty()
+                || (!destination.version().equals(target.version())
+                        && !kind.independentVersions().contains(target.part()))) return false;
         var fields = Set.copyOf(List.of(destination.part(), target.part()));
         return reads.read(
                 new Request(purpose, fields),
@@ -157,9 +162,16 @@ public final class PartReads<A extends AccessParameters> implements ItemParts.Au
         if (kind == null) return Optional.empty();
         var parts = new HashMap<String, String>();
         kind.parts().forEach((part, description) -> {
+            boolean independent = kind.independentVersions().contains(part)
+                    || kind.independentVersions().contains(address.part());
             var root = part.equals(address.part())
                     ? address
-                    : new Address(address.kind(), address.item(), part, Optional.empty(), address.version());
+                    : new Address(
+                            address.kind(),
+                            address.item(),
+                            part,
+                            Optional.empty(),
+                            independent ? Optional.empty() : address.version());
             if (visibility(root).isPresent()) parts.put(part, description);
         });
         if (parts.isEmpty() || !before.equals(visibility(address))) return Optional.empty();
