@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.mentoring.together;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Effect;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Finding;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Route;
-import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts;
+import de.tum.cit.aet.hephaestus.connections.integrations.ItemParts.Address;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -34,7 +34,7 @@ public class SessionDeliveries {
             @Nullable String message,
             @Nullable String parent,
             @Nullable String thread,
-            @Nullable ItemParts.Address messageAddress,
+            @Nullable Address messageAddress,
             List<Finding> findings) {
         static Input of(Route route) {
             var event = route.source().event();
