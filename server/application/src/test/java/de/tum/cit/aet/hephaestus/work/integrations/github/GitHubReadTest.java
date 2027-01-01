@@ -170,7 +170,7 @@ class GitHubReadTest extends BaseUnitTest {
                 .containsExactly(pinned);
         assertThat(provider.open(access, pinned)).isEqualTo(ItemParts.Gap.UNAVAILABLE);
         when(transport.read(GitHubRequests.MESSAGES, issue))
-                .thenReturn(List.of(new Message(9, new Author(42), null, null, null)));
+                .thenReturn(List.of(new Message(9, new Author(42), null, null, null, null)));
         var partial = (ItemParts.Content) provider.open(access, discussion);
         assertThat(partial.gap()).contains(ItemParts.Gap.INCOMPLETE);
         assertThat(partial.value().parts()).extracting(part -> part.place()).contains("review:5:body");
