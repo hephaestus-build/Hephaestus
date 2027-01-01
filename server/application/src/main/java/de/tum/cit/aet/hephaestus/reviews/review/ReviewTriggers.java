@@ -45,7 +45,8 @@ public class ReviewTriggers {
     }
 
     public boolean enabled(Observed source, ItemKind kind) {
-        return event(source, kind).isPresent()
+        return !source.event().state().equals("draft")
+                && event(source, kind).isPresent()
                 && workspaces
                         .findById(source.cause().receiver().workspaceId())
                         .filter(w -> w.active()

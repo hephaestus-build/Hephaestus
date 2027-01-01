@@ -4,6 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.actions.action.IntegrationActions;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionClients;
 import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationEvents;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionHandler.Location;
+import de.tum.cit.aet.hephaestus.connections.integrations.ActionInput;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Effect;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Facts;
 import de.tum.cit.aet.hephaestus.connections.integrations.EventRouter.Route;
@@ -87,7 +89,9 @@ class IntegrationRouting implements IntegrationEvents.Routing {
                 reviews.enabled(source, kind.orElseThrow()),
                 fact.thread().isPresent(),
                 own,
-                false,
+                fact.message().isPresent()
+                        && fact.thread().isPresent()
+                        && actions.reaction(identity).isPresent(),
                 account,
                 findings,
                 moments.matching(source, item));
@@ -144,6 +148,30 @@ class IntegrationRouting implements IntegrationEvents.Routing {
                         what,
                         touches,
                         route.effect() == Effect.NOTE ? Stops.NEVER : Stops.ONCE);
+                if (route.acknowledge())
+                    actions.reaction(principal).ifPresent(name -> {
+                        var address = new ActionInput.Address(Long.toString(item), event.thread());
+                        var location = new Location(
+                                event.message().orElseThrow(), event.thread().orElseThrow());
+                        var decision = new IntegrationActions.Source(
+                                principal,
+                                cause,
+                                QuestionActions.AUTHORITY,
+                                wake.id().toString(),
+                                address.item(),
+                                address.thread(),
+                                current.orElseThrow(),
+                                name,
+                                "eyes:" + wake.id(),
+                                false,
+                                List.of(Set.of()));
+                        actions.acknowledge(
+                                decision,
+                                new ActionInput.React(address, location, "eyes"),
+                                null,
+                                null,
+                                cause.at().plus(java.time.Duration.ofMinutes(30)));
+                    });
             }
         }
     }

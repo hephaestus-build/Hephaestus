@@ -141,6 +141,15 @@ public class IntegrationActions implements ActionAdapter {
                 .toList();
     }
 
+    /** The executor also checks live server support before it sends. No network read under the event lock. */
+    public Optional<String> reaction(Principal owner) {
+        if (!permissions.enabled(owner).contains(Operation.REACT)) return Optional.empty();
+        return provider(owner).actions().stream()
+                .filter(act -> act.operation() == Operation.REACT && !act.undo().isEmpty())
+                .map(act -> act.binding().name())
+                .findFirst();
+    }
+
     public boolean installed(String provider) {
         return providers.stream().anyMatch(p -> p.provider().equals(provider));
     }
