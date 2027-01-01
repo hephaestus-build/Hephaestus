@@ -29,6 +29,26 @@ export const Default = meta.story({
 	},
 });
 
+/** A direct share lets the reader open the document without disclosing its collection. */
+export const DirectShare = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			documents: documents.map((document) => ({
+				...document,
+				collectionId: undefined,
+				reference: { ...document.reference, place: undefined },
+			})),
+			...paging,
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Crossing the river")).toBeVisible();
+		await expect(canvas.queryByText("Field notes")).toBeNull();
+		await expect(canvas.queryByText("Handbook")).toBeNull();
+	},
+});
+
 /** More documents wait for a press. */
 export const MoreDocuments = meta.story({
 	args: { state: { status: "ready", documents, ...paging, hasMore: true } },
