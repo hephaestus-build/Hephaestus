@@ -37,7 +37,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.DuePublications;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.SessionStores;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.evidence.ItemsErased;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
@@ -46,7 +46,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumen
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.work.spi.ItemErasure.Reason;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -101,9 +100,6 @@ class SessionCopiesErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private OutlineDocumentRepository mirror;
-
-    @Autowired
-    private ItemIndexService items;
 
     @Autowired
     private RestoredCollectionErasures collections;
@@ -177,9 +173,9 @@ class SessionCopiesErasureIntegrationTest extends BaseIntegrationTest {
 
     private void eraseTheReviewedWork() {
         var item = scenario.item();
-        var source = List.of(Objects.requireNonNull(item.getSourceId()));
-        transactions.executeWithoutResult(status ->
-                modules.forEach(module -> module.erase(workspace, item.getKind(), source, Reason.REMOVED_HERE)));
+        var ids = List.of(Objects.requireNonNull(item.getId()));
+        transactions.executeWithoutResult(
+                status -> modules.forEach(module -> module.erase(workspace, item.getKind(), ids, Reason.REMOVED_HERE)));
     }
 
     /** The colleague is not the person whom the check is about. Their session read it as well. */
@@ -402,11 +398,10 @@ class SessionCopiesErasureIntegrationTest extends BaseIntegrationTest {
 
     /** The sync gives a document its item before a session can read it. */
     private OutlineDocument stored(OutlineDocument document) {
-        items.importRoot(
-                new ItemRegistration(
-                        workspace, DocumentEvents.DOCUMENT, Objects.requireNonNull(document.getId()), null),
-                document.getConnectionId());
-        return document;
+        document.setItemId(WorkFixtures.supply(
+                        workspace, document.getConnectionId(), DocumentEvents.DOCUMENT, document.getDocumentId(), null)
+                .itemId());
+        return mirror.saveAndFlush(document);
     }
 
     private void removeCollection(Connection outline, OutlineDocument document) {

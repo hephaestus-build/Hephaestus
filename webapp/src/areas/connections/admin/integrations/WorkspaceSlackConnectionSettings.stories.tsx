@@ -41,7 +41,13 @@ const removed = {
 
 const connected = {
 	state: "connected",
-	scopeCheck: { status: "ready", accepted: true, missingScopes: [] },
+	scopeCheck: {
+		status: "ready",
+		accepted: true,
+		missingScopes: [],
+		pending: false,
+		onRetry: onRetryScopes,
+	},
 	onReconnect,
 	reconnectPending: false,
 	disconnectTarget: target,
@@ -71,6 +77,27 @@ export const Default = meta.story({
 		await userEvent.click(within(dialog).getByRole("button", { name: "Disconnect Slack" }));
 		await expect(onDisconnect).toHaveBeenCalledOnce();
 		await expectDismissed("alertdialog");
+	},
+});
+
+export const CheckConnection = meta.story({
+	args: connected,
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByText(/The connection check sends no messages/u)).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Check connection" }));
+		await expect(onRetryScopes).toHaveBeenCalledOnce();
+		await expect(onReconnect).not.toHaveBeenCalled();
+		await expect(onDisconnect).not.toHaveBeenCalled();
+	},
+});
+
+export const CheckingAgain = meta.story({
+	args: { ...connected, scopeCheck: { ...connected.scopeCheck, pending: true } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Checking…" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
 	},
 });
 
@@ -297,7 +324,7 @@ export const CredentialRefused = meta.story({
 
 /** Slack refuses the token in this check, before the server names it as a problem of the connection. */
 export const CheckRefusesToken = meta.story({
-	args: { ...connected, scopeCheck: { status: "ready", accepted: false, missingScopes: [] } },
+	args: { ...connected, scopeCheck: { ...connected.scopeCheck, accepted: false } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Token not confirmed")).toBeVisible();
 		await expect(canvas.queryByText("Connected")).not.toBeInTheDocument();
@@ -311,7 +338,7 @@ export const CheckRefusesToken = meta.story({
 export const MissingScopes = meta.story({
 	args: {
 		...connected,
-		scopeCheck: { status: "ready", accepted: true, missingScopes: ["reactions:write"] },
+		scopeCheck: { ...connected.scopeCheck, missingScopes: ["reactions:write"] },
 	},
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByText("Permissions missing")).toBeVisible();
@@ -335,7 +362,7 @@ export const CheckingPermissions = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Checking permissions")).toBeVisible();
 		await expect(canvas.queryByText("Connected")).not.toBeInTheDocument();
-		await expect(canvas.queryByText(/can post in Slack/u)).not.toBeInTheDocument();
+		await expect(canvas.queryByText(/Slack confirmed/u)).not.toBeInTheDocument();
 	},
 });
 
@@ -348,7 +375,7 @@ export const PermissionCheckFailed = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByText("Permissions unknown")).toBeVisible();
 		await expect(canvas.queryByText("Connected")).not.toBeInTheDocument();
-		await userEvent.click(canvas.getByRole("button", { name: "Check again" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Check connection" }));
 		await expect(onRetryScopes).toHaveBeenCalledOnce();
 	},
 });
@@ -362,7 +389,7 @@ export const PermissionCheckFailedNarrow = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	parameters: { layout: "padded", chromatic: { viewports: [320] } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: "Check again" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Check connection" })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Disconnect Slack…" })).toBeVisible();
 		await expectNoOverflowingElement();
 	},

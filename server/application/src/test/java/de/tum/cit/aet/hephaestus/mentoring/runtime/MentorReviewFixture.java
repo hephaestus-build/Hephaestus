@@ -10,7 +10,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.ai.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
+import de.tum.cit.aet.hephaestus.testconfig.WorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -51,11 +53,14 @@ record MentorReviewFixture(JdbcTemplate owner, long account, long workspace) {
 
     /** A review of the workspace with no job, for a row that only has to name one. */
     static UUID reviewRow(JdbcTemplate owner, long workspace) {
-        Long item = owner.queryForObject(
-                """
-                INSERT INTO item(workspace_id, kind, source_id, created_at) VALUES (?, 'test.item', ?, now())
-                RETURNING id
-                """, Long.class, workspace, ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
+        var kind = new ItemKind(ItemKind.GITHUB_PULL_REQUEST);
+        long item = WorkFixtures.supply(
+                        workspace,
+                        WorkFixtures.active(workspace, kind),
+                        kind,
+                        Long.toString(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)),
+                        null)
+                .itemId();
         UUID review = UUID.randomUUID();
         owner.update("""
                 INSERT INTO review(id, workspace_id, item_id,item_kind, kind, item_version, origin, ordered_at, version_kind, audience)
@@ -80,16 +85,19 @@ record MentorReviewFixture(JdbcTemplate owner, long account, long workspace) {
     }
 
     private Sealed review(String producer, String status, @Nullable String stopReason) {
-        Long item = owner.queryForObject(
-                """
-                INSERT INTO item(workspace_id, kind, source_id, created_at) VALUES (?, 'scm.pull_request', ?, now())
-                RETURNING id
-                """, Long.class, workspace, ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
+        var kind = new ItemKind(ItemKind.GITHUB_PULL_REQUEST);
+        long item = WorkFixtures.supply(
+                        workspace,
+                        WorkFixtures.active(workspace, kind),
+                        kind,
+                        Long.toString(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)),
+                        null)
+                .itemId();
         UUID review = UUID.randomUUID();
         owner.update("""
                 INSERT INTO review(id, workspace_id, item_id, item_kind, kind, item_version, origin, ordered_at, feedback_producer,
                     version_kind, audience, status, completed_at, stop_reason)
-                VALUES (?, ?, ?, 'scm.pull_request', 'ITEM', 'v1', 'REQUEST', now(), ?, 'ITEM_REVISION', 'PERSONAL', ?,
+                VALUES (?, ?, ?, 'github.pull_request', 'ITEM', 'v1', 'REQUEST', now(), ?, 'ITEM_REVISION', 'PERSONAL', ?,
                     CASE WHEN ? IN ('QUEUED', 'RUNNING') THEN NULL ELSE now() END, ?)
                 """, review, workspace, item, producer, status, status, stopReason);
         return new Sealed(review, job(review, DIGEST));

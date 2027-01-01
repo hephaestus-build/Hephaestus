@@ -30,7 +30,12 @@ const SlackIcon = toolSource("SLACK").mark;
 const SLACK_HEADING_ID = "slack-connection-heading";
 
 /** What Slack said about the token and the scopes it holds; only a reconnect grants a missing one. */
-type SlackScopeCheck = PanelState<{ accepted: boolean; missingScopes: readonly string[] }>;
+type SlackScopeCheck = PanelState<{
+	accepted: boolean;
+	missingScopes: readonly string[];
+	onRetry: () => void;
+	pending: boolean;
+}>;
 
 export type WorkspaceSlackConnectionSettingsProps =
 	/** This instance has not enabled Slack, so the card offers no connect action. */
@@ -251,7 +256,7 @@ const TOKEN_DESCRIPTION = {
 	"check-failed":
 		"Hephaestus could not ask Slack which permissions this token holds. Check again, or reconnect Slack if it keeps failing.",
 	checking: "Hephaestus is asking Slack which permissions this token holds.",
-	connected: "Hephaestus is installed and can post in Slack.",
+	connected: "Slack confirmed the app’s permissions. The connection check sends no messages.",
 } as const satisfies Record<Exclude<TokenStatus, "scopes-missing">, string>;
 
 function MissingScopes({ scopes }: { scopes: readonly string[] }) {
@@ -303,9 +308,14 @@ function SlackConnected({
 			</CardContent>
 
 			<CardFooter className="flex-wrap justify-end gap-2">
-				{scopeCheck.status === "error" && status === "check-failed" && (
-					<Button pending={scopeCheck.pending} variant="outline" onClick={scopeCheck.onRetry}>
-						{scopeCheck.pending ? "Checking…" : "Check again"}
+				{scopeCheck.status !== "loading" && status !== "unreadable" && (
+					<Button
+						pending={scopeCheck.pending}
+						variant="outline"
+						disabled={reconnectPending || disconnectPending}
+						onClick={scopeCheck.onRetry}
+					>
+						{scopeCheck.pending ? "Checking…" : "Check connection"}
 					</Button>
 				)}
 				<Button

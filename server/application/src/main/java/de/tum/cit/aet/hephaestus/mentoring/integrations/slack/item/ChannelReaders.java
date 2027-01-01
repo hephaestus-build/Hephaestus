@@ -50,7 +50,7 @@ public interface ChannelReaders {
         Map<Long, Checked> recheck();
     }
 
-    /** Recheck a single admitted page without retaining the provider response. */
+    /** The keys identify exact matches, including plain messages without reactions or files. */
     Map<String, SlackMessageDetails> confirm(MessageTeam team, String channel, ThreadDiscussion.Discussion discussion);
 
     interface Proof {

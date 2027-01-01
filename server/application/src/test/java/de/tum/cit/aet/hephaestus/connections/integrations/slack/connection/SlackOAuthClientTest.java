@@ -184,6 +184,21 @@ class SlackOAuthClientTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldRejectTheScopesOfAnotherTeam() {
+        slackMock.enqueue(new MockResponse.Builder()
+                .code(200)
+                .addHeader("Content-Type", "application/json")
+                .addHeader("X-OAuth-Scopes", "chat:write")
+                .body("{\"ok\":true,\"team_id\":\"T2\",\"user_id\":\"U1\"}")
+                .build());
+
+        assertThatThrownBy(() -> client.grantedScopes("T1", "xoxb-other"))
+                .isInstanceOf(SlackOAuthException.class)
+                .hasMessage("token_of_another_team");
+        assertThat(slackMock.getRequestCount()).isOne();
+    }
+
+    @Test
     void shouldRefuseToNameTheGrantedScopesWhenSlackSendsNoScopeHeader() {
         slackMock.enqueue(new MockResponse.Builder()
                 .code(200)
@@ -321,7 +336,7 @@ class SlackOAuthClientTest extends BaseUnitTest {
                 .code(200)
                 .addHeader("Content-Type", "application/json")
                 .addHeader("X-OAuth-Scopes", "chat:write")
-                .body("{\"ok\":true}")
+                .body("{\"ok\":true,\"team_id\":\"T2\",\"user_id\":\"U1\"}")
                 .build());
 
         for (int attempt = 0; attempt < 2; attempt++)
