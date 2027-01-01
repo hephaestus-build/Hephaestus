@@ -118,10 +118,6 @@ class OutlineMembershipIntegrationTest extends AbstractWorkspaceIntegrationTest 
     void setUp() {
         workspace = createWorkspace(
                 "outline-people", "Outline people", "outline-people", AccountType.ORG, persistUser("outline-owner"));
-        OrganizationJobs.workspace(workspace.getId()).run(this::registerMembersAndDocument);
-    }
-
-    private void registerMembersAndDocument() {
         reader = member("outline-reader");
         peer = member("outline-peer");
         stranger = member("outline-stranger");
@@ -129,10 +125,11 @@ class OutlineMembershipIntegrationTest extends AbstractWorkspaceIntegrationTest 
         var document = OutlineTestFixtures.listed(
                 beans, connection, accountId(reader), OutlineTestFixtures.document(documents, connection));
         listedDocument = OutlineDocumentSnapshot.of(document);
-        collection = collections
-                .findByWorkspaceIdAndConnectionIdAndCollectionId(
-                        workspace.getId(), connection.getId(), document.getCollectionId())
-                .orElseThrow();
+        collection = OrganizationJobs.workspace(workspace.getId())
+                .call(() -> collections
+                        .findByWorkspaceIdAndConnectionIdAndCollectionId(
+                                workspace.getId(), connection.getId(), document.getCollectionId())
+                        .orElseThrow());
         readerSubject = identities.findActiveByAccountId(accountId(reader)).stream()
                 .filter(link -> team().equals(link.getProviderTeamId()))
                 .map(Identity::getProviderUserKey)
