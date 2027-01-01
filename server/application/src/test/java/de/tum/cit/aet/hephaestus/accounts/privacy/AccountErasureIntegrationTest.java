@@ -84,6 +84,7 @@ import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckMarkRepository;
 import de.tum.cit.aet.hephaestus.reviews.check.CheckRepository;
 import de.tum.cit.aet.hephaestus.reviews.model.CheckMark;
+import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPeopleFixtures;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -342,17 +343,19 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         var kept = modelFixtures.work(workspace, "kept", "github.pull_request", 72L);
         String withdrawnWords = "Feedback withdrawn before erasure.";
         String keptWords = "Unrelated feedback for the same recipient.";
-        var affectedCheck = modelFixtures.check(affected, developer, "Affected check");
+        var affectedCheck = modelFixtures.checkWithProblem(affected, developer, "Affected check", "Affected problem");
         modelFixtures.copied(
                 affectedCheck, new PersonCopyIdentity("GITLAB", Objects.requireNonNull(provider.getId()), "42", null));
         var withdrawn = modelFixtures.feedback(
                 affectedCheck, FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, withdrawnWords);
-        modelFixtures.feedback(
-                modelFixtures.check(kept, developer, "Unrelated check"),
-                FeedbackDestination.PRACTICE_PAGE,
-                FeedbackState.DELIVERED,
-                keptWords);
-        assertThat(freshAccountExport(developer)).contains(withdrawnWords, keptWords);
+        var keptCheck = modelFixtures.checkWithProblem(kept, developer, "Unrelated check", "Unrelated problem");
+        modelFixtures.feedback(keptCheck, FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, keptWords);
+        String affectedReceipt = receipt(affectedCheck, developer);
+        String keptReceipt = receipt(keptCheck, developer);
+        // The account export has receipts of feedback, and never its words.
+        assertThat(freshAccountExport(developer))
+                .contains(affectedReceipt, keptReceipt)
+                .doesNotContain(withdrawnWords, keptWords);
 
         fixtureRows.update("""
                 INSERT INTO feedback_decision(id,workspace_id,feedback_id,action,actor_account_id,note)
@@ -373,17 +376,40 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         var paused = pauseAfterStore(requestId, previousStore);
         assertThat(PersonDataReceiptCounts.of(mapper, paused.getCompletedJson()))
                 .doesNotContainKey("feedback");
-        assertThat(freshAccountExport(developer))
-                .contains(keptWords, withdrawn.getId().toString())
-                .doesNotContain(withdrawnWords);
+        assertThat(freshAccountExport(developer)).contains(keptReceipt).doesNotContain(withdrawnWords, keptWords);
 
         personData.run(requestId);
         assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(feedbackRepository.findByIdAndWorkspaceId(withdrawn.getId(), withdrawn.getWorkspaceId()))
                 .isEmpty();
         assertThat(freshAccountExport(developer))
-                .contains(keptWords)
-                .doesNotContain(withdrawnWords, withdrawn.getId().toString());
+                .contains(keptReceipt)
+                .doesNotContain(withdrawnWords, keptWords, affectedReceipt);
+    }
+
+    /** Stores that the finding of the check reached the person in private, and returns the id that the export gives. */
+    private String receipt(ReviewCheck check, long account) {
+        String source =
+                " FROM finding f JOIN review_check c ON c.id=f.check_id AND c.workspace_id=f.workspace_id WHERE c.id=?";
+        return OrganizationJobs.workspace(check.getWorkspaceId()).call(() -> {
+            fixtureRows.update(
+                    "INSERT INTO item_news_head(item_id,workspace_id,n,revision) VALUES (?,?,1,'A') ON CONFLICT DO NOTHING",
+                    check.getItemId(),
+                    check.getWorkspaceId());
+            fixtureRows.update("""
+                    INSERT INTO feedback_plan_problem(item_id,workspace_id,problem_id,state,version,revision,personal,
+                        serious,places,names)
+                    SELECT c.item_id,c.workspace_id,f.problem_id,'OPEN',1,'A',true,false,'{}','{}'
+                    """ + source, check.getId());
+            fixtureRows.update("""
+                    INSERT INTO feedback_plan(item_id,workspace_id,problem_id,finding_id,person,account_id,place,state,
+                        receipt,delivered_at,owes,took_back,unsure,elsewhere)
+                    SELECT c.item_id,c.workspace_id,f.problem_id,f.id,CAST(? AS text),?,'PRIVATE','SAID','receipt',now(),
+                        false,false,false,false
+                    """ + source, Long.toString(account), account, check.getId());
+            return Objects.requireNonNull(
+                    fixtureRows.queryForObject("SELECT f.id::text" + source, String.class, check.getId()));
+        });
     }
 
     private PersonDataRequest pauseAfterStore(UUID requestId, String store) {
@@ -1843,6 +1869,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
 
     private long authoredVersion(Workspace workspace, String slug, long accountId) {
         var kind = new ItemKind("github.pull_request");
+        WorkFixtures.active(workspace.getId(), kind);
         var definition = DefinitionTestFixtures.withCommentAtPlace(
                 DefinitionTestFixtures.withReviewOn(
                         DefinitionTestFixtures.definition(kind, slug, "Check the authored practice.", null),
@@ -2532,7 +2559,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                     .createdAt(Instant.now())
                     .build());
         }
-        var allStores = new PersonErasureAllStoresFixture(jdbc);
+        var allStores = new PersonErasureAllStoresFixture(fixtureRows);
         allStoresFixture = allStores;
         var firstDerived = targetDerived.getFirst();
         long firstWorkspace = firstDerived.workspaceId();
@@ -2625,7 +2652,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 outlineSubject,
                 outlineIdentity,
                 999000L);
-        var otherSourceRows = new PersonErasureAllStoresFixture(jdbc, 995100L);
+        var otherSourceRows = new PersonErasureAllStoresFixture(fixtureRows, 995100L);
         otherSourceRows.seedFigmaReader(figmaFile, link(otherAccount, figma, "figma-84", null), "figma-84");
         otherSourceRows.seedGitLab(
                 other.getId(), Objects.requireNonNull(scm.getId()), 997400L, firstWorkspace, groupConnection);
@@ -3228,7 +3255,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         long administratorId = Objects.requireNonNull(administrator.getId());
         var preview = personData.preview(
                 administratorId, null, List.of(new PersonIdentity(Objects.requireNonNull(scm.getId()), "42", null)));
-        administrator.setAppRole(Account.AppRole.USER);
+        administrator.setOrganizationAdmin(false);
         accounts.saveAndFlush(administrator);
         assertThatThrownBy(() -> personData.requestErasure(preview.request().getId(), administratorId, true, false))
                 .isInstanceOf(ResponseStatusException.class)

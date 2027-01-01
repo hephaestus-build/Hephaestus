@@ -433,16 +433,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     /** A disconnect, a channel erasure and each other source withdrawal delete feedback through its checks. */
     @Test
     void shouldKeepThePlaceWhenASourceErasureDeletesTheFeedback() {
-        UUID feedback = deliveredLongAgo(QUOTED);
-        commented(feedback, COMMENT);
-        fixtureRows.update(
-                "INSERT INTO text_source(id,workspace_id,feedback_id,check_id,person_account_id,ordinal)"
-                        + " VALUES(?,?,?,?,?,0)",
-                UUID.randomUUID(),
-                check.getWorkspaceId(),
-                feedback,
-                check.getId(),
-                developer);
+        commented(deliveredLongAgo(QUOTED), COMMENT);
 
         OrganizationJobs.workspace(check.getWorkspaceId())
                 .run(() -> transactions.executeWithoutResult(status -> lineages.eraseBasedOn(
@@ -546,7 +537,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
         return asPerson(person, () -> PersonDataBundles.records(store(), store().select(person), person));
     }
 
-    /** From here the feedback is for a member whom only a sync knows. */
+    /** From here the check and the feedback are about a member whom only a sync knows. */
     private PersonIdentity developerIsUnclaimed() {
         var identity = new PersonIdentity(Objects.requireNonNull(provider.getId()), "5151", null);
         developer = people.ensureHuman(identity, "Unclaimed developer").requireAccountId();
@@ -554,6 +545,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
                 "INSERT INTO membership(workspace_id,account_id,role) VALUES (?,?,'MEMBER')",
                 check.getWorkspaceId(),
                 developer);
+        owner.update("UPDATE review_check SET about_account_id=? WHERE id=?", developer, check.getId());
         return identity;
     }
 
@@ -608,7 +600,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
         return Instant.now().minus(properties.feedbackRetention());
     }
 
-    /** Feedback for the check's developer past the retention, whose review item names these people. */
+    /** Feedback that cites the check, for its developer and past the retention. Its review item names these people. */
     private UUID deliveredLongAgo(String... quoted) {
         UUID id = UUID.randomUUID();
         var delivered = Timestamp.from(cutoff().minus(Duration.ofDays(1)));
@@ -625,6 +617,14 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
                 developer,
                 delivered,
                 delivered);
+        fixtureRows.update(
+                "INSERT INTO text_source(id,workspace_id,feedback_id,check_id,person_account_id,ordinal)"
+                        + " VALUES(?,?,?,?,?,0)",
+                UUID.randomUUID(),
+                check.getWorkspaceId(),
+                id,
+                check.getId(),
+                developer);
         for (String subject : quoted)
             fixtureRows.update(
                     "INSERT INTO review_item_copied_identity(workspace_id,review_id,practice_id,item_id,provider_type,server_id,subject)"

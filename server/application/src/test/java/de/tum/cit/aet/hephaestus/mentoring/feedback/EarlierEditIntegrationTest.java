@@ -211,11 +211,12 @@ class EarlierEditIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest
     /** What the developer's erasure asks an administrator to remove from the work. */
     private List<String> commentsToRemove() {
         var developer = new PersonScope(developerId, List.of(), List.of());
-        var store = personData.contributors().stream()
+        var store = personDataSteps.of(personData).stream()
                 .filter(contributor -> contributor.store().equals("feedback_copy"))
                 .findFirst()
                 .orElseThrow();
-        return store.externalDeliveries(store.select(developer)).stream()
+        var selected = store.select(developer);
+        return personDataSteps.asStepOf(developer, () -> store.externalDeliveries(selected)).stream()
                 .map(ExternalDelivery::locator)
                 .toList();
     }

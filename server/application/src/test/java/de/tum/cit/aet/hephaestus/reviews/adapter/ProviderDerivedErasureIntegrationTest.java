@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitL
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentoring.together.PlannedWords;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.ReviewCheck;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -100,27 +101,29 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
         scenario = data.scenario(PULL_REQUEST, DefinitionTestFixtures.definition());
         long ws = scenario.workspace().getId();
         outline = OutlineTestFixtures.connection(connections, scenario.workspace());
-        slack = ended(ConnectionFixtures.slack(ws, new SlackConfig("T99", "Notes", null)));
-        github = ended(new Connection(ws, IntegrationKind.GITHUB, new GitHubAppConfig(null, null)));
+        slack = active(ConnectionFixtures.slack(ws, new SlackConfig("T99", "Notes", null)));
+        github = active(new Connection(ws, IntegrationKind.GITHUB, new GitHubAppConfig(null, null)));
         derived = Map.of(
                 PULL_REQUEST, derive(data.onOtherWork(scenario, PULL_REQUEST, aSource(), github.getId())),
                 DOCUMENT, derive(data.onOtherWork(scenario, DOCUMENT, aSource(), outline.getId())),
                 THREAD, derive(data.onOtherWork(scenario, THREAD, aSource(), slack.getId())));
+        slack = ended(slack);
+        github = ended(github);
     }
 
     @ParameterizedTest
     @CsvSource({
-        "GITHUB, scm.pull_request",
-        "GITLAB, scm.pull_request",
+        "GITHUB, github.pull_request",
+        "GITLAB, gitlab.merge_request",
         "OUTLINE, outline.document",
         "SLACK, slack.thread"
     })
     void shouldEraseOnlyTheRowsOfTheWorkThatTheEndedConnectionBrought(IntegrationKind ended, String erased) {
         if (ended.equals(IntegrationKind.GITLAB)) {
-            var gitlab = ended(new Connection(
+            var gitlab = active(new Connection(
                     scenario.workspace().getId(), ended, new GitLabConfig("https://git.example.test", 42L, null)));
-            var target = derive(data.onOtherWork(scenario, PULL_REQUEST, aSource(), gitlab.getId()));
-            disconnect(gitlab);
+            var target = derive(data.onOtherWork(scenario, new ItemKind(erased), aSource(), gitlab.getId()));
+            disconnect(ended(gitlab));
             assertThat(exists("review_check", target.check())).isFalse();
             assertThat(exists("feedback", target.feedback())).isFalse();
         } else
@@ -195,9 +198,11 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
         long ws = scenario.workspace().getId();
         switch (end) {
             case DOCUMENT_DELETED_IN_OUTLINE ->
-                transactions.executeWithoutResult(status -> erasure.deletedInOutline(ws, source));
+                OrganizationJobs.workspace(ws)
+                        .run(() -> transactions.executeWithoutResult(status -> erasure.deletedInOutline(ws, source)));
             case COLLECTION_REMOVED ->
-                assertThat(collections.eraseAgain(ws, connection.getId(), document.getCollectionId()))
+                assertThat(OrganizationJobs.workspace(ws)
+                                .call(() -> collections.eraseAgain(ws, connection.getId(), document.getCollectionId())))
                         .isTrue();
             case CHANNEL_ERASED -> eraseThreads(ws, List.of(source), ItemErasure.Reason.REMOVED_HERE);
             case THREAD_TOO_OLD -> eraseThreads(ws, List.of(source), ItemErasure.Reason.TOO_OLD);
@@ -223,7 +228,9 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
         Derived ended = derive(data.onOtherWork(scenario, DOCUMENT, source, connection.getId()));
         Derived kept = derive(data.onOtherWork(scenario, THREAD, source));
 
-        assertThat(collections.eraseAgain(scenario.workspace().getId(), connection.getId(), document.getCollectionId()))
+        long ws = scenario.workspace().getId();
+        assertThat(OrganizationJobs.workspace(ws)
+                        .call(() -> collections.eraseAgain(ws, connection.getId(), document.getCollectionId())))
                 .isTrue();
 
         assertThat(exists("review_check", ended.check())).isFalse();
@@ -234,8 +241,9 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
 
     private void eraseThreads(long ws, List<Long> sources, ItemErasure.Reason reason) {
         for (int call = 0; call < 2; call++)
-            transactions.executeWithoutResult(
-                    status -> modules.forEach(module -> module.erase(ws, THREAD, sources, reason)));
+            OrganizationJobs.workspace(ws)
+                    .run(() -> transactions.executeWithoutResult(
+                            status -> modules.forEach(module -> module.erase(ws, THREAD, sources, reason))));
     }
 
     @Test
@@ -301,15 +309,21 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
 
     /** Each erasure's production caller holds the workspace's context fence in its transaction. */
     private void underTheFence(long ws, Runnable erasure) {
-        transactions.executeWithoutResult(status -> {
-            context.exclude(List.of(ws));
-            erasure.run();
-        });
+        OrganizationJobs.workspace(ws)
+                .run(() -> transactions.executeWithoutResult(status -> {
+                    context.exclude(List.of(ws));
+                    erasure.run();
+                }));
     }
 
     private void disconnect(Connection connection) {
         long ws = scenario.workspace().getId();
         underTheFence(ws, () -> checks.erase(connection.toRef()));
+    }
+
+    private Connection active(Connection connection) {
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+        return connections.saveAndFlush(connection);
     }
 
     private Connection ended(Connection connection) {

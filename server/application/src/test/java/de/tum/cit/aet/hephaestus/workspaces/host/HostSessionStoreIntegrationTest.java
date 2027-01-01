@@ -26,7 +26,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -57,9 +56,6 @@ class HostSessionStoreIntegrationTest extends BaseIntegrationTest {
     @Autowired
     @FixtureSql.Rows
     private JdbcTemplate jdbc;
-
-    @Autowired
-    private TransactionTemplate transactions;
 
     private long student;
     private long classmate;
@@ -174,7 +170,7 @@ class HostSessionStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     private PersonDataContributor pairingStore() {
-        return pairingCatalog.contributors().stream()
+        return personDataSteps.of(pairingCatalog).stream()
                 .filter(store -> store.store().equals("host_pairing"))
                 .findFirst()
                 .orElseThrow();
@@ -182,7 +178,7 @@ class HostSessionStoreIntegrationTest extends BaseIntegrationTest {
 
     private PersonDataContributor store(String name) {
         return catalogs.stream()
-                .flatMap(catalog -> catalog.contributors().stream())
+                .flatMap(catalog -> personDataSteps.of(catalog).stream())
                 .filter(store -> store.store().equals(name))
                 .findFirst()
                 .orElseThrow();
@@ -193,7 +189,7 @@ class HostSessionStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     private long erase(PersonDataContributor store, PersonDataSelection selection, PersonScope scope) {
-        return Objects.requireNonNull(transactions.execute(status -> store.erase(selection, scope)));
+        return store.erase(selection, scope);
     }
 
     private static PersonScope scope(long account) {
