@@ -67,7 +67,7 @@ final class SubmittedBoard {
             remaining -= entry.text().length();
         }
         if (record.status().equals("partial")) result.put("gap", "incomplete");
-        var source = part.equals("record") ? CapturedWorkSource.ELEMENTS : CapturedBoardDescriptor.CONTENT.kind();
+        var source = part.equals("record") ? CapturedWorkSource.ELEMENTS : CapturedWorkSource.CONTENT;
         return new WorkTools.Answer(result, List.of(), source, Optional.of(manifest));
     }
 

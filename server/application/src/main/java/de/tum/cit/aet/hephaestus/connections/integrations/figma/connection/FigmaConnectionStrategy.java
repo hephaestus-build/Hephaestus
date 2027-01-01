@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceApps;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceApps.Registration;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStates;
+import de.tum.cit.aet.hephaestus.connections.integrations.figma.client.FigmaOAuth;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectFailure;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionTarget;

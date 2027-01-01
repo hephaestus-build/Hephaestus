@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.integrations.figma.webhook;
+package de.tum.cit.aet.hephaestus.connections.integrations.figma.client;
 
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.OAuthToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSetup.NewWebhook;
@@ -19,7 +19,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Component
 @ConditionalOnServerRole
-final class FigmaWebhookClient {
+public final class FigmaWebhookClient {
     private final WebClient api;
     private final JsonMapper json;
 
@@ -32,27 +32,27 @@ final class FigmaWebhookClient {
                 .build();
     }
 
-    record Context(String type, String id, String event) {
-        static Context of(String subscription) {
+    public record Context(String type, String id, String event) {
+        public static Context of(String subscription) {
             var fields = subscription.split("/", 3);
             String scope = FigmaCatalog.scope(fields[1]);
             return new Context(scope.startsWith("file:") ? "file" : "project", scope.split(":", 2)[1], fields[2]);
         }
 
-        boolean matches(JsonNode webhook) {
+        public boolean matches(JsonNode webhook) {
             return type.equalsIgnoreCase(webhook.path("context").asString(""))
                     && id.equals(webhook.path("context_id").asString(""))
                     && event.equals(webhook.path("event_type").asString(""));
         }
     }
 
-    static String id(JsonNode hook) {
+    public static String id(JsonNode hook) {
         var id = hook.path("id").asString("");
         if (!id.matches("[0-9]{1,30}")) throw new Failure(Reason.UNAVAILABLE);
         return id;
     }
 
-    JsonNode create(OAuthToken token, NewWebhook webhook) {
+    public JsonNode create(OAuthToken token, NewWebhook webhook) {
         var context = Context.of(Objects.requireNonNull(webhook.subscription()));
         return send(
                 token,
@@ -71,11 +71,11 @@ final class FigmaWebhookClient {
                                 webhook.secret())));
     }
 
-    JsonNode read(OAuthToken token, String id) {
+    public JsonNode read(OAuthToken token, String id) {
         return send(token, api.get().uri("/webhooks/{id}", id));
     }
 
-    List<JsonNode> list(OAuthToken token, Context context) {
+    public List<JsonNode> list(OAuthToken token, Context context) {
         var result =
                 send(token, api.get().uri("/webhooks?context={context}&context_id={id}", context.type(), context.id()));
         if (!result.path("webhooks").isArray()) throw new Failure(Reason.UNAVAILABLE);
@@ -86,7 +86,7 @@ final class FigmaWebhookClient {
         return matches;
     }
 
-    void delete(OAuthToken token, String id) {
+    public void delete(OAuthToken token, String id) {
         send(token, api.delete().uri("/webhooks/{id}", id));
     }
 
