@@ -242,9 +242,8 @@ export const NotEligible = meta.story({
 export const HiddenMember = meta.story({
 	args: { readiness: blocked("NOT_ELIGIBLE"), hidden: true },
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByText(/A workspace admin hid you from the activity of Intro course\./u),
-		).toBeVisible();
+		await expect(canvas.getByText("You are hidden from workspace activity")).toBeVisible();
+		await expect(canvas.getByText(/A workspace admin hid you in Intro course\./u)).toBeVisible();
 		await expect(canvas.queryByRole("link")).toBeNull();
 	},
 });

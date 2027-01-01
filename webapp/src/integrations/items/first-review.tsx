@@ -147,9 +147,9 @@ function waitingTitle(attempt?: ProfileReviewRef): string {
 
 /** `NOT_ELIGIBLE` for a hidden member: no account that they connect changes it. */
 const HIDDEN_MEMBER: BlockerCopy = {
-	title: "Hephaestus does not review your work here",
+	title: "You are hidden from workspace activity",
 	description: (name) =>
-		`A workspace admin hid you from the activity of ${name}. Hephaestus reviews no work of a hidden member. Ask a workspace admin to show you again.`,
+		`A workspace admin hid you in ${name}. Hephaestus reviews no work of a hidden member. Ask a workspace admin to show you again.`,
 };
 
 /** The first review and the actions available to this reader, as the Practice profile shows them. */

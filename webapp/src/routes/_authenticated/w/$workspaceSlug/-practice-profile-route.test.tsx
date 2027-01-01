@@ -1076,7 +1076,7 @@ describe("practice profile route", () => {
 			http.get(REVIEWS, () => HttpResponse.json(pageOf([]))),
 		);
 		await renderProfile();
-		await screen.findByText(/A workspace admin hid you from the activity of/u, {}, SETTLE_WAIT);
+		await screen.findByText("You are hidden from workspace activity", {}, SETTLE_WAIT);
 
 		expect(screen.queryByText("Hephaestus cannot match your work to you here yet")).toBeNull();
 		expect(screen.queryByRole("link", { name: "Connect an account" })).toBeNull();
