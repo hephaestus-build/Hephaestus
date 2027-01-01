@@ -9,7 +9,7 @@ import {
 	type StructurePart,
 } from "@/domain/people/structure";
 import { Mark } from "./components/Mark";
-import { ProjectIcon } from "./scope";
+import { ProjectIcon } from "./declaration/scope";
 import { tool } from "./tool";
 
 const sources = new Map([

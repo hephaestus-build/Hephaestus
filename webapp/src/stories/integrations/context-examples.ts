@@ -8,7 +8,7 @@ import type { Visible } from "@/domain/items/item-reference";
 import { openPull, merge } from "@/domain/items/token-fixtures";
 import { context as figmaWords } from "@/integrations/figma/context";
 import { context as githubWords } from "@/integrations/github/declaration/context";
-import { context as gitlabWords } from "@/integrations/gitlab/context";
+import { context as gitlabWords } from "@/integrations/gitlab/declaration/context";
 import { context as outlineWords } from "@/integrations/outline/context";
 import { context as slackWords } from "@/integrations/slack/context";
 import { issue, notes, thread } from "@/stories/integrations/examples";

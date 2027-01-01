@@ -1,6 +1,6 @@
 import type { Guidance } from "@/domain/integrations/guidance";
+import { project, mergeRequest } from "./declaration/vocabulary";
 import { tool } from "./tool";
-import { project, mergeRequest } from "./vocabulary";
 
 export const guidance = {
 	order: tool.order,

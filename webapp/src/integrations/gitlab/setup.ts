@@ -2,8 +2,8 @@ import type { Setup } from "@/domain/integrations/setup";
 import { selectForReview } from "@/domain/integrations/setup-words";
 import { ITEM_KIND } from "@/domain/items/item-kinds";
 import { capitalise } from "@/lib/text";
+import { project, mergeRequest, group } from "./declaration/vocabulary";
 import { tool } from "./tool";
-import { project, mergeRequest, group } from "./vocabulary";
 
 const scm = {
 	changeKind: ITEM_KIND.mergeRequest,
