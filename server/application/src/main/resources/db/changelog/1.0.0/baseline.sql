@@ -6333,6 +6333,7 @@ CREATE TABLE public.feedback_decision (
 );
 
 CREATE TABLE public.feedback_plan (
+    delivered_at timestamptz,
     item_id bigint NOT NULL,
     workspace_id bigint NOT NULL,
     problem_id uuid NOT NULL,
@@ -14132,7 +14133,13 @@ CREATE INDEX idx_personal_place_connection ON public.personal_message_place (wor
 CREATE INDEX idx_personal_place_account ON public.personal_message_place (organization_id,account_id);
 ALTER TABLE public.personal_message_place ENABLE ROW LEVEL SECURITY;
 CREATE POLICY place_owner ON public.personal_message_place TO hephaestus_app
-    USING (workspace_id=public.required_workspace()) WITH CHECK (workspace_id=public.required_workspace());
+    USING (workspace_id=public.current_owner_workspace()) WITH CHECK (workspace_id=public.current_owner_workspace());
+CREATE POLICY place_export ON public.personal_message_place FOR SELECT TO hephaestus_app
+    USING (account_id=public.current_owner_account());
+CREATE POLICY place_erasure ON public.personal_message_place FOR DELETE TO hephaestus_app
+    USING (account_id=public.current_owner_account());
+CREATE TRIGGER place_export_changed AFTER INSERT OR UPDATE OR DELETE ON public.personal_message_place
+    FOR EACH ROW EXECUTE FUNCTION public.profile_export_changed();
 GRANT SELECT,INSERT,UPDATE,DELETE ON public.personal_message_place TO hephaestus_app;
 
 CREATE TABLE public.personal_message_delivery (
@@ -14150,16 +14157,23 @@ CREATE TABLE public.personal_message_delivery (
     state text NOT NULL,
     native_id text,
     updated_at timestamptz NOT NULL,
-    PRIMARY KEY (organization_id, account_id, message_id, connection_id, channel),
+    PRIMARY KEY (organization_id, workspace_id, account_id, message_id),
     FOREIGN KEY (organization_id,workspace_id) REFERENCES public.workspace(organization_id,id) ON DELETE CASCADE,
     FOREIGN KEY (organization_id,account_id) REFERENCES public.account(organization_id,id) ON DELETE CASCADE,
     FOREIGN KEY (connection_id,workspace_id) REFERENCES public.connection(id,workspace_id) ON DELETE CASCADE
 );
 
+CREATE INDEX idx_personal_delivery_account ON public.personal_message_delivery (organization_id,account_id);
 CREATE INDEX idx_personal_delivery_connection ON public.personal_message_delivery (workspace_id,connection_id);
 ALTER TABLE public.personal_message_delivery ENABLE ROW LEVEL SECURITY;
 CREATE POLICY delivery_owner ON public.personal_message_delivery TO hephaestus_app
-    USING (workspace_id=public.required_workspace()) WITH CHECK (workspace_id=public.required_workspace());
+    USING (workspace_id=public.current_owner_workspace()) WITH CHECK (workspace_id=public.current_owner_workspace());
+CREATE POLICY delivery_export ON public.personal_message_delivery FOR SELECT TO hephaestus_app
+    USING (account_id=public.current_owner_account());
+CREATE POLICY delivery_erasure ON public.personal_message_delivery FOR DELETE TO hephaestus_app
+    USING (account_id=public.current_owner_account());
+CREATE TRIGGER delivery_export_changed AFTER INSERT OR UPDATE OR DELETE ON public.personal_message_delivery
+    FOR EACH ROW EXECUTE FUNCTION public.profile_export_changed();
 GRANT SELECT,INSERT,UPDATE,DELETE ON public.personal_message_delivery TO hephaestus_app;
 
 DO $$

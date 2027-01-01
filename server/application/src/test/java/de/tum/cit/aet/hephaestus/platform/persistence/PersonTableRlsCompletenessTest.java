@@ -182,6 +182,12 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
             assertInvokerViews(table);
             return;
         }
+        if (table.equals("personal_message_place") || table.equals("personal_message_delivery")) {
+            assertPolicies(table, List.of(new Policy("*", WORKSPACE_POLICY, WORKSPACE_POLICY),
+                    new Policy("r", OWNER_POLICY, null), new Policy("d", OWNER_POLICY, null)));
+            assertInvokerViews(table);
+            return;
+        }
         if (table.equals("workflow_decision")) {
             // The export of an admin reads the decisions that the admin made.
             assertPolicies(
