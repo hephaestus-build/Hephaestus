@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceInteg
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.platform.tenancy.OrganizationJobs;
 import de.tum.cit.aet.hephaestus.reviews.groupdetail.ProductItemDirectoryQuery;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -224,8 +225,10 @@ class GitHubTokenReconnectIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .orElseThrow();
         assertThat(monitor.getNativeId()).isEqualTo(nativeId);
 
-        assertThat(sync.syncAddedTarget(
-                        syncTargets.findSyncTargetById(monitor.getId()).orElseThrow()))
+        // A sync run is a job of the workspace.
+        assertThat(OrganizationJobs.workspace(workspace.getId())
+                        .call(() -> sync.syncAddedTarget(
+                                syncTargets.findSyncTargetById(monitor.getId()).orElseThrow())))
                 .isTrue();
 
         assertThat(repositories.findByNameWithOwner(repository))

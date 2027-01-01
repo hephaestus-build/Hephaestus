@@ -3,7 +3,9 @@ package de.tum.cit.aet.hephaestus.context.integrations.github.connections.instal
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
@@ -14,8 +16,12 @@ import de.tum.cit.aet.hephaestus.accounts.identities.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectAttempt;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionCompletion;
+import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.context.entities.items.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.context.integrations.github.connections.AppInstallations;
+import de.tum.cit.aet.hephaestus.context.integrations.github.connections.GitHubCalls;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.context.integrations.github.connections.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.installation.GitHubInstallationEventDTO.GitHubAccountDTO;
 import de.tum.cit.aet.hephaestus.context.integrations.github.connections.installation.GitHubInstallationEventDTO.GitHubInstallationDTO;
@@ -67,6 +73,9 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.core.task.SyncTaskExecutor;
 import org.springframework.core.task.support.TaskExecutorAdapter;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.modulith.events.FailedEventPublications;
 import org.springframework.modulith.events.ResubmissionOptions;
@@ -74,6 +83,9 @@ import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.web.reactive.function.client.ClientResponse;
+import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
+import reactor.core.publisher.Mono;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -102,6 +114,12 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @MockitoSpyBean
     private GitHubAppTokenService appTokens;
+
+    @MockitoSpyBean
+    private AppInstallations installations;
+
+    @MockitoSpyBean
+    private GitHubCalls calls;
 
     @Autowired
     private GitHubDataSyncService dataSync;
@@ -170,6 +188,19 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         accountId = ThreadLocalRandom.current().nextLong(1_000_000, Integer.MAX_VALUE);
         login = "acme-" + accountId;
         gitHubLists("app");
+        // Each sync first binds the author of the installation.
+        doReturn("first-sync[bot]").when(installations).appLogin();
+        ExchangeFilterFunction bot = (request, _) -> {
+            assertThat(request.url().getPath()).isEqualTo("/users/first-sync[bot]");
+            return Mono.just(ClientResponse.create(HttpStatus.OK)
+                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                    .body("{\"id\":1234}")
+                    .build());
+        };
+        doAnswer(call -> GitHubCallsFixture.over(bot, "synthetic-installation-token")
+                        .ofWorkspace(call.<Long>getArgument(0)))
+                .when(calls)
+                .ofWorkspace(anyLong(), any(ConnectionFencingToken.class));
     }
 
     @AfterEach
@@ -354,11 +385,13 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldRecordTheSuspensionWhenGitHubSuspendsTheInstallationWhileAPersonConnectsIt() {
         doReturn(true).when(appTokens).isAppConfigured();
         Workspace workspace = workspace();
-        event("suspend", true);
+        // No connection can receive the event of GitHub yet, so the connect itself asks.
+        doReturn(true).when(appTokens).isInstallationSuspended(installationId);
 
         connectedByAPerson(workspace);
 
-        await().atMost(Duration.ofSeconds(30))
+        await().pollInSameThread()
+                .atMost(Duration.ofSeconds(30))
                 .untilAsserted(() ->
                         assertThat(sources.providerSuspended(workspace.getId())).isTrue());
         awaitStatus(workspace, WorkspaceStatus.ACTIVE);
@@ -372,9 +405,11 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         connectedByAPerson(workspace);
 
-        await().atMost(Duration.ofSeconds(30))
+        await().pollInSameThread()
+                .atMost(Duration.ofSeconds(30))
                 .untilAsserted(() -> verify(appTokens, times(2)).isInstallationSuspended(installationId));
-        await().atMost(Duration.ofSeconds(30))
+        await().pollInSameThread()
+                .atMost(Duration.ofSeconds(30))
                 .untilAsserted(() ->
                         assertThat(sources.providerSuspended(workspace.getId())).isFalse());
     }
@@ -395,7 +430,8 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private void awaitStatus(Workspace workspace, WorkspaceStatus status) {
-        await().atMost(Duration.ofSeconds(30))
+        await().pollInSameThread()
+                .atMost(Duration.ofSeconds(30))
                 .untilAsserted(() -> assertThat(workspaces.findById(workspace.getId()))
                         .map(Workspace::getStatus)
                         .contains(status));

@@ -13,8 +13,10 @@ import java.sql.Connection;
 import java.sql.Statement;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import javax.sql.DataSource;
 import org.aopalliance.intercept.MethodInterceptor;
 import org.jspecify.annotations.Nullable;
@@ -108,6 +110,16 @@ public class FixtureSql {
 
     public void write(Consumer<JdbcTemplate> change) {
         selected().bind().run(() -> transactions.executeWithoutResult(status -> change.accept(jdbc)));
+    }
+
+    /**
+     * Prepares a second workspace in a test that runs in the first one. Nothing may change the workspace of a caller, so
+     * this work has a caller of its own: another thread, in the organization and in no workspace.
+     */
+    public <T> T anotherCaller(Supplier<T> setup) {
+        var organization = selected();
+        return CompletableFuture.supplyAsync(() -> organization.bind().call(setup::get), Thread::startVirtualThread)
+                .join();
     }
 
     /**

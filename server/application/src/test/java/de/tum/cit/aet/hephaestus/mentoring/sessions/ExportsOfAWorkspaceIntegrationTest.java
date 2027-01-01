@@ -20,11 +20,10 @@ import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionFixtur
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.context.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.context.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.context.connections.integrations.Requests.Receiver;
 import de.tum.cit.aet.hephaestus.context.integrations.slack.connections.connection.SlackConnectionStrategy;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackConversationService;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackDirectChanges;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackDirectChanges.Change;
 import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.organizations.workspaces.AccountType;
@@ -58,7 +57,7 @@ class ExportsOfAWorkspaceIntegrationTest extends AbstractWorkspaceIntegrationTes
     private AccountExportService exports;
 
     @Autowired
-    private SlackConversationService slack;
+    private SlackDirectChanges slack;
 
     @Autowired
     private ConnectionRepository connections;
@@ -80,7 +79,6 @@ class ExportsOfAWorkspaceIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
 
-    private Receiver receiver;
     private Workspace affected;
     private Download first;
     private Download second;
@@ -98,8 +96,7 @@ class ExportsOfAWorkspaceIntegrationTest extends AbstractWorkspaceIntegrationTes
         second = download(affected, "Second");
         withoutMentor = ready(member(affected, "Without a personal session"));
         elsewhere = download(other, "Elsewhere");
-        var team = SlackThreadTestSupport.connect(connections, affected.getId(), TEAM);
-        receiver = new Receiver(affected.getId(), team.connection().connectionId());
+        SlackThreadTestSupport.connect(connections, affected.getId(), TEAM);
         assertThat(isOffered(first)).isTrue();
         assertThat(isOffered(second)).isTrue();
         assertThat(isOffered(withoutMentor)).isTrue();
@@ -111,7 +108,7 @@ class ExportsOfAWorkspaceIntegrationTest extends AbstractWorkspaceIntegrationTes
     /** The message has no known sender, so it can be in the export of each person with a personal session there. */
     @Test
     void shouldEndTheDownloadsOfTheWorkspaceWhenAMessageWithoutAKnownSenderIsDeleted() {
-        slack.handleDelete(receiver, TEAM, "D7", "", "1767225600.000001", EventSteps.untracked());
+        slack.changed(affected.getId(), TEAM, "D7", "1767225600.000001", Change.DELETE);
         assertOnlyTheMentorsOfTheWorkspaceLoseTheirDownload();
         assertEachMentorOfTheWorkspaceIsTold("unsaid");
     }

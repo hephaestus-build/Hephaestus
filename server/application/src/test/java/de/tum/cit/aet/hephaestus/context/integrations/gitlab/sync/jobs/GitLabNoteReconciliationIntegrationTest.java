@@ -722,13 +722,13 @@ class GitLabNoteReconciliationIntegrationTest extends GitLabTablesIntegrationTes
                 project.getNativeId(),
                 project.getPathWithNamespace(),
                 Objects.requireNonNull(project.getWebUrl()));
-        return ScmReviewFixtures.deliveredToBoth(
+        return fixtureSql.anotherCaller(() -> ScmReviewFixtures.deliveredToBoth(
                 context,
                 workspaceId,
                 place,
                 work,
                 "note:" + note(5001),
-                mr.getId().equals(work.id()) ? "note:" + note(5003) : null);
+                mr.getId().equals(work.id()) ? "note:" + note(5003) : null));
     }
 
     /** A note on the work itself. */

@@ -54,7 +54,7 @@ class CheckRepositoryIntegrationTest extends BaseIntegrationTest {
     @Test
     void foreignWorkspaceCannotReadCheck() {
         var r = data.check(scenario, CheckOutcome.MET, Instant.now());
-        var other = data.scenario();
+        var other = fixtureSql.anotherCaller(data::scenario);
         assertThat(checks.findByIdAndWorkspaceId(r.getId(), other.workspace().getId()))
                 .isEmpty();
     }

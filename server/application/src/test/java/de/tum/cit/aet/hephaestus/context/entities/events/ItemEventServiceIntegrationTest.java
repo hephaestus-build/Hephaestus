@@ -294,6 +294,8 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
         retention.deleteExpired(cutoff, 2);
         assertThat(service.find(first.workspaceId(), later)).isEmpty();
         assertThat(service.find(second.workspaceId(), boundary)).isPresent();
+        // Nothing names it, so it would take the one deletion that a sweep of another test allows.
+        fixtureRows.update("DELETE FROM item_event WHERE id = ?", boundary);
     }
 
     @Test
