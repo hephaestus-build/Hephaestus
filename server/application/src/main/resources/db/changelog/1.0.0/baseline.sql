@@ -5672,7 +5672,7 @@ CREATE TABLE public.auth_event (
     user_agent character varying(512),
     details text,
     elevated_via_instance_admin boolean DEFAULT false NOT NULL,
-    CONSTRAINT ck_auth_event_event_type CHECK (((event_type)::text = ANY ((ARRAY['ORGANIZATION_ROLE_CHANGED'::character varying, 'EMERGENCY_ACCESS'::character varying, 'USER_VIEW'::character varying, 'LOGIN'::character varying, 'PASSKEY_CHANGED'::character varying, 'PASSKEY_VERIFIED'::character varying, 'LOGIN_FAILED'::character varying, 'LOGOUT'::character varying, 'TOKEN_REFRESH'::character varying, 'JWT_REVOKED'::character varying, 'IDENTITY_LINKED'::character varying, 'IDENTITY_UNLINKED'::character varying, 'IMPERSONATION_BEGIN'::character varying, 'IMPERSONATION_END'::character varying, 'ACCOUNT_DELETED'::character varying, 'EXPORT_REQUESTED'::character varying, 'PERSON_DATA_PREVIEWED'::character varying, 'PERSON_DATA_EXPORTED'::character varying, 'PERSON_DATA_ERASURE_REQUESTED'::character varying, 'APP_ROLE_CHANGED'::character varying, 'ACCOUNT_STATUS_CHANGED'::character varying, 'RESEARCH_CONSENT_REVOKED'::character varying, 'WORKSPACE_ELEVATION'::character varying, 'INSTALLATION_EVENT_REPLAYED'::character varying, 'GITHUB_INSTALLATION_ADOPTED'::character varying, 'GITHUB_INSTALLATION_DECLINED'::character varying, 'WORKSPACE_OWNER_CHANGE'::character varying, 'WORKSPACE_DELETION'::character varying, 'PROVIDER_RESOURCE_RELEASE'::character varying, 'PRACTICE_REPOSITORY_CHANGE'::character varying, 'WORKSPACE_LLM_CONNECTION_CHANGE'::character varying, 'LLM_CONNECTION_CREATED'::character varying, 'LLM_CONNECTION_UPDATED'::character varying, 'LLM_CONNECTION_DELETED'::character varying, 'LLM_MODEL_CREATED'::character varying, 'LLM_MODEL_UPDATED'::character varying, 'LLM_MODEL_DELETED'::character varying, 'LLM_MODEL_PRICE_CHANGED'::character varying, 'LLM_MODEL_SHARING_CHANGED'::character varying, 'LLM_SETTINGS_CHANGED'::character varying, 'LOGIN_PROVIDER_CREATED'::character varying, 'LOGIN_PROVIDER_UPDATED'::character varying, 'LOGIN_PROVIDER_DELETED'::character varying, 'SILENT_MODE_CHANGED'::character varying, 'PUBLIC_ACTIVITY_CHANGED'::character varying, 'PUBLIC_USAGE_CHANGED'::character varying, 'PUBLIC_USAGE_WITHDRAWN'::character varying, 'PRODUCT_FEEDBACK_DESTINATIONS_CHANGED'::character varying, 'PRODUCT_FEEDBACK_CLEANUP_CONFIRMED'::character varying, 'PRODUCT_FEEDBACK_FILED_BY_ADMIN'::character varying, 'RESEARCH_DATASET_RELEASED'::character varying, 'RESEARCH_REMOVAL_RECORDED'::character varying, 'MCP_CLIENT_APPROVED'::character varying, 'MCP_CLIENT_REFUSED'::character varying, 'MCP_CLIENT_REVOKED'::character varying, 'OPERATOR_STATEMENT_CHANGED'::character varying, 'PERSON_DATA_NAMESPACE_REMEDIED'::character varying, 'RESTORE_CHECKS_STOPPED'::character varying, 'RESTORE_HOLD_RAISED'::character varying, 'PUBLIC_ADDRESS_CONFIRMED'::character varying, 'PROVIDER_CHANGES_HELD'::character varying, 'INSTANCE_EVENT_REPLAYED'::character varying, 'RESEARCH_RESERVED_DAYS_CHANGED'::character varying, 'WORKSPACE_TOKEN_REPLACEMENT'::character varying, 'WORKSPACE_TOKEN_CONNECTION'::character varying, 'WORKSPACE_CREATION_WITH_TOKEN'::character varying, 'EMERGENCY_STOP_CHANGED'::character varying])::text[]))),
+    CONSTRAINT ck_auth_event_event_type CHECK (((event_type)::text = ANY ((ARRAY['ORGANIZATION_CREATED'::character varying, 'ORGANIZATION_ROLE_CHANGED'::character varying, 'EMERGENCY_ACCESS'::character varying, 'USER_VIEW'::character varying, 'LOGIN'::character varying, 'PASSKEY_CHANGED'::character varying, 'PASSKEY_VERIFIED'::character varying, 'LOGIN_FAILED'::character varying, 'LOGOUT'::character varying, 'TOKEN_REFRESH'::character varying, 'JWT_REVOKED'::character varying, 'IDENTITY_LINKED'::character varying, 'IDENTITY_UNLINKED'::character varying, 'IMPERSONATION_BEGIN'::character varying, 'IMPERSONATION_END'::character varying, 'ACCOUNT_DELETED'::character varying, 'EXPORT_REQUESTED'::character varying, 'PERSON_DATA_PREVIEWED'::character varying, 'PERSON_DATA_EXPORTED'::character varying, 'PERSON_DATA_ERASURE_REQUESTED'::character varying, 'APP_ROLE_CHANGED'::character varying, 'ACCOUNT_STATUS_CHANGED'::character varying, 'RESEARCH_CONSENT_REVOKED'::character varying, 'WORKSPACE_ELEVATION'::character varying, 'INSTALLATION_EVENT_REPLAYED'::character varying, 'GITHUB_INSTALLATION_ADOPTED'::character varying, 'GITHUB_INSTALLATION_DECLINED'::character varying, 'WORKSPACE_OWNER_CHANGE'::character varying, 'WORKSPACE_DELETION'::character varying, 'PROVIDER_RESOURCE_RELEASE'::character varying, 'PRACTICE_REPOSITORY_CHANGE'::character varying, 'WORKSPACE_LLM_CONNECTION_CHANGE'::character varying, 'LLM_CONNECTION_CREATED'::character varying, 'LLM_CONNECTION_UPDATED'::character varying, 'LLM_CONNECTION_DELETED'::character varying, 'LLM_MODEL_CREATED'::character varying, 'LLM_MODEL_UPDATED'::character varying, 'LLM_MODEL_DELETED'::character varying, 'LLM_MODEL_PRICE_CHANGED'::character varying, 'LLM_MODEL_SHARING_CHANGED'::character varying, 'LLM_SETTINGS_CHANGED'::character varying, 'LOGIN_PROVIDER_CREATED'::character varying, 'LOGIN_PROVIDER_UPDATED'::character varying, 'LOGIN_PROVIDER_DELETED'::character varying, 'SILENT_MODE_CHANGED'::character varying, 'PUBLIC_ACTIVITY_CHANGED'::character varying, 'PUBLIC_USAGE_CHANGED'::character varying, 'PUBLIC_USAGE_WITHDRAWN'::character varying, 'PRODUCT_FEEDBACK_DESTINATIONS_CHANGED'::character varying, 'PRODUCT_FEEDBACK_CLEANUP_CONFIRMED'::character varying, 'PRODUCT_FEEDBACK_FILED_BY_ADMIN'::character varying, 'RESEARCH_DATASET_RELEASED'::character varying, 'RESEARCH_REMOVAL_RECORDED'::character varying, 'MCP_CLIENT_APPROVED'::character varying, 'MCP_CLIENT_REFUSED'::character varying, 'MCP_CLIENT_REVOKED'::character varying, 'OPERATOR_STATEMENT_CHANGED'::character varying, 'PERSON_DATA_NAMESPACE_REMEDIED'::character varying, 'RESTORE_CHECKS_STOPPED'::character varying, 'RESTORE_HOLD_RAISED'::character varying, 'PUBLIC_ADDRESS_CONFIRMED'::character varying, 'PROVIDER_CHANGES_HELD'::character varying, 'INSTANCE_EVENT_REPLAYED'::character varying, 'RESEARCH_RESERVED_DAYS_CHANGED'::character varying, 'WORKSPACE_TOKEN_REPLACEMENT'::character varying, 'WORKSPACE_TOKEN_CONNECTION'::character varying, 'WORKSPACE_CREATION_WITH_TOKEN'::character varying, 'EMERGENCY_STOP_CHANGED'::character varying])::text[]))),
     CONSTRAINT ck_auth_event_result CHECK (((result)::text = ANY (ARRAY[('SUCCESS'::character varying)::text, ('FAILURE'::character varying)::text])))
 )
 PARTITION BY RANGE (occurred_at);
@@ -6118,6 +6118,7 @@ CREATE TABLE public.emergency_stop (
 );
 
 CREATE TABLE public.event_publication (
+    organization_id bigint DEFAULT nullif(current_setting('hephaestus.organization_id', true), '')::bigint,
     id uuid NOT NULL,
     listener_id text NOT NULL,
     event_type text NOT NULL,
@@ -7140,6 +7141,7 @@ COMMENT ON COLUMN public.person_view.refuses_records IS 'Nothing new about the i
 COMMENT ON COLUMN public.person_view.link_stands IS 'The person did not remove the link, so the identity belongs to the account now. False if the answer has no account. A statement that must also find ended links, such as one about public activity or AI, does not filter by it.';
 
 CREATE TABLE public.personal_model_assignment (
+    organization_id bigint DEFAULT nullif(current_setting('hephaestus.organization_id', true), '')::bigint NOT NULL,
     tier character varying(16) NOT NULL,
     changed_at timestamp with time zone NOT NULL,
     llm_model_id bigint NOT NULL,
@@ -7420,6 +7422,7 @@ CREATE TABLE public.provider_credential_pause (
 );
 
 CREATE TABLE public.provider_event (
+    organization_id bigint DEFAULT nullif(current_setting('hephaestus.organization_id', true), '')::bigint,
     id bigint NOT NULL,
     workspace_id bigint,
     provider character varying(16) NOT NULL,
@@ -7447,6 +7450,8 @@ CREATE TABLE public.provider_event (
     about text[] DEFAULT '{}'::text[] NOT NULL,
     trace_context jsonb,
     connection_id bigint,
+    CONSTRAINT ck_provider_event_organization CHECK (organization_id IS NOT NULL
+        OR (workspace_id IS NULL AND connection_id IS NULL AND starts_with(scope_key, 'installation:'))),
     CONSTRAINT ck_provider_event_counts CHECK (((attempt >= 0) AND (failures >= 0) AND (lease_epoch >= 0))),
     CONSTRAINT ck_provider_event_dead CHECK ((((state)::text = 'DEAD'::text) = (error_class IS NOT NULL))),
     CONSTRAINT ck_provider_event_ended CHECK ((((state)::text = ANY (ARRAY[('DONE'::character varying)::text, ('DEAD'::character varying)::text])) = (ended_at IS NOT NULL))),
@@ -7503,10 +7508,9 @@ CREATE TABLE public.provider_resource_operation_owner (
 );
 
 CREATE TABLE public.public_usage_policy (
-    id bigint CONSTRAINT instance_settings_id_not_null NOT NULL,
+    organization_id bigint DEFAULT nullif(current_setting('hephaestus.organization_id', true), '')::bigint NOT NULL,
     version bigint DEFAULT 0 CONSTRAINT instance_settings_version_not_null NOT NULL,
-    public_usage_allowed boolean,
-    CONSTRAINT ck_public_usage_policy_singleton CHECK ((id = 1))
+    public_usage_allowed boolean
 );
 
 CREATE TABLE public.release_activation (
@@ -8024,13 +8028,12 @@ CREATE TABLE public.finding (
 );
 
 CREATE TABLE public.silent_mode (
-    id bigint NOT NULL,
+    organization_id bigint DEFAULT nullif(current_setting('hephaestus.organization_id', true), '')::bigint NOT NULL,
     engaged boolean DEFAULT true NOT NULL,
     reason character varying(500),
     changed_at timestamp(6) with time zone,
     changed_by_account_id bigint,
-    revision uuid DEFAULT gen_random_uuid() NOT NULL,
-    CONSTRAINT ck_silent_mode_singleton CHECK ((id = 1))
+    revision uuid DEFAULT gen_random_uuid() NOT NULL
 );
 
 CREATE VIEW public.standing_link_view WITH (security_invoker='true') AS
@@ -9144,7 +9147,7 @@ ALTER TABLE ONLY public.person_quiet
     ADD CONSTRAINT person_quiet_pkey PRIMARY KEY (workspace_id, account_id);
 
 ALTER TABLE ONLY public.personal_model_assignment
-    ADD CONSTRAINT "personal_model_assignmentPK" PRIMARY KEY (tier);
+    ADD CONSTRAINT "personal_model_assignmentPK" PRIMARY KEY (organization_id, tier);
 
 ALTER TABLE ONLY public.account_feature
     ADD CONSTRAINT pk_account_feature PRIMARY KEY (account_id, flag);
@@ -9288,7 +9291,7 @@ ALTER TABLE ONLY public.provider_resource_operation
     ADD CONSTRAINT provider_resource_operation_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY public.public_usage_policy
-    ADD CONSTRAINT "public_usage_policyPK" PRIMARY KEY (id);
+    ADD CONSTRAINT "public_usage_policyPK" PRIMARY KEY (organization_id);
 
 ALTER TABLE ONLY public.release_activation
     ADD CONSTRAINT "release_activationPK" PRIMARY KEY (id);
@@ -9375,7 +9378,7 @@ ALTER TABLE ONLY public.finding
     ADD CONSTRAINT finding_pk PRIMARY KEY (id);
 
 ALTER TABLE ONLY public.silent_mode
-    ADD CONSTRAINT "silent_modePK" PRIMARY KEY (id);
+    ADD CONSTRAINT "silent_modePK" PRIMARY KEY (organization_id);
 
 ALTER TABLE ONLY public.system_secret
     ADD CONSTRAINT system_secret_pkey PRIMARY KEY (name);
@@ -10587,9 +10590,9 @@ CREATE UNIQUE INDEX uq_issued_jwt_live_successor ON public.issued_jwt USING btre
 
 CREATE UNIQUE INDEX uq_llm_usage_event_instance_runtime_call ON public.llm_usage_event USING btree (source_id, runtime_call, source_attempt) WHERE ((workspace_id IS NULL) AND (runtime_call IS NOT NULL));
 
-CREATE UNIQUE INDEX uq_provider_event_delivery ON public.provider_event USING btree (workspace_id, connection_id, provider, delivery_key) NULLS NOT DISTINCT;
+CREATE UNIQUE INDEX uq_provider_event_delivery ON public.provider_event USING btree (organization_id, workspace_id, connection_id, provider, delivery_key) NULLS NOT DISTINCT;
 
-CREATE UNIQUE INDEX uq_provider_event_leased_scope ON public.provider_event USING btree (scope_key) WHERE ((state)::text = 'LEASED'::text);
+CREATE UNIQUE INDEX uq_provider_event_leased_scope ON public.provider_event USING btree (organization_id, scope_key) NULLS NOT DISTINCT WHERE ((state)::text = 'LEASED'::text);
 
 CREATE UNIQUE INDEX ux_agent_action_lane_executing ON public.agent_action USING btree (lane_key) WHERE ((state)::text = 'EXECUTING'::text);
 
@@ -12058,7 +12061,7 @@ ALTER TABLE ONLY public.provider_event_step
     ADD CONSTRAINT sfk_provider_event_step_event FOREIGN KEY (event_id) REFERENCES public.provider_event(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.provider_event
-    ADD CONSTRAINT sfk_provider_event_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE CASCADE;
+    ADD CONSTRAINT sfk_provider_event_workspace FOREIGN KEY (organization_id, workspace_id) REFERENCES public.workspace(organization_id, id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.provider_resource_operation_owner
     ADD CONSTRAINT sfk_provider_resource_operation_owner_connection FOREIGN KEY (connection_id, workspace_id) REFERENCES public.connection(id, workspace_id) ON DELETE CASCADE;
@@ -12247,7 +12250,8 @@ ALTER TABLE ONLY public.finding
     ADD CONSTRAINT sfk_finding_result FOREIGN KEY (check_id, workspace_id) REFERENCES public.review_check(id, workspace_id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.silent_mode
-    ADD CONSTRAINT sfk_silent_mode_changed_by_account FOREIGN KEY (changed_by_account_id) REFERENCES public.account(id) ON DELETE SET NULL;
+    ADD CONSTRAINT sfk_silent_mode_changed_by_account FOREIGN KEY (organization_id, changed_by_account_id)
+        REFERENCES public.account(organization_id, id) ON DELETE SET NULL (changed_by_account_id);
 
 ALTER TABLE ONLY public.workspace_sync_state
     ADD CONSTRAINT sfk_sync_connection FOREIGN KEY (connection_id, workspace_id) REFERENCES public.connection(id, workspace_id);
@@ -13312,6 +13316,12 @@ ALTER TABLE public.membership ADD CONSTRAINT fk_membership_organization FOREIGN 
 
 ALTER TABLE public.identity ADD CONSTRAINT fk_identity_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id);
 
+ALTER TABLE public.provider_event ADD CONSTRAINT fk_provider_event_organization
+    FOREIGN KEY (organization_id) REFERENCES public.organization(id) ON DELETE CASCADE;
+
+ALTER TABLE public.event_publication ADD CONSTRAINT fk_event_publication_organization
+    FOREIGN KEY (organization_id) REFERENCES public.organization(id) ON DELETE CASCADE;
+
 ALTER TABLE public.workspace ADD CONSTRAINT fk_workspace_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id);
 
 ALTER TABLE public.integration_server ADD CONSTRAINT fk_integration_server_organization FOREIGN KEY (organization_id) REFERENCES public.organization(id);
@@ -13781,9 +13791,15 @@ BEGIN
     LOOP
         -- A deployment app can serve several organizations. Its own policy also limits writes.
         -- llm_model.connection_id names an instance model connection.
-        IF t.relation IN ('public.integration_app'::regclass, 'public.llm_model'::regclass) THEN CONTINUE; END IF;
+        -- The publication handler binds the stored organization before it reads.
+        IF t.relation IN ('public.integration_app'::regclass, 'public.llm_model'::regclass,
+                          'public.event_publication'::regclass) THEN CONTINUE; END IF;
         -- In GitHub, organization_id and installation.account_id are native identifiers.
         rule := CASE
+            WHEN t.relation='public.provider_event'::regclass THEN
+                'organization_id = public.current_organization() OR (organization_id IS NULL
+                    AND public.current_organization() IS NULL
+                    AND current_setting(''hephaestus.installation_worker'', true) = ''on'')'
             WHEN t.schema_name='public' AND 'organization_id'=ANY(t.columns)
                 THEN CASE WHEN 'organization_id'=ANY(t.required)
                     THEN 'organization_id = public.current_organization()'
@@ -13858,3 +13874,71 @@ BEGIN
 END $$;
 
 REVOKE ALL ON FUNCTION public.protect_auth_event_partitions() FROM PUBLIC, hephaestus_app;
+
+ALTER TABLE public.personal_model_assignment ADD CONSTRAINT fk_personal_model_assignment_organization
+    FOREIGN KEY (organization_id) REFERENCES public.organization(id) ON DELETE CASCADE;
+
+ALTER TABLE public.public_usage_policy ADD CONSTRAINT fk_public_usage_policy_organization
+    FOREIGN KEY (organization_id) REFERENCES public.organization(id) ON DELETE CASCADE;
+
+ALTER TABLE public.silent_mode ADD CONSTRAINT fk_silent_mode_organization
+    FOREIGN KEY (organization_id) REFERENCES public.organization(id) ON DELETE CASCADE;
+
+-- A restore or an emergency stop holds delivery for all organizations in the same transaction.
+-- An organization without a row is already silent.
+CREATE FUNCTION public.silence_organizations(stop_reason text, stopped_at timestamptz, actor bigint, renew boolean)
+    RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE changed integer;
+BEGIN
+    IF NOT EXISTS (SELECT FROM public.emergency_stop WHERE engaged)
+        AND NOT EXISTS (SELECT FROM public.restore_barrier WHERE held_since IS NOT NULL AND lifted_at IS NULL)
+    THEN
+        RAISE EXCEPTION 'A restore or an emergency stop must be active.' USING ERRCODE='42501';
+    END IF;
+    WITH stopped AS (
+        UPDATE public.silent_mode
+        SET engaged = true,
+            reason = CASE WHEN engaged THEN reason ELSE stop_reason END,
+            changed_at = CASE WHEN engaged THEN changed_at ELSE stopped_at END,
+            changed_by_account_id = CASE WHEN engaged THEN changed_by_account_id
+                WHEN organization_id = public.current_organization() THEN actor END,
+            revision = gen_random_uuid()
+        WHERE NOT engaged OR renew
+        RETURNING OLD.engaged AS already_silent
+    )
+    SELECT count(*) INTO changed FROM stopped WHERE NOT already_silent;
+    RETURN changed;
+END $$;
+
+REVOKE ALL ON FUNCTION public.silence_organizations(text,timestamptz,bigint,boolean) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.silence_organizations(text,timestamptz,bigint,boolean) TO hephaestus_app;
+
+-- Route a known installation without exposing the workspace directory to the delivery worker.
+CREATE FUNCTION public.github_installation_organization(p_installation bigint) RETURNS bigint
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT w.organization_id
+    FROM github.installation i JOIN public.workspace w ON w.id = i.workspace_id
+    WHERE i.installation_id = p_installation AND i.status = 'ADOPTED'
+        AND public.current_organization() IS NULL AND current_setting('hephaestus.installation_worker', true) = 'on'
+$$;
+
+REVOKE ALL ON FUNCTION public.github_installation_organization(bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.github_installation_organization(bigint) TO hephaestus_app;
+
+-- The authenticated runtime addresses a workspace or a draft before it can open an organization transaction.
+CREATE FUNCTION public.runtime_workspace_organization(p_workspace bigint) RETURNS bigint
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT organization_id FROM public.workspace
+    WHERE id = p_workspace AND public.current_organization() IS NULL
+        AND current_setting('hephaestus.runtime_callback', true) = 'on'
+$$;
+
+CREATE FUNCTION public.runtime_report_organization(p_feedback uuid) RETURNS bigint
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT a.organization_id FROM public.product_feedback f JOIN public.account a ON a.id = f.account_id
+    WHERE f.id = p_feedback AND public.current_organization() IS NULL
+        AND current_setting('hephaestus.runtime_callback', true) = 'on'
+$$;
+
+REVOKE ALL ON FUNCTION public.runtime_workspace_organization(bigint), public.runtime_report_organization(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.runtime_workspace_organization(bigint), public.runtime_report_organization(uuid) TO hephaestus_app;
