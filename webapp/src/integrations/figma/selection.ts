@@ -18,6 +18,13 @@ export function selectionScope(value: string) {
 	return key === undefined ? undefined : `file:${key}`;
 }
 
+/** The text that `selectionScope` reads as this scope. */
+export function scopeText(scope: string) {
+	return scope.startsWith("file:")
+		? `https://www.figma.com/file/${scope.slice("file:".length)}`
+		: scope.slice("folder:".length);
+}
+
 /** Send only the file, frame and optional version. A share link can carry private extra parameters. */
 export function designAddress(href: string) {
 	const key = fileKey(href);

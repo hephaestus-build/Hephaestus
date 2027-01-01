@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import {
+	checkFigmaSelectionOptions,
 	createConnectionMutation,
 	disconnectConnectionMutation,
 	getIntegrationCatalogOptions,
@@ -9,8 +10,7 @@ import {
 	removeFigmaSelectionMutation,
 	selectFigmaFilesMutation,
 } from "@/api/@tanstack/react-query.gen";
-import { checkFigmaSelection } from "@/api/sdk.gen";
-import type { IntegrationCatalogEntry } from "@/api/types.gen";
+import type { IntegrationCatalogEntry, SelectFigmaFiles } from "@/api/types.gen";
 import { connectionName } from "@/areas/connections/admin/integrations/connection-name";
 import {
 	FIGMA_HEADING_ID,
@@ -26,7 +26,10 @@ import type { SelectionCheck } from "@/integrations/figma/components/FileSelecti
 import { toolSource } from "@/integrations/tools";
 import { problemDetailOf, stepUpChallengeOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
-import { credentialConfirmation } from "@/routes/_authenticated/-credential-confirmation";
+import {
+	credentialConfirmation,
+	useCredentialDraft,
+} from "@/routes/_authenticated/-credential-confirmation";
 import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
 import {
 	retainedRead,
@@ -38,35 +41,43 @@ import { MissingConnection } from "./-MissingConnection";
 import type { ConnectionLevelProps } from "./-RepositoryConnection";
 import { ReviewSetup } from "./-ReviewSetup";
 
-/** The files and folders of one connection, with the step that includes one more. */
-function useFigmaFiles(workspaceSlug: string, connectionId: number | undefined) {
+/**
+ * The files and folders of one connection, with the step that includes one more. `interrupted` is
+ * the choice that a confirmation of the sign-in stopped, and the step starts from it again.
+ */
+function useFigmaFiles(
+	workspaceSlug: string,
+	connectionId: number | undefined,
+	interrupted: SelectFigmaFiles | undefined,
+) {
 	const path = { workspaceSlug, connectionId: connectionId ?? 0 };
 	const options = listFigmaSelectionsOptions({ path });
 	const selections = useQuery({ ...options, gcTime: 0, enabled: connectionId !== undefined });
 	useQueryReadRefusal(options.queryKey, selections.isError, selections.error);
 	const { state, data } = retainedRead(selections);
 	const [endingId, setEndingId] = useState<string>();
-	const [includeOpen, setIncludeOpen] = useState(false);
-	const check = useMutation({
-		mutationFn: async (scope: string) => {
-			const { data: result } = await checkFigmaSelection({
-				path,
-				query: { scope },
-				throwOnError: true,
-			});
-			return { scope, ...result };
-		},
+	const [initial, setInitial] = useState(interrupted);
+	const [includeOpen, setIncludeOpen] = useState(interrupted !== undefined);
+	const [checkedScope, setCheckedScope] = useState(interrupted?.scope);
+	const check = useQuery({
+		...checkFigmaSelectionOptions({ path, query: { scope: checkedScope ?? "" } }),
+		gcTime: 0,
+		// The admin asked and waits for the answer. Only a new press asks again.
+		retry: false,
+		staleTime: Infinity,
+		enabled: connectionId !== undefined && checkedScope !== undefined,
 	});
 	const include = useMutation({
 		...selectFigmaFilesMutation(),
 		onSuccess: async () => {
 			setIncludeOpen(false);
-			check.reset();
+			setCheckedScope(undefined);
 			await selections.refetch();
 		},
-		// The confirmation of the sign-in takes the place of the choice.
-		onError: (error) => {
+		// The confirmation of the sign-in takes the place of the choice, and gives it back.
+		onError: (error, { body }) => {
 			if (stepUpChallengeOf(error)) {
+				setInitial(body);
 				setIncludeOpen(false);
 			}
 		},
@@ -81,17 +92,18 @@ function useFigmaFiles(workspaceSlug: string, connectionId: number | undefined) 
 			toast.error("Couldn’t remove the selection", { description: problemDetailOf(error) }),
 	});
 	function checked(): SelectionCheck {
-		if (check.isPending) {
+		if (check.isFetching) {
 			return { status: "checking" };
 		}
 		if (check.isError) {
 			return { status: "error", message: problemDetailOf(check.error) };
 		}
-		if (!check.data) {
+		if (checkedScope === undefined || !check.data) {
 			return { status: "idle" };
 		}
 		return {
 			status: "checked",
+			scope: checkedScope,
 			...check.data,
 			files: check.data.files ?? 0,
 			saving: include.isPending,
@@ -102,11 +114,18 @@ function useFigmaFiles(workspaceSlug: string, connectionId: number | undefined) 
 		};
 	}
 	function reset() {
-		check.reset();
+		setCheckedScope(undefined);
 		include.reset();
 	}
 	return {
-		include,
+		confirmation: {
+			error: include.error,
+			reset: () => {
+				include.reset();
+				setIncludeOpen(true);
+			},
+			draft: include.variables?.body,
+		},
 		props: {
 			state,
 			selections: data ?? [],
@@ -118,10 +137,18 @@ function useFigmaFiles(workspaceSlug: string, connectionId: number | undefined) 
 			includeOpen,
 			onIncludeOpenChange: (open: boolean) => {
 				reset();
+				setInitial(undefined);
 				setIncludeOpen(open);
 			},
+			initial,
 			check: checked(),
-			onCheck: (scope: string) => check.mutate(scope),
+			onCheck: (scope: string) => {
+				if (scope === checkedScope) {
+					void check.refetch();
+				} else {
+					setCheckedScope(scope);
+				}
+			},
 			onChange: reset,
 			onInclude: (scope: string, workspaceVisible: boolean) =>
 				include.mutate({ path, body: { scope, workspaceVisible } }),
@@ -148,7 +175,9 @@ export function FigmaConnection({
 	connectionId: requested,
 	kind,
 	header,
+	draft,
 }: ConnectionLevelProps) {
+	const stored = useCredentialDraft(draft);
 	const client = useQueryClient();
 	const options = getIntegrationCatalogOptions({ path: { workspaceSlug } });
 	const query = useQuery(options);
@@ -162,7 +191,11 @@ export function FigmaConnection({
 	const connectionId = usable ? entry.connectionId : undefined;
 	// The server stops the sync of a connection with such a problem, and offers no action on it.
 	const syncStopped = entry?.noActionReason === "PROBLEM";
-	const files = useFigmaFiles(workspaceSlug, connectionId);
+	const files = useFigmaFiles(
+		workspaceSlug,
+		connectionId,
+		stored && "scope" in stored ? stored : undefined,
+	);
 	const workspaceOptions = getWorkspaceOptions({ path: { workspaceSlug } });
 	const workspace = useQuery({ ...workspaceOptions, enabled: connectionId !== undefined });
 	useQueryReadRefusal(workspaceOptions.queryKey, workspace.isError, workspace.error);
@@ -278,7 +311,7 @@ export function FigmaConnection({
 			/>
 			{credentialConfirmation(connect, FIGMA_HEADING_ID) ??
 				credentialConfirmation(disconnect, FIGMA_HEADING_ID) ??
-				credentialConfirmation(files.include, FIGMA_INCLUDE_ID)}
+				credentialConfirmation(files.confirmation, FIGMA_INCLUDE_ID, files.confirmation.draft)}
 		</>
 	);
 }

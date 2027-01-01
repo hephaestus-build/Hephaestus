@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { authorizeAccess, takeDestination } from "./access";
-import { designAddress, fileKey, linkedFrame, selectionScope } from "./selection";
+import { designAddress, fileKey, linkedFrame, scopeText, selectionScope } from "./selection";
 
 it.each(["file", "design", "board"])(
 	"takes the file key from a %s link, including links to a node",
@@ -23,6 +23,13 @@ it.each([
 ])("refuses an ambiguous selection %s", (input) => {
 	expect(selectionScope(input)).toBeUndefined();
 });
+
+it.each(["file:abc123", "folder:234"])(
+	"writes %s as text that reads as the same scope",
+	(scope) => {
+		expect(selectionScope(scopeText(scope))).toBe(scope);
+	},
+);
 
 it("accepts a project only for the workspace connection", () => {
 	expect(selectionScope(" 234 ")).toBe("folder:234");

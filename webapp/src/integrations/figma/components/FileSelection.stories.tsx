@@ -60,6 +60,16 @@ export const ConfirmedMembers = meta.story({
 		await expect(args.onInclude).toHaveBeenCalledWith("file:abc123", false);
 	},
 });
+/** After a confirmation of the sign-in, the form starts from the choice that the admin made. */
+export const KeptChoice = meta.story({
+	args: { check: checked, initial: { scope: "file:abc123", workspaceVisible: false } },
+	play: async ({ canvas, userEvent, args }) => {
+		await expect(canvas.getByRole("textbox")).toHaveValue("https://www.figma.com/file/abc123");
+		await expect(canvas.getByRole("radio", { name: /Only members/u })).toBeChecked();
+		await userEvent.click(canvas.getByRole("button", { name: "Include file" }));
+		await expect(args.onInclude).toHaveBeenCalledWith("file:abc123", false);
+	},
+});
 export const NoFiles = meta.story({
 	args: { check: { ...checked, scope: "folder:1342", files: 0 } },
 	play: async ({ canvas, userEvent }) => {

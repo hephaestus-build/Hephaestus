@@ -1,5 +1,5 @@
 import { PlusIcon } from "lucide-react";
-import type { ComponentProps, ReactNode } from "react";
+import { type ComponentProps, type ReactNode, useRef } from "react";
 
 import type { FigmaSelection } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -72,7 +72,7 @@ export interface WorkspaceFigmaConnectionProps extends Pick<
 	access?: WorkspaceFigmaAccessProps;
 	/** The files and folders that the workspace included. Absent while the connection is not active. */
 	files?: Pick<Entries, "state"> &
-		Pick<IncludeFilesDialogProps, "check" | "onCheck" | "onChange" | "onInclude"> & {
+		Pick<IncludeFilesDialogProps, "initial" | "check" | "onCheck" | "onChange" | "onInclude"> & {
 			selections: readonly FigmaSelection[];
 			/** The selection whose removal is in flight. */
 			removingId?: string;
@@ -114,6 +114,7 @@ export function WorkspaceFigmaConnection({
 	const entryOf = (id: string | undefined) =>
 		entries?.find(({ selection }) => selection.id === id)?.entry.nativeId;
 	const endingId = entryOf(files?.endingId);
+	const includeButton = useRef<HTMLButtonElement>(null);
 	return (
 		<WorkspaceConnectionLevel
 			{...level}
@@ -153,6 +154,7 @@ export function WorkspaceFigmaConnection({
 							entries={entries.map(({ entry }) => entry)}
 							add={
 								<Button
+									ref={includeButton}
 									id={FIGMA_INCLUDE_ID}
 									variant="outline"
 									size="sm"
@@ -175,6 +177,8 @@ export function WorkspaceFigmaConnection({
 						<IncludeFilesDialog
 							open={files.includeOpen}
 							onOpenChange={files.onIncludeOpenChange}
+							finalFocus={() => includeButton.current}
+							initial={files.initial}
 							check={files.check}
 							onCheck={files.onCheck}
 							onChange={files.onChange}

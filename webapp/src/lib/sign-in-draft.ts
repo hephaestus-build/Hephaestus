@@ -24,6 +24,10 @@ const fields = z.union([
 			selectedProjectIds: z.array(z.number().int().positive()),
 		}),
 	}),
+	z.object({
+		scope: z.string().regex(/^(?:file:[A-Za-z0-9_-]{1,128}|folder:\d{1,30})$/u),
+		workspaceVisible: z.boolean(),
+	}),
 ]);
 export type CredentialDraft = z.infer<typeof fields>;
 const envelope = z.object({ time: z.number(), fields });

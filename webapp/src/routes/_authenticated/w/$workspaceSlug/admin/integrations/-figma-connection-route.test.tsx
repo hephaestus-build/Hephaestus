@@ -1,14 +1,17 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { FigmaSelection, IntegrationCatalogEntry, Workspace } from "@/api/types.gen";
 import { DISCONNECT_EFFECTS } from "@/areas/connections/admin/integrations/disconnect-fixtures";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { authClient } from "@/runtime/auth/auth-client";
 import { exampleReference } from "@/stories/integrations/test-data";
+import { dismissConfirmAccess } from "@/test/confirm-access";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
+import { ok, serve, signInAgain } from "@/test/serve";
 
 const SLUG = "intro-course";
 const OVERVIEW_PAGE = `/w/${SLUG}/admin/integrations`;
@@ -145,6 +148,38 @@ async function openLevel(page: string) {
 	renderRouteAt(page);
 	const dialog = await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
 	return { dialog, level: within(dialog) };
+}
+
+/** Opens the choice, checks a frame link, and chooses the members with Figma access. */
+async function chooseForMembers() {
+	await userEvent.click(
+		await screen.findByRole("button", { name: "Include files" }, ROUTE_RENDER_WAIT),
+	);
+	const choice = within(await screen.findByRole("dialog", { name: "Include files" }));
+	await userEvent.type(
+		choice.getByLabelText("Figma link or folder ID"),
+		`https://www.figma.com/design/${NEW_KEY}/Payment?node-id=6-7`,
+	);
+	await userEvent.click(choice.getByRole("button", { name: "Check files" }));
+	await userEvent.click(
+		await choice.findByRole("radio", { name: "Only members with confirmed Figma access" }),
+	);
+	await userEvent.click(choice.getByRole("button", { name: "Include file" }));
+}
+
+/** The choice as it comes back: the file, its check, and the audience. */
+async function keptChoice() {
+	const dialog = await screen.findByRole("dialog", { name: "Include files" }, ROUTE_RENDER_WAIT);
+	const choice = within(dialog);
+	expect(choice.getByLabelText("Figma link or folder ID")).toHaveProperty(
+		"value",
+		`https://www.figma.com/file/${NEW_KEY}`,
+	);
+	await choice.findByText("Payment · 1 file");
+	expect(
+		choice.getByRole("radio", { name: "Only members with confirmed Figma access" }),
+	).toHaveProperty("ariaChecked", "true");
+	return { dialog, choice };
 }
 
 describe("the Figma connection of a workspace", () => {
@@ -291,5 +326,67 @@ describe("the Figma connection of a workspace", () => {
 		// The server refuses a reconnect too, so nothing tells the admin to start one.
 		expect(level.queryByText(/reconnect figma/iu)).toBeNull();
 		expect(requests).toStrictEqual([]);
+	});
+
+	it("gives the choice back when the admin does not confirm the sign-in", async () => {
+		serveFigma(connected);
+		const writes = serve(
+			"post",
+			"*/workspaces/:workspaceSlug/connections/7/figma/selections",
+			signInAgain,
+		);
+		await openLevel(CONNECTION_PAGE);
+
+		await chooseForMembers();
+		await screen.findByRole("dialog", { name: "Confirm access" }, ROUTE_RENDER_WAIT);
+		// The confirmation takes the place of the choice.
+		expect(screen.queryByRole("dialog", { name: "Include files" })).toBeNull();
+		await dismissConfirmAccess();
+
+		const { dialog, choice } = await keptChoice();
+		await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+		writes.answer = ok({ id: "0f7d2c", scope: `file:${NEW_KEY}`, workspaceVisible: false });
+		await userEvent.click(choice.getByRole("button", { name: "Include file" }));
+		await waitFor(() => expect(screen.queryByRole("dialog", { name: "Include files" })).toBeNull());
+		expect(writes.requests.map(({ body }) => body)).toStrictEqual([
+			{ scope: `file:${NEW_KEY}`, workspaceVisible: false },
+			{ scope: `file:${NEW_KEY}`, workspaceVisible: false },
+		]);
+	});
+
+	it("carries the choice through the sign-in, for one visit, and adds nothing by itself", async () => {
+		serveFigma(connected);
+		const writes = serve(
+			"post",
+			"*/workspaces/:workspaceSlug/connections/7/figma/selections",
+			signInAgain,
+		);
+		const login = vi.spyOn(authClient, "login").mockReturnValue(undefined);
+		try {
+			await openLevel(CONNECTION_PAGE);
+			await chooseForMembers();
+			await userEvent.click(
+				await screen.findByRole("button", { name: "Continue with GitLab" }, ROUTE_RENDER_WAIT),
+			);
+			expect(login).toHaveBeenCalledOnce();
+			// Only the file crosses the sign-in. The frame of the pasted link does not.
+			expect(JSON.stringify(sessionStorage)).toContain(`file:${NEW_KEY}`);
+			expect(JSON.stringify(sessionStorage)).not.toContain("node-id");
+			cleanup();
+
+			const { level } = await openLevel(CONNECTION_PAGE);
+			const { choice } = await keptChoice();
+			expect(JSON.stringify(sessionStorage)).not.toContain(NEW_KEY);
+			expect(writes.requests).toHaveLength(1);
+
+			await userEvent.click(choice.getByRole("button", { name: "Close" }));
+			const open = level.getByRole("button", { name: "Include files" });
+			await waitFor(() => expect(document.activeElement).toBe(open));
+			await userEvent.click(open);
+			const fresh = within(await screen.findByRole("dialog", { name: "Include files" }));
+			expect(fresh.getByLabelText("Figma link or folder ID")).toHaveProperty("value", "");
+		} finally {
+			login.mockRestore();
+		}
 	});
 });

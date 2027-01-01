@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { selectionScope } from "@/integrations/figma/selection";
+import { scopeText, selectionScope } from "@/integrations/figma/selection";
 
 export type SelectionCheck =
 	| { status: "idle" }
@@ -27,16 +27,20 @@ export type SelectionCheck =
 	  };
 
 interface Props {
+	/** The choice that the form starts from, when a confirmation of the sign-in interrupted it. */
+	initial?: { scope: string; workspaceVisible: boolean };
 	check: SelectionCheck;
 	onCheck: (scope: string) => void;
 	onChange: () => void;
 	onInclude: (scope: string, workspaceVisible: boolean) => void;
 }
 
-export function FileSelection({ check, onCheck, onChange, onInclude }: Props) {
+export function FileSelection({ initial, check, onCheck, onChange, onInclude }: Props) {
 	const id = useId();
-	const [value, setValue] = useState("");
-	const [audience, setAudience] = useState<"workspace" | "members">("workspace");
+	const [value, setValue] = useState(initial ? scopeText(initial.scope) : "");
+	const [audience, setAudience] = useState<"workspace" | "members">(
+		initial?.workspaceVisible === false ? "members" : "workspace",
+	);
 	const scope = selectionScope(value);
 	const [submitted, setSubmitted] = useState(false);
 	const invalid = submitted && scope === undefined;
